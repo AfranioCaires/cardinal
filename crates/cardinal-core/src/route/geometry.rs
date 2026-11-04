@@ -1,0 +1,169 @@
+//! Geometry helpers for the router: sides, corridors and crossing counts.
+
+use super::*;
+use crate::geom::{Point, Rect};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Side {
+    pub(super) fn horizontal(self) -> bool {
+        matches!(self, Side::Left | Side::Right)
+    }
+
+    pub(super) fn edge(self, r: &Rect) -> f32 {
+        match self {
+            Side::Left => r.x,
+            Side::Right => r.right(),
+            Side::Top => r.y,
+            Side::Bottom => r.bottom(),
+        }
+    }
+}
+
+pub(super) fn facing(r: &Rect, o: Point) -> Side {
+    let c = r.center();
+    let (dx, dy) = (o.x - c.x, o.y - c.y);
+    let horizontal = dx.abs() * r.h >= dy.abs() * r.w;
+    let (toward, sides) = if horizontal {
+        (dx, (Side::Left, Side::Right))
+    } else {
+        (dy, (Side::Top, Side::Bottom))
+    };
+    if toward < 0.0 {
+        sides.0
+    } else {
+        sides.1
+    }
+}
+
+pub(super) fn exit(r: &Rect, to: f32, horizontal: bool) -> Option<Side> {
+    let (lo, hi) = if horizontal {
+        (r.x, r.right())
+    } else {
+        (r.y, r.bottom())
+    };
+    let sides = if horizontal {
+        (Side::Left, Side::Right)
+    } else {
+        (Side::Top, Side::Bottom)
+    };
+    (to >= hi + STUB)
+        .then_some(sides.1)
+        .or_else(|| (to <= lo - STUB).then_some(sides.0))
+}
+
+pub(super) struct Route {
+    pub(super) line: ElementId,
+    pub(super) a: ElementId,
+    pub(super) b: ElementId,
+    pub(super) pts: Vec<Point>,
+    pub(super) sa: Side,
+    pub(super) sb: Side,
+    pub(super) lane: Option<(usize, f32)>,
+}
+
+// Liang-Barsky line clipping (ACM TOG 3(1), 1984, doi:10.1145/357332.357337).
+pub(super) fn hits(p: Point, q: Point, r: &Rect) -> bool {
+    let (dx, dy) = (q.x - p.x, q.y - p.y);
+    let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+    for (dir, room) in [
+        (-dx, p.x - r.x),
+        (dx, r.right() - p.x),
+        (-dy, p.y - r.y),
+        (dy, r.bottom() - p.y),
+    ] {
+        if dir.abs() < 1e-6 {
+            if room < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let t = room / dir;
+        if dir < 0.0 {
+            t0 = t0.max(t);
+        } else {
+            t1 = t1.min(t);
+        }
+        if t0 > t1 {
+            return false;
+        }
+    }
+    true
+}
+
+pub(super) fn crossings(pts: &[Point], obstacles: &[Rect]) -> usize {
+    pts.windows(2)
+        .map(|s| obstacles.iter().filter(|o| hits(s[0], s[1], o)).count())
+        .sum()
+}
+
+pub(super) fn length(pts: &[Point]) -> f32 {
+    pts.windows(2).map(|s| s[0].distance(s[1])).sum::<f32>()
+        + pts.len().saturating_sub(2) as f32 * BEND
+}
+
+pub(super) struct Corridors {
+    pub(super) xs: Vec<(f32, f32)>,
+    pub(super) ys: Vec<(f32, f32)>,
+}
+
+impl Corridors {
+    pub(super) fn new(shapes: &[Rect]) -> Self {
+        let overlap = |a: f32, b: f32, c: f32, d: f32| a < d && c < b;
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for o in shapes {
+            let beside = |horizontal: bool| {
+                shapes.iter().filter(move |p| {
+                    if horizontal {
+                        overlap(o.y, o.bottom(), p.y, p.bottom())
+                    } else {
+                        overlap(o.x, o.right(), p.x, p.right())
+                    }
+                })
+            };
+            let right = beside(true)
+                .filter(|p| p.x >= o.right() + 1.0)
+                .map(|p| p.x)
+                .fold(o.right() + 80.0, f32::min);
+            let left = beside(true)
+                .filter(|p| p.right() <= o.x - 1.0)
+                .map(|p| p.right())
+                .fold(o.x - 80.0, f32::max);
+            let below = beside(false)
+                .filter(|p| p.y >= o.bottom() + 1.0)
+                .map(|p| p.y)
+                .fold(o.bottom() + 80.0, f32::min);
+            let above = beside(false)
+                .filter(|p| p.bottom() <= o.y - 1.0)
+                .map(|p| p.bottom())
+                .fold(o.y - 80.0, f32::max);
+            xs.push(((o.right() + right) / 2.0, (right - o.right()) / 2.0));
+            xs.push(((left + o.x) / 2.0, (o.x - left) / 2.0));
+            ys.push(((o.bottom() + below) / 2.0, (below - o.bottom()) / 2.0));
+            ys.push(((above + o.y) / 2.0, (o.y - above) / 2.0));
+        }
+        for v in [&mut xs, &mut ys] {
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.dedup_by(|a, b| (a.0 - b.0).abs() < 0.5);
+        }
+        Self { xs, ys }
+    }
+
+    pub(super) fn near(v: &[(f32, f32)], around: f32, lo: f32, hi: f32) -> Vec<(f32, f32)> {
+        let mut c: Vec<(f32, f32)> = v
+            .iter()
+            .copied()
+            .filter(|(x, _)| *x > lo && *x < hi)
+            .collect();
+        c.sort_by(|a, b| (a.0 - around).abs().total_cmp(&(b.0 - around).abs()));
+        c.truncate(NEAR);
+        c
+    }
+}

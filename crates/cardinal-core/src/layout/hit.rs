@@ -1,0 +1,124 @@
+//! Hit testing and rectangle selection against the routed geometry.
+
+use super::*;
+use crate::geom::{Point, Rect};
+use crate::model::*;
+
+/// Bounding box of `e` as drawn: the routed path for lines, the label box for cardinalities, [`drawn_bounds`] otherwise.
+pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
+    match &e.kind {
+        ElementKind::Line(_) => {
+            let pts = route(d, e);
+            if pts.is_empty() {
+                return e.bounds;
+            }
+            pts.iter()
+                .skip(1)
+                .fold(Rect::new(pts[0].x, pts[0].y, 0.0, 0.0), |r, p| {
+                    r.union(&Rect::new(p.x, p.y, 0.0, 0.0))
+                })
+        }
+        ElementKind::Cardinality(_) => card_rect(d, e),
+        _ => drawn_bounds(e),
+    }
+}
+
+/// Union of [`element_rect`] over the whole diagram, or `None` when empty. Used for fit-to-screen and export bounds.
+pub fn extent(d: &Diagram) -> Option<Rect> {
+    let mut it = d.elements.iter().map(|e| element_rect(d, e));
+    let first = it.next()?;
+    Some(it.fold(first, |a, b| a.union(&b)))
+}
+
+/// Result of `hit`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    Element(ElementId),
+    /// A row of a table, as an index into its fields.
+    Field(ElementId, usize),
+}
+
+impl Hit {
+    /// The element hit, whichever variant.
+    pub fn id(self) -> ElementId {
+        match self {
+            Hit::Element(id) | Hit::Field(id, _) => id,
+        }
+    }
+}
+
+/// Topmost element under `p`, or `None`.
+///
+/// `tol` is the pick distance in diagram units for thin targets (lines and
+/// specialization triangles). Cardinality labels win over everything below them, then
+/// elements are tried in reverse paint order. Clicking a table row reports
+/// [`Hit::Field`]; the header reports the table.
+pub fn hit(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
+    crate::route::with_routes(d, || hit_inner(d, p, tol))
+}
+
+fn hit_inner(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
+    for e in d.elements.iter().rev() {
+        if let ElementKind::Cardinality(_) = e.kind {
+            if card_rect(d, e).inflate(1.0).contains(p) {
+                return Some(Hit::Element(e.id));
+            }
+        }
+    }
+    for e in d.elements.iter().rev() {
+        match &e.kind {
+            ElementKind::Cardinality(_) => {}
+            ElementKind::Line(_) => {
+                let pts = route(d, e);
+                if pts.windows(2).any(|w| dist_segment(p, w[0], w[1]) <= tol) {
+                    return Some(Hit::Element(e.id));
+                }
+            }
+            ElementKind::Table(t) => {
+                let b = drawn_bounds(e);
+                if b.contains(p) {
+                    let row = ((p.y - b.y - HEADER_H) / ROW_H).floor();
+                    if row >= 0.0 && (row as usize) < t.fields.len() {
+                        return Some(Hit::Field(e.id, row as usize));
+                    }
+                    return Some(Hit::Element(e.id));
+                }
+            }
+            ElementKind::Attribute(_) => {
+                if e.bounds.inflate(1.0).contains(p) {
+                    return Some(Hit::Element(e.id));
+                }
+            }
+            ElementKind::Specialization(_) | ElementKind::Union(_) => {
+                if e.bounds.inflate(tol).contains(p) {
+                    return Some(Hit::Element(e.id));
+                }
+            }
+            _ => {
+                if contains(&outline(e), p)
+                    || (matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
+                        && e.bounds.contains(p))
+                {
+                    return Some(Hit::Element(e.id));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Elements selected by a rubber band over `r`: shapes that intersect it, and lines only when every point of the route is inside. Cardinality labels follow their line and are never returned.
+pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
+    d.elements
+        .iter()
+        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+        .filter(|e| match &e.kind {
+            ElementKind::Line(_) => {
+                let pts = route(d, e);
+                !pts.is_empty() && pts.iter().all(|p| r.contains(*p))
+            }
+            _ => r.intersects(&element_rect(d, e)),
+        })
+        .map(|e| e.id)
+        .collect()
+}

@@ -1,0 +1,92 @@
+//! Logical-model payloads: relational tables.
+//!
+//! A [`Table`] element holds [`Field`]s (columns) and [`Constraint`]s. Constraints refer
+//! to fields by index into [`Table::fields`], so inserting or removing a field must
+//! shift those indices; [`crate::edit`] does this.
+
+use serde::{Deserialize, Serialize};
+
+use super::ElementId;
+
+/// A table column.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Field {
+    pub name: String,
+    pub data_type: String,
+    /// Raw SQL column suffix such as `NOT NULL`, appended after the type.
+    pub complement: String,
+    pub primary_key: bool,
+    /// Display flag for the FK marker; the authoritative link is the table's [`ConstraintKind::ForeignKey`] constraint.
+    pub foreign_key: bool,
+    pub unique: bool,
+    /// Draws a visual divider row instead of a column. SQL generation skips such rows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub separator: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dictionary: String,
+}
+
+/// Kind of table constraint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConstraintKind {
+    #[default]
+    PrimaryKey,
+    Unique,
+    ForeignKey,
+}
+
+impl ConstraintKind {
+    /// Decodes the brModelo 3 numeric code (`0` primary key, `1` unique, `2` foreign key); unknown codes read as primary key.
+    pub fn from_legacy(v: i64) -> Self {
+        match v {
+            1 => ConstraintKind::Unique,
+            2 => ConstraintKind::ForeignKey,
+            _ => ConstraintKind::PrimaryKey,
+        }
+    }
+    /// Encodes to the brModelo 3 numeric code; inverse of [`ConstraintKind::from_legacy`].
+    pub fn legacy(self) -> i64 {
+        match self {
+            ConstraintKind::PrimaryKey => 0,
+            ConstraintKind::Unique => 1,
+            ConstraintKind::ForeignKey => 2,
+        }
+    }
+}
+
+/// A primary key, unique or foreign key constraint over one or more fields.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Constraint {
+    pub kind: ConstraintKind,
+    pub name: String,
+    /// Indices into [`Table::fields`] of the constrained columns, in key order.
+    pub fields: Vec<usize>,
+    /// Foreign keys only: the referenced table element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<ElementId>,
+    /// Foreign keys only: indices into the referenced table's fields, parallel to `fields`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub referenced_fields: Vec<usize>,
+    /// Foreign keys only: the line drawn between the two tables.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<ElementId>,
+    /// Referential action for `ON UPDATE`, such as `CASCADE`. Empty means the database default.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub on_update: String,
+    /// Referential action for `ON DELETE`. Empty means the database default.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub on_delete: String,
+}
+
+/// Columns and constraints of a logical table. The table name is the element's `text`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Table {
+    pub fields: Vec<Field>,
+    pub constraints: Vec<Constraint>,
+    /// Draws the constraint list under the columns.
+    #[serde(default)]
+    pub show_constraints: bool,
+}

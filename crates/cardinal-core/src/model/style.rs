@@ -1,0 +1,77 @@
+//! Per-element visual overrides.
+//!
+//! Every [`Style`] field is optional: `None` means "use the theme default", so a
+//! default style serializes to nothing. The legacy converters map brModelo 3 fonts
+//! and colors onto these types.
+
+use serde::{Deserialize, Serialize};
+
+use crate::geom::Color;
+
+/// Font description. Default is bold Arial 12, matching brModelo 3.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Font {
+    pub family: String,
+    /// Size in diagram units (points at 100% zoom).
+    pub size: f32,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl Default for Font {
+    fn default() -> Self {
+        Self {
+            family: "Arial".into(),
+            size: 12.0,
+            bold: true,
+            italic: false,
+        }
+    }
+}
+
+impl Font {
+    // `style` is the java.awt.Font bitmask: 1 = bold, 2 = italic.
+    /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask.
+    pub fn from_legacy(family: &str, size: f32, style: i32) -> Self {
+        Self {
+            family: family.to_string(),
+            size,
+            bold: style & 1 != 0,
+            italic: style & 2 != 0,
+        }
+    }
+    /// Inverse of [`Font::from_legacy`] for the style bitmask.
+    pub fn legacy_style(&self) -> i32 {
+        (self.bold as i32) | ((self.italic as i32) << 1)
+    }
+}
+
+/// Optional overrides of font, colors and shape rendering for one element.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<Font>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<Gradient>,
+    /// Fill opacity from `0.0` to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alpha: Option<f32>,
+    /// Corner radius in diagram units for rectangular shapes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_radius: Option<f32>,
+}
+
+/// Two-color fill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Gradient {
+    pub start: Color,
+    pub end: Color,
+    /// Gradient axis code inherited from brModelo 3.
+    pub direction: u8,
+}

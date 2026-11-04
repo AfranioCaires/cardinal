@@ -1,0 +1,185 @@
+//! The [`Diagram`] container: an ordered list of [`Element`]s plus metadata.
+//!
+//! Every drawing in Cardinal, whatever its [`DiagramKind`], is a flat `Vec<Element>`;
+//! relations between elements (line ends, parents, cardinality labels) are stored as
+//! [`ElementId`] references and resolved by linear search. List order is paint order.
+//! Methods here are the graph queries and structural edits that need no geometry; the
+//! routed geometry lives in [`crate::layout`].
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::{DiagramKind, Element, ElementId, ElementKind};
+use crate::geom::{Point, Rect};
+
+/// A whole diagram: its kind, descriptive metadata and elements in paint order.
+///
+/// This is the unit that is saved, undone ([`crate::history::History`]) and converted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Diagram {
+    pub kind: DiagramKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    pub elements: Vec<Element>,
+    /// Free-form settings keyed by the constants in [`crate::extra`]. Legacy Portuguese keys are renamed on load.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "super::extra::deserialize"
+    )]
+    pub extra: BTreeMap<String, String>,
+}
+
+impl Diagram {
+    /// Creates an empty diagram of the given kind.
+    pub fn new(kind: DiagramKind, name: impl Into<String>) -> Self {
+        Self {
+            kind,
+            name: name.into(),
+            author: String::new(),
+            notes: String::new(),
+            elements: Vec::new(),
+            extra: BTreeMap::new(),
+        }
+    }
+
+    /// One above the highest current id, so ids of removed elements can be reused once the highest one is deleted.
+    pub fn next_id(&self) -> ElementId {
+        ElementId(self.elements.iter().map(|e| e.id.0).max().unwrap_or(0) + 1)
+    }
+
+    /// Looks an element up by id in linear time.
+    pub fn get(&self, id: ElementId) -> Option<&Element> {
+        self.elements.iter().find(|e| e.id == id)
+    }
+    pub fn get_mut(&mut self, id: ElementId) -> Option<&mut Element> {
+        self.elements.iter_mut().find(|e| e.id == id)
+    }
+
+    /// Appends a new element on top of the paint order and returns its fresh id.
+    pub fn add(&mut self, kind: ElementKind, bounds: Rect, text: impl Into<String>) -> ElementId {
+        let id = self.next_id();
+        self.elements.push(Element::new(id, kind, bounds, text));
+        id
+    }
+
+    /// Lines that have `id` at either end.
+    pub fn lines_of(&self, id: ElementId) -> impl Iterator<Item = &Element> {
+        self.elements.iter().filter(move |e| {
+            e.line()
+                .is_some_and(|l| l.a.element == Some(id) || l.b.element == Some(id))
+        })
+    }
+
+    /// Elements on the other end of every line attached to `id`, in list order. Dangling ends are skipped; duplicates are kept.
+    pub fn neighbors(&self, id: ElementId) -> Vec<ElementId> {
+        self.lines_of(id)
+            .filter_map(|e| {
+                let l = e.line()?;
+                if l.a.element == Some(id) {
+                    l.b.element
+                } else {
+                    l.a.element
+                }
+            })
+            .collect()
+    }
+
+    /// The cardinality label element bound to `line`, if any.
+    pub fn card_of_line(&self, line: ElementId) -> Option<&Element> {
+        self.elements
+            .iter()
+            .find(|e| matches!(&e.kind, ElementKind::Cardinality(c) if c.line == Some(line)))
+    }
+
+    /// Removes `ids` and everything that depends on them.
+    ///
+    /// The set is closed transitively: lines attached to a removed element, cardinality
+    /// labels of a removed line and children whose `parent` is removed all go too.
+    pub fn remove(&mut self, ids: &[ElementId]) {
+        let mut doomed: std::collections::HashSet<ElementId> = ids.iter().copied().collect();
+        loop {
+            let before = doomed.len();
+            for e in &self.elements {
+                let hit = match &e.kind {
+                    ElementKind::Line(l) => [l.a.element, l.b.element]
+                        .iter()
+                        .flatten()
+                        .any(|x| doomed.contains(x)),
+                    ElementKind::Cardinality(c) => c.line.is_some_and(|l| doomed.contains(&l)),
+                    _ => e.parent.is_some_and(|p| doomed.contains(&p)),
+                };
+                if hit {
+                    doomed.insert(e.id);
+                }
+            }
+            if doomed.len() == before {
+                break;
+            }
+        }
+        self.elements.retain(|e| !doomed.contains(&e.id));
+    }
+
+    /// Apex of a specialization triangle drawn in `bounds`, using the direction codes of [`Specialization::direction`].
+    pub fn triangle_apex(bounds: Rect, direction: u8) -> Point {
+        match direction {
+            1 => Point::new(bounds.right(), bounds.y + bounds.h / 2.0),
+            2 => Point::new(bounds.x + bounds.w / 2.0, bounds.bottom()),
+            3 => Point::new(bounds.x, bounds.y + bounds.h / 2.0),
+            _ => Point::new(bounds.x + bounds.w / 2.0, bounds.y),
+        }
+    }
+
+    /// The general entity of the specialization or union `id`.
+    ///
+    /// Uses [`Specialization::general`] when it names an existing element; otherwise the
+    /// connected line whose end lies closest to the apex wins. `None` for other element
+    /// kinds or when no line is attached.
+    pub fn triangle_general(&self, id: ElementId) -> Option<ElementId> {
+        let e = self.get(id)?;
+        let sp = match &e.kind {
+            ElementKind::Specialization(s) | ElementKind::Union(s) => s,
+            _ => return None,
+        };
+        if let Some(g) = sp.general.filter(|g| self.get(*g).is_some()) {
+            return Some(g);
+        }
+        let apex = Self::triangle_apex(e.bounds, sp.direction);
+        self.lines_of(id)
+            .filter_map(|le| {
+                let l = le.line()?;
+                let (near, other) = if l.a.element == Some(id) {
+                    (l.points.first()?, l.b.element?)
+                } else {
+                    (l.points.last()?, l.a.element?)
+                };
+                Some((near.distance(apex), other))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, o)| o)
+    }
+
+    /// Union of the [`visual_bounds`](Self::visual_bounds) of all elements, or `None` when empty. Uses stored geometry, not routed lines; [`crate::layout::extent`] is the routed version.
+    pub fn extent(&self) -> Option<Rect> {
+        let mut it = self.elements.iter().map(|e| self.visual_bounds(e));
+        let first = it.next()?;
+        Some(it.fold(first, |a, b| a.union(&b)))
+    }
+
+    /// Bounding box of `e`: the stored polyline for lines with points, otherwise `bounds`.
+    pub fn visual_bounds(&self, e: &Element) -> Rect {
+        match &e.kind {
+            ElementKind::Line(l) if !l.points.is_empty() => {
+                let first = Rect::new(l.points[0].x, l.points[0].y, 0.0, 0.0);
+                l.points
+                    .iter()
+                    .fold(first, |r, p| r.union(&Rect::new(p.x, p.y, 0.0, 0.0)))
+            }
+            _ => e.bounds,
+        }
+    }
+}

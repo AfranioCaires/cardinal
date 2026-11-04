@@ -1,0 +1,27 @@
+//! Geometry of drawn diagrams: shapes, line routes, cardinality labels and hit testing.
+//!
+//! The model stores approximate positions; this module computes what is actually
+//! drawn. `geometry` describes element outlines and clipping, `routing` computes the
+//! polyline of a [`Line`](crate::model::Line) and the box of a cardinality label,
+//! `hit` answers "what is under this point" and "what is inside this rectangle", and
+//! `transform` moves, closes over and clones element sets. Logical diagrams delegate
+//! line routing to [`crate::route`]. Everything works in diagram units and never mutates
+//! through shared state, so the renderer and the exporters can call it freely.
+
+mod geometry;
+mod hit;
+mod routing;
+mod transform;
+
+pub use geometry::*;
+pub use hit::*;
+pub use routing::*;
+pub use transform::*;
+
+/// Height of one field row in a logical table, in diagram units.
+pub const ROW_H: f32 = crate::convert::ROW_H;
+/// Height of a logical table's title bar, in diagram units.
+pub const HEADER_H: f32 = crate::convert::HEADER_H;
+
+#[cfg(test)]
+mod tests;

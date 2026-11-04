@@ -1,0 +1,213 @@
+//! Project: the saved document that holds several related models.
+//!
+//! A [`Project`] contains [`Model`]s (each wrapping one [`Diagram`]), the
+//! [`ModelLink`]s that record conceptual to logical derivations, plus comments,
+//! snapshots and app settings. Ids are small strings or integers allocated by the
+//! `next_*` methods; removing a model also removes everything that referenced it.
+//! [`crate::format`] reads and writes this type.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::convert::DecisionKey;
+use crate::geom::Rect;
+use crate::model::{Diagram, DiagramKind, ElementId};
+
+/// Identifier of a model inside a project, generated as `m1`, `m2`, ...
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ModelId(pub String);
+
+impl std::fmt::Display for ModelId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A diagram in a project, with its saved views.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Model {
+    pub id: ModelId,
+    pub diagram: Diagram,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<View>,
+}
+
+/// A named subset of a model's elements, shown with its own positions.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct View {
+    pub id: String,
+    pub name: String,
+    /// Elements shown in this view.
+    pub members: Vec<ElementId>,
+    /// Per-view bounds that override the model's own; elements missing here keep theirs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub positions: BTreeMap<ElementId, Rect>,
+}
+
+/// Derivation of a logical model from a conceptual one, kept so [`crate::sync`] can re-run it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModelLink {
+    /// The conceptual source model.
+    pub from: ModelId,
+    /// The generated logical model.
+    pub to: ModelId,
+    /// The user's answers to conversion decisions, as option indices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<(DecisionKey, usize)>,
+    /// For each logical table in `to`, the conceptual elements it came from. Tables added by hand are absent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trace: BTreeMap<ElementId, Vec<ElementId>>,
+    /// Logical diagram exactly as the last sync or conversion produced it, the common ancestor of the merge. `None` in projects saved before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<Diagram>,
+    /// The trace that goes with `baseline`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub baseline_trace: BTreeMap<ElementId, Vec<ElementId>>,
+}
+
+/// A review comment pinned to a model, an element or a canvas position.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Comment {
+    /// Unique within the project; allocated by [`Project::next_comment_id`].
+    pub id: u32,
+    pub model: ModelId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<ElementId>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    pub text: String,
+    /// RFC 3339 timestamp. Empty when unknown.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created: String,
+    #[serde(default)]
+    pub resolved: bool,
+    /// Id of the comment this one answers, forming a thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<u32>,
+    /// Canvas position `[x, y]` for a pin that is not attached to an element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f32; 2]>,
+}
+
+/// A labeled full copy of a model's diagram that the user can restore later.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub id: u32,
+    pub model: ModelId,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created: String,
+    pub diagram: Diagram,
+}
+
+/// The whole saved document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Project {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    pub models: Vec<Model>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<ModelLink>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snapshots: Vec<Snapshot>,
+    /// Free-form per-project settings owned by the app; unknown keys must be preserved.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, serde_json::Value>,
+}
+
+impl Project {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            author: String::new(),
+            notes: String::new(),
+            models: Vec::new(),
+            links: Vec::new(),
+            comments: Vec::new(),
+            snapshots: Vec::new(),
+            settings: BTreeMap::new(),
+        }
+    }
+
+    /// Creates a project named after `diagram` that contains it as its only model.
+    pub fn single(diagram: Diagram) -> Self {
+        let mut p = Self::new(diagram.name.clone());
+        p.author = diagram.author.clone();
+        p.add_model(diagram);
+        p
+    }
+
+    /// Next free `m<N>` id, one above the highest in use.
+    pub fn next_model_id(&self) -> ModelId {
+        let n = self
+            .models
+            .iter()
+            .filter_map(|m| m.id.0.strip_prefix('m')?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        ModelId(format!("m{}", n + 1))
+    }
+
+    /// Appends a model and returns its new id.
+    pub fn add_model(&mut self, diagram: Diagram) -> ModelId {
+        let id = self.next_model_id();
+        self.models.push(Model {
+            id: id.clone(),
+            diagram,
+            views: Vec::new(),
+        });
+        id
+    }
+
+    pub fn model(&self, id: &ModelId) -> Option<&Model> {
+        self.models.iter().find(|m| &m.id == id)
+    }
+    pub fn model_mut(&mut self, id: &ModelId) -> Option<&mut Model> {
+        self.models.iter_mut().find(|m| &m.id == id)
+    }
+
+    /// Removes a model together with the links, comments and snapshots that mention it.
+    pub fn remove_model(&mut self, id: &ModelId) {
+        self.models.retain(|m| &m.id != id);
+        self.links.retain(|l| &l.from != id && &l.to != id);
+        self.comments.retain(|c| &c.model != id);
+        self.snapshots.retain(|s| &s.model != id);
+    }
+
+    /// The link that generated the logical model `logical`, if any.
+    pub fn link_to(&self, logical: &ModelId) -> Option<&ModelLink> {
+        self.links.iter().find(|l| &l.to == logical)
+    }
+    pub fn link_to_mut(&mut self, logical: &ModelId) -> Option<&mut ModelLink> {
+        self.links.iter_mut().find(|l| &l.to == logical)
+    }
+
+    /// Links whose source is the conceptual model `conceptual`.
+    pub fn derived_from<'a>(
+        &'a self,
+        conceptual: &'a ModelId,
+    ) -> impl Iterator<Item = &'a ModelLink> + 'a {
+        self.links.iter().filter(move |l| &l.from == conceptual)
+    }
+
+    /// First model of the given diagram kind, in project order.
+    pub fn first_of_kind(&self, kind: DiagramKind) -> Option<&Model> {
+        self.models.iter().find(|m| m.diagram.kind == kind)
+    }
+
+    /// One above the highest comment id in use, starting at 1.
+    pub fn next_comment_id(&self) -> u32 {
+        self.comments.iter().map(|c| c.id).max().unwrap_or(0) + 1
+    }
+    /// One above the highest snapshot id in use, starting at 1.
+    pub fn next_snapshot_id(&self) -> u32 {
+        self.snapshots.iter().map(|c| c.id).max().unwrap_or(0) + 1
+    }
+}
