@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+
+[workspace.package]
+version = "4.0.0-alpha.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/AfranioCaires/cardinal"
+
+[workspace.dependencies]
+cardinal-core = { path = "crates/cardinal-core" }
+cardinal-legacy = { path = "crates/cardinal-legacy" }
+cardinal-layout = { path = "crates/cardinal-layout" }
+cardinal-interop = { path = "crates/cardinal-interop" }
+cardinal-sql = { path = "crates/cardinal-sql" }
+cardinal-reverse = { path = "crates/cardinal-reverse" }
+cardinal-analysis = { path = "crates/cardinal-analysis" }
+cardinal-i18n = { path = "crates/cardinal-i18n" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+quick-xml = "0.42"
+thiserror = "2"
+anyhow = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
