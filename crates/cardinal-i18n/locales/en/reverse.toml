@@ -1,0 +1,66 @@
+imported_model = "Imported model"
+
+[dialect]
+generic = "Generic SQL"
+
+[error]
+syntax = "Line {line}: {message}"
+no_tables = "No tables found."
+connect = "Could not connect to server {host}:{port}. Check the address, the port and whether the server is running. ({detail})"
+auth = "Wrong user or password for \"{user}\"."
+no_database = "The database \"{name}\" does not exist on the server."
+query = "Error reading the database structure: {detail}"
+
+[live]
+native_only = "Direct database connection is only available in the installed app. In the web version, import the database's SQL script."
+sqlserver_unavailable = "Direct connection to SQL Server is not available yet. Generate the database script in SQL Server Management Studio (Generate Scripts) and import it as SQL using the SQL Server dialect."
+
+[ddl]
+unrecognized = "Line {line}: statement \"{keyword}\" not recognized ({msg}); ignored."
+alter_unknown_table = "Line {line}: ALTER TABLE on \"{name}\", which was not created in the script; ignored."
+alter_ignored = "Line {line}: change \"{operation}\" on \"{name}\" ignored."
+statement_ignored = "Line {line}: statement \"{keyword}\" ignored (only CREATE TABLE and ALTER TABLE are imported)."
+duplicate_table = "Line {line}: table \"{name}\" was already created earlier; the new definition was ignored."
+multiple_pk = "Line {line}: table \"{name}\" has more than one primary key; the last one wins."
+
+[prisma]
+model_name = "Prisma model"
+expected_block = "expected \"model\", \"enum\", \"datasource\" or \"generator\", found \"{found}\"."
+no_name = "\"{kw}\" without a name."
+expected_brace = "expected \"{\" after \"{kw} {name}\"."
+unclosed_block = "block \"{kw} {name}\" was not closed with \"}\"."
+field_no_type = "field \"{field}\" without a type in model \"{name}\"."
+view_as_table = "Line {line}: \"view {name}\" imported as a table."
+composite_type_ignored = "Line {line}: composite type \"{name}\" (MongoDB) ignored."
+mongodb = "The provider is MongoDB, which is not relational: collections were imported as tables."
+unknown_type = "Line {line}: unknown type \"{ty}\" on field \"{model}.{field}\"; kept as is."
+scalar_list = "Line {line}: scalar list \"{model}.{field}\" only exists in PostgreSQL."
+enum_as_varchar = "The enum \"{name}\" became VARCHAR with a CHECK constraint on the columns that use it."
+implicit_needs_id = "The implicit N:N relation \"{name}\" needs a simple @id field in both models; ignored."
+implicit_join = "The implicit N:N relation between \"{a}\" and \"{b}\" produced the join table \"{name}\" (columns A and B), as Prisma does."
+
+[schema]
+what_pk = "the primary key"
+what_unique = "a UNIQUE constraint"
+what_fk = "the foreign key"
+what_fk_from = "the foreign key from \"{table}\""
+missing_column = "Table \"{table}\": {what} refers to column \"{column}\", which does not exist; constraint ignored."
+fk_unknown_table = "Table \"{table}\": the foreign key references \"{referenced}\", which was not found; ignored."
+fk_no_columns = "Table \"{table}\": the foreign key to \"{referenced}\" names no columns and the referenced table has no primary key; ignored."
+fk_column_count = "Table \"{table}\": the foreign key to \"{referenced}\" has different numbers of columns; ignored."
+
+[suggest]
+conceptual_name = "{name} (conceptual)"
+self_relationship = "Self-relationship"
+entity = "Table \"{table}\" becomes entity \"{entity}\" with {count} attribute(s)"
+entity_no_pk = "; it has no primary key, so the entity has no identifier."
+entity_weak = "; its primary key is made only of foreign keys, so it is identified by the relationships (weak entity)."
+entity_identifier = "; the primary key ({columns}) becomes the identifier."
+nn = "Table \"{table}\" has a composite primary key made only of the foreign keys to \"{a}\" and \"{b}\": it becomes the N:N relationship \"{table}\"."
+nn_attributes = "Table \"{table}\" has a composite primary key made only of the foreign keys to \"{a}\" and \"{b}\": it becomes the N:N relationship \"{table}\", and the remaining columns ({columns}) become attributes of the relationship."
+nn_cardinality = "The minimum cardinalities of an N:N do not appear in the logical model; (0,n) was suggested on both sides."
+fk = "The foreign key ({columns}) from \"{table}\" to \"{parent}\" becomes the {kind} relationship \"{name}\": each {table} links to at most one {parent}"
+fk_optional = "; since the column accepts null, the \"{parent}\" side became (0,1)."
+fk_required = "; since the column is required, the \"{parent}\" side became (1,1)."
+fk_one_one = " The columns are also a key of \"{table}\", so each {parent} has at most one {table}."
+fk_in_pk = " The foreign key is part of the primary key of \"{table}\": it may be a 1:1 relationship or \"{table}\" is a weak entity, identified by \"{parent}\"."

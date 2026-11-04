@@ -1,0 +1,12 @@
+[package]
+name = "cardinal-i18n"
+description = "Translations for Cardinal: catalogs compiled into the binary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sys-locale = "0.3"
+
+[build-dependencies]
+toml = "0.8"

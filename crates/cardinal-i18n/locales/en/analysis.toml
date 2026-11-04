@@ -1,0 +1,211 @@
+join_and = "{init} and {last}"
+unnamed = "(unnamed)"
+
+[decompose]
+missing_table = "Table not found."
+select_table = "Select a table from the logical model."
+already_3nf = "The table is already in 3NF: there is nothing to decompose."
+unknown_column = "The column \"{column}\" does not exist in the table {table}. Use the column names."
+
+[findings]
+kind_entity = "entity"
+kind_associative = "associative entity"
+empty_name_entity = "There is an unnamed {what}."
+reserved_entity = "The name of the {what} {name} is a reserved SQL word."
+no_identifier = "The entity {name} has no identifier attribute."
+composite_formed_by = "made up of {names}"
+composite_attribute = "the composite attribute {names}"
+composite_identifier = "The entity {name} has a composite identifier: {detail}."
+associative_few_links = "The associative entity {name} links {count} entity(ies); it must link at least two."
+empty_name_relationship = "There is an unnamed relationship."
+reserved_relationship = "The name of the relationship {name} is a reserved SQL word."
+relationship_few_links = "The relationship {name} has {count} link(s) to entities; it needs at least two."
+many_to_many_attributes = "The N:N relationship {name} (between {entities}) has attributes; they will go to the relationship table."
+one_to_one_optional = "The relationship {name} (between {entities}) is (0,1) on both sides."
+empty_name_attribute = "There is an unnamed attribute."
+reserved_attribute = "The name of the attribute {name} is a reserved SQL word."
+multivalued = "The attribute {name} is multivalued and should become a table of its own in the logical model."
+kind_union = "The union"
+kind_specialization = "The specialization"
+no_general = "{what} #{id} is not linked to a generic entity."
+no_subtypes = "{what} of {general} has no specialized entity."
+relationship_to_relationship = "The relationships {names} are linked to each other."
+no_cardinality = "The link between {names} has no cardinality."
+loose_one = "The attribute {names} is not linked to any element."
+loose_many = "The attributes {names} are not linked to any entity or relationship."
+duplicate_entities = "The entities {names} have the same name."
+duplicate_relationships = "There are {count} relationships named {name}."
+duplicate_attributes = "{owner} has more than one attribute named {name}."
+empty_name_table = "There is an unnamed table."
+reserved_table = "The name of the table {name} is a reserved SQL word."
+non_portable_table = "The name of the table {name} has spaces, accents or symbols."
+table_no_fields = "The table {name} has no fields."
+table_no_pk = "The table {name} has no primary key."
+reserved_field = "The field {field} of the table {table} is a reserved SQL word."
+non_portable_field = "The field {field} of the table {table} has spaces, accents or symbols."
+field_no_type = "The field {field} of the table {table} has no data type."
+unnamed_fields = "The table {table} has {count} unnamed field(s)."
+duplicate_fields = "The table {table} has {count} fields named {name}."
+duplicate_tables = "The tables {names} have the same name."
+fk_missing_table = "The foreign key {fk} of the table {table} references a table that does not exist."
+fk_missing_fields = "The foreign key {fk} of the table {table} points to fields that do not exist."
+fk_count_mismatch = "The foreign key {fk} of the table {table} has {count} field(s), but references {referenced_count} field(s) of {referenced}."
+fk_no_pk = "The foreign key {fk} of the table {table} references {referenced}, which has no primary key."
+fk_not_key = "The foreign key {fk} of the table {table} has {count} field(s), but the primary key of {referenced} has {pk_count}: the referenced fields do not match the key."
+fk_type_mismatch = "The field {field} of the table {table} is {field_type}, but references {referenced}.{referenced_field} of type {referenced_type}."
+cycle_self = "The table {table} references itself through a NOT NULL foreign key."
+cycle = "The tables {tables} reference each other in a cycle through NOT NULL foreign keys."
+
+[normalize]
+limit_exceeded = "The analysis exceeded the limit of {limit} attribute combinations; reduce the number of attributes or dependencies."
+unknown_attribute = "The dependency \"{fd}\" uses the attribute \"{attr}\", which does not belong to the table."
+no_attributes = "The table has no attributes."
+parse_error = "Line {line}: {message}"
+nf_first = "1NF"
+nf_second = "2NF"
+nf_third = "3NF"
+nf_bcnf = "BCNF"
+explain_constant = "{attrs} has a fixed value, which does not depend on the key {key}: it is a partial dependency and violates 2NF."
+explain_partial = "{attrs} depends on {part}, which is only part of the key {key}. In 2NF, every attribute that is not part of a key must depend on the whole key; move {attrs} to a table of its own identified by {part}."
+explain_bcnf = "{lhs} determines {attr}, but is not a superkey. Since {attr} is part of a candidate key, 3NF is satisfied; BCNF, however, requires every determinant to be a superkey."
+explain_transitive = "{attr} depends on {lhs}, which is not a key: the key determines {lhs}, which in turn determines {attr} (transitive dependency). 3NF forbids this; move {attr} to a table identified by {lhs}."
+parse_unbalanced = "unbalanced braces {{ }} on {side}."
+parse_misplaced = "misplaced braces {{ }} on {side}."
+parse_empty_attr = "empty attribute on {side} (stray comma?)."
+parse_bad_name = "\"{name}\" is not a valid attribute name."
+parse_expected_fd = "expected a dependency in the format \"a, b -> c\" (missing \"->\")."
+parse_header_order = "the attribute list \"Table(a, b, c)\" must come before the dependencies, only once."
+parse_missing_table_name = "the table name is missing before \"(\"."
+side_list = "the attribute list"
+parse_needs_attribute = "the table needs at least one attribute."
+side_left = "the left side"
+side_right = "the right side"
+parse_missing_rhs = "the right side of the dependency is missing."
+parse_missing_lhs = "the left side of the dependency is missing (use {} for an empty determinant)."
+parse_not_in_list = "the attribute \"{name}\" is not in the table's attribute list."
+parse_one_arrow = "use only one arrow \"->\" per line."
+
+[rules.composite_identifier]
+title = "Composite identifier"
+description = "Flags entities identified by more than one attribute or by a composite attribute."
+why = "A composite identifier is valid, but it becomes a primary key with several columns, which will be copied into every table that references this one. Check that no single attribute already identifies the occurrence."
+
+[rules.duplicate_attribute_name]
+title = "Repeated attributes"
+description = "The same element cannot have two attributes with the same name."
+why = "Each attribute describes a different property; repeating the name indicates a duplicated property and produces conflicting columns in the table."
+
+[rules.duplicate_entity_name]
+title = "Entities with the same name"
+description = "Two entities cannot have the same name (ignoring case and accents)."
+why = "Each entity represents a distinct set of objects and becomes a table; two sets with the same name confuse the reader and produce conflicting tables. If it is the same set, draw it only once and link it to all the relationships."
+
+[rules.duplicate_field_name]
+title = "Repeated fields"
+description = "A table cannot have two fields with the same name."
+why = "The column name is how queries find it; two fields with the same name in the same table make the schema invalid."
+
+[rules.duplicate_relationship_name]
+title = "Relationships with the same name"
+description = "Relationships with the same name (ignoring case and accents)."
+why = "Repeated generic names, such as \"has\", say little about the meaning of each association, and relationships that become tables will have conflicting names. Prefer verbs that explain the association, such as \"issues\" or \"enrolls in\"."
+
+[rules.duplicate_table_name]
+title = "Tables with the same name"
+description = "Two tables cannot have the same name (ignoring case and accents)."
+why = "In a schema, the name identifies the table; most databases are case-insensitive, so \"Customer\" and \"customer\" are the same table."
+
+[rules.empty_name]
+title = "Unnamed element"
+description = "Entities, relationships, attributes, tables and fields need a name."
+why = "The name is the first documentation of a model: it is how other people understand what each element represents, and it becomes the name of the table or column."
+
+[rules.entity_without_identifier]
+title = "Entity without identifier"
+description = "Every entity (except specializations, which inherit the identifier) needs at least one identifier attribute."
+why = "The identifier is what tells one occurrence of the entity apart from all the others; without it there is no way to know which customer or which order we are talking about. In the logical model it becomes the table's primary key."
+
+[rules.field_without_type]
+title = "Field without type"
+description = "Every field needs a data type."
+why = "The data type tells the database what the column can hold (numbers, text, dates) and how much space to reserve; without it, the table cannot be created."
+
+[rules.foreign_key_mismatch]
+title = "Inconsistent foreign key"
+description = "The foreign key must have the same fields, in number and type, as the referenced primary key."
+why = "A foreign key holds the value of another row's primary key. If the number of fields or the types do not match, the values cannot be compared and the database rejects the constraint."
+
+[rules.link_without_cardinality]
+title = "Link without cardinality"
+description = "Every link between an entity and a relationship must state the cardinality."
+why = "The cardinality says how many times an occurrence of the entity can (maximum) and must (minimum) take part in the relationship. It decides, during conversion, whether the relationship becomes a foreign key or a table of its own."
+
+[rules.loose_attribute]
+title = "Loose attribute"
+description = "Attributes must be linked to an entity, a relationship or another (composite) attribute."
+why = "An attribute is always a property of something. Loose in the diagram, it describes nothing and is lost in the conversion to the logical model."
+
+[rules.many_to_many_with_attributes]
+title = "N:N relationship with attributes"
+description = "Flags many-to-many relationships that have attributes."
+why = "In an N:N relationship, the attribute belongs to the pair of occurrences, not to a single entity, like the quantity of a product in an order. In the conversion it goes to the table created for the relationship."
+
+[rules.multivalued_attribute]
+title = "Multivalued attribute"
+description = "Flags multivalued attributes, which usually become a table of their own."
+why = "A column of a relational table holds a single value per row (first normal form). That is why a multivalued attribute, such as several phone numbers, usually becomes a table of its own linked to the entity."
+
+[rules.non_portable_name]
+title = "Name with spaces or accents"
+description = "Table and field names with spaces, accents or symbols."
+why = "Many databases do not accept spaces, accents or symbols in unquoted names, and the behavior varies from one database to another. Use only unaccented letters, digits and \"_\", such as \"birth_date\"."
+
+[rules.not_null_foreign_key_cycle]
+title = "Cycle of mandatory foreign keys"
+description = "Tables that reference each other in a cycle through NOT NULL foreign keys."
+why = "If A requires a row of B and B requires a row of A, neither can receive its first row. Make at least one of the foreign keys optional (accepting null) or rethink the model."
+
+[rules.one_to_one_both_optional]
+title = "1:1 optional on both sides"
+description = "Binary relationships with (0,1) cardinality on both sides."
+why = "With (0,1) on both sides, neither entity is required to take part, and there is no natural side to receive the foreign key: it will have to accept nulls. Check whether one side is actually mandatory (1,1)."
+
+[rules.relationship_few_links]
+title = "Relationship with fewer than two links"
+description = "Relationships (and associative entities) must connect at least two entities; a self-relationship counts twice."
+why = "A relationship represents an association between entity occurrences, so it always has at least two sides. If the same entity appears on both sides, it is a self-relationship, drawn with two lines."
+
+[rules.relationship_to_relationship]
+title = "Relationship linked to a relationship"
+description = "In Heuser notation, relationships connect only to entities."
+why = "A relationship associates entities, not other relationships. If you need to relate a relationship to something, turn it into an associative entity."
+
+[rules.reserved_word]
+title = "Reserved SQL word"
+description = "Names that coincide with reserved SQL words (ORDER, USER, DATE, …)."
+why = "Words such as ORDER or USER are part of the SQL language; used as a table or column name, they require quotes in every statement and cause hard-to-understand errors. A more specific name, such as \"order_date\", avoids the problem."
+
+[rules.specialization_without_general]
+title = "Specialization without a generic entity"
+description = "Specializations and unions must be linked to a generic entity through the vertex of the triangle."
+why = "A specialization splits the occurrences of a generic entity into subsets. Without the generic entity, there is nothing to specialize and nowhere to inherit the identifier from."
+
+[rules.specialization_without_subtypes]
+title = "Specialization without specialized entities"
+description = "Specializations and unions need at least one specialized entity."
+why = "A specialization exists to indicate the subsets (such as Individual and Company) of the generic entity. Without them, the triangle represents nothing."
+
+[rules.table_without_fields]
+title = "Table without fields"
+description = "Every table needs at least one field."
+why = "A table stores data in columns; with no column it stores nothing."
+
+[rules.table_without_primary_key]
+title = "Table without primary key"
+description = "Every table needs a primary key."
+why = "The primary key guarantees that each row is unique and can be referenced by other tables. Without it, duplicate rows become possible and foreign keys have nothing to reference."
+
+[severity]
+error = "Error"
+warning = "Warning"
+hint = "Hint"

@@ -1,0 +1,211 @@
+join_and = "{init} e {last}"
+unnamed = "(sem nome)"
+
+[decompose]
+missing_table = "tabela inexistente"
+select_table = "Selecione uma tabela do modelo lógico."
+already_3nf = "A tabela já está na 3FN: não há o que decompor."
+unknown_column = "A coluna \"{column}\" não existe na tabela {table}. Use os nomes das colunas."
+
+[findings]
+kind_entity = "entidade"
+kind_associative = "entidade associativa"
+empty_name_entity = "Há uma {what} sem nome."
+reserved_entity = "O nome da {what} {name} é uma palavra reservada do SQL."
+no_identifier = "A entidade {name} não tem atributo identificador."
+composite_formed_by = "formado por {names}"
+composite_attribute = "o atributo composto {names}"
+composite_identifier = "A entidade {name} tem identificador composto: {detail}."
+associative_few_links = "A entidade associativa {name} liga {count} entidade(s); precisa ligar ao menos duas."
+empty_name_relationship = "Há um relacionamento sem nome."
+reserved_relationship = "O nome do relacionamento {name} é uma palavra reservada do SQL."
+relationship_few_links = "O relacionamento {name} tem {count} ligação(ões) com entidades; precisa de ao menos duas."
+many_to_many_attributes = "O relacionamento N:N {name} (entre {entities}) tem atributos; eles irão para a tabela do relacionamento."
+one_to_one_optional = "O relacionamento {name} (entre {entities}) é (0,1) dos dois lados."
+empty_name_attribute = "Há um atributo sem nome."
+reserved_attribute = "O nome do atributo {name} é uma palavra reservada do SQL."
+multivalued = "O atributo {name} é multivalorado e deve virar uma tabela própria no modelo lógico."
+kind_union = "A união"
+kind_specialization = "A especialização"
+no_general = "{what} #{id} não está ligada a uma entidade genérica."
+no_subtypes = "{what} de {general} não tem nenhuma entidade especializada."
+relationship_to_relationship = "Os relacionamentos {names} estão ligados entre si."
+no_cardinality = "A ligação entre {names} não tem cardinalidade."
+loose_one = "O atributo {names} não está ligado a nenhum elemento."
+loose_many = "Os atributos {names} não estão ligados a nenhuma entidade ou relacionamento."
+duplicate_entities = "As entidades {names} têm o mesmo nome."
+duplicate_relationships = "Há {count} relacionamentos chamados {name}."
+duplicate_attributes = "{owner} tem mais de um atributo chamado {name}."
+empty_name_table = "Há uma tabela sem nome."
+reserved_table = "O nome da tabela {name} é uma palavra reservada do SQL."
+non_portable_table = "O nome da tabela {name} tem espaços, acentos ou símbolos."
+table_no_fields = "A tabela {name} não tem campos."
+table_no_pk = "A tabela {name} não tem chave primária."
+reserved_field = "O campo {field} da tabela {table} é uma palavra reservada do SQL."
+non_portable_field = "O campo {field} da tabela {table} tem espaços, acentos ou símbolos."
+field_no_type = "O campo {field} da tabela {table} não tem tipo de dado."
+unnamed_fields = "A tabela {table} tem {count} campo(s) sem nome."
+duplicate_fields = "A tabela {table} tem {count} campos chamados {name}."
+duplicate_tables = "As tabelas {names} têm o mesmo nome."
+fk_missing_table = "A chave estrangeira {fk} da tabela {table} referencia uma tabela que não existe."
+fk_missing_fields = "A chave estrangeira {fk} da tabela {table} aponta para campos que não existem."
+fk_count_mismatch = "A chave estrangeira {fk} da tabela {table} tem {count} campo(s), mas referencia {referenced_count} campo(s) de {referenced}."
+fk_no_pk = "A chave estrangeira {fk} da tabela {table} referencia {referenced}, que não tem chave primária."
+fk_not_key = "A chave estrangeira {fk} da tabela {table} tem {count} campo(s), mas a chave primária de {referenced} tem {pk_count}: os campos referenciados não correspondem à chave."
+fk_type_mismatch = "O campo {field} da tabela {table} é {field_type}, mas referencia {referenced}.{referenced_field} do tipo {referenced_type}."
+cycle_self = "A tabela {table} referencia a si mesma por uma chave estrangeira NOT NULL."
+cycle = "As tabelas {tables} se referenciam em ciclo por chaves estrangeiras NOT NULL."
+
+[normalize]
+limit_exceeded = "A análise passou do limite de {limit} combinações de atributos; reduza o número de atributos ou de dependências."
+unknown_attribute = "A dependência \"{fd}\" usa o atributo \"{attr}\", que não pertence à tabela."
+no_attributes = "A tabela não tem atributos."
+parse_error = "Linha {line}: {message}"
+nf_first = "1FN"
+nf_second = "2FN"
+nf_third = "3FN"
+nf_bcnf = "FNBC"
+explain_constant = "{attrs} tem valor fixo, que não depende da chave {key}: é uma dependência parcial e viola a 2FN."
+explain_partial = "{attrs} depende de {part}, que é só uma parte da chave {key}. Na 2FN, todo atributo que não pertence a uma chave deve depender da chave inteira; mova {attrs} para uma tabela própria identificada por {part}."
+explain_bcnf = "{lhs} determina {attr}, mas não é superchave. Como {attr} faz parte de uma chave candidata, a 3FN é respeitada; a FNBC, porém, exige que todo determinante seja superchave."
+explain_transitive = "{attr} depende de {lhs}, que não é chave: a chave determina {lhs}, que por sua vez determina {attr} (dependência transitiva). A 3FN proíbe isso; mova {attr} para uma tabela identificada por {lhs}."
+parse_unbalanced = "chaves {{ }} desbalanceadas no lado {side}."
+parse_misplaced = "chaves {{ }} fora do lugar no lado {side}."
+parse_empty_attr = "atributo vazio no lado {side} (vírgula sobrando?)."
+parse_bad_name = "\"{name}\" não é um nome de atributo válido."
+parse_expected_fd = "esperava uma dependência no formato \"a, b -> c\" (falta \"->\")."
+parse_header_order = "a lista de atributos \"Tabela(a, b, c)\" deve vir antes das dependências, uma única vez."
+parse_missing_table_name = "falta o nome da tabela antes de \"(\"."
+side_list = "da lista de atributos"
+parse_needs_attribute = "a tabela precisa de ao menos um atributo."
+side_left = "esquerdo"
+side_right = "direito"
+parse_missing_rhs = "falta o lado direito da dependência."
+parse_missing_lhs = "falta o lado esquerdo da dependência (use {} para um determinante vazio)."
+parse_not_in_list = "o atributo \"{name}\" não está na lista de atributos da tabela."
+parse_one_arrow = "use apenas uma seta \"->\" por linha."
+
+[rules.composite_identifier]
+title = "Identificador composto"
+description = "Indica entidades identificadas por mais de um atributo ou por um atributo composto."
+why = "Um identificador composto é válido, mas vira uma chave primária com várias colunas, que será copiada para toda tabela que referenciar esta. Confirme que nenhum atributo sozinho já identifica a ocorrência."
+
+[rules.duplicate_attribute_name]
+title = "Atributos repetidos"
+description = "Um mesmo elemento não pode ter dois atributos com o mesmo nome."
+why = "Cada atributo descreve uma propriedade diferente; repetir o nome indica uma propriedade duplicada e gera colunas em conflito na tabela."
+
+[rules.duplicate_entity_name]
+title = "Entidades com o mesmo nome"
+description = "Duas entidades não podem ter o mesmo nome (sem diferenciar maiúsculas nem acentos)."
+why = "Cada entidade representa um conjunto distinto de objetos e vira uma tabela; dois conjuntos com o mesmo nome confundem o leitor e geram tabelas em conflito. Se é o mesmo conjunto, desenhe-o uma vez só e ligue-o a todos os relacionamentos."
+
+[rules.duplicate_field_name]
+title = "Campos repetidos"
+description = "Uma tabela não pode ter dois campos com o mesmo nome."
+why = "O nome da coluna é como as consultas a encontram; dois campos com o mesmo nome na mesma tabela tornam o esquema inválido."
+
+[rules.duplicate_relationship_name]
+title = "Relacionamentos com o mesmo nome"
+description = "Relacionamentos com o mesmo nome (sem diferenciar maiúsculas nem acentos)."
+why = "Nomes genéricos repetidos, como \"possui\", dizem pouco sobre o significado de cada associação, e relacionamentos que viram tabela terão nomes em conflito. Prefira verbos que expliquem a associação, como \"emite\" ou \"matricula-se em\"."
+
+[rules.duplicate_table_name]
+title = "Tabelas com o mesmo nome"
+description = "Duas tabelas não podem ter o mesmo nome (sem diferenciar maiúsculas nem acentos)."
+why = "Num esquema, o nome identifica a tabela; a maioria dos bancos não diferencia maiúsculas, então \"Cliente\" e \"cliente\" são a mesma tabela."
+
+[rules.empty_name]
+title = "Elemento sem nome"
+description = "Entidades, relacionamentos, atributos, tabelas e campos precisam de nome."
+why = "O nome é a primeira documentação de um modelo: é por ele que outras pessoas entendem o que cada elemento representa, e é ele que vira o nome da tabela ou da coluna."
+
+[rules.entity_without_identifier]
+title = "Entidade sem identificador"
+description = "Toda entidade (exceto especializações, que herdam o identificador) precisa de ao menos um atributo identificador."
+why = "O identificador é o que distingue uma ocorrência da entidade de todas as outras; sem ele, não há como saber de qual cliente ou de qual pedido estamos falando. No modelo lógico, ele vira a chave primária da tabela."
+
+[rules.field_without_type]
+title = "Campo sem tipo"
+description = "Todo campo precisa de um tipo de dado."
+why = "O tipo de dado diz ao banco o que a coluna pode guardar (números, textos, datas) e quanto espaço reservar; sem ele, não é possível criar a tabela."
+
+[rules.foreign_key_mismatch]
+title = "Chave estrangeira inconsistente"
+description = "A chave estrangeira precisa ter os mesmos campos, em número e tipo, da chave primária referenciada."
+why = "Uma chave estrangeira guarda o valor da chave primária de outra linha. Se o número de campos ou os tipos não batem, os valores não podem ser comparados e o banco recusa a restrição."
+
+[rules.link_without_cardinality]
+title = "Ligação sem cardinalidade"
+description = "Toda ligação entre entidade e relacionamento precisa indicar a cardinalidade."
+why = "A cardinalidade diz quantas vezes uma ocorrência da entidade pode (máxima) e deve (mínima) participar do relacionamento. É ela que decide, na conversão, se o relacionamento vira chave estrangeira ou tabela própria."
+
+[rules.loose_attribute]
+title = "Atributo solto"
+description = "Atributos precisam estar ligados a uma entidade, a um relacionamento ou a outro atributo (composto)."
+why = "Um atributo é sempre uma propriedade de alguma coisa. Solto no diagrama, ele não descreve nada e se perde na conversão para o modelo lógico."
+
+[rules.many_to_many_with_attributes]
+title = "Relacionamento N:N com atributos"
+description = "Indica relacionamentos muitos-para-muitos que têm atributos."
+why = "Num relacionamento N:N, o atributo pertence ao par de ocorrências, e não a uma entidade só, como a quantidade de um produto num pedido. Na conversão ele vai para a tabela criada para o relacionamento."
+
+[rules.multivalued_attribute]
+title = "Atributo multivalorado"
+description = "Indica atributos multivalorados, que normalmente viram uma tabela própria."
+why = "Uma coluna de tabela relacional guarda um único valor por linha (primeira forma normal). Por isso um atributo multivalorado, como vários telefones, costuma virar uma tabela própria ligada à entidade."
+
+[rules.non_portable_name]
+title = "Nome com espaços ou acentos"
+description = "Nomes de tabelas e campos com espaços, acentos ou símbolos."
+why = "Muitos bancos não aceitam espaços, acentos ou símbolos em nomes sem aspas, e o comportamento muda de um banco para outro. Use apenas letras sem acento, números e \"_\", como \"data_nascimento\"."
+
+[rules.not_null_foreign_key_cycle]
+title = "Ciclo de chaves estrangeiras obrigatórias"
+description = "Tabelas que se referenciam em ciclo por chaves estrangeiras NOT NULL."
+why = "Se A exige uma linha de B e B exige uma linha de A, nenhuma das duas pode receber a primeira linha. Torne ao menos uma das chaves estrangeiras opcional (aceitando nulo) ou reveja o modelo."
+
+[rules.one_to_one_both_optional]
+title = "1:1 opcional dos dois lados"
+description = "Relacionamentos binários com cardinalidade (0,1) nos dois lados."
+why = "Com (0,1) dos dois lados, nenhuma das entidades é obrigada a participar, e não há um lado natural para receber a chave estrangeira: ela terá de aceitar nulos. Verifique se algum lado é, na verdade, obrigatório (1,1)."
+
+[rules.relationship_few_links]
+title = "Relacionamento com menos de duas ligações"
+description = "Relacionamentos (e entidades associativas) precisam ligar ao menos duas entidades; um autorrelacionamento conta duas vezes."
+why = "Um relacionamento representa uma associação entre ocorrências de entidades, então ele sempre tem pelo menos dois lados. Se a mesma entidade aparece nos dois lados, trata-se de um autorrelacionamento, desenhado com duas linhas."
+
+[rules.relationship_to_relationship]
+title = "Relacionamento ligado a relacionamento"
+description = "Na notação de Heuser, relacionamentos se ligam apenas a entidades."
+why = "Um relacionamento associa entidades, não outros relacionamentos. Se você precisa relacionar um relacionamento com algo, transforme-o em uma entidade associativa."
+
+[rules.reserved_word]
+title = "Palavra reservada do SQL"
+description = "Nomes que coincidem com palavras reservadas do SQL (ORDER, USER, DATE, …)."
+why = "Palavras como ORDER ou USER fazem parte da linguagem SQL; usadas como nome de tabela ou coluna, exigem aspas em todo comando e causam erros difíceis de entender. Um nome mais específico, como \"data_pedido\", evita o problema."
+
+[rules.specialization_without_general]
+title = "Especialização sem entidade genérica"
+description = "Especializações e uniões precisam estar ligadas a uma entidade genérica pelo vértice do triângulo."
+why = "Uma especialização divide as ocorrências de uma entidade genérica em subconjuntos. Sem a entidade genérica, não há o que especializar nem de onde herdar o identificador."
+
+[rules.specialization_without_subtypes]
+title = "Especialização sem entidades especializadas"
+description = "Especializações e uniões precisam de ao menos uma entidade especializada."
+why = "A especialização existe para indicar os subconjuntos (como Pessoa Física e Pessoa Jurídica) da entidade genérica. Sem eles, o triângulo não representa nada."
+
+[rules.table_without_fields]
+title = "Tabela sem campos"
+description = "Toda tabela precisa de ao menos um campo."
+why = "Uma tabela guarda dados em colunas; sem nenhuma coluna ela não guarda nada."
+
+[rules.table_without_primary_key]
+title = "Tabela sem chave primária"
+description = "Toda tabela precisa de uma chave primária."
+why = "A chave primária garante que cada linha seja única e possa ser referenciada por outras tabelas. Sem ela, linhas duplicadas passam a ser possíveis e as chaves estrangeiras não têm o que referenciar."
+
+[severity]
+error = "Erro"
+warning = "Aviso"
+hint = "Dica"

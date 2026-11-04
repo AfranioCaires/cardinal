@@ -1,0 +1,6 @@
+edit_label = "Editar como texto"
+applied = "Texto aplicado ao desenho. Ctrl Z desfaz."
+mermaid_hint = "erDiagram do Mermaid: A ||--o{ B : rotulo. O Mermaid não guarda posições, cores nem o rótulo das especializações; o resto volta ao aplicar."
+apply = "Aplicar ao desenho"
+reload = "Recarregar do desenho"
+outdated = "O desenho mudou desde que este texto foi gerado. Aplicar sobrescreve essas mudanças."

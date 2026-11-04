@@ -1,0 +1,18 @@
+line_too_short = "Ligação {id} sem pontos suficientes; ignorada."
+
+[error]
+corrupt = "arquivo do brModelo 3 corrompido: {detail}"
+not_a_diagram = "não é um diagrama do brModelo 3 ({why})"
+no_diagram_tag = "XML sem <DIAGRAMA>"
+unknown_kind = "tipo de diagrama desconhecido"
+no_diagram = "sem diagrama"
+unexpected_object = "objeto inesperado"
+
+[xml]
+invalid = "XML inválido perto da posição {pos}: {msg}"
+close_without_open = "fechamento sem abertura"
+unexpected_end = "fim inesperado"
+unquoted_attribute = "valor de atributo sem aspas"
+unclosed_block = "bloco não fechado"
+unexpected_char = "caractere inesperado"
+name_expected = "nome esperado"

@@ -1,0 +1,6 @@
+edit_label = "Edit as text"
+applied = "Text applied to the diagram. Ctrl Z undoes."
+mermaid_hint = "Mermaid erDiagram: A ||--o{ B : label. Mermaid does not keep positions, colors or the label of specializations; everything else comes back on apply."
+apply = "Apply to diagram"
+reload = "Reload from diagram"
+outdated = "The diagram changed since this text was generated. Applying overwrites those changes."
