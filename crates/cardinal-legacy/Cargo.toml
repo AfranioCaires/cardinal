@@ -1,0 +1,12 @@
+[package]
+name = "cardinal-legacy"
+description = "Readers for legacy brModelo 3 files (.brM3 Java serialization, .xml, templates)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-i18n.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
