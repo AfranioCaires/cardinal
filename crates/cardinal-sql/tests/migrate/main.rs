@@ -1,0 +1,64 @@
+#[path = "../common/mod.rs"]
+mod common;
+
+mod columns;
+mod keys;
+mod scenarios;
+mod tables;
+
+use cardinal_core::{ConstraintKind, Diagram, ElementId};
+use cardinal_sql::{diff, migration_script, Change, Dialect, Options, Severity, TablePair};
+use common::*;
+
+struct Base {
+    d: Diagram,
+    customer: ElementId,
+    order: ElementId,
+}
+
+fn base() -> Base {
+    let mut d = diagram();
+    let customer = table(
+        &mut d,
+        "Customer",
+        vec![
+            f("code", "INT"),
+            f("name", "VARCHAR(80)"),
+            f("email", "VARCHAR(100)"),
+        ],
+        vec![pk(&[0]), uq(&[2])],
+    );
+    let order = table(
+        &mut d,
+        "Purchase",
+        vec![f("number", "INT"), f("customer", "INT")],
+        vec![pk(&[0])],
+    );
+    table_mut(&mut d, order)
+        .constraints
+        .push(fk_actions(fk(&[1], customer, &[0]), "CASCADE", ""));
+    Base { d, customer, order }
+}
+
+fn scripts(old: &Diagram, new: &Diagram) -> String {
+    let changes = diff(old, new);
+    let mut s = String::new();
+    for dialect in Dialect::ALL {
+        let ddl = migration_script(&changes, old, new, dialect, &Options::default());
+        s.push_str(&format!("-- {}\n{}", dialect.name(), ddl.text));
+        for p in &ddl.problems {
+            s.push_str(&format!("-- [{}] {}\n", p.severity.label(), p.message));
+        }
+    }
+    s
+}
+
+fn pair(b: &Base, id: ElementId) -> TablePair {
+    let _ = b;
+    TablePair { old: id, new: id }
+}
+
+fn check(name: &str, old: &Diagram, new: &Diagram, expected: &[Change]) {
+    assert_eq!(diff(old, new), expected, "{name}");
+    snapshot(&format!("mig_{name}"), &scripts(old, new));
+}
