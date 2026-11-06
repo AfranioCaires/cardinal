@@ -1,0 +1,142 @@
+use super::*;
+use cardinal_core::model::*;
+
+fn col(t: &str, n: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
+    ColumnRow {
+        table: t.into(),
+        name: n.into(),
+        data_type: ty.into(),
+        nullable,
+        position: pos,
+        ..Default::default()
+    }
+}
+
+fn key(
+    t: &str,
+    n: &str,
+    kind: KeyKind,
+    c: &str,
+    pos: i64,
+    r: Option<(&str, &str)>,
+) -> ConstraintRow {
+    ConstraintRow {
+        table: t.into(),
+        name: n.into(),
+        kind,
+        column: c.into(),
+        position: pos,
+        ref_table: r.map(|x| x.0.to_string()),
+        ref_column: r.map(|x| x.1.to_string()),
+        on_delete: if r.is_some() {
+            "CASCADE".into()
+        } else {
+            String::new()
+        },
+        on_update: if r.is_some() {
+            "NO ACTION".into()
+        } else {
+            String::new()
+        },
+    }
+}
+
+#[test]
+fn fake_mysql_rows_map_to_schema_and_diagram() {
+    let tables = vec![
+        TableRow {
+            name: "order".into(),
+            comment: "Orders".into(),
+        },
+        TableRow {
+            name: "customer".into(),
+            comment: String::new(),
+        },
+    ];
+    let columns = vec![
+        col("order", "customer_id", "int", true, 2),
+        col("order", "id", "int", false, 1),
+        col("customer", "id", "int", false, 1),
+        ColumnRow {
+            extra: "auto_increment".into(),
+            default: Some("".into()),
+            ..col("customer", "code", "int", false, 2)
+        },
+        col("item", "x", "int", false, 1),
+    ];
+    let cons = vec![
+        key("order", "PRIMARY", KeyKind::Primary, "id", 1, None),
+        key("customer", "PRIMARY", KeyKind::Primary, "id", 1, None),
+        key("customer", "uq_code", KeyKind::Unique, "code", 1, None),
+        key(
+            "order",
+            "fk_ord_cust",
+            KeyKind::Foreign,
+            "customer_id",
+            1,
+            Some(("customer", "id")),
+        ),
+    ];
+    let s = schema_from_rows("shop", &tables, &columns, &cons);
+    assert_eq!(
+        s.tables.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["customer", "order"]
+    );
+    let p = &s.tables[1];
+    assert_eq!(p.columns[0].name, "id");
+    assert_eq!(p.primary_key.as_ref().unwrap().name, "");
+    assert_eq!(p.foreign_keys[0].on_delete, "CASCADE");
+    assert_eq!(p.foreign_keys[0].on_update, "");
+    assert_eq!(p.comment, "Orders");
+    let d = crate::schema_to_diagram(&s);
+    let ord = d.elements.iter().find(|e| e.text == "order").unwrap();
+    assert_eq!(ord.dictionary, "Orders");
+    let t = ord.table().unwrap();
+    assert!(t.fields[1].foreign_key);
+    let cust = d
+        .elements
+        .iter()
+        .find(|e| e.text == "customer")
+        .unwrap()
+        .table()
+        .unwrap();
+    assert_eq!(cust.fields[1].complement, "NOT NULL auto_increment");
+    assert!(cust.fields[1].unique);
+    assert!(cust
+        .constraints
+        .iter()
+        .any(|c| c.kind == ConstraintKind::Unique && c.name == "uq_code"));
+}
+
+#[test]
+fn composite_keys_keep_column_order() {
+    let tables = vec![
+        TableRow {
+            name: "a".into(),
+            ..Default::default()
+        },
+        TableRow {
+            name: "b".into(),
+            ..Default::default()
+        },
+    ];
+    let columns = vec![
+        col("a", "x", "int", false, 1),
+        col("a", "y", "int", false, 2),
+        col("b", "p", "int", false, 1),
+        col("b", "q", "int", false, 2),
+    ];
+    let cons = vec![
+        key("a", "pk_a", KeyKind::Primary, "y", 2, None),
+        key("a", "pk_a", KeyKind::Primary, "x", 1, None),
+        key("b", "fk", KeyKind::Foreign, "q", 2, Some(("a", "y"))),
+        key("b", "fk", KeyKind::Foreign, "p", 1, Some(("a", "x"))),
+    ];
+    let s = schema_from_rows("t", &tables, &columns, &cons);
+    assert_eq!(
+        s.tables[0].primary_key.as_ref().unwrap().columns,
+        vec!["x", "y"]
+    );
+    assert_eq!(s.tables[1].foreign_keys[0].columns, vec!["p", "q"]);
+    assert_eq!(s.tables[1].foreign_keys[0].ref_columns, vec!["x", "y"]);
+}

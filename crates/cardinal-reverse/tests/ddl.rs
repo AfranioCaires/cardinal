@@ -1,0 +1,443 @@
+use cardinal_core::*;
+use cardinal_reverse::{import_sql, SqlDialect};
+
+fn table<'a>(d: &'a Diagram, n: &str) -> &'a Table {
+    d.elements
+        .iter()
+        .find(|e| e.text == n)
+        .and_then(|e| e.table())
+        .unwrap_or_else(|| panic!("no table {n}"))
+}
+
+fn field<'a>(t: &'a Table, n: &str) -> &'a Field {
+    t.fields
+        .iter()
+        .find(|f| f.name == n)
+        .unwrap_or_else(|| panic!("no field {n}"))
+}
+
+type Fk = (String, Vec<String>, String, Vec<String>);
+
+fn fks(d: &Diagram) -> Vec<Fk> {
+    let mut out = Vec::new();
+    for e in &d.elements {
+        let Some(t) = e.table() else { continue };
+        for c in t
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::ForeignKey)
+        {
+            let r = c.references.and_then(|r| d.get(r)).unwrap();
+            let rt = r.table().unwrap();
+            out.push((
+                e.text.clone(),
+                c.fields.iter().map(|&i| t.fields[i].name.clone()).collect(),
+                r.text.clone(),
+                c.referenced_fields
+                    .iter()
+                    .map(|&i| rt.fields[i].name.clone())
+                    .collect(),
+            ));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn fk(t: &str, c: &[&str], r: &str, rc: &[&str]) -> Fk {
+    (
+        t.into(),
+        c.iter().map(|s| s.to_string()).collect(),
+        r.into(),
+        rc.iter().map(|s| s.to_string()).collect(),
+    )
+}
+
+fn check_lines(d: &Diagram) {
+    for e in &d.elements {
+        let Some(t) = e.table() else { continue };
+        for c in t
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::ForeignKey)
+        {
+            if c.references == Some(e.id) {
+                assert!(c.line.is_none());
+                continue;
+            }
+            let l = d.get(c.line.expect("FK line")).unwrap().line().unwrap();
+            assert_eq!(l.a.element, Some(e.id));
+            assert_eq!(l.b.element, c.references);
+            assert!(l.b.arrow);
+            assert_eq!(
+                d.elements
+                    .iter()
+                    .filter(|x| matches!(&x.kind, ElementKind::Cardinality(k) if k.line == c.line))
+                    .count(),
+                2
+            );
+        }
+        for (i, f) in t.fields.iter().enumerate() {
+            let in_pk = t
+                .constraints
+                .iter()
+                .any(|c| c.kind == ConstraintKind::PrimaryKey && c.fields.contains(&i));
+            let in_fk = t
+                .constraints
+                .iter()
+                .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&i));
+            assert_eq!(f.primary_key, in_pk, "{}.{}", e.text, f.name);
+            assert_eq!(f.foreign_key, in_fk, "{}.{}", e.text, f.name);
+        }
+    }
+}
+
+fn parent_card(d: &Diagram, line: Option<ElementId>) -> Option<Card> {
+    d.elements.iter().find_map(|e| match &e.kind {
+        ElementKind::Cardinality(c) if c.line == line && c.at_b => Some(c.card),
+        _ => None,
+    })
+}
+
+#[test]
+fn generic() {
+    let sql = "
+        -- comment; with semicolon
+        CREATE TABLE customer (
+            id INT NOT NULL,
+            name VARCHAR(100) NOT NULL DEFAULT 'no name',
+            email VARCHAR(80) UNIQUE,
+            CONSTRAINT pk_customer PRIMARY KEY (id)
+        );
+        CREATE TABLE purchase (
+            number INT PRIMARY KEY,
+            customer_id INT REFERENCES customer (id) ON DELETE CASCADE,
+            created DATE
+        );
+        CREATE TABLE item (
+            purchase INT, line INT, product INT,
+            PRIMARY KEY (purchase, line)
+        );
+        CREATE TABLE product (code INT PRIMARY KEY);
+        ALTER TABLE item ADD CONSTRAINT fk_item_purchase FOREIGN KEY (purchase) REFERENCES purchase (number);
+        ALTER TABLE item ADD FOREIGN KEY (product) REFERENCES product;
+        INSERT INTO customer VALUES (1, 'a', 'b');
+        CREATE TABLE broken (x INT,,);
+    ";
+    let imp = import_sql(sql, SqlDialect::Generic).unwrap();
+    let d = &imp.diagram;
+    assert_eq!(d.kind, DiagramKind::Logical);
+    assert_eq!(imp.warnings.len(), 2, "{:?}", imp.warnings);
+    assert!(
+        imp.warnings[0].starts_with("Line 21:"),
+        "{:?}",
+        imp.warnings
+    );
+    assert!(
+        imp.warnings[1].starts_with("Line 22:"),
+        "{:?}",
+        imp.warnings
+    );
+    let c = table(d, "customer");
+    assert_eq!(field(c, "name").complement, "NOT NULL DEFAULT 'no name'");
+    assert_eq!(field(c, "name").data_type, "VARCHAR(100)");
+    assert!(field(c, "email").unique);
+    assert_eq!(c.constraints[0].name, "pk_customer");
+    let p = table(d, "purchase");
+    assert_eq!(
+        p.constraints
+            .iter()
+            .find(|c| c.kind == ConstraintKind::ForeignKey)
+            .unwrap()
+            .on_delete,
+        "CASCADE"
+    );
+    let i = table(d, "item");
+    assert!(field(i, "purchase").primary_key && field(i, "purchase").foreign_key);
+    assert_eq!(
+        fks(d),
+        vec![
+            fk("item", &["product"], "product", &["code"]),
+            fk("item", &["purchase"], "purchase", &["number"]),
+            fk("purchase", &["customer_id"], "customer", &["id"])
+        ]
+    );
+    check_lines(d);
+    let y = |n: &str| d.elements.iter().find(|e| e.text == n).unwrap().bounds.y;
+    assert!(y("customer") < y("purchase") && y("purchase") < y("item"));
+}
+
+#[test]
+fn postgresql() {
+    let sql = r#"
+        CREATE TABLE public.author (
+            id SERIAL PRIMARY KEY,
+            name text NOT NULL,
+            created timestamptz DEFAULT now()
+        );
+        CREATE TABLE public.book (
+            id bigint GENERATED ALWAYS AS IDENTITY,
+            author_id integer NOT NULL,
+            isbn varchar(13),
+            "Café" text,
+            CONSTRAINT livro_pkey PRIMARY KEY (id),
+            CONSTRAINT book_author_fkey FOREIGN KEY (author_id) REFERENCES public.author(id) ON UPDATE CASCADE ON DELETE RESTRICT
+        );
+        CREATE UNIQUE INDEX livro_isbn_key ON public.book USING btree (isbn);
+        CREATE INDEX livro_autor ON book (author_id);
+        COMMENT ON TABLE public.book IS 'Library books';
+        COMMENT ON COLUMN public.book.isbn IS 'ISBN code';
+        CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;
+    "#;
+    let imp = import_sql(sql, SqlDialect::PostgreSql).unwrap();
+    let d = &imp.diagram;
+    let l = table(d, "book");
+    assert!(field(l, "isbn").unique);
+    assert_eq!(field(l, "isbn").dictionary, "ISBN code");
+    assert!(field(l, "Café").data_type.eq_ignore_ascii_case("text"));
+    assert!(
+        field(l, "id")
+            .complement
+            .contains("GENERATED ALWAYS AS IDENTITY"),
+        "{}",
+        field(l, "id").complement
+    );
+    assert_eq!(
+        d.elements
+            .iter()
+            .find(|e| e.text == "book")
+            .unwrap()
+            .dictionary,
+        "Library books"
+    );
+    let f = l
+        .constraints
+        .iter()
+        .find(|c| c.kind == ConstraintKind::ForeignKey)
+        .unwrap();
+    assert_eq!(
+        (f.on_delete.as_str(), f.on_update.as_str(), f.name.as_str()),
+        ("RESTRICT", "CASCADE", "book_author_fkey")
+    );
+    assert_eq!(
+        field(table(d, "author"), "created").complement,
+        "DEFAULT now()"
+    );
+    assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
+    assert!(
+        imp.warnings[0].contains("CREATE FUNCTION"),
+        "{:?}",
+        imp.warnings
+    );
+    assert_eq!(parent_card(d, f.line), Some(Card::OneOne));
+    check_lines(d);
+}
+
+#[test]
+fn mysql() {
+    let sql = "
+        CREATE TABLE `category` (
+          `id` int(11) NOT NULL AUTO_INCREMENT,
+          `name` varchar(50) NOT NULL COMMENT 'Display name',
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `uk_name` (`name`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        CREATE TABLE `product` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `category_id` int DEFAULT NULL,
+          `price` decimal(10,2) NOT NULL DEFAULT '0.00',
+          PRIMARY KEY (`id`),
+          KEY `fk_cat` (`category_id`),
+          CONSTRAINT `fk_cat` FOREIGN KEY (`category_id`) REFERENCES `category` (`id`) ON DELETE SET NULL
+        ) ENGINE=InnoDB;
+        SET FOREIGN_KEY_CHECKS = 1;
+    ";
+    let imp = import_sql(sql, SqlDialect::MySql).unwrap();
+    let d = &imp.diagram;
+    let c = table(d, "category");
+    assert!(
+        field(c, "id")
+            .complement
+            .to_uppercase()
+            .contains("AUTO_INCREMENT"),
+        "{}",
+        field(c, "id").complement
+    );
+    assert_eq!(field(c, "name").dictionary, "Display name");
+    assert!(field(c, "name").unique);
+    assert_eq!(
+        c.constraints
+            .iter()
+            .find(|x| x.kind == ConstraintKind::Unique)
+            .unwrap()
+            .name,
+        "uk_name"
+    );
+    let p = table(d, "product");
+    assert_eq!(field(p, "price").complement, "NOT NULL DEFAULT '0.00'");
+    let f = p
+        .constraints
+        .iter()
+        .find(|c| c.kind == ConstraintKind::ForeignKey)
+        .unwrap();
+    assert_eq!(f.on_delete, "SET NULL");
+    assert_eq!(parent_card(d, f.line), Some(Card::ZeroOne));
+    assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
+    check_lines(d);
+}
+
+#[test]
+fn sql_server() {
+    let sql = "
+        CREATE TABLE [dbo].[Department] (
+            [Id] INT IDENTITY(1,1) NOT NULL,
+            [Nome] NVARCHAR(MAX) NOT NULL,
+            CONSTRAINT [PK_Department] PRIMARY KEY CLUSTERED ([Id] ASC)
+        )
+        GO
+        CREATE TABLE [dbo].[Employee] (
+            [Id] INT NOT NULL PRIMARY KEY,
+            [DepartmentId] INT NOT NULL,
+            [ManagerId] INT NULL
+        )
+        GO
+        ALTER TABLE [dbo].[Employee] ADD CONSTRAINT [FK_Emp_Dep] FOREIGN KEY ([DepartmentId]) REFERENCES [dbo].[Department] ([Id])
+        GO
+        ALTER TABLE [dbo].[Employee] ADD CONSTRAINT [FK_Emp_Manager] FOREIGN KEY ([ManagerId]) REFERENCES [dbo].[Employee] ([Id])
+        GO
+    ";
+    let imp = import_sql(sql, SqlDialect::SqlServer).unwrap();
+    let d = &imp.diagram;
+    assert!(imp.warnings.is_empty(), "{:#?}", imp.warnings);
+    let dep = table(d, "Department");
+    assert!(
+        field(dep, "Id").complement.contains("IDENTITY(1, 1)"),
+        "{}",
+        field(dep, "Id").complement
+    );
+    assert_eq!(dep.constraints[0].name, "PK_Department");
+    assert_eq!(
+        fks(d),
+        vec![
+            fk("Employee", &["DepartmentId"], "Department", &["Id"]),
+            fk("Employee", &["ManagerId"], "Employee", &["Id"])
+        ]
+    );
+    check_lines(d);
+}
+
+#[test]
+fn sqlite() {
+    let sql = "
+        CREATE TABLE artist (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS album (
+            id INTEGER PRIMARY KEY,
+            artist INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+            title TEXT
+        );
+        CREATE TABLE track (album INTEGER, n INTEGER, name TEXT, PRIMARY KEY (album, n), FOREIGN KEY (album) REFERENCES album(id));
+        PRAGMA foreign_keys = ON;
+    ";
+    let imp = import_sql(sql, SqlDialect::Sqlite).unwrap();
+    let d = &imp.diagram;
+    assert_eq!(fks(d).len(), 2);
+    assert!(
+        field(table(d, "artist"), "id")
+            .complement
+            .to_uppercase()
+            .contains("AUTOINCREMENT"),
+        "{}",
+        field(table(d, "artist"), "id").complement
+    );
+    assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
+    check_lines(d);
+}
+
+#[test]
+fn errors() {
+    assert!(matches!(
+        import_sql("", SqlDialect::Generic),
+        Err(cardinal_reverse::ReverseError::NoTables)
+    ));
+    let e = import_sql("\n\nCREATE TABLE (x INT);", SqlDialect::Generic).unwrap_err();
+    assert!(e.to_string().starts_with("Line 3:"), "{e}");
+}
+
+fn legacy(name: &str) -> Diagram {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../cardinal-legacy/fixtures")
+        .join(name);
+    cardinal_legacy::open(&std::fs::read(p).unwrap(), name)
+        .unwrap()
+        .diagram
+}
+
+type Summary = Vec<(String, Vec<(String, String, bool, bool)>)>;
+
+fn summary(d: &Diagram) -> Summary {
+    let mut v: Summary = d
+        .elements
+        .iter()
+        .filter_map(|e| {
+            let t = e.table()?;
+            Some((
+                e.text.clone(),
+                t.fields
+                    .iter()
+                    .filter(|f| !f.separator)
+                    .map(|f| {
+                        (
+                            f.name.clone(),
+                            f.data_type.clone(),
+                            f.primary_key,
+                            f.foreign_key,
+                        )
+                    })
+                    .collect(),
+            ))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+fn round_trip(d: &Diagram) {
+    let mut d = d.clone();
+    for e in d.elements.iter_mut() {
+        if let ElementKind::Table(t) = &mut e.kind {
+            for f in t
+                .fields
+                .iter_mut()
+                .filter(|f| f.data_type.trim().is_empty())
+            {
+                f.data_type = "VARCHAR(50)".into();
+            }
+        }
+    }
+    let d = &d;
+    let sql = sql::generate(d).text;
+    let imp = import_sql(&sql, SqlDialect::Generic).unwrap_or_else(|e| panic!("{e}\n{sql}"));
+    assert!(imp.warnings.is_empty(), "{:?}\n{sql}", imp.warnings);
+    assert_eq!(summary(&imp.diagram), summary(d), "{sql}");
+    assert_eq!(fks(&imp.diagram), fks(d), "{sql}");
+    check_lines(&imp.diagram);
+}
+
+#[test]
+fn round_trip_converted_fixtures() {
+    for f in [
+        "rich.brM3",
+        "conceitual_pessoa.brM3",
+        "conceitual_relacionamento.brM3",
+        "template3.xml",
+    ] {
+        let src = legacy(f);
+        let logical = convert::convert(&src, &Default::default()).logical;
+        round_trip(&logical);
+    }
+}
+
+#[test]
+fn round_trip_legacy_logical() {
+    round_trip(&legacy("logico_funcionario.brM3"));
+}
