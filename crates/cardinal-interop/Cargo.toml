@@ -1,0 +1,14 @@
+[package]
+name = "cardinal-interop"
+description = "Text exports (Mermaid, DBML, PlantUML, TikZ, Prisma, data dictionary) and the model-as-code text DSL"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-i18n.workspace = true
+cardinal-layout.workspace = true
+
+[dev-dependencies]
+cardinal-legacy.workspace = true

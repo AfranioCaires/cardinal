@@ -1,0 +1,207 @@
+//! Builds the Prisma model list from logical tables: names, scalar fields, keys, uniques and defaults.
+
+use std::collections::HashMap;
+use std::collections::HashSet;
+
+use cardinal_core::*;
+
+use super::naming::{field_ident, pascal, quote, RESERVED_MODELS};
+use super::schema::{Model, Scalar};
+use super::types::map_type;
+use super::PrismaProvider;
+use crate::dbml::{default_of, is_increment};
+use crate::graph;
+use crate::util::Namer;
+
+/// Creates one [`Model`] per table that has at least one real field.
+///
+/// Returns the models, the names of skipped tables (separators only) and a map from table element to model index.
+/// Model and field names are made unique and Prisma-safe; a field is optional unless it is not-null or a key.
+pub(super) fn build_models(
+    d: &Diagram,
+    provider: PrismaProvider,
+) -> (Vec<Model<'_>>, Vec<String>, HashMap<ElementId, usize>) {
+    let mut model_namer = Namer::folding();
+    for r in RESERVED_MODELS {
+        model_namer.reserve(r);
+    }
+    let mut models: Vec<Model> = Vec::new();
+    let mut skipped = Vec::new();
+    let mut index_of: HashMap<ElementId, usize> = HashMap::new();
+    for (e, t) in graph::tables(d) {
+        if t.fields.iter().all(|f| f.separator) {
+            skipped.push(e.text.clone());
+            continue;
+        }
+        let name = model_namer.unique(&pascal(&e.text));
+        let mut namer = Namer::folding();
+        let mut scalars = Vec::new();
+        let mut of_field = Vec::new();
+        for (i, f) in t.fields.iter().enumerate() {
+            if f.separator {
+                of_field.push(None);
+                continue;
+            }
+            let fname = namer.unique(&field_ident(&f.name));
+            let ty = map_type(&f.data_type, provider);
+            let optional = !graph::not_null(t, i) && !graph::pk_fields(t).contains(&i);
+            let comment = if ty.unknown {
+                cardinal_i18n::tr!("interop.prisma_original_type", ty = f.data_type.trim())
+            } else {
+                String::new()
+            };
+            of_field.push(Some(scalars.len()));
+            scalars.push(Scalar {
+                name: fname,
+                column: f.name.clone(),
+                ty,
+                optional,
+                attrs: Vec::new(),
+                doc: graph::describe(&f.dictionary, &f.notes),
+                comment,
+            });
+        }
+        index_of.insert(e.id, models.len());
+        models.push(Model {
+            el: e,
+            table: t,
+            name,
+            scalars,
+            of_field,
+            block: Vec::new(),
+            has_unique: false,
+            ignored: false,
+        });
+    }
+    (models, skipped, index_of)
+}
+
+/// Adds `@id` / `@@id`, `@unique` / `@@unique` and `@default` to each model, and records whether it has any unique criterion.
+///
+/// `native_names` allows `map:` names on keys, which only PostgreSQL and SQL Server support.
+/// Defaults are translated only when the literal fits the Prisma type (numbers, quoted strings, booleans, now()).
+pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
+    for m in models.iter_mut() {
+        let t = m.table;
+        let pk: Vec<usize> = graph::pk_fields(t)
+            .into_iter()
+            .filter_map(|i| m.of_field.get(i).copied().flatten())
+            .collect();
+        let pk_name = t
+            .constraints
+            .iter()
+            .find(|c| c.kind == ConstraintKind::PrimaryKey)
+            .map(|c| c.name.trim().to_string())
+            .filter(|n| !n.is_empty() && native_names);
+        let map = |n: &Option<String>| n.as_ref().map(|n| format!("map: {}", quote(n)));
+        match pk.len() {
+            0 => {}
+            1 => {
+                let s = &mut m.scalars[pk[0]];
+                s.attrs.push(match map(&pk_name) {
+                    Some(mp) => format!("@id({mp})"),
+                    None => "@id".into(),
+                });
+                let f = &t.fields[t
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .position(|(i, _)| m.of_field[i] == Some(pk[0]))
+                    .unwrap_or(0)];
+                if (is_increment(f) || s.ty.serial) && matches!(s.ty.base, "Int" | "BigInt") {
+                    s.attrs.push("@default(autoincrement())".into());
+                }
+                m.has_unique = true;
+            }
+            _ => {
+                let names: Vec<&str> = pk.iter().map(|&i| m.scalars[i].name.as_str()).collect();
+                let mp = map(&pk_name).map(|x| format!(", {x}")).unwrap_or_default();
+                m.block.push(format!("@@id([{}]{mp})", names.join(", ")));
+                m.has_unique = true;
+            }
+        }
+        let mut done: HashSet<Vec<usize>> = HashSet::new();
+        done.insert({
+            let mut v = pk.clone();
+            v.sort_unstable();
+            v
+        });
+        for c in t
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::Unique)
+        {
+            let mut cols: Vec<usize> = c
+                .fields
+                .iter()
+                .filter_map(|&i| m.of_field.get(i).copied().flatten())
+                .collect();
+            if cols.is_empty() {
+                continue;
+            }
+            let mut key = cols.clone();
+            key.sort_unstable();
+            if !done.insert(key) {
+                continue;
+            }
+            cols.dedup();
+            let mp = if c.name.trim().is_empty() {
+                None
+            } else {
+                Some(format!("map: {}", quote(c.name.trim())))
+            };
+            if cols.len() == 1 {
+                m.scalars[cols[0]].attrs.push(
+                    mp.map(|x| format!("@unique({x})"))
+                        .unwrap_or_else(|| "@unique".into()),
+                );
+            } else {
+                let names: Vec<&str> = cols.iter().map(|&i| m.scalars[i].name.as_str()).collect();
+                m.block.push(format!(
+                    "@@unique([{}]{})",
+                    names.join(", "),
+                    mp.map(|x| format!(", {x}")).unwrap_or_default()
+                ));
+            }
+            m.has_unique = true;
+        }
+        for (i, f) in t.fields.iter().enumerate() {
+            if let Some(s) = m.of_field[i] {
+                if f.unique && done.insert(vec![s]) {
+                    m.scalars[s].attrs.push("@unique".into());
+                    m.has_unique = true;
+                }
+            }
+        }
+        for (i, f) in t.fields.iter().enumerate() {
+            let Some(s) = m.of_field[i] else { continue };
+            let sc = &mut m.scalars[s];
+            if sc.attrs.iter().any(|a| a.starts_with("@default")) {
+                continue;
+            }
+            if let Some(v) = default_of(&f.complement) {
+                let up = v.to_uppercase();
+                let val = match sc.ty.base {
+                    "Int" | "BigInt" | "Float" | "Decimal" if v.parse::<f64>().is_ok() => {
+                        Some(v.clone())
+                    }
+                    "String" if v.starts_with('\'') => Some(quote(v.trim_matches('\''))),
+                    "Boolean" if up == "TRUE" || up == "1" => Some("true".into()),
+                    "Boolean" if up == "FALSE" || up == "0" => Some("false".into()),
+                    "DateTime"
+                        if up.starts_with("CURRENT_TIMESTAMP")
+                            || up.starts_with("NOW")
+                            || up.starts_with("GETDATE")
+                            || up.starts_with("SYSDATE") =>
+                    {
+                        Some("now()".into())
+                    }
+                    _ => None,
+                };
+                if let Some(val) = val {
+                    sc.attrs.push(format!("@default({val})"));
+                }
+            }
+        }
+    }
+}

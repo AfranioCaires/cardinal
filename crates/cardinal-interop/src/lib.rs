@@ -1,0 +1,41 @@
+//! Text interchange for Cardinal diagrams: exporters, a Mermaid importer and the model-as-code DSL.
+//!
+//! Every exporter is a pure function from a [`cardinal_core::Diagram`] to a `String`:
+//! [`mermaid`], [`dbml`], [`plantuml`], [`prisma`] / [`prisma_for`], [`tikz`] /
+//! [`tikz_standalone`] / [`tikz_with`], and the data dictionary in
+//! [`dictionary_markdown`] and [`dictionary_html`]. They read the logical model
+//! (tables, keys, foreign keys) or the conceptual model (entities, attributes,
+//! relationships, specializations) and never mutate the diagram. Generated headers
+//! go through `cardinal_i18n::tr!`, so exports follow the UI language.
+//!
+//! Mermaid is the only format that also reads. [`mermaid_to_dsl`] rewrites an `erDiagram`
+//! as DSL source, [`parse_mermaid`] builds a new diagram from it and [`apply_mermaid`]
+//! merges it into an existing one. The [`dsl`] module is the editable text form of a
+//! diagram, with its own parser, printer and builder; its grammar is in
+//! `docs/text-format.md`.
+//!
+//! The crate sits above `cardinal-core` (the diagram model), `cardinal-i18n` and
+//! `cardinal-layout` (placement of elements the DSL creates). The app crates call it
+//! from the export and import dialogs; nothing here depends on the UI.
+//!
+//! Internal helpers live in `graph` (diagram queries shared by exporters) and `util`
+//! (identifier sanitizing, unique naming, escaping).
+
+mod dbml;
+mod dictionary;
+pub mod dsl;
+mod graph;
+mod mermaid;
+mod mermaid_read;
+mod plantuml;
+mod prisma;
+mod tikz;
+mod util;
+
+pub use dbml::dbml;
+pub use dictionary::{dictionary_html, dictionary_markdown};
+pub use mermaid::mermaid;
+pub use mermaid_read::{apply_mermaid, mermaid_to_dsl, parse_mermaid};
+pub use plantuml::plantuml;
+pub use prisma::{prisma, prisma_for, PrismaProvider, PrismaVersion};
+pub use tikz::{latex_escape, tikz, tikz_standalone, tikz_with, TikzOptions};

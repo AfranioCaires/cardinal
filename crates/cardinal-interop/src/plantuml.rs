@@ -1,0 +1,118 @@
+//! PlantUML export of the logical model.
+//!
+//! [`plantuml`] writes one `entity` per table and one relationship line per foreign key,
+//! using the same crow's-foot markers as the Mermaid exporter.
+
+use cardinal_core::*;
+
+use crate::graph;
+use crate::util::{self, crow_left, crow_right, plain_quote};
+
+/// Exports the logical tables of `d` as a PlantUML entity-relationship diagram.
+///
+/// Primary-key fields come first, above a `--` rule. Columns carry `PK`, `FK` and `UQ` stereotypes and a
+/// leading `*` when mandatory. Foreign keys draw crow's-foot lines, solid when identifying and dotted otherwise.
+pub fn plantuml(d: &Diagram) -> String {
+    let mut out = String::from("@startuml\n");
+    if !d.name.trim().is_empty() {
+        out.push_str(&format!("title {}\n", d.name.replace('\n', " ")));
+    }
+    out.push_str("hide circle\nskinparam linetype ortho\n\n");
+    let ids = util::ident_map(graph::tables(d).map(|(e, _)| (e.id, e.text.as_str())));
+    for (e, t) in graph::tables(d) {
+        out.push_str(&format!(
+            "entity \"{}\" as {} {{\n",
+            plain_quote(&e.text),
+            ids[&e.id]
+        ));
+        let pk = graph::pk_fields(t);
+        let row = |i: usize, f: &Field| -> String {
+            let mut tags = Vec::new();
+            if pk.contains(&i) {
+                tags.push("PK");
+            }
+            if f.foreign_key
+                || t.constraints
+                    .iter()
+                    .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&i))
+            {
+                tags.push("FK");
+            }
+            if graph::is_unique_col(t, i) {
+                tags.push("UQ");
+            }
+            let star = if graph::not_null(t, i) { "* " } else { "  " };
+            let ty = if f.data_type.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" : {}", f.data_type.trim())
+            };
+            let tags = if tags.is_empty() {
+                String::new()
+            } else {
+                format!(" <<{}>>", tags.join(","))
+            };
+            let desc = graph::describe(&f.dictionary, &f.notes);
+            let desc = if desc.is_empty() {
+                String::new()
+            } else {
+                format!(" -- {}", desc.replace('\n', " "))
+            };
+            format!("  {star}{}{ty}{tags}{desc}\n", f.name)
+        };
+        for &i in &pk {
+            if let Some(f) = t.fields.get(i) {
+                out.push_str(&row(i, f));
+            }
+        }
+        out.push_str("  --\n");
+        for (i, f) in t.fields.iter().enumerate() {
+            if pk.contains(&i) {
+                continue;
+            }
+            if f.separator {
+                out.push_str("  ..\n");
+                continue;
+            }
+            out.push_str(&row(i, f));
+        }
+        out.push_str("}\n");
+        let desc = graph::describe(&e.dictionary, &e.notes);
+        if !desc.is_empty() {
+            out.push_str(&format!(
+                "note bottom of {}\n{}\nend note\n",
+                ids[&e.id], desc
+            ));
+        }
+        out.push('\n');
+    }
+    for (e, t) in graph::tables(d) {
+        for c in t
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::ForeignKey)
+        {
+            let Some(p) = c.references.filter(|p| ids.contains_key(p)) else {
+                continue;
+            };
+            let (child_card, parent_card) = graph::fk_cards(d, e.id, c);
+            let pk = graph::pk_fields(t);
+            let identifying = !c.fields.is_empty() && c.fields.iter().all(|f| pk.contains(f));
+            let label = if c.name.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" : {}", c.name.trim())
+            };
+            out.push_str(&format!(
+                "{} {}{}{} {}{label}\n",
+                ids[&p],
+                crow_left(parent_card),
+                if identifying { "--" } else { ".." },
+                crow_right(child_card),
+                ids[&e.id]
+            ));
+        }
+    }
+    out.push_str("@enduml\n");
+    out
+}
