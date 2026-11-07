@@ -1,0 +1,16 @@
+[package]
+name = "cardinal-analysis"
+description = "Cardinal pedagogical analysis: model validation, normalization (FDs and normal forms) and exercise grading"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-i18n.workspace = true
+cardinal-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+cardinal-legacy.workspace = true
+serde_json.workspace = true

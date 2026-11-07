@@ -1,0 +1,65 @@
+use cardinal_analysis::validate::{validate, Config, RuleId, Severity};
+use cardinal_core::Diagram;
+
+fn open(name: &str) -> Diagram {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../cardinal-legacy/fixtures")
+        .join(name);
+    let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
+    cardinal_legacy::open(&bytes, name)
+        .unwrap_or_else(|e| panic!("{name}: {e}"))
+        .diagram
+}
+
+fn rules(d: &Diagram) -> Vec<(RuleId, String)> {
+    validate(d, &Config::default())
+        .into_iter()
+        .map(|f| (f.rule, f.message))
+        .collect()
+}
+
+#[test]
+fn rich_conceptual() {
+    let d = open("rich.brM3");
+    let f = validate(&d, &Config::default());
+    for x in &f {
+        eprintln!("{:?} {:?} {}", x.severity, x.rule, x.message);
+    }
+    let r: Vec<RuleId> = f.iter().map(|x| x.rule).collect();
+    assert!(!r.contains(&RuleId::EntityWithoutIdentifier));
+    assert!(r.contains(&RuleId::MultivaluedAttribute));
+    assert!(r.contains(&RuleId::ManyToManyWithAttributes));
+    assert!(f.iter().all(|x| x.severity != Severity::Error), "{f:#?}");
+}
+
+#[test]
+fn small_conceptual_files() {
+    assert!(
+        rules(&open("conceitual_pessoa.brM3")).is_empty(),
+        "{:?}",
+        rules(&open("conceitual_pessoa.brM3"))
+    );
+    let r = rules(&open("conceitual_relacionamento.brM3"));
+    assert!(
+        r.iter()
+            .all(|(id, _)| *id != RuleId::RelationshipFewLinks
+                && *id != RuleId::LinkWithoutCardinality),
+        "{r:?}"
+    );
+    assert!(rules(&open("conceitual_legenda.brM3")).is_empty());
+}
+
+#[test]
+fn logical_file() {
+    for name in ["logico_funcionario.brM3", "template1.xml"] {
+        let r = rules(&open(name));
+        eprintln!("{name}: {r:#?}");
+        assert!(r
+            .iter()
+            .any(|(id, m)| *id == RuleId::TableWithoutPrimaryKey && m.contains("Dependente")));
+        assert!(r
+            .iter()
+            .any(|(id, m)| *id == RuleId::NonPortableName && m.contains("Funcionário")));
+        assert!(r.iter().all(|(id, _)| *id != RuleId::ForeignKeyMismatch));
+    }
+}

@@ -1,0 +1,211 @@
+//! Rule-based validation of diagrams.
+//!
+//! [`validate`] runs the conceptual rules (`conceptual`) and the logical rules (`logical`) and returns one [`Finding`] per problem, ordered by rule. Each rule is a [`RuleId`] declared once in the `rules!` table below, with its default severity and scope; titles, descriptions and explanations come from the i18n catalog under `analysis.rules.<id>`. A rule listed in [`Config::disabled`] never produces findings.
+//!
+//! `Ctx` carries the diagram and configuration through the rule functions, and `helpers` holds the graph queries they share (relationship legs, attribute owners, duplicate detection). To add a rule, add a line to `rules!`, add its catalog strings, and push findings with `Ctx::push`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use cardinal_core::{Card, ConstraintKind, Diagram, Element, ElementId, ElementKind, Field, Table};
+use cardinal_i18n::tr;
+use serde::{Deserialize, Serialize};
+
+use crate::text::{self, quoted};
+
+/// How serious a finding is. Declared from most to least severe. Serialized in snake case, with the Portuguese words accepted when reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    #[serde(alias = "erro")]
+    Error,
+    #[serde(alias = "aviso")]
+    Warning,
+    #[serde(alias = "dica")]
+    Hint,
+}
+
+impl Severity {
+    /// Localized name of the severity.
+    pub fn label(self) -> &'static str {
+        match self {
+            Severity::Error => tr!("analysis.severity.error"),
+            Severity::Warning => tr!("analysis.severity.warning"),
+            Severity::Hint => tr!("analysis.severity.hint"),
+        }
+    }
+}
+
+/// Which diagram kinds a rule applies to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleScope {
+    Conceptual,
+    Logical,
+    Both,
+}
+
+macro_rules! rules {
+    ($($v:ident = $s:literal, $scope:ident, $sev:ident;)*) => {
+        /// Identifier of a validation rule. Each variant has a stable snake case id, returned by [`RuleId::as_str`], which is what configuration files store.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum RuleId { $($v,)* }
+
+        impl RuleId {
+            const ALL: &'static [RuleId] = &[$(RuleId::$v,)*];
+
+            /// Every rule, in catalog order. Findings are sorted by this order.
+            pub fn all() -> &'static [RuleId] { Self::ALL }
+
+            /// Stable snake_case id: the string serde writes and the key under `analysis.rules.` in the catalogs, so it must never change.
+            pub fn as_str(self) -> &'static str { match self { $(RuleId::$v => $s,)* } }
+
+            /// Looks a rule up by the id from [`RuleId::as_str`].
+            pub fn from_str_id(s: &str) -> Option<RuleId> { Self::ALL.iter().copied().find(|r| r.as_str() == s) }
+
+            /// Localized short name of the rule.
+            pub fn title(self) -> &'static str { match self { $(RuleId::$v => cardinal_i18n::get(concat!("analysis.rules.", $s, ".title")),)* } }
+
+            /// Localized one-sentence statement of what the rule checks.
+            pub fn description(self) -> &'static str { match self { $(RuleId::$v => cardinal_i18n::get(concat!("analysis.rules.", $s, ".description")),)* } }
+
+            /// Localized explanation of why violating the rule matters, copied into each [`Finding`].
+            pub fn why(self) -> &'static str { match self { $(RuleId::$v => cardinal_i18n::get(concat!("analysis.rules.", $s, ".why")),)* } }
+
+            /// Default severity of findings from this rule.
+            pub fn severity(self) -> Severity { match self { $(RuleId::$v => Severity::$sev,)* } }
+
+            /// Whether the rule checks conceptual diagrams, logical diagrams, or both.
+            pub fn scope(self) -> RuleScope { match self { $(RuleId::$v => RuleScope::$scope,)* } }
+        }
+    };
+}
+
+rules! {
+    EntityWithoutIdentifier = "entity_without_identifier", Conceptual, Error;
+    RelationshipFewLinks = "relationship_few_links", Conceptual, Error;
+    LinkWithoutCardinality = "link_without_cardinality", Conceptual, Error;
+    RelationshipToRelationship = "relationship_to_relationship", Conceptual, Error;
+    LooseAttribute = "loose_attribute", Conceptual, Error;
+    DuplicateEntityName = "duplicate_entity_name", Conceptual, Error;
+    DuplicateRelationshipName = "duplicate_relationship_name", Conceptual, Warning;
+    DuplicateAttributeName = "duplicate_attribute_name", Conceptual, Error;
+    MultivaluedAttribute = "multivalued_attribute", Conceptual, Hint;
+    CompositeIdentifier = "composite_identifier", Conceptual, Hint;
+    ManyToManyWithAttributes = "many_to_many_with_attributes", Conceptual, Hint;
+    OneToOneBothOptional = "one_to_one_both_optional", Conceptual, Warning;
+    SpecializationWithoutGeneral = "specialization_without_general", Conceptual, Error;
+    SpecializationWithoutSubtypes = "specialization_without_subtypes", Conceptual, Error;
+    EmptyName = "empty_name", Both, Error;
+    ReservedWord = "reserved_word", Both, Warning;
+    TableWithoutFields = "table_without_fields", Logical, Error;
+    TableWithoutPrimaryKey = "table_without_primary_key", Logical, Error;
+    FieldWithoutType = "field_without_type", Logical, Error;
+    ForeignKeyMismatch = "foreign_key_mismatch", Logical, Error;
+    DuplicateTableName = "duplicate_table_name", Logical, Error;
+    DuplicateFieldName = "duplicate_field_name", Logical, Error;
+    NonPortableName = "non_portable_name", Logical, Warning;
+    NotNullForeignKeyCycle = "not_null_foreign_key_cycle", Logical, Warning;
+}
+
+/// Display data for one rule, for settings screens. Built by [`catalog`].
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RuleInfo {
+    pub id: RuleId,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub severity: Severity,
+    pub scope: RuleScope,
+}
+
+/// Describes every rule, in the order of [`RuleId::all`].
+pub fn catalog() -> Vec<RuleInfo> {
+    RuleId::all()
+        .iter()
+        .map(|&id| RuleInfo {
+            id,
+            title: id.title(),
+            description: id.description(),
+            severity: id.severity(),
+            scope: id.scope(),
+        })
+        .collect()
+}
+
+/// Per-project validation settings. The default enables every rule.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Config {
+    /// Rules to skip. Missing in saved settings means none.
+    #[serde(default)]
+    pub disabled: BTreeSet<RuleId>,
+}
+
+impl Config {
+    /// True unless `rule` is in [`Config::disabled`].
+    pub fn enabled(&self, rule: RuleId) -> bool {
+        !self.disabled.contains(&rule)
+    }
+}
+
+/// One problem found in a diagram.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Finding {
+    pub rule: RuleId,
+    pub severity: Severity,
+    /// Elements to highlight, the main offender first.
+    pub elements: Vec<ElementId>,
+    /// Localized, specific description naming the elements.
+    pub message: String,
+    /// Localized rationale, the same for every finding of one rule.
+    pub why: String,
+}
+
+/// Checks `d` against every enabled rule.
+///
+/// Rules for the other diagram kind find nothing, so it is safe to call on any diagram. Findings are sorted by rule order and keep the order of discovery within a rule.
+pub fn validate(d: &Diagram, cfg: &Config) -> Vec<Finding> {
+    let mut cx = Ctx {
+        d,
+        cfg,
+        out: Vec::new(),
+    };
+    conceptual(&mut cx);
+    logical(&mut cx);
+    cx.out
+        .sort_by_key(|f| RuleId::all().iter().position(|r| *r == f.rule));
+    cx.out
+}
+
+struct Ctx<'a> {
+    d: &'a Diagram,
+    cfg: &'a Config,
+    out: Vec<Finding>,
+}
+
+impl Ctx<'_> {
+    fn on(&self, r: RuleId) -> bool {
+        self.cfg.enabled(r)
+    }
+    fn push(&mut self, rule: RuleId, elements: Vec<ElementId>, message: String) {
+        if self.on(rule) {
+            self.out.push(Finding {
+                rule,
+                severity: rule.severity(),
+                elements,
+                message,
+                why: rule.why().to_string(),
+            });
+        }
+    }
+}
+
+mod conceptual;
+mod helpers;
+mod logical;
+#[cfg(test)]
+mod tests;
+
+use conceptual::conceptual;
+use logical::logical;
+///
+pub use logical::primary_key;
