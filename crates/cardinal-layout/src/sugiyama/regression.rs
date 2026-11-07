@@ -1,0 +1,50 @@
+//! Weighted isotonic regression used to place nodes of a layer.
+//!
+//! Pool-adjacent-violators (Ayer et al., Ann. Math. Statist. 26(4), 1955, doi:10.1214/aoms/1177728423).
+
+/// Returns the non-decreasing sequence closest to `z` in the weighted least-squares sense, where `w` holds the weights. Both slices must have the same length and positive weights.
+pub(super) fn isotonic(z: &[f32], w: &[f32]) -> Vec<f32> {
+    let mut blocks: Vec<Block> = Vec::new();
+    for (&zi, &wi) in z.iter().zip(w) {
+        blocks.push(Block {
+            weighted_sum: zi * wi,
+            weight: wi,
+            len: 1,
+        });
+        while let [.., a, b] = blocks[..] {
+            let violates = a.mean() > b.mean();
+            if !violates {
+                break;
+            }
+            blocks.pop();
+            if let Some(last) = blocks.last_mut() {
+                *last = a.merge(b);
+            }
+        }
+    }
+    blocks
+        .into_iter()
+        .flat_map(|b| std::iter::repeat_n(b.mean(), b.len))
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+struct Block {
+    weighted_sum: f32,
+    weight: f32,
+    len: usize,
+}
+
+impl Block {
+    fn mean(self) -> f32 {
+        self.weighted_sum / self.weight
+    }
+
+    fn merge(self, other: Block) -> Block {
+        Block {
+            weighted_sum: self.weighted_sum + other.weighted_sum,
+            weight: self.weight + other.weight,
+            len: self.len + other.len,
+        }
+    }
+}

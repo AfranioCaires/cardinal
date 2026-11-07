@@ -1,0 +1,141 @@
+//! Tests for the shared layout helpers.
+
+use super::*;
+use crate::logical::fit_screen;
+use cardinal_core::geom::{Point, Rect};
+use cardinal_core::layout;
+use cardinal_core::model::*;
+
+#[test]
+fn tall_strips_are_repacked_like_a_screen() {
+    let sizes = vec![(160.0, 400.0); 40];
+    let strip: Vec<Point> = (0..40).map(|i| Point::new(0.0, i as f32 * 470.0)).collect();
+    let pts = fit_screen(strip, &sizes, &LayoutOptions::default());
+    let right = pts.iter().map(|p| p.x + 160.0).fold(0.0, f32::max);
+    let bottom = pts.iter().map(|p| p.y + 400.0).fold(0.0, f32::max);
+    let aspect = right / bottom;
+    assert!((1.0..2.6).contains(&aspect), "aspect {aspect}");
+    assert_eq!(pts[1].y, pts[0].y);
+    for a in 0..40 {
+        for b in a + 1..40 {
+            let apart =
+                (pts[a].x - pts[b].x).abs() >= 160.0 || (pts[a].y - pts[b].y).abs() >= 400.0;
+            assert!(apart, "{a} and {b} overlap");
+        }
+    }
+}
+
+#[test]
+fn screen_shaped_layouts_are_kept() {
+    let sizes = vec![(100.0, 60.0); 12];
+    let grid: Vec<Point> = (0..12)
+        .map(|i| Point::new((i % 4) as f32 * 140.0, (i / 4) as f32 * 130.0))
+        .collect();
+    assert_eq!(
+        fit_screen(grid.clone(), &sizes, &LayoutOptions::default()),
+        grid
+    );
+}
+
+use cardinal_core::edit;
+
+fn overlaps(d: &Diagram) -> Vec<(String, String)> {
+    let rects: Vec<(&Element, Rect)> = d
+        .elements
+        .iter()
+        .filter(|e| is_node(e))
+        .map(|e| (e, layout::drawn_bounds(e)))
+        .collect();
+    let mut out = Vec::new();
+    for i in 0..rects.len() {
+        for j in i + 1..rects.len() {
+            if rects[i].1.intersects(&rects[j].1) {
+                out.push((rects[i].0.text.clone(), rects[j].0.text.clone()));
+            }
+        }
+    }
+    out
+}
+
+fn logical_chain() -> (Diagram, ElementId, ElementId, ElementId) {
+    let mut d = Diagram::new(DiagramKind::Logical, "t");
+    let a = edit::create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let b = edit::create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let c = edit::create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    for t in [a, b, c] {
+        edit::add_field(&mut d, t, true, false);
+    }
+    edit::connect_tables(&mut d, b, a).unwrap();
+    edit::connect_tables(&mut d, c, b).unwrap();
+    (d, a, b, c)
+}
+
+#[test]
+fn logical_parents_above_children() {
+    let (mut d, a, b, c) = logical_chain();
+    layout_logical(&mut d, &LayoutOptions::default());
+    let y = |id| d.get(id).unwrap().bounds.y;
+    assert!(y(a) < y(b) && y(b) < y(c));
+    assert!(overlaps(&d).is_empty());
+    for e in d.elements.iter().filter(|e| e.kind.is_line()) {
+        assert_eq!(e.line().unwrap().points.len(), 2);
+        let r = layout::route(&d, e);
+        let pa = layout::drawn_bounds(d.get(e.line().unwrap().a.element.unwrap()).unwrap());
+        assert!(
+            (r[0].y - pa.y).abs() < 0.5
+                || (r[0].y - pa.bottom()).abs() < 0.5
+                || (r[0].x - pa.x).abs() < 0.5
+                || (r[0].x - pa.right()).abs() < 0.5
+        );
+    }
+    let before = d.clone();
+    layout_logical(&mut d, &LayoutOptions::default());
+    assert_eq!(before, d, "deterministic and idempotent");
+}
+
+#[test]
+fn tidy_removes_overlaps_and_keeps_order() {
+    let mut d = Diagram::new(DiagramKind::Conceptual, "t");
+    let a = edit::create(&mut d, ElementKind::Entity, Point::new(100.0, 100.0));
+    let b = edit::create(&mut d, ElementKind::Entity, Point::new(130.0, 105.0));
+    let c = edit::create(&mut d, ElementKind::Entity, Point::new(103.0, 300.0));
+    edit::connect_conceptual(&mut d, a, b).unwrap();
+    assert!(!overlaps(&d).is_empty());
+    tidy(&mut d, &[]);
+    assert!(overlaps(&d).is_empty(), "{:?}", overlaps(&d));
+    let x = |id| d.get(id).unwrap().bounds.x;
+    let y = |id| d.get(id).unwrap().bounds.y;
+    assert!(x(a) < x(b));
+    assert!(y(a) < y(c));
+    for e in d.elements.iter().filter(|e| is_node(e)) {
+        assert_eq!(e.bounds.x % 10.0, 0.0);
+        assert_eq!(e.bounds.y % 10.0, 0.0);
+    }
+}
+
+#[test]
+fn tidy_selection_only_moves_selected() {
+    let mut d = Diagram::new(DiagramKind::Conceptual, "t");
+    let a = edit::create(&mut d, ElementKind::Entity, Point::new(100.0, 100.0));
+    let b = edit::create(&mut d, ElementKind::Entity, Point::new(110.0, 100.0));
+    let ra = d.get(a).unwrap().bounds;
+    tidy(&mut d, &[b]);
+    assert_eq!(d.get(a).unwrap().bounds, ra);
+    assert!(!d
+        .get(a)
+        .unwrap()
+        .bounds
+        .intersects(&d.get(b).unwrap().bounds));
+}
