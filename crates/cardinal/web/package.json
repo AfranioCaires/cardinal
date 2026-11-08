@@ -1,0 +1,16 @@
+{
+  "name": "cardinal-web",
+  "private": true,
+  "type": "module",
+  "description": "Cardinal no navegador: o app Rust compilado para wasm, servido pelo Vite.",
+  "scripts": {
+    "wasm": "sh build-wasm.sh",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "all": "sh build-wasm.sh && vite build"
+  },
+  "devDependencies": {
+    "vite": "8.3.5"
+  }
+}
