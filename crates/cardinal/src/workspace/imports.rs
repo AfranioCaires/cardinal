@@ -1,0 +1,226 @@
+//! Importing schemas into a new document: SQL DDL, Prisma and Mermaid, plus deducing a conceptual model from a logical one.
+//!
+//! [`sniff_schema`] recognizes pasted text so Ctrl+V on any screen can import it. Imported documents open dirty, since they have no file yet.
+use cardinal_core::DiagramKind;
+use cardinal_i18n::tr;
+use cardinal_i18n::tr_n;
+use cardinal_reverse::{Imported, SqlDialect};
+use gpui::Context;
+
+use super::{Tone, Workspace};
+use crate::doc::Document;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+/// Schema languages that can be imported.
+pub enum ImportKind {
+    Sql,
+    Prisma,
+    Mermaid,
+}
+
+const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
+    (SqlDialect::MySql, &["AUTO_INCREMENT", "ENGINE=", "`"]),
+    (SqlDialect::SqlServer, &["IDENTITY(", "\nGO", "["]),
+    (SqlDialect::PostgreSql, &["SERIAL", "::", "COMMENT ON"]),
+    (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
+];
+
+/// Guesses the schema language of pasted text: Mermaid by a leading `erDiagram`, SQL by `CREATE TABLE`, Prisma by `model` with `@id`; `None` for anything else.
+pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
+    let up = text.to_uppercase();
+    let first = text
+        .lines()
+        .map(str::trim)
+        .find(|l| {
+            !l.is_empty()
+                && !l.starts_with("%%")
+                && !l.starts_with("---")
+                && !l.starts_with("title:")
+        })
+        .unwrap_or("");
+    if first.starts_with("erDiagram") {
+        return Some(ImportKind::Mermaid);
+    }
+    if up.contains("CREATE TABLE") {
+        return Some(ImportKind::Sql);
+    }
+    (text.contains("model ") && text.contains("@id")).then_some(ImportKind::Prisma)
+}
+
+fn sniff_dialect(text: &str) -> SqlDialect {
+    let up = text.to_uppercase();
+    DIALECT_HINTS
+        .iter()
+        .find(|(_, hints)| hints.iter().any(|h| up.contains(h)))
+        .map_or(SqlDialect::Generic, |(d, _)| *d)
+}
+
+impl Workspace {
+    /// Asks for a file of `kind` and imports it.
+    pub fn import_dialog(&mut self, kind: ImportKind, cx: &mut Context<Self>) {
+        let dlg = rfd::AsyncFileDialog::new();
+        let dlg = match kind {
+            ImportKind::Sql => dlg
+                .set_title(tr!("workspace.import_sql_title"))
+                .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl", "txt"]),
+            ImportKind::Prisma => dlg
+                .set_title(tr!("workspace.import_prisma_title"))
+                .add_filter("Prisma", &["prisma"]),
+            ImportKind::Mermaid => dlg
+                .set_title(tr!("workspace.import_mermaid_title"))
+                .add_filter("Mermaid", &["mmd", "mermaid", "md", "txt"]),
+        };
+        cx.spawn(async move |this, cx| {
+            let Some(f) = dlg.pick_file().await else {
+                return;
+            };
+            let (name, bytes) = (f.file_name(), f.read().await);
+            let _ = this.update(cx, |this, cx| this.import_bytes(kind, &name, bytes, cx));
+        })
+        .detach();
+    }
+
+    /// Imports UTF-8 content of kind `kind` as a new document named after `name`.
+    /// SQL dialect is guessed from the text. Failures are reported in the status bar.
+    pub(crate) fn import_bytes(
+        &mut self,
+        kind: ImportKind,
+        name: &str,
+        bytes: Vec<u8>,
+        cx: &mut Context<Self>,
+    ) {
+        let text = match String::from_utf8(bytes) {
+            Ok(t) => t,
+            Err(e) => {
+                self.say(
+                    tr!("workspace.read_failed", name = name, error = e),
+                    Tone::Error,
+                );
+                cx.notify();
+                return;
+            }
+        };
+        let res = match kind {
+            ImportKind::Sql => cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
+            ImportKind::Prisma => cardinal_reverse::import_prisma(&text),
+            ImportKind::Mermaid => cardinal_interop::parse_mermaid(&text)
+                .map(|diagram| Imported {
+                    diagram,
+                    warnings: Vec::new(),
+                })
+                .map_err(|errs| {
+                    cardinal_reverse::ReverseError::Unsupported(
+                        errs.iter()
+                            .take(3)
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("; "),
+                    )
+                }),
+        };
+        match res {
+            Ok(imp) => {
+                let stem = std::path::Path::new(name)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.open_imported(imp, &stem, cx)
+            }
+            Err(e) => {
+                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Opens an import result as a new tab, putting any warnings in the diagram notes and a count in the status bar.
+    pub fn open_imported(&mut self, imp: Imported, name: &str, cx: &mut Context<Self>) {
+        let Imported {
+            mut diagram,
+            warnings,
+        } = imp;
+        if diagram.name.is_empty() {
+            diagram.name = name.to_string();
+        }
+        if !warnings.is_empty() {
+            diagram.notes = tr!(
+                "workspace.import_warnings_note",
+                list = warnings.join("\n- ")
+            );
+        }
+        let logical = diagram.kind == DiagramKind::Logical;
+        let tables = diagram
+            .elements
+            .iter()
+            .filter(|e| e.table().is_some() || matches!(e.kind, cardinal_core::ElementKind::Entity))
+            .count();
+        self.next_id += 1;
+        let mut doc = Document::new(self.next_id, diagram);
+        doc.needs_fit = true;
+        doc.dirty = true;
+        self.add_doc(doc, cx);
+        let w = warnings.len();
+        self.say(
+            match w {
+                0 if logical => tr_n!("workspace.imported_tables", tables),
+                0 => tr_n!("workspace.imported_entities", tables),
+                _ if logical => {
+                    tr_n!("workspace.imported_tables_warn", tables).replace("{w}", &w.to_string())
+                }
+                _ => {
+                    tr_n!("workspace.imported_entities_warn", tables).replace("{w}", &w.to_string())
+                }
+            },
+            if w == 0 { Tone::Ok } else { Tone::Info },
+        );
+    }
+
+    /// Deduces a conceptual model from the active logical diagram and adds it as a new model; the deductions made are written to its notes.
+    pub fn suggest_conceptual(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        if doc.diagram.kind != DiagramKind::Logical {
+            self.say(tr!("workspace.suggest_needs_logical"), Tone::Info);
+            cx.notify();
+            return;
+        }
+        let s = cardinal_reverse::suggest_conceptual(&doc.diagram);
+        let mut d = s.diagram;
+        if !s.notes.is_empty() {
+            d.notes = tr!("workspace.deduced_note", list = s.notes.join("\n- "));
+        }
+        doc.add_model(d);
+        doc.needs_fit = true;
+        self.say(tr!("workspace.suggested"), Tone::Ok);
+        self.after_switch(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pasted_schemas_are_recognised() {
+        let mmd = "---
+title: x
+---
+%% c
+erDiagram
+  A ||--o{ B : has
+";
+        assert_eq!(sniff_schema(mmd), Some(ImportKind::Mermaid));
+        assert_eq!(
+            sniff_schema("create table t (id int primary key);"),
+            Some(ImportKind::Sql)
+        );
+        assert_eq!(
+            sniff_schema(
+                "model User {
+  id Int @id
+}"
+            ),
+            Some(ImportKind::Prisma)
+        );
+        assert_eq!(sniff_schema("just some plain text"), None);
+    }
+}

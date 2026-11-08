@@ -1,0 +1,88 @@
+//! The panel for one selected element.
+//!
+//! [`Workspace::panel_element`] puts the name first and then the sections that apply to the element's kind. Which
+//! sections appear mirrors what each kind can hold: only entities and relationships list attributes, only entities hide
+//! attributes, and lines and text boxes have no data dictionary.
+
+use super::*;
+use cardinal_i18n::tr;
+
+use cardinal_core::{Element, ElementKind};
+use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled};
+
+use crate::doc::Document;
+use crate::theme::Tokens;
+use crate::ui::{self};
+use crate::workspace::Workspace;
+
+impl Workspace {
+    /// Returns the sections of the inspector for element `e`, in display order.
+    pub(super) fn panel_element(
+        &self,
+        t: &Tokens,
+        doc: &Document,
+        e: &Element,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let d = &doc.diagram;
+        let mut out = Vec::new();
+        if !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
+            let label = if matches!(e.kind, ElementKind::Text) {
+                tr!("inspector.text")
+            } else {
+                tr!("inspector.name")
+            };
+            out.push(row(t, label, self.input(Key::Name)));
+        }
+        match &e.kind {
+            ElementKind::AssociativeEntity => {
+                out.push(row(
+                    t,
+                    tr!("inspector.internal_relationship"),
+                    self.input(Key::RelName),
+                ));
+            }
+            ElementKind::Attribute(a) => out.extend(self.section_attribute(t, a, cx)),
+            ElementKind::Cardinality(c) => out.extend(self.section_cardinality(t, c, cx)),
+            ElementKind::Specialization(s) | ElementKind::Union(s) => {
+                let is_spec = matches!(e.kind, ElementKind::Specialization(_));
+                out.extend(self.section_specialization(t, d, e.id, s, is_spec, cx));
+            }
+            ElementKind::Line(l) => out.extend(self.section_line(t, d, e.id, l, cx)),
+            ElementKind::Table(tb) => {
+                let field = doc.field.filter(|(x, _)| *x == e.id).map(|f| f.1);
+                out.push(
+                    self.render_fields(t, e.id, tb, field, cx)
+                        .into_any_element(),
+                );
+            }
+            _ => {}
+        }
+        if owns_attributes(&e.kind) {
+            out.extend(self.section_attributes(t, d, e, cx));
+        }
+        if matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity) {
+            out.push(ui::section_label(t, tr!("inspector.hidden_attributes")).into_any_element());
+            out.push(row(
+                t,
+                tr!("inspector.hidden_hint"),
+                self.area(Area::Hidden),
+            ));
+        }
+        let editing_field = matches!(e.kind, ElementKind::Table(_)) && doc.field.is_some();
+        if !matches!(e.kind, ElementKind::Line(_) | ElementKind::Text) && !editing_field {
+            out.push(ui::section_label(t, tr!("inspector.data_dictionary")).into_any_element());
+            out.push(self.area(Area::Dict).into_any_element());
+            out.push(
+                div()
+                    .pt(px(10.0))
+                    .child(row(t, tr!("inspector.notes"), self.area(Area::Notes)))
+                    .into_any_element(),
+            );
+        }
+        if !matches!(e.kind, ElementKind::Line(_)) {
+            out.extend(self.section_links(t, d, e, cx));
+        }
+        out
+    }
+}

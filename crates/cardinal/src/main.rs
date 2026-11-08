@@ -1,0 +1,160 @@
+//! Cardinal, the desktop and web application: a diagramming and data-modeling
+//! editor built on GPUI.
+//!
+//! This crate is the only binary in the workspace. It owns the window, the editing
+//! session and every piece of user interface, and delegates the model and its
+//! algorithms to the library crates: `cardinal_core` (diagram data, history, the
+//! native file format), `cardinal_layout` (automatic arrangement), `cardinal_interop`
+//! (Mermaid, DBML, PlantUML, Prisma and TikZ), `cardinal_legacy` (brModelo 3 files)
+//! and `cardinal_i18n` (the `tr!` macro).
+//!
+//! # Entry points
+//!
+//! `main` starts either the native app or the WebAssembly build, which differ
+//! only in how fonts and files are provided. On native targets [`cli`] first gets a
+//! chance to handle `--png`, `--svg` and `--pdf` export without opening a window.
+//! `open_main_window` then creates a [`workspace::Workspace`], the root view of a
+//! window.
+//!
+//! # Module map
+//!
+//! - [`doc`]: [`doc::Document`], one open file with its history, selection and view state.
+//! - [`workspace`]: the `Workspace` view that owns the open documents, the actions
+//!   bound to keys and menus, tabs, and file import and export.
+//! - [`canvas`]: the drawing surface, pointer input, guides, pins and the minimap.
+//! - [`render`]: turns a diagram into paint operations, SVG, PNG and PDF.
+//! - [`inspector`]: the property panels shown for the current selection.
+//! - [`panels`]: dialogs and side panels such as SQL, checks, comments, review,
+//!   syntax and the command palette.
+//! - [`shell`]: window chrome around the canvas: title bar, rail, status bar, start
+//!   screen and model tabs.
+//! - [`tools`]: the palette of element kinds and how each one is placed with a click.
+//! - [`io`] and [`store`]: opening and saving files, settings, autosave and recovery;
+//!   `store` is the per-user key-value storage underneath (files on disk, or
+//!   `localStorage` on the web).
+//! - [`theme`], [`themes`] and [`ui`]: colors, the built-in theme families and the
+//!   small widgets shared by the views.
+//! - [`assets`], [`cursor`], [`cli`] and `web`: embedded icons and fonts, the
+//!   system cursor workaround, batch export, and browser downloads.
+
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
+mod assets;
+mod canvas;
+#[cfg(not(target_family = "wasm"))]
+mod cli;
+mod cursor;
+mod doc;
+mod inspector;
+mod io;
+mod panels;
+mod render;
+mod shell;
+mod store;
+mod theme;
+mod themes;
+mod tools;
+mod ui;
+#[cfg(target_family = "wasm")]
+mod web;
+mod workspace;
+
+use gpui::{px, size, App, AppContext, Bounds, WindowBounds, WindowOptions};
+use gpui_component::{Root, TitleBar};
+
+#[cfg(not(target_family = "wasm"))]
+fn main() {
+    let files: Vec<std::path::PathBuf> = std::env::args_os()
+        .skip(1)
+        .map(Into::into)
+        .filter(|p: &std::path::PathBuf| p.exists())
+        .collect();
+
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = cli::run(&args) {
+        std::process::exit(code);
+    }
+
+    gpui_platform::application()
+        .with_assets(assets::AppAssets)
+        .run(move |cx: &mut App| {
+            gpui_component::init(cx);
+            workspace::actions::bind_keys(cx);
+            open_main_window(cx, files.clone(), Vec::new(), None);
+        });
+}
+
+#[cfg(target_family = "wasm")]
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&format!("Cardinal: {info}").into());
+    }));
+    gpui_platform::web_init();
+    gpui_platform::single_threaded_web()
+        .with_assets(assets::AppAssets)
+        .run(|cx: &mut App| {
+            let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
+                include_bytes!("../assets/fonts/Inter-Regular.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Inter-Medium.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/FiraMono-Medium.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Inter-SystemAlias.ttf")
+                    .as_slice()
+                    .into(),
+            ];
+            if let Err(e) = cx.text_system().add_fonts(fonts) {
+                web_sys::console::error_1(&format!("Cardinal: fontes: {e}").into());
+            }
+            gpui_component::init(cx);
+            workspace::actions::bind_keys(cx);
+            open_main_window(cx, Vec::new(), Vec::new(), None);
+        });
+}
+
+/// Opens a window with a fresh [`workspace::Workspace`].
+///
+/// `files` are opened as tabs; `docs` are documents already in memory, adopted
+/// as-is (used when a tab is torn off into its own window). When `docs` is not
+/// empty the crash-recovery count is cleared so the window does not offer to
+/// recover work that was never lost. `bounds` defaults to a centered 1360x840 window.
+fn open_main_window(
+    cx: &mut App,
+    files: Vec<std::path::PathBuf>,
+    docs: Vec<doc::Document>,
+    bounds: Option<Bounds<gpui::Pixels>>,
+) {
+    let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, size(px(1360.0), px(840.0)), cx));
+    let torn = !docs.is_empty();
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(880.0), px(560.0))),
+        ..TitleBar::window_options()
+    };
+    cx.open_window(opts, move |window, cx| {
+        window.set_window_title("Cardinal");
+        let ws = cx.new(|cx| {
+            let mut ws = workspace::Workspace::new(window, cx, files);
+            if torn {
+                ws.recovered = 0;
+            }
+            for d in docs {
+                ws.adopt(d, cx);
+            }
+            ws.status = None;
+            ws
+        });
+        cx.new(|cx| Root::new(ws, window, cx))
+    })
+    .expect("failed to open the main window");
+}

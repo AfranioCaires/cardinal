@@ -1,0 +1,192 @@
+//! Problem list of the SQL panel.
+//!
+//! Shows the errors and warnings that `cardinal_sql` reported while generating the DDL, with a collapsible
+//! summary line. The list starts open when there is at least one error. Rows link back to the offending
+//! element and, when `fixable`, offer the one-click fixes from [`super::actions`].
+
+use super::*;
+use gpui::AnyElement;
+
+impl Workspace {
+    pub(super) fn sql_problems(
+        &self,
+        t: &Tokens,
+        ddl: &cardinal_sql::Ddl,
+        fixable: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let hov = t.hover;
+        let n = ddl.problems.len();
+        let errors = ddl
+            .problems
+            .iter()
+            .filter(|p| p.severity == cardinal_sql::Severity::Error)
+            .count();
+        let open = self.sql_problems_open.unwrap_or(errors > 0);
+        let summary = (n > 0).then(|| {
+            let col = if errors > 0 { t.danger } else { t.warning };
+            let text = match (errors, n) {
+                (0, n) => tr_n!("sql_panel.warnings", n),
+                (e, n) if e == n => tr!("sql_panel.to_fix", n = n),
+                (e, n) => tr!(
+                    "sql_panel.to_fix_and_warnings",
+                    errors = e,
+                    warnings = n - e
+                ),
+            };
+            div()
+                .id("sql-problems-toggle")
+                .flex_none()
+                .h(px(30.0))
+                .px(px(12.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .cursor_pointer()
+                .border_b_1()
+                .border_color(t.hairline)
+                .hover(move |s| s.bg(hov))
+                .child(div().size(px(7.0)).rounded_full().bg(col))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(12.0))
+                        .text_color(t.text)
+                        .child(SharedString::from(text)),
+                )
+                .child(ui::icon(
+                    if open {
+                        gpui_kit_assets::IconName::ChevronUp
+                    } else {
+                        gpui_kit_assets::IconName::ChevronDown
+                    },
+                    t.text_muted,
+                    13.0,
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.sql_problems_open = Some(!open);
+                    cx.notify();
+                }))
+        });
+        let mut problems = div().flex().flex_col().py(px(4.0));
+        for (i, p) in ddl.problems.iter().enumerate().filter(|_| open) {
+            let id = p.element;
+            let col = match p.severity {
+                cardinal_sql::Severity::Error => t.danger,
+                cardinal_sql::Severity::Warning => t.warning,
+                cardinal_sql::Severity::Info => t.text_faint,
+            };
+            let mut fixes = div().flex().flex_wrap().gap(px(4.0)).pt(px(4.0));
+            let small = |label: &'static str, key: String| {
+                ui::button(t, SharedString::from(key), label, Kind::Quiet)
+                    .h(px(22.0))
+                    .px(px(7.0))
+                    .text_size(px(11.5))
+            };
+            match p.fix.clone().filter(|_| fixable) {
+                Some(cardinal_sql::Fix::SetType { field }) => {
+                    for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
+                        let f = field.clone();
+                        fixes = fixes.child(small(ty, format!("fix-{i}-{ty}")).on_click(
+                            cx.listener(move |this, _, _, cx| this.fix_field_type(id, &f, ty, cx)),
+                        ));
+                    }
+                    let f = field.clone();
+                    fixes = fixes.child(
+                        small(tr!("sql_panel.other"), format!("fix-{i}-other")).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.show_field(id, &f, window, cx)
+                            }),
+                        ),
+                    );
+                }
+                Some(cardinal_sql::Fix::AddPrimaryKey) => {
+                    fixes = fixes.child(
+                        small(tr!("sql_panel.create_id_key"), format!("fix-{i}-pk")).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |d| {
+                                    cardinal_core::edit::add_field(d, id, true, false);
+                                })
+                            }),
+                        ),
+                    );
+                }
+                Some(cardinal_sql::Fix::AddField) => {
+                    fixes = fixes.child(
+                        small(tr!("sql_panel.add_field"), format!("fix-{i}-field")).on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                let mut at = None;
+                                this.edit_doc(tr!("sql_panel.add_field"), cx, |d| {
+                                    at = cardinal_core::edit::add_field(d, id, false, false);
+                                });
+                                if let (Some(doc), Some(i)) = (this.doc_mut(), at) {
+                                    doc.select(vec![id]);
+                                    doc.field = Some((id, i));
+                                }
+                                this.reveal_properties(cx);
+                                this.inspector.focus_name_next(window, cx);
+                            }),
+                        ),
+                    );
+                }
+                None if fixable => {
+                    fixes = fixes.child(
+                        small(tr!("sql_panel.show"), format!("fix-{i}-show"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.select_only(id, cx))),
+                    );
+                }
+                None => {}
+            }
+            problems = problems.child(
+                div()
+                    .px(px(12.0))
+                    .py(px(5.0))
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .pt(px(5.0))
+                            .child(div().size(px(6.0)).rounded_full().bg(col)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .text_size(px(12.0))
+                            .text_color(t.text)
+                            .child(SharedString::from(p.message.clone()))
+                            .child(fixes),
+                    ),
+            );
+        }
+        if open && n > 0 && !fixable {
+            problems = problems.child(
+                div()
+                    .px(px(12.0))
+                    .py(px(6.0))
+                    .text_size(px(11.5))
+                    .text_color(t.text_muted)
+                    .child(tr!("sql_panel.logical_only_hint")),
+            );
+        }
+
+        let panel = (open && n > 0).then(|| {
+            div()
+                .flex_none()
+                .max_h(px(220.0))
+                .id("sql-problems")
+                .overflow_y_scrollbar()
+                .border_b_1()
+                .border_color(t.hairline)
+                .child(problems)
+                .into_any_element()
+        });
+        summary
+            .map(IntoElement::into_any_element)
+            .into_iter()
+            .chain(panel)
+            .collect()
+    }
+}

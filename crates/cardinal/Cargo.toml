@@ -1,0 +1,40 @@
+[package]
+name = "cardinal"
+description = "Cardinal: database modelling (conceptual, logical and SQL)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "cardinal"
+path = "src/main.rs"
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-legacy.workspace = true
+cardinal-layout.workspace = true
+cardinal-interop.workspace = true
+cardinal-sql.workspace = true
+cardinal-reverse = { path = "../cardinal-reverse", default-features = false }
+cardinal-analysis.workspace = true
+cardinal-i18n.workspace = true
+gpui = { package = "gpui-pre", version = "=0.3.11" }
+# Single-threaded: the multithreaded wasm build needs nightly Rust.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", default-features = false }
+gpui-component = "=0.9.0"
+gpui-kit-assets = "=0.9.0"
+rfd = "0.15"
+resvg = "=0.45.1"
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs = "6"
+web-time = "1.1"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cardinal-reverse = { path = "../cardinal-reverse", features = ["native"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
+web-sys = { version = "0.3.107", features = ["console", "Window", "Storage", "Document", "Element", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url"] }

@@ -1,0 +1,274 @@
+//! Middle column of the review: decisions the user can change and the conversion steps that explain the result.
+use super::*;
+use gpui::Div;
+
+impl Workspace {
+    pub(super) fn review_list(t: &Tokens, r: &Review, cx: &mut Context<Self>) -> Div {
+        let ndec = r.conv.decisions.len();
+        let mut list = div().flex().flex_col();
+        if !r.conv.errors.is_empty() {
+            let mut e = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .p(px(12.0))
+                .bg(t.danger_wash)
+                .border_b_1()
+                .border_color(t.hairline);
+            for msg in &r.conv.errors {
+                e = e.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(t.danger)
+                        .child(SharedString::from(msg.clone())),
+                );
+            }
+            list = list.child(e);
+        }
+        if let Some(st) = &r.sync {
+            let ch = &st.plan.changes;
+            list = list.child(
+                div()
+                    .px(px(14.0))
+                    .pt(px(14.0))
+                    .pb(px(4.0))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SharedString::from(if ch.is_empty() {
+                        tr!("review.nothing_changed").to_string()
+                    } else {
+                        tr!("review.changes_heading", count = ch.len())
+                    })),
+            );
+            list = list.child(
+                div()
+                    .px(px(14.0))
+                    .pb(px(8.0))
+                    .text_size(px(11.5))
+                    .text_color(t.text_muted)
+                    .child(tr!("review.keep_edits")),
+            );
+            for (ci, c) in ch.iter().enumerate() {
+                let (mark, color) = match c.kind {
+                    ChangeKind::Added => ("+", t.success),
+                    ChangeKind::Removed => ("−", t.danger),
+                    ChangeKind::Changed => ("~", t.accent_text),
+                    ChangeKind::Conflict => ("!", t.warning),
+                };
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!("chg-{ci}")))
+                        .px(px(14.0))
+                        .py(px(4.0))
+                        .flex()
+                        .gap(px(8.0))
+                        .text_size(px(12.0))
+                        .when(c.kind == ChangeKind::Conflict, |d| d.bg(t.hover))
+                        .child(
+                            div()
+                                .w(px(16.0))
+                                .flex_none()
+                                .font_family(MONO_FONT)
+                                .text_color(color)
+                                .child(mark),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(SharedString::from(c.message.clone())),
+                        ),
+                );
+            }
+        }
+        list = list.child(
+            div()
+                .px(px(14.0))
+                .pt(px(14.0))
+                .pb(px(4.0))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(SharedString::from(if ndec == 0 {
+                    tr!("review.no_decisions").to_string()
+                } else {
+                    tr!("review.decisions_heading", count = ndec)
+                })),
+        );
+        if ndec == 0 {
+            list = list.child(
+                div()
+                    .px(px(14.0))
+                    .pb(px(10.0))
+                    .text_size(px(12.0))
+                    .text_color(t.text_muted)
+                    .child(tr!("review.single_translation")),
+            );
+        }
+        for (i, dec) in r.conv.decisions.iter().enumerate() {
+            let focused = r.focus == Some(Focus::Decision(i));
+            let mut item = div()
+                .id(SharedString::from(format!("dec-{i}")))
+                .px(px(14.0))
+                .py(px(10.0))
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .border_t_1()
+                .border_color(t.hairline)
+                .when(focused, |d| d.bg(t.accent_wash))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    this.hover_focus(Focus::Decision(i), *hovered, cx)
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .w(px(16.0))
+                                .flex_none()
+                                .font_family(MONO_FONT)
+                                .text_size(px(11.5))
+                                .text_color(t.text_muted)
+                                .child(SharedString::from(format!("{}", i + 1))),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .min_w(px(0.0))
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(SharedString::from(dec.title.clone())),
+                                )
+                                .when(!dec.detail.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .text_color(t.text_muted)
+                                            .child(SharedString::from(dec.detail.clone())),
+                                    )
+                                }),
+                        ),
+                );
+            for (oi, opt) in dec.options.iter().enumerate() {
+                let chosen = dec.chosen == oi;
+                let key = dec.key;
+                let hov = t.hover;
+                item = item.child(
+                    div()
+                        .id(SharedString::from(format!("dec-{i}-{oi}")))
+                        .ml(px(24.0))
+                        .min_h(px(26.0))
+                        .px(px(6.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .text_size(px(12.0))
+                        .when(!opt.enabled, |d| d.text_color(t.text_faint))
+                        .when(opt.enabled, |d| {
+                            d.cursor_pointer()
+                                .hover(move |s| s.bg(hov))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(r) = &mut this.review {
+                                        r.opts.choices.insert(key, oi);
+                                        r.rerun();
+                                        cx.notify();
+                                    }
+                                }))
+                        })
+                        .child(
+                            div()
+                                .size(px(13.0))
+                                .flex_none()
+                                .rounded(px(7.0))
+                                .border_1()
+                                .border_color(if chosen { t.accent } else { t.hairline_strong })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(chosen, |d| {
+                                    d.child(div().size(px(7.0)).rounded(px(4.0)).bg(t.accent))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(SharedString::from(opt.label.clone())),
+                        )
+                        .when(oi == dec.recommended, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(10.5))
+                                    .text_color(t.accent_text)
+                                    .child(tr!("review.recommended")),
+                            )
+                        }),
+                );
+            }
+            list = list.child(item);
+        }
+        list = list.child(
+            div()
+                .px(px(14.0))
+                .pt(px(18.0))
+                .pb(px(6.0))
+                .border_t_1()
+                .border_color(t.hairline)
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(SharedString::from(tr!(
+                    "review.rules_applied",
+                    count = r.conv.steps.len()
+                ))),
+        );
+        for (i, s) in r.conv.steps.iter().enumerate() {
+            let focused = r.focus == Some(Focus::Step(i));
+            let linked = match r.focus {
+                Some(Focus::Concept(id)) => s.sources.contains(&id),
+                Some(Focus::Logic(id)) => s.results.contains(&id),
+                _ => false,
+            };
+            list = list.child(
+                div()
+                    .id(SharedString::from(format!("step-{i}")))
+                    .px(px(14.0))
+                    .py(px(5.0))
+                    .flex()
+                    .gap(px(8.0))
+                    .text_size(px(12.0))
+                    .when(focused || linked, |d| d.bg(t.accent_wash))
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        this.hover_focus(Focus::Step(i), *hovered, cx)
+                    }))
+                    .child(
+                        div()
+                            .w(px(16.0))
+                            .flex_none()
+                            .font_family(MONO_FONT)
+                            .text_size(px(11.0))
+                            .text_color(t.text_muted)
+                            .child(SharedString::from(format!("{}", i + 1))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_color(if s.decision.is_some() {
+                                t.text
+                            } else {
+                                t.text_muted
+                            })
+                            .child(SharedString::from(s.rule.clone())),
+                    ),
+            );
+        }
+        list
+    }
+}

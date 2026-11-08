@@ -1,0 +1,256 @@
+//! Row lists for the three menus, filtered by what the active document can do.
+use super::*;
+use cardinal_i18n::tr;
+use std::path::PathBuf;
+
+use cardinal_core::DiagramKind;
+
+use cardinal_core::ElementKind;
+
+use crate::panels::palette::Cmd;
+use crate::tools::Tool;
+use crate::workspace::Workspace;
+
+impl Workspace {
+    pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
+        if which == Which::NewTab {
+            return self.new_tab_entries();
+        }
+        if which == Which::Canvas {
+            return self.canvas_entries();
+        }
+        let has_doc = self.doc().is_some();
+        let mut v = vec![
+            Entry::item(
+                tr!("menu.new_conceptual"),
+                "Ctrl N",
+                Cmd::New(DiagramKind::Conceptual),
+            ),
+            Entry::item(
+                tr!("menu.new_logical"),
+                "Ctrl Shift N",
+                Cmd::New(DiagramKind::Logical),
+            ),
+            Entry::item(tr!("menu.open"), "Ctrl O", Cmd::Open),
+        ];
+        let recent: Vec<(String, &'static str, Cmd)> = self
+            .settings
+            .recent
+            .iter()
+            .take(8)
+            .map(|r| {
+                let name = r
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let path: PathBuf = r.path.clone();
+                (name, "", Cmd::OpenRecent(path))
+            })
+            .collect();
+        if !recent.is_empty() {
+            v.push(Entry::Sub {
+                label: tr!("menu.open_recent"),
+                items: recent,
+            });
+        }
+        if has_doc {
+            v.push(Entry::Rule);
+            v.push(Entry::item(tr!("menu.save"), "Ctrl S", Cmd::Save));
+            v.push(Entry::item(
+                tr!("menu.save_as"),
+                "Ctrl Shift S",
+                Cmd::SaveAs,
+            ));
+            let mut exports = vec![
+                (tr!("menu.export_png").to_string(), "Ctrl E", Cmd::ExportPng),
+                (tr!("menu.export_svg").to_string(), "", Cmd::ExportSvg),
+                (tr!("menu.export_pdf").to_string(), "", Cmd::ExportPdf),
+            ];
+            exports.extend(
+                crate::workspace::exports::TextExport::all()
+                    .into_iter()
+                    .map(|f| (format!("{}…", f.label()), "", Cmd::ExportText(f))),
+            );
+            v.push(Entry::Sub {
+                label: tr!("menu.export"),
+                items: exports,
+            });
+            v.push(Entry::item(tr!("menu.print"), "Ctrl P", Cmd::Print));
+            v.push(Entry::item(tr!("menu.close_tab"), "Ctrl W", Cmd::Close));
+            v.push(Entry::Rule);
+            v.push(Entry::item(tr!("menu.undo"), "Ctrl Z", Cmd::Undo));
+            v.push(Entry::item(tr!("menu.redo"), "Ctrl Y", Cmd::Redo));
+            v.push(Entry::item(
+                tr!("menu.select_all"),
+                "Ctrl A",
+                Cmd::SelectAll,
+            ));
+            v.push(Entry::Sub {
+                label: tr!("menu.add_model"),
+                items: [
+                    DiagramKind::Conceptual,
+                    DiagramKind::Logical,
+                    DiagramKind::Flowchart,
+                    DiagramKind::Activity,
+                    DiagramKind::Wbs,
+                    DiagramKind::Free,
+                ]
+                .into_iter()
+                .map(|k| (k.label().to_string(), "", Cmd::AddModel(k)))
+                .collect(),
+            });
+        }
+        v.push(Entry::Rule);
+        v.push(Entry::Sub {
+            label: tr!("menu.language"),
+            items: cardinal_i18n::languages()
+                .iter()
+                .map(|code| {
+                    let mark = if *code == cardinal_i18n::language() {
+                        "✓"
+                    } else {
+                        ""
+                    };
+                    (
+                        cardinal_i18n::language_name(code).to_string(),
+                        mark,
+                        Cmd::Language(code),
+                    )
+                })
+                .collect(),
+        });
+        v.push(Entry::item(
+            tr!("menu.all_commands"),
+            "Ctrl K",
+            Cmd::Palette,
+        ));
+        v.push(Entry::item(tr!("menu.about"), "", Cmd::About));
+        v
+    }
+
+    pub(super) fn new_tab_entries(&self) -> Vec<Entry> {
+        let kinds = [
+            (DiagramKind::Conceptual, "Ctrl N"),
+            (DiagramKind::Logical, "Ctrl Shift N"),
+            (DiagramKind::Flowchart, ""),
+            (DiagramKind::Activity, ""),
+            (DiagramKind::Wbs, ""),
+            (DiagramKind::Free, ""),
+        ];
+        let mut v: Vec<Entry> = kinds
+            .into_iter()
+            .map(|(k, keys)| Entry::Item {
+                label: match k {
+                    DiagramKind::Conceptual => tr!("menu.kind_conceptual"),
+                    DiagramKind::Logical => tr!("menu.kind_logical"),
+                    DiagramKind::Flowchart => tr!("menu.kind_flowchart"),
+                    DiagramKind::Activity => tr!("menu.kind_activity"),
+                    DiagramKind::Wbs => tr!("menu.kind_wbs"),
+                    DiagramKind::Free => tr!("menu.kind_free"),
+                }
+                .to_string(),
+                keys,
+                cmd: Cmd::New(k),
+            })
+            .collect();
+        v.push(Entry::Rule);
+        v.push(Entry::item(tr!("menu.open_file"), "Ctrl O", Cmd::Open));
+        let recent: Vec<Entry> = self
+            .settings
+            .recent
+            .iter()
+            .take(5)
+            .map(|r| Entry::Item {
+                label: r
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                keys: "",
+                cmd: Cmd::OpenRecent(r.path.clone()),
+            })
+            .collect();
+        if !recent.is_empty() {
+            v.push(Entry::Rule);
+            v.extend(recent);
+        }
+        v
+    }
+
+    pub(super) fn canvas_entries(&self) -> Vec<Entry> {
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
+        let (x, y) = self.menu_at;
+        let picked: Vec<&cardinal_core::Element> = doc
+            .selection
+            .iter()
+            .filter_map(|id| doc.diagram.get(*id))
+            .filter(|e| crate::canvas::guides::is_shape(e))
+            .collect();
+        let mut v = Vec::new();
+        if picked.is_empty() {
+            let tools: Vec<(String, &'static str, Cmd)> = Tool::for_kind(doc.diagram.kind)
+                .into_iter()
+                .filter(|t| !matches!(t, Tool::Select | Tool::Hand | Tool::Link | Tool::Comment))
+                .map(|t| (t.label().to_string(), "", Cmd::InsertAt(t, x, y)))
+                .collect();
+            v.push(Entry::Sub {
+                label: tr!("menu.insert_here"),
+                items: tools,
+            });
+            v.push(Entry::item(tr!("menu.paste"), "Ctrl V", Cmd::Paste));
+            v.push(Entry::Rule);
+            v.push(Entry::item(
+                tr!("menu.select_all"),
+                "Ctrl A",
+                Cmd::SelectAll,
+            ));
+            v.push(Entry::item(tr!("menu.organize"), "Ctrl L", Cmd::Organize));
+            v.push(Entry::item(tr!("menu.fit"), "Ctrl 0", Cmd::Fit));
+            return v;
+        }
+        let one = picked.len() == 1;
+        let owner = picked.len() == 1
+            && matches!(
+                picked[0].kind,
+                ElementKind::Entity | ElementKind::Relationship | ElementKind::AssociativeEntity
+            );
+        if one {
+            v.push(Entry::item(tr!("menu.rename"), "F2", Cmd::Rename));
+            v.push(Entry::item(tr!("menu.properties"), "", Cmd::Properties));
+        }
+        if owner {
+            v.push(Entry::item(
+                tr!("menu.add_attribute"),
+                "",
+                Cmd::InsertAt(Tool::Attribute, x, y),
+            ));
+        }
+        if picked[0].table().is_some() && one {
+            v.push(Entry::item(
+                tr!("menu.add_field"),
+                "",
+                Cmd::InsertAt(Tool::Field, x, y),
+            ));
+        }
+        v.push(Entry::item(tr!("menu.connect"), "", Cmd::Connect));
+        v.push(Entry::Rule);
+        v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
+        v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));
+        v.push(Entry::item(tr!("menu.duplicate"), "Ctrl D", Cmd::Duplicate));
+        v.push(Entry::Rule);
+        if !one {
+            v.push(Entry::item(
+                tr!("menu.organize_these"),
+                "Ctrl L",
+                Cmd::Organize,
+            ));
+        }
+        v.push(Entry::item(tr!("menu.new_view"), "", Cmd::NewView));
+        v.push(Entry::Rule);
+        v.push(Entry::item(tr!("menu.delete"), "Del", Cmd::Delete));
+        v
+    }
+}

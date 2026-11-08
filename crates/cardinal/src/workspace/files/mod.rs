@@ -1,0 +1,305 @@
+//! Document lifecycle: creating, opening, saving, closing, autosaving and recovering.
+//!
+//! Closing a modified document asks to save through a [`crate::panels::confirm::Confirm`]. Autosave writes dirty documents every 20 seconds and on quit, keyed by document id; a clean close deletes the autosave.
+//! On the web build there is no file system, so open takes bytes and save downloads.
+use super::*;
+use cardinal_i18n::tr;
+use cardinal_i18n::tr_n;
+use web_time::Instant;
+
+use cardinal_core::DiagramKind;
+use gpui::{Context, Window};
+
+use crate::doc::Document;
+use crate::io::{self};
+use crate::tools::Tool;
+
+mod dialogs;
+mod export;
+
+impl Workspace {
+    /// Appends `doc` as the active tab.
+    pub fn add_doc(&mut self, doc: Document, cx: &mut Context<Self>) {
+        self.docs.push(doc);
+        self.active = Some(self.docs.len() - 1);
+        self.after_switch(cx);
+    }
+
+    /// Resets per-document UI state (tool, gesture, review) after the active document or model changes.
+    pub fn after_switch(&mut self, cx: &mut Context<Self>) {
+        self.tool = Tool::Select;
+        self.drag = Drag::None;
+        self.review = None;
+        self.focus_canvas_pending = true;
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Opens a blank diagram of `kind`, numbered after the existing ones of that kind.
+    pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
+        self.next_id += 1;
+        let n = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
+        let doc = Document::blank(self.next_id, kind, n);
+        self.add_doc(doc, cx);
+        self.say(
+            tr!("workspace.new_diagram", kind = kind.label().to_lowercase()),
+            Tone::Info,
+        );
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    /// Opens a file, or activates its tab if it is already open; failed paths are dropped from the recent list.
+    pub fn open_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        if let Some(i) = self
+            .docs
+            .iter()
+            .position(|d| d.path.as_deref() == Some(path) || d.source.as_deref() == Some(path))
+        {
+            self.active = Some(i);
+            self.after_switch(cx);
+            return;
+        }
+        let res = io::open(path, &mut self.next_id);
+        let file = path
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_default();
+        self.add_opened(res, Some(path), &file, cx);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub fn open_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        self.say(
+            tr!("workspace.open_via_button", path = path.display()),
+            Tone::Info,
+        );
+        cx.notify();
+    }
+
+    #[cfg(target_family = "wasm")]
+    /// Opens a file that arrived as bytes, such as an upload in the browser.
+    pub fn open_bytes(&mut self, bytes: Vec<u8>, file: &str, cx: &mut Context<Self>) {
+        let res = io::open_bytes(bytes, file, None, &mut self.next_id);
+        self.add_opened(res, None, file, cx);
+    }
+
+    fn add_opened(
+        &mut self,
+        res: anyhow::Result<Vec<Document>>,
+        path: Option<&std::path::Path>,
+        file: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match res {
+            Ok(docs) => {
+                let n = docs.len();
+                let first = docs.first().map(|d| (d.legacy.clone(), d.diagram.kind));
+                for d in docs {
+                    self.docs.push(d);
+                }
+                self.active = Some(self.docs.len() - n);
+                if let Some((legacy, kind)) = first {
+                    if let Some(path) = path {
+                        self.settings
+                            .push_recent(path, legacy.is_some(), kind.label());
+                    }
+                    match legacy {
+                        Some(l) if !l.warnings.is_empty() => self.say(
+                            tr_n!("workspace.imported_with_warnings", l.warnings.len())
+                                .replace("{label}", &l.label),
+                            Tone::Info,
+                        ),
+                        Some(l) => self.say(tr!("workspace.imported", label = l.label), Tone::Ok),
+                        None => self.say(tr!("workspace.opened"), Tone::Ok),
+                    }
+                }
+                self.after_switch(cx);
+            }
+            Err(e) => {
+                if let Some(path) = path {
+                    self.settings.recent.retain(|r| r.path != path);
+                    self.settings.save();
+                }
+                self.say(
+                    tr!(
+                        "workspace.open_failed",
+                        file = file,
+                        error = format!("{e:#}")
+                    ),
+                    Tone::Error,
+                );
+                cx.notify();
+            }
+        }
+    }
+
+    /// Saves the active document, asking for a path when it has none or `as_new` is set.
+    pub fn save(&mut self, as_new: bool, cx: &mut Context<Self>) {
+        self.save_then(as_new, cx, |_, _| {});
+    }
+
+    /// Like [`Workspace::save`], and runs `after` only once the file was actually written.
+    pub fn save_then(
+        &mut self,
+        as_new: bool,
+        cx: &mut Context<Self>,
+        after: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let Some(i) = self.active else { return };
+        let id = self.docs[i].id;
+        if let (Some(p), false) = (self.docs[i].path.clone(), as_new) {
+            if self.write_doc(id, &p, cx) {
+                after(self, cx);
+            }
+            return;
+        }
+        let sug = io::suggested_path(&self.docs[i]);
+        let ext = cardinal_core::format::EXTENSION;
+        self.ask_save_path(
+            tr!("workspace.save_title"),
+            "Cardinal",
+            &[ext],
+            sug,
+            cx,
+            move |this, p, cx| {
+                let p = if p.extension().is_none() {
+                    p.with_extension(ext)
+                } else {
+                    p
+                };
+                if this.write_doc(id, &p, cx) {
+                    after(this, cx);
+                }
+            },
+        );
+    }
+
+    /// Writes document `id` to `path`; returns whether it succeeded and reports the outcome.
+    pub(crate) fn write_doc(
+        &mut self,
+        id: u64,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
+            return false;
+        };
+        let kind = doc.diagram.kind;
+        let ok = match io::save(doc, path) {
+            Ok(()) => {
+                self.settings.push_recent(path, false, kind.label());
+                let msg = if cfg!(target_family = "wasm") {
+                    tr!("workspace.downloaded", path = path.display())
+                } else {
+                    tr!("workspace.saved_to", path = path.display())
+                };
+                self.say(msg, Tone::Ok);
+                true
+            }
+            Err(e) => {
+                self.say(format!("{e:#}"), Tone::Error);
+                false
+            }
+        };
+        cx.notify();
+        ok
+    }
+
+    /// Closes tab `i`, asking first when it has unsaved changes.
+    pub fn close_tab(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if i >= self.docs.len() {
+            return;
+        }
+        if self.docs[i].dirty {
+            let name = self.docs[i].title();
+            let id = self.docs[i].id;
+            let dialog = crate::panels::confirm::Confirm::new(
+                tr!("workspace.save_changes_title", name = name),
+                tr!("workspace.save_changes_detail"),
+                vec![
+                    (tr!("workspace.dont_save"), crate::ui::Kind::Danger),
+                    (tr!("workspace.cancel"), crate::ui::Kind::Quiet),
+                    (tr!("workspace.save"), crate::ui::Kind::Primary),
+                ],
+                1,
+                move |this, choice, _, cx| {
+                    let Some(j) = this.docs.iter().position(|d| d.id == id) else {
+                        return;
+                    };
+                    match choice {
+                        0 => this.force_close(j, cx),
+                        2 => {
+                            this.active = Some(j);
+                            this.save_then(false, cx, move |this, cx| {
+                                if let Some(j) = this.docs.iter().position(|d| d.id == id) {
+                                    this.force_close(j, cx);
+                                }
+                            });
+                        }
+                        _ => {}
+                    }
+                },
+            );
+            self.ask(dialog, window, cx);
+            return;
+        }
+        self.force_close(i, cx);
+    }
+
+    /// Closes tab `i` without asking and deletes its autosave.
+    pub(crate) fn force_close(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i >= self.docs.len() {
+            return;
+        }
+        let d = self.docs.remove(i);
+        io::clear_autosave(d.id);
+        self.active = if self.docs.is_empty() {
+            None
+        } else {
+            Some(self.active.unwrap_or(0).min(self.docs.len() - 1))
+        };
+        self.after_switch(cx);
+    }
+
+    /// Autosaves every document modified since its last autosave.
+    pub fn autosave_tick(&mut self, cx: &mut Context<Self>) {
+        let mut any = false;
+        for d in &mut self.docs {
+            if d.dirty && d.rev != d.autosaved_rev {
+                io::autosave(d);
+                d.autosaved_rev = d.rev;
+                any = true;
+            }
+        }
+        if any {
+            self.last_autosave = Some(Instant::now());
+            cx.notify();
+        }
+    }
+
+    /// Autosaves dirty documents and clears the autosaves of clean ones.
+    pub(crate) fn on_quit(&mut self) {
+        for d in &self.docs {
+            if d.dirty {
+                io::autosave(d);
+            } else {
+                io::clear_autosave(d.id);
+            }
+        }
+    }
+
+    /// Opens every autosaved document left by a previous session.
+    pub fn recover(&mut self, cx: &mut Context<Self>) {
+        let docs = io::recover(&mut self.next_id);
+        let n = docs.len();
+        for d in docs {
+            self.docs.push(d);
+        }
+        self.recovered = 0;
+        if n > 0 {
+            self.active = Some(self.docs.len() - n);
+            self.say(tr_n!("workspace.recovered", n), Tone::Ok);
+        }
+        self.after_switch(cx);
+    }
+}

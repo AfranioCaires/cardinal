@@ -1,0 +1,417 @@
+//! The [`Workspace`] entity: the root view that owns every open document and all transient UI state.
+//!
+//! One `Workspace` backs one window. It holds the documents (`docs`, with `active` indexing the current one), the tool and any in-progress mouse gesture ([`Drag`]), the user settings, and the optional overlays (palette, connect form, review, confirm, about, menus).
+//! Behaviour is spread over `impl Workspace` blocks in the sibling modules, split by concern:
+//!
+//! - `actions` binds keyboard shortcuts to the commands;
+//! - `editing` holds selection, clipboard, zoom, layout and theme operations;
+//! - `files` opens, saves, closes and autosaves; `exports` and `imports` convert to and from other formats;
+//! - `tabs` reorders tabs and moves them between windows.
+//!
+//! Rendering and input for the canvas live in [`crate::canvas`], the chrome in [`crate::shell`] and the side panels in [`crate::panels`].
+//! Every method that changes the document must go through `Document::edit` (or a sibling) so undo, the dirty flag and autosave stay correct, and must call `Inspector::invalidate` when the selection or content changes.
+pub mod actions;
+pub mod editing;
+pub mod exports;
+pub mod files;
+pub mod imports;
+pub mod tabs;
+
+pub use editing::fit;
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+use web_time::Instant;
+
+use cardinal_core::{layout, ElementId, Rect};
+use gpui::{
+    div, prelude::*, px, App, Bounds, Context, FocusHandle, Focusable, IntoElement, ParentElement,
+    Pixels, Render, Styled, Subscription, Window,
+};
+
+use crate::doc::Document;
+use crate::inspector::Inspector;
+use crate::io::{self, Settings};
+use crate::panels::palette::PaletteState;
+use crate::panels::review::Review;
+use crate::theme::{self, Tokens, UI_FONT};
+use crate::tools::Tool;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+/// Severity of a status-bar message; errors stay visible until replaced.
+pub enum Tone {
+    Info,
+    Ok,
+    Error,
+}
+
+#[derive(Clone, Debug)]
+/// The mouse gesture in progress on the canvas.
+/// Coordinates are in diagram units unless a field says pixels.
+pub enum Drag {
+    None,
+    /// Dragging the background; `ox` and `oy` are the view offset when the drag began and `start` is the pointer position in window pixels.
+    Pan {
+        start: gpui::Point<Pixels>,
+        ox: f32,
+        oy: f32,
+    },
+    /// Moving the selection. `moved` is the total displacement applied so far, after snapping, and `recorded` tells whether the undo entry was already taken for this gesture.
+    Move {
+        start: cardinal_core::Point,
+        moved: cardinal_core::Point,
+        recorded: bool,
+    },
+    /// Rubber-band selection; `add` keeps the existing selection (Shift held).
+    Band {
+        start: cardinal_core::Point,
+        cur: cardinal_core::Point,
+        add: bool,
+    },
+    /// Resizing element `id` by `handle` (an index into the eight handles); `orig` is its rectangle before the drag.
+    Resize {
+        id: ElementId,
+        handle: usize,
+        orig: Rect,
+        start: cardinal_core::Point,
+        recorded: bool,
+    },
+    /// Drawing a connection out of `from`. `left` is set once the pointer has left the source element; `armed` is set when the button was released on the source without leaving it, so the next click picks the target.
+    Link {
+        from: ElementId,
+        cur: cardinal_core::Point,
+        left: bool,
+        armed: bool,
+    },
+    /// Dragging comment pin `id` from `from` to `cur`; `moved` is set once the pointer has actually moved.
+    Pin {
+        id: u32,
+        grab: cardinal_core::Point,
+        from: cardinal_core::Point,
+        cur: cardinal_core::Point,
+        moved: bool,
+    },
+}
+
+/// Root view of one window: its open documents (one per tab), the canvas interaction state, the panels and the settings.
+///
+/// Each window owns its own `Workspace`; documents are never shared between windows.
+pub struct Workspace {
+    pub docs: Vec<Document>,
+    pub active: Option<usize>,
+    /// Next document id; ids start at a per-window base (see `tabs::id_base`) so autosave file names never collide.
+    pub next_id: u64,
+    pub tool: Tool,
+    /// Keeps the current tool after use instead of reverting to select.
+    pub sticky_tool: bool,
+    pub drag: Drag,
+    pub(crate) guides: Vec<(cardinal_core::Point, cardinal_core::Point)>,
+    pub focus_canvas_pending: bool,
+    /// Id of the document whose tab is being dragged, if any.
+    pub tab_drag: Option<u64>,
+    pub hover: Option<layout::Hit>,
+    /// Index of the resize handle under the pointer.
+    pub hover_handle: Option<usize>,
+    /// Element whose connection ports are currently shown.
+    pub port_owner: Option<ElementId>,
+    pub over_port: bool,
+    pub space_down: bool,
+    pub focus: FocusHandle,
+    pub canvas_focus: FocusHandle,
+    pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub(crate) scene_cache: std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
+    /// Message in the status bar, its tone and when it was set.
+    pub status: Option<(String, Tone, Instant)>,
+    pub settings: Settings,
+    /// Whether the resolved theme is dark; follows the OS when the mode is `System`.
+    pub dark: bool,
+    pub inspector: Inspector,
+    pub palette: Option<PaletteState>,
+    pub connect: Option<crate::panels::connect::ConnectForm>,
+    pub review: Option<Review>,
+    pub side: crate::panels::side::Side,
+    /// The SQL panel shows a migration from the last marked version instead of a full script.
+    pub sql_migration: bool,
+    pub sql_target_menu: bool,
+    pub sql_problems_open: Option<bool>,
+    /// Side-panel resize in progress, as `(pointer x, width)` at the start of the drag.
+    pub side_drag: Option<(f32, f32)>,
+    pub minimap_menu: bool,
+    pub rail_menu: Option<RailMenu>,
+    pub pins: crate::canvas::pins::Pins,
+    pub confirm: Option<crate::panels::confirm::Confirm>,
+    pub confirm_focus: FocusHandle,
+    pub about: bool,
+    pub app_menu: Option<crate::shell::appmenu::AppMenu>,
+    pub app_menu_focus: FocusHandle,
+    /// Window position where the canvas context menu was opened, used to place inserted elements.
+    pub menu_at: (f32, f32),
+    pub theme: Theme,
+    pub panes: crate::panels::side::Panes,
+    /// Number of autosaved documents found at startup and not yet recovered.
+    pub recovered: usize,
+    /// When the last autosave ran, for the status bar.
+    pub last_autosave: Option<Instant>,
+    /// Last copied payload, used as a fallback when the system clipboard cannot be read.
+    pub clipboard_cache: Option<String>,
+    pub _subs: Vec<Subscription>,
+}
+
+impl Focusable for Workspace {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+/// Popup opened from the tool rail.
+pub enum RailMenu {
+    Theme,
+}
+
+/// Prefix that marks clipboard text as serialized Cardinal elements.
+pub const CLIP_MARK: &str = "cardinal-elements:";
+/// Clip mark written before the rename; still accepted on paste.
+pub const LEGACY_CLIP_MARK: &str = "brmodelo-elements:";
+
+impl Render for Workspace {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = self.tokens();
+        if self.focus_canvas_pending
+            && self.app_menu.is_none()
+            && self.review.is_none()
+            && self.palette.is_none()
+            && self.connect.is_none()
+            && !self.docs.is_empty()
+        {
+            self.focus_canvas_pending = false;
+            self.canvas_focus.focus(window, cx);
+        }
+        self.inspector
+            .sync(self.active.and_then(|i| self.docs.get(i)), window, cx);
+        let body = match self.screen() {
+            Screen::Review => self.render_review(&t, window, cx).into_any_element(),
+            Screen::Start => self.render_start(&t, cx).into_any_element(),
+            Screen::Editor => div()
+                .relative()
+                .flex()
+                .flex_1()
+                .min_h(px(0.0))
+                .child(self.render_rail(&t, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .child(self.render_model_bar(&t, cx))
+                        .child(self.render_canvas(&t, window, cx)),
+                )
+                .child(self.render_side(&t, window, cx))
+                .into_any_element(),
+        };
+        // Shortcuts are dispatched before key handlers: they are switched off while a modal is open so focus stays inside it.
+        let modal = self.about || self.confirm.is_some();
+        if modal && !self.confirm_focus.contains_focused(window, cx) {
+            self.confirm_focus.focus(window, cx);
+        }
+        let root = div()
+            .id("workspace")
+            .when(!modal && self.app_menu.is_none(), |d| {
+                d.key_context("Workspace")
+            })
+            .track_focus(&self.focus)
+            .capture_any_mouse_up(cx.listener(Self::tab_released))
+            .on_drop(
+                cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| this.drop_files(paths, cx)),
+            )
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(t.chrome)
+            .text_color(t.text)
+            .font_family(UI_FONT)
+            .text_size(px(theme::UI_SIZE));
+        actions::wire(root, cx)
+            .child(self.render_titlebar(&t, cx))
+            .child(body)
+            .child(self.render_status(&t, cx))
+            .when(self.palette.is_some(), |d| {
+                d.child(self.render_palette(&t, window, cx))
+            })
+            .when(self.connect.is_some(), |d| {
+                d.child(self.render_connect(&t, cx))
+            })
+            .when(self.side_drag.is_some(), |d| {
+                d.child(self.render_side_drag(window, cx))
+            })
+            .when(self.app_menu.is_some(), |d| {
+                d.child(self.render_app_menu(&t, cx))
+            })
+            .when(self.about, |d| d.child(self.render_about(&t, cx)))
+            .when(self.confirm.is_some(), |d| {
+                d.child(self.render_confirm(&t, cx))
+            })
+    }
+}
+
+/// Resolved theme: the user's choice and the tokens computed from it.
+pub struct Theme {
+    pub appearance: crate::themes::Appearance,
+    pub tokens: Tokens,
+}
+
+/// Whether the OS currently uses a dark appearance.
+pub(crate) fn os_dark(window: &Window) -> bool {
+    matches!(
+        window.appearance(),
+        gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+    )
+}
+
+impl Workspace {
+    /// Builds the workspace for a new window.
+    /// Loads settings and language, applies the theme, opens `files`, starts the 20-second autosave timer and registers the window for tab drops.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
+        let settings = Settings::load();
+        cardinal_i18n::set_language(
+            settings
+                .language
+                .as_deref()
+                .unwrap_or_else(|| cardinal_i18n::system_language()),
+        );
+        let appearance = crate::themes::Appearance::from_settings(&settings);
+        let tokens = appearance.resolve(os_dark(window));
+        let dark = tokens.dark;
+        theme::apply(&tokens, Some(window), cx);
+        let theme = Theme { appearance, tokens };
+        let inspector = Inspector::new(window, cx);
+        let panes = crate::panels::side::Panes::new(window, cx);
+        let mut ws = Self {
+            docs: Vec::new(),
+            active: None,
+            next_id: tabs::id_base(),
+            tool: Tool::Select,
+            sticky_tool: false,
+            drag: Drag::None,
+            guides: Vec::new(),
+            focus_canvas_pending: true,
+            tab_drag: None,
+            hover: None,
+            hover_handle: None,
+            port_owner: None,
+            over_port: false,
+            space_down: false,
+            focus: cx.focus_handle(),
+            canvas_focus: cx.focus_handle(),
+            canvas_bounds: Rc::new(Cell::new(Bounds::default())),
+            scene_cache: Default::default(),
+            status: None,
+            settings,
+            dark,
+            inspector,
+            palette: None,
+            connect: None,
+            side_drag: None,
+            minimap_menu: false,
+            rail_menu: None,
+            pins: Default::default(),
+            confirm: None,
+            confirm_focus: cx.focus_handle(),
+            about: false,
+            app_menu: None,
+            app_menu_focus: cx.focus_handle(),
+            menu_at: (0.0, 0.0),
+            theme,
+            review: None,
+            side: Default::default(),
+            sql_migration: false,
+            sql_target_menu: false,
+            sql_problems_open: None,
+            panes,
+            recovered: io::recoverable().len(),
+            last_autosave: None,
+            clipboard_cache: None,
+            _subs: Vec::new(),
+        };
+        for f in files {
+            ws.open_path(&f, cx);
+        }
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_secs(20))
+                .await;
+            if this.update(cx, |this, cx| this.autosave_tick(cx)).is_err() {
+                break;
+            }
+        })
+        .detach();
+        let follow = cx.observe_window_appearance(window, |this, window, cx| {
+            if this.theme.appearance.mode == crate::themes::Mode::System {
+                let a = this.theme.appearance.clone();
+                this.set_appearance(a, window, cx);
+            }
+        });
+        ws._subs.push(follow);
+        let weak = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            if let Some(ws) = weak.upgrade() {
+                ws.update(cx, |ws, _| ws.on_quit());
+            }
+            true
+        });
+        tabs::register(window, cx.entity().downgrade(), cx);
+        ws.focus.focus(window, cx);
+        ws
+    }
+
+    /// The resolved design tokens for the current theme.
+    pub fn tokens(&self) -> Tokens {
+        self.theme.tokens
+    }
+
+    /// The active document, if any.
+    pub fn doc(&self) -> Option<&Document> {
+        self.active.and_then(|i| self.docs.get(i))
+    }
+    /// The active document, mutably.
+    pub fn doc_mut(&mut self) -> Option<&mut Document> {
+        self.active.and_then(|i| self.docs.get_mut(i))
+    }
+
+    /// Clears the status message if it is a plain hint, keeping successes and errors.
+    pub fn clear_hint(&mut self) {
+        if matches!(self.status, Some((_, Tone::Info, _))) {
+            self.status = None;
+        }
+    }
+
+    /// Shows `msg` in the status bar.
+    pub fn say(&mut self, msg: impl Into<String>, tone: Tone) {
+        self.status = Some((msg.into(), tone, Instant::now()));
+    }
+}
+
+/// Which top-level view fills the window below the title bar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    /// The conversion review takes over the whole window.
+    Review,
+    /// No document is open.
+    Start,
+    Editor,
+}
+
+impl Workspace {
+    fn screen(&self) -> Screen {
+        if self.review.is_some() {
+            return Screen::Review;
+        }
+        if self.docs.is_empty() {
+            return Screen::Start;
+        }
+        Screen::Editor
+    }
+}

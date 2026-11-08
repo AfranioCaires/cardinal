@@ -1,0 +1,100 @@
+//! Native file dialogs. They are asynchronous, so the callback runs with a fresh borrow of the workspace.
+use super::*;
+use cardinal_i18n::tr;
+
+use gpui::Context;
+
+impl Workspace {
+    // rfd's blocking dialogs pump a nested message loop on the main thread; a GPUI task firing inside it (the autosave timer) would re-enter the Workspace while it is borrowed and panic. The async dialog resumes with a fresh borrow.
+    /// Asks where to save and calls `then` with the chosen path; cancelling calls nothing.
+    /// On the web build there is no dialog and `then` receives the suggested file name.
+    pub fn ask_save_path(
+        &mut self,
+        title: &str,
+        filter: &str,
+        exts: &[&str],
+        suggested: std::path::PathBuf,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, std::path::PathBuf, &mut Context<Self>) + 'static,
+    ) {
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = (title, filter, exts);
+            let name = suggested
+                .file_name()
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| tr!("workspace.default_name").into());
+            then(self, name, cx);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        self.ask_save_dialog(title, filter, exts, suggested, cx, then);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) fn ask_save_dialog(
+        &mut self,
+        title: &str,
+        filter: &str,
+        exts: &[&str],
+        suggested: std::path::PathBuf,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, std::path::PathBuf, &mut Context<Self>) + 'static,
+    ) {
+        let mut dlg = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .add_filter(filter, exts);
+        if let Some(dir) = suggested.parent() {
+            dlg = dlg.set_directory(dir);
+        }
+        if let Some(name) = suggested.file_name() {
+            dlg = dlg.set_file_name(name.to_string_lossy());
+        }
+        cx.spawn(async move |this, cx| {
+            if let Some(h) = dlg.save_file().await {
+                let path = h.path().to_path_buf();
+                let _ = this.update(cx, |this, cx| then(this, path, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Asks for one or more files and opens them.
+    pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
+        let dir = self
+            .doc()
+            .and_then(|d| d.path.clone().or(d.source.clone()))
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+            .or_else(dirs::document_dir);
+        #[allow(unused_mut)]
+        let mut dlg = rfd::AsyncFileDialog::new()
+            .set_title(tr!("workspace.open_title"))
+            .add_filter(
+                tr!("workspace.filter_brmodelo"),
+                &["cardinal", "brm4", "brM3", "brm3", "xml", "chc", "brMt"],
+            )
+            .add_filter("Cardinal", &["cardinal", "brm4"])
+            .add_filter("brModelo 3", &["brM3", "brm3", "xml"])
+            .add_filter(tr!("workspace.filter_all"), &["*"]);
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(d) = dir {
+            dlg = dlg.set_directory(d);
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = dir;
+        cx.spawn(async move |this, cx| {
+            let Some(files) = dlg.pick_files().await else {
+                return;
+            };
+            for f in files {
+                #[cfg(not(target_family = "wasm"))]
+                let _ = this.update(cx, |this, cx| this.open_path(f.path(), cx));
+                #[cfg(target_family = "wasm")]
+                {
+                    let (name, bytes) = (f.file_name(), f.read().await);
+                    let _ = this.update(cx, |this, cx| this.open_bytes(bytes, &name, cx));
+                }
+            }
+        })
+        .detach();
+    }
+}

@@ -1,0 +1,15 @@
+//! Turns a [`cardinal_core::Diagram`] into pictures.
+//!
+//! Rendering is split into one backend-neutral step and several backends. [`scene::build`] converts a diagram
+//! into a flat list of drawing primitives ([`scene::Prim`]: rectangles, ellipses, polylines and text) in
+//! diagram units. [`paint`] draws those primitives with GPUI for the canvas; [`export`] writes them as SVG
+//! and PNG, and [`pdf`] writes a one-page PDF by hand. Everything that depends on diagram semantics
+//! (Heuser symbols, cardinality labels, table layout) lives in `scene`, [`notation`] and [`glyphs`], so
+//! the canvas and every export always agree on how a diagram looks.
+
+pub mod export;
+pub mod glyphs;
+pub mod notation;
+pub mod paint;
+pub mod pdf;
+pub mod scene;

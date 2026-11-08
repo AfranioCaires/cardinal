@@ -1,0 +1,16 @@
+//! Side panels and modal dialogs hosted by [`crate::workspace::Workspace`].
+//!
+//! Each submodule owns one panel and adds its `render_*` and action methods to `Workspace` through an `impl` block, so panel state lives in `Workspace::panes` rather than in the panel itself.
+//! Panels read the active [`crate::doc::Document`] and edit it only through `Document::edit` or `Document::edit_project`, which keeps undo history uniform.
+//! Strings go through `cardinal_i18n::tr!`.
+pub mod about;
+pub mod check;
+pub mod comments;
+pub mod confirm;
+pub mod connect;
+pub mod palette;
+pub mod review;
+pub mod side;
+pub mod sql;
+pub mod syntax;
+pub mod text;

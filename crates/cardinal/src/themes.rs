@@ -1,0 +1,494 @@
+//! Theme families, accent colors and the user's appearance choice.
+//!
+//! A [`Family`] bundles a light and a dark neutral palette (from [`Tokens`]) with
+//! a list of accents. [`Appearance`] is what the user picks: family, light/dark/system
+//! mode and accent id. [`Appearance::resolve`] combines them into the [`Tokens`] the UI
+//! renders with. Ids are stable strings persisted in `Settings`; older Portuguese ids
+//! and the pre-family `theme`/`dark` settings are still understood.
+
+use crate::theme::Tokens;
+use cardinal_i18n::tr;
+use gpui::{rgb, Rgba};
+
+/// One accent color set for either light or dark, as `0xRRGGBB` values.
+#[derive(Clone, Copy, Debug)]
+pub struct Accent {
+    pub accent: u32,
+    /// Text color on top of the accent.
+    pub on: u32,
+    /// Pale tint used as the active-control background.
+    pub wash: u32,
+    /// Variant of the accent that stays readable as text.
+    pub text: u32,
+    /// Color of canvas selection outlines, which may differ from the accent for contrast.
+    pub selection: u32,
+}
+
+/// An accent offered by a family, with separate colors for each mode.
+#[derive(Clone, Copy, Debug)]
+pub struct AccentDef {
+    /// Stable id saved in settings.
+    pub id: &'static str,
+    /// English fallback name, used when there is no translation for the id.
+    pub name: &'static str,
+    pub light: Accent,
+    pub dark: Accent,
+}
+
+/// A theme family: neutral palettes plus the accents that suit them.
+pub struct Family {
+    pub id: &'static str,
+    pub name: &'static str,
+    light: fn() -> Tokens,
+    dark: fn() -> Tokens,
+    wash: [f32; 2],
+    pub accents: &'static [AccentDef],
+}
+
+impl Family {
+    /// The family's base palette for the requested mode, before an accent is applied.
+    pub fn neutrals(&self, dark: bool) -> Tokens {
+        if dark {
+            (self.dark)()
+        } else {
+            (self.light)()
+        }
+    }
+
+    /// Looks up an accent by id, falling back to the family's first accent for unknown ids.
+    pub fn accent(&self, id: &str) -> &'static AccentDef {
+        self.accents
+            .iter()
+            .find(|a| a.id == id)
+            .unwrap_or(&self.accents[0])
+    }
+
+    /// True when the family offers an accent with this id.
+    pub fn has_accent(&self, id: &str) -> bool {
+        self.accents.iter().any(|a| a.id == id)
+    }
+}
+
+const fn acc(accent: u32, on: u32, wash: u32, text: u32, selection: u32) -> Accent {
+    Accent {
+        accent,
+        on,
+        wash,
+        text,
+        selection,
+    }
+}
+
+impl AccentDef {
+    /// Localized accent name, or the English `name` for ids without a translation.
+    pub fn label(&self) -> &'static str {
+        match self.id {
+            "blue" => tr!("themes.accent.blue"),
+            "indigo" => tr!("themes.accent.indigo"),
+            "violet" => tr!("themes.accent.violet"),
+            "teal" => tr!("themes.accent.teal"),
+            "graphite" => tr!("themes.accent.graphite"),
+            "cardinal" => tr!("themes.accent.cardinal"),
+            "orange" => tr!("themes.accent.orange"),
+            "cyan" => tr!("themes.accent.cyan"),
+            "green" => tr!("themes.accent.green"),
+            "yellow" => tr!("themes.accent.yellow"),
+            "red" => tr!("themes.accent.red"),
+            "magenta" => tr!("themes.accent.magenta"),
+            _ => self.name,
+        }
+    }
+}
+
+const fn def(id: &'static str, name: &'static str, light: Accent, dark: Accent) -> AccentDef {
+    AccentDef {
+        id,
+        name,
+        light,
+        dark,
+    }
+}
+
+const CARDINAL: [AccentDef; 7] = [
+    def(
+        "blue",
+        "Blue",
+        acc(0x2448D8, 0xFFFFFF, 0xE5EBFD, 0x1F40C8, 0x2448D8),
+        acc(0x5B7CFF, 0x0B1030, 0x222C4F, 0x8EA5FF, 0x6F8CFF),
+    ),
+    def(
+        "indigo",
+        "Indigo",
+        acc(0x4F46E5, 0xFFFFFF, 0xEAE8FD, 0x4338CA, 0x4F46E5),
+        acc(0x818CF8, 0x12103A, 0x27264F, 0xA5B4FC, 0x8F98F9),
+    ),
+    def(
+        "violet",
+        "Violet",
+        acc(0x7C3AED, 0xFFFFFF, 0xF1E9FE, 0x6D28D9, 0x7C3AED),
+        acc(0xA78BFA, 0x1C0F3D, 0x2E2550, 0xC4B5FD, 0xB197FB),
+    ),
+    def(
+        "teal",
+        "Teal",
+        acc(0x0F766E, 0xFFFFFF, 0xE0F2F0, 0x0D6B64, 0x0F766E),
+        acc(0x2DD4BF, 0x042F2B, 0x133A37, 0x5EEAD4, 0x6F8CFF),
+    ),
+    def(
+        "graphite",
+        "Graphite",
+        acc(0x2E3440, 0xFFFFFF, 0xE7E9ED, 0x2E3440, 0x2448D8),
+        acc(0xD5D9E0, 0x16181C, 0x2E323A, 0xE7E9ED, 0x6F8CFF),
+    ),
+    def(
+        "cardinal",
+        "Cardinal",
+        acc(0xC41E3A, 0xFFFFFF, 0xFBE8EB, 0xB01A33, 0xC41E3A),
+        acc(0xF2555A, 0x2A0A0D, 0x47212A, 0xFF8A8E, 0xF46368),
+    ),
+    def(
+        "orange",
+        "Orange",
+        acc(0xC2410C, 0xFFFFFF, 0xFDEDE4, 0xB23C0B, 0xC2410C),
+        acc(0xFB8B4C, 0x2E1203, 0x45281A, 0xFDB38A, 0x6F8CFF),
+    ),
+];
+
+const SOLARIZED: [AccentDef; 8] = [
+    def(
+        "blue",
+        "Blue",
+        acc(0x3794D6, 0x002B36, 0xDFE7E1, 0x1B6C9E, 0x268BD2),
+        acc(0x3794D6, 0x002B36, 0x0A435D, 0x6BB0E0, 0x268BD2),
+    ),
+    def(
+        "cyan",
+        "Cyan",
+        acc(0x2AA198, 0x002B36, 0xDFEAD8, 0x1B7272, 0x2AA198),
+        acc(0x2AA198, 0x002B36, 0x0A484E, 0x66BBB5, 0x2AA198),
+    ),
+    def(
+        "green",
+        "Green",
+        acc(0x859900, 0x002B36, 0xECE9C3, 0x53711A, 0x859900),
+        acc(0x859900, 0x002B36, 0x214628, 0xA2B13D, 0x859900),
+    ),
+    def(
+        "yellow",
+        "Yellow",
+        acc(0xB58900, 0x002B36, 0xF3E7C3, 0x736919, 0xB58900),
+        acc(0xB58900, 0x002B36, 0x2D4228, 0xC5A338, 0xB58900),
+    ),
+    def(
+        "orange",
+        "Orange",
+        acc(0xC34A18, 0xFDF6E3, 0xF6DEC6, 0xA8471E, 0xCB4B16),
+        acc(0xC34A18, 0xFDF6E3, 0x33332E, 0xDC8561, 0xCB4B16),
+    ),
+    def(
+        "red",
+        "Red",
+        acc(0xD33230, 0xFDF6E3, 0xF8DBCA, 0xB63332, 0xDC322F),
+        acc(0xD33230, 0xFDF6E3, 0x372D34, 0xE87876, 0xDC322F),
+    ),
+    def(
+        "magenta",
+        "Magenta",
+        acc(0xC7367E, 0xFDF6E3, 0xF7DBD5, 0xAA3675, 0xD33682),
+        acc(0xC7367E, 0xFDF6E3, 0x352E49, 0xE176AA, 0xD33682),
+    ),
+    def(
+        "violet",
+        "Violet",
+        acc(0x626BB7, 0xFDF6E3, 0xE9E3DF, 0x5262A2, 0x6C71C4),
+        acc(0x626BB7, 0xFDF6E3, 0x1B3C5A, 0x9EA1D8, 0x6C71C4),
+    ),
+];
+
+/// Every built-in family. The first one is the default.
+pub static FAMILIES: [Family; 2] = [
+    Family {
+        id: "cardinal",
+        name: "Cardinal",
+        light: Tokens::light,
+        dark: Tokens::dark,
+        wash: [0.08, 0.12],
+        accents: &CARDINAL,
+    },
+    Family {
+        id: "solarized",
+        name: "Solarized",
+        light: Tokens::solarized_light,
+        dark: Tokens::solarized_dark,
+        wash: [0.10, 0.16],
+        accents: &SOLARIZED,
+    },
+];
+
+fn canonical_accent(id: &str) -> &str {
+    match id {
+        "azul" => "blue",
+        "violeta" => "violet",
+        "petroleo" => "teal",
+        "grafite" => "graphite",
+        "cardeal" => "cardinal",
+        "laranja" => "orange",
+        "ciano" => "cyan",
+        "verde" => "green",
+        "amarelo" => "yellow",
+        "vermelho" => "red",
+        other => other,
+    }
+}
+
+/// Returns the family with this id, or the default family for unknown ids.
+pub fn family(id: &str) -> &'static Family {
+    FAMILIES.iter().find(|f| f.id == id).unwrap_or(&FAMILIES[0])
+}
+
+/// Whether to render light, dark, or follow the operating system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Light,
+    Dark,
+    System,
+}
+
+impl Mode {
+    /// Every mode in menu order.
+    pub const ALL: [Mode; 3] = [Mode::Light, Mode::Dark, Mode::System];
+
+    /// Stable id saved in settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            Mode::Light => "light",
+            Mode::Dark => "dark",
+            Mode::System => "system",
+        }
+    }
+
+    /// Localized display name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Light => tr!("themes.mode.light"),
+            Mode::Dark => tr!("themes.mode.dark"),
+            Mode::System => tr!("themes.mode.system"),
+        }
+    }
+
+    /// Parses a saved id, also accepting the old Portuguese ids (`claro`, `escuro`, `sistema`). Returns `None` for anything else.
+    pub fn from_id(id: &str) -> Option<Mode> {
+        let id = match id {
+            "claro" => "light",
+            "escuro" => "dark",
+            "sistema" => "system",
+            other => other,
+        };
+        Mode::ALL.into_iter().find(|m| m.id() == id)
+    }
+}
+
+/// The user's theme choice. Holds ids rather than palettes, so it is cheap to copy, compare and persist.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Appearance {
+    pub family: &'static str,
+    pub mode: Mode,
+    pub accent: &'static str,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            family: FAMILIES[0].id,
+            mode: Mode::System,
+            accent: FAMILIES[0].accents[0].id,
+        }
+    }
+}
+
+impl Appearance {
+    /// Builds the appearance from saved settings, migrating the older layout.
+    ///
+    /// Before theme families existed settings stored `theme` (a Solarized id) and a `dark`
+    /// flag; these are used when the newer `family` and `mode` are absent. Unknown ids
+    /// fall back to the defaults.
+    pub fn from_settings(s: &crate::io::Settings) -> Self {
+        let old = s.theme.as_deref().unwrap_or("");
+        let fam = family(s.family.as_deref().unwrap_or_else(|| {
+            if old.starts_with("solarized") {
+                "solarized"
+            } else {
+                "cardinal"
+            }
+        }));
+        let old_mode = match s.dark {
+            Some(true) => Mode::Dark,
+            Some(false) => Mode::Light,
+            None => Mode::System,
+        };
+        let mode = s
+            .mode
+            .as_deref()
+            .and_then(Mode::from_id)
+            .unwrap_or(old_mode);
+        let accent = fam
+            .accent(canonical_accent(s.accent.as_deref().unwrap_or("")))
+            .id;
+        Self {
+            family: fam.id,
+            mode,
+            accent,
+        }
+    }
+
+    /// Writes the appearance into `s` and clears the obsolete `theme` and `dark` fields. The caller still has to call `Settings::save`.
+    pub fn save(&self, s: &mut crate::io::Settings) {
+        s.family = Some(self.family.to_string());
+        s.mode = Some(self.mode.id().to_string());
+        s.accent = Some(self.accent.to_string());
+        s.theme = None;
+        s.dark = None;
+    }
+
+    /// The resolved [`Family`].
+    pub fn family(&self) -> &'static Family {
+        family(self.family)
+    }
+
+    /// The resolved accent definition.
+    pub fn accent_def(&self) -> &'static AccentDef {
+        self.family().accent(self.accent)
+    }
+
+    /// Whether the effective mode is dark, given what the OS currently reports for `Mode::System`.
+    pub fn is_dark(&self, os_dark: bool) -> bool {
+        match self.mode {
+            Mode::Light => false,
+            Mode::Dark => true,
+            Mode::System => os_dark,
+        }
+    }
+
+    /// Returns a copy that uses family `id`, keeping the accent if the new family has one of the same id and otherwise taking its first.
+    pub fn with_family(&self, id: &str) -> Self {
+        let fam = family(id);
+        let accent = if fam.has_accent(self.accent) {
+            self.accent
+        } else {
+            fam.accents[0].id
+        };
+        Self {
+            family: fam.id,
+            mode: self.mode,
+            accent,
+        }
+    }
+
+    /// Produces the final palette: the family's neutrals for the effective mode, recolored with the accent.
+    ///
+    /// The accent hover color is derived by mixing toward white (dark) or black (light) rather
+    /// than stored, so every accent gets a consistent hover shift.
+    pub fn resolve(&self, os_dark: bool) -> Tokens {
+        let fam = self.family();
+        let dark = self.is_dark(os_dark);
+        let def = self.accent_def();
+        compose(
+            fam.neutrals(dark),
+            if dark { def.dark } else { def.light },
+            fam.wash[usize::from(dark)],
+        )
+    }
+}
+
+fn mix(c: u32, base: u32, t: f32) -> Rgba {
+    let (a, b) = (rgb(c), rgb(base));
+    Rgba {
+        r: a.r * t + b.r * (1.0 - t),
+        g: a.g * t + b.g * (1.0 - t),
+        b: a.b * t + b.b * (1.0 - t),
+        a: 1.0,
+    }
+}
+
+fn compose(mut t: Tokens, a: Accent, wash: f32) -> Tokens {
+    t.accent = rgb(a.accent);
+    t.accent_hover = if t.dark {
+        mix(a.accent, 0xFFFFFF, 0.84)
+    } else {
+        mix(a.accent, 0x000000, 0.86)
+    };
+    t.accent_text = rgb(a.text);
+    t.on_accent = rgb(a.on);
+    t.accent_wash = rgb(a.wash);
+    t.selection = rgb(a.selection);
+    t.selection_wash = Rgba {
+        a: wash,
+        ..rgb(a.selection)
+    };
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::io::Settings;
+
+    #[test]
+    fn old_settings_carry_over() {
+        let s = Settings {
+            theme: Some("solarized-escuro".into()),
+            dark: Some(true),
+            ..Default::default()
+        };
+        let a = Appearance::from_settings(&s);
+        assert_eq!(
+            (a.family, a.mode, a.accent),
+            ("solarized", Mode::Dark, "blue")
+        );
+        let fresh = Appearance::from_settings(&Settings::default());
+        assert_eq!(fresh, Appearance::default());
+    }
+
+    #[test]
+    fn family_switch_keeps_the_accent_by_name() {
+        let a = Appearance {
+            accent: "violet",
+            ..Default::default()
+        };
+        assert_eq!(a.with_family("solarized").accent, "violet");
+        let p = Appearance {
+            accent: "teal",
+            ..Default::default()
+        };
+        assert_eq!(p.with_family("solarized").accent, "blue");
+    }
+
+    #[test]
+    fn system_mode_follows_the_os() {
+        let a = Appearance::default();
+        assert!(a.resolve(true).dark);
+        assert!(!a.resolve(false).dark);
+        let t = Appearance {
+            mode: Mode::Light,
+            accent: "teal",
+            ..Default::default()
+        }
+        .resolve(true);
+        assert!(!t.dark);
+        assert_eq!(t.accent, rgb(0x0F766E));
+    }
+
+    #[test]
+    fn old_portuguese_ids_still_load() {
+        let s = Settings {
+            family: Some("cardinal".into()),
+            mode: Some("escuro".into()),
+            accent: Some("petroleo".into()),
+            ..Default::default()
+        };
+        let a = Appearance::from_settings(&s);
+        assert_eq!((a.mode, a.accent), (Mode::Dark, "teal"));
+        assert_eq!(Mode::from_id("sistema"), Some(Mode::System));
+        assert_eq!(Mode::from_id("claro"), Some(Mode::Light));
+    }
+}

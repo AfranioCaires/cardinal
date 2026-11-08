@@ -1,0 +1,179 @@
+//! The status bar: diagram kind, legacy-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`.
+use crate::workspace::*;
+use cardinal_i18n::{tr, tr_n};
+use std::time::Duration;
+
+use cardinal_core::ElementKind;
+use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
+
+use crate::theme::{self, Tokens, STATUS_H};
+
+impl Workspace {
+    /// Renders the bar. A status message disappears after 8 seconds, except errors, which stay until replaced.
+    pub(crate) fn render_status(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let doc = self.doc();
+        let mut left = div()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .min_w(px(0.0))
+            .overflow_hidden();
+        if let Some(d) = doc {
+            left = left.child(
+                div()
+                    .text_color(t.text_muted)
+                    .child(SharedString::from(d.diagram.kind.label().to_string())),
+            );
+            if let Some(l) = &d.legacy {
+                left = left.child(
+                    div()
+                        .px(px(6.0))
+                        .rounded(px(3.0))
+                        .bg(t.accent_wash)
+                        .text_color(t.accent_text)
+                        .text_size(px(11.0))
+                        .child(SharedString::from(l.label.clone())),
+                );
+            }
+            let n = d.selection.len();
+            let one = match d.selection[..] {
+                [id] => d.diagram.get(id),
+                _ => None,
+            };
+            let label = match one {
+                Some(e) => {
+                    let name = e.text.trim();
+                    let owner = crate::inspector::panels::attribute_owner(&d.diagram, e.id)
+                        .and_then(|o| d.diagram.get(o))
+                        .map(|o| tr!("shell.owner_suffix", name = o.text.trim()))
+                        .unwrap_or_default();
+                    let edit = if self.settings.side_hidden {
+                        tr!("shell.enter_edits")
+                    } else {
+                        ""
+                    };
+                    let what = e.kind.label();
+                    if name.is_empty() || name.eq_ignore_ascii_case(what) {
+                        Some(format!("{what}{owner}{edit}"))
+                    } else {
+                        Some(format!("{what} {name}{owner}{edit}"))
+                    }
+                }
+                None if n > 1 => Some(tr!("shell.selected_n", n = n)),
+                None => None,
+            };
+            if let Some(label) = label {
+                left = left.child(
+                    div()
+                        .text_color(t.text_muted)
+                        .whitespace_nowrap()
+                        .child(SharedString::from(label)),
+                );
+            }
+        }
+        if let Some((msg, tone, at)) = &self.status {
+            if at.elapsed() < Duration::from_secs(8) || *tone == Tone::Error {
+                let col = match tone {
+                    Tone::Error => t.danger,
+                    Tone::Ok => t.success,
+                    Tone::Info => t.text,
+                };
+                left = left.child(
+                    div()
+                        .text_color(col)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(SharedString::from(msg.clone())),
+                );
+            }
+        }
+        let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
+        if let Some(d) = doc {
+            if let Some(at) = self.last_autosave.filter(|_| d.dirty) {
+                let secs = at.elapsed().as_secs();
+                right = right.child(div().text_color(t.text_muted).child(SharedString::from(
+                    if secs < 60 {
+                        tr!("shell.backup_now").to_string()
+                    } else {
+                        tr!("shell.backup_ago", n = secs / 60)
+                    },
+                )));
+            }
+            let count = d
+                .diagram
+                .elements
+                .iter()
+                .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)))
+                .count();
+            right = right.child(
+                div()
+                    .text_color(t.text_muted)
+                    .child(SharedString::from(tr_n!("shell.elements", count))),
+            );
+            let hov = t.hover;
+            let snap_on = !self.settings.snap_off;
+            right = right.child(
+                div()
+                    .id("snap")
+                    .h(px(18.0))
+                    .px(px(6.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .rounded(px(4.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .text_color(if snap_on { t.accent_text } else { t.text_muted })
+                    .child(crate::ui::icon(
+                        gpui_kit_assets::IconName::Magnet,
+                        if snap_on { t.accent_text } else { t.text_faint },
+                        12.0,
+                    ))
+                    .child(if snap_on {
+                        tr!("shell.snap_on")
+                    } else {
+                        tr!("shell.snap_off")
+                    })
+                    .tooltip(move |w, cx| {
+                        gpui_component::tooltip::Tooltip::new(if snap_on {
+                            tr!("shell.snap_on_tip")
+                        } else {
+                            tr!("shell.snap_off_tip")
+                        })
+                        .build(w, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx))),
+            );
+            right = right.child(
+                div()
+                    .id("zoom")
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .font_family(theme::MONO_FONT)
+                    .text_color(t.text)
+                    .tooltip(|w, cx| {
+                        gpui_component::tooltip::Tooltip::new(tr!("shell.fit_tip")).build(w, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.zoom_fit(cx)))
+                    .child(SharedString::from(format!("{:.0}%", d.zoom * 100.0))),
+            );
+        }
+        div()
+            .h(px(STATUS_H))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.0))
+            .px(px(10.0))
+            .bg(t.chrome)
+            .border_t_1()
+            .border_color(t.hairline)
+            .text_size(px(11.5))
+            .child(left)
+            .child(right)
+    }
+}

@@ -1,0 +1,158 @@
+//! Keyboard shortcuts: the gpui actions, their key bindings and the wiring to [`Workspace`] methods.
+//!
+//! Bindings live in two key contexts. `Workspace` shortcuts work anywhere in the window; `Canvas` shortcuts apply only while the canvas has focus, so text fields keep their own editing keys.
+use cardinal_core::DiagramKind;
+use gpui::{actions, App, Context, InteractiveElement, KeyBinding};
+
+use super::Workspace;
+
+actions!(
+    cardinal,
+    [
+        NewConceptual,
+        NewLogical,
+        OpenFile,
+        Save,
+        SaveAs,
+        CloseTab,
+        Undo,
+        Redo,
+        CopySel,
+        CutSel,
+        PasteSel,
+        Duplicate,
+        SelectAll,
+        DeleteSel,
+        ZoomIn,
+        ZoomOut,
+        ZoomFit,
+        ZoomReset,
+        Palette,
+        AppMenu,
+        Find,
+        ToggleSidePanel,
+        ToggleTheme,
+        PrimaryAction,
+        ExportPng,
+        ExportSvg,
+        Print,
+        NextTab,
+        PrevTab,
+        Cancel,
+        Rename,
+        ToggleSql,
+        Quit,
+        Organize,
+        Tidy,
+    ]
+);
+
+/// Registers every key binding with the application.
+pub fn bind_keys(cx: &mut App) {
+    let w = Some("Workspace");
+    let c = Some("Canvas");
+    cx.bind_keys([
+        KeyBinding::new("ctrl-n", NewConceptual, w),
+        KeyBinding::new("ctrl-shift-n", NewLogical, w),
+        KeyBinding::new("ctrl-o", OpenFile, w),
+        KeyBinding::new("ctrl-s", Save, w),
+        KeyBinding::new("ctrl-shift-s", SaveAs, w),
+        KeyBinding::new("ctrl-w", CloseTab, w),
+        KeyBinding::new("ctrl-z", Undo, c),
+        KeyBinding::new("ctrl-y", Redo, c),
+        KeyBinding::new("ctrl-shift-z", Redo, c),
+        KeyBinding::new("ctrl-c", CopySel, c),
+        KeyBinding::new("ctrl-x", CutSel, c),
+        // Workspace-wide so a schema can be pasted on the start screen; text fields keep their own Ctrl+V (deeper contexts win).
+        KeyBinding::new("ctrl-v", PasteSel, w),
+        KeyBinding::new("ctrl-d", Duplicate, c),
+        KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("delete", DeleteSel, c),
+        KeyBinding::new("backspace", DeleteSel, c),
+        KeyBinding::new("ctrl-=", ZoomIn, w),
+        KeyBinding::new("ctrl-+", ZoomIn, w),
+        KeyBinding::new("ctrl--", ZoomOut, w),
+        KeyBinding::new("ctrl-0", ZoomFit, w),
+        KeyBinding::new("ctrl-l", Organize, w),
+        KeyBinding::new("ctrl-shift-l", Tidy, w),
+        KeyBinding::new("ctrl-1", ZoomReset, w),
+        KeyBinding::new("ctrl-k", Palette, w),
+        KeyBinding::new("f10", AppMenu, w),
+        KeyBinding::new("ctrl-shift-p", Palette, w),
+        KeyBinding::new("ctrl-f", Find, w),
+        KeyBinding::new("ctrl-b", ToggleSidePanel, w),
+        KeyBinding::new("ctrl-enter", PrimaryAction, w),
+        KeyBinding::new("ctrl-e", ExportPng, w),
+        KeyBinding::new("ctrl-p", Print, w),
+        KeyBinding::new("ctrl-tab", NextTab, w),
+        KeyBinding::new("ctrl-shift-tab", PrevTab, w),
+        KeyBinding::new("escape", Cancel, w),
+        KeyBinding::new("f2", Rename, c),
+        KeyBinding::new("enter", Rename, c),
+        KeyBinding::new("ctrl-shift-q", ToggleSql, w),
+        KeyBinding::new("alt-f4", Quit, w),
+    ]);
+}
+
+/// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
+pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
+    el.on_action(
+        cx.listener(|this, _: &NewConceptual, _, cx| this.new_doc(DiagramKind::Conceptual, cx)),
+    )
+    .on_action(cx.listener(|this, _: &NewLogical, _, cx| this.new_doc(DiagramKind::Logical, cx)))
+    .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.open_dialog(cx)))
+    .on_action(cx.listener(|this, _: &Save, _, cx| {
+        this.save(false, cx);
+    }))
+    .on_action(cx.listener(|this, _: &SaveAs, _, cx| {
+        this.save(true, cx);
+    }))
+    .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+        if let Some(i) = this.active {
+            this.close_tab(i, window, cx)
+        }
+    }))
+    .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(false, cx)))
+    .on_action(cx.listener(|this, _: &Redo, _, cx| this.undo(true, cx)))
+    .on_action(cx.listener(|this, _: &CopySel, _, cx| this.copy(false, cx)))
+    .on_action(cx.listener(|this, _: &CutSel, _, cx| this.copy(true, cx)))
+    .on_action(cx.listener(|this, _: &PasteSel, _, cx| this.paste(16.0, cx)))
+    .on_action(cx.listener(|this, _: &Duplicate, _, cx| this.duplicate(cx)))
+    .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
+    .on_action(cx.listener(|this, _: &DeleteSel, _, cx| this.delete_selection(cx)))
+    .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_by(1.2, None, cx)))
+    .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_by(1.0 / 1.2, None, cx)))
+    .on_action(cx.listener(|this, _: &ZoomFit, _, cx| this.zoom_fit(cx)))
+    .on_action(cx.listener(|this, _: &Organize, _, cx| this.organize(cx)))
+    .on_action(cx.listener(|this, _: &Tidy, _, cx| this.tidy(cx)))
+    .on_action(cx.listener(|this, _: &ZoomReset, _, cx| {
+        let f = this.doc().map(|d| 1.0 / d.zoom).unwrap_or(1.0);
+        this.zoom_by(f, None, cx)
+    }))
+    .on_action(cx.listener(|this, _: &Palette, window, cx| this.open_palette(window, cx)))
+    .on_action(cx.listener(|this, _: &AppMenu, window, cx| this.toggle_app_menu(window, cx)))
+    .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
+    .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
+    .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
+    .on_action(cx.listener(|this, _: &PrimaryAction, _, cx| {
+        if this.review.is_some() {
+            this.apply_review(cx);
+        } else {
+            this.primary_action(cx)
+        }
+    }))
+    .on_action(cx.listener(|this, _: &ExportPng, _, cx| this.export(true, cx)))
+    .on_action(cx.listener(|this, _: &ExportSvg, _, cx| this.export(false, cx)))
+    .on_action(cx.listener(|this, _: &Print, _, cx| this.print(cx)))
+    .on_action(cx.listener(|this, _: &NextTab, _, cx| this.switch_tab(1, cx)))
+    .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.switch_tab(-1, cx)))
+    .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
+    .on_action(cx.listener(|this, _: &Rename, window, cx| this.rename(window, cx)))
+    .on_action(cx.listener(|this, _: &ToggleSql, _, cx| {
+        this.toggle_side(crate::panels::side::Side::Sql, cx)
+    }))
+    .on_action(cx.listener(|this, _: &Quit, window, _| {
+        this.on_quit();
+        window.remove_window();
+    }))
+}

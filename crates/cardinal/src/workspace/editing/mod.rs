@@ -1,0 +1,322 @@
+//! Editing operations on the active document: tools, undo, selection, clipboard, zoom, layout and theme.
+//!
+//! The submodules add `impl Workspace` blocks: `clipboard.rs` (copy, cut, paste), `arrangement.rs` (automatic layout and alignment) and `appearance.rs` (theme).
+//! Operations here keep the inspector in sync by calling `Inspector::invalidate` after any selection or content change.
+use super::*;
+use cardinal_i18n::tr;
+
+use cardinal_core::{edit, layout, DiagramKind, ElementKind};
+use gpui::{Context, Pixels, Window};
+
+use crate::doc::Document;
+use crate::tools::Tool;
+
+mod appearance;
+mod arrangement;
+mod clipboard;
+
+/// Fits the whole diagram into a `w` by `h` pixel viewport by setting the document's zoom and offset.
+pub fn fit(doc: &mut Document, w: f32, h: f32) {
+    let ext = layout::extent(&doc.diagram);
+    fit_rect(doc, ext, w, h);
+}
+
+/// Fits `ext` into a `w` by `h` pixel viewport with a 48 px margin, zoom clamped to 0.15..=1.25.
+/// With no extent the view resets to zoom 1 and offset 40,40.
+pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h: f32) {
+    let Some(r) = ext else {
+        doc.zoom = 1.0;
+        doc.ox = 40.0;
+        doc.oy = 40.0;
+        return;
+    };
+    let pad = 48.0;
+    let z = ((w - pad * 2.0) / r.w.max(1.0))
+        .min((h - pad * 2.0) / r.h.max(1.0))
+        .clamp(0.15, 1.25);
+    doc.zoom = z;
+    doc.ox = (w - r.w * z) / 2.0 - r.x * z;
+    doc.oy = (h - r.h * z) / 2.0 - r.y * z;
+    doc.needs_fit = false;
+}
+
+impl Workspace {
+    /// Selects `tool`, cancels any gesture and shows its hint.
+    pub fn set_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        self.tool = tool;
+        self.sticky_tool = false;
+        self.drag = Drag::None;
+        if tool != Tool::Select {
+            self.say(tool.hint(), Tone::Info);
+        }
+        cx.notify();
+    }
+
+    /// Undoes (or, with `redo`, redoes) one step and reports its label in the status bar.
+    pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let r = if redo { doc.redo() } else { doc.undo() };
+        match r {
+            Some(l) => self.say(
+                if redo {
+                    tr!("workspace.redone", label = l)
+                } else {
+                    tr!("workspace.undone", label = l)
+                },
+                Tone::Info,
+            ),
+            None => self.say(
+                if redo {
+                    tr!("workspace.nothing_redo")
+                } else {
+                    tr!("workspace.nothing_undo")
+                },
+                Tone::Info,
+            ),
+        }
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Deletes the selected field when one is focused, otherwise the selected elements with their dependents, as one undo step.
+    pub fn delete_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids = doc.selection.clone();
+        match (doc.field.filter(|(t, _)| ids == [*t]), ids.len()) {
+            (Some((t, i)), _) => {
+                doc.edit(tr!("workspace.edit.delete_field"), |d| {
+                    edit::remove_field(d, t, i)
+                });
+                doc.field = None;
+            }
+            (None, 0) => return,
+            (None, n) => {
+                let label = if n == 1 {
+                    tr!("workspace.edit.delete_element")
+                } else {
+                    tr!("workspace.edit.delete_elements")
+                };
+                doc.edit(label, |d| edit::delete(d, &ids));
+                doc.select(Vec::new());
+            }
+        }
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Copies the selection and pastes it 24 diagram units down and to the right.
+    pub fn duplicate(&mut self, cx: &mut Context<Self>) {
+        self.copy(false, cx);
+        if let Some(t) = self.clipboard_cache.clone() {
+            self.paste_text(t, 24.0, cx);
+        }
+    }
+
+    /// Selects every element except cardinality labels.
+    pub fn select_all(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.doc_mut() {
+            let ids = doc
+                .diagram
+                .elements
+                .iter()
+                .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+                .map(|e| e.id)
+                .collect();
+            doc.select(ids);
+            self.inspector.invalidate();
+            cx.notify();
+        }
+    }
+
+    /// Moves the selection by `(dx, dy)` diagram units; consecutive nudges merge into one undo step.
+    pub fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        if doc.selection.is_empty() {
+            return;
+        }
+        let ids = doc.selection.clone();
+        doc.edit_coalesced("nudge", tr!("workspace.edit.move"), |d| {
+            layout::move_elements(d, &ids, dx, dy)
+        });
+        cx.notify();
+    }
+
+    /// Multiplies the zoom by `f`, clamped to 0.1..=4.0, keeping the point under `anchor` (default: canvas center) fixed.
+    pub fn zoom_by(&mut self, f: f32, anchor: Option<gpui::Point<Pixels>>, cx: &mut Context<Self>) {
+        let b = self.canvas_bounds.get();
+        let Some(doc) = self.doc_mut() else { return };
+        let a = anchor.unwrap_or(b.center());
+        let (ax, ay) = (f32::from(a.x - b.origin.x), f32::from(a.y - b.origin.y));
+        let z = (doc.zoom * f).clamp(0.1, 4.0);
+        let k = z / doc.zoom;
+        doc.ox = ax - (ax - doc.ox) * k;
+        doc.oy = ay - (ay - doc.oy) * k;
+        doc.zoom = z;
+        cx.notify();
+    }
+
+    /// Selects element `id` and centers it, raising the zoom to at least 0.9.
+    pub fn reveal(&mut self, id: cardinal_core::ElementId, cx: &mut Context<Self>) {
+        let b = self.canvas_bounds.get();
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let Some(doc) = self.doc_mut() else { return };
+        let Some(r) = doc.diagram.get(id).map(|e| e.bounds) else {
+            return;
+        };
+        doc.select(vec![id]);
+        doc.zoom = doc.zoom.max(0.9);
+        doc.ox = w / 2.0 - (r.x + r.w / 2.0) * doc.zoom;
+        doc.oy = h / 2.0 - (r.y + r.h / 2.0) * doc.zoom;
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Fits the active view, or the whole diagram, to the canvas; does nothing before the canvas has been laid out.
+    pub fn zoom_fit(&mut self, cx: &mut Context<Self>) {
+        let b = self.canvas_bounds.get();
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        if w < 10.0 {
+            return;
+        }
+        let view = self.view_set();
+        let Some(doc) = self.doc_mut() else { return };
+        let ext = match view {
+            Some(set) => doc
+                .diagram
+                .elements
+                .iter()
+                .filter(|e| set.contains(&e.id))
+                .map(|e| layout::element_rect(&doc.diagram, e))
+                .reduce(|a, b| a.union(&b)),
+            None => layout::extent(&doc.diagram),
+        };
+        fit_rect(doc, ext, w, h);
+        cx.notify();
+    }
+
+    /// Turns snapping to guides on or off and saves the setting.
+    pub fn toggle_snap(&mut self, cx: &mut Context<Self>) {
+        self.settings.snap_off = !self.settings.snap_off;
+        self.settings.save();
+        self.say(
+            if self.settings.snap_off {
+                tr!("workspace.snap_now_off")
+            } else {
+                tr!("workspace.snap_now_on")
+            },
+            Tone::Info,
+        );
+        cx.notify();
+    }
+
+    /// The Ctrl+Enter action: review the conversion for a conceptual diagram, toggle the SQL panel for a logical one.
+    pub fn primary_action(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        match doc.diagram.kind {
+            DiagramKind::Conceptual => self.open_review(cx),
+            DiagramKind::Logical => {
+                self.toggle_side(crate::panels::side::Side::Sql, cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// Starts renaming the selected element or field by focusing the matching inspector input; ignored for kinds without a name.
+    pub fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let field = doc.field.is_some();
+        let named = doc.selection.len() == 1
+            && doc.diagram.get(doc.selection[0]).is_some_and(|e| {
+                matches!(
+                    e.kind,
+                    ElementKind::Entity
+                        | ElementKind::AssociativeEntity
+                        | ElementKind::Relationship
+                        | ElementKind::Attribute(_)
+                        | ElementKind::Table(_)
+                        | ElementKind::Text
+                        | ElementKind::Shape { .. }
+                )
+            });
+        if !(named || field) {
+            return;
+        }
+        if self.reveal_properties(cx) {
+            self.inspector.focus_name_next(window, cx);
+        } else {
+            self.inspector.focus_name(field, window, cx);
+        }
+    }
+
+    /// Shows the inspector panel, unhiding the side area, and returns whether it had to change anything.
+    pub fn reveal_properties(&mut self, cx: &mut Context<Self>) -> bool {
+        let hidden = self.settings.side_hidden || self.side != crate::panels::side::Side::Inspector;
+        if self.settings.side_hidden {
+            self.settings.side_hidden = false;
+            self.settings.save();
+        }
+        self.side = crate::panels::side::Side::Inspector;
+        cx.notify();
+        hidden
+    }
+
+    /// Handles Escape by undoing the innermost open state: dialog, palette, connect form, review, gesture, pins, field focus, owner selection, tool, then selection.
+    pub fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.confirm.is_some() {
+            self.answer(None, window, cx);
+            return;
+        }
+        if self.palette.take().is_some() {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
+        if self.connect.take().is_some() {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
+        if self.review.take().is_some() {
+            return;
+        }
+        if !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None) {
+            return;
+        }
+        if self.close_pins(cx) {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
+        if let Some(doc) = self.doc_mut() {
+            if doc.field.take().is_some() {
+                self.inspector.invalidate();
+                return;
+            }
+            let up = match doc.selection[..] {
+                [id] => crate::inspector::panels::attribute_owner(&doc.diagram, id),
+                _ => None,
+            };
+            if let Some(owner) = up {
+                doc.select(vec![owner]);
+                self.inspector.invalidate();
+                return;
+            }
+        }
+        if std::mem::replace(&mut self.tool, Tool::Select) != Tool::Select {
+            return;
+        }
+        if let Some(doc) = self.doc_mut() {
+            doc.select(Vec::new());
+            self.inspector.invalidate();
+        }
+    }
+
+    /// Activates the tab `delta` places away, wrapping around.
+    pub(crate) fn switch_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.docs.is_empty() {
+            return;
+        }
+        let n = self.docs.len() as isize;
+        let i = self.active.unwrap_or(0) as isize;
+        self.active = Some(((i + delta).rem_euclid(n)) as usize);
+        self.after_switch(cx);
+    }
+}

@@ -1,0 +1,60 @@
+//! Browser-only helpers for the WebAssembly build, where there is no file system.
+//!
+//! Files are handed to the user as downloads of an in-memory `Blob`; the MIME type is chosen from the file extension.
+
+use js_sys::{Array, Uint8Array};
+use wasm_bindgen::JsCast;
+use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
+
+fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
+    let parts = Array::new();
+    parts.push(&Uint8Array::from(bytes).into());
+    let opts = BlobPropertyBag::new();
+    opts.set_type(mime);
+    let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &opts).ok()?;
+    Url::create_object_url_with_blob(&blob).ok()
+}
+
+fn mime_of(name: &str) -> &'static str {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "sql" | "txt" | "mmd" | "md" | "prisma" => "text/plain;charset=utf-8",
+        "json" | "cardinal" | "brm4" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Starts a browser download of `bytes` named `name`. Errors with a message when the browser refuses the blob or there is no document.
+///
+/// The object URL is deliberately never revoked, because the download may still be reading it.
+pub fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
+    let url = blob_url(bytes, mime_of(name)).ok_or(cardinal_i18n::tr!("files.browser_refused"))?;
+    let no_document = || cardinal_i18n::tr!("files.no_document");
+    let doc = web_sys::window()
+        .and_then(|w| w.document())
+        .ok_or_else(no_document)?;
+    let a: HtmlAnchorElement = doc
+        .create_element("a")
+        .map_err(|_| no_document())?
+        .dyn_into()
+        .map_err(|_| no_document())?;
+    a.set_href(&url);
+    a.set_download(name);
+    // Not revoked: the download may still be reading it.
+    a.click();
+    Ok(())
+}
+
+/// Opens `bytes` as a PDF in a new tab. Fails with a message when the browser blocks the pop-up.
+pub fn open_pdf(bytes: &[u8]) -> Result<(), String> {
+    let url =
+        blob_url(bytes, "application/pdf").ok_or(cardinal_i18n::tr!("files.browser_refused"))?;
+    web_sys::window()
+        .ok_or_else(|| cardinal_i18n::tr!("files.no_window"))?
+        .open_with_url_and_target(&url, "_blank")
+        .map_err(|_| cardinal_i18n::tr!("files.popup_blocked"))?;
+    Ok(())
+}

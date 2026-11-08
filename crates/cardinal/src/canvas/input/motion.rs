@@ -1,0 +1,255 @@
+//! Mouse-move and mouse-up handling: advances and finishes the gesture started in `down`.
+
+use super::*;
+use cardinal_i18n::tr;
+
+use cardinal_core::layout::{self};
+use cardinal_core::{Point, Rect};
+use gpui::{Context, MouseMoveEvent, MouseUpEvent, Window};
+
+use crate::tools::Tool;
+use crate::workspace::{Drag, Tone, Workspace};
+
+impl Workspace {
+    /// Updates hover feedback when idle, or advances the active drag.
+    ///
+    /// A move snaps the selection to other shapes and shows guides unless snapping is bypassed (Alt toggles the
+    /// `snap_off` setting for the duration of the drag). A resize keeps shapes at least 14 units wide and high and rounds to whole units. A link drag records whether the pointer has left its source
+    /// shape, which separates a drag from a click that arms the link.
+    pub fn mouse_move(
+        &mut self,
+        ev: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.docs.is_empty() {
+            return;
+        }
+        let p = self.to_diagram(ev.position);
+        match self.drag.clone() {
+            Drag::None => {
+                if self.tool == Tool::Hand || self.space_down {
+                    crate::cursor::open_hand();
+                }
+                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
+                let h = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                let handle = self.handle_at(p).map(|(_, i, _)| i);
+                let ports = self.port_owner_near(p);
+                let changed =
+                    h != self.hover || handle != self.hover_handle || ports != self.port_owner;
+                self.hover = h;
+                self.hover_handle = handle;
+                self.port_owner = ports;
+                let on = self.port_at(p).is_some();
+                if changed || on != self.over_port {
+                    self.over_port = on;
+                    cx.notify();
+                }
+            }
+            Drag::Pan { start, ox, oy } => {
+                crate::cursor::closed_hand();
+                let doc = self.doc_mut().unwrap();
+                doc.ox = ox + f32::from(ev.position.x - start.x);
+                doc.oy = oy + f32::from(ev.position.y - start.y);
+                cx.notify();
+            }
+            Drag::Move {
+                start,
+                moved,
+                recorded,
+            } => {
+                let raw = Point::new(p.x - start.x, p.y - start.y);
+                let free = ev.modifiers.alt != self.settings.snap_off;
+                let doc = self.doc_mut().unwrap();
+                let ids = doc.selection.clone();
+                let snap = guides::selection_bounds(&doc.diagram, &ids)
+                    .filter(|_| !free)
+                    .map(|now| {
+                        let at = now.translate(raw.x - moved.x, raw.y - moved.y);
+                        let others = guides::other_bounds(&doc.diagram, &ids);
+                        let mut straight = guides::linked_bounds(&doc.diagram, &ids);
+                        straight.push(now.translate(-moved.x, -moved.y));
+                        guides::snap_straight(at, &others, &straight, 6.0 / doc.zoom)
+                    })
+                    .unwrap_or_default();
+                let total = Point::new(raw.x + snap.dx, raw.y + snap.dy);
+                let (dx, dy) = (total.x - moved.x, total.y - moved.y);
+                let shown = snap.guides;
+                if dx.abs() + dy.abs() < 0.01 {
+                    if shown != self.guides {
+                        self.guides = shown;
+                        cx.notify();
+                    }
+                    return;
+                }
+                self.guides = shown;
+                let doc = self.doc_mut().unwrap();
+                if !recorded {
+                    doc.history.record(
+                        if ids.len() == 1 {
+                            tr!("canvas.edit.move_element")
+                        } else {
+                            tr!("canvas.edit.move_elements")
+                        },
+                        &doc.diagram,
+                    );
+                }
+                layout::move_elements(&mut doc.diagram, &ids, dx, dy);
+                doc.touch();
+                self.drag = Drag::Move {
+                    start,
+                    moved: total,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+            Drag::Band { start, add, .. } => {
+                self.drag = Drag::Band { start, cur: p, add };
+                cx.notify();
+            }
+            Drag::Resize {
+                id,
+                handle,
+                orig,
+                start,
+                recorded,
+            } => {
+                let doc = self.doc_mut().unwrap();
+                if !recorded {
+                    doc.history.record(tr!("canvas.edit.resize"), &doc.diagram);
+                }
+                let (dx, dy) = (p.x - start.x, p.y - start.y);
+                let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());
+                match handle {
+                    0 => {
+                        l += dx;
+                        t += dy
+                    }
+                    1 => t += dy,
+                    2 => {
+                        r += dx;
+                        t += dy
+                    }
+                    3 => r += dx,
+                    4 => {
+                        r += dx;
+                        b += dy
+                    }
+                    5 => b += dy,
+                    6 => {
+                        l += dx;
+                        b += dy
+                    }
+                    _ => l += dx,
+                }
+                let min = 14.0;
+                if r - l < min {
+                    if matches!(handle, 0 | 6 | 7) {
+                        l = r - min
+                    } else {
+                        r = l + min
+                    }
+                }
+                if b - t < min {
+                    if matches!(handle, 0 | 1 | 2) {
+                        t = b - min
+                    } else {
+                        b = t + min
+                    }
+                }
+                let nb = Rect::new(l.round(), t.round(), (r - l).round(), (b - t).round());
+                if let Some(e) = doc.diagram.get_mut(id) {
+                    e.bounds = nb;
+                }
+                doc.touch();
+                self.drag = Drag::Resize {
+                    id,
+                    handle,
+                    orig,
+                    start,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+            Drag::Pin { .. } => self.drag_pin(p, cx),
+            Drag::Link {
+                from, left, armed, ..
+            } => {
+                let outside = self
+                    .doc()
+                    .and_then(|d| d.diagram.get(from))
+                    .is_some_and(|e| !layout::drawn_bounds(e).contains(p));
+                self.drag = Drag::Link {
+                    from,
+                    cur: p,
+                    left: left || outside,
+                    armed,
+                };
+                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
+                self.hover = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Ends the active drag.
+    ///
+    /// A rubber band selects what it covers (adding with Shift or Ctrl) unless it is smaller than 2 units, which counts as a plain click. A link released
+    /// on its source shape without having left it becomes armed: the next click picks the target. Otherwise the link is finished on whatever is under the pointer.
+    pub fn mouse_up(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let drag = std::mem::replace(&mut self.drag, Drag::None);
+        self.guides.clear();
+        if matches!(drag, Drag::Pan { .. }) {
+            // GPUI only restores its cursor on the next move and Windows may ask before GPUI has redrawn: set it now and again after the next frame.
+            let restore = if self.tool == Tool::Hand || self.space_down {
+                crate::cursor::open_hand
+            } else {
+                crate::cursor::arrow
+            };
+            restore();
+            window.on_next_frame(move |_, _| restore());
+        }
+        let p = self.to_diagram(ev.position);
+        match drag {
+            Drag::Pin { id, cur, moved, .. } => self.drop_pin(id, cur, moved, window, cx),
+            Drag::Band { start, cur, add } => {
+                let r = Rect::from_points(start, cur);
+                if r.w > 2.0 || r.h > 2.0 {
+                    let doc = self.doc_mut().unwrap();
+                    let ids = layout::in_rect(&doc.diagram, r);
+                    if add {
+                        for id in ids {
+                            if !doc.selection.contains(&id) {
+                                doc.selection.push(id);
+                            }
+                        }
+                    } else {
+                        doc.select(ids);
+                    }
+                    self.inspector.invalidate();
+                }
+            }
+            Drag::Link {
+                from, left, armed, ..
+            } => {
+                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
+                let target =
+                    layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
+                if target == Some(from) && !left && !armed {
+                    self.drag = Drag::Link {
+                        from,
+                        cur: p,
+                        left: false,
+                        armed: true,
+                    };
+                    self.say(tr!("canvas.link_pick_target"), Tone::Info);
+                    cx.notify();
+                    return;
+                }
+                self.finish_link(from, p, left, ev.modifiers.control);
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+}

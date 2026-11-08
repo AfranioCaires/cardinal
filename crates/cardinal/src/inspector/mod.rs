@@ -1,0 +1,364 @@
+//! The properties panel for the current selection.
+//!
+//! The inspector shows and edits whatever is selected: nothing (the diagram itself), one element, a table
+//! field inside a selected table, or a group. Its text boxes are long-lived GPUI entities owned by [`Inspector`] and
+//! keyed by [`Key`] or [`Area`], so focus and cursor survive redraws. The data flows both ways: [`Inspector::sync`]
+//! copies the model into the boxes when the selection changes, and every `Change` event goes back through
+//! [`apply`] as a coalesced edit of the document. `panels` renders the layout, `fields` the table field list.
+//!
+//! Because the boxes are shared across selections, `sync` only rewrites them when the bound [`Target`] changes; code that edits the model
+//! behind the inspector's back must call [`Inspector::invalidate`] or the boxes keep stale text.
+
+pub mod apply;
+pub mod fields;
+pub mod panels;
+
+use cardinal_i18n::tr;
+use std::collections::HashMap;
+
+use cardinal_core::{ElementId, ElementKind};
+use gpui::{prelude::*, App, Context, Entity, Subscription, Window};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
+
+use crate::doc::Document;
+use crate::workspace::Workspace;
+
+/// Identifies one single-line text box of the inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// Name of the selected element, or of the diagram when nothing is selected.
+    Name,
+    Author,
+    /// Domain or data type of a conceptual attribute.
+    DataType,
+    CardMin,
+    CardMax,
+    Role,
+    /// Name of the relationship an associative entity stands for.
+    RelName,
+    /// Statement separator written between generated SQL statements; the diagram setting is removed when left empty.
+    SqlSep,
+    /// Schema prefix added to table names in the generated SQL; the setting is removed when left empty.
+    SqlPrefix,
+    /// Name of the selected table field (as opposed to the table).
+    FieldName,
+    FieldType,
+    /// Extra column constraints appended to the field definition, such as `NOT NULL DEFAULT 0`.
+    FieldComp,
+    OnDelete,
+    OnUpdate,
+    /// Quick entry that adds an attribute to the selected element on Enter; a leading `*` makes it an identifier.
+    NewAttr,
+    SqlDefault,
+}
+
+/// Identifies one multi-line text box of the inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Area {
+    Notes,
+    /// The data dictionary text of the element or table field.
+    Dict,
+    /// Attributes of an entity that are kept as text and not drawn on the canvas.
+    Hidden,
+}
+
+/// What the inspector boxes are currently showing: document, selection and selected field. Compared against the live state to decide whether a re-sync is needed.
+#[derive(Clone, Debug, PartialEq)]
+struct Target {
+    doc: u64,
+    sel: Vec<ElementId>,
+    field: Option<(ElementId, usize)>,
+}
+
+/// Text boxes and binding state of the properties panel. It is created once with the workspace.
+pub struct Inspector {
+    inputs: HashMap<Key, Entity<InputState>>,
+    areas: HashMap<Area, Entity<TextareaState>>,
+    bound: Option<Target>,
+    /// Box to focus after the next sync, set when a new element is created so the user can type its name immediately.
+    pending_focus: Option<Key>,
+    _subs: Vec<Subscription>,
+}
+
+/// Every [`Key`], used to create one box per key.
+pub(crate) const KEYS: [Key; 16] = [
+    Key::Name,
+    Key::Author,
+    Key::DataType,
+    Key::CardMin,
+    Key::CardMax,
+    Key::Role,
+    Key::RelName,
+    Key::SqlSep,
+    Key::SqlPrefix,
+    Key::FieldName,
+    Key::FieldType,
+    Key::FieldComp,
+    Key::OnDelete,
+    Key::OnUpdate,
+    Key::NewAttr,
+    Key::SqlDefault,
+];
+
+/// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
+pub(crate) fn placeholder(k: Key) -> &'static str {
+    match k {
+        Key::Name => tr!("inspector.ph.name"),
+        Key::Author => tr!("inspector.ph.author"),
+        Key::DataType => tr!("inspector.ph.data_type"),
+        Key::CardMin => "1",
+        Key::CardMax => "n",
+        Key::Role => tr!("inspector.ph.role"),
+        Key::RelName => tr!("inspector.ph.rel_name"),
+        Key::SqlSep => ";",
+        Key::SqlPrefix => tr!("inspector.ph.sql_prefix"),
+        Key::FieldName => tr!("inspector.ph.field_name"),
+        Key::FieldType => "INTEGER",
+        Key::FieldComp => "NOT NULL DEFAULT 0",
+        Key::OnDelete => "CASCADE, RESTRICT…",
+        Key::OnUpdate => "CASCADE, RESTRICT…",
+        Key::NewAttr => tr!("inspector.ph.new_attr"),
+        Key::SqlDefault => tr!("inspector.ph.sql_default"),
+    }
+}
+
+impl Inspector {
+    /// Creates every text box and wires their events to the workspace: edits go to [`Workspace::apply_input`] and [`Workspace::apply_area`], and Enter in a single-line box returns focus to the canvas (or adds the attribute, for [`Key::NewAttr`]).
+    pub fn new(window: &mut Window, cx: &mut Context<Workspace>) -> Self {
+        let mut inputs = HashMap::new();
+        let mut areas = HashMap::new();
+        let mut subs = Vec::new();
+        for k in KEYS {
+            let st = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(k)));
+            subs.push(cx.subscribe_in(
+                &st,
+                window,
+                move |ws: &mut Workspace, st, ev: &InputEvent, w, cx| match ev {
+                    InputEvent::Change => {
+                        let v = st.read(cx).value().to_string();
+                        ws.apply_input(k, v, cx);
+                    }
+                    InputEvent::PressEnter { .. } if k == Key::NewAttr => {
+                        ws.add_attribute_from_input(w, cx);
+                    }
+                    InputEvent::PressEnter { .. } => {
+                        ws.canvas_focus.focus(w, cx);
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            ));
+            inputs.insert(k, st);
+        }
+        for a in [Area::Notes, Area::Dict, Area::Hidden] {
+            let st = cx.new(|cx| {
+                TextareaState::new(window, cx).placeholder(match a {
+                    Area::Notes => tr!("inspector.ph.notes"),
+                    Area::Dict => tr!("inspector.ph.dict"),
+                    Area::Hidden => tr!("inspector.ph.hidden"),
+                })
+            });
+            subs.push(cx.subscribe_in(
+                &st,
+                window,
+                move |ws: &mut Workspace, st, ev: &InputEvent, _w, cx| {
+                    if let InputEvent::Change = ev {
+                        let v = st.read(cx).value().to_string();
+                        ws.apply_area(a, v, cx);
+                    }
+                },
+            ));
+            areas.insert(a, st);
+        }
+        Self {
+            inputs,
+            areas,
+            bound: None,
+            pending_focus: None,
+            _subs: subs,
+        }
+    }
+
+    /// Drops a pending focus request, for example when the user clicks elsewhere first.
+    pub fn cancel_focus(&mut self) {
+        self.pending_focus = None;
+    }
+
+    /// Forces the next [`Inspector::sync`] to reload the boxes from the model.
+    pub fn invalidate(&mut self) {
+        self.bound = None;
+    }
+
+    /// Focuses and selects the name box (the field name box when `field` is true) immediately rather than on the next frame, so keystrokes already queued behind F2 land in the box and not on the canvas as tool shortcuts.
+    pub fn focus_name(&mut self, field: bool, window: &mut Window, cx: &mut App) {
+        self.pending_focus = None;
+        let k = if field { Key::FieldName } else { Key::Name };
+        if let Some(st) = self.inputs.get(&k) {
+            st.update(cx, |s, cx| {
+                s.focus(window, cx);
+                s.select_all(window, cx);
+            });
+        }
+    }
+
+    /// Focuses the quick attribute box, prefilled with `*` when `identifier` is set.
+    pub fn focus_new_attr(&mut self, identifier: bool, window: &mut Window, cx: &mut App) {
+        self.pending_focus = None;
+        if let Some(st) = self.inputs.get(&Key::NewAttr) {
+            st.update(cx, |s, cx| {
+                s.set_value(if identifier { "*" } else { "" }, window, cx);
+                s.focus(window, cx);
+            });
+        }
+    }
+
+    /// Asks the next sync to focus the name box, which is how a freshly created element or field gets named without an extra click.
+    pub fn focus_name_next(&mut self, _window: &mut Window, _cx: &mut App) {
+        self.pending_focus = Some(Key::Name);
+    }
+
+    fn set(&self, k: Key, v: &str, window: &mut Window, cx: &mut App) {
+        let st = &self.inputs[&k];
+        if st.read(cx).value().as_ref() != v {
+            let v = v.to_string();
+            st.update(cx, |s, cx| s.set_value(v, window, cx));
+        }
+    }
+
+    fn set_area(&self, a: Area, v: &str, window: &mut Window, cx: &mut App) {
+        let st = &self.areas[&a];
+        if st.read(cx).value().as_ref() != v {
+            let v = v.to_string();
+            st.update(cx, |s, cx| s.set_value(v, window, cx));
+        }
+    }
+
+    /// Loads the selected object's properties into the text boxes, if the selection changed since the last call.
+    ///
+    /// With no selection, or with several, the diagram's own properties are loaded; with one element its text, notes, and the
+    /// fields specific to its kind (for a table, the selected field's).
+    /// Also performs the pending focus, redirecting a name request to the field box when a field is selected.
+    pub fn sync(&mut self, doc: Option<&Document>, window: &mut Window, cx: &mut App) {
+        let Some(doc) = doc else {
+            self.bound = None;
+            return;
+        };
+        let target = Target {
+            doc: doc.id,
+            sel: doc.selection.clone(),
+            field: doc.field,
+        };
+        if self.bound.as_ref() == Some(&target) {
+            return;
+        }
+        let d = &doc.diagram;
+        let one = (doc.selection.len() == 1)
+            .then(|| d.get(doc.selection[0]))
+            .flatten();
+        match one {
+            None => {
+                self.set(Key::Name, &d.name, window, cx);
+                self.set(Key::Author, &d.author, window, cx);
+                self.set(
+                    Key::SqlSep,
+                    d.extra
+                        .get(cardinal_core::extra::STATEMENT_SEPARATOR)
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                    window,
+                    cx,
+                );
+                self.set(
+                    Key::SqlPrefix,
+                    d.extra
+                        .get(cardinal_core::extra::SCHEMA_PREFIX)
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                    window,
+                    cx,
+                );
+                self.set_area(Area::Notes, &d.notes, window, cx);
+            }
+            Some(e) => {
+                self.set(Key::Name, &e.text, window, cx);
+                self.set_area(Area::Notes, &e.notes, window, cx);
+                self.set_area(Area::Dict, &e.dictionary, window, cx);
+                self.set_area(
+                    Area::Hidden,
+                    e.extra
+                        .get(cardinal_core::extra::HIDDEN_ATTRIBUTES)
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                    window,
+                    cx,
+                );
+                self.set(
+                    Key::RelName,
+                    e.extra
+                        .get(cardinal_core::extra::RELATIONSHIP)
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                    window,
+                    cx,
+                );
+                match &e.kind {
+                    ElementKind::Attribute(a) => {
+                        self.set(Key::DataType, &a.data_type, window, cx);
+                        self.set(Key::SqlDefault, &a.sql.default, window, cx);
+                        self.set(Key::CardMin, &a.card_min, window, cx);
+                        self.set(Key::CardMax, &a.card_max, window, cx);
+                    }
+                    ElementKind::Cardinality(c) => self.set(Key::Role, &c.role, window, cx),
+                    ElementKind::Table(t) => {
+                        if let Some(f) = doc
+                            .field
+                            .filter(|(id, _)| *id == e.id)
+                            .and_then(|(_, i)| t.fields.get(i))
+                        {
+                            self.set(Key::FieldName, &f.name, window, cx);
+                            self.set(Key::FieldType, &f.data_type, window, cx);
+                            self.set(Key::FieldComp, &f.complement, window, cx);
+                            self.set_area(Area::Dict, &f.dictionary, window, cx);
+                            self.set_area(Area::Notes, &f.notes, window, cx);
+                        }
+                    }
+                    ElementKind::Line(_) => {
+                        if let Some((c, _)) = fk_of_line(d, e.id) {
+                            self.set(Key::OnDelete, &c.on_delete, window, cx);
+                            self.set(Key::OnUpdate, &c.on_update, window, cx);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.bound = Some(target);
+        if let Some(k) = self.pending_focus.take() {
+            let k = if doc.field.is_some() && k == Key::Name {
+                Key::FieldName
+            } else {
+                k
+            };
+            if let Some(st) = self.inputs.get(&k) {
+                st.update(cx, |s, cx| {
+                    s.focus(window, cx);
+                    s.select_all(window, cx);
+                });
+            }
+        }
+    }
+}
+
+/// The foreign-key constraint drawn by `line`, together with the table that owns it, or `None` when the line is not a foreign key.
+pub(crate) fn fk_of_line(
+    d: &cardinal_core::Diagram,
+    line: ElementId,
+) -> Option<(cardinal_core::Constraint, ElementId)> {
+    d.elements.iter().find_map(|e| {
+        e.table()?
+            .constraints
+            .iter()
+            .find(|c| c.line == Some(line))
+            .map(|c| (c.clone(), e.id))
+    })
+}
