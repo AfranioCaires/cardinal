@@ -1,0 +1,144 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux dependencies
+        run: ./scripts/linux-deps.sh
+      - run: cargo test --workspace --locked
+
+  web:
+    name: Check (WebAssembly)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p cardinal --target wasm32-unknown-unknown --locked
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # 32-bit and ARM Windows are untested GPUI targets: their failure must not block a release.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            msvc_arch: amd64
+            package: windows
+            experimental: false
+          - name: Windows x86 (32-bit)
+            os: windows-latest
+            target: i686-pc-windows-msvc
+            msvc_arch: amd64_x86
+            package: windows
+            experimental: true
+          - name: Windows ARM64
+            os: windows-latest
+            target: aarch64-pc-windows-msvc
+            msvc_arch: amd64_arm64
+            package: windows
+            experimental: true
+          - name: macOS Apple Silicon
+            os: macos-14
+            target: aarch64-apple-darwin
+            package: macos
+            experimental: false
+          - name: macOS Intel
+            os: macos-14
+            target: x86_64-apple-darwin
+            package: macos
+            experimental: false
+          - name: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            package: linux
+            experimental: false
+          - name: Linux ARM64
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            package: linux
+            experimental: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: MSVC tools (rc.exe for the icon)
+        if: matrix.package == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Linux dependencies
+        if: matrix.package == 'linux'
+        run: ./scripts/linux-deps.sh
+
+      - name: Build
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.package == 'windows' && '-C target-feature=+crt-static' || '' }}
+        run: cargo build --release --locked -p cardinal --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: ./scripts/package-${{ matrix.package }}.sh ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cardinal-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
+          generate_release_notes: true
