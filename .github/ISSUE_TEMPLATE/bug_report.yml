@@ -1,0 +1,96 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please search the [existing issues](../issues) first.
+        You can write in English or Portuguese.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+      placeholder: |
+        1. Open a conceptual diagram
+        2. Right-click an entity and choose "Add attribute"
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest list of steps that makes it happen again.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Canvas and editing
+        - Conceptual model (ER)
+        - Logical model and conversion
+        - SQL generation / reverse engineering
+        - Automatic layout
+        - Import / export (files, Mermaid, PNG, PDF…)
+        - Flowcharts, activity, WBS, free drawing
+        - Interface (menus, panels, tabs, themes)
+        - Web version
+        - Installation / packaging
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cardinal version
+      description: Shown in the About window (logo menu → About).
+      placeholder: 4.0.0-alpha.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 64-bit
+        - Windows 32-bit
+        - Windows ARM
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (x64)
+        - Linux (ARM)
+        - Browser
+    validations:
+      required: true
+  - type: input
+    id: os-detail
+    attributes:
+      label: OS version / distribution / browser
+      placeholder: Windows 11 23H2, Ubuntu 24.04 (Wayland), Firefox 140…
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Installer / app bundle
+        - Portable
+        - .deb
+        - .rpm
+        - AppImage
+        - Built from source
+        - Web
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots or files
+      description: Attach a screenshot or the diagram file (.cardinal / .brM3) if you can. Remove anything private first.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Terminal output, if any.
+      render: text
