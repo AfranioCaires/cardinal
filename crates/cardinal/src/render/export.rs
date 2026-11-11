@@ -202,13 +202,22 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
                 let body: String = tp
                     .pieces()
                     .into_iter()
-                    .map(|(piece, bold, italic, color)| {
+                    // SVG text has no background, so highlights are left out.
+                    .map(|p| {
+                        let deco: Vec<&str> =
+                            [(p.underline, "underline"), (p.strike, "line-through")]
+                                .into_iter()
+                                .filter_map(|(on, name)| on.then_some(name))
+                                .collect();
+                        let lines = (!deco.is_empty())
+                            .then(|| format!(" text-decoration=\"{}\"", deco.join(" ")))
+                            .unwrap_or_default();
                         format!(
-                            "<tspan{}{} fill=\"{}\">{}</tspan>",
-                            own(bold, tp.bold, &weight),
-                            own(italic, tp.italic, &slant),
-                            col(color),
-                            esc(piece)
+                            "<tspan{}{}{lines} fill=\"{}\">{}</tspan>",
+                            own(p.bold, tp.bold, &weight),
+                            own(p.italic, tp.italic, &slant),
+                            col(p.color),
+                            esc(p.text)
                         )
                     })
                     .collect();

@@ -15,6 +15,8 @@
 pub mod bends;
 /// The find bar: Ctrl F searches element text and steps through the matches.
 mod find;
+/// The quick formatting bar floating over the selection.
+pub(crate) mod format_bar;
 pub mod guides;
 pub mod input;
 mod minimap;
@@ -128,6 +130,7 @@ impl Workspace {
             .child(self.render_canvas_empty_hint(t))
             .child(self.render_minimap(t, cx))
             .children(self.render_pins(t, cx))
+            .children(self.render_format_bar(t, cx))
             .into_any_element()
     }
 

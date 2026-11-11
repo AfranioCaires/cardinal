@@ -212,6 +212,13 @@ impl Inspector {
         self.bound = None;
     }
 
+    /// The stretch selected in the name box, when the box holds `text` and something in it is selected.
+    pub fn name_selection(&self, text: &str, cx: &App) -> Option<std::ops::Range<usize>> {
+        let st = self.inputs[&Key::Name].read(cx);
+        let r = st.selected_range();
+        (st.value().as_ref() == text && !r.is_empty()).then_some(r)
+    }
+
     /// Focuses and selects the name box (the field name box when `field` is true) immediately rather than on the next frame, so keystrokes already queued behind F2 land in the box and not on the canvas as tool shortcuts.
     pub fn focus_name(&mut self, field: bool, window: &mut Window, cx: &mut App) {
         self.pending_focus = None;

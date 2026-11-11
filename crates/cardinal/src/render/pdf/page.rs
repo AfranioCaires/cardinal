@@ -169,9 +169,12 @@ impl Page {
         let pieces: Vec<_> = t
             .pieces()
             .into_iter()
-            .map(|(s, bold, italic, color)| (s, Font::pick(t.mono, bold, italic), color))
+            .map(|p| (p, Font::pick(t.mono, p.bold, p.italic)))
             .collect();
-        let w: f32 = pieces.iter().map(|(s, f, _)| f.text_width(s, t.size)).sum();
+        let w: f32 = pieces
+            .iter()
+            .map(|(p, f)| f.text_width(p.text, t.size))
+            .sum();
         let x = match t.align {
             Align::Left => t.rect.x,
             Align::Center => t.rect.x + (t.rect.w - w) / 2.0,
@@ -179,9 +182,23 @@ impl Page {
         };
         let baseline = t.rect.y + t.rect.h / 2.0 + t.size * 0.35;
         let mut x = x;
-        for (s, font, color) in pieces {
-            self.text(font, t.size, color, x, baseline, s);
-            x += font.text_width(s, t.size);
+        for (p, font) in pieces {
+            let w = font.text_width(p.text, t.size);
+            let band = |top: f32, h: f32| Rect::new(x, baseline + top * t.size, w, h);
+            if let Some(h) = p.highlight {
+                self.fill(h);
+                self.rect(&band(-0.8, t.size * 1.05), 0.0);
+                self.op("f");
+            }
+            self.text(font, t.size, p.color, x, baseline, p.text);
+            let thin = (t.size / 14.0).max(0.6);
+            let lines = [(p.underline, 0.12), (p.strike, -0.3)];
+            for (_, top) in lines.into_iter().filter(|(on, _)| *on) {
+                self.fill(p.color);
+                self.rect(&band(top, thin), 0.0);
+                self.op("f");
+            }
+            x += w;
         }
     }
 }

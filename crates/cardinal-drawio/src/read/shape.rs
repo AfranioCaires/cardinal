@@ -138,6 +138,11 @@ pub(crate) fn element_style(s: &StyleMap, bounds: Rect, rounded_glyph: bool) -> 
         alpha,
         corner_radius: corner_radius(s, bounds).filter(|_| rounded_glyph),
         sides: None,
+        align: match s.get("align") {
+            Some("left") => Some(cardinal_core::TextAlign::Left),
+            Some("right") => Some(cardinal_core::TextAlign::Right),
+            _ => None,
+        },
     }
 }
 

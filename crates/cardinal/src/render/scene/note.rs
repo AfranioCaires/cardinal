@@ -49,20 +49,22 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
         );
         y += 19.0;
     }
+    let align = e.style.align.map_or(Align::Left, Align::from);
+    let step = 16.0 * e.style.font.as_ref().map_or(12.0, |f| f.size) / 12.0;
     for ln in e.text.lines() {
         if y > b.bottom() - 8.0 {
             break;
         }
         cx.label(
             e,
-            Rect::new(b.x + 8.0, y, b.w - 16.0, 16.0),
+            Rect::new(b.x + 8.0, y, b.w - 16.0, step),
             ln,
             tc,
             12.0,
             false,
-            Align::Left,
+            align,
         );
-        y += 16.0;
+        y += step;
     }
 }
 

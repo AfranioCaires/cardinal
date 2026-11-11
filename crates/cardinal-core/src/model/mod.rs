@@ -16,7 +16,7 @@ mod layering;
 mod logical;
 /// Groups, containers and layers: which element holds which, and what is shown.
 mod owner;
-/// Bold, italic and colored stretches of element text.
+/// Styled stretches of element text and the edits that keep them in step with it.
 mod rich;
 mod style;
 

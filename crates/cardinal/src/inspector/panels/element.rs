@@ -29,6 +29,7 @@ impl Workspace {
             return self.panel_group(t, d, e, cx);
         }
         let mut out = self.section_name(t, d, e);
+        out.extend(self.section_format(t, cx));
         match &e.kind {
             ElementKind::AssociativeEntity => {
                 out.push(row(

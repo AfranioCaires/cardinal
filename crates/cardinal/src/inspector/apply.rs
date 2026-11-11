@@ -55,9 +55,9 @@ fn write_element_input(
     match (k, &mut e.kind) {
         (Key::Name, ElementKind::Attribute(_)) => {
             e.bounds.w = edit::attribute_width(&v);
-            e.text = v;
+            e.set_text(v);
         }
-        (Key::Name, _) => e.text = v,
+        (Key::Name, _) => e.set_text(v),
         (Key::Link, _) => e.link = v.trim().to_string(),
         (Key::RelName, _) => {
             e.extra.insert(cardinal_core::extra::RELATIONSHIP.into(), v);
@@ -207,7 +207,7 @@ impl Workspace {
                     Area::Notes => e.notes = v,
                     Area::Dict => e.dictionary = v,
                     Area::Body => {
-                        e.text = v;
+                        e.set_text(v);
                         cardinal_core::uml::fit_class_box(e);
                     }
                     Area::Hidden => {

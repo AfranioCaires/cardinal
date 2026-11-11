@@ -17,6 +17,9 @@ mod clipboard;
 /// Grouping, ungrouping and container shapes.
 mod group;
 pub use group::is_group;
+/// Bold, italic, lines, colors, size and alignment of element text.
+mod format;
+pub(crate) use format::TextLook;
 /// Locking elements so the canvas leaves them alone.
 mod lock;
 /// Copying one element's look onto others.

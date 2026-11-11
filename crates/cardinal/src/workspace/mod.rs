@@ -24,6 +24,7 @@ pub mod tabs;
 mod window_move;
 
 pub use editing::fit;
+pub(crate) use editing::TextLook;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -149,6 +150,8 @@ pub struct Workspace {
     /// The personal shape library, as last read from the store.
     pub library: Vec<crate::library::Item>,
     pub library_rename: Option<crate::panels::library::LibraryRename>,
+    /// The color list open under the format bar.
+    pub(crate) format_pop: Option<crate::canvas::format_bar::ColorPop>,
     pub export_prefs: crate::panels::export::ExportPrefs,
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
@@ -380,6 +383,7 @@ impl Workspace {
             layer_rename: None,
             library: crate::library::load(),
             library_rename: None,
+            format_pop: None,
             export_prefs: Default::default(),
             export_dialog: None,
             connect: None,

@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
-use super::{Attribute, CardLabel, ElementId, LayerId, RichText, Specialization, Style, Table};
+use super::{
+    Attribute, CardLabel, ElementId, LayerId, Mark, RichText, Specialization, Style, Table,
+};
 use crate::geom::{Color, Point, Rect};
 
 /// One end of a [`Line`]: the element it is glued to (if any), its decoration and its label.
@@ -321,6 +323,32 @@ impl Element {
         match &self.kind {
             ElementKind::Table(t) => Some(t),
             _ => None,
+        }
+    }
+
+    /// Replaces the text, carrying its styled stretches along.
+    pub fn set_text(&mut self, text: String) {
+        if let Some(r) = self.rich.as_mut().filter(|r| r.text == self.text) {
+            r.rebase(&text);
+        }
+        self.text = text;
+        if self.rich.as_ref().is_some_and(|r| r.spans.is_empty()) {
+            self.rich = None;
+        }
+    }
+
+    /// Applies `m` to the bytes of `range` of the text, or with `None` takes their stretch styles off.
+    pub fn format(&mut self, range: std::ops::Range<usize>, m: Option<Mark>) {
+        let r = self.rich.get_or_insert_with(|| RichText::new(&self.text));
+        if r.text != self.text {
+            *r = RichText::new(&self.text);
+        }
+        match m {
+            Some(m) => r.mark(range, m),
+            None => r.clear(range),
+        }
+        if r.spans.is_empty() {
+            self.rich = None;
         }
     }
 }

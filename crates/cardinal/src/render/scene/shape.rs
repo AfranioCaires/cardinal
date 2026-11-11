@@ -10,6 +10,21 @@ use cardinal_core::{uml, Element, Point};
 
 use super::*;
 
+/// Whether the label of `e` is drawn bold where its text has no stretch saying otherwise.
+pub(crate) fn label_is_bold(e: &Element) -> bool {
+    if let Some(f) = &e.style.font {
+        return f.bold;
+    }
+    match &e.kind {
+        cardinal_core::ElementKind::Entity | cardinal_core::ElementKind::Table(_) => true,
+        cardinal_core::ElementKind::Shape { shape } => matches!(
+            cardinal_core::shapes::glyph(shape),
+            Glyph::Lane | Glyph::Package | Glyph::Fragment | Glyph::Boundary | Glyph::Class
+        ),
+        _ => false,
+    }
+}
+
 /// Draws a registered shape from its glyph parts, with the label placed by [`crate::render::glyphs::label_rect`].
 ///
 /// Class boxes are drawn by [`class_box`] instead, since their dividers depend on the text.
@@ -101,6 +116,7 @@ const LABEL_LINE: f32 = 15.0;
 
 /// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
 fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
+    let align = e.style.align.map_or(align, Align::from);
     let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
     let step = LABEL_LINE * size / 12.0;
     let lines = super::wrap(&e.text, r.w - 8.0, size);

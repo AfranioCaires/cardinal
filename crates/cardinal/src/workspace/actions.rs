@@ -51,6 +51,9 @@ actions!(
         LockSel,
         GroupSel,
         UngroupSel,
+        FormatBold,
+        FormatItalic,
+        FormatUnderline,
     ]
 );
 
@@ -58,7 +61,14 @@ actions!(
 pub fn bind_keys(cx: &mut App) {
     let w = Some("Workspace");
     let c = Some("Canvas");
+    let i = Some("Inspector");
     cx.bind_keys([
+        KeyBinding::new("ctrl-b", FormatBold, c),
+        KeyBinding::new("ctrl-b", FormatBold, i),
+        KeyBinding::new("ctrl-i", FormatItalic, c),
+        KeyBinding::new("ctrl-i", FormatItalic, i),
+        KeyBinding::new("ctrl-u", FormatUnderline, c),
+        KeyBinding::new("ctrl-u", FormatUnderline, i),
         KeyBinding::new("ctrl-n", NewConceptual, w),
         KeyBinding::new("ctrl-shift-n", NewLogical, w),
         KeyBinding::new("ctrl-o", OpenFile, w),
@@ -153,6 +163,20 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &AppMenu, window, cx| this.toggle_app_menu(window, cx)))
     .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
     .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
+    // Ctrl+B formats text where there is some to format and keeps toggling the side panel elsewhere.
+    .on_action(cx.listener(|this, _: &FormatBold, _, cx| {
+        if this.text_look(cx).is_some() {
+            this.toggle_format(cardinal_core::Flag::Bold, cx)
+        } else {
+            this.toggle_side_panel(cx)
+        }
+    }))
+    .on_action(cx.listener(|this, _: &FormatItalic, _, cx| {
+        this.toggle_format(cardinal_core::Flag::Italic, cx)
+    }))
+    .on_action(cx.listener(|this, _: &FormatUnderline, _, cx| {
+        this.toggle_format(cardinal_core::Flag::Underline, cx)
+    }))
     .on_action(cx.listener(|this, _: &ToggleToolNames, _, cx| this.toggle_tool_names(cx)))
     .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
     .on_action(cx.listener(|this, _: &PrimaryAction, _, cx| {

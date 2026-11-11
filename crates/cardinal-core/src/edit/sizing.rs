@@ -52,5 +52,5 @@ pub fn rename_relationship(d: &mut Diagram, id: ElementId, name: String) {
         std::cmp::Ordering::Equal => grow / 2.0,
     };
     e.bounds.w = w;
-    e.text = name;
+    e.set_text(name);
 }

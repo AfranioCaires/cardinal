@@ -30,6 +30,8 @@ mod colors;
 mod connector;
 mod diagram;
 mod element;
+/// Bold, italic, colors, size and alignment of the element's text.
+mod format;
 /// Groups and containers.
 mod holder;
 /// Where an element links to.
@@ -264,6 +266,7 @@ impl Workspace {
         };
         div()
             .id("inspector-scroll")
+            .key_context("Inspector")
             .flex_1()
             .min_h(px(0.0))
             .overflow_y_scrollbar()

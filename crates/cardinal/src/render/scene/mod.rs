@@ -31,6 +31,16 @@ pub enum Align {
     Right,
 }
 
+impl From<cardinal_core::TextAlign> for Align {
+    fn from(a: cardinal_core::TextAlign) -> Self {
+        match a {
+            cardinal_core::TextAlign::Left => Align::Left,
+            cardinal_core::TextAlign::Center => Align::Center,
+            cardinal_core::TextAlign::Right => Align::Right,
+        }
+    }
+}
+
 /// A single line of text.
 #[derive(Clone, Debug)]
 pub struct TextPrim {
@@ -50,33 +60,59 @@ pub struct TextPrim {
     pub runs: Vec<Run>,
 }
 
-/// A stretch of a [`TextPrim`], `len` bytes long, with its own weight, slant or color; `None` keeps the primitive's.
+/// A stretch of a [`TextPrim`], `len` bytes long, with its own weight, slant, lines or colors; `None` keeps the primitive's.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Run {
     pub len: usize,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
+    pub underline: bool,
+    pub strike: bool,
     pub color: Option<Rgba>,
+    pub highlight: Option<Rgba>,
+}
+
+/// A stretch of a [`TextPrim`] drawn in one style.
+#[derive(Clone, Copy, Debug)]
+pub struct Piece<'a> {
+    pub text: &'a str,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub color: Rgba,
+    pub highlight: Option<Rgba>,
 }
 
 impl TextPrim {
-    /// The text cut into stretches of one style: text, bold, italic and color.
-    pub fn pieces(&self) -> Vec<(&str, bool, bool, Rgba)> {
+    /// The text cut into stretches of one style.
+    pub fn pieces(&self) -> Vec<Piece<'_>> {
         if self.runs.is_empty() {
-            return vec![(self.text.as_str(), self.bold, self.italic, self.color)];
+            return vec![Piece {
+                text: &self.text,
+                bold: self.bold,
+                italic: self.italic,
+                underline: false,
+                strike: false,
+                color: self.color,
+                highlight: None,
+            }];
         }
         let mut at = 0;
         self.runs
             .iter()
             .map(|r| {
-                let s = self.text.get(at..at + r.len).unwrap_or_default();
+                let text = self.text.get(at..at + r.len).unwrap_or_default();
                 at += r.len;
-                (
-                    s,
-                    r.bold.unwrap_or(self.bold),
-                    r.italic.unwrap_or(self.italic),
-                    r.color.unwrap_or(self.color),
-                )
+                Piece {
+                    text,
+                    bold: r.bold.unwrap_or(self.bold),
+                    italic: r.italic.unwrap_or(self.italic),
+                    underline: r.underline,
+                    strike: r.strike,
+                    color: r.color.unwrap_or(self.color),
+                    highlight: r.highlight,
+                }
             })
             .collect()
     }
@@ -155,6 +191,8 @@ mod link;
 mod note;
 mod shape;
 mod table;
+
+pub(crate) use shape::label_is_bold;
 
 use element::element;
 use link::{card, line};
@@ -339,7 +377,10 @@ impl Ctx<'_> {
                 len: b - a,
                 bold: s.bold,
                 italic: s.italic,
+                underline: s.underline.unwrap_or(false),
+                strike: s.strike.unwrap_or(false),
                 color: s.color.filter(|_| plain).map(|c| self.adapt(rgba(c))),
+                highlight: s.highlight.filter(|_| plain).map(|c| self.adapt(rgba(c))),
             });
             at = b;
         }

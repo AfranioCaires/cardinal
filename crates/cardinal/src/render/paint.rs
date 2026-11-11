@@ -223,25 +223,33 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                 let runs: Vec<TextRun> = t
                     .pieces()
                     .into_iter()
-                    .map(|(piece, bold, italic, color)| {
+                    .map(|p| {
                         let mut f = font(family.clone());
-                        f.weight = if bold {
+                        f.weight = if p.bold {
                             FontWeight::SEMIBOLD
                         } else {
                             FontWeight::NORMAL
                         };
-                        f.style = if italic {
+                        f.style = if p.italic {
                             FontStyle::Italic
                         } else {
                             FontStyle::Normal
                         };
+                        let thickness = px((size_px / 14.0).max(1.0));
                         TextRun {
-                            len: piece.len(),
+                            len: p.text.len(),
                             font: f,
-                            color: hsla(color),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
+                            color: hsla(p.color),
+                            background_color: p.highlight.map(hsla),
+                            underline: p.underline.then_some(gpui::UnderlineStyle {
+                                thickness,
+                                color: None,
+                                wavy: false,
+                            }),
+                            strikethrough: p.strike.then_some(gpui::StrikethroughStyle {
+                                thickness,
+                                color: None,
+                            }),
                         }
                     })
                     .collect();
@@ -260,6 +268,14 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                     Align::Right => b.origin.x + b.size.width - w,
                 };
                 let y = b.origin.y + (b.size.height - line_h) / 2.0;
+                let _ = shaped.paint_background(
+                    point(x, y),
+                    line_h,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
                 let _ = shaped.paint(point(x, y), line_h, TextAlign::Left, None, window, cx);
             }
         }

@@ -127,6 +127,7 @@ impl Out {
                     bold: look.bold,
                     italic: look.italic,
                     color: look.color,
+                    ..Span::default()
                 }),
             }
         }

@@ -68,6 +68,18 @@ pub struct Style {
     /// Which sides of a rectangle get a border; `None` borders all four.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sides: Option<Sides>,
+    /// How the lines of a shape's or text box's label sit across it; `None` is the kind's own alignment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<TextAlign>,
+}
+
+/// Horizontal placement of label lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
 }
 
 /// The sides of a rectangle that are bordered, such as the cells of a table that only draw the lines between them.
