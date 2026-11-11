@@ -11,21 +11,20 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// Template categories and what each kind is for.
+/// One card per diagram kind, grouped by category.
+mod cards;
+/// Kind categories and what each kind is for.
 pub mod catalog;
 /// The recent files table.
 mod recent;
-/// Ready-made diagrams with a live preview of each.
+/// The ready-made example of each kind, drawn small on its card.
 mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
 /// Small sketches of each diagram kind for the template cards.
 mod thumb;
 
-pub use catalog::Category;
-
-/// Width of a template card; the grid wraps as many as fit.
-const CARD_W: f32 = 178.0;
+pub use catalog::{Category, StartTab};
 
 /// Group name tying the drop overlay to the start screen area files are dragged over.
 const DROP_GROUP: &str = "start-drop";
@@ -96,32 +95,34 @@ impl Workspace {
                     .gap(px(22.0))
                     .child(self.render_start_header(t, cx))
                     .children(self.render_recovery(t, cx))
-                    .child(self.render_templates(t, cx))
-                    .children(self.render_starters(t, cx))
-                    .children(self.render_recent(t, cx).map(|table| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.0))
-                            .child(
-                                div()
-                                    .text_size(px(13.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(tr!("shell.recent")),
-                            )
-                            .child(table)
-                    })),
+                    .children(self.render_start_tab(t, cx)),
             )
+    }
+
+    /// What the chosen sidebar entry lists: every category's cards, one category's, or the recent files.
+    fn render_start_tab(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        match self.start_tab {
+            StartTab::All => Category::ALL
+                .into_iter()
+                .map(|c| self.category_section(t, c, cx))
+                .collect(),
+            StartTab::Of(c) => vec![self.category_section(t, c, cx)],
+            StartTab::Recent => vec![match self.render_recent(t, cx) {
+                Some(table) => table.into_any_element(),
+                None => div()
+                    .text_size(px(13.0))
+                    .text_color(t.text_muted)
+                    .child(tr!("start.no_recent"))
+                    .into_any_element(),
+            }],
+        }
     }
 
     fn render_start_sidebar(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let hov = t.hover;
-        let current = self.start_filter;
-        let item = |id: SharedString,
-                    label: &'static str,
-                    count: Option<usize>,
-                    filter: Option<Category>| {
-            let on = current == filter;
+        let current = self.start_tab;
+        let item = |id: SharedString, label: &'static str, count: usize, tab: StartTab| {
+            let on = current == tab;
             div()
                 .id(id)
                 .h(px(30.0))
@@ -135,26 +136,37 @@ impl Workspace {
                 .when(on, |d| d.bg(t.accent_wash).text_color(t.accent_text))
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.start_filter = filter;
+                    this.start_tab = tab;
                     cx.notify();
                 }))
                 .child(label)
-                .children(count.map(|n| {
+                .child(
                     div()
                         .text_size(px(11.5))
                         .text_color(t.text_muted)
-                        .child(SharedString::from(n.to_string()))
-                }))
+                        .child(SharedString::from(count.to_string())),
+                )
         };
-        let all = item("start-all".into(), tr!("start.all_templates"), None, None);
+        let all = item(
+            "start-all".into(),
+            tr!("start.all_templates"),
+            DiagramKind::ALL.len(),
+            StartTab::All,
+        );
+        let recent = item(
+            "start-recent".into(),
+            tr!("start.recent"),
+            self.settings.recent.len(),
+            StartTab::Recent,
+        );
         let cats: Vec<_> = Category::ALL
             .into_iter()
             .map(|c| {
                 item(
                     SharedString::from(format!("start-cat-{c:?}")),
                     c.label(),
-                    Some(c.count()),
-                    Some(c),
+                    c.count(),
+                    StartTab::Of(c),
                 )
             })
             .collect();
@@ -170,6 +182,7 @@ impl Workspace {
             .flex_col()
             .gap(px(2.0))
             .child(all)
+            .child(recent)
             .child(
                 div()
                     .px(px(10.0))
@@ -262,51 +275,5 @@ impl Workspace {
                         ),
                 )
         })
-    }
-
-    fn render_templates(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let accent = t.accent;
-        let cards: Vec<_> = catalog::templates(self.start_filter)
-            .map(|kind: DiagramKind| {
-                div()
-                    .id(SharedString::from(format!("template-{kind:?}")))
-                    .w(px(CARD_W))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.new_doc(kind, cx)))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("template-preview-{kind:?}")))
-                            .h(px(104.0))
-                            .p(px(10.0))
-                            .rounded(px(6.0))
-                            .bg(t.panel)
-                            .border_1()
-                            .border_color(t.hairline)
-                            .hover(move |s| s.border_color(accent))
-                            .child(thumb::thumbnail(kind, t.text_muted, t.panel)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(kind.label()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .text_color(t.text_muted)
-                                    .child(catalog::detail(kind)),
-                            ),
-                    )
-            })
-            .collect();
-        div().flex().flex_wrap().gap(px(14.0)).children(cards)
     }
 }

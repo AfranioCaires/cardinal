@@ -200,8 +200,10 @@ pub struct Workspace {
     pub panes: crate::panels::side::Panes,
     /// Number of autosaved documents found at startup and not yet recovered.
     pub recovered: usize,
-    /// Template category picked in the start screen sidebar; `None` lists every template.
-    pub start_filter: Option<crate::shell::start::Category>,
+    /// What the start screen lists: every kind, the recent files or one category.
+    pub start_tab: crate::shell::start::StartTab,
+    /// The start screen card under the pointer, which shows its buttons.
+    pub start_hover: Option<cardinal_core::DiagramKind>,
     /// When the last autosave ran, for the status bar.
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
@@ -423,7 +425,8 @@ impl Workspace {
             sql_problems_open: None,
             panes,
             recovered: io::recoverable().len(),
-            start_filter: None,
+            start_tab: Default::default(),
+            start_hover: None,
             last_autosave: None,
             clipboard_cache: None,
             _subs: Vec::new(),

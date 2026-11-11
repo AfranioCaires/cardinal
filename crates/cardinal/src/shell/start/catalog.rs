@@ -1,11 +1,24 @@
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 
-/// A group of templates in the start screen sidebar.
+/// What the main area of the start screen lists.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum StartTab {
+    /// Every diagram kind, grouped by category.
+    #[default]
+    All,
+    /// The files opened lately.
+    Recent,
+    /// The kinds of one category.
+    Of(Category),
+}
+
+/// A group of diagram kinds in the start screen sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Category {
     Data,
     Uml,
+    Architecture,
     Process,
     Planning,
     Free,
@@ -13,9 +26,10 @@ pub enum Category {
 
 impl Category {
     /// Every category, in sidebar order.
-    pub const ALL: [Category; 5] = [
+    pub const ALL: [Category; 6] = [
         Category::Data,
         Category::Uml,
+        Category::Architecture,
         Category::Process,
         Category::Planning,
         Category::Free,
@@ -25,6 +39,7 @@ impl Category {
         match self {
             Category::Data => tr!("start.category.data"),
             Category::Uml => tr!("start.category.uml"),
+            Category::Architecture => tr!("start.category.architecture"),
             Category::Process => tr!("start.category.process"),
             Category::Planning => tr!("start.category.planning"),
             Category::Free => tr!("start.category.free"),
@@ -41,9 +56,8 @@ impl Category {
             | DiagramKind::State => Category::Uml,
             DiagramKind::Flowchart | DiagramKind::Activity => Category::Process,
             DiagramKind::Wbs => Category::Planning,
-            DiagramKind::Free | DiagramKind::SystemDesign | DiagramKind::Excalidraw => {
-                Category::Free
-            }
+            DiagramKind::SystemDesign => Category::Architecture,
+            DiagramKind::Free | DiagramKind::Excalidraw => Category::Free,
         }
     }
 

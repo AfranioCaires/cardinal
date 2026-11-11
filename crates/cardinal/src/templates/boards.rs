@@ -1,10 +1,7 @@
-use cardinal_core::{shapes, Bends, Color, Diagram, DiagramKind, ElementId, Rect};
+use cardinal_core::{shapes, Bends, Diagram, DiagramKind, ElementId, Rect};
 use cardinal_i18n::tr;
 
 use super::{boxed, link, square};
-
-/// Dark text kept readable on the light card fills in either theme.
-const CARD_INK: Color = Color(32, 32, 36, 255);
 
 /// Makes `holder` a container and puts `held` inside it.
 fn hold(d: &mut Diagram, holder: ElementId, held: &[ElementId]) {
@@ -85,7 +82,6 @@ pub fn kanban() -> Diagram {
     let columns = [
         (
             tr!("templates.kanban.todo"),
-            Color(255, 241, 186, 255),
             vec![
                 tr!("templates.kanban.scope"),
                 tr!("templates.kanban.research"),
@@ -94,7 +90,6 @@ pub fn kanban() -> Diagram {
         ),
         (
             tr!("templates.kanban.doing"),
-            Color(214, 232, 255, 255),
             vec![
                 tr!("templates.kanban.prototype"),
                 tr!("templates.kanban.copy"),
@@ -102,11 +97,10 @@ pub fn kanban() -> Diagram {
         ),
         (
             tr!("templates.kanban.done"),
-            Color(214, 245, 224, 255),
             vec![tr!("templates.kanban.kickoff")],
         ),
     ];
-    for (i, (title, fill, cards)) in columns.into_iter().enumerate() {
+    for (i, (title, cards)) in columns.into_iter().enumerate() {
         let x = 20.0 + i as f32 * 240.0;
         let column = boxed(
             &mut d,
@@ -119,12 +113,7 @@ pub fn kanban() -> Diagram {
             .enumerate()
             .map(|(j, text)| {
                 let r = Rect::new(x + 15.0, 70.0 + j as f32 * 74.0, 190.0, 58.0);
-                let card = boxed(&mut d, "free_rounded_rectangle", r, text);
-                if let Some(e) = d.get_mut(card) {
-                    e.style.fill = Some(fill);
-                    e.style.text_color = Some(CARD_INK);
-                }
-                card
+                boxed(&mut d, "free_rounded_rectangle", r, text)
             })
             .collect();
         hold(&mut d, column, &held);

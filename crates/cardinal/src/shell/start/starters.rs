@@ -2,22 +2,13 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use cardinal_core::Diagram;
-use cardinal_i18n::tr;
-use gpui::{
-    canvas, div, prelude::*, px, Bounds, Context, FontWeight, IntoElement, ParentElement, Pixels,
-    SharedString, Styled,
-};
+use cardinal_core::{Diagram, DiagramKind};
+use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, IntoElement, Pixels, Styled};
 
-use super::{Category, CARD_W};
 use crate::render::paint::{self, View};
 use crate::render::scene::{self, Paint};
 use crate::templates::Template;
 use crate::theme::Tokens;
-use crate::workspace::Workspace;
-
-/// Height of a starter's preview box.
-const PREVIEW_H: f32 = 120.0;
 
 thread_local! {
     /// Each starter's diagram in the language it was built in; rebuilt when the language changes.
@@ -58,97 +49,41 @@ fn fit(d: &Diagram, b: Bounds<Pixels>) -> View {
     }
 }
 
-impl Workspace {
-    /// The ready-made diagrams of the selected category, each drawn small on a card that opens a copy of it. `None` when the category has none.
-    pub(super) fn render_starters(
-        &self,
-        t: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        let accent = t.accent;
-        let filter = self.start_filter;
-        let none = HashSet::new();
-        let cards: Vec<_> = built()
-            .iter()
-            .filter(|(s, _)| filter.is_none_or(|c| Category::of(s.kind()) == c))
-            .map(|(s, d)| {
-                let s = *s;
-                let prims = Rc::new(scene::build(
-                    d,
-                    &Paint {
-                        t,
-                        highlight: &none,
-                        dim_others: false,
-                        keep_ink: false,
-                    },
-                ));
-                let d = d.clone();
-                div()
-                    .id(SharedString::from(format!("starter-{s:?}")))
-                    .w(px(CARD_W))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(s, cx)))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("starter-preview-{s:?}")))
-                            .h(px(PREVIEW_H))
-                            .rounded(px(6.0))
-                            .bg(t.sheet)
-                            .border_1()
-                            .border_color(t.hairline)
-                            .hover(move |st| st.border_color(accent))
-                            .overflow_hidden()
-                            .child(
-                                canvas(
-                                    |_, _, _| {},
-                                    move |b, _, window, cx| {
-                                        let v = fit(&d, b);
-                                        window.with_content_mask(
-                                            Some(gpui::ContentMask { bounds: b }),
-                                            |window| paint::paint(&prims, &v, window, cx),
-                                        );
-                                    },
-                                )
-                                .size_full(),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(s.label()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .text_color(t.text_muted)
-                                    .child(s.detail()),
-                            ),
-                    )
-            })
-            .collect();
-        if cards.is_empty() {
-            return None;
-        }
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr!("start.starters")),
-                )
-                .child(div().flex().flex_wrap().gap(px(14.0)).children(cards)),
-        )
-    }
+/// The example that opens from the card of `kind`, if it has one.
+pub(super) fn example_of(kind: DiagramKind) -> Option<Template> {
+    Template::ALL.into_iter().find(|t| t.kind() == kind)
+}
+
+/// The card picture of `kind`: its example drawn small when it has one, the kind's sketch otherwise.
+pub(super) fn preview(kind: DiagramKind, t: &Tokens) -> AnyElement {
+    let all = built();
+    let Some((_, d)) = all.iter().find(|(s, _)| s.kind() == kind) else {
+        return div()
+            .size_full()
+            .p(px(10.0))
+            .child(super::thumb::thumbnail(kind, t.text_muted, t.panel))
+            .into_any_element();
+    };
+    let none = HashSet::new();
+    let prims = Rc::new(scene::build(
+        d,
+        &Paint {
+            t,
+            highlight: &none,
+            dim_others: false,
+            keep_ink: false,
+        },
+    ));
+    let d = d.clone();
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, cx| {
+            let v = fit(&d, b);
+            window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
+                paint::paint(&prims, &v, window, cx)
+            });
+        },
+    )
+    .size_full()
+    .into_any_element()
 }
