@@ -29,8 +29,17 @@ pub enum Tool {
     Comment,
     /// Draws freehand strokes.
     Pen,
+    /// Drags an arrow from anywhere to anywhere, glued to the shapes under its ends.
+    Arrow,
+    /// Like [`Tool::Arrow`], without the arrowhead.
+    Line,
     /// A free-form shape, indexed into `cardinal_core::shapes::SHAPES`.
     Shape(u8),
+}
+
+/// The tools that join shapes in diagrams of kind `k`: drawn arrows and lines on free boards, links elsewhere.
+fn links(k: DiagramKind) -> &'static [Tool] {
+    [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][crate::canvas::draws_lines(k) as usize]
 }
 
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -67,12 +76,15 @@ impl Tool {
                 let shapes = cardinal_core::shapes::SHAPES
                     .iter()
                     .enumerate()
-                    .filter(|(_, d)| d.kind == k && d.glyph != cardinal_core::shapes::Glyph::Service)
+                    .filter(|(_, d)| {
+                        d.kind == k && d.glyph != cardinal_core::shapes::Glyph::Service
+                    })
                     .map(|(i, _)| Tool::Shape(i as u8));
                 [Tool::Select, Tool::Hand]
                     .into_iter()
                     .chain(shapes)
-                    .chain([Tool::Link, Tool::Text])
+                    .chain(links(k).iter().copied())
+                    .chain([Tool::Text])
                     .chain((k != DiagramKind::Excalidraw).then_some(Tool::Comment))
                     .chain(
                         matches!(
@@ -116,6 +128,8 @@ impl Tool {
             Tool::KeyField => "K",
             Tool::Comment => "C",
             Tool::Pen => "P",
+            Tool::Arrow => "A",
+            Tool::Line => "L",
             Tool::Shape(_) => self
                 .shape()
                 .and_then(|d| cardinal_core::shapes::for_kind(d.kind).position(|o| o.id == d.id))
@@ -143,6 +157,8 @@ impl Tool {
             Tool::KeyField => tr!("tools.label.key_field"),
             Tool::Comment => tr!("tools.label.comment"),
             Tool::Pen => tr!("tools.label.pen"),
+            Tool::Arrow => tr!("tools.label.arrow"),
+            Tool::Line => tr!("tools.label.line"),
             Tool::Shape(_) => self.shape().map_or(tr!("tools.label.shape"), |d| d.label()),
         }
     }
@@ -169,6 +185,8 @@ impl Tool {
             Tool::Shape(_) => tr!("tools.hint.shape"),
             Tool::Comment => tr!("tools.hint.comment"),
             Tool::Pen => tr!("tools.hint.pen"),
+            Tool::Arrow => tr!("tools.hint.arrow"),
+            Tool::Line => tr!("tools.hint.line"),
         }
     }
 
@@ -331,6 +349,13 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
             );
             stroke(&[(5.0, 9.0), (13.0, 9.0)], false, window);
         }
+        Tool::Arrow => {
+            stroke(&[(3.0, 15.0), (15.0, 3.0)], false, window);
+            stroke(&[(8.5, 3.0), (15.0, 3.0), (15.0, 9.5)], false, window);
+        }
+        Tool::Line => {
+            stroke(&[(3.0, 15.0), (15.0, 3.0)], false, window);
+        }
         Tool::Pen => {
             stroke(
                 &[
@@ -380,5 +405,22 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
                 stroke(&pts, part.closed, window);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_boards_draw_arrows_and_lines_instead_of_linking() {
+        for k in [DiagramKind::Free, DiagramKind::Excalidraw] {
+            let tools = Tool::for_kind(k);
+            assert!(tools.contains(&Tool::Arrow) && tools.contains(&Tool::Line));
+            assert!(!tools.contains(&Tool::Link), "{k:?}");
+            assert_eq!(Tool::from_key(k, "a"), Some(Tool::Arrow));
+        }
+        let flow = Tool::for_kind(DiagramKind::Flowchart);
+        assert!(flow.contains(&Tool::Link) && !flow.contains(&Tool::Arrow));
     }
 }

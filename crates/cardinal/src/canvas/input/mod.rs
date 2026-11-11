@@ -206,7 +206,7 @@ impl Workspace {
     /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `p`, topmost first. This decides whose link ports appear. Only in Select mode.
     pub(crate) fn port_owner_near(&self, p: Point) -> Option<ElementId> {
         let d = self.doc()?;
-        if self.tool != Tool::Select {
+        if self.tool != Tool::Select || crate::canvas::draws_lines(d.diagram.kind) {
             return None;
         }
         let reach = 22.0 / d.zoom;

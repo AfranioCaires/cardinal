@@ -123,3 +123,30 @@ fn excalidraw_boards_start_elements_with_excalidraw_defaults() {
     assert!(d.get(b).unwrap().extra.get(crate::extra::EDGES).is_none());
     assert!(d.get(line).unwrap().line().unwrap().open_arrow);
 }
+
+#[test]
+fn drawn_lines_glue_to_the_shapes_at_their_ends_and_stay_free_elsewhere() {
+    let mut d = Diagram::new(DiagramKind::Excalidraw, "");
+    let a = create_shape(
+        &mut d,
+        crate::shapes::def("sketch_rectangle").unwrap(),
+        Point::new(100.0, 100.0),
+    );
+    let (inside, open) = (Point::new(100.0, 100.0), Point::new(500.0, 300.0));
+    let id = draw_line(&mut d, (inside, Some(a)), (open, None), true).unwrap();
+    let l = d.get(id).unwrap().line().unwrap();
+    assert_eq!((l.a.element, l.b.element), (Some(a), None));
+    assert!(l.b.arrow && !l.a.arrow && l.open_arrow && !l.smart);
+    let route = crate::layout::route(&d, d.get(id).unwrap());
+    assert_eq!(
+        *route.last().unwrap(),
+        open,
+        "a free end stays where it was let go"
+    );
+    assert!(draw_line(&mut d, (inside, Some(a)), (inside, Some(a)), true).is_none());
+
+    let mut free = Diagram::new(DiagramKind::Free, "");
+    let id = draw_line(&mut free, (inside, None), (open, None), false).unwrap();
+    let l = free.get(id).unwrap().line().unwrap();
+    assert!(!l.a.arrow && !l.b.arrow);
+}

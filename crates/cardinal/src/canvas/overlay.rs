@@ -253,6 +253,18 @@ impl Workspace {
                     );
                 }
             }
+            Drag::Draw { from, cur, .. } => {
+                over.push(Prim::Path {
+                    pts: vec![*from, *cur],
+                    closed: false,
+                    fill: None,
+                    stroke: Some(Stroke {
+                        color: t.selection,
+                        width: 1.5 / zoom,
+                        dash: Some(DASH),
+                    }),
+                });
+            }
             Drag::Link { from, cur, .. } => {
                 if let Some(e) = doc.diagram.get(*from) {
                     over.push(Prim::Path {

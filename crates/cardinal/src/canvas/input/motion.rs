@@ -28,6 +28,19 @@ impl Workspace {
         let p = self.to_diagram(ev.position);
         match self.drag.clone() {
             Drag::Pen { .. } => self.extend_stroke(p, cx),
+            Drag::Draw {
+                from, start, arrow, ..
+            } => {
+                self.drag = Drag::Draw {
+                    from,
+                    start,
+                    cur: p,
+                    arrow,
+                };
+                let zoom = self.doc().map_or(1.0, |d| d.zoom);
+                self.hover = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                cx.notify();
+            }
             Drag::None => {
                 if self.tool == Tool::Hand || self.space_down {
                     crate::cursor::open_hand();
@@ -226,6 +239,9 @@ impl Workspace {
                 pts.push(p);
                 self.finish_stroke(pts, cx);
             }
+            Drag::Draw {
+                from, start, arrow, ..
+            } => self.finish_draw(from, start, p, arrow, ev.modifiers.control, cx),
             Drag::Band { start, cur, add } => {
                 let r = Rect::from_points(start, cur);
                 if r.w > 2.0 || r.h > 2.0 {

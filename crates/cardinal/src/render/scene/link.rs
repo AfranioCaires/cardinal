@@ -42,9 +42,18 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
 /// Appends the polyline of a link and its arrowheads. Lines with fewer than two route points are skipped.
 pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     let Some(l) = e.line() else { return };
-    let pts = layout::drawn_route(d, e);
+    let mut pts = layout::drawn_route(d, e);
     if pts.len() < 2 {
         return;
+    }
+    if d.kind == DiagramKind::Excalidraw {
+        let n = pts.len();
+        if l.a.element.is_some() {
+            pts[0] = short_of(pts[0], pts[1]);
+        }
+        if l.b.element.is_some() {
+            pts[n - 1] = short_of(pts[n - 1], pts[n - 2]);
+        }
     }
     let path = if l.jumps {
         layout::hops(&pts, &cx.drawn_lines)
@@ -80,8 +89,9 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     }
     let (_, tc) = cx.state(e.id);
     let tc = cx.text_color(e, tc);
+    let board = (d.kind == DiagramKind::Excalidraw).then_some(width);
     for (end, tip, from) in [(&l.a, pts[0], pts[1]), (&l.b, pts[n - 1], pts[n - 2])] {
-        decorate(cx, end, tip, from, l.open_arrow, color);
+        decorate(cx, end, tip, from, l.open_arrow, color, board);
         end_label(cx, &end.label, tip, from, tc);
     }
     if !e.text.trim().is_empty() {
@@ -89,15 +99,81 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     }
 }
 
-/// Draws the marker of `end` at `tip`, or its arrowhead when it has no marker.
-fn decorate(cx: &mut Ctx, end: &LineEnd, tip: Point, from: Point, open: bool, color: Rgba) {
+/// `end` moved toward `toward` by the gap Excalidraw leaves between a bound arrow and its shape, unless the segment
+/// is too short to spare it.
+fn short_of(end: Point, toward: Point) -> Point {
+    // Excalidraw's binding gap: FIXED_BINDING_DISTANCE is 5 at its stroke width 2, our width 1.
+    const GAP: f32 = 5.0;
+    let (dx, dy) = (toward.x - end.x, toward.y - end.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < GAP * 3.0 {
+        return end;
+    }
+    Point::new(end.x + dx / len * GAP, end.y + dy / len * GAP)
+}
+
+/// Draws the marker of `end` at `tip`, or its arrowhead when it has no marker. `board` is the stroke width on
+/// Excalidraw boards, whose arrowheads follow Excalidraw's proportions.
+fn decorate(
+    cx: &mut Ctx,
+    end: &LineEnd,
+    tip: Point,
+    from: Point,
+    open: bool,
+    color: Rgba,
+    board: Option<f32>,
+) {
     if !end.marker.is_none() {
         marker(cx, tip, from, end.marker, color);
         return;
     }
-    if end.arrow {
-        arrow(cx, tip, from, open, color);
+    match (end.arrow, board) {
+        (false, _) => {}
+        (true, None) => arrow(cx, tip, from, open, color),
+        (true, Some(width)) => board_arrow(cx, tip, from, open, color, width),
     }
+}
+
+/// Appends an arrowhead drawn the way Excalidraw draws it: two separate strokes for an open head, a filled
+/// triangle otherwise.
+fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, width: f32) {
+    // Excalidraw's getArrowheadPoints: "arrow" is 25 long at 20 degrees, "triangle" 15 at 25, and neither grows
+    // past half of the last segment.
+    let (size, angle) = [(15.0f32, 25.0f32), (25.0, 20.0)][open as usize];
+    let (dx, dy) = (tip.x - from.x, tip.y - from.y);
+    let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+    let s = size.min(len * 0.5);
+    let back = (-dx / len * s, -dy / len * s);
+    let side = |deg: f32| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        Point::new(
+            tip.x + back.0 * cos - back.1 * sin,
+            tip.y + back.0 * sin + back.1 * cos,
+        )
+    };
+    let (l, r) = (side(-angle), side(angle));
+    let stroke = Some(Stroke {
+        color,
+        width,
+        dash: None,
+    });
+    if open {
+        for p in [l, r] {
+            cx.out.push(Prim::Path {
+                pts: vec![p, tip],
+                closed: false,
+                fill: None,
+                stroke,
+            });
+        }
+        return;
+    }
+    cx.out.push(Prim::Path {
+        pts: vec![tip, l, r],
+        closed: true,
+        fill: Some(color),
+        stroke,
+    });
 }
 
 /// Unit vector from `from` to `tip` and its left-hand perpendicular.

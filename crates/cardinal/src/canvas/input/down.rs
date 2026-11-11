@@ -192,6 +192,14 @@ impl Workspace {
             Tool::Pen => {
                 self.drag = Drag::Pen { pts: vec![p] };
             }
+            Tool::Arrow | Tool::Line => {
+                self.drag = Drag::Draw {
+                    from: p,
+                    start: self.glue_target(p),
+                    cur: p,
+                    arrow: tool == Tool::Arrow,
+                };
+            }
             Tool::Link => {
                 if let Some(h) = hit {
                     let id = h.id();

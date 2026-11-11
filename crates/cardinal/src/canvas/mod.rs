@@ -11,6 +11,8 @@
 //! The scene is cached per document revision, so any code that changes a diagram without going through
 //! [`crate::doc::Document::edit`] or `touch` leaves a stale picture.
 
+/// The arrow and line tools of free boards.
+mod arrows;
 /// Dragging the bends of the selected line.
 pub mod bends;
 /// The find bar: Ctrl F searches element text and steps through the matches.
@@ -24,6 +26,7 @@ mod overlay;
 /// Freehand drawing with the pen tool.
 mod pen;
 pub mod pins;
+pub(crate) use arrows::draws_lines;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;
 

@@ -101,6 +101,13 @@ pub enum Drag {
     },
     /// Drawing a freehand stroke with the pen through `pts`.
     Pen { pts: Vec<cardinal_core::Point> },
+    /// Drawing a line with the arrow or line tool from `from`, glued to `start`, to `cur`.
+    Draw {
+        from: cardinal_core::Point,
+        start: Option<ElementId>,
+        cur: cardinal_core::Point,
+        arrow: bool,
+    },
     /// Dragging comment pin `id` from `from` to `cur`; `moved` is set once the pointer has actually moved.
     Pin {
         id: u32,

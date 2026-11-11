@@ -191,6 +191,41 @@ pub fn connect_shapes(
     Ok(vec![line])
 }
 
+/// Draws a line from `a` to `b` the way the arrow and line tools do. Each end is glued to the element given with
+/// its point, or left free at that point. `arrow` puts an arrowhead at `b`. Returns `None` when both ends are on
+/// the same element.
+pub fn draw_line(
+    d: &mut Diagram,
+    a: (Point, Option<ElementId>),
+    b: (Point, Option<ElementId>),
+    arrow: bool,
+) -> Option<ElementId> {
+    if a.1.is_some() && a.1 == b.1 {
+        return None;
+    }
+    let line = d.add(
+        ElementKind::Line(Line {
+            a: LineEnd {
+                element: a.1,
+                ..Default::default()
+            },
+            b: LineEnd {
+                element: b.1,
+                arrow,
+                ..Default::default()
+            },
+            points: vec![a.0, b.0],
+            smart: false,
+            open_arrow: false,
+            ..Line::default()
+        }),
+        Rect::from_points(a.0, b.0),
+        "",
+    );
+    dress(d, line);
+    Some(line)
+}
+
 /// Adds an automatically placed cardinality label to `line`, at its `b` end when `at_b` is set.
 pub fn add_card(d: &mut Diagram, line: ElementId, card: Card, at_b: bool) -> ElementId {
     d.add(
