@@ -14,8 +14,11 @@ use crate::workspace::Workspace;
 const CARD_W: f32 = 196.0;
 /// Height of a card's picture.
 const PREVIEW_H: f32 = 116.0;
-/// Height of the line under the name, which shows the detail or, under the pointer, the two buttons.
-const FOOT_H: f32 = 24.0;
+/// Height of the lines under the name, which show the detail in up to two lines or, under the pointer, the two
+/// buttons.
+const FOOT_H: f32 = 32.0;
+/// Height of one line of a card's detail.
+const DETAIL_LINE: f32 = 15.0;
 
 impl Workspace {
     /// One card per diagram kind in `kinds`. A click creates a blank diagram; under the pointer the card also
@@ -32,7 +35,7 @@ impl Workspace {
             let example = example_of(kind);
             let small = |id: String, label: &'static str, k: Kind| {
                 ui::button(t, SharedString::from(id), label, k)
-                    .h(px(FOOT_H - 2.0))
+                    .h(px(22.0))
                     .px(px(8.0))
                     .text_size(px(11.5))
             };
@@ -67,12 +70,11 @@ impl Workspace {
             } else {
                 div()
                     .h(px(FOOT_H))
-                    .flex()
-                    .items_center()
+                    .w(px(CARD_W))
                     .text_size(px(11.5))
+                    .line_height(px(DETAIL_LINE))
                     .text_color(t.text_muted)
-                    .overflow_hidden()
-                    .whitespace_nowrap()
+                    .line_clamp(2)
                     .text_ellipsis()
                     .child(catalog::detail(kind))
                     .into_any_element()
@@ -102,8 +104,10 @@ impl Workspace {
                 )
                 .child(
                     div()
+                        .w(px(CARD_W))
                         .text_size(px(13.0))
                         .font_weight(FontWeight::MEDIUM)
+                        .truncate()
                         .child(kind.label()),
                 )
                 .child(foot)
