@@ -4,7 +4,7 @@ use cardinal_i18n::tr;
 use super::{boxed, link, square};
 
 /// Makes `holder` a container and puts `held` inside it.
-fn hold(d: &mut Diagram, holder: ElementId, held: &[ElementId]) {
+pub(super) fn hold(d: &mut Diagram, holder: ElementId, held: &[ElementId]) {
     if let Some(e) = d.get_mut(holder) {
         e.container = true;
     }

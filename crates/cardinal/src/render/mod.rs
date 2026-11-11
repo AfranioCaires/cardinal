@@ -16,6 +16,8 @@ pub mod export;
 pub mod glyphs;
 /// Pictures on the tiles of system design shapes.
 mod icons;
+/// The pieces of wireframes, drawn with fixed margins so they keep their look at any size.
+pub mod widgets;
 pub mod notation;
 pub mod paint;
 pub mod pdf;

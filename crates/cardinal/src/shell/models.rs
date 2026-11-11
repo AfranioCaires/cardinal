@@ -20,6 +20,7 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::Conceptual => tr!("shell.chip.conceptual"),
         DiagramKind::Logical => tr!("shell.chip.logical"),
         DiagramKind::Document => tr!("shell.chip.document"),
+        DiagramKind::Wireframe => tr!("shell.chip.wireframe"),
         DiagramKind::Flowchart => tr!("shell.chip.flowchart"),
         DiagramKind::Activity => tr!("shell.chip.activity"),
         DiagramKind::Wbs => tr!("shell.chip.wbs"),

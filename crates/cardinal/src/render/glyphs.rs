@@ -18,7 +18,7 @@ pub struct Part {
     pub dashed: bool,
 }
 
-fn part(pts: Vec<Point>, closed: bool, solid: bool) -> Part {
+pub(super) fn part(pts: Vec<Point>, closed: bool, solid: bool) -> Part {
     Part {
         pts,
         closed,
@@ -27,11 +27,11 @@ fn part(pts: Vec<Point>, closed: bool, solid: bool) -> Part {
     }
 }
 
-fn stroke_only(pts: Vec<Point>) -> Part {
+pub(super) fn stroke_only(pts: Vec<Point>) -> Part {
     part(pts, false, false)
 }
 
-fn rect(r: Rect) -> Vec<Point> {
+pub(super) fn rect(r: Rect) -> Vec<Point> {
     vec![
         Point::new(r.x, r.y),
         Point::new(r.right(), r.y),
@@ -78,7 +78,7 @@ pub fn fragment(r: Rect, chars: usize) -> (Vec<Part>, Rect) {
     (parts, Rect::new(r.x + 6.0, r.y, tw - 10.0, th))
 }
 
-fn ellipse(r: Rect) -> Vec<Point> {
+pub(super) fn ellipse(r: Rect) -> Vec<Point> {
     let c = r.center();
     (0..32)
         .map(|i| {
@@ -93,7 +93,7 @@ pub fn rounded_radius(r: Rect) -> f32 {
     (r.h * 0.25).min(12.0)
 }
 
-fn rounded(r: Rect, rad: f32) -> Vec<Point> {
+pub(super) fn rounded(r: Rect, rad: f32) -> Vec<Point> {
     let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
     let corners = [
         (r.right() - rad, r.y + rad, -90.0f32),
@@ -232,6 +232,13 @@ const BARE_TILE: f32 = 24.0;
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Ui(w) => super::widgets::parts(
+            w,
+            r,
+            [super::widgets::SAMPLE_TABS, super::widgets::SAMPLE_TABLE]
+                [(w == cardinal_core::shapes::Widget::Table) as usize],
+            cardinal_core::shapes::UI_ICONS[0],
+        ),
         Glyph::Tile(i) if r.w <= BARE_TILE => super::icons::icon(i, r),
         Glyph::Tile(i) => {
             let mut out = vec![part(rounded(r, (r.h * 0.12).min(10.0)), true, false)];
@@ -468,6 +475,7 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             let d = cube_depth(r);
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
+        Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
         Glyph::Tile(_) => {
             let top = tile_icon(r).bottom() + 2.0;
             Some(Rect::new(r.x + 4.0, top, r.w - 8.0, r.bottom() - top - 4.0))

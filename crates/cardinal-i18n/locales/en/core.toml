@@ -12,6 +12,7 @@ sequence = "UML sequence"
 state = "UML state machine"
 system_design = "System design"
 excalidraw = "Excalidraw"
+wireframe = "Wireframe"
 
 [element_kind]
 group = "Group"

@@ -20,6 +20,8 @@ pub const ROUGHNESS: &str = "roughness";
 pub const FILL_STYLE: &str = "fill_style";
 /// Shape extra: the bundled service icon it shows, as `set/name` such as `aws/ec2`.
 pub const ICON: &str = "icon";
+/// Wireframe icon extra: the symbol it shows, one of [`crate::shapes::UI_ICONS`].
+pub const UI_ICON: &str = "ui_icon";
 /// Element extra: width of its outline in diagram units, overriding the kind's own.
 pub const STROKE_WIDTH: &str = "stroke_width";
 /// Element extra: `dashed` or `dotted` outline; solid when absent.

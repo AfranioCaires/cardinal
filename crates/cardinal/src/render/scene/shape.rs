@@ -41,6 +41,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         service(cx, e, b, ink, tc);
         return;
     }
+    if let Glyph::Ui(w) = g {
+        super::widget::widget(cx, e, w, s);
+        return;
+    }
     let label_chars = e.text.lines().next().map_or(0, |l| l.chars().count());
     let (parts, label) = match g {
         Glyph::Fragment => {
@@ -169,7 +173,7 @@ fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
     }
 }
 
-fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
+pub(super) fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
     let align = e.style.align.map_or(align, Align::from);
     let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
     let step = LABEL_LINE * size / 12.0;

@@ -29,6 +29,7 @@ impl Workspace {
             return self.panel_group(t, d, e, cx);
         }
         let mut out = self.section_name(t, d, e);
+        out.extend(self.section_ui_icon(t, e, cx));
         if d.kind == cardinal_core::DiagramKind::Excalidraw {
             out.extend(self.section_sketch(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {
@@ -98,6 +99,11 @@ impl Workspace {
     /// The box that names the element: the multi-line content of a class box, the label of a line in a UML
     /// diagram, the text of a text box, or the name of anything else. Other lines and cardinalities have none.
     fn section_name(&self, t: &Tokens, d: &Diagram, e: &Element) -> Vec<AnyElement> {
+        match super::widget::widget_of(e) {
+            Some(cardinal_core::shapes::Widget::Table) => return self.section_table_text(t),
+            Some(cardinal_core::shapes::Widget::Icon) => return Vec::new(),
+            _ => {}
+        }
         if cardinal_core::uml::is_class_box(e) {
             return vec![
                 ui::section_label(t, tr!("inspector.class_content")).into_any_element(),

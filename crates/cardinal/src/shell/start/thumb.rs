@@ -100,6 +100,18 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
             line(&[(76.0, 32.0), (86.0, 32.0)]),
             line(&[(12.0, 56.0), (24.0, 50.0), (36.0, 58.0), (50.0, 52.0)]),
         ],
+        DiagramKind::Wireframe => vec![
+            shape(Rounded, 4.0, 4.0, 70.0, 62.0),
+            line(&[(4.0, 14.0), (74.0, 14.0)]),
+            shape(Rounded, 12.0, 22.0, 54.0, 9.0),
+            shape(Rounded, 12.0, 36.0, 54.0, 9.0),
+            shape(Rounded, 40.0, 52.0, 26.0, 9.0),
+            shape(Rounded, 84.0, 4.0, 32.0, 62.0),
+            line(&[(84.0, 20.0), (116.0, 20.0)]),
+            line(&[(84.0, 30.0), (116.0, 30.0)]),
+            line(&[(84.0, 40.0), (116.0, 40.0)]),
+            line(&[(100.0, 20.0), (100.0, 40.0)]),
+        ],
         DiagramKind::SystemDesign => vec![
             shape(Rounded, 4.0, 24.0, 28.0, 22.0),
             shape(Rounded, 46.0, 24.0, 28.0, 22.0),

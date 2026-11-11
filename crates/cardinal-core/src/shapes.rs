@@ -53,7 +53,47 @@ pub enum Glyph {
     Tile(Icon),
     /// A bundled service icon, named by the element's [`crate::extra::ICON`], with its label below it.
     Service,
+    /// A piece of a screen sketch, drawn by its own rules so it keeps its proportions at any size.
+    Ui(Widget),
 }
+
+/// The pieces of wireframes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Widget {
+    /// A desktop window with a title bar; its text is the title.
+    Window,
+    /// A browser window; its text is the address.
+    Browser,
+    /// A phone screen.
+    Phone,
+    /// A plain card or section grouping other pieces; its text is a heading.
+    Panel,
+    /// A push button; its text is the caption.
+    Button,
+    /// A one-line text field; its text is the value or placeholder.
+    Input,
+    /// A drop-down list, with a chevron at its right end.
+    Select,
+    /// A ticked check box followed by its label.
+    Checkbox,
+    /// A chosen radio button followed by its label.
+    Radio,
+    /// An on/off switch followed by its label.
+    Toggle,
+    /// A tab strip over a panel; the text names the tabs, separated by `|`, and the first one is open.
+    Tabs,
+    /// A grid; each text line is a row whose cells are separated by `|`, the first line being the header.
+    Table,
+    /// A picture placeholder: a box crossed corner to corner.
+    Image,
+    /// A small symbol, named by the element's [`crate::extra::UI_ICON`].
+    Icon,
+}
+
+/// The symbols a wireframe icon can show, in picker order; the first is the default.
+pub const UI_ICONS: [&str; 8] = [
+    "search", "menu", "user", "home", "settings", "close", "plus", "heart",
+];
 
 /// The picture on a [`Glyph::Tile`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +146,11 @@ impl Glyph {
     pub fn is_container(self) -> bool {
         matches!(
             self,
-            Glyph::Lane | Glyph::Boundary | Glyph::Package | Glyph::Fragment
+            Glyph::Lane
+                | Glyph::Boundary
+                | Glyph::Package
+                | Glyph::Fragment
+                | Glyph::Ui(Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel)
         )
     }
 }
@@ -152,8 +196,8 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Flowchart as F, Free as L, Sequence as Q, State as T,
-    Excalidraw as X, SystemDesign as Y, UseCase as U, Wbs as E,
+    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, Sequence as Q,
+    State as T, SystemDesign as Y, UseCase as U, Wbs as E, Wireframe as W,
 };
 use Glyph::*;
 use Icon::*;
@@ -879,6 +923,146 @@ pub const SHAPES: &[ShapeDef] = &[
         360.0,
         240.0,
         "shapes.text.sys_zone",
+    ),
+    s(
+        W,
+        "ui_window",
+        "",
+        "shapes.label.ui_window",
+        Ui(Widget::Window),
+        360.0,
+        260.0,
+        "shapes.text.ui_window",
+    ),
+    s(
+        W,
+        "ui_browser",
+        "",
+        "shapes.label.ui_browser",
+        Ui(Widget::Browser),
+        420.0,
+        300.0,
+        "shapes.text.ui_browser",
+    ),
+    s(
+        W,
+        "ui_phone",
+        "",
+        "shapes.label.ui_phone",
+        Ui(Widget::Phone),
+        200.0,
+        380.0,
+        "",
+    ),
+    s(
+        W,
+        "ui_panel",
+        "",
+        "shapes.label.ui_panel",
+        Ui(Widget::Panel),
+        240.0,
+        160.0,
+        "shapes.text.ui_panel",
+    ),
+    s(
+        W,
+        "ui_button",
+        "",
+        "shapes.label.ui_button",
+        Ui(Widget::Button),
+        96.0,
+        32.0,
+        "shapes.text.ui_button",
+    ),
+    s(
+        W,
+        "ui_input",
+        "",
+        "shapes.label.ui_input",
+        Ui(Widget::Input),
+        200.0,
+        32.0,
+        "shapes.text.ui_input",
+    ),
+    s(
+        W,
+        "ui_select",
+        "",
+        "shapes.label.ui_select",
+        Ui(Widget::Select),
+        200.0,
+        32.0,
+        "shapes.text.ui_select",
+    ),
+    s(
+        W,
+        "ui_checkbox",
+        "",
+        "shapes.label.ui_checkbox",
+        Ui(Widget::Checkbox),
+        140.0,
+        20.0,
+        "shapes.text.ui_checkbox",
+    ),
+    s(
+        W,
+        "ui_radio",
+        "",
+        "shapes.label.ui_radio",
+        Ui(Widget::Radio),
+        140.0,
+        20.0,
+        "shapes.text.ui_radio",
+    ),
+    s(
+        W,
+        "ui_toggle",
+        "",
+        "shapes.label.ui_toggle",
+        Ui(Widget::Toggle),
+        160.0,
+        20.0,
+        "shapes.text.ui_toggle",
+    ),
+    s(
+        W,
+        "ui_tabs",
+        "",
+        "shapes.label.ui_tabs",
+        Ui(Widget::Tabs),
+        320.0,
+        200.0,
+        "shapes.text.ui_tabs",
+    ),
+    s(
+        W,
+        "ui_table",
+        "",
+        "shapes.label.ui_table",
+        Ui(Widget::Table),
+        320.0,
+        120.0,
+        "shapes.text.ui_table",
+    ),
+    s(
+        W,
+        "ui_image",
+        "",
+        "shapes.label.ui_image",
+        Ui(Widget::Image),
+        160.0,
+        110.0,
+        "",
+    ),
+    s(
+        W,
+        "ui_icon",
+        "",
+        "shapes.label.ui_icon",
+        Ui(Widget::Icon),
+        24.0,
+        24.0,
+        "",
     ),
 ];
 

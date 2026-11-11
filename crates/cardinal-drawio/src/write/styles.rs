@@ -1,4 +1,4 @@
-use cardinal_core::shapes::{self, Glyph};
+use cardinal_core::shapes::{self, Glyph, Widget};
 use cardinal_core::{Bends, Element, ElementKind, Font, Line, LinePath, Marker, Style};
 
 use crate::read::edge::{decor, shape, Decor};
@@ -44,6 +44,25 @@ fn glyph_style(g: Glyph) -> &'static str {
         Glyph::Service => {
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
         }
+        Glyph::Ui(w) => widget_style(w),
+    }
+}
+
+/// draw.io style for a wireframe widget: plain boxes and labels laid out like the widget, since the exact look
+/// travels in the shape id.
+fn widget_style(w: Widget) -> &'static str {
+    match w {
+        Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel | Widget::Tabs => {
+            "rounded=1;arcSize=4;whiteSpace=wrap;html=1;container=1;verticalAlign=top;align=left;spacingLeft=8;"
+        }
+        Widget::Button => "rounded=1;whiteSpace=wrap;html=1;",
+        Widget::Input | Widget::Select => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;align=left;spacingLeft=8;",
+        Widget::Checkbox | Widget::Radio | Widget::Toggle => {
+            "text;html=1;align=left;verticalAlign=middle;spacingLeft=22;"
+        }
+        Widget::Table => "rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;",
+        Widget::Image => "rounded=0;whiteSpace=wrap;html=1;",
+        Widget::Icon => "ellipse;whiteSpace=wrap;html=1;",
     }
 }
 

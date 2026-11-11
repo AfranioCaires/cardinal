@@ -8,6 +8,8 @@ mod boards;
 mod data;
 /// Flowchart, state machine and work breakdown starters.
 mod flows;
+/// The wireframe starter.
+mod screens;
 /// Class, use case and sequence diagram starters.
 mod uml;
 
@@ -24,17 +26,19 @@ pub enum Template {
     State,
     Wbs,
     Architecture,
+    Wireframe,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 11] = [
+    pub const ALL: [Template; 12] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
         Template::Architecture,
+        Template::Wireframe,
         Template::Kanban,
         Template::Class,
         Template::UseCase,
@@ -55,6 +59,7 @@ impl Template {
             Template::State => DiagramKind::State,
             Template::Wbs => DiagramKind::Wbs,
             Template::Architecture => DiagramKind::SystemDesign,
+            Template::Wireframe => DiagramKind::Wireframe,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -71,6 +76,7 @@ impl Template {
             Template::State => tr!("templates.state.name"),
             Template::Wbs => tr!("templates.wbs.name"),
             Template::Architecture => tr!("templates.architecture.name"),
+            Template::Wireframe => tr!("templates.wireframe.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -88,6 +94,7 @@ impl Template {
             Template::State => tr!("templates.state.detail"),
             Template::Wbs => tr!("templates.wbs.detail"),
             Template::Architecture => tr!("templates.architecture.detail"),
+            Template::Wireframe => tr!("templates.wireframe.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -105,6 +112,7 @@ impl Template {
             Template::State => flows::state(),
             Template::Wbs => flows::wbs(),
             Template::Architecture => boards::architecture(),
+            Template::Wireframe => screens::wireframe(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

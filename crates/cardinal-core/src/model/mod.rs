@@ -65,11 +65,13 @@ pub enum DiagramKind {
     SystemDesign,
     /// A hand-drawn whiteboard with Excalidraw's tools and look, read from and saved to `.excalidraw` files.
     Excalidraw,
+    /// Screen sketches: windows, browsers and phones holding buttons, fields, tabs and tables.
+    Wireframe,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 13] = [
+    pub const ALL: [DiagramKind; 14] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -79,6 +81,7 @@ impl DiagramKind {
         DiagramKind::Free,
         DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
+        DiagramKind::Wireframe,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -86,13 +89,14 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 10] = [
+    pub const SHAPE_KINDS: [DiagramKind; 11] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
         DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
+        DiagramKind::Wireframe,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -123,6 +127,7 @@ impl DiagramKind {
             DiagramKind::State => tr!("core.diagram_kind.state"),
             DiagramKind::SystemDesign => tr!("core.diagram_kind.system_design"),
             DiagramKind::Excalidraw => tr!("core.diagram_kind.excalidraw"),
+            DiagramKind::Wireframe => tr!("core.diagram_kind.wireframe"),
         }
     }
 
@@ -142,7 +147,8 @@ impl DiagramKind {
             | DiagramKind::Sequence
             | DiagramKind::State
             | DiagramKind::SystemDesign
-            | DiagramKind::Excalidraw => "tpLivre",
+            | DiagramKind::Excalidraw
+            | DiagramKind::Wireframe => "tpLivre",
         }
     }
 
