@@ -76,30 +76,96 @@ pub fn architecture() -> Diagram {
     d
 }
 
-/// Three columns of cards: to do, doing and done.
-pub fn kanban() -> Diagram {
+/// Customers and couriers using their apps, which reach an orders service and a dispatch service through a
+/// gateway; orders are stored and published on a queue that dispatch and notifications consume, and dispatch
+/// asks a maps service outside the cloud for routes.
+pub fn delivery() -> Diagram {
+    let mut d = Diagram::new(DiagramKind::SystemDesign, "");
+    let tile = |x: f32, y: f32| Rect::new(x, y, 130.0, 84.0);
+    let zone = boxed(
+        &mut d,
+        "sys_zone",
+        Rect::new(290.0, 20.0, 760.0, 400.0),
+        tr!("templates.architecture.cloud"),
+    );
+    let gateway = part(&mut d, "sys_gateway", tile(320.0, 160.0));
+    let orders = boxed(
+        &mut d,
+        "sys_service",
+        tile(490.0, 60.0),
+        tr!("templates.delivery.orders"),
+    );
+    let dispatch = boxed(
+        &mut d,
+        "sys_service",
+        tile(490.0, 260.0),
+        tr!("templates.delivery.dispatch"),
+    );
+    let queue = part(&mut d, "sys_queue", tile(660.0, 160.0));
+    let db = part(&mut d, "sys_database", Rect::new(855.0, 54.0, 100.0, 96.0));
+    let notify = boxed(
+        &mut d,
+        "sys_service",
+        tile(840.0, 260.0),
+        tr!("templates.delivery.notifications"),
+    );
+    hold(
+        &mut d,
+        zone,
+        &[gateway, orders, dispatch, queue, db, notify],
+    );
+    let maps = boxed(
+        &mut d,
+        "sys_external",
+        tile(490.0, 460.0),
+        tr!("templates.delivery.maps"),
+    );
+    let customer = boxed(
+        &mut d,
+        "sys_user",
+        Rect::new(20.0, 62.0, 44.0, 80.0),
+        tr!("templates.delivery.customer"),
+    );
+    let courier = boxed(
+        &mut d,
+        "sys_user",
+        Rect::new(20.0, 262.0, 44.0, 80.0),
+        tr!("templates.delivery.courier"),
+    );
+    let shop_app = boxed(
+        &mut d,
+        "sys_mobile",
+        tile(110.0, 60.0),
+        tr!("templates.delivery.customer_app"),
+    );
+    let courier_app = boxed(
+        &mut d,
+        "sys_mobile",
+        tile(110.0, 260.0),
+        tr!("templates.delivery.courier_app"),
+    );
+    wire(&mut d, customer, shop_app, "");
+    wire(&mut d, courier, courier_app, "");
+    wire(&mut d, shop_app, gateway, "HTTPS");
+    wire(&mut d, courier_app, gateway, "");
+    wire(&mut d, gateway, orders, "");
+    wire(&mut d, gateway, dispatch, "");
+    wire(&mut d, orders, db, "");
+    wire(&mut d, orders, queue, tr!("templates.delivery.publishes"));
+    wire(
+        &mut d,
+        dispatch,
+        queue,
+        tr!("templates.architecture.consume"),
+    );
+    wire(&mut d, notify, queue, tr!("templates.architecture.consume"));
+    wire(&mut d, dispatch, maps, tr!("templates.delivery.routes"));
+    d
+}
+
+/// Columns named by the first of each pair, holding a card for each of its texts.
+fn board(columns: Vec<(&str, Vec<&str>)>) -> Diagram {
     let mut d = Diagram::new(DiagramKind::Free, "");
-    let columns = [
-        (
-            tr!("templates.kanban.todo"),
-            vec![
-                tr!("templates.kanban.scope"),
-                tr!("templates.kanban.research"),
-                tr!("templates.kanban.budget"),
-            ],
-        ),
-        (
-            tr!("templates.kanban.doing"),
-            vec![
-                tr!("templates.kanban.prototype"),
-                tr!("templates.kanban.copy"),
-            ],
-        ),
-        (
-            tr!("templates.kanban.done"),
-            vec![tr!("templates.kanban.kickoff")],
-        ),
-    ];
     for (i, (title, cards)) in columns.into_iter().enumerate() {
         let x = 20.0 + i as f32 * 240.0;
         let column = boxed(
@@ -119,4 +185,54 @@ pub fn kanban() -> Diagram {
         hold(&mut d, column, &held);
     }
     d
+}
+
+/// Three columns of cards: to do, doing and done.
+pub fn kanban() -> Diagram {
+    board(vec![
+        (
+            tr!("templates.kanban.todo"),
+            vec![
+                tr!("templates.kanban.scope"),
+                tr!("templates.kanban.research"),
+                tr!("templates.kanban.budget"),
+            ],
+        ),
+        (
+            tr!("templates.kanban.doing"),
+            vec![
+                tr!("templates.kanban.prototype"),
+                tr!("templates.kanban.copy"),
+            ],
+        ),
+        (
+            tr!("templates.kanban.done"),
+            vec![tr!("templates.kanban.kickoff")],
+        ),
+    ])
+}
+
+/// A sprint retrospective: what went well, what to improve and the actions agreed.
+pub fn retro() -> Diagram {
+    board(vec![
+        (
+            tr!("templates.retro.well"),
+            vec![
+                tr!("templates.retro.pairing"),
+                tr!("templates.retro.release"),
+            ],
+        ),
+        (
+            tr!("templates.retro.improve"),
+            vec![
+                tr!("templates.retro.meetings"),
+                tr!("templates.retro.tests"),
+                tr!("templates.retro.scope"),
+            ],
+        ),
+        (
+            tr!("templates.retro.actions"),
+            vec![tr!("templates.retro.agenda"), tr!("templates.retro.ci")],
+        ),
+    ])
 }

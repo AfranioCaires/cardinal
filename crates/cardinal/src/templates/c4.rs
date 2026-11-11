@@ -4,49 +4,62 @@ use cardinal_i18n::tr;
 
 use super::{boxed, link};
 
-/// An online shop in context: customers and staff use it, and it relies on a payment provider and an e-mail
-/// service. Double-clicking the shop opens its containers.
-pub fn c4() -> Diagram {
+/// A software system in context: two kinds of people use it, and it relies on two external systems, the first
+/// reached over REST. `t` holds the two people, the system, the two external systems, then what each link says.
+fn context(t: [&str; 9]) -> Diagram {
+    let [user, staff, system, first, second, uses, manages, calls, sends] = t;
     let mut d = Diagram::new(DiagramKind::C4, "");
     let size = |id: &str| shapes::def(id).map_or((210.0, 110.0), |def| def.size);
     let (pw, ph) = size("c4_person");
     let (sw, sh) = size("c4_system");
-    let customer = boxed(
-        &mut d,
-        "c4_person",
-        Rect::new(20.0, 20.0, pw, ph),
-        tr!("templates.c4.customer"),
-    );
-    let staff = boxed(
-        &mut d,
-        "c4_person",
-        Rect::new(20.0, 240.0, pw, ph),
-        tr!("templates.c4.staff"),
-    );
-    let shop = boxed(
-        &mut d,
-        "c4_system",
-        Rect::new(330.0, 150.0, sw, sh),
-        tr!("templates.c4.shop"),
-    );
-    let pay = boxed(
-        &mut d,
-        "c4_external",
-        Rect::new(690.0, 40.0, sw, sh),
-        tr!("templates.c4.payment"),
-    );
-    let mail = boxed(
+    let user = boxed(&mut d, "c4_person", Rect::new(20.0, 20.0, pw, ph), user);
+    let staff = boxed(&mut d, "c4_person", Rect::new(20.0, 240.0, pw, ph), staff);
+    let system = boxed(&mut d, "c4_system", Rect::new(330.0, 150.0, sw, sh), system);
+    let first = boxed(&mut d, "c4_external", Rect::new(690.0, 40.0, sw, sh), first);
+    let second = boxed(
         &mut d,
         "c4_external",
         Rect::new(690.0, 260.0, sw, sh),
-        tr!("templates.c4.mail"),
+        second,
     );
-    if let Some(e) = d.get_mut(pay) {
+    if let Some(e) = d.get_mut(first) {
         e.extra.insert(TECH.into(), "REST".into());
     }
-    link(&mut d, customer, shop, tr!("templates.c4.buys"));
-    link(&mut d, staff, shop, tr!("templates.c4.manages"));
-    link(&mut d, shop, pay, tr!("templates.c4.charges"));
-    link(&mut d, shop, mail, tr!("templates.c4.sends"));
+    link(&mut d, user, system, uses);
+    link(&mut d, staff, system, manages);
+    link(&mut d, system, first, calls);
+    link(&mut d, system, second, sends);
     d
+}
+
+/// An online shop in context: customers and staff use it, and it relies on a payment provider and an e-mail
+/// service. Double-clicking the shop opens its containers.
+pub fn c4() -> Diagram {
+    context([
+        tr!("templates.c4.customer"),
+        tr!("templates.c4.staff"),
+        tr!("templates.c4.shop"),
+        tr!("templates.c4.payment"),
+        tr!("templates.c4.mail"),
+        tr!("templates.c4.buys"),
+        tr!("templates.c4.manages"),
+        tr!("templates.c4.charges"),
+        tr!("templates.c4.sends"),
+    ])
+}
+
+/// Internet banking in context: customers and back office staff use it, and it relies on the core banking system
+/// and an e-mail service.
+pub fn banking() -> Diagram {
+    context([
+        tr!("templates.banking.customer"),
+        tr!("templates.banking.staff"),
+        tr!("templates.banking.system"),
+        tr!("templates.banking.core"),
+        tr!("templates.banking.mail"),
+        tr!("templates.banking.uses"),
+        tr!("templates.banking.manages"),
+        tr!("templates.banking.reads"),
+        tr!("templates.banking.alerts"),
+    ])
 }

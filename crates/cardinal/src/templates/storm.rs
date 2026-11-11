@@ -18,104 +18,78 @@ fn sticky(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
     boxed(d, id, Rect::new(x, y, w, h), text)
 }
 
-/// A checkout told left to right across two bounded contexts: a customer places an order, a policy charges the
-/// card through the payment provider, and the order status shows the outcome, with a hotspot on declined cards.
-pub fn storm() -> Diagram {
+/// A story told left to right across two bounded contexts: an actor gives a command to an aggregate, its event
+/// sets off a policy that commands an external system in the second context, and that event updates a read
+/// model, with a hotspot left open. `t` holds the two contexts, the actor, command, aggregate, event, policy,
+/// read model, second command, external system, second event and hotspot.
+fn two_contexts(t: [&str; 12]) -> Diagram {
+    let [first, second, actor, command, aggregate, event, policy, read, command2, external, event2, hotspot] =
+        t;
     let mut d = Diagram::new(DiagramKind::EventStorming, "");
-    context(
-        &mut d,
-        tr!("templates.storm.ordering"),
-        Rect::new(20.0, 20.0, 1480.0, 230.0),
-    );
-    context(
-        &mut d,
-        tr!("templates.storm.payments"),
-        Rect::new(20.0, 270.0, 1480.0, 230.0),
-    );
-    let customer = sticky(
-        &mut d,
-        "es_actor",
-        50.0,
-        100.0,
-        tr!("templates.storm.customer"),
-    );
-    let place = sticky(
-        &mut d,
-        "es_command",
-        190.0,
-        80.0,
-        tr!("templates.storm.place"),
-    );
-    let order = sticky(
-        &mut d,
-        "es_aggregate",
-        360.0,
-        80.0,
-        tr!("templates.storm.order"),
-    );
-    let placed = sticky(
-        &mut d,
-        "es_event",
-        580.0,
-        80.0,
-        tr!("templates.storm.placed"),
-    );
-    let policy = sticky(
-        &mut d,
-        "es_policy",
-        750.0,
-        80.0,
-        tr!("templates.storm.policy"),
-    );
-    let status = sticky(
-        &mut d,
-        "es_read_model",
-        1340.0,
-        80.0,
-        tr!("templates.storm.status"),
-    );
-    let charge = sticky(
-        &mut d,
-        "es_command",
-        750.0,
-        330.0,
-        tr!("templates.storm.charge"),
-    );
-    let provider = sticky(
-        &mut d,
-        "es_external",
-        920.0,
-        330.0,
-        tr!("templates.storm.provider"),
-    );
-    let captured = sticky(
-        &mut d,
-        "es_event",
-        1140.0,
-        330.0,
-        tr!("templates.storm.captured"),
-    );
-    sticky(
-        &mut d,
-        "es_hotspot",
-        1340.0,
-        335.0,
-        tr!("templates.storm.declined"),
-    );
-    let placed_shapes: Vec<ElementId> = d
+    context(&mut d, first, Rect::new(20.0, 20.0, 1480.0, 230.0));
+    context(&mut d, second, Rect::new(20.0, 270.0, 1480.0, 230.0));
+    let actor = sticky(&mut d, "es_actor", 50.0, 100.0, actor);
+    let command = sticky(&mut d, "es_command", 190.0, 80.0, command);
+    let aggregate = sticky(&mut d, "es_aggregate", 360.0, 80.0, aggregate);
+    let event = sticky(&mut d, "es_event", 580.0, 80.0, event);
+    let policy = sticky(&mut d, "es_policy", 750.0, 80.0, policy);
+    let read = sticky(&mut d, "es_read_model", 1340.0, 80.0, read);
+    let command2 = sticky(&mut d, "es_command", 750.0, 330.0, command2);
+    let external = sticky(&mut d, "es_external", 920.0, 330.0, external);
+    let event2 = sticky(&mut d, "es_event", 1140.0, 330.0, event2);
+    sticky(&mut d, "es_hotspot", 1340.0, 335.0, hotspot);
+    let placed: Vec<ElementId> = d
         .elements
         .iter()
         .filter(|e| !e.kind.is_line())
         .map(|e| e.id)
         .collect();
-    d.adopt(&placed_shapes);
-    link(&mut d, customer, place, "");
-    link(&mut d, place, order, "");
-    link(&mut d, order, placed, "");
-    link(&mut d, placed, policy, "");
-    link(&mut d, policy, charge, "");
-    link(&mut d, charge, provider, "");
-    link(&mut d, provider, captured, "");
-    link(&mut d, captured, status, "");
+    d.adopt(&placed);
+    link(&mut d, actor, command, "");
+    link(&mut d, command, aggregate, "");
+    link(&mut d, aggregate, event, "");
+    link(&mut d, event, policy, "");
+    link(&mut d, policy, command2, "");
+    link(&mut d, command2, external, "");
+    link(&mut d, external, event2, "");
+    link(&mut d, event2, read, "");
     d
+}
+
+/// A checkout across ordering and payments: a customer places an order, a policy charges the card through the
+/// payment provider, and the order status shows the outcome, with a hotspot on declined cards.
+pub fn storm() -> Diagram {
+    two_contexts([
+        tr!("templates.storm.ordering"),
+        tr!("templates.storm.payments"),
+        tr!("templates.storm.customer"),
+        tr!("templates.storm.place"),
+        tr!("templates.storm.order"),
+        tr!("templates.storm.placed"),
+        tr!("templates.storm.policy"),
+        tr!("templates.storm.status"),
+        tr!("templates.storm.charge"),
+        tr!("templates.storm.provider"),
+        tr!("templates.storm.captured"),
+        tr!("templates.storm.declined"),
+    ])
+}
+
+/// Booking at a clinic: a patient books an appointment, a policy sends a reminder through an SMS gateway, and
+/// the doctor's agenda shows it, with a hotspot on patients who do not show up.
+pub fn clinic() -> Diagram {
+    two_contexts([
+        tr!("templates.clinic.scheduling"),
+        tr!("templates.clinic.reminders"),
+        tr!("templates.clinic.patient"),
+        tr!("templates.clinic.book"),
+        tr!("templates.clinic.agenda"),
+        tr!("templates.clinic.booked"),
+        tr!("templates.clinic.policy"),
+        tr!("templates.clinic.doctor_agenda"),
+        tr!("templates.clinic.remind"),
+        tr!("templates.clinic.sms"),
+        tr!("templates.clinic.sent"),
+        tr!("templates.clinic.no_show"),
+    ])
 }

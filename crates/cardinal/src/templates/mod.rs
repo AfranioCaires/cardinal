@@ -2,23 +2,23 @@ use cardinal_core::uml::Relation;
 use cardinal_core::{edit, shapes, Diagram, DiagramKind, ElementId, LinePath, Point, Rect};
 use cardinal_i18n::tr;
 
-/// The system design architecture and the kanban board on the free canvas.
+/// The system design architectures and the boards of cards on the free canvas.
 mod boards;
 /// Conceptual, logical and document database starters, written in the text format or as sample documents.
 mod data;
-/// Flowchart, state machine and work breakdown starters.
+/// Flowchart, state machine and work breakdown starters, two of each.
 mod flows;
-/// The org chart starter.
+/// The org chart starters.
 mod org;
-/// The C4 context starter.
+/// The C4 context starters.
 mod c4;
-/// The data flow starter.
+/// The data flow starters.
 mod dfd;
-/// The Event Storming starter.
+/// The Event Storming starters.
 mod storm;
-/// The BPMN order fulfillment starter.
+/// The BPMN starters: order fulfillment and refund.
 mod bpmn;
-/// The office network starter.
+/// The office and home network starters.
 mod network;
 /// The wireframe starter.
 mod screens;
@@ -51,32 +51,68 @@ pub enum Template {
     EventStorming,
     Bpmn,
     Kanban,
+    Library,
+    School,
+    Blog,
+    PasswordReset,
+    Refund,
+    Payroll,
+    Clinic,
+    Delivery,
+    HomeNetwork,
+    Banking,
+    SchoolOrg,
+    StudyPlan,
+    Retro,
+    Bank,
+    Atm,
+    Login,
+    Ticket,
+    OfficeMove,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 21] = [
+    pub const ALL: [Template; 39] = [
         Template::Conceptual,
+        Template::Library,
         Template::Logical,
+        Template::School,
         Template::Document,
+        Template::Blog,
         Template::Flowchart,
+        Template::PasswordReset,
         Template::Bpmn,
+        Template::Refund,
         Template::Dfd,
+        Template::Payroll,
         Template::EventStorming,
+        Template::Clinic,
         Template::Architecture,
+        Template::Delivery,
         Template::Network,
+        Template::HomeNetwork,
         Template::C4,
+        Template::Banking,
         Template::Wireframe,
         Template::OrgChart,
+        Template::SchoolOrg,
         Template::DecisionTree,
         Template::FeatureTree,
         Template::MindMap,
+        Template::StudyPlan,
         Template::Kanban,
+        Template::Retro,
         Template::Class,
+        Template::Bank,
         Template::UseCase,
+        Template::Atm,
         Template::Sequence,
+        Template::Login,
         Template::State,
+        Template::Ticket,
         Template::Wbs,
+        Template::OfficeMove,
     ];
 
     pub fn kind(self) -> DiagramKind {
@@ -101,6 +137,24 @@ impl Template {
             Template::EventStorming => DiagramKind::EventStorming,
             Template::Bpmn => DiagramKind::Bpmn,
             Template::Kanban => DiagramKind::Free,
+            Template::Library => DiagramKind::Conceptual,
+            Template::School => DiagramKind::Logical,
+            Template::Blog => DiagramKind::Document,
+            Template::PasswordReset => DiagramKind::Flowchart,
+            Template::Refund => DiagramKind::Bpmn,
+            Template::Payroll => DiagramKind::Dfd,
+            Template::Clinic => DiagramKind::EventStorming,
+            Template::Delivery => DiagramKind::SystemDesign,
+            Template::HomeNetwork => DiagramKind::Network,
+            Template::Banking => DiagramKind::C4,
+            Template::SchoolOrg => DiagramKind::OrgChart,
+            Template::StudyPlan => DiagramKind::MindMap,
+            Template::Retro => DiagramKind::Free,
+            Template::Bank => DiagramKind::Class,
+            Template::Atm => DiagramKind::UseCase,
+            Template::Login => DiagramKind::Sequence,
+            Template::Ticket => DiagramKind::State,
+            Template::OfficeMove => DiagramKind::Wbs,
         }
     }
 
@@ -127,6 +181,24 @@ impl Template {
             Template::EventStorming => tr!("templates.storm.name"),
             Template::Bpmn => tr!("templates.bpmn.name"),
             Template::Kanban => tr!("templates.kanban.name"),
+            Template::Library => tr!("templates.library.name"),
+            Template::School => tr!("templates.school.name"),
+            Template::Blog => tr!("templates.blog.name"),
+            Template::PasswordReset => tr!("templates.password_reset.name"),
+            Template::Refund => tr!("templates.refund.name"),
+            Template::Payroll => tr!("templates.payroll.name"),
+            Template::Clinic => tr!("templates.clinic.name"),
+            Template::Delivery => tr!("templates.delivery.name"),
+            Template::HomeNetwork => tr!("templates.home_network.name"),
+            Template::Banking => tr!("templates.banking.name"),
+            Template::SchoolOrg => tr!("templates.school_org.name"),
+            Template::StudyPlan => tr!("templates.study_plan.name"),
+            Template::Retro => tr!("templates.retro.name"),
+            Template::Bank => tr!("templates.bank.name"),
+            Template::Atm => tr!("templates.atm.name"),
+            Template::Login => tr!("templates.login.name"),
+            Template::Ticket => tr!("templates.ticket.name"),
+            Template::OfficeMove => tr!("templates.office_move.name"),
         }
     }
 
@@ -154,6 +226,24 @@ impl Template {
             Template::EventStorming => tr!("templates.storm.detail"),
             Template::Bpmn => tr!("templates.bpmn.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
+            Template::Library => tr!("templates.library.detail"),
+            Template::School => tr!("templates.school.detail"),
+            Template::Blog => tr!("templates.blog.detail"),
+            Template::PasswordReset => tr!("templates.password_reset.detail"),
+            Template::Refund => tr!("templates.refund.detail"),
+            Template::Payroll => tr!("templates.payroll.detail"),
+            Template::Clinic => tr!("templates.clinic.detail"),
+            Template::Delivery => tr!("templates.delivery.detail"),
+            Template::HomeNetwork => tr!("templates.home_network.detail"),
+            Template::Banking => tr!("templates.banking.detail"),
+            Template::SchoolOrg => tr!("templates.school_org.detail"),
+            Template::StudyPlan => tr!("templates.study_plan.detail"),
+            Template::Retro => tr!("templates.retro.detail"),
+            Template::Bank => tr!("templates.bank.detail"),
+            Template::Atm => tr!("templates.atm.detail"),
+            Template::Login => tr!("templates.login.detail"),
+            Template::Ticket => tr!("templates.ticket.detail"),
+            Template::OfficeMove => tr!("templates.office_move.detail"),
         }
     }
 
@@ -181,6 +271,24 @@ impl Template {
             Template::EventStorming => storm::storm(),
             Template::Bpmn => bpmn::bpmn(),
             Template::Kanban => boards::kanban(),
+            Template::Library => data::library(),
+            Template::School => data::school(),
+            Template::Blog => data::blog(),
+            Template::PasswordReset => flows::password_reset(),
+            Template::Refund => bpmn::refund(),
+            Template::Payroll => dfd::payroll(),
+            Template::Clinic => storm::clinic(),
+            Template::Delivery => boards::delivery(),
+            Template::HomeNetwork => network::home_network(),
+            Template::Banking => c4::banking(),
+            Template::SchoolOrg => org::school_org(),
+            Template::StudyPlan => trees::study_plan(),
+            Template::Retro => boards::retro(),
+            Template::Bank => uml::bank(),
+            Template::Atm => uml::atm(),
+            Template::Login => uml::login(),
+            Template::Ticket => flows::ticket(),
+            Template::OfficeMove => flows::office_move(),
         };
         d.name = self.label().to_string();
         d
@@ -272,7 +380,7 @@ mod tests {
             assert!(!d.name.is_empty(), "{t:?}");
             let shapes = d.elements.iter().filter(|e| !e.kind.is_line()).count();
             let lines = d.elements.iter().filter(|e| e.kind.is_line()).count();
-            let wired = lines >= 2 || t == Template::Kanban;
+            let wired = lines >= 2 || matches!(t, Template::Kanban | Template::Retro);
             assert!(
                 shapes >= 4 && wired,
                 "{t:?}: {shapes} shapes, {lines} lines"

@@ -109,3 +109,96 @@ pub fn document() -> Diagram {
     cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
+
+/// Books, their authors, and the members who borrow them, with the dates of each loan.
+pub fn library() -> Diagram {
+    let text = format!(
+        "model conceptual \"{name}\"\n\
+         entity \"{book}\" {{ *\"ISBN\"; \"{title}\"; \"{year}\"; }}\n\
+         entity \"{author}\" {{ *\"{code}\"; \"{pname}\"; }}\n\
+         entity \"{member}\" {{ *\"{card}\"; \"{pname}\"; \"{phone}\"; }}\n\
+         relationship \"{writes}\" (\"{author}\" (1,n), \"{book}\" (1,n));\n\
+         relationship \"{borrows}\" (\"{member}\" (0,n), \"{book}\" (0,n)) {{ \"{loaned}\"; \"{due}\"; }}\n",
+        name = tr!("templates.library.name"),
+        book = tr!("templates.library.book"),
+        author = tr!("templates.library.author"),
+        member = tr!("templates.library.member"),
+        title = tr!("templates.library.title"),
+        year = tr!("templates.library.year"),
+        code = tr!("templates.library.code"),
+        pname = tr!("templates.library.person_name"),
+        card = tr!("templates.library.card"),
+        phone = tr!("templates.library.phone"),
+        writes = tr!("templates.library.writes"),
+        borrows = tr!("templates.library.borrows"),
+        loaned = tr!("templates.library.loaned"),
+        due = tr!("templates.library.due"),
+    );
+    let mut d = parse(&text);
+    cardinal_layout::layout_conceptual(&mut d, &cardinal_layout::LayoutOptions::default());
+    d
+}
+
+/// Students enrolled in classes of courses, with a grade per enrollment, as tables with keys.
+pub fn school() -> Diagram {
+    let text = format!(
+        "model logical \"{name}\"\n\
+         table \"{student}\" {{ id: INT pk; \"{sname}\": VARCHAR(80) complement \"NOT NULL\"; \"{born}\": DATE; }}\n\
+         table \"{course}\" {{ id: INT pk; \"{title}\": VARCHAR(80); \"{hours}\": INT; }}\n\
+         table \"{class}\" {{ id: INT pk; \"{course_id}\": INT fk; \"{term}\": VARCHAR(10); \
+         fk (\"{course_id}\") -> \"{course}\" (id); }}\n\
+         table \"{enrollment}\" {{ \"{student_id}\": INT; \"{class_id}\": INT; \"{grade}\": DECIMAL(4,2); \
+         pk (\"{student_id}\", \"{class_id}\"); \
+         fk (\"{student_id}\") -> \"{student}\"; fk (\"{class_id}\") -> \"{class}\"; }}\n",
+        name = tr!("templates.school.name"),
+        student = tr!("templates.school.student"),
+        course = tr!("templates.school.course"),
+        class = tr!("templates.school.class"),
+        enrollment = tr!("templates.school.enrollment"),
+        sname = tr!("templates.school.student_name"),
+        born = tr!("templates.school.born"),
+        title = tr!("templates.school.title"),
+        hours = tr!("templates.school.hours"),
+        course_id = tr!("templates.school.course_id"),
+        term = tr!("templates.school.term"),
+        student_id = tr!("templates.school.student_id"),
+        class_id = tr!("templates.school.class_id"),
+        grade = tr!("templates.school.grade"),
+    );
+    let mut d = parse(&text);
+    cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
+    d
+}
+
+/// A blog as a document database: posts that embed their comments and reference their author and category,
+/// and the likes they get.
+pub fn blog() -> Diagram {
+    let text = format!(
+        r#"{{
+  "{authors}": [{{"_id": {{"$oid": "65b2a0c2e4b0a1b2c3d4e501"}}, "{pname}": "", "bio": ""}}],
+  "posts": [{{"_id": {{"$oid": "65b2a0c2e4b0a1b2c3d4e502"}}, "{author_id}": {{"$oid": "65b2a0c2e4b0a1b2c3d4e501"}},
+    "{title}": "", "slug": "", "{published}": {{"$date": "2024-03-01T09:00:00Z"}},
+    "{category_id}": {{"$oid": "65b2a0c2e4b0a1b2c3d4e503"}}, "tags": [""],
+    "{comments}": [{{"{pname}": "", "{text}": "", "{posted}": {{"$date": "2024-03-02T10:00:00Z"}}}}]}}],
+  "{categories}": [{{"_id": {{"$oid": "65b2a0c2e4b0a1b2c3d4e503"}}, "{pname}": "", "slug": ""}}],
+  "{likes}": [{{"_id": {{"$oid": "65b2a0c2e4b0a1b2c3d4e504"}}, "post_id": {{"$oid": "65b2a0c2e4b0a1b2c3d4e502"}},
+    "{liked}": {{"$date": "2024-03-03T08:00:00Z"}}}}]
+}}"#,
+        authors = tr!("templates.blog.authors"),
+        pname = tr!("templates.blog.person_name"),
+        author_id = tr!("templates.blog.author_id"),
+        title = tr!("templates.blog.title"),
+        published = tr!("templates.blog.published"),
+        category_id = tr!("templates.blog.category_id"),
+        comments = tr!("templates.blog.comments"),
+        text = tr!("templates.blog.text"),
+        posted = tr!("templates.blog.posted"),
+        categories = tr!("templates.blog.categories"),
+        likes = tr!("templates.blog.likes"),
+        liked = tr!("templates.blog.liked"),
+    );
+    let mut d = cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.blog.name"))
+        .unwrap_or_else(|e| panic!("starter documents do not parse: {e}\n{text}"));
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
+    d
+}

@@ -113,6 +113,73 @@ pub fn network() -> Diagram {
     d
 }
 
+/// A home: the internet through the router to a switch in the family network, with a desktop and a printer, and
+/// a Wi-Fi access point in a separate guest network.
+pub fn home_network() -> Diagram {
+    let mut d = Diagram::new(DiagramKind::Network, "");
+    let internet = boxed(
+        &mut d,
+        "net_cloud",
+        Rect::new(20.0, 185.0, 120.0, 70.0),
+        tr!("templates.network.internet"),
+    );
+    let router = device(&mut d, "net_router", "router", "", 230.0, 200.0);
+    zone(
+        &mut d,
+        tr!("templates.home_network.family"),
+        "192.168.1.0/24",
+        Rect::new(400.0, 0.0, 420.0, 230.0),
+    );
+    let switch = device(&mut d, "net_switch", "sw-home", "192.168.1.2", 430.0, 95.0);
+    let desktop = device(
+        &mut d,
+        "net_workstation",
+        "desktop",
+        "192.168.1.10",
+        650.0,
+        36.0,
+    );
+    let printer = device(
+        &mut d,
+        "net_printer",
+        "printer",
+        "192.168.1.20",
+        650.0,
+        136.0,
+    );
+    zone(
+        &mut d,
+        tr!("templates.home_network.guests"),
+        "192.168.50.0/24",
+        Rect::new(400.0, 260.0, 420.0, 180.0),
+    );
+    let ap = device(&mut d, "net_ap", "ap-guest", "192.168.50.2", 430.0, 330.0);
+    let laptop = device(
+        &mut d,
+        "net_workstation",
+        "laptop",
+        "192.168.50.20",
+        650.0,
+        330.0,
+    );
+    cable(&mut d, internet, router, "500 Mb", ("", "WAN"));
+    for target in [switch, ap] {
+        let line = cable(&mut d, router, target, "1 Gb", ("", ""));
+        square(&mut d, line);
+    }
+    for target in [desktop, printer] {
+        let line = cable(&mut d, switch, target, "", ("", ""));
+        square(&mut d, line);
+    }
+    let wifi = cable(&mut d, ap, laptop, "Wi-Fi", ("", ""));
+    if let Some(l) = d.get_mut(wifi).and_then(|e| e.line_mut()) {
+        l.dashed = true;
+    }
+    d.adopt(&[switch, desktop, printer]);
+    d.adopt(&[ap, laptop]);
+    d
+}
+
 #[cfg(test)]
 mod tests {
     use cardinal_core::network::{address_problem, AddressProblem};

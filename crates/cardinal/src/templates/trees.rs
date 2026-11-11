@@ -80,13 +80,22 @@ pub fn features() -> Diagram {
     tree(tr!("templates.feature_tree.outline"), |_| "tree_feature")
 }
 
-/// A product launch plan as a mind map, read from a localized Markdown outline.
-pub fn mind_map() -> Diagram {
-    let mut d =
-        cardinal_interop::outline::mind_map_from_markdown(tr!("templates.mind_map.outline"), "")
-            .expect("the starter outline parses");
+/// A mind map read from Markdown `outline`.
+fn mind(outline: &str) -> Diagram {
+    let mut d = cardinal_interop::outline::mind_map_from_markdown(outline, "")
+        .expect("the starter outline parses");
     cardinal_layout::keep_arranged(&mut d);
     d
+}
+
+/// A product launch plan as a mind map.
+pub fn mind_map() -> Diagram {
+    mind(tr!("templates.mind_map.outline"))
+}
+
+/// A study plan before an exam: subjects, schedule, materials and rest.
+pub fn study_plan() -> Diagram {
+    mind(tr!("templates.study_plan.outline"))
 }
 
 #[cfg(test)]

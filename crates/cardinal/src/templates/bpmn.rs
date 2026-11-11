@@ -25,26 +25,31 @@ fn frame(d: &mut Diagram, id: &str, name: &str, r: Rect) -> ElementId {
     f
 }
 
-/// Order fulfillment in a shop with sales and warehouse lanes: an order message starts it, a stock check splits
-/// it, the card is charged, and the warehouse packs and ships after the courier's pickup time.
-pub fn bpmn() -> Diagram {
+/// A process in one pool with two lanes: a message starts it, a person does a task that reads a data object, a
+/// gateway either ends it with an error or lets a service task run, and the second lane does a manual task and
+/// waits for a time before it ends. `t` holds the pool, the two lanes, the start, the person's task, the data
+/// object, the gateway's question, the service task, the error end, the manual task, the wait, the end, and the
+/// yes and no answers.
+fn two_lanes(t: [&str; 14]) -> Diagram {
+    let [pool, lane1, lane2, start, check, data, question, service, error, manual, wait, end, yes, no] =
+        t;
     let mut d = Diagram::new(DiagramKind::Bpmn, "");
     frame(
         &mut d,
         "bpmn_pool",
-        tr!("templates.bpmn.shop"),
+        pool,
         Rect::new(20.0, 20.0, 1010.0, 400.0),
     );
-    let sales = frame(
+    let lane1 = frame(
         &mut d,
         "bpmn_lane",
-        tr!("templates.bpmn.sales"),
+        lane1,
         Rect::new(50.0, 20.0, 980.0, 220.0),
     );
-    let stock = frame(
+    let lane2 = frame(
         &mut d,
         "bpmn_lane",
-        tr!("templates.bpmn.warehouse"),
+        lane2,
         Rect::new(50.0, 240.0, 980.0, 180.0),
     );
     let start = add(
@@ -52,92 +57,102 @@ pub fn bpmn() -> Diagram {
         "bpmn_start",
         100.0,
         82.0,
-        tr!("templates.bpmn.received"),
+        start,
         BPMN_TRIGGER,
         "message",
     );
-    let check = add(
-        &mut d,
-        "bpmn_task",
-        180.0,
-        60.0,
-        tr!("templates.bpmn.check"),
-        BPMN_TASK,
-        "user",
-    );
-    let order = add(
-        &mut d,
-        "bpmn_data_object",
-        220.0,
-        165.0,
-        tr!("templates.bpmn.order"),
-        "",
-        "",
-    );
-    let in_stock = add(
-        &mut d,
-        "bpmn_gateway",
-        355.0,
-        75.0,
-        tr!("templates.bpmn.in_stock"),
-        "",
-        "",
-    );
-    let charge = add(
+    let check = add(&mut d, "bpmn_task", 180.0, 60.0, check, BPMN_TASK, "user");
+    let data = add(&mut d, "bpmn_data_object", 220.0, 165.0, data, "", "");
+    let gateway = add(&mut d, "bpmn_gateway", 355.0, 75.0, question, "", "");
+    let service = add(
         &mut d,
         "bpmn_task",
         470.0,
         60.0,
-        tr!("templates.bpmn.charge"),
+        service,
         BPMN_TASK,
         "service",
     );
-    let missing = add(
+    let error = add(
         &mut d,
         "bpmn_end",
         362.0,
         172.0,
-        tr!("templates.bpmn.out_of_stock"),
+        error,
         BPMN_TRIGGER,
         "error",
     );
-    let pack = add(
+    let manual = add(
         &mut d,
         "bpmn_task",
         620.0,
         290.0,
-        tr!("templates.bpmn.pack"),
+        manual,
         BPMN_TASK,
         "manual",
     );
-    let pickup = add(
+    let wait = add(
         &mut d,
         "bpmn_intermediate",
         800.0,
         312.0,
-        tr!("templates.bpmn.pickup"),
+        wait,
         BPMN_TRIGGER,
         "timer",
     );
-    let shipped = add(
-        &mut d,
-        "bpmn_end",
-        920.0,
-        312.0,
-        tr!("templates.bpmn.shipped"),
-        "",
-        "",
-    );
-    d.adopt(&[sales, stock]);
-    d.adopt(&[start, check, order, in_stock, charge, missing]);
-    d.adopt(&[pack, pickup, shipped]);
+    let end = add(&mut d, "bpmn_end", 920.0, 312.0, end, "", "");
+    d.adopt(&[lane1, lane2]);
+    d.adopt(&[start, check, data, gateway, service, error]);
+    d.adopt(&[manual, wait, end]);
     link(&mut d, start, check, "");
-    link(&mut d, check, order, "");
-    link(&mut d, check, in_stock, "");
-    link(&mut d, in_stock, charge, tr!("templates.bpmn.yes"));
-    link(&mut d, in_stock, missing, tr!("templates.bpmn.no"));
-    link(&mut d, charge, pack, "");
-    link(&mut d, pack, pickup, "");
-    link(&mut d, pickup, shipped, "");
+    link(&mut d, check, data, "");
+    link(&mut d, check, gateway, "");
+    link(&mut d, gateway, service, yes);
+    link(&mut d, gateway, error, no);
+    link(&mut d, service, manual, "");
+    link(&mut d, manual, wait, "");
+    link(&mut d, wait, end, "");
     d
+}
+
+/// Order fulfillment in a shop with sales and warehouse lanes: an order message starts it, a stock check splits
+/// it, the card is charged, and the warehouse packs and ships after the courier's pickup time.
+pub fn bpmn() -> Diagram {
+    two_lanes([
+        tr!("templates.bpmn.shop"),
+        tr!("templates.bpmn.sales"),
+        tr!("templates.bpmn.warehouse"),
+        tr!("templates.bpmn.received"),
+        tr!("templates.bpmn.check"),
+        tr!("templates.bpmn.order"),
+        tr!("templates.bpmn.in_stock"),
+        tr!("templates.bpmn.charge"),
+        tr!("templates.bpmn.out_of_stock"),
+        tr!("templates.bpmn.pack"),
+        tr!("templates.bpmn.pickup"),
+        tr!("templates.bpmn.shipped"),
+        tr!("templates.bpmn.yes"),
+        tr!("templates.bpmn.no"),
+    ])
+}
+
+/// A refund with support and finance lanes: a request arrives, support checks the receipt and the deadline,
+/// the approval is recorded, and finance pays back and waits for the bank.
+pub fn refund() -> Diagram {
+    two_lanes([
+        tr!("templates.refund.store"),
+        tr!("templates.refund.support"),
+        tr!("templates.refund.finance"),
+        tr!("templates.refund.request"),
+        tr!("templates.refund.review"),
+        tr!("templates.refund.receipt"),
+        tr!("templates.refund.in_time"),
+        tr!("templates.refund.record"),
+        tr!("templates.refund.refused"),
+        tr!("templates.refund.pay_back"),
+        tr!("templates.refund.bank"),
+        tr!("templates.refund.refunded"),
+        tr!("templates.bpmn.yes"),
+        tr!("templates.bpmn.no"),
+    ])
 }

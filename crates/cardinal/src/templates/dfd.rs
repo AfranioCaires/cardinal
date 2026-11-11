@@ -3,57 +3,100 @@ use cardinal_i18n::tr;
 
 use super::{boxed, link};
 
-/// Order handling at level 1: a customer's order is taken and stored, billed through a payment provider and
-/// shipped from the warehouse. Processes number themselves 1.0 to 3.0 in the order they are added.
-pub fn dfd() -> Diagram {
+/// A level 1 data flow: an entity feeds the first process, which keeps a store and hands over to the second
+/// process, which talks to a second entity; the store feeds the third process, which talks to a third entity.
+/// Processes number themselves 1.0 to 3.0 in the order they are added. `t` holds the first entity, the three
+/// processes, the store, the second and third entities, then the six flows.
+fn level_one(t: [&str; 13]) -> Diagram {
+    let [source, first, second, third, store, partner, receiver, f1, f2, f3, f4, f5, f6] = t;
     let mut d = Diagram::new(DiagramKind::Dfd, "");
-    let customer = boxed(
+    let source = boxed(
         &mut d,
         "dfd_entity",
         Rect::new(20.0, 175.0, 150.0, 80.0),
-        tr!("templates.dfd.customer"),
+        source,
     );
-    let take = boxed(
+    let first = boxed(
         &mut d,
         "dfd_process",
         Rect::new(250.0, 160.0, 150.0, 110.0),
-        tr!("templates.dfd.take"),
+        first,
     );
-    let bill = boxed(
+    let second = boxed(
         &mut d,
         "dfd_process",
         Rect::new(500.0, 300.0, 150.0, 110.0),
-        tr!("templates.dfd.bill"),
+        second,
     );
-    let ship = boxed(
+    let third = boxed(
         &mut d,
         "dfd_process",
         Rect::new(750.0, 30.0, 150.0, 110.0),
-        tr!("templates.dfd.ship"),
+        third,
     );
-    let orders = boxed(
+    let store = boxed(
         &mut d,
         "dfd_store",
         Rect::new(480.0, 60.0, 190.0, 50.0),
-        tr!("templates.dfd.orders"),
+        store,
     );
-    let payment = boxed(
+    let partner = boxed(
         &mut d,
         "dfd_entity",
         Rect::new(750.0, 315.0, 150.0, 80.0),
-        tr!("templates.dfd.payment"),
+        partner,
     );
-    let warehouse = boxed(
+    let receiver = boxed(
         &mut d,
         "dfd_entity",
         Rect::new(990.0, 45.0, 150.0, 80.0),
-        tr!("templates.dfd.warehouse"),
+        receiver,
     );
-    link(&mut d, customer, take, tr!("templates.dfd.order"));
-    link(&mut d, take, orders, tr!("templates.dfd.order_details"));
-    link(&mut d, take, bill, tr!("templates.dfd.confirmed"));
-    link(&mut d, bill, payment, tr!("templates.dfd.charge"));
-    link(&mut d, orders, ship, tr!("templates.dfd.to_ship"));
-    link(&mut d, ship, warehouse, tr!("templates.dfd.pick_list"));
+    link(&mut d, source, first, f1);
+    link(&mut d, first, store, f2);
+    link(&mut d, first, second, f3);
+    link(&mut d, second, partner, f4);
+    link(&mut d, store, third, f5);
+    link(&mut d, third, receiver, f6);
     d
+}
+
+/// Order handling at level 1: a customer's order is taken and stored, billed through a payment provider and
+/// shipped from the warehouse.
+pub fn dfd() -> Diagram {
+    level_one([
+        tr!("templates.dfd.customer"),
+        tr!("templates.dfd.take"),
+        tr!("templates.dfd.bill"),
+        tr!("templates.dfd.ship"),
+        tr!("templates.dfd.orders"),
+        tr!("templates.dfd.payment"),
+        tr!("templates.dfd.warehouse"),
+        tr!("templates.dfd.order"),
+        tr!("templates.dfd.order_details"),
+        tr!("templates.dfd.confirmed"),
+        tr!("templates.dfd.charge"),
+        tr!("templates.dfd.to_ship"),
+        tr!("templates.dfd.pick_list"),
+    ])
+}
+
+/// Payroll at level 1: employees' hours are recorded and kept, pay is calculated and sent to the bank, and
+/// payslips go to human resources.
+pub fn payroll() -> Diagram {
+    level_one([
+        tr!("templates.payroll.employee"),
+        tr!("templates.payroll.record"),
+        tr!("templates.payroll.calculate"),
+        tr!("templates.payroll.issue"),
+        tr!("templates.payroll.timesheets"),
+        tr!("templates.payroll.bank"),
+        tr!("templates.payroll.hr"),
+        tr!("templates.payroll.hours"),
+        tr!("templates.payroll.timesheet"),
+        tr!("templates.payroll.approved"),
+        tr!("templates.payroll.transfer"),
+        tr!("templates.payroll.month"),
+        tr!("templates.payroll.payslip"),
+    ])
 }
