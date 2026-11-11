@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::model::*;
 
-/// Moves `ids` by `(dx, dy)`, with their children.
+/// Moves `ids` by `(dx, dy)`, with their children and everything they hold.
 ///
 /// A line moves wholesale when it is selected or both of its ends are. A line with
 /// one moved end follows only that end and drags the adjacent bend along so an
@@ -12,6 +12,7 @@ use crate::model::*;
 /// placed, because the others follow their line.
 pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
     let mut set: HashSet<ElementId> = ids.iter().copied().collect();
+    set.extend(d.held_by(ids));
     for e in &d.elements {
         if e.parent.is_some_and(|p| set.contains(&p)) {
             set.insert(e.id);
@@ -77,10 +78,11 @@ pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
 
 /// Expands `ids` to everything that must travel with them (copy, delete preview).
 ///
-/// Adds children, lines whose both ends are inside, then the cardinality labels of
+/// Adds children, held elements, lines whose both ends are inside, then the cardinality labels of
 /// those lines. The result is in diagram paint order.
 pub fn closure(d: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
     let mut set: HashSet<ElementId> = ids.iter().copied().collect();
+    set.extend(d.held_by(ids));
     for e in &d.elements {
         if e.parent.is_some_and(|p| set.contains(&p)) {
             set.insert(e.id);
@@ -127,6 +129,7 @@ pub fn clone_remapped(src: &[Element], next: u32, dx: f32, dy: f32) -> Vec<Eleme
             let mut e = e.clone();
             e.id = map[&e.id];
             e.parent = m(e.parent);
+            e.owner = m(e.owner);
             e.bounds = e.bounds.translate(dx, dy);
             match &mut e.kind {
                 ElementKind::Line(l) => {

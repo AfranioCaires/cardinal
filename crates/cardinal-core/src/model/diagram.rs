@@ -25,6 +25,9 @@ pub struct Diagram {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
     pub elements: Vec<Element>,
+    /// Layers from back to front. Empty means a single unnamed layer holding everything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<super::Layer>,
     /// Free-form settings keyed by the constants in [`crate::extra`]. Legacy Portuguese keys are renamed on load.
     #[serde(
         default,
@@ -43,6 +46,7 @@ impl Diagram {
             author: String::new(),
             notes: String::new(),
             elements: Vec::new(),
+            layers: Vec::new(),
             extra: BTreeMap::new(),
         }
     }
@@ -99,20 +103,22 @@ impl Diagram {
     /// Removes `ids` and everything that depends on them.
     ///
     /// The set is closed transitively: lines attached to a removed element, cardinality
-    /// labels of a removed line and children whose `parent` is removed all go too.
+    /// labels of a removed line, children whose `parent` is removed and everything held by a removed group or container all go too.
     pub fn remove(&mut self, ids: &[ElementId]) {
         let mut doomed: std::collections::HashSet<ElementId> = ids.iter().copied().collect();
         loop {
             let before = doomed.len();
             for e in &self.elements {
-                let hit = match &e.kind {
-                    ElementKind::Line(l) => [l.a.element, l.b.element]
-                        .iter()
-                        .flatten()
-                        .any(|x| doomed.contains(x)),
-                    ElementKind::Cardinality(c) => c.line.is_some_and(|l| doomed.contains(&l)),
-                    _ => e.parent.is_some_and(|p| doomed.contains(&p)),
-                };
+                let held = e.owner.is_some_and(|o| doomed.contains(&o));
+                let hit = held
+                    || match &e.kind {
+                        ElementKind::Line(l) => [l.a.element, l.b.element]
+                            .iter()
+                            .flatten()
+                            .any(|x| doomed.contains(x)),
+                        ElementKind::Cardinality(c) => c.line.is_some_and(|l| doomed.contains(&l)),
+                        _ => e.parent.is_some_and(|p| doomed.contains(&p)),
+                    };
                 if hit {
                     doomed.insert(e.id);
                 }

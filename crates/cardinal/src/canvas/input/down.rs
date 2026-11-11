@@ -73,6 +73,18 @@ impl Workspace {
             if let Some(doc) = ws.doc_mut() {
                 let first = created.first().copied();
                 doc.select(first.into_iter().collect());
+                // Part of the creation's undo step: it was recorded before the element existed.
+                let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
+                for e in doc
+                    .diagram
+                    .elements
+                    .iter_mut()
+                    .filter(|e| created.contains(&e.id))
+                {
+                    e.layer = layer;
+                }
+                doc.diagram.adopt(&created);
+                doc.touch();
             }
             if !ctrl {
                 ws.tool = Tool::Select;
@@ -106,7 +118,16 @@ impl Workspace {
                 let doc = self.doc_mut().unwrap();
                 match hit {
                     Some(h) => {
-                        let id = h.id();
+                        let id = doc.diagram.pick_target(h.id(), &[]);
+                        // A press inside a group that is already selected keeps it, so the group can be dragged;
+                        // releasing without moving then selects the next level in.
+                        let inside = doc
+                            .diagram
+                            .owner_path(h.id())
+                            .iter()
+                            .skip(1)
+                            .any(|p| doc.selection.contains(p));
+                        let mut then_pick = None;
                         if shift || ctrl {
                             if doc.selection.contains(&id) {
                                 doc.selection.retain(|x| *x != id);
@@ -114,12 +135,14 @@ impl Workspace {
                                 doc.selection.push(id);
                             }
                             doc.field = None;
+                        } else if inside {
+                            then_pick = Some(doc.diagram.pick_target(h.id(), &doc.selection));
                         } else {
                             if !doc.selection.contains(&id) {
                                 doc.select(vec![id]);
                             }
                             doc.field = match h {
-                                Hit::Field(t, i) => Some((t, i)),
+                                Hit::Field(t, i) if t == id => Some((t, i)),
                                 _ => None,
                             };
                         }
@@ -134,6 +157,7 @@ impl Workspace {
                             start: p,
                             moved: Point::new(0.0, 0.0),
                             recorded: false,
+                            then_pick,
                         };
                     }
                     None => {

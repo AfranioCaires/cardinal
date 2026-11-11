@@ -39,7 +39,10 @@ pub(crate) fn watch(handle: AnyWindowHandle, grab: Point<Pixels>, cx: &mut App) 
 
 /// Turns the drop highlight on for the window `target` and off for every other.
 fn hint(target: Option<AnyWindowHandle>, cx: &mut App) {
-    let list = cx.try_global::<Windows>().map(|w| w.0.clone()).unwrap_or_default();
+    let list = cx
+        .try_global::<Windows>()
+        .map(|w| w.0.clone())
+        .unwrap_or_default();
     for (h, ws) in list {
         let Some(ws) = ws.upgrade() else { continue };
         let on = target == Some(h);
@@ -60,7 +63,10 @@ fn target_under(
 ) -> Option<(AnyWindowHandle, gpui::Entity<Workspace>)> {
     let origin = handle.update(cx, |_, w, _| w.bounds().origin).ok()?;
     let pointer = origin + grab;
-    let list = cx.try_global::<Windows>().map(|w| w.0.clone()).unwrap_or_default();
+    let list = cx
+        .try_global::<Windows>()
+        .map(|w| w.0.clone())
+        .unwrap_or_default();
     list.into_iter().find_map(|(h, ws)| {
         let target = ws.upgrade().filter(|_| h != handle)?;
         let over = h
@@ -78,7 +84,10 @@ fn join(handle: AnyWindowHandle, grab: Point<Pixels>, cx: &mut App) {
     let Some((h, target)) = target_under(handle, grab, cx) else {
         return;
     };
-    let list = cx.try_global::<Windows>().map(|w| w.0.clone()).unwrap_or_default();
+    let list = cx
+        .try_global::<Windows>()
+        .map(|w| w.0.clone())
+        .unwrap_or_default();
     let Some(source) = list
         .iter()
         .find(|(w, _)| *w == handle)

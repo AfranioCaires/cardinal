@@ -1,0 +1,349 @@
+use std::collections::{BTreeMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use super::{Diagram, Element, ElementId, ElementKind};
+use crate::geom::{Point, Rect};
+use crate::layout::drawn_bounds;
+
+/// Longest chain of owners followed, which also stops cycles in hand-edited files.
+const MAX_DEPTH: usize = 64;
+
+/// Identifier of a layer, unique within one [`Diagram`]. Serialized as a bare number.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct LayerId(pub u32);
+
+/// A named sheet of a diagram whose elements are hidden or locked together. [`Diagram::layers`] lists them back to front.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub id: LayerId,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+    /// Free-form settings, such as the draw.io cell the layer was read from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, String>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+impl Layer {
+    pub fn new(id: LayerId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            hidden: false,
+            locked: false,
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
+impl Diagram {
+    /// Position of `e`'s layer in [`Diagram::layers`]. Elements without a layer, or on one that no longer exists, are on the first.
+    pub fn layer_index(&self, e: &Element) -> usize {
+        e.layer
+            .and_then(|l| self.layers.iter().position(|x| x.id == l))
+            .unwrap_or(0)
+    }
+
+    fn layer_of(&self, e: &Element) -> Option<&Layer> {
+        self.layers.get(self.layer_index(e))
+    }
+
+    /// Whether `e` is drawn, which it is unless its layer is hidden.
+    pub fn shown(&self, e: &Element) -> bool {
+        !self.layer_of(e).is_some_and(|l| l.hidden)
+    }
+
+    /// Whether the canvas may pick `e`: drawn, not locked itself and not on a locked layer.
+    pub fn pickable(&self, e: &Element) -> bool {
+        !e.locked && self.layer_of(e).is_none_or(|l| !l.hidden && !l.locked)
+    }
+
+    /// One above the highest layer id.
+    pub fn next_layer_id(&self) -> LayerId {
+        LayerId(self.layers.iter().map(|l| l.id.0).max().unwrap_or(0) + 1)
+    }
+
+    /// `id` followed by its owner, its owner's owner and so on.
+    pub fn owner_path(&self, id: ElementId) -> Vec<ElementId> {
+        let mut path = vec![id];
+        while path.len() < MAX_DEPTH {
+            let Some(next) = self.get(*path.last().unwrap()).and_then(|e| e.owner) else {
+                break;
+            };
+            if path.contains(&next) {
+                break;
+            }
+            path.push(next);
+        }
+        path
+    }
+
+    /// Everything that `ids` hold, directly or through nested groups and containers, without `ids` themselves.
+    pub fn held_by(&self, ids: &[ElementId]) -> Vec<ElementId> {
+        let mut set: HashSet<ElementId> = ids.iter().copied().collect();
+        loop {
+            let before = set.len();
+            for e in &self.elements {
+                if e.owner.is_some_and(|o| set.contains(&o)) {
+                    set.insert(e.id);
+                }
+            }
+            if set.len() == before {
+                break;
+            }
+        }
+        self.elements
+            .iter()
+            .filter(|e| set.contains(&e.id) && !ids.contains(&e.id))
+            .map(|e| e.id)
+            .collect()
+    }
+
+    fn is_group(&self, id: ElementId) -> bool {
+        self.get(id)
+            .is_some_and(|e| matches!(e.kind, ElementKind::Group))
+    }
+
+    /// What a click on `id` selects: the outermost group around it, or `id` when no group holds it.
+    ///
+    /// When one of those groups is already in `current`, the click goes one level in: to the outermost group below it, or to `id` itself.
+    pub fn pick_target(&self, id: ElementId, current: &[ElementId]) -> ElementId {
+        let path = self.owner_path(id);
+        let stop = path
+            .iter()
+            .skip(1)
+            .position(|p| current.contains(p))
+            .map_or(path.len(), |i| i + 1);
+        path[..stop]
+            .iter()
+            .rev()
+            .find(|p| self.is_group(**p))
+            .copied()
+            .unwrap_or(id)
+    }
+
+    /// Wraps `ids` in a new group and returns it. Elements held by another of `ids` stay with their holder.
+    ///
+    /// The group sits where the first member was in the paint order, on that member's layer, and inside the holder the members shared, if any.
+    pub fn group(&mut self, ids: &[ElementId]) -> Option<ElementId> {
+        let members: Vec<ElementId> = self
+            .elements
+            .iter()
+            .filter(|e| ids.contains(&e.id) && !e.owner.is_some_and(|o| ids.contains(&o)))
+            .map(|e| e.id)
+            .collect();
+        let first = self.elements.iter().position(|e| members.contains(&e.id))?;
+        let owners: HashSet<Option<ElementId>> = members
+            .iter()
+            .filter_map(|id| self.get(*id))
+            .map(|e| e.owner)
+            .collect();
+        let shared = (owners.len() == 1)
+            .then(|| owners.into_iter().next().flatten())
+            .flatten();
+        let id = self.next_id();
+        let mut g = Element::new(id, ElementKind::Group, Rect::default(), "");
+        g.owner = shared;
+        g.layer = self.elements[first].layer;
+        self.elements.insert(first, g);
+        for e in self.elements.iter_mut().filter(|e| members.contains(&e.id)) {
+            e.owner = Some(id);
+        }
+        self.refit_groups();
+        Some(id)
+    }
+
+    /// Dissolves the groups among `ids`: their members move up to the group's own holder. Returns the freed members.
+    pub fn ungroup(&mut self, ids: &[ElementId]) -> Vec<ElementId> {
+        let groups: Vec<(ElementId, Option<ElementId>)> = self
+            .elements
+            .iter()
+            .filter(|e| ids.contains(&e.id) && matches!(e.kind, ElementKind::Group))
+            .map(|e| (e.id, e.owner))
+            .collect();
+        let mut freed = Vec::new();
+        for (g, up) in &groups {
+            for e in self.elements.iter_mut().filter(|e| e.owner == Some(*g)) {
+                e.owner = *up;
+                freed.push(e.id);
+            }
+        }
+        self.elements
+            .retain(|e| !groups.iter().any(|(g, _)| *g == e.id));
+        self.refit_groups();
+        freed
+    }
+
+    /// Sets every group's bounds to the box around its members, innermost groups first, and drops groups left empty.
+    pub fn refit_groups(&mut self) {
+        let mut groups: Vec<(usize, ElementId)> = self
+            .elements
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Group))
+            .map(|e| (self.owner_path(e.id).len(), e.id))
+            .collect();
+        groups.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut empty = Vec::new();
+        for (_, g) in groups {
+            let around = self
+                .elements
+                .iter()
+                .filter(|e| e.owner == Some(g) && !e.kind.is_line())
+                .map(drawn_bounds)
+                .reduce(|a, b| a.union(&b));
+            match (around, self.get_mut(g)) {
+                (Some(r), Some(e)) => e.bounds = r,
+                _ => empty.push(g),
+            }
+        }
+        self.elements.retain(|e| !empty.contains(&e.id));
+    }
+
+    /// The topmost shown container whose box holds `p`, ignoring the elements in `skip`.
+    pub fn container_at(&self, p: Point, skip: &HashSet<ElementId>) -> Option<ElementId> {
+        self.elements
+            .iter()
+            .rev()
+            .find(|e| {
+                e.container && !skip.contains(&e.id) && self.shown(e) && drawn_bounds(e).contains(p)
+            })
+            .map(|e| e.id)
+    }
+
+    /// After `ids` moved, puts each of them in the container its center now lies in, or in none when it left its container.
+    ///
+    /// Only elements that are free or held by a container are considered: group members stay in their group, attached
+    /// elements follow their `parent`, and an element whose holder moved along keeps it. An element that joins a
+    /// container is moved above it in the paint order, with what it holds.
+    pub fn adopt(&mut self, ids: &[ElementId]) {
+        let mut skip: HashSet<ElementId> = ids.iter().copied().collect();
+        skip.extend(self.held_by(ids));
+        let movers: Vec<ElementId> = self
+            .elements
+            .iter()
+            .filter(|e| ids.contains(&e.id) && !e.kind.is_line() && e.parent.is_none())
+            .filter(|e| {
+                !e.owner
+                    .is_some_and(|o| skip.contains(&o) || self.is_group(o))
+            })
+            .map(|e| e.id)
+            .collect();
+        for id in movers {
+            let Some(e) = self.get(id) else { continue };
+            let target = self.container_at(drawn_bounds(e).center(), &skip);
+            if target == e.owner {
+                continue;
+            }
+            if let Some(e) = self.get_mut(id) {
+                e.owner = target;
+            }
+            if let Some(t) = target {
+                let mut lift = vec![id];
+                lift.extend(self.held_by(&[id]));
+                self.raise_above(&lift, t);
+            }
+        }
+    }
+
+    /// Moves `ids` right above `anchor` in the paint order when any of them is below it, keeping their own order.
+    fn raise_above(&mut self, ids: &[ElementId], anchor: ElementId) {
+        let pos = |d: &Diagram, id: ElementId| d.elements.iter().position(|e| e.id == id);
+        let Some(at) = pos(self, anchor) else { return };
+        if ids.iter().all(|id| pos(self, *id).is_none_or(|i| i > at)) {
+            return;
+        }
+        let (moving, mut rest): (Vec<Element>, Vec<Element>) = std::mem::take(&mut self.elements)
+            .into_iter()
+            .partition(|e| ids.contains(&e.id));
+        let at = rest
+            .iter()
+            .position(|e| e.id == anchor)
+            .map_or(rest.len(), |i| i + 1);
+        rest.splice(at..at, moving);
+        self.elements = rest;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DiagramKind;
+
+    fn sheet() -> (Diagram, ElementId, ElementId, ElementId) {
+        let mut d = Diagram::new(DiagramKind::Free, "t");
+        let a = d.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
+        let b = d.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
+        let c = d.add(ElementKind::Text, Rect::new(100.0, 0.0, 10.0, 10.0), "c");
+        (d, a, b, c)
+    }
+
+    #[test]
+    fn groups_fit_their_members_and_clicks_go_in_one_level_at_a_time() {
+        let (mut d, a, b, c) = sheet();
+        let inner = d.group(&[a, b]).unwrap();
+        assert_eq!(
+            d.get(inner).unwrap().bounds,
+            Rect::new(0.0, 0.0, 30.0, 10.0)
+        );
+        let outer = d.group(&[inner, c]).unwrap();
+        assert_eq!(d.pick_target(a, &[]), outer);
+        assert_eq!(d.pick_target(a, &[outer]), inner);
+        assert_eq!(d.pick_target(a, &[inner]), a);
+        assert_eq!(d.pick_target(c, &[outer]), c);
+        assert_eq!(d.held_by(&[outer]).len(), 4);
+    }
+
+    #[test]
+    fn ungrouping_hands_members_to_the_outer_group_and_empty_groups_vanish() {
+        let (mut d, a, b, c) = sheet();
+        let inner = d.group(&[a, b]).unwrap();
+        let outer = d.group(&[inner, c]).unwrap();
+        d.ungroup(&[inner]);
+        assert_eq!(d.get(a).unwrap().owner, Some(outer));
+        d.remove(&[a, b, c]);
+        d.refit_groups();
+        assert!(d.get(outer).is_none());
+    }
+
+    #[test]
+    fn dropping_into_a_container_adopts_and_raises_and_leaving_releases() {
+        let (mut d, a, b, _) = sheet();
+        let frame = d.add(
+            ElementKind::Text,
+            Rect::new(-10.0, -10.0, 60.0, 40.0),
+            "frame",
+        );
+        d.get_mut(frame).unwrap().container = true;
+        d.adopt(&[a, b]);
+        assert_eq!(d.get(a).unwrap().owner, Some(frame));
+        let order: Vec<ElementId> = d.elements.iter().map(|e| e.id).collect();
+        assert!(order.iter().position(|x| *x == frame) < order.iter().position(|x| *x == a));
+        d.get_mut(a).unwrap().bounds = Rect::new(500.0, 0.0, 10.0, 10.0);
+        d.adopt(&[a]);
+        assert_eq!(d.get(a).unwrap().owner, None);
+        d.remove(&[frame]);
+        assert!(d.get(b).is_none());
+    }
+
+    #[test]
+    fn hidden_and_locked_layers_stop_picking() {
+        let (mut d, a, _, _) = sheet();
+        let mut top = Layer::new(LayerId(2), "top");
+        top.locked = true;
+        d.layers = vec![Layer::new(LayerId(1), "base"), top];
+        d.get_mut(a).unwrap().layer = Some(LayerId(2));
+        let e = d.get(a).unwrap();
+        assert!(d.shown(e) && !d.pickable(e));
+        assert_eq!(d.layer_index(e), 1);
+    }
+}

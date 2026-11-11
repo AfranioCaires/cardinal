@@ -139,9 +139,12 @@ pub fn linked_bounds(d: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
         .collect()
 }
 
-/// True for top-level elements that take part in snapping: anything except lines, cardinality labels and children of another element.
+/// True for top-level elements that take part in snapping: anything except lines, cardinality labels, groups and children of another element.
 pub fn is_shape(e: &Element) -> bool {
-    !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) && e.parent.is_none()
+    !matches!(
+        e.kind,
+        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
+    ) && e.parent.is_none()
 }
 
 /// Union of the drawn bounds of the selected shapes, or `None` when none of `ids` is a shape.

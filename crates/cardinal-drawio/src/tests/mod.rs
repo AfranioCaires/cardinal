@@ -1,6 +1,6 @@
 use cardinal_core::{Diagram, Element, ElementKind, Line, Marker, Point, Rect};
 
-use crate::{keys, looks_like_drawio, read, Page};
+use crate::{keys, looks_like_drawio, read, write, Page};
 
 /// Round trips through the writer and edits made in Cardinal.
 mod roundtrip;
@@ -119,7 +119,7 @@ fn reads_clipboard_content_plain_and_url_encoded() {
 }
 
 #[test]
-fn nested_geometry_becomes_absolute() {
+fn nested_geometry_becomes_absolute_and_holders_own_their_cells() {
     let cells = r#"
 <mxCell id="lane" value="Lane" style="swimlane;startSize=20;" vertex="1" parent="1">
   <mxGeometry x="100" y="100" width="400" height="300" as="geometry" />
@@ -135,12 +135,15 @@ fn nested_geometry_becomes_absolute() {
 </mxCell>"#;
     let page = one_page(&file(cells));
     let d = &page.diagram;
-    assert_eq!(
-        d.elements.len(),
-        3,
-        "the group is structural, not an element"
-    );
-    assert_eq!(shape_of(by_id(d, "lane")), "free_container");
+    assert_eq!(d.elements.len(), 4);
+    let (lane, grp) = (by_id(d, "lane"), by_id(d, "grp"));
+    assert_eq!(shape_of(lane), "free_container");
+    assert!(lane.container);
+    assert!(matches!(grp.kind, cardinal_core::ElementKind::Group));
+    assert_eq!(grp.owner, Some(lane.id));
+    assert_eq!(grp.bounds, Rect::new(150.0, 140.0, 200.0, 100.0));
+    assert_eq!(by_id(d, "inner").owner, Some(grp.id));
+    assert_eq!(by_id(d, "direct").owner, Some(lane.id));
     let inner = by_id(d, "inner");
     assert_eq!(inner.bounds, Rect::new(160.0, 160.0, 60.0, 30.0));
     assert_eq!(shape_of(inner), "free_rounded_rectangle");
@@ -152,7 +155,15 @@ fn nested_geometry_becomes_absolute() {
         by_id(d, "direct").bounds,
         Rect::new(105.0, 125.0, 60.0, 30.0)
     );
-    assert!(d.extra[keys::STRUCTURAL].contains(r#"id="grp""#));
+    assert!(!d.extra.contains_key(keys::STRUCTURAL));
+    let again = one_page(&write(&[("Page", d)])).diagram;
+    let holding = |d: &Diagram| -> Vec<_> {
+        d.elements
+            .iter()
+            .map(|e| (e.id, e.owner, e.container, e.bounds))
+            .collect()
+    };
+    assert_eq!(holding(&again), holding(d));
 }
 
 #[test]
@@ -292,4 +303,32 @@ fn extra_layers_are_kept_with_their_cells() {
     assert_eq!(n1.bounds.x, 5.0);
     let layers = &page.diagram.extra[keys::LAYERS];
     assert!(layers.contains(r#"id="1""#) && layers.contains(r#"id="notes""#));
+}
+
+#[test]
+fn layers_come_in_with_their_state_and_go_back_out() {
+    let cells = r#"
+<mxCell id="top" value="Notes" style="locked=1;" parent="0" visible="0" />
+<mxCell id="a" value="A" style="rounded=0;" vertex="1" parent="1">
+  <mxGeometry x="0" y="0" width="60" height="30" as="geometry" />
+</mxCell>
+<mxCell id="b" value="B" style="rounded=0;" vertex="1" parent="top">
+  <mxGeometry x="100" y="0" width="60" height="30" as="geometry" />
+</mxCell>"#;
+    let d = one_page(&file(cells)).diagram;
+    let names: Vec<(&str, bool, bool)> = d
+        .layers
+        .iter()
+        .map(|l| (l.name.as_str(), l.hidden, l.locked))
+        .collect();
+    assert_eq!(names, [("Layer 1", false, false), ("Notes", true, true)]);
+    assert_eq!(by_id(&d, "a").layer, None);
+    assert_eq!(by_id(&d, "b").layer, Some(d.layers[1].id));
+    let mut edited = d.clone();
+    edited.layers[1].name = "Comments".into();
+    edited.layers[1].hidden = false;
+    let again = one_page(&write(&[("Page", &edited)])).diagram;
+    assert_eq!(again.layers[1].name, "Comments");
+    assert!(!again.layers[1].hidden && again.layers[1].locked);
+    assert_eq!(by_id(&again, "b").layer, Some(again.layers[1].id));
 }

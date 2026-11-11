@@ -71,6 +71,7 @@ fn generated(e: &Element) -> StyleMap {
         ElementKind::Text | ElementKind::Cardinality(_) | ElementKind::Legend { .. } => {
             glyph_style(Glyph::Bare)
         }
+        ElementKind::Group => "group;",
     };
     StyleMap::parse(base)
 }
@@ -80,9 +81,18 @@ fn base(e: &Element) -> StyleMap {
     let preserved = e.extra.get(crate::keys::STYLE).map(|s| StyleMap::parse(s));
     match (&e.kind, preserved) {
         (ElementKind::Shape { shape }, Some(p)) if read_shape::shape_for(&p).0 == shape => p,
-        (ElementKind::Line(_), Some(p)) => p,
+        (ElementKind::Line(_) | ElementKind::Group, Some(p)) => p,
         _ => generated(e),
     }
+}
+
+/// `s` as text, in the exact spelling of the style `e` was read with when that says the same thing.
+pub(crate) fn text(e: &Element, s: &StyleMap) -> String {
+    e.extra
+        .get(crate::keys::STYLE)
+        .filter(|p| StyleMap::parse(p) == *s)
+        .cloned()
+        .unwrap_or_else(|| s.to_string())
 }
 
 /// The final style string of `e`: the base style with the properties Cardinal models applied
@@ -97,6 +107,14 @@ pub(crate) fn style_for(e: &Element) -> StyleMap {
         s.set("locked", "1");
     } else {
         s.remove("locked");
+    }
+    // Cells read from draw.io hold their children without `container=1` too, so only generated styles need the flag.
+    let implied = s.has("swimlane") || e.extra.contains_key(crate::keys::STYLE);
+    if e.container && !implied && !s.flag("container") {
+        s.set("container", "1");
+    }
+    if !e.container && s.flag("container") {
+        s.remove("container");
     }
     if let ElementKind::Line(l) = &e.kind {
         let (d, _) = decor(&s);

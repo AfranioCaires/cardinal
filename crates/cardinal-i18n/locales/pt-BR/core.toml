@@ -11,6 +11,7 @@ sequence = "UML de sequência"
 state = "UML de estados"
 
 [element_kind]
+group = "Grupo"
 entity = "Entidade"
 associative_entity = "Entidade associativa"
 relationship = "Relacionamento"

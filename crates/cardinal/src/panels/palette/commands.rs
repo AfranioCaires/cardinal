@@ -47,6 +47,10 @@ pub enum Cmd {
     CopyStyle(Option<cardinal_core::ElementId>),
     PasteStyle,
     Lock,
+    Group,
+    Ungroup,
+    /// Makes the selected shapes containers, or plain shapes again.
+    Container(bool),
     /// Unlocks one element, or all of them when `None`.
     Unlock(Option<cardinal_core::ElementId>),
     Snap,
@@ -176,6 +180,9 @@ impl Workspace {
             Cmd::CopyStyle(from) => self.copy_style(from, cx),
             Cmd::PasteStyle => self.paste_style(cx),
             Cmd::Lock => self.lock_selection(cx),
+            Cmd::Group => self.group_selection(cx),
+            Cmd::Ungroup => self.ungroup_selection(cx),
+            Cmd::Container(on) => self.set_container(on, cx),
             Cmd::Unlock(id) => self.unlock(id, cx),
             Cmd::Snap => self.toggle_snap(cx),
             Cmd::Family(id) => self.set_family(id, window, cx),

@@ -70,7 +70,10 @@ pub(crate) fn ports(r: Rect, zoom: f32) -> [Point; 4] {
 
 /// False for lines and cardinality labels, whose size comes from their endpoints.
 pub(crate) fn resizable(k: &ElementKind) -> bool {
-    !matches!(k, ElementKind::Line(_) | ElementKind::Cardinality(_))
+    !matches!(
+        k,
+        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
+    )
 }
 
 /// Appends the selection outline of `e` to `over`: a padded rounded rectangle, or for a line a thicker stroke along its routed path.

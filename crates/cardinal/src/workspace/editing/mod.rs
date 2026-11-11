@@ -14,6 +14,9 @@ use crate::tools::Tool;
 mod appearance;
 mod arrangement;
 mod clipboard;
+/// Grouping, ungrouping and container shapes.
+mod group;
+pub use group::is_group;
 /// Locking elements so the canvas leaves them alone.
 mod lock;
 /// Copying one element's look onto others.
@@ -119,13 +122,17 @@ impl Workspace {
     /// Selects every element except cardinality labels.
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         if let Some(doc) = self.doc_mut() {
-            let ids = doc
-                .diagram
-                .elements
-                .iter()
-                .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)) && !e.locked)
-                .map(|e| e.id)
-                .collect();
+            let d = &doc.diagram;
+            let mut ids: Vec<ElementId> = Vec::new();
+            let pickable = d.elements.iter().filter(|e| {
+                !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group) && d.pickable(e)
+            });
+            for e in pickable {
+                let top = d.pick_target(e.id, &[]);
+                if !ids.contains(&top) {
+                    ids.push(top);
+                }
+            }
             doc.select(ids);
             self.inspector.invalidate();
             cx.notify();

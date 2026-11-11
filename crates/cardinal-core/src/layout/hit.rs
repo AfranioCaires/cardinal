@@ -55,25 +55,31 @@ impl Hit {
 /// only last, so whatever sits inside them wins. Clicking a table row reports [`Hit::Field`]; the
 /// header reports the table.
 ///
-/// Locked elements are skipped, so clicks reach whatever is below them; see [`hit_any`].
+/// Locked elements, elements on hidden or locked layers and groups are skipped, so clicks reach whatever is below them; see [`hit_any`].
 pub fn hit(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| !e.locked))
+    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| d.pickable(e)))
 }
 
-/// Like [`hit`], but locked elements count too, for the context menu that unlocks them.
+/// Like [`hit`], but locked elements and locked layers count too, for the context menu that unlocks them.
 pub fn hit_any(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    crate::route::with_routes(d, || hit_inner(d, p, tol, |_| true))
+    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| d.shown(e)))
 }
 
 fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -> Option<Hit> {
-    for e in d.elements.iter().rev().filter(|e| pick(e)) {
+    // Groups draw nothing, so only their members can be hit.
+    let pick = |e: &&Element| pick(e) && !matches!(e.kind, ElementKind::Group);
+    // Front to back: the front layer first, then the paint order within each layer.
+    let mut order: Vec<&Element> = d.elements.iter().filter(pick).collect();
+    order.sort_by_key(|e| d.layer_index(e));
+    order.reverse();
+    for e in order.iter().copied() {
         if let ElementKind::Cardinality(_) = e.kind {
             if card_rect(d, e).inflate(1.0).contains(p) {
                 return Some(Hit::Element(e.id));
             }
         }
     }
-    for e in d.elements.iter().rev().filter(|e| pick(e)) {
+    for e in order {
         match &e.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
@@ -127,7 +133,8 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
 pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
     d.elements
         .iter()
-        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)) && !e.locked)
+        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group))
+        .filter(|e| d.pickable(e))
         .filter(|e| match &e.kind {
             ElementKind::Line(_) => {
                 let pts = route(d, e);

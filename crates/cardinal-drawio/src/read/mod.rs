@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind, Rect};
+use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind, Layer, LayerId, Rect};
 
 use crate::xml::{self, Node};
 use crate::{decode, keys, Error, Page};
@@ -75,10 +75,10 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
     let mut ids = HashMap::new();
     let mut bounds = HashMap::new();
     for (c, role) in cells.list.iter().zip(&cells.roles) {
-        if matches!(role, Role::Vertex | Role::Edge) {
+        if matches!(role, Role::Vertex | Role::Edge | Role::Group) {
             ids.insert(c.id.clone(), ElementId(ids.len() as u32 + 1));
         }
-        if *role == Role::Vertex {
+        if matches!(role, Role::Vertex | Role::Group) {
             bounds.insert(c.id.clone(), cells.bounds(c));
         }
     }
@@ -97,7 +97,15 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
                 d.extra.insert(keys::ROOT_ID.into(), c.id.clone());
             }
             Role::Layer => layers.push_str(&c.raw.to_xml()),
-            Role::Group => structural.push_str(&c.raw.to_xml()),
+            Role::Structural => structural.push_str(&c.raw.to_xml()),
+            Role::Group => {
+                let mut e = Element::new(ids[&c.id], ElementKind::Group, bounds[&c.id], "");
+                let s = c.style_map();
+                e.style = shape::element_style(&s, bounds[&c.id], false);
+                e.locked = s.flag("locked");
+                preserve(c, &mut e.extra);
+                d.elements.push(e);
+            }
             Role::EdgeLabel => {}
             Role::Vertex => {
                 let mut e = vertex(c, ids[&c.id], bounds[&c.id], &mut approx);
@@ -111,6 +119,9 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
             }
         }
     }
+
+    hold(&cells, &ids, &mut d);
+    read_layers(&cells, &mut d);
 
     let mut attrs = model.clone();
     attrs.children.clear();
@@ -131,6 +142,76 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
         name: name.to_string(),
         diagram: d,
         warnings,
+    }
+}
+
+/// Gives every element read from a cell inside a group or vertex that holder as its owner, and marks holding vertices as containers.
+fn hold(cells: &Cells, ids: &HashMap<String, ElementId>, d: &mut Diagram) {
+    let owners: Vec<Option<ElementId>> = d
+        .elements
+        .iter()
+        .map(|e| {
+            let p = e.extra.get(keys::PARENT)?;
+            cells
+                .role(p)
+                .filter(|r| matches!(r, Role::Vertex | Role::Group))
+                .and_then(|_| ids.get(p).copied())
+        })
+        .collect();
+    let holders: std::collections::HashSet<ElementId> = owners.iter().flatten().copied().collect();
+    for (e, owner) in d.elements.iter_mut().zip(owners) {
+        e.owner = owner;
+        let styled = e
+            .extra
+            .get(keys::STYLE)
+            .map(|s| crate::style::StyleMap::parse(s))
+            .is_some_and(|s| s.flag("container") || s.has("swimlane"));
+        let vertex = !matches!(e.kind, ElementKind::Group | ElementKind::Line(_));
+        e.container = vertex && (styled || holders.contains(&e.id));
+    }
+}
+
+/// Fills [`Diagram::layers`] when the page has more than one layer, and puts each element on the layer its cell lives in.
+fn read_layers(cells: &Cells, d: &mut Diagram) {
+    let found: Vec<&Cell> = cells
+        .list
+        .iter()
+        .zip(&cells.roles)
+        .filter(|(_, r)| **r == Role::Layer)
+        .map(|(c, _)| c)
+        .collect();
+    if found.len() < 2 {
+        return;
+    }
+    d.layers = found
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let name = Some(c.value.trim())
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| format!("Layer {}", i + 1), str::to_string);
+            let mut l = Layer::new(LayerId(i as u32 + 1), name);
+            l.hidden = c.other.iter().any(|(k, v)| k == "visible" && v == "0");
+            l.locked = c.style_map().flag("locked");
+            l.extra.insert(keys::LAYER_CELL.into(), c.raw.to_xml());
+            l
+        })
+        .collect();
+    let index: HashMap<&str, usize> = found
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.id.as_str(), i))
+        .collect();
+    for e in d.elements.iter_mut() {
+        let mut at = e.extra.get(keys::PARENT).cloned();
+        for _ in 0..64 {
+            let Some(id) = at.take() else { break };
+            if let Some(i) = index.get(id.as_str()) {
+                e.layer = (*i > 0).then_some(LayerId(*i as u32 + 1));
+                break;
+            }
+            at = cells.get(&id).and_then(|c| c.parent.clone());
+        }
     }
 }
 

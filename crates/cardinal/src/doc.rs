@@ -65,6 +65,8 @@ pub struct Document {
     pub zoom: f32,
     /// Asks the canvas to fit the whole diagram in view on its next paint, once it has a real size.
     pub needs_fit: bool,
+    /// Layer that new elements go on; `None`, or a layer that no longer exists, means the first one.
+    pub layer: Option<cardinal_core::LayerId>,
     last_edit: Option<(String, Instant)>,
     /// Counts every change to the document, including undo and redo.
     pub rev: u64,
@@ -105,6 +107,7 @@ impl Document {
             oy: 40.0,
             zoom: 1.0,
             needs_fit: true,
+            layer: None,
             last_edit: None,
             rev: 0,
             autosaved_rev: 0,
@@ -194,6 +197,7 @@ impl Document {
         self.active_model = id.clone();
         self.view = None;
         self.field = None;
+        self.layer = None;
         self.last_edit = None;
         match self.parked.remove(id) {
             Some(p) => {
@@ -306,8 +310,11 @@ impl Document {
         self.last_edit = Some((key.to_string(), Instant::now()));
     }
 
-    /// Marks the document changed and bumps `rev` without recording history.
+    /// Marks the document changed and bumps `rev` without recording history. Groups are fitted to their members again.
     pub fn touch(&mut self) {
+        if self.diagram.elements.iter().any(|e| e.owner.is_some()) {
+            self.diagram.refit_groups();
+        }
         self.dirty = true;
         self.rev += 1;
     }

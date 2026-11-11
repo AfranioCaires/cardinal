@@ -54,6 +54,8 @@ pub mod keys {
     pub const ROOT_ID: &str = "drawio.root_id";
     /// Diagram extra: raw XML of every layer cell in order; the first is the default layer.
     pub const LAYERS: &str = "drawio.layers";
+    /// On a [`cardinal_core::Layer`]: the layer cell it was read from, as XML.
+    pub const LAYER_CELL: &str = "drawio.layer_cell";
     /// Diagram extra: raw XML of structural cells (groups) that are not Cardinal elements.
     pub const STRUCTURAL: &str = "drawio.structural";
 }

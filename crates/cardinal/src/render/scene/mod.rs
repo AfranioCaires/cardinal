@@ -71,7 +71,12 @@ impl TextPrim {
             .map(|r| {
                 let s = self.text.get(at..at + r.len).unwrap_or_default();
                 at += r.len;
-                (s, r.bold.unwrap_or(self.bold), r.italic.unwrap_or(self.italic), r.color.unwrap_or(self.color))
+                (
+                    s,
+                    r.bold.unwrap_or(self.bold),
+                    r.italic.unwrap_or(self.italic),
+                    r.color.unwrap_or(self.color),
+                )
             })
             .collect()
     }
@@ -240,7 +245,12 @@ impl Ctx<'_> {
             return want;
         }
         let v = if lum(fill) > 0.5 { 0.1 } else { 0.95 };
-        Rgba { r: v, g: v, b: v, a: 1.0 }
+        Rgba {
+            r: v,
+            g: v,
+            b: v,
+            a: 1.0,
+        }
     }
 
     fn text_color(&self, e: &Element, base: Rgba) -> Rgba {
@@ -271,7 +281,8 @@ impl Ctx<'_> {
                 f.size.clamp(7.0, 40.0),
                 f.bold,
                 f.italic,
-                Some(f.family.clone()).filter(|f| !DEFAULT_FAMILIES.iter().any(|d| f.eq_ignore_ascii_case(d))),
+                Some(f.family.clone())
+                    .filter(|f| !DEFAULT_FAMILIES.iter().any(|d| f.eq_ignore_ascii_case(d))),
             ),
             None => (size, bold, false, None),
         };
@@ -317,7 +328,10 @@ impl Ctx<'_> {
         for s in spans.iter().filter(|s| s.end > start && s.start < end) {
             let (a, b) = (s.start.max(start), s.end.min(end));
             if a > at {
-                runs.push(Run { len: a - at, ..Run::default() });
+                runs.push(Run {
+                    len: a - at,
+                    ..Run::default()
+                });
             }
             runs.push(Run {
                 len: b - a,
@@ -328,7 +342,10 @@ impl Ctx<'_> {
             at = b;
         }
         if end > at {
-            runs.push(Run { len: end - at, ..Run::default() });
+            runs.push(Run {
+                len: end - at,
+                ..Run::default()
+            });
         }
         runs
     }
@@ -366,7 +383,7 @@ impl Ctx<'_> {
     }
 }
 
-/// Builds the primitives of `d`, in paint order.
+/// Builds the primitives of `d`, in paint order: layer by layer, skipping hidden layers.
 ///
 /// Routes of links are computed once and shared for the whole call through `cardinal_core::route::with_routes`.
 pub fn build(d: &Diagram, p: &Paint) -> Vec<Prim> {
@@ -379,39 +396,40 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         out: Vec::with_capacity(d.elements.len() * 3),
         rich_at: None,
     };
-    for e in d.elements.iter().filter(|e| is_background(e)) {
-        element(&mut cx, e);
-    }
-    for e in d.elements.iter().filter(|e| e.line().is_some()) {
-        line(&mut cx, d, e);
-    }
-    for e in d
-        .elements
-        .iter()
-        .filter(|e| !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)))
-    {
-        if is_background(e) {
-            continue;
+    for layer in 0..d.layers.len().max(1) {
+        let on: Vec<&Element> = d
+            .elements
+            .iter()
+            .filter(|e| d.layer_index(e) == layer && d.shown(e))
+            .collect();
+        for e in on.iter().filter(|e| is_background(e)) {
+            element(&mut cx, e);
         }
-        element(&mut cx, e);
-    }
-    for e in d
-        .elements
-        .iter()
-        .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
-    {
-        card(&mut cx, d, e);
+        for e in on.iter().filter(|e| e.line().is_some()) {
+            line(&mut cx, d, e);
+        }
+        for e in on.iter().filter(|e| {
+            !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)) && !is_background(e)
+        }) {
+            element(&mut cx, e);
+        }
+        for e in on
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
+        {
+            card(&mut cx, d, e);
+        }
     }
     cx.out
 }
 
 /// Whether `e` is painted before the links: wide top-level text boxes and legends, and container shapes
-/// such as swimlanes and UML frames, whose fill would otherwise hide the links inside them.
+/// such as swimlanes, UML frames and elements marked as containers, whose fill would otherwise hide the links inside them.
 fn is_background(e: &Element) -> bool {
     let wide_text = matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
         && e.parent.is_none()
         && e.bounds.w > 200.0;
-    wide_text || cardinal_core::shapes::is_container(e)
+    wide_text || e.container || cardinal_core::shapes::is_container(e)
 }
 
 /// Key badge of a table field: `PK FK`, `PK`, `FK`, `UQ` or empty.

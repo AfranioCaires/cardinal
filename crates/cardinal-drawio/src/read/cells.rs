@@ -118,8 +118,10 @@ pub(crate) enum Role {
     Root,
     /// A layer: a child of the root.
     Layer,
-    /// A group or other invisible structural cell, kept as raw XML.
+    /// A group: an invisible vertex holding other cells, read as a Cardinal group.
     Group,
+    /// Any other cell that is neither vertex nor edge, kept as raw XML.
+    Structural,
     /// A shape.
     Vertex,
     /// A connector.
@@ -172,7 +174,7 @@ impl Cells {
             return Role::Edge;
         }
         if !c.vertex {
-            return Role::Group;
+            return Role::Structural;
         }
         if self.get(parent).is_some_and(|p| p.edge) {
             return Role::EdgeLabel;

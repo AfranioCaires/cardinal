@@ -11,6 +11,8 @@ pub mod confirm;
 pub mod connect;
 /// The export dialog: format, scope, scale and a preview of the image.
 pub mod export;
+/// The layers panel: showing, locking, naming and ordering the diagram's layers.
+pub mod layers;
 pub mod palette;
 pub mod review;
 /// The settings dialog: appearance, language and canvas preferences.

@@ -49,6 +49,8 @@ actions!(
         CopyStyle,
         PasteStyle,
         LockSel,
+        GroupSel,
+        UngroupSel,
     ]
 );
 
@@ -74,6 +76,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-c", CopyStyle, c),
         KeyBinding::new("ctrl-shift-v", PasteStyle, c),
         KeyBinding::new("ctrl-alt-l", LockSel, c),
+        KeyBinding::new("ctrl-g", GroupSel, c),
+        KeyBinding::new("ctrl-shift-u", UngroupSel, c),
         KeyBinding::new("ctrl-a", SelectAll, c),
         KeyBinding::new("delete", DeleteSel, c),
         KeyBinding::new("backspace", DeleteSel, c),
@@ -132,6 +136,8 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &CopyStyle, _, cx| this.copy_style(None, cx)))
     .on_action(cx.listener(|this, _: &PasteStyle, _, cx| this.paste_style(cx)))
     .on_action(cx.listener(|this, _: &LockSel, _, cx| this.lock_selection(cx)))
+    .on_action(cx.listener(|this, _: &GroupSel, _, cx| this.group_selection(cx)))
+    .on_action(cx.listener(|this, _: &UngroupSel, _, cx| this.ungroup_selection(cx)))
     .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
     .on_action(cx.listener(|this, _: &DeleteSel, _, cx| this.delete_selection(cx)))
     .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_by(1.2, None, cx)))

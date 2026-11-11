@@ -1,0 +1,316 @@
+use cardinal_core::{Diagram, ElementKind, LayerId};
+use cardinal_i18n::{tr, tr_n};
+use gpui::{
+    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, IntoElement, ParentElement,
+    SharedString, Styled, Subscription, Window,
+};
+use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::Sizable;
+use gpui_kit_assets::IconName;
+
+use crate::theme::Tokens;
+use crate::ui::{self, Kind};
+use crate::workspace::Workspace;
+
+/// A layer name being edited in the layers panel.
+pub struct LayerRename {
+    pub id: LayerId,
+    pub input: Entity<InputState>,
+    _sub: Subscription,
+}
+
+/// The layer new elements go on: the document's choice when it still exists, else the first.
+fn active(d: &Diagram, chosen: Option<LayerId>) -> Option<LayerId> {
+    chosen
+        .filter(|c| d.layers.iter().any(|l| l.id == *c))
+        .or_else(|| d.layers.first().map(|l| l.id))
+}
+
+/// How many visible elements sit on the layer at `index`.
+fn count(d: &Diagram, index: usize) -> usize {
+    d.elements
+        .iter()
+        .filter(|e| {
+            !matches!(
+                e.kind,
+                ElementKind::Group | ElementKind::Cardinality(_) | ElementKind::Line(_)
+            )
+        })
+        .filter(|e| d.layer_index(e) == index)
+        .count()
+}
+
+impl Workspace {
+    /// Runs `f` on the diagram as one undo step named `label`, then drops from the selection what can no longer be picked.
+    fn edit_layers(&mut self, label: &str, cx: &mut Context<Self>, f: impl FnOnce(&mut Diagram)) {
+        let Some(doc) = self.doc_mut() else { return };
+        doc.edit(label, f);
+        let d = &doc.diagram;
+        let kept: Vec<_> = doc
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| d.get(*id).is_some_and(|e| d.pickable(e)))
+            .collect();
+        doc.select(kept);
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Adds a layer in front of the others and makes it the one new elements go on.
+    pub fn add_layer(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let n = doc.diagram.layers.len().max(1) + 1;
+        let name = tr!("side.layer_n", n = n).to_string();
+        let mut made = None;
+        self.edit_layers(tr!("side.edit.add_layer"), cx, |d| {
+            made = Some(d.add_layer(&name, tr!("side.layer_base")))
+        });
+        if let Some(doc) = self.doc_mut() {
+            doc.layer = made;
+        }
+    }
+
+    /// Starts editing the name of layer `id` in place.
+    pub fn rename_layer(&mut self, id: LayerId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self
+            .doc()
+            .and_then(|d| d.diagram.layers.iter().find(|l| l.id == id))
+            .map(|l| l.name.clone())
+        else {
+            return;
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Workspace, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.finish_layer_rename(cx);
+                }
+            },
+        );
+        input.update(cx, |s, cx| s.focus(window, cx));
+        self.layer_rename = Some(LayerRename {
+            id,
+            input,
+            _sub: sub,
+        });
+        cx.notify();
+    }
+
+    /// Applies the name being edited, unless it is blank or unchanged.
+    fn finish_layer_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.layer_rename.take() else {
+            return;
+        };
+        let name = r.input.read(cx).value().trim().to_string();
+        let same = self
+            .doc()
+            .and_then(|d| d.diagram.layers.iter().find(|l| l.id == r.id))
+            .is_none_or(|l| l.name == name);
+        if name.is_empty() || same {
+            cx.notify();
+            return;
+        }
+        self.edit_layers(tr!("side.edit.rename_layer"), cx, |d| {
+            if let Some(l) = d.layers.iter_mut().find(|l| l.id == r.id) {
+                l.name = name;
+            }
+        });
+    }
+
+    /// The layers panel: the layers from front to back with their switches, and the actions on the active one.
+    pub fn render_layers(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(doc) = self.doc() else {
+            return div().into_any_element();
+        };
+        let d = &doc.diagram;
+        let on = active(d, doc.layer);
+        let picked = doc.selection.len();
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .px(px(10.0))
+            .pt(px(10.0))
+            .pb(px(16.0));
+        if d.layers.is_empty() {
+            col = col.child(
+                div()
+                    .px(px(4.0))
+                    .pb(px(12.0))
+                    .text_size(px(12.0))
+                    .text_color(t.text_muted)
+                    .child(tr!("side.layers_none")),
+            );
+        }
+        for (i, l) in d.layers.iter().enumerate().rev() {
+            col = col.child(self.layer_row(t, d, i, on == Some(l.id), cx));
+        }
+        let mut actions = div().pt(px(12.0)).flex().flex_wrap().gap(px(6.0)).child(
+            ui::button(t, "layer-add", tr!("side.add_layer"), Kind::Quiet)
+                .on_click(cx.listener(|this, _, _, cx| this.add_layer(cx))),
+        );
+        if let Some(id) = on.filter(|_| d.layers.len() > 1) {
+            let at = d.layers.iter().position(|l| l.id == id).unwrap_or(0);
+            let front = at + 1 == d.layers.len();
+            actions = actions
+                .child(
+                    ui::icon_button(t, "layer-up", IconName::ArrowUp, false)
+                        .when(front, |b| b.opacity(0.4))
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr!("side.layer_up")).build(w, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.edit_layers(tr!("side.edit.move_layer"), cx, |d| {
+                                d.shift_layer(id, false)
+                            })
+                        })),
+                )
+                .child(
+                    ui::icon_button(t, "layer-down", IconName::ArrowDown, false)
+                        .when(at == 0, |b| b.opacity(0.4))
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr!("side.layer_down"))
+                                .build(w, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.edit_layers(tr!("side.edit.move_layer"), cx, |d| {
+                                d.shift_layer(id, true)
+                            })
+                        })),
+                )
+                .child(
+                    ui::icon_button(t, "layer-delete", IconName::Trash, false)
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr!("side.delete_layer"))
+                                .build(w, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.edit_layers(tr!("side.edit.delete_layer"), cx, |d| {
+                                d.remove_layer(id)
+                            })
+                        })),
+                );
+        }
+        col = col.child(actions);
+        if let Some(id) = on.filter(|_| picked > 0) {
+            col = col.child(
+                div().pt(px(8.0)).child(
+                    ui::button(
+                        t,
+                        "layer-move-sel",
+                        tr_n!("side.move_here_n", picked),
+                        Kind::Quiet,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let ids = this.doc().map(|d| d.selection.clone()).unwrap_or_default();
+                        this.edit_layers(tr!("side.edit.move_to_layer"), cx, |d| {
+                            d.move_to_layer(&ids, id)
+                        });
+                    })),
+                ),
+            );
+        }
+        col.into_any_element()
+    }
+
+    /// One layer: visibility and lock switches, its name, or the box renaming it, and how many elements it holds.
+    fn layer_row(
+        &self,
+        t: &Tokens,
+        d: &Diagram,
+        i: usize,
+        current: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let l = &d.layers[i];
+        let id = l.id;
+        let hov = t.hover;
+        let eye = [IconName::Eye, IconName::EyeOff][l.hidden as usize];
+        let lock = [IconName::LockOpen, IconName::Lock][l.locked as usize];
+        let editing = self.layer_rename.as_ref().filter(|r| r.id == id);
+        let name: AnyElement = match editing {
+            Some(r) => div()
+                .flex_1()
+                .child(Input::new(&r.input).small())
+                .into_any_element(),
+            None => div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_color([t.text, t.text_faint][l.hidden as usize])
+                .child(SharedString::from(l.name.clone()))
+                .into_any_element(),
+        };
+        div()
+            .id(SharedString::from(format!("layer-{}", id.0)))
+            .h(px(32.0))
+            .px(px(4.0))
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            .rounded(px(5.0))
+            .text_size(px(12.5))
+            .cursor_pointer()
+            .when(current, |r| r.bg(t.accent_wash))
+            .when(!current, |r| r.hover(move |s| s.bg(hov)))
+            .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                if let Some(doc) = this.doc_mut() {
+                    doc.layer = Some(id);
+                }
+                if ev.click_count() >= 2 {
+                    this.rename_layer(id, window, cx);
+                }
+                cx.notify();
+            }))
+            .child(
+                ui::icon_button(
+                    t,
+                    SharedString::from(format!("layer-eye-{}", id.0)),
+                    eye,
+                    l.hidden,
+                )
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("side.layer_visible")).build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.edit_layers(tr!("side.edit.layer_visibility"), cx, |d| {
+                        if let Some(l) = d.layers.iter_mut().find(|l| l.id == id) {
+                            l.hidden = !l.hidden;
+                        }
+                    })
+                })),
+            )
+            .child(
+                ui::icon_button(
+                    t,
+                    SharedString::from(format!("layer-lock-{}", id.0)),
+                    lock,
+                    l.locked,
+                )
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("side.layer_lock")).build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.edit_layers(tr!("side.edit.layer_lock"), cx, |d| {
+                        if let Some(l) = d.layers.iter_mut().find(|l| l.id == id) {
+                            l.locked = !l.locked;
+                        }
+                    })
+                })),
+            )
+            .child(div().w(px(6.0)))
+            .child(name)
+            .child(
+                div()
+                    .pl(px(6.0))
+                    .text_size(px(11.5))
+                    .text_color(t.text_faint)
+                    .child(SharedString::from(count(d, i).to_string())),
+            )
+            .into_any_element()
+    }
+}

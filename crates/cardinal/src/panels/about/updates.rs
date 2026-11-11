@@ -14,9 +14,19 @@ fn mb(bytes: u64) -> String {
 
 impl Workspace {
     /// The update card of the about dialog: an icon, what is going on and the next step.
-    pub(super) fn render_update_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let (icon, color, title, detail): (IconName, _, String, Option<String>) = match &self.update {
-            State::Idle => (IconName::RefreshCw, t.text_muted, tr!("about.update.idle").into(), None),
+    pub(super) fn render_update_panel(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let (icon, color, title, detail): (IconName, _, String, Option<String>) = match &self.update
+        {
+            State::Idle => (
+                IconName::RefreshCw,
+                t.text_muted,
+                tr!("about.update.idle").into(),
+                None,
+            ),
             State::Checking => (
                 IconName::RefreshCw,
                 t.text_muted,
@@ -67,25 +77,35 @@ impl Workspace {
                     .into_any_element(),
             ),
             State::Available(_) => Some(
-                ui::button(t, "update-download", tr!("about.update.download"), Kind::Primary)
-                    .h(px(28.0))
-                    .px(px(12.0))
-                    .on_click(cx.listener(|this, _, _, cx| this.download_update(cx)))
-                    .into_any_element(),
+                ui::button(
+                    t,
+                    "update-download",
+                    tr!("about.update.download"),
+                    Kind::Primary,
+                )
+                .h(px(28.0))
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, _, cx| this.download_update(cx)))
+                .into_any_element(),
             ),
             State::Ready { .. } => Some(
-                ui::button(t, "update-install", tr!("about.update.install"), Kind::Primary)
-                    .h(px(28.0))
-                    .px(px(12.0))
-                    .on_click(cx.listener(|this, _, window, cx| this.install_update(window, cx)))
-                    .into_any_element(),
+                ui::button(
+                    t,
+                    "update-install",
+                    tr!("about.update.install"),
+                    Kind::Primary,
+                )
+                .h(px(28.0))
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.install_update(window, cx)))
+                .into_any_element(),
             ),
             State::Checking | State::Downloading { .. } => None,
         };
         let progress = match &self.update {
-            State::Downloading { release, done } => Some(
-                (*done as f32 / release.size.max(1) as f32).clamp(0.0, 1.0),
-            ),
+            State::Downloading { release, done } => {
+                Some((*done as f32 / release.size.max(1) as f32).clamp(0.0, 1.0))
+            }
             _ => None,
         };
         div()
@@ -129,7 +149,13 @@ impl Workspace {
                     .w_full()
                     .rounded(px(2.0))
                     .bg(t.hairline)
-                    .child(div().h_full().w(gpui::relative(f)).rounded(px(2.0)).bg(t.accent))
+                    .child(
+                        div()
+                            .h_full()
+                            .w(gpui::relative(f))
+                            .rounded(px(2.0))
+                            .bg(t.accent),
+                    )
             }))
     }
 }

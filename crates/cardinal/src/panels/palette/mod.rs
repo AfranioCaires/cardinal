@@ -47,9 +47,8 @@ impl Workspace {
             return;
         }
         self.inspector.cancel_focus();
-        let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("palette.placeholder"))
-        });
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("palette.placeholder")));
         let sub = cx.subscribe_in(
             &input,
             window,

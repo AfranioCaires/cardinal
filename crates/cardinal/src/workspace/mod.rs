@@ -15,11 +15,11 @@ pub mod editing;
 pub mod exports;
 pub mod files;
 pub mod imports;
+/// Joining a dropped window to the window whose tab strip is under the pointer.
+mod merge;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
 mod window_move;
-/// Joining a dropped window to the window whose tab strip is under the pointer.
-mod merge;
 
 pub use editing::fit;
 use std::cell::Cell;
@@ -62,10 +62,12 @@ pub enum Drag {
         oy: f32,
     },
     /// Moving the selection. `moved` is the total displacement applied so far, after snapping, and `recorded` tells whether the undo entry was already taken for this gesture.
+    /// `then_pick` is what a release without moving selects: the next level into a group that was already selected.
     Move {
         start: cardinal_core::Point,
         moved: cardinal_core::Point,
         recorded: bool,
+        then_pick: Option<ElementId>,
     },
     /// Rubber-band selection; `add` keeps the existing selection (Shift held).
     Band {
@@ -133,6 +135,7 @@ pub struct Workspace {
     pub inspector: Inspector,
     pub palette: Option<PaletteState>,
     pub find: Option<crate::canvas::FindState>,
+    pub layer_rename: Option<crate::panels::layers::LayerRename>,
     pub export_prefs: crate::panels::export::ExportPrefs,
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
@@ -255,7 +258,7 @@ impl Render for Workspace {
                 d.key_context("Workspace")
             })
             .track_focus(&self.focus)
-                        .on_drop(
+            .on_drop(
                 cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| this.drop_files(paths, cx)),
             )
             .size_full()
@@ -265,7 +268,9 @@ impl Render for Workspace {
             .text_color(t.text)
             .font_family(UI_FONT)
             .text_size(px(theme::UI_SIZE));
-        let root = root.when(self.tab_drag.is_some(), |d| d.child(tabs::drag_watcher(cx.entity().downgrade())));
+        let root = root.when(self.tab_drag.is_some(), |d| {
+            d.child(tabs::drag_watcher(cx.entity().downgrade()))
+        });
         actions::wire(root, cx)
             .child(self.render_titlebar(&t, window, cx))
             .child(match self.onboarding {
@@ -288,8 +293,12 @@ impl Render for Workspace {
                 d.child(self.render_app_menu(&t, cx))
             })
             .when(self.about, |d| d.child(self.render_about(&t, cx)))
-            .when(self.settings_open, |d| d.child(self.render_settings(&t, cx)))
-            .when(self.export_dialog.is_some(), |d| d.child(self.render_export(&t, cx)))
+            .when(self.settings_open, |d| {
+                d.child(self.render_settings(&t, cx))
+            })
+            .when(self.export_dialog.is_some(), |d| {
+                d.child(self.render_export(&t, cx))
+            })
             .when(self.confirm.is_some(), |d| {
                 d.child(self.render_confirm(&t, cx))
             })
@@ -354,6 +363,7 @@ impl Workspace {
             inspector,
             palette: None,
             find: None,
+            layer_rename: None,
             export_prefs: Default::default(),
             export_dialog: None,
             connect: None,
@@ -394,9 +404,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let mut last = Instant::now();
             loop {
-                cx.background_executor()
-                    .timer(Duration::from_secs(5))
-                    .await;
+                cx.background_executor().timer(Duration::from_secs(5)).await;
                 let Ok(due) = this.update(cx, |this, cx| {
                     let s = &this.settings;
                     let due = !s.autosave_off

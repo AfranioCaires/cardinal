@@ -1,7 +1,7 @@
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, SharedString,
-    Styled, Window,
+    div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, SharedString, Styled,
+    Window,
 };
 use gpui_kit_assets::IconName;
 
@@ -10,10 +10,10 @@ use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
-/// The controls of each page.
-mod pages;
 /// The searchable language list.
 mod language;
+/// The controls of each page.
+mod pages;
 
 /// A page of the settings dialog, listed in its sidebar.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -27,7 +27,13 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 5] = [Page::Appearance, Page::Editing, Page::Files, Page::General, Page::About];
+    const ALL: [Page; 5] = [
+        Page::Appearance,
+        Page::Editing,
+        Page::Files,
+        Page::General,
+        Page::About,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -196,12 +202,17 @@ impl Workspace {
                             .flex()
                             .justify_end()
                             .child(
-                                ui::button(t, "settings-close", tr!("settings.close"), Kind::Primary)
-                                    .h(px(30.0))
-                                    .px(px(14.0))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.close_settings(window, cx)
-                                    })),
+                                ui::button(
+                                    t,
+                                    "settings-close",
+                                    tr!("settings.close"),
+                                    Kind::Primary,
+                                )
+                                .h(px(30.0))
+                                .px(px(14.0))
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| this.close_settings(window, cx),
+                                )),
                             ),
                     ),
             );

@@ -116,7 +116,7 @@ fn vertex(ctx: &Ctx<'_>, e: &Element, id: &str, parent: &str, style: &StyleMap) 
     let mut c = cell(
         e,
         &[
-            ("style", style.to_string()),
+            ("style", styles::text(e, style)),
             ("vertex", "1".into()),
             ("parent", parent.into()),
         ],
@@ -182,7 +182,7 @@ fn edge(
     let source = end_id(l.a.element, keys::SOURCE);
     let target = end_id(l.b.element, keys::TARGET);
     let mut attrs = vec![
-        ("style", style.to_string()),
+        ("style", styles::text(e, style)),
         ("edge", "1".to_string()),
         ("parent", parent.to_string()),
     ];

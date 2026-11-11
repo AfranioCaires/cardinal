@@ -57,17 +57,20 @@ impl Workspace {
                 start,
                 moved,
                 recorded,
+                then_pick,
             } => {
                 let raw = Point::new(p.x - start.x, p.y - start.y);
                 let free = ev.modifiers.alt != self.settings.snap_off;
                 let doc = self.doc_mut().unwrap();
                 let ids = doc.selection.clone();
+                let mut travelling = ids.clone();
+                travelling.extend(doc.diagram.held_by(&ids));
                 let snap = guides::selection_bounds(&doc.diagram, &ids)
                     .filter(|_| !free)
                     .map(|now| {
                         let at = now.translate(raw.x - moved.x, raw.y - moved.y);
-                        let others = guides::other_bounds(&doc.diagram, &ids);
-                        let straight = guides::linked_bounds(&doc.diagram, &ids);
+                        let others = guides::other_bounds(&doc.diagram, &travelling);
+                        let straight = guides::linked_bounds(&doc.diagram, &travelling);
                         guides::snap_straight(at, &others, &straight, 6.0 / doc.zoom)
                     })
                     .unwrap_or_default();
@@ -99,6 +102,7 @@ impl Workspace {
                     start,
                     moved: total,
                     recorded: true,
+                    then_pick,
                 };
                 cx.notify();
             }
@@ -215,7 +219,13 @@ impl Workspace {
                 let r = Rect::from_points(start, cur);
                 if r.w > 2.0 || r.h > 2.0 {
                     let doc = self.doc_mut().unwrap();
-                    let ids = layout::in_rect(&doc.diagram, r);
+                    let mut ids: Vec<ElementId> = Vec::new();
+                    for id in layout::in_rect(&doc.diagram, r) {
+                        let top = doc.diagram.pick_target(id, &[]);
+                        if !ids.contains(&top) {
+                            ids.push(top);
+                        }
+                    }
                     if add {
                         for id in ids {
                             if !doc.selection.contains(&id) {
@@ -227,6 +237,22 @@ impl Workspace {
                     }
                     self.inspector.invalidate();
                 }
+            }
+            Drag::Move { recorded: true, .. } => {
+                // Still part of the move's undo step.
+                let doc = self.doc_mut().unwrap();
+                let ids = doc.selection.clone();
+                doc.diagram.adopt(&ids);
+                doc.touch();
+            }
+            Drag::Move {
+                then_pick: Some(id),
+                ..
+            } => {
+                if let Some(doc) = self.doc_mut() {
+                    doc.select(vec![id]);
+                }
+                self.inspector.invalidate();
             }
             Drag::Link {
                 from, left, armed, ..

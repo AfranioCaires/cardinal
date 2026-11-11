@@ -270,6 +270,6 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
                 e.text.lines().next().unwrap_or(""),
             );
         }
-        ElementKind::Line(_) | ElementKind::Cardinality(_) => {}
+        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }

@@ -28,6 +28,8 @@ mod attribute;
 mod colors;
 mod diagram;
 mod element;
+/// Groups and containers.
+mod holder;
 mod relationship;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
@@ -219,7 +221,9 @@ impl Workspace {
                 .child(muted(t, tr!("inspector.multi_hint")))
                 .children(
                     d.get(sel[0])
-                        .map(|first| self.section_colors(t, &first.style, first.line().is_some(), cx))
+                        .map(|first| {
+                            self.section_colors(t, &first.style, first.line().is_some(), cx)
+                        })
                         .unwrap_or_default(),
                 )
                 .child(self.arrange_buttons(t, sel.len(), cx))
@@ -228,6 +232,10 @@ impl Workspace {
                         .pt(px(12.0))
                         .flex()
                         .gap(px(6.0))
+                        .child(
+                            ui::button(t, "sel-group", tr!("inspector.group"), Kind::Quiet)
+                                .on_click(cx.listener(|this, _, _, cx| this.group_selection(cx))),
+                        )
                         .child(
                             ui::button(
                                 t,

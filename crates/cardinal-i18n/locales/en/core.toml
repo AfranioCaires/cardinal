@@ -11,6 +11,7 @@ sequence = "UML sequence"
 state = "UML state machine"
 
 [element_kind]
+group = "Group"
 entity = "Entity"
 associative_entity = "Associative entity"
 relationship = "Relationship"

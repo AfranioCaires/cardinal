@@ -25,6 +25,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let d = &doc.diagram;
+        if matches!(e.kind, ElementKind::Group) {
+            return self.panel_group(t, d, e, cx);
+        }
         let mut out = self.section_name(t, d, e);
         match &e.kind {
             ElementKind::AssociativeEntity => {
@@ -75,6 +78,7 @@ impl Workspace {
         if !matches!(e.kind, ElementKind::Line(_)) {
             out.extend(self.section_links(t, d, e, cx));
         }
+        out.extend(self.section_container(t, d, e, cx));
         if !matches!(e.kind, ElementKind::Cardinality(_)) {
             out.extend(self.section_colors(t, &e.style, e.line().is_some(), cx));
         }

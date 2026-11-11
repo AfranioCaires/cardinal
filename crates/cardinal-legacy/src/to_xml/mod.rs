@@ -229,7 +229,8 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
             shape_content(w, e, true, true);
             w.close(&tag);
         }
-        ElementKind::Cardinality(_) => {}
+        // The legacy format has no groups; their members are written on their own.
+        ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }
 

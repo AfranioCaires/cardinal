@@ -105,7 +105,10 @@ pub(crate) fn ghost(
 const TEAR_OFF_Y: f32 = 80.0;
 
 /// Where the pointer lands on a torn-off window, measured from its top-left corner: over its first tab.
-const GRIP: Point<Pixels> = Point { x: px(160.0), y: px(16.0) };
+const GRIP: Point<Pixels> = Point {
+    x: px(160.0),
+    y: px(16.0),
+};
 
 /// An invisible element that follows the pointer for the whole window while a tab is dragged.
 ///
@@ -155,7 +158,12 @@ impl Workspace {
     /// The tab becomes a new window under the pointer, and the system then moves that window until the button is
     /// released. The only tab of a window moves the window itself instead. Either way, a window released over another
     /// window's tab strip joins it.
-    pub(crate) fn tab_dragged(&mut self, p: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn tab_dragged(
+        &mut self,
+        p: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.tab_drag else {
             return;
         };
@@ -177,7 +185,10 @@ impl Workspace {
         };
         let d = self.take_doc(i, cx);
         let origin = window.bounds().origin + p - GRIP;
-        let bounds = Bounds { origin, size: window.bounds().size };
+        let bounds = Bounds {
+            origin,
+            size: window.bounds().size,
+        };
         let handle = crate::open_main_window(cx, Vec::new(), vec![d], Some(bounds));
         let moving = handle
             .update(cx, |_, w, _| super::window_move::follow_pointer(w))
@@ -221,7 +232,11 @@ impl Workspace {
             return;
         };
         // A release over this window is a tear-off, never a move to a window hidden behind it.
-        let others = if inside { Vec::new() } else { self.other_windows(window, cx) };
+        let others = if inside {
+            Vec::new()
+        } else {
+            self.other_windows(window, cx)
+        };
         for (h, ws) in others {
             let Some(ws) = ws.upgrade() else { continue };
             let hit = h
@@ -243,7 +258,15 @@ impl Workspace {
         }
         let d = self.take_doc(i, cx);
         let size = window.bounds().size;
-        let _ = crate::open_main_window(cx, Vec::new(), vec![d], Some(Bounds { origin: screen - GRIP, size }));
+        let _ = crate::open_main_window(
+            cx,
+            Vec::new(),
+            vec![d],
+            Some(Bounds {
+                origin: screen - GRIP,
+                size,
+            }),
+        );
     }
 
     /// Every other open workspace window.

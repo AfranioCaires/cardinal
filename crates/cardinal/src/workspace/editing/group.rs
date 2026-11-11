@@ -1,0 +1,92 @@
+use super::*;
+use cardinal_i18n::{tr, tr_n};
+
+use cardinal_core::ElementId;
+use gpui::Context;
+
+impl Workspace {
+    /// Wraps the selection in a new group and selects it, as one undo step.
+    pub fn group_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids = doc.selection.clone();
+        if ids.len() < 2 {
+            return;
+        }
+        let mut made = None;
+        doc.edit(tr!("workspace.edit.group"), |d| made = d.group(&ids));
+        let Some(g) = made else { return };
+        doc.select(vec![g]);
+        let members = doc
+            .diagram
+            .elements
+            .iter()
+            .filter(|e| e.owner == Some(g))
+            .count();
+        self.say(tr_n!("workspace.grouped_n", members), Tone::Info);
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Dissolves the selected groups and selects their members, as one undo step.
+    pub fn ungroup_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids = doc.selection.clone();
+        if !ids.iter().any(|id| is_group(doc, *id)) {
+            return;
+        }
+        let mut freed = Vec::new();
+        doc.edit(tr!("workspace.edit.ungroup"), |d| freed = d.ungroup(&ids));
+        let kept = ids.into_iter().filter(|id| doc.diagram.get(*id).is_some());
+        let picked: Vec<ElementId> = freed.into_iter().chain(kept).collect();
+        doc.select(picked);
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Turns the container flag of the selected shapes on or off, as one undo step.
+    pub fn set_container(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids = doc.selection.clone();
+        doc.edit(tr!("workspace.edit.container"), |d| {
+            for id in &ids {
+                let freed: Vec<ElementId> = d
+                    .elements
+                    .iter()
+                    .filter(|e| e.owner == Some(*id))
+                    .map(|e| e.id)
+                    .collect();
+                let Some(e) = d.get_mut(*id) else { continue };
+                if !e.kind.can_contain() || e.parent.is_some() {
+                    continue;
+                }
+                e.container = on;
+                let inside = e.bounds;
+                if !on {
+                    for e in d.elements.iter_mut().filter(|e| freed.contains(&e.id)) {
+                        e.owner = None;
+                    }
+                    continue;
+                }
+                // Free shapes already sitting inside join the new container.
+                let loose: Vec<ElementId> = d
+                    .elements
+                    .iter()
+                    .filter(|e| {
+                        e.id != *id && e.owner.is_none() && inside.contains(e.bounds.center())
+                    })
+                    .map(|e| e.id)
+                    .collect();
+                d.adopt(&loose);
+            }
+        });
+        self.inspector.invalidate();
+        cx.notify();
+    }
+}
+
+/// True when `id` is a group in `doc`.
+pub fn is_group(doc: &Document, id: ElementId) -> bool {
+    doc.diagram
+        .get(id)
+        .is_some_and(|e| matches!(e.kind, ElementKind::Group))
+}

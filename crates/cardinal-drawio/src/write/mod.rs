@@ -101,6 +101,8 @@ pub(crate) struct Ctx<'a> {
     pub used: HashSet<String>,
     pub ids: HashMap<ElementId, String>,
     pub default_layer: String,
+    /// Cell ids of [`Diagram::layers`], in the same order; empty when the diagram has no layers of its own.
+    layer_ids: Vec<String>,
     frames: HashMap<String, Frame>,
 }
 
@@ -140,14 +142,28 @@ impl Ctx<'_> {
         }
     }
 
-    /// Parent id to write for an element: its preserved parent when that still exists, else the default layer.
+    /// Parent id to write for an element: its owner, else its preserved parent when that is a structural cell
+    /// that still exists, else its layer, else its preserved layer, else the default layer.
     pub fn parent_of(&self, e: &cardinal_core::Element) -> String {
+        if let Some(owner) = e.owner.and_then(|o| self.ids.get(&o)) {
+            return owner.clone();
+        }
         let own = self.ids.get(&e.id);
-        e.extra
+        let preserved = e
+            .extra
             .get(keys::PARENT)
-            .filter(|p| self.frames.contains_key(*p) && Some(*p) != own)
-            .cloned()
-            .unwrap_or_else(|| self.default_layer.clone())
+            .filter(|p| Some(*p) != own)
+            .and_then(|p| self.frames.get(p).map(|f| (p, f)));
+        if let Some((p, Frame::Structural { .. })) = preserved {
+            return p.clone();
+        }
+        if let Some(layer) = self.layer_ids.get(self.d.layer_index(e)) {
+            return layer.clone();
+        }
+        match preserved {
+            Some((p, Frame::Zero)) => p.clone(),
+            _ => self.default_layer.clone(),
+        }
     }
 
     /// Whether `id` names a cell written in this diagram.
@@ -175,7 +191,20 @@ fn model(d: &Diagram) -> Node {
         .get(keys::ROOT_ID)
         .cloned()
         .unwrap_or_else(|| "0".into());
-    let mut layers = fragments(d.extra.get(keys::LAYERS));
+    let mut layers = if d.layers.is_empty() {
+        fragments(d.extra.get(keys::LAYERS))
+    } else {
+        Vec::new()
+    };
+    let mut used = HashSet::from([root_id.clone()]);
+    let mut layer_ids = Vec::new();
+    for (i, l) in d.layers.iter().enumerate() {
+        let cell = fragments(l.extra.get(keys::LAYER_CELL)).into_iter().next();
+        let wanted = cell.as_ref().map(cell_id);
+        let id = unique(&mut used, wanted, format!("layer-{}", i + 1));
+        layers.push(layer_cell(cell, &id, &root_id, l));
+        layer_ids.push(id);
+    }
     if layers.is_empty() {
         layers.push(
             Node::new("mxCell")
@@ -185,7 +214,6 @@ fn model(d: &Diagram) -> Node {
     }
     let structural = fragments(d.extra.get(keys::STRUCTURAL));
 
-    let mut used = HashSet::from([root_id.clone()]);
     let mut frames = HashMap::from([(root_id.clone(), Frame::Zero)]);
     for l in &layers {
         let id = cell_id(l);
@@ -222,6 +250,7 @@ fn model(d: &Diagram) -> Node {
         used,
         ids,
         default_layer,
+        layer_ids,
         frames,
     };
 
@@ -234,6 +263,32 @@ fn model(d: &Diagram) -> Node {
     }
     m.children.push(root);
     m
+}
+
+/// The cell for layer `l`, based on the cell it was read from when there is one.
+fn layer_cell(read: Option<Node>, id: &str, root: &str, l: &cardinal_core::Layer) -> Node {
+    let mut n = read.unwrap_or_else(|| Node::new("mxCell"));
+    n.set("id", id);
+    n.set("parent", root);
+    n.set("value", l.name.as_str());
+    if l.hidden {
+        n.set("visible", "0");
+    } else {
+        n.unset("visible");
+    }
+    let mut style = crate::style::StyleMap::parse(n.attr("style").unwrap_or_default());
+    if l.locked {
+        style.set("locked", "1");
+    } else {
+        style.remove("locked");
+    }
+    let style = style.to_string();
+    if style.is_empty() {
+        n.unset("style");
+    } else {
+        n.set("style", style);
+    }
+    n
 }
 
 /// The id of a cell or of the wrapper around it.

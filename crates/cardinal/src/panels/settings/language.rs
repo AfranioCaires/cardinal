@@ -1,4 +1,6 @@
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+};
 use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
 
@@ -12,14 +14,22 @@ fn matches(query: &str, code: &str) -> bool {
     let q = query.trim().to_lowercase();
     q.is_empty()
         || code.to_lowercase().contains(&q)
-        || cardinal_i18n::language_name(code).to_lowercase().contains(&q)
+        || cardinal_i18n::language_name(code)
+            .to_lowercase()
+            .contains(&q)
 }
 
 impl Workspace {
     /// A search box over every compiled-in language, each listed under its own name; picking one applies it at once.
     ///
     /// Used by the settings dialog and the first-run setup, so both offer the same list as languages are added.
-    pub(crate) fn language_picker(&self, t: &Tokens, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn language_picker(
+        &self,
+        t: &Tokens,
+        width: f32,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let query = self.panes.lang_search.read(cx).value().to_string();
         let current = cardinal_i18n::language();
         let hov = t.hover;
@@ -49,11 +59,21 @@ impl Workspace {
                         div()
                             .flex_1()
                             .text_size(px(13.0))
-                            .when(on, |d| d.text_color(t.accent_text).font_weight(FontWeight::SEMIBOLD))
+                            .when(on, |d| {
+                                d.text_color(t.accent_text)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
                             .child(cardinal_i18n::language_name(code)),
                     )
-                    .child(div().text_size(px(11.5)).text_color(t.text_faint).child(code))
-                    .when(on, |d| d.child(ui::icon(IconName::Check, t.accent_text, 15.0)))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(t.text_faint)
+                            .child(code),
+                    )
+                    .when(on, |d| {
+                        d.child(ui::icon(IconName::Check, t.accent_text, 15.0))
+                    })
             })
             .collect();
         let empty = rows.is_empty();
@@ -62,7 +82,11 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(Input::new(&self.panes.lang_search).prefix(ui::icon(IconName::Search, t.text_muted, 13.0)))
+            .child(Input::new(&self.panes.lang_search).prefix(ui::icon(
+                IconName::Search,
+                t.text_muted,
+                13.0,
+            )))
             .child(
                 div()
                     .id("lang-list")

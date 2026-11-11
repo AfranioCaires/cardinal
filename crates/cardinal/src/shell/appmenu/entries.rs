@@ -8,8 +8,8 @@ use cardinal_core::DiagramKind;
 use cardinal_core::ElementKind;
 
 use crate::panels::palette::Cmd;
-use crate::workspace::imports::ImportKind;
 use crate::tools::Tool;
+use crate::workspace::imports::ImportKind;
 use crate::workspace::Workspace;
 
 impl Workspace {
@@ -55,9 +55,21 @@ impl Workspace {
         v.push(Entry::Sub {
             label: tr!("menu.import"),
             items: vec![
-                (tr!("palette.import_sql").to_string(), "", Cmd::Import(ImportKind::Sql)),
-                (tr!("palette.import_prisma").to_string(), "", Cmd::Import(ImportKind::Prisma)),
-                (tr!("palette.import_mermaid").to_string(), "", Cmd::Import(ImportKind::Mermaid)),
+                (
+                    tr!("palette.import_sql").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Sql),
+                ),
+                (
+                    tr!("palette.import_prisma").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Prisma),
+                ),
+                (
+                    tr!("palette.import_mermaid").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Mermaid),
+                ),
             ],
         });
         if has_doc {
@@ -275,14 +287,39 @@ impl Workspace {
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
         v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));
         v.push(Entry::item(tr!("menu.copy_drawio"), "", Cmd::CopyDrawio));
-        v.push(Entry::item(tr!("menu.export_selection"), "Ctrl E", Cmd::ExportPng));
+        v.push(Entry::item(
+            tr!("menu.export_selection"),
+            "Ctrl E",
+            Cmd::ExportPng,
+        ));
         v.push(Entry::item(tr!("menu.duplicate"), "Ctrl D", Cmd::Duplicate));
         v.push(Entry::Rule);
-        v.push(Entry::item(tr!("menu.copy_style"), "Ctrl Shift C", Cmd::CopyStyle(None)));
+        v.push(Entry::item(
+            tr!("menu.copy_style"),
+            "Ctrl Shift C",
+            Cmd::CopyStyle(None),
+        ));
         if crate::workspace::editing::style_clip::has_copied_style() {
-            v.push(Entry::item(tr!("menu.paste_style"), "Ctrl Shift V", Cmd::PasteStyle));
+            v.push(Entry::item(
+                tr!("menu.paste_style"),
+                "Ctrl Shift V",
+                Cmd::PasteStyle,
+            ));
         }
         v.push(Entry::item(tr!("menu.lock"), "Ctrl Alt L", Cmd::Lock));
+        if !one {
+            v.push(Entry::item(tr!("menu.group"), "Ctrl G", Cmd::Group));
+        }
+        let groups = picked
+            .iter()
+            .any(|e| matches!(e.kind, cardinal_core::ElementKind::Group));
+        if groups {
+            v.push(Entry::item(
+                tr!("menu.ungroup"),
+                "Ctrl Shift U",
+                Cmd::Ungroup,
+            ));
+        }
         v.push(Entry::Rule);
         if !one {
             v.push(Entry::item(

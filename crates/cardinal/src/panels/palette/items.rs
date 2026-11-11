@@ -124,6 +124,24 @@ impl Workspace {
                 );
                 add(tr!("palette.lock_selection"), "Ctrl Alt L", Cmd::Lock);
             }
+            if doc.is_some_and(|d| d.selection.len() > 1) {
+                add(tr!("palette.group"), "Ctrl G", Cmd::Group);
+            }
+            if doc.is_some_and(|d| {
+                d.selection
+                    .iter()
+                    .any(|id| crate::workspace::editing::is_group(d, *id))
+            }) {
+                add(tr!("palette.ungroup"), "Ctrl Shift U", Cmd::Ungroup);
+            }
+            let first = doc.and_then(|d| d.selection.first().and_then(|id| d.diagram.get(*id)));
+            if let Some(e) = first.filter(|e| e.kind.can_contain() && e.parent.is_none()) {
+                let label = [
+                    tr!("palette.make_container"),
+                    tr!("palette.unmake_container"),
+                ][e.container as usize];
+                add(label, "", Cmd::Container(!e.container));
+            }
             if crate::workspace::editing::style_clip::has_copied_style() {
                 add(tr!("palette.paste_style"), "Ctrl Shift V", Cmd::PasteStyle);
             }

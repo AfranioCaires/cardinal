@@ -85,7 +85,12 @@ impl Workspace {
                 }
             }
         }
-        for e in doc.diagram.elements.iter().filter(|e| e.locked && !e.kind.is_line()) {
+        for e in doc
+            .diagram
+            .elements
+            .iter()
+            .filter(|e| e.locked && !e.kind.is_line())
+        {
             lock_badge(&mut over, layout::drawn_bounds(e), zoom, t);
         }
         let show_ports = matches!(self.drag, Drag::None);
@@ -109,7 +114,12 @@ impl Workspace {
         }
         for id in &doc.selection {
             if let Some(e) = doc.diagram.get(*id) {
-                push_outline(&mut over, &doc.diagram, e, sel_stroke.unwrap());
+                let group = matches!(e.kind, cardinal_core::ElementKind::Group);
+                let s = Stroke {
+                    dashed: group,
+                    ..sel_stroke.unwrap()
+                };
+                push_outline(&mut over, &doc.diagram, e, s);
             }
         }
         for (a, b) in &self.guides {
@@ -174,6 +184,23 @@ impl Workspace {
                     radius: 0.0,
                 });
             }
+            Drag::Move { recorded: true, .. } => {
+                if let Some(c) = drop_target(doc) {
+                    over.insert(
+                        0,
+                        Prim::Rect {
+                            r: c.inflate(4.0 / zoom),
+                            fill: Some(t.selection_wash),
+                            stroke: Some(Stroke {
+                                color: t.selection,
+                                width: 1.5 / zoom,
+                                dashed: true,
+                            }),
+                            radius: 4.0 / zoom,
+                        },
+                    );
+                }
+            }
             Drag::Link { from, cur, .. } => {
                 if let Some(e) = doc.diagram.get(*from) {
                     over.push(Prim::Path {
@@ -216,6 +243,20 @@ impl Workspace {
             _ => CursorStyle::Crosshair,
         }
     }
+}
+
+/// Bounds of the container the first moved shape would join if dropped now, when that is not the one already holding it.
+fn drop_target(doc: &Document) -> Option<Rect> {
+    let d = &doc.diagram;
+    let first = doc
+        .selection
+        .iter()
+        .filter_map(|id| d.get(*id))
+        .find(|e| !e.kind.is_line() && e.parent.is_none())?;
+    let mut skip: HashSet<ElementId> = doc.selection.iter().copied().collect();
+    skip.extend(d.held_by(&doc.selection));
+    let c = d.container_at(layout::drawn_bounds(first).center(), &skip)?;
+    (Some(c) != first.owner).then(|| d.get(c).map(layout::drawn_bounds))?
 }
 
 /// A small padlock inside the top-right corner of `b`, the same size on screen at any zoom.

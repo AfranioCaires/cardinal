@@ -11,7 +11,11 @@ mod conceptual;
 mod diagram;
 mod element;
 pub mod extra;
+/// Adding, removing and reordering layers.
+mod layering;
 mod logical;
+/// Groups, containers and layers: which element holds which, and what is shown.
+mod owner;
 /// Bold, italic and colored stretches of element text.
 mod rich;
 mod style;
@@ -20,6 +24,7 @@ pub use conceptual::*;
 pub use diagram::*;
 pub use element::*;
 pub use logical::*;
+pub use owner::*;
 pub use rich::*;
 pub use style::*;
 

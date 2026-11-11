@@ -29,15 +29,17 @@ pub enum Side {
     /// Text-format and Mermaid editor; conceptual and logical diagrams only.
     Text,
     Comments,
+    Layers,
 }
 
 impl Side {
-    const ALL: [Side; 5] = [
+    const ALL: [Side; 6] = [
         Side::Inspector,
         Side::Check,
         Side::Sql,
         Side::Text,
         Side::Comments,
+        Side::Layers,
     ];
 
     fn label(self) -> &'static str {
@@ -47,12 +49,13 @@ impl Side {
             Side::Sql => tr!("side.sql"),
             Side::Text => tr!("side.text"),
             Side::Comments => tr!("side.comments"),
+            Side::Layers => tr!("side.layers"),
         }
     }
 
     fn fits(self, kind: DiagramKind) -> bool {
         match self {
-            Side::Inspector | Side::Comments => true,
+            Side::Inspector | Side::Comments | Side::Layers => true,
             Side::Check | Side::Sql | Side::Text => {
                 matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
             }
@@ -177,7 +180,7 @@ impl Workspace {
             .overflow_x_scroll();
         let text_tabs = Side::ALL
             .into_iter()
-            .filter(|s| s.fits(kind) && *s != Side::Comments);
+            .filter(|s| s.fits(kind) && !matches!(s, Side::Comments | Side::Layers));
         for side in text_tabs {
             let active = side == shown;
             let hov = t.hover;
@@ -224,6 +227,16 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(2.0))
+                    .child(
+                        ui::icon_button(t, "side-layers", IconName::Layers, shown == Side::Layers)
+                            .tooltip(|w, cx| {
+                                gpui_component::tooltip::Tooltip::new(tr!("side.layers"))
+                                    .build(w, cx)
+                            })
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.toggle_side(Side::Layers, cx)),
+                            ),
+                    )
                     .child(
                         ui::icon_button(
                             t,
@@ -272,6 +285,7 @@ impl Workspace {
             Side::Sql => self.render_sql(t, cx).into_any_element(),
             Side::Text => self.render_text(t, window, cx).into_any_element(),
             Side::Comments => self.render_comments(t, window, cx).into_any_element(),
+            Side::Layers => self.render_layers(t, cx).into_any_element(),
         };
         div()
             .relative()

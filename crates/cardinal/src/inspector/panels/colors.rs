@@ -1,6 +1,8 @@
 use cardinal_core::Style;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+};
 use gpui_kit_assets::IconName;
 
 use crate::inspector::colors::{rgba, swatch, to_hex, Slot};
@@ -83,7 +85,11 @@ impl Workspace {
                             .child(SharedString::from(value)),
                     )
                     .child(crate::ui::icon(
-                        if open { IconName::ChevronUp } else { IconName::ChevronDown },
+                        if open {
+                            IconName::ChevronUp
+                        } else {
+                            IconName::ChevronDown
+                        },
                         t.text_muted,
                         12.0,
                     ))
@@ -125,12 +131,20 @@ impl Workspace {
             .enumerate()
             .map(|(i, c)| {
                 let tip = c.map_or(tr!("inspector.color_default"), |_| slot.label(false));
-                swatch(t, format!("color-{slot:?}-{i}"), c, None, c == current, 20.0, false)
-                    .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.set_color(slot, c, cx);
-                        this.show_hex(window, cx);
-                    }))
+                swatch(
+                    t,
+                    format!("color-{slot:?}-{i}"),
+                    c,
+                    None,
+                    c == current,
+                    20.0,
+                    false,
+                )
+                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_color(slot, c, cx);
+                    this.show_hex(window, cx);
+                }))
             })
             .collect();
         div()

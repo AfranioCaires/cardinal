@@ -146,7 +146,11 @@ impl Workspace {
     }
 
     /// The update card, left out on the web where there is nothing to install.
-    pub(crate) fn about_updates(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    pub(crate) fn about_updates(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
         if cfg!(target_family = "wasm") {
             return None;
         }

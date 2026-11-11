@@ -12,7 +12,12 @@ use crate::workspace::Workspace;
 const INTERVALS: [u32; 4] = [10, 20, 60, 300];
 
 /// A labelled control, with an optional line of explanation under the label.
-fn field(t: &Tokens, label: &'static str, hint: Option<&'static str>, control: AnyElement) -> AnyElement {
+fn field(
+    t: &Tokens,
+    label: &'static str,
+    hint: Option<&'static str>,
+    control: AnyElement,
+) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -22,12 +27,9 @@ fn field(t: &Tokens, label: &'static str, hint: Option<&'static str>, control: A
                 .flex()
                 .flex_col()
                 .child(div().text_size(px(12.5)).child(label))
-                .children(hint.map(|h| {
-                    div()
-                        .text_size(px(11.5))
-                        .text_color(t.text_muted)
-                        .child(h)
-                })),
+                .children(
+                    hint.map(|h| div().text_size(px(11.5)).text_color(t.text_muted).child(h)),
+                ),
         )
         .child(control)
         .into_any_element()
@@ -39,12 +41,7 @@ fn switches(heading: &'static str, rows: Vec<AnyElement>) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(2.0))
-        .child(
-            div()
-                .pb(px(4.0))
-                .text_size(px(12.5))
-                .child(heading),
-        )
+        .child(div().pb(px(4.0)).text_size(px(12.5)).child(heading))
         .children(rows)
         .into_any_element()
 }
@@ -72,7 +69,10 @@ impl Workspace {
         });
 
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let fam_at = FAMILIES.iter().position(|f| f.id == look.family).unwrap_or(0);
+        let fam_at = FAMILIES
+            .iter()
+            .position(|f| f.id == look.family)
+            .unwrap_or(0);
         let r = run.clone();
         let family = ui::segmented(t, "settings-family", &names, fam_at, move |i, w, cx| {
             r(Cmd::Family(FAMILIES[i].id), w, cx)
@@ -85,7 +85,11 @@ impl Workspace {
             .iter()
             .map(|a| {
                 let id = a.id;
-                let c = gpui::rgb(if t.dark { a.dark.accent } else { a.light.accent });
+                let c = gpui::rgb(if t.dark {
+                    a.dark.accent
+                } else {
+                    a.light.accent
+                });
                 let on = id == current;
                 let name = a.label();
                 div()
@@ -96,10 +100,16 @@ impl Workspace {
                     .justify_center()
                     .rounded_full()
                     .border_2()
-                    .border_color(if on { c } else { gpui::transparent_black().into() })
+                    .border_color(if on {
+                        c
+                    } else {
+                        gpui::transparent_black().into()
+                    })
                     .cursor_pointer()
                     .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(name).build(w, cx))
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_accent(id, window, cx)))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.set_accent(id, window, cx)),
+                    )
                     .child(div().size(px(18.0)).rounded_full().bg(c))
             })
             .collect();
@@ -116,7 +126,11 @@ impl Workspace {
                 t,
                 tr!("settings.accent"),
                 None,
-                div().flex().gap(px(6.0)).children(accents).into_any_element(),
+                div()
+                    .flex()
+                    .gap(px(6.0))
+                    .children(accents)
+                    .into_any_element(),
             ))
             .child(field(
                 t,
@@ -127,10 +141,17 @@ impl Workspace {
             .into_any_element()
     }
 
-    pub(super) fn settings_editing(&self, t: &Tokens, run: &Runner, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_editing(
+        &self,
+        t: &Tokens,
+        run: &Runner,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let switch = |id: &'static str, label: &'static str, on: bool, cmd: Cmd| {
             let r = run.clone();
-            ui::toggle(t, id, label, on, true, move |_, w, cx| r(cmd.clone(), w, cx))
+            ui::toggle(t, id, label, on, true, move |_, w, cx| {
+                r(cmd.clone(), w, cx)
+            })
         };
         div()
             .flex()
@@ -139,7 +160,12 @@ impl Workspace {
             .child(switches(
                 tr!("settings.canvas"),
                 vec![
-                    switch("settings-snap", tr!("settings.snap"), !self.settings.snap_off, Cmd::Snap),
+                    switch(
+                        "settings-snap",
+                        tr!("settings.snap"),
+                        !self.settings.snap_off,
+                        Cmd::Snap,
+                    ),
                     switch(
                         "settings-minimap",
                         tr!("settings.minimap"),
@@ -225,14 +251,19 @@ impl Workspace {
                             ))),
                     )
                     .child(
-                        ui::button(t, "settings-clear-recent", tr!("settings.clear_recent"), Kind::Quiet)
-                            .h(px(28.0))
-                            .px(px(12.0))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.settings.recent.clear();
-                                this.settings.save();
-                                cx.notify();
-                            })),
+                        ui::button(
+                            t,
+                            "settings-clear-recent",
+                            tr!("settings.clear_recent"),
+                            Kind::Quiet,
+                        )
+                        .h(px(28.0))
+                        .px(px(12.0))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.settings.recent.clear();
+                            this.settings.save();
+                            cx.notify();
+                        })),
                     )
                     .into_any_element(),
             ))
@@ -256,7 +287,10 @@ impl Workspace {
             .flex_col()
             .gap(px(14.0))
             .child(self.about_header(t))
-            .children(self.about_updates(t, cx).map(|u| div().mx(px(-24.0)).child(u)))
+            .children(
+                self.about_updates(t, cx)
+                    .map(|u| div().mx(px(-24.0)).child(u)),
+            )
             .child(self.about_details(t))
             .child(self.about_links(t, cx))
             .into_any_element()

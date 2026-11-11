@@ -214,7 +214,9 @@ impl Workspace {
             .elements
             .iter()
             .rev()
-            .filter(|e| crate::canvas::connectable(&e.kind) && e.parent.is_none() && !e.locked)
+            .filter(|e| {
+                crate::canvas::connectable(&e.kind) && e.parent.is_none() && d.diagram.pickable(e)
+            })
             .find(|e| layout::drawn_bounds(e).inflate(reach).contains(p))
             .map(|e| e.id)
     }

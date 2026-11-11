@@ -193,6 +193,6 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
             shape::glyph_shape(cx, e, shape, &s)
         }
         ElementKind::Shape { .. } => shape::outline_shape(cx, e, &s),
-        ElementKind::Line(_) | ElementKind::Cardinality(_) => {}
+        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }

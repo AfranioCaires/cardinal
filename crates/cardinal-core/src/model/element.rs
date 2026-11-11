@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
-use super::{Attribute, CardLabel, ElementId, RichText, Specialization, Style, Table};
+use super::{Attribute, CardLabel, ElementId, LayerId, RichText, Specialization, Style, Table};
 use crate::geom::{Color, Point, Rect};
 
 /// One end of a [`Line`]: the element it is glued to (if any), its decoration and its label.
@@ -127,6 +127,8 @@ pub enum ElementKind {
     Legend {
         items: Vec<LegendItem>,
     },
+    /// An invisible frame around the elements it owns, which are picked and moved as one. Its bounds follow its members.
+    Group,
     /// A named glyph from the [`crate::shapes`] catalogue, used by flowchart, activity, WBS and free diagrams.
     Shape {
         /// Catalogue id. Legacy ids are normalized by [`crate::shapes::deserialize_id`] on load.
@@ -149,6 +151,13 @@ impl ElementKind {
     pub fn is_line(&self) -> bool {
         matches!(self, ElementKind::Line(_))
     }
+    /// Whether an element of this kind can be made a container: anything drawn as a box, not lines, cardinality labels or groups.
+    pub fn can_contain(&self) -> bool {
+        !matches!(
+            self,
+            ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
+        )
+    }
     /// Localized display name of the kind, or the shape's own label for [`ElementKind::Shape`].
     pub fn label(&self) -> &str {
         match self {
@@ -163,6 +172,7 @@ impl ElementKind {
             ElementKind::Line(_) => tr!("core.element_kind.line"),
             ElementKind::Text => tr!("core.element_kind.text"),
             ElementKind::Legend { .. } => tr!("core.element_kind.legend"),
+            ElementKind::Group => tr!("core.element_kind.group"),
             ElementKind::Shape { shape } => {
                 crate::shapes::def(shape).map_or(shape.as_str(), |d| d.label())
             }
@@ -194,6 +204,15 @@ pub struct Element {
     /// Owning element, such as the entity an attribute belongs to. Removing or moving the parent affects this element too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ElementId>,
+    /// Group or container that holds this element: moving, copying or deleting the holder takes it along.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<ElementId>,
+    /// Elements dropped inside a container become owned by it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub container: bool,
+    /// Layer the element is drawn on; `None` is the diagram's first layer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<LayerId>,
     /// Locked elements are drawn as usual but cannot be picked, moved or selected on the canvas until unlocked.
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
@@ -227,6 +246,9 @@ impl Element {
             style: Style::default(),
             rich: None,
             parent: None,
+            owner: None,
+            container: false,
+            layer: None,
             locked: false,
             extra: BTreeMap::new(),
         }

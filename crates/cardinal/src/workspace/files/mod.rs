@@ -67,7 +67,10 @@ impl Workspace {
             match std::fs::read(path) {
                 Ok(bytes) => self.import_bytes(kind, &file, bytes, cx),
                 Err(e) => {
-                    self.say(tr!("workspace.read_failed", name = file, error = e), Tone::Error);
+                    self.say(
+                        tr!("workspace.read_failed", name = file, error = e),
+                        Tone::Error,
+                    );
                     cx.notify();
                 }
             }
