@@ -16,6 +16,8 @@ mod c4;
 mod dfd;
 /// The Event Storming starter.
 mod storm;
+/// The BPMN order fulfillment starter.
+mod bpmn;
 /// The office network starter.
 mod network;
 /// The wireframe starter.
@@ -47,16 +49,18 @@ pub enum Template {
     C4,
     Dfd,
     EventStorming,
+    Bpmn,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 20] = [
+    pub const ALL: [Template; 21] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
+        Template::Bpmn,
         Template::Dfd,
         Template::EventStorming,
         Template::Architecture,
@@ -95,6 +99,7 @@ impl Template {
             Template::C4 => DiagramKind::C4,
             Template::Dfd => DiagramKind::Dfd,
             Template::EventStorming => DiagramKind::EventStorming,
+            Template::Bpmn => DiagramKind::Bpmn,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -120,6 +125,7 @@ impl Template {
             Template::C4 => tr!("templates.c4.name"),
             Template::Dfd => tr!("templates.dfd.name"),
             Template::EventStorming => tr!("templates.storm.name"),
+            Template::Bpmn => tr!("templates.bpmn.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -146,6 +152,7 @@ impl Template {
             Template::C4 => tr!("templates.c4.detail"),
             Template::Dfd => tr!("templates.dfd.detail"),
             Template::EventStorming => tr!("templates.storm.detail"),
+            Template::Bpmn => tr!("templates.bpmn.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -172,6 +179,7 @@ impl Template {
             Template::C4 => c4::c4(),
             Template::Dfd => dfd::dfd(),
             Template::EventStorming => storm::storm(),
+            Template::Bpmn => bpmn::bpmn(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

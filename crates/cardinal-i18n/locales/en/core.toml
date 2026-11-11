@@ -20,6 +20,7 @@ network = "Network"
 c4 = "C4 model"
 dfd = "Data flow"
 event_storming = "Event Storming"
+bpmn = "BPMN process"
 
 [element_kind]
 group = "Group"

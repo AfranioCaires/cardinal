@@ -48,6 +48,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         super::feature::feature(cx, e, s);
         return;
     }
+    if let Glyph::Bpmn(k) = g {
+        super::bpmn::bpmn(cx, e, k, s);
+        return;
+    }
     if let Glyph::Sticky(k) = g {
         super::sticky::sticky(cx, e, k, s);
         return;

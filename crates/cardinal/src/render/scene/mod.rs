@@ -218,6 +218,8 @@ mod c4;
 mod dfd;
 /// Event Storming sticky notes.
 mod sticky;
+/// BPMN events, gateways, tasks, data, pools and lanes.
+mod bpmn;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

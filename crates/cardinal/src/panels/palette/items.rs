@@ -102,6 +102,11 @@ impl Workspace {
             "",
             Cmd::Import(crate::workspace::imports::ImportKind::Outline),
         );
+        add(
+            tr!("palette.import_bpmn"),
+            "",
+            Cmd::Import(crate::workspace::imports::ImportKind::Bpmn),
+        );
 
         add(tr!("palette.import_database"), "", Cmd::Connect);
         if doc.is_some() {

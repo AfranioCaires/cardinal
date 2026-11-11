@@ -40,6 +40,12 @@ pub const NUMBER: &str = "number";
 pub const DFD_NOTATION: &str = "dfd_notation";
 /// Data flow diagram extra: the number of the process this diagram explodes, such as `1`; missing at level 1.
 pub const DFD_PARENT: &str = "dfd_parent";
+/// BPMN event extra: what sets it off, `message`, `timer` or `error`; a plain event when missing.
+pub const BPMN_TRIGGER: &str = "bpmn_trigger";
+/// BPMN gateway extra: `parallel` or `inclusive`; exclusive when missing.
+pub const BPMN_GATEWAY: &str = "bpmn_gateway";
+/// BPMN task extra: `user`, `service`, `manual`, `script`, `send` or `receive`; a plain task when missing.
+pub const BPMN_TASK: &str = "bpmn_task";
 /// Mind map topic extra: `1` when the branch below it is folded away.
 pub const COLLAPSED: &str = "collapsed";
 /// Mind map element extra: the id of the folded topic that hides it.

@@ -155,6 +155,7 @@ impl Workspace {
                 Some(cardinal_core::DiagramKind::C4) => tr!("canvas.hint_c4"),
                 Some(cardinal_core::DiagramKind::Dfd) => tr!("canvas.hint_dfd"),
                 Some(cardinal_core::DiagramKind::EventStorming) => tr!("canvas.hint_event_storming"),
+                Some(cardinal_core::DiagramKind::Bpmn) => tr!("canvas.hint_bpmn"),
                 _ => tr!("canvas.hint_entity"),
             };
             d.absolute()

@@ -206,6 +206,9 @@ pub fn connect_shapes(
             }
         }
     }
+    if d.kind == DiagramKind::Bpmn {
+        crate::bpmn::style_flow(d, line);
+    }
     if let Some(answer) = branch_answer(d, a, line) {
         if let Some(e) = d.get_mut(line) {
             e.text = answer.into();

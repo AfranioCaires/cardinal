@@ -69,6 +69,31 @@ pub enum Glyph {
     Dfd(Dfd),
     /// An Event Storming sticky note, in its kind's color.
     Sticky(Sticky),
+    /// A BPMN 2.0 element; events, gateways and tasks take their variant from extras.
+    Bpmn(Bpmn),
+}
+
+/// The elements of BPMN 2.0 process diagrams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bpmn {
+    /// Where a process starts: a thin circle.
+    Start,
+    /// Something that happens along the way: a double circle.
+    Intermediate,
+    /// Where a path of the process ends: a thick circle.
+    End,
+    /// A unit of work: a rounded box.
+    Task,
+    /// A task made of its own process, collapsed: a rounded box with a plus.
+    Subprocess,
+    /// Where the flow splits or joins: a diamond.
+    Gateway,
+    /// Information the process reads or writes: a page with a folded corner.
+    DataObject,
+    /// A participant holding its own process, named on a band at its left.
+    Pool,
+    /// A role or department inside a pool, named on a band at its left.
+    Lane,
 }
 
 /// The sticky notes of Event Storming.
@@ -258,6 +283,7 @@ impl Glyph {
                 | Glyph::Ui(Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel)
                 | Glyph::Zone
                 | Glyph::C4(C4::Boundary)
+                | Glyph::Bpmn(Bpmn::Pool | Bpmn::Lane)
         )
     }
 }
@@ -303,9 +329,9 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Dfd as D, EventStorming as G, Excalidraw as X, Flowchart as F,
-    Free as L, MindMap as N, Network as K, OrgChart as O, Sequence as Q, State as T,
-    SystemDesign as Y, Tree as R, UseCase as U, Wbs as E, Wireframe as W, C4 as V,
+    Activity as A, Bpmn as B, Class as C, Dfd as D, EventStorming as G, Excalidraw as X,
+    Flowchart as F, Free as L, MindMap as N, Network as K, OrgChart as O, Sequence as Q,
+    State as T, SystemDesign as Y, Tree as R, UseCase as U, Wbs as E, Wireframe as W, C4 as V,
 };
 use Glyph::*;
 use Icon::*;
@@ -1541,6 +1567,96 @@ pub const SHAPES: &[ShapeDef] = &[
         1200.0,
         230.0,
         "shapes.text.es_context",
+    ),
+    s(
+        B,
+        "bpmn_start",
+        "",
+        "shapes.label.bpmn_start",
+        Bpmn(Bpmn::Start),
+        36.0,
+        36.0,
+        "shapes.text.bpmn_start",
+    ),
+    s(
+        B,
+        "bpmn_task",
+        "",
+        "shapes.label.bpmn_task",
+        Bpmn(Bpmn::Task),
+        120.0,
+        80.0,
+        "shapes.text.bpmn_task",
+    ),
+    s(
+        B,
+        "bpmn_gateway",
+        "",
+        "shapes.label.bpmn_gateway",
+        Bpmn(Bpmn::Gateway),
+        50.0,
+        50.0,
+        "shapes.text.bpmn_gateway",
+    ),
+    s(
+        B,
+        "bpmn_intermediate",
+        "",
+        "shapes.label.bpmn_intermediate",
+        Bpmn(Bpmn::Intermediate),
+        36.0,
+        36.0,
+        "shapes.text.bpmn_intermediate",
+    ),
+    s(
+        B,
+        "bpmn_end",
+        "",
+        "shapes.label.bpmn_end",
+        Bpmn(Bpmn::End),
+        36.0,
+        36.0,
+        "shapes.text.bpmn_end",
+    ),
+    s(
+        B,
+        "bpmn_subprocess",
+        "",
+        "shapes.label.bpmn_subprocess",
+        Bpmn(Bpmn::Subprocess),
+        140.0,
+        90.0,
+        "shapes.text.bpmn_subprocess",
+    ),
+    s(
+        B,
+        "bpmn_data_object",
+        "",
+        "shapes.label.bpmn_data_object",
+        Bpmn(Bpmn::DataObject),
+        40.0,
+        50.0,
+        "shapes.text.bpmn_data_object",
+    ),
+    s(
+        B,
+        "bpmn_pool",
+        "",
+        "shapes.label.bpmn_pool",
+        Bpmn(Bpmn::Pool),
+        900.0,
+        250.0,
+        "shapes.text.bpmn_pool",
+    ),
+    s(
+        B,
+        "bpmn_lane",
+        "",
+        "shapes.label.bpmn_lane",
+        Bpmn(Bpmn::Lane),
+        870.0,
+        125.0,
+        "shapes.text.bpmn_lane",
     ),
 ];
 

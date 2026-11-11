@@ -82,11 +82,13 @@ pub enum DiagramKind {
     Dfd,
     /// Event Storming: sticky notes in the method's colors along a timeline, in bounded context lanes.
     EventStorming,
+    /// BPMN 2.0 business processes: events, tasks, gateways and data in pools and lanes.
+    Bpmn,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 21] = [
+    pub const ALL: [DiagramKind; 22] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -104,6 +106,7 @@ impl DiagramKind {
         DiagramKind::C4,
         DiagramKind::Dfd,
         DiagramKind::EventStorming,
+        DiagramKind::Bpmn,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -111,7 +114,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 18] = [
+    pub const SHAPE_KINDS: [DiagramKind; 19] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -126,6 +129,7 @@ impl DiagramKind {
         DiagramKind::C4,
         DiagramKind::Dfd,
         DiagramKind::EventStorming,
+        DiagramKind::Bpmn,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -164,6 +168,7 @@ impl DiagramKind {
             DiagramKind::C4 => tr!("core.diagram_kind.c4"),
             DiagramKind::Dfd => tr!("core.diagram_kind.dfd"),
             DiagramKind::EventStorming => tr!("core.diagram_kind.event_storming"),
+            DiagramKind::Bpmn => tr!("core.diagram_kind.bpmn"),
         }
     }
 
@@ -191,7 +196,8 @@ impl DiagramKind {
             | DiagramKind::Network
             | DiagramKind::C4
             | DiagramKind::Dfd
-            | DiagramKind::EventStorming => "tpLivre",
+            | DiagramKind::EventStorming
+            | DiagramKind::Bpmn => "tpLivre",
         }
     }
 

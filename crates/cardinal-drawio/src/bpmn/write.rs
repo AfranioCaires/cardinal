@@ -1,0 +1,230 @@
+use std::collections::HashMap;
+
+use cardinal_core::bpmn::{flow_of, part_of, pool_of, trigger, Flow};
+use cardinal_core::shapes::Bpmn;
+use cardinal_core::{Diagram, Element, ElementId, Rect};
+
+use super::{definition, tag, MODEL};
+use crate::xml::Node;
+
+/// A flow of the diagram: its XML id, its ends' XML ids, its text, what it stands for and its waypoints.
+struct Edge<'a> {
+    id: String,
+    from: (ElementId, String),
+    to: (ElementId, String),
+    text: &'a str,
+    flow: Flow,
+    points: Vec<cardinal_core::Point>,
+}
+
+/// `d` as a BPMN 2.0 XML file with its drawing (BPMNDI), as bpmn.io and Camunda Modeler read it. Each pool becomes
+/// a participant with its own process; without pools there is a single process. Lanes list the flow nodes they
+/// hold, lines become sequence flows, message flows between pools, or data associations on the task.
+pub fn write_bpmn(d: &Diagram) -> String {
+    let parts: Vec<(&Element, Bpmn)> = d
+        .elements
+        .iter()
+        .filter_map(|e| part_of(e).map(|k| (e, k)))
+        .collect();
+    let mut ids: HashMap<ElementId, String> = HashMap::new();
+    for (i, (e, k)) in parts.iter().enumerate() {
+        let word = tag(e, *k).unwrap_or(["Participant", "Lane"][(*k == Bpmn::Lane) as usize]);
+        let mut word = word.to_string();
+        word[..1].make_ascii_uppercase();
+        ids.insert(e.id, format!("{word}_{}", i + 1));
+    }
+    let pools: Vec<&Element> = parts
+        .iter()
+        .filter(|(_, k)| *k == Bpmn::Pool)
+        .map(|(e, _)| *e)
+        .collect();
+    let process_of = |id: ElementId| {
+        pool_of(d, id)
+            .and_then(|p| pools.iter().position(|q| q.id == p))
+            .unwrap_or(0)
+    };
+    let edges: Vec<Edge> = d
+        .elements
+        .iter()
+        .filter_map(|e| {
+            let l = e.line()?;
+            let (a, b) = (l.a.element?, l.b.element?);
+            Some(Edge {
+                id: format!("Flow_{}", e.id.0),
+                from: (a, ids.get(&a)?.clone()),
+                to: (b, ids.get(&b)?.clone()),
+                text: e.text.trim(),
+                flow: flow_of(d, l),
+                points: cardinal_core::layout::route(d, e),
+            })
+        })
+        .collect();
+
+    let mut root = Node::new("bpmn:definitions")
+        .with("xmlns:bpmn", MODEL)
+        .with("xmlns:bpmndi", "http://www.omg.org/spec/BPMN/20100524/DI")
+        .with("xmlns:dc", "http://www.omg.org/spec/DD/20100524/DC")
+        .with("xmlns:di", "http://www.omg.org/spec/DD/20100524/DI")
+        .with("id", "Definitions_1")
+        .with("targetNamespace", "http://bpmn.io/schema/bpmn")
+        .with("exporter", "Cardinal");
+    let process_count = pools.len().max(1);
+    if !pools.is_empty() {
+        let mut collab = Node::new("bpmn:collaboration").with("id", "Collaboration_1");
+        for (i, p) in pools.iter().enumerate() {
+            collab.children.push(
+                Node::new("bpmn:participant")
+                    .with("id", ids[&p.id].clone())
+                    .with("name", name(p))
+                    .with("processRef", format!("Process_{}", i + 1)),
+            );
+        }
+        for edge in edges.iter().filter(|e| e.flow == Flow::Message) {
+            collab.children.push(flow_node("bpmn:messageFlow", edge));
+        }
+        root.children.push(collab);
+    }
+    for i in 0..process_count {
+        let mut process = Node::new("bpmn:process")
+            .with("id", format!("Process_{}", i + 1))
+            .with("isExecutable", "false");
+        let lanes: Vec<&Element> = parts
+            .iter()
+            .filter(|(e, k)| *k == Bpmn::Lane && process_of(e.id) == i)
+            .map(|(e, _)| *e)
+            .collect();
+        if !lanes.is_empty() {
+            let mut set = Node::new("bpmn:laneSet").with("id", format!("LaneSet_{}", i + 1));
+            for lane in lanes {
+                let mut node = Node::new("bpmn:lane")
+                    .with("id", ids[&lane.id].clone())
+                    .with("name", name(lane));
+                for (e, _) in parts.iter().filter(|(e, k)| {
+                    tag(e, *k).is_some()
+                        && *k != Bpmn::DataObject
+                        && d.owner_path(e.id).contains(&lane.id)
+                }) {
+                    let mut r = Node::new("bpmn:flowNodeRef");
+                    r.text = ids[&e.id].clone();
+                    node.children.push(r);
+                }
+                set.children.push(node);
+            }
+            process.children.push(set);
+        }
+        for (e, k) in parts.iter().filter(|(e, _)| process_of(e.id) == i) {
+            let Some(t) = tag(e, *k) else { continue };
+            let id = ids[&e.id].clone();
+            let mut node = Node::new(&format!("bpmn:{t}"))
+                .with("id", id.clone())
+                .with("name", name(e));
+            if *k == Bpmn::DataObject {
+                node.set("dataObjectRef", format!("{id}_data"));
+                process
+                    .children
+                    .push(Node::new("bpmn:dataObject").with("id", format!("{id}_data")));
+            }
+            if let Some(def) = cardinal_core::bpmn::is_event(e)
+                .then(|| definition(trigger(e)))
+                .flatten()
+            {
+                node.children
+                    .push(Node::new(&format!("bpmn:{def}")).with("id", format!("{id}_def")));
+            }
+            for edge in edges.iter().filter(|x| x.flow == Flow::Data) {
+                let (into_task, out_of_task) = (edge.to.0 == e.id, edge.from.0 == e.id);
+                if !(into_task || out_of_task) || *k == Bpmn::DataObject {
+                    continue;
+                }
+                let (kind, end, other) = [
+                    ("bpmn:dataInputAssociation", "bpmn:sourceRef", &edge.from.1),
+                    ("bpmn:dataOutputAssociation", "bpmn:targetRef", &edge.to.1),
+                ][out_of_task as usize];
+                let mut assoc = Node::new(kind).with("id", edge.id.clone());
+                let mut r = Node::new(end);
+                r.text = other.clone();
+                assoc.children.push(r);
+                node.children.push(assoc);
+            }
+            process.children.push(node);
+        }
+        for edge in edges
+            .iter()
+            .filter(|x| x.flow == Flow::Sequence && process_of(x.from.0) == i)
+        {
+            process.children.push(flow_node("bpmn:sequenceFlow", edge));
+        }
+        root.children.push(process);
+    }
+    let plane_of = ["Process_1", "Collaboration_1"][!pools.is_empty() as usize];
+    let mut plane = Node::new("bpmndi:BPMNPlane")
+        .with("id", "BPMNPlane_1")
+        .with("bpmnElement", plane_of);
+    for (e, k) in &parts {
+        let mut shape = Node::new("bpmndi:BPMNShape")
+            .with("id", format!("{}_di", ids[&e.id]))
+            .with("bpmnElement", ids[&e.id].clone());
+        if matches!(k, Bpmn::Pool | Bpmn::Lane) {
+            shape.set("isHorizontal", "true");
+        }
+        shape.children.push(bounds(e.bounds));
+        plane.children.push(shape);
+    }
+    for edge in &edges {
+        let mut di = Node::new("bpmndi:BPMNEdge")
+            .with("id", format!("{}_di", edge.id))
+            .with("bpmnElement", edge.id.clone());
+        for p in &edge.points {
+            di.children.push(
+                Node::new("di:waypoint")
+                    .with("x", num(p.x))
+                    .with("y", num(p.y)),
+            );
+        }
+        plane.children.push(di);
+    }
+    let mut diagram = Node::new("bpmndi:BPMNDiagram")
+        .with("id", "BPMNDiagram_1")
+        .with("name", d.name.clone());
+    diagram.children.push(plane);
+    root.children.push(diagram);
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    root.write(&mut out, 0);
+    out
+}
+
+/// The name of `e`: its text with lines joined by spaces.
+fn name(e: &Element) -> String {
+    e.text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A sequence or message flow element named `kind` for `edge`.
+fn flow_node(kind: &str, edge: &Edge) -> Node {
+    let mut n = Node::new(kind)
+        .with("id", edge.id.clone())
+        .with("sourceRef", edge.from.1.clone())
+        .with("targetRef", edge.to.1.clone());
+    if !edge.text.is_empty() {
+        n.set("name", edge.text);
+    }
+    n
+}
+
+/// The `dc:Bounds` of `r`.
+fn bounds(r: Rect) -> Node {
+    Node::new("dc:Bounds")
+        .with("x", num(r.x))
+        .with("y", num(r.y))
+        .with("width", num(r.w))
+        .with("height", num(r.h))
+}
+
+/// `v` rounded to whole units.
+fn num(v: f32) -> String {
+    format!("{}", v.round() as i64)
+}

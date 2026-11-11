@@ -94,8 +94,14 @@ pub fn outline(e: &Element) -> Outline {
             crate::shapes::Glyph::Ellipse
             | crate::shapes::Glyph::Dot
             | crate::shapes::Glyph::Bullseye
-            | crate::shapes::Glyph::Dfd(crate::shapes::Dfd::Bubble) => Outline::Ellipse(b),
-            crate::shapes::Glyph::Diamond => Outline::Diamond(b),
+            | crate::shapes::Glyph::Dfd(crate::shapes::Dfd::Bubble)
+            | crate::shapes::Glyph::Bpmn(
+                crate::shapes::Bpmn::Start
+                | crate::shapes::Bpmn::Intermediate
+                | crate::shapes::Bpmn::End,
+            ) => Outline::Ellipse(b),
+            crate::shapes::Glyph::Diamond
+            | crate::shapes::Glyph::Bpmn(crate::shapes::Bpmn::Gateway) => Outline::Diamond(b),
             crate::shapes::Glyph::Triangle => Outline::Triangle(triangle(b, 0)),
             _ => Outline::Rect(b),
         },

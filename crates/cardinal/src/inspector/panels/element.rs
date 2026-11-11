@@ -36,6 +36,7 @@ impl Workspace {
         out.extend(self.section_c4(t, e, cx));
         out.extend(self.section_dfd(t, e, cx));
         out.extend(self.section_sticky(t, e, cx));
+        out.extend(self.section_bpmn(t, e, cx));
         if d.kind == cardinal_core::DiagramKind::Excalidraw {
             out.extend(self.section_sketch(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {

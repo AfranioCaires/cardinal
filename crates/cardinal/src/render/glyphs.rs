@@ -93,6 +93,19 @@ pub fn rounded_radius(r: Rect) -> f32 {
     (r.h * 0.25).min(12.0)
 }
 
+pub(super) fn diamond(r: Rect) -> Vec<Point> {
+    let c = r.center();
+    vec![
+        Point::new(c.x, r.y),
+        Point::new(r.right(), c.y),
+        Point::new(c.x, r.bottom()),
+        Point::new(r.x, c.y),
+    ]
+}
+
+/// Width of the band on the left of a BPMN pool or lane that holds its name.
+pub const BPMN_BAND: f32 = 30.0;
+
 pub(super) fn rounded(r: Rect, rad: f32) -> Vec<Point> {
     let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
     let corners = [
@@ -263,6 +276,16 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
         Glyph::Sticky(_) => vec![part(rect(r), true, false)],
+        Glyph::Bpmn(b) => {
+            use cardinal_core::shapes::Bpmn;
+            let pts = match b {
+                Bpmn::Start | Bpmn::Intermediate | Bpmn::End => ellipse(r),
+                Bpmn::Gateway => diamond(r),
+                Bpmn::Task | Bpmn::Subprocess => rounded(r, 10.0f32.min(r.h * 0.2)),
+                Bpmn::DataObject | Bpmn::Pool | Bpmn::Lane => rect(r),
+            };
+            vec![part(pts, true, false)]
+        }
         Glyph::Dfd(cardinal_core::shapes::Dfd::Process) => {
             vec![part(rounded(r, 10.0f32.min(r.h * 0.15)), true, false)]
         }
@@ -534,6 +557,17 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
         Glyph::Dfd(_) | Glyph::Sticky(_) => Some(r.inflate(-8.0)),
+        Glyph::Bpmn(b) => {
+            use cardinal_core::shapes::Bpmn;
+            Some(match b {
+                Bpmn::Start | Bpmn::Intermediate | Bpmn::End | Bpmn::DataObject => {
+                    Rect::new(r.x - 42.0, r.bottom() + 4.0, r.w + 84.0, 32.0)
+                }
+                Bpmn::Gateway => Rect::new(r.x - 45.0, r.y - 38.0, r.w + 90.0, 32.0),
+                Bpmn::Task | Bpmn::Subprocess => r.inflate(-10.0),
+                Bpmn::Pool | Bpmn::Lane => Rect::new(r.x, r.y, BPMN_BAND.min(r.w / 3.0), r.h),
+            })
+        }
         Glyph::C4(cardinal_core::shapes::C4::Person) => Some(c4_body(r).inflate(-8.0)),
         Glyph::C4(cardinal_core::shapes::C4::Database) => {
             let cap = cylinder_cap(r);

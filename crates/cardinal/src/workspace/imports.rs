@@ -20,6 +20,8 @@ pub enum ImportKind {
     Json,
     /// A Markdown outline, read into a mind map.
     Outline,
+    /// A BPMN 2.0 XML process, read into a BPMN diagram.
+    Bpmn,
 }
 
 const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
@@ -61,6 +63,7 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
         "prisma" => Some(ImportKind::Prisma),
         "mmd" | "mermaid" => Some(ImportKind::Mermaid),
         "md" | "markdown" => Some(ImportKind::Outline),
+        "bpmn" => Some(ImportKind::Bpmn),
         _ => None,
     }
 }
@@ -93,6 +96,9 @@ impl Workspace {
             ImportKind::Outline => dlg
                 .set_title(tr!("workspace.import_outline_title"))
                 .add_filter("Markdown", &["md", "markdown", "txt"]),
+            ImportKind::Bpmn => dlg
+                .set_title(tr!("workspace.import_bpmn_title"))
+                .add_filter("BPMN", &["bpmn", "xml"]),
         };
         cx.spawn(async move |this, cx| {
             let Some(f) = dlg.pick_file().await else {
@@ -129,6 +135,12 @@ impl Workspace {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let res = match kind {
+            ImportKind::Bpmn => cardinal_drawio::bpmn::read_bpmn(&text, &stem)
+                .map(|diagram| Imported {
+                    diagram,
+                    warnings: Vec::new(),
+                })
+                .map_err(|e| cardinal_reverse::ReverseError::Unsupported(e.to_string())),
             ImportKind::Outline => cardinal_interop::outline::mind_map_from_markdown(&text, &stem)
                 .map(|mut diagram| {
                     cardinal_layout::keep_arranged(&mut diagram);

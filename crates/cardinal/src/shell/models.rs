@@ -28,6 +28,7 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::C4 => tr!("shell.chip.c4"),
         DiagramKind::Dfd => tr!("shell.chip.dfd"),
         DiagramKind::EventStorming => tr!("shell.chip.event_storming"),
+        DiagramKind::Bpmn => tr!("shell.chip.bpmn"),
         DiagramKind::Flowchart => tr!("shell.chip.flowchart"),
         DiagramKind::Activity => tr!("shell.chip.activity"),
         DiagramKind::Wbs => tr!("shell.chip.wbs"),

@@ -32,6 +32,8 @@ pub enum TextExport {
     MermaidC4,
     /// A C4 diagram as a Structurizr DSL workspace.
     Structurizr,
+    /// A BPMN diagram as BPMN 2.0 XML, as bpmn.io and Camunda Modeler read it.
+    Bpmn,
 }
 
 impl TextExport {
@@ -43,6 +45,9 @@ impl TextExport {
         }
         if kind == Some(DiagramKind::C4) {
             return vec![TextExport::MermaidC4, TextExport::Structurizr];
+        }
+        if kind == Some(DiagramKind::Bpmn) {
+            return vec![TextExport::Bpmn];
         }
         if kind == Some(DiagramKind::Document) {
             return vec![
@@ -83,6 +88,7 @@ impl TextExport {
             TextExport::Outline => tr!("workspace.export_outline").into(),
             TextExport::MermaidC4 => tr!("workspace.export_mermaid_c4").into(),
             TextExport::Structurizr => tr!("workspace.export_structurizr").into(),
+            TextExport::Bpmn => tr!("workspace.export_bpmn").into(),
         }
     }
 
@@ -102,6 +108,7 @@ impl TextExport {
             TextExport::Outline => "md",
             TextExport::MermaidC4 => "mmd",
             TextExport::Structurizr => "dsl",
+            TextExport::Bpmn => "bpmn",
         }
     }
 
@@ -138,6 +145,7 @@ impl TextExport {
             TextExport::Outline => cardinal_interop::outline::markdown_from_mind(d),
             TextExport::MermaidC4 => cardinal_interop::c4::mermaid_c4(d),
             TextExport::Structurizr => cardinal_interop::c4::structurizr(d),
+            TextExport::Bpmn => cardinal_drawio::bpmn::write_bpmn(d),
         }
     }
 }

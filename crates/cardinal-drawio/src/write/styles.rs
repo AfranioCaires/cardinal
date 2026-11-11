@@ -48,6 +48,7 @@ fn glyph_style(g: Glyph) -> &'static str {
         Glyph::C4(k) => c4_style(k),
         Glyph::Dfd(k) => dfd_style(k),
         Glyph::Sticky(k) => sticky_style(k),
+        Glyph::Bpmn(k) => bpmn_style(k),
         Glyph::Device(d) => device_style(d),
         Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
@@ -389,5 +390,20 @@ fn sticky_style(k: cardinal_core::shapes::Sticky) -> &'static str {
         Sticky::Hotspot => {
             "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#F06595;"
         }
+    }
+}
+
+/// The draw.io look of BPMN element kind `k`, from draw.io's BPMN stencils.
+fn bpmn_style(k: cardinal_core::shapes::Bpmn) -> &'static str {
+    use cardinal_core::shapes::Bpmn;
+    match k {
+        Bpmn::Start => "shape=mxgraph.bpmn.event;outline=standard;symbol=general;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Bpmn::Intermediate => "shape=mxgraph.bpmn.event;outline=catching;symbol=general;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Bpmn::End => "shape=mxgraph.bpmn.event;outline=end;symbol=terminate2;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Bpmn::Task => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;",
+        Bpmn::Subprocess => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;",
+        Bpmn::Gateway => "rhombus;whiteSpace=wrap;html=1;verticalLabelPosition=top;verticalAlign=bottom;",
+        Bpmn::DataObject => "shape=note;size=12;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Bpmn::Pool | Bpmn::Lane => "swimlane;horizontal=0;startSize=30;html=1;container=1;",
     }
 }

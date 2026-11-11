@@ -18,6 +18,7 @@ detail.network = "Routers, switches, servers and the cables between them, groupe
 detail.c4 = "People, systems, containers and components, zooming one level at a time"
 detail.dfd = "External entities, numbered processes, data stores and the flows between them"
 detail.event_storming = "Domain events, commands, policies and hotspots on sticky notes, in bounded contexts"
+detail.bpmn = "Events, tasks, gateways and data in pools and lanes, saved as standard .bpmn"
 detail.document = "Collections and documents"
 detail.sequence = "Messages between participants over time"
 detail.state = "States and the transitions between them"

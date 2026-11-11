@@ -30,6 +30,8 @@
 
 /// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
 pub mod c4;
+/// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
+pub mod bpmn;
 /// Data flow diagrams: notation, process numbering and exploding a process into the level below.
 pub mod dfd;
 /// Event Storming sticky notes: their kinds and colors.

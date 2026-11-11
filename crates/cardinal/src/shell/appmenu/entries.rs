@@ -80,6 +80,11 @@ impl Workspace {
                     "",
                     Cmd::Import(ImportKind::Outline),
                 ),
+                (
+                    tr!("palette.import_bpmn").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Bpmn),
+                ),
             ],
         });
         if has_doc {
@@ -195,6 +200,7 @@ impl Workspace {
             (DiagramKind::C4, ""),
             (DiagramKind::Dfd, ""),
             (DiagramKind::EventStorming, ""),
+            (DiagramKind::Bpmn, ""),
             (DiagramKind::Class, ""),
             (DiagramKind::UseCase, ""),
             (DiagramKind::Sequence, ""),
@@ -215,6 +221,7 @@ impl Workspace {
                     DiagramKind::C4 => tr!("menu.kind_c4"),
                     DiagramKind::Dfd => tr!("menu.kind_dfd"),
                     DiagramKind::EventStorming => tr!("menu.kind_event_storming"),
+                    DiagramKind::Bpmn => tr!("menu.kind_bpmn"),
                     DiagramKind::Flowchart => tr!("menu.kind_flowchart"),
                     DiagramKind::Activity => tr!("menu.kind_activity"),
                     DiagramKind::Wbs => tr!("menu.kind_wbs"),

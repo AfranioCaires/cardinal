@@ -51,6 +51,8 @@ mod c4;
 mod dfd;
 /// The kind of Event Storming sticky notes.
 mod storm;
+/// Event triggers, gateway kinds and task types of BPMN diagrams.
+mod bpmn;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {

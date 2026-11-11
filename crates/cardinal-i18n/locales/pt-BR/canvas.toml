@@ -34,6 +34,7 @@ hint_network = "Desenhe uma VLAN ou sub-rede, ponha aparelhos dentro e dê um IP
 hint_c4 = "Clique duas vezes num sistema de software para abrir seus containers, ou num container para abrir seus componentes."
 hint_dfd = "Clique duas vezes num processo para explodi-lo no nível de baixo. Escolha Gane & Sarson ou Yourdon nas propriedades do diagrama."
 hint_event_storming = "Conte a história da esquerda para a direita com eventos laranja; selecione um post-it e troque o tipo no painel lateral. Experimente o traço à mão para clima de oficina."
+hint_bpmn = "Linhas entre piscinas viram fluxos de mensagem e linhas até objetos de dados viram associações de dados. Escolha gatilhos, tipos de gateway e de tarefa no painel lateral."
 hint_table = "Pressione T e clique para criar uma tabela. L liga tabelas e cria a chave estrangeira."
 link_drop_on_shape = "Solte (ou clique) sobre outra forma para ligar."
 link_pick_target = "Agora clique na forma de destino. Esc cancela."

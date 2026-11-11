@@ -1,5 +1,7 @@
 use cardinal_core::Diagram;
 
+/// Reading and writing BPMN 2.0 XML (`.bpmn`), as bpmn.io and Camunda Modeler save it.
+pub mod bpmn;
 /// Decoding of compressed `<diagram>` payloads and URL-encoded clipboard content.
 mod decode;
 /// Reading and writing draw.io custom shape libraries (`<mxlibrary>`).
