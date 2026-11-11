@@ -67,6 +67,10 @@ impl Workspace {
             .strip_prefix(CLIP_MARK)
             .or_else(|| text.strip_prefix(LEGACY_CLIP_MARK));
         let Some(json) = marked else {
+            if cardinal_drawio::looks_like_drawio(text.as_bytes()) {
+                self.paste_drawio(&text, offset, cx);
+                return;
+            }
             match super::imports::sniff_schema(&text) {
                 Some(kind) => {
                     self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx)
@@ -81,6 +85,54 @@ impl Workspace {
         let Ok(els) = serde_json::from_str::<Vec<cardinal_core::Element>>(json) else {
             return;
         };
+        self.paste_elements(els, offset, cx);
+    }
+
+    /// Adds draw.io clipboard content: into the open diagram as elements, or as a new document when none is open.
+    fn paste_drawio(&mut self, text: &str, offset: f32, cx: &mut Context<Self>) {
+        let pages = match cardinal_drawio::read(text) {
+            Ok(p) => p,
+            Err(e) => {
+                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+                cx.notify();
+                return;
+            }
+        };
+        if self.doc().is_none() {
+            let name = tr!("workspace.pasted_name");
+            match crate::io::drawio_project(text, name) {
+                Ok(project) => {
+                    self.next_id += 1;
+                    let mut doc = crate::doc::Document::from_project(self.next_id, project);
+                    doc.dirty = true;
+                    self.add_doc(doc, cx);
+                }
+                Err(e) => self.say(tr!("workspace.import_failed", error = e), Tone::Error),
+            }
+            cx.notify();
+            return;
+        }
+        let els: Vec<_> = pages.into_iter().flat_map(|p| p.diagram.elements).collect();
+        self.paste_elements(els, offset, cx);
+    }
+
+    /// Copies the selection as a draw.io model, which draw.io pastes as editable shapes.
+    pub fn copy_drawio(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let ids = layout::closure(&doc.diagram, &doc.selection);
+        let mut part = doc.diagram.clone();
+        if !ids.is_empty() {
+            part.elements.retain(|e| ids.contains(&e.id));
+        }
+        let n = part.elements.len();
+        let xml = cardinal_drawio::write(&[(part.name.as_str(), &part)]);
+        cx.write_to_clipboard(ClipboardItem::new_string(xml));
+        self.say(tr_n!("workspace.copied_drawio_n", n), Tone::Info);
+        cx.notify();
+    }
+
+    /// Pastes `els` into the open diagram with fresh ids, shifted by `offset`, and selects them.
+    fn paste_elements(&mut self, els: Vec<cardinal_core::Element>, offset: f32, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         let mut new_ids = Vec::new();
         doc.edit(tr!("workspace.edit.paste"), |d| {

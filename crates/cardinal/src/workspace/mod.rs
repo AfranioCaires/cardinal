@@ -16,6 +16,10 @@ pub mod exports;
 pub mod files;
 pub mod imports;
 pub mod tabs;
+/// Moving a window with the pointer, for torn-off tabs.
+mod window_move;
+/// Joining a dropped window to the window whose tab strip is under the pointer.
+mod merge;
 
 pub use editing::fit;
 use std::cell::Cell;
@@ -138,11 +142,26 @@ pub struct Workspace {
     /// Side-panel resize in progress, as `(pointer x, width)` at the start of the drag.
     pub side_drag: Option<(f32, f32)>,
     pub minimap_menu: bool,
-    pub rail_menu: Option<RailMenu>,
+    /// Scroll position of the tab strip, and the tab it was last scrolled to, so a newly active tab is brought into view once.
+    pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
+    /// Width of the title bar actions in the last frame, so the tab strip can take exactly the space left.
+    pub actions_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// True while a window being moved would drop its tabs into this one; the tab strip shows it.
+    pub merge_hint: bool,
     pub pins: crate::canvas::pins::Pins,
     pub confirm: Option<crate::panels::confirm::Confirm>,
     pub confirm_focus: FocusHandle,
     pub about: bool,
+    /// True while the settings dialog is open.
+    pub settings_open: bool,
+    /// Screen of the first-run setup being shown, if it is open.
+    pub onboarding: Option<crate::shell::onboarding::Step>,
+    /// Recent file whose actions menu is open on the start screen.
+    pub recent_menu: Option<PathBuf>,
+    /// Where the update flow stands; shown in the about dialog.
+    pub update: crate::update::State,
+    /// Page shown in the settings dialog.
+    pub settings_page: crate::panels::settings::Page,
     pub app_menu: Option<crate::shell::appmenu::AppMenu>,
     pub app_menu_focus: FocusHandle,
     /// Window position where the canvas context menu was opened, used to place inserted elements.
@@ -151,6 +170,8 @@ pub struct Workspace {
     pub panes: crate::panels::side::Panes,
     /// Number of autosaved documents found at startup and not yet recovered.
     pub recovered: usize,
+    /// Template category picked in the start screen sidebar; `None` lists every template.
+    pub start_filter: Option<crate::shell::start::Category>,
     /// When the last autosave ran, for the status bar.
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
@@ -162,12 +183,6 @@ impl Focusable for Workspace {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-/// Popup opened from the tool rail.
-pub enum RailMenu {
-    Theme,
 }
 
 /// Prefix that marks clipboard text as serialized Cardinal elements.
@@ -213,7 +228,7 @@ impl Render for Workspace {
                 .into_any_element(),
         };
         // Shortcuts are dispatched before key handlers: they are switched off while a modal is open so focus stays inside it.
-        let modal = self.about || self.confirm.is_some();
+        let modal = self.about || self.settings_open || self.onboarding.is_some() || self.confirm.is_some();
         if modal && !self.confirm_focus.contains_focused(window, cx) {
             self.confirm_focus.focus(window, cx);
         }
@@ -223,8 +238,7 @@ impl Render for Workspace {
                 d.key_context("Workspace")
             })
             .track_focus(&self.focus)
-            .capture_any_mouse_up(cx.listener(Self::tab_released))
-            .on_drop(
+                        .on_drop(
                 cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| this.drop_files(paths, cx)),
             )
             .size_full()
@@ -234,10 +248,16 @@ impl Render for Workspace {
             .text_color(t.text)
             .font_family(UI_FONT)
             .text_size(px(theme::UI_SIZE));
+        let root = root.when(self.tab_drag.is_some(), |d| d.child(tabs::drag_watcher(cx.entity().downgrade())));
         actions::wire(root, cx)
-            .child(self.render_titlebar(&t, cx))
-            .child(body)
-            .child(self.render_status(&t, cx))
+            .child(self.render_titlebar(&t, window, cx))
+            .child(match self.onboarding {
+                Some(step) => self.render_onboarding(step, &t, cx).into_any_element(),
+                None => body,
+            })
+            .when(self.active.is_some() && self.onboarding.is_none(), |d| {
+                d.child(self.render_status(&t, cx))
+            })
             .when(self.palette.is_some(), |d| {
                 d.child(self.render_palette(&t, window, cx))
             })
@@ -251,6 +271,7 @@ impl Render for Workspace {
                 d.child(self.render_app_menu(&t, cx))
             })
             .when(self.about, |d| d.child(self.render_about(&t, cx)))
+            .when(self.settings_open, |d| d.child(self.render_settings(&t, cx)))
             .when(self.confirm.is_some(), |d| {
                 d.child(self.render_confirm(&t, cx))
             })
@@ -276,6 +297,7 @@ impl Workspace {
     /// Loads settings and language, applies the theme, opens `files`, starts the 20-second autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
+        let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Language);
         cardinal_i18n::set_language(
             settings
                 .language
@@ -316,11 +338,18 @@ impl Workspace {
             connect: None,
             side_drag: None,
             minimap_menu: false,
-            rail_menu: None,
+            merge_hint: false,
+            tab_scroll: (gpui::ScrollHandle::new(), None),
+            actions_w: std::rc::Rc::new(std::cell::Cell::new(320.0)),
             pins: Default::default(),
             confirm: None,
             confirm_focus: cx.focus_handle(),
             about: false,
+            settings_open: false,
+            onboarding: first_run,
+            recent_menu: None,
+            update: Default::default(),
+            settings_page: Default::default(),
             app_menu: None,
             app_menu_focus: cx.focus_handle(),
             menu_at: (0.0, 0.0),
@@ -332,6 +361,7 @@ impl Workspace {
             sql_problems_open: None,
             panes,
             recovered: io::recoverable().len(),
+            start_filter: None,
             last_autosave: None,
             clipboard_cache: None,
             _subs: Vec::new(),
@@ -339,12 +369,26 @@ impl Workspace {
         for f in files {
             ws.open_path(&f, cx);
         }
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_secs(20))
-                .await;
-            if this.update(cx, |this, cx| this.autosave_tick(cx)).is_err() {
-                break;
+        cx.spawn(async move |this, cx| {
+            let mut last = Instant::now();
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(5))
+                    .await;
+                let Ok(due) = this.update(cx, |this, cx| {
+                    let s = &this.settings;
+                    let due = !s.autosave_off
+                        && last.elapsed() >= Duration::from_secs(s.autosave_interval().into());
+                    if due {
+                        this.autosave_tick(cx);
+                    }
+                    due
+                }) else {
+                    break;
+                };
+                if due {
+                    last = Instant::now();
+                }
             }
         })
         .detach();
@@ -355,6 +399,19 @@ impl Workspace {
             }
         });
         ws._subs.push(follow);
+        // The key-up of Space never reaches the canvas once it loses focus, so pan mode is dropped here.
+        let blur = cx.on_blur(&ws.canvas_focus, window, |this, _, cx| {
+            this.space_down = false;
+            cx.notify();
+        });
+        ws._subs.push(blur);
+        let inactive = cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.space_down = false;
+                cx.notify();
+            }
+        });
+        ws._subs.push(inactive);
         let weak = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             if let Some(ws) = weak.upgrade() {

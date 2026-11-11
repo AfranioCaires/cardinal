@@ -8,30 +8,28 @@ use cardinal_core::DiagramKind;
 use cardinal_core::ElementKind;
 
 use crate::panels::palette::Cmd;
+use crate::workspace::imports::ImportKind;
 use crate::tools::Tool;
 use crate::workspace::Workspace;
 
 impl Workspace {
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
-        if which == Which::NewTab {
-            return self.new_tab_entries();
-        }
-        if which == Which::Canvas {
-            return self.canvas_entries();
+        match which {
+            Which::NewTab => return self.new_tab_entries(),
+            Which::Canvas => return self.canvas_entries(),
+            Which::Recent => return self.recent_entries(),
+            Which::App => {}
         }
         let has_doc = self.doc().is_some();
         let mut v = vec![
-            Entry::item(
-                tr!("menu.new_conceptual"),
-                "Ctrl N",
-                Cmd::New(DiagramKind::Conceptual),
-            ),
-            Entry::item(
-                tr!("menu.new_logical"),
-                "Ctrl Shift N",
-                Cmd::New(DiagramKind::Logical),
-            ),
-            Entry::item(tr!("menu.open"), "Ctrl O", Cmd::Open),
+            Entry::Sub {
+                label: tr!("menu.new"),
+                items: DiagramKind::ALL
+                    .into_iter()
+                    .map(|k| (k.label().to_string(), shortcut(k), Cmd::New(k)))
+                    .collect(),
+            },
+            Entry::item(tr!("menu.open_or_import"), "Ctrl O", Cmd::Open),
         ];
         let recent: Vec<(String, &'static str, Cmd)> = self
             .settings
@@ -54,6 +52,14 @@ impl Workspace {
                 items: recent,
             });
         }
+        v.push(Entry::Sub {
+            label: tr!("menu.import"),
+            items: vec![
+                (tr!("palette.import_sql").to_string(), "", Cmd::Import(ImportKind::Sql)),
+                (tr!("palette.import_prisma").to_string(), "", Cmd::Import(ImportKind::Prisma)),
+                (tr!("palette.import_mermaid").to_string(), "", Cmd::Import(ImportKind::Mermaid)),
+            ],
+        });
         if has_doc {
             v.push(Entry::Rule);
             v.push(Entry::item(tr!("menu.save"), "Ctrl S", Cmd::Save));
@@ -62,20 +68,25 @@ impl Workspace {
                 "Ctrl Shift S",
                 Cmd::SaveAs,
             ));
-            let mut exports = vec![
-                (tr!("menu.export_png").to_string(), "Ctrl E", Cmd::ExportPng),
-                (tr!("menu.export_svg").to_string(), "", Cmd::ExportSvg),
-                (tr!("menu.export_pdf").to_string(), "", Cmd::ExportPdf),
-            ];
-            exports.extend(
-                crate::workspace::exports::TextExport::all()
-                    .into_iter()
-                    .map(|f| (format!("{}…", f.label()), "", Cmd::ExportText(f))),
-            );
             v.push(Entry::Sub {
-                label: tr!("menu.export"),
-                items: exports,
+                label: tr!("menu.export_image"),
+                items: vec![
+                    (tr!("menu.export_png").to_string(), "Ctrl E", Cmd::ExportPng),
+                    (tr!("menu.export_svg").to_string(), "", Cmd::ExportSvg),
+                    (tr!("menu.export_pdf").to_string(), "", Cmd::ExportPdf),
+                    (tr!("menu.export_drawio").to_string(), "", Cmd::ExportDrawio),
+                ],
             });
+            let texts: Vec<_> = crate::workspace::exports::TextExport::all()
+                .into_iter()
+                .map(|f| (format!("{}…", f.label()), "", Cmd::ExportText(f)))
+                .collect();
+            if !texts.is_empty() {
+                v.push(Entry::Sub {
+                    label: tr!("menu.export_code"),
+                    items: texts,
+                });
+            }
             v.push(Entry::item(tr!("menu.print"), "Ctrl P", Cmd::Print));
             v.push(Entry::item(tr!("menu.close_tab"), "Ctrl W", Cmd::Close));
             v.push(Entry::Rule);
@@ -88,17 +99,10 @@ impl Workspace {
             ));
             v.push(Entry::Sub {
                 label: tr!("menu.add_model"),
-                items: [
-                    DiagramKind::Conceptual,
-                    DiagramKind::Logical,
-                    DiagramKind::Flowchart,
-                    DiagramKind::Activity,
-                    DiagramKind::Wbs,
-                    DiagramKind::Free,
-                ]
-                .into_iter()
-                .map(|k| (k.label().to_string(), "", Cmd::AddModel(k)))
-                .collect(),
+                items: DiagramKind::ALL
+                    .into_iter()
+                    .map(|k| (k.label().to_string(), "", Cmd::AddModel(k)))
+                    .collect(),
             });
         }
         v.push(Entry::Rule);
@@ -125,8 +129,22 @@ impl Workspace {
             "Ctrl K",
             Cmd::Palette,
         ));
+        v.push(Entry::item(tr!("menu.settings"), "Ctrl ,", Cmd::Settings));
         v.push(Entry::item(tr!("menu.about"), "", Cmd::About));
         v
+    }
+
+    pub(super) fn recent_entries(&self) -> Vec<Entry> {
+        let Some(p) = self.recent_menu.clone() else {
+            return Vec::new();
+        };
+        vec![
+            Entry::item(tr!("menu.recent_open"), "", Cmd::OpenRecent(p.clone())),
+            Entry::item(tr!("menu.recent_reveal"), "", Cmd::RevealFile(p.clone())),
+            Entry::item(tr!("menu.recent_copy_path"), "", Cmd::CopyPath(p.clone())),
+            Entry::Rule,
+            Entry::item(tr!("menu.recent_forget"), "", Cmd::ForgetRecent(p)),
+        ]
     }
 
     pub(super) fn new_tab_entries(&self) -> Vec<Entry> {
@@ -137,6 +155,10 @@ impl Workspace {
             (DiagramKind::Activity, ""),
             (DiagramKind::Wbs, ""),
             (DiagramKind::Free, ""),
+            (DiagramKind::Class, ""),
+            (DiagramKind::UseCase, ""),
+            (DiagramKind::Sequence, ""),
+            (DiagramKind::State, ""),
         ];
         let mut v: Vec<Entry> = kinds
             .into_iter()
@@ -148,6 +170,10 @@ impl Workspace {
                     DiagramKind::Activity => tr!("menu.kind_activity"),
                     DiagramKind::Wbs => tr!("menu.kind_wbs"),
                     DiagramKind::Free => tr!("menu.kind_free"),
+                    DiagramKind::Class => tr!("menu.kind_class"),
+                    DiagramKind::UseCase => tr!("menu.kind_use_case"),
+                    DiagramKind::Sequence => tr!("menu.kind_sequence"),
+                    DiagramKind::State => tr!("menu.kind_state"),
                 }
                 .to_string(),
                 keys,
@@ -239,6 +265,7 @@ impl Workspace {
         v.push(Entry::Rule);
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
         v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));
+        v.push(Entry::item(tr!("menu.copy_drawio"), "", Cmd::CopyDrawio));
         v.push(Entry::item(tr!("menu.duplicate"), "Ctrl D", Cmd::Duplicate));
         v.push(Entry::Rule);
         if !one {
@@ -252,5 +279,14 @@ impl Workspace {
         v.push(Entry::Rule);
         v.push(Entry::item(tr!("menu.delete"), "Del", Cmd::Delete));
         v
+    }
+}
+
+/// Keyboard shortcut of the New command for `kind`, if it has one.
+fn shortcut(kind: DiagramKind) -> &'static str {
+    match kind {
+        DiagramKind::Conceptual => "Ctrl N",
+        DiagramKind::Logical => "Ctrl Shift N",
+        _ => "",
     }
 }

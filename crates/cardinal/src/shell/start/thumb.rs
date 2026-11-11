@@ -1,0 +1,227 @@
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{DiagramKind, Point, Rect};
+use gpui::{canvas, point, px, Bounds, IntoElement, PathBuilder, Pixels, Rgba, Styled, Window};
+
+use crate::render::glyphs;
+
+/// Width and height of the box the sketches are drawn in, scaled to fit the card.
+const W: f32 = 120.0;
+const H: f32 = 70.0;
+
+/// One stroke of a template sketch.
+enum Mark {
+    Shape(Glyph, Rect),
+    Line(Vec<Point>),
+    Dashed(Vec<Point>),
+}
+
+fn shape(g: Glyph, x: f32, y: f32, w: f32, h: f32) -> Mark {
+    Mark::Shape(g, Rect::new(x, y, w, h))
+}
+
+fn line(pts: &[(f32, f32)]) -> Mark {
+    Mark::Line(pts.iter().map(|&(x, y)| Point::new(x, y)).collect())
+}
+
+fn dashed(pts: &[(f32, f32)]) -> Mark {
+    Mark::Dashed(pts.iter().map(|&(x, y)| Point::new(x, y)).collect())
+}
+
+/// A tiny drawing of what a new diagram of `kind` typically looks like.
+fn sketch(kind: DiagramKind) -> Vec<Mark> {
+    use Glyph::*;
+    match kind {
+        DiagramKind::Conceptual => vec![
+            shape(Rect, 4.0, 24.0, 34.0, 22.0),
+            shape(Diamond, 44.0, 20.0, 32.0, 30.0),
+            shape(Rect, 82.0, 24.0, 34.0, 22.0),
+            line(&[(38.0, 35.0), (44.0, 35.0)]),
+            line(&[(76.0, 35.0), (82.0, 35.0)]),
+            shape(Ellipse, 12.0, 4.0, 18.0, 10.0),
+            line(&[(21.0, 14.0), (21.0, 24.0)]),
+        ],
+        DiagramKind::Logical => vec![
+            shape(Rect, 8.0, 8.0, 40.0, 54.0),
+            line(&[(8.0, 20.0), (48.0, 20.0)]),
+            shape(Rect, 72.0, 8.0, 40.0, 40.0),
+            line(&[(72.0, 20.0), (112.0, 20.0)]),
+            line(&[(48.0, 32.0), (72.0, 32.0)]),
+        ],
+        DiagramKind::Flowchart => vec![
+            shape(Stadium, 44.0, 2.0, 32.0, 12.0),
+            shape(Rect, 42.0, 22.0, 36.0, 14.0),
+            shape(Diamond, 46.0, 42.0, 28.0, 22.0),
+            shape(Rect, 92.0, 46.0, 24.0, 14.0),
+            line(&[(60.0, 14.0), (60.0, 22.0)]),
+            line(&[(60.0, 36.0), (60.0, 42.0)]),
+            line(&[(74.0, 53.0), (92.0, 53.0)]),
+        ],
+        DiagramKind::Activity => vec![
+            shape(Dot, 6.0, 30.0, 10.0, 10.0),
+            shape(Rounded, 26.0, 24.0, 30.0, 22.0),
+            shape(Bar, 64.0, 16.0, 4.0, 38.0),
+            shape(Rounded, 78.0, 10.0, 28.0, 16.0),
+            shape(Rounded, 78.0, 44.0, 28.0, 16.0),
+            line(&[(16.0, 35.0), (26.0, 35.0)]),
+            line(&[(56.0, 35.0), (64.0, 35.0)]),
+            line(&[(68.0, 18.0), (78.0, 18.0)]),
+            line(&[(68.0, 52.0), (78.0, 52.0)]),
+        ],
+        DiagramKind::Wbs => vec![
+            shape(Rect, 44.0, 4.0, 32.0, 14.0),
+            shape(Rect, 6.0, 48.0, 30.0, 14.0),
+            shape(Rect, 45.0, 48.0, 30.0, 14.0),
+            shape(Rect, 84.0, 48.0, 30.0, 14.0),
+            line(&[(60.0, 18.0), (60.0, 48.0)]),
+            line(&[(21.0, 48.0), (21.0, 33.0), (99.0, 33.0), (99.0, 48.0)]),
+        ],
+        DiagramKind::Free => vec![
+            shape(Ellipse, 12.0, 14.0, 30.0, 30.0),
+            shape(Rounded, 58.0, 12.0, 46.0, 28.0),
+            shape(Note, 70.0, 46.0, 30.0, 20.0),
+            line(&[(42.0, 29.0), (58.0, 26.0)]),
+        ],
+        DiagramKind::Class => vec![
+            shape(Rect, 40.0, 2.0, 40.0, 28.0),
+            line(&[(40.0, 11.0), (80.0, 11.0)]),
+            line(&[(40.0, 20.0), (80.0, 20.0)]),
+            shape(Rect, 8.0, 46.0, 36.0, 22.0),
+            shape(Rect, 76.0, 46.0, 36.0, 22.0),
+            shape(Triangle, 55.0, 30.0, 10.0, 7.0),
+            line(&[(60.0, 37.0), (60.0, 40.0)]),
+            line(&[(26.0, 46.0), (26.0, 40.0), (94.0, 40.0), (94.0, 46.0)]),
+        ],
+        DiagramKind::UseCase => vec![
+            shape(Actor, 4.0, 18.0, 16.0, 34.0),
+            shape(Rect, 34.0, 4.0, 82.0, 62.0),
+            shape(Ellipse, 48.0, 12.0, 52.0, 18.0),
+            shape(Ellipse, 48.0, 40.0, 52.0, 18.0),
+            line(&[(20.0, 30.0), (48.0, 21.0)]),
+            dashed(&[(74.0, 30.0), (74.0, 40.0)]),
+        ],
+        DiagramKind::Sequence => vec![
+            shape(Rect, 10.0, 4.0, 34.0, 12.0),
+            shape(Rect, 76.0, 4.0, 34.0, 12.0),
+            dashed(&[(27.0, 16.0), (27.0, 68.0)]),
+            dashed(&[(93.0, 16.0), (93.0, 68.0)]),
+            line(&[(27.0, 30.0), (93.0, 30.0)]),
+            line(&[(88.0, 27.0), (93.0, 30.0), (88.0, 33.0)]),
+            dashed(&[(27.0, 50.0), (93.0, 50.0)]),
+            line(&[(32.0, 47.0), (27.0, 50.0), (32.0, 53.0)]),
+        ],
+        DiagramKind::State => vec![
+            shape(Dot, 4.0, 30.0, 10.0, 10.0),
+            shape(Rounded, 24.0, 24.0, 32.0, 22.0),
+            shape(Rounded, 70.0, 24.0, 32.0, 22.0),
+            shape(Bullseye, 108.0, 30.0, 10.0, 10.0),
+            line(&[(14.0, 35.0), (24.0, 35.0)]),
+            line(&[(56.0, 35.0), (70.0, 35.0)]),
+            line(&[(102.0, 35.0), (108.0, 35.0)]),
+            line(&[(40.0, 24.0), (40.0, 12.0), (86.0, 12.0), (86.0, 24.0)]),
+        ],
+    }
+}
+
+/// Maps the sketch box onto `b`, keeping its proportions and centering it.
+struct Fit {
+    x: f32,
+    y: f32,
+    k: f32,
+}
+
+impl Fit {
+    fn new(b: Bounds<Pixels>) -> Self {
+        let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
+        let k = (bw / W).min(bh / H);
+        Fit {
+            x: f32::from(b.origin.x) + (bw - W * k) / 2.0,
+            y: f32::from(b.origin.y) + (bh - H * k) / 2.0,
+            k,
+        }
+    }
+
+    fn at(&self, p: Point) -> gpui::Point<Pixels> {
+        point(px(self.x + p.x * self.k), px(self.y + p.y * self.k))
+    }
+}
+
+fn stroke(f: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, window: &mut Window) {
+    let Some((first, rest)) = pts.split_first() else {
+        return;
+    };
+    let mut b = PathBuilder::stroke(px(1.0));
+    if dashed {
+        b = b.dash_array(&[px(3.0), px(3.0)]);
+    }
+    b.move_to(f.at(*first));
+    for p in rest {
+        b.line_to(f.at(*p));
+    }
+    if closed {
+        b.close();
+    }
+    if let Ok(path) = b.build() {
+        window.paint_path(path, color);
+    }
+}
+
+fn fill(f: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
+    let Some((first, rest)) = pts.split_first() else {
+        return;
+    };
+    let mut b = PathBuilder::fill();
+    b.move_to(f.at(*first));
+    for p in rest {
+        b.line_to(f.at(*p));
+    }
+    b.close();
+    if let Ok(path) = b.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// An element that fills its parent with the sketch of `kind`, in `ink` on a `paper` background.
+pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let f = Fit::new(b);
+            for m in sketch(kind) {
+                match m {
+                    Mark::Shape(g, r) => {
+                        for p in glyphs::parts(g, r) {
+                            let color = if p.solid { ink } else { paper };
+                            if p.closed {
+                                fill(&f, &p.pts, color, window);
+                            }
+                            stroke(&f, &p.pts, p.closed, p.dashed, ink, window);
+                        }
+                    }
+                    Mark::Line(pts) => stroke(&f, &pts, false, false, ink, window),
+                    Mark::Dashed(pts) => stroke(&f, &pts, false, true, ink, window),
+                }
+            }
+        },
+    )
+    .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sketches_stay_inside_their_box() {
+        for kind in DiagramKind::ALL {
+            for m in sketch(kind) {
+                let pts = match m {
+                    Mark::Shape(_, r) => vec![Point::new(r.x, r.y), Point::new(r.right(), r.bottom())],
+                    Mark::Line(p) | Mark::Dashed(p) => p,
+                };
+                for p in pts {
+                    assert!(p.x >= 0.0 && p.x <= W && p.y >= 0.0 && p.y <= H, "{kind:?} {p:?}");
+                }
+            }
+        }
+    }
+}

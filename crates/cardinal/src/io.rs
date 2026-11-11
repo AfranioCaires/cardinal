@@ -59,9 +59,9 @@ pub struct Recent {
 /// so existing settings files keep working.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Background {
-    #[default]
     #[serde(rename = "dots", alias = "pontos")]
     Dots,
+    #[default]
     #[serde(rename = "grid", alias = "quadriculado")]
     Grid,
     #[serde(rename = "plain", alias = "liso")]
@@ -80,13 +80,30 @@ impl Background {
             Background::Plain => tr!("files.bg.plain"),
         }
     }
+}
 
-    /// Compact localized name for tight toolbars. Differs from [`Background::label`] only for the grid.
-    pub fn short_label(self) -> &'static str {
+/// How the tool rail on the left shows the tools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailMode {
+    /// Icons only. Also read from the removed `auto` mode.
+    #[default]
+    #[serde(alias = "auto")]
+    Compact,
+    /// Icons with names and shortcuts, under group headings. Also read from the removed `library` mode.
+    #[serde(alias = "library")]
+    Wide,
+}
+
+impl RailMode {
+    /// Every mode, in the order they are offered.
+    pub const ALL: [RailMode; 2] = [RailMode::Compact, RailMode::Wide];
+
+    /// Localized name of the mode.
+    pub fn label(self) -> &'static str {
         match self {
-            Background::Dots => tr!("files.bg.dots"),
-            Background::Grid => tr!("files.bg.grid_short"),
-            Background::Plain => tr!("files.bg.plain"),
+            RailMode::Compact => tr!("files.rail.compact"),
+            RailMode::Wide => tr!("files.rail.wide"),
         }
     }
 }
@@ -131,6 +148,12 @@ pub struct Settings {
     pub hide_minimap: bool,
     #[serde(default)]
     pub hide_pins: bool,
+    /// False until the first-run setup is finished or skipped. Settings files written before the setup existed read as done.
+    #[serde(default = "done")]
+    pub onboarded: bool,
+    /// How the tool rail shows the tools.
+    #[serde(default)]
+    pub tool_rail: RailMode,
     #[serde(default)]
     pub snap_off: bool,
     /// Width in pixels of each resizable side panel, keyed by panel name.
@@ -139,6 +162,23 @@ pub struct Settings {
     /// Interface language code; `None` follows the system language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// True when the user turned autosave off.
+    #[serde(default)]
+    pub autosave_off: bool,
+    /// Seconds between autosaves; 0 uses [`DEFAULT_AUTOSAVE_SECS`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub autosave_secs: u32,
+}
+
+/// Autosave interval used until the user picks another.
+pub const DEFAULT_AUTOSAVE_SECS: u32 = 20;
+
+fn done() -> bool {
+    true
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Database connection parameters remembered between sessions. The password is deliberately not stored.
@@ -221,6 +261,13 @@ pub fn open_bytes(
         *next_id += 1;
         Document::new(*next_id, diagram)
     };
+    if cardinal_drawio::looks_like_drawio(&bytes) {
+        let text = String::from_utf8_lossy(&bytes);
+        *next_id += 1;
+        let mut doc = Document::from_project(*next_id, drawio_project(&text, &name)?);
+        doc.path = path.map(Path::to_path_buf);
+        return Ok(vec![doc]);
+    }
     if format::looks_native(&bytes) {
         let text =
             String::from_utf8(bytes).map_err(|_| anyhow!("{}", tr!("files.bad_encoding")))?;
@@ -301,7 +348,11 @@ fn legacy_label(format: cardinal_legacy::LegacyFormat, version: Option<&str>) ->
 /// truncated file. Also deletes the document's autosave.
 /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
-    let text = format::write(&doc.project()).map_err(|e| anyhow!("{e}"))?;
+    let text = if is_drawio_path(path) {
+        drawio_text(&doc.project())
+    } else {
+        format::write(&doc.project()).map_err(|e| anyhow!("{e}"))?
+    };
     // Written next to it, then renamed: a crash never leaves half a file.
     #[cfg(not(target_family = "wasm"))]
     {
@@ -432,6 +483,14 @@ pub fn discard_recoverable() {
 
 impl Settings {
     /// The effective background, honoring the obsolete `show_grid = false` as a plain canvas.
+    /// Time between autosaves.
+    pub fn autosave_interval(&self) -> u32 {
+        match self.autosave_secs {
+            0 => DEFAULT_AUTOSAVE_SECS,
+            n => n,
+        }
+    }
+
     pub fn background(&self) -> Background {
         if self.show_grid == Some(false) {
             Background::Plain
@@ -461,4 +520,53 @@ mod tests {
         let json = serde_json::to_string(&Background::Dots).unwrap();
         assert_eq!(json, "\"dots\"");
     }
+}
+
+/// Shows `path` selected in the system file manager. Does nothing on the web.
+pub fn reveal(path: &Path) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(dir) = path.parent() {
+        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = path;
+}
+
+/// True when `path` names a draw.io file, which is saved in draw.io's format instead of Cardinal's.
+pub fn is_drawio_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(DRAWIO_EXTENSION))
+}
+
+/// Extension of draw.io files.
+pub const DRAWIO_EXTENSION: &str = "drawio";
+
+/// A project with one model per page of the draw.io content `text`, named `name`.
+pub fn drawio_project(text: &str, name: &str) -> Result<cardinal_core::project::Project> {
+    let pages = cardinal_drawio::read(text).map_err(|e| anyhow!("{e}"))?;
+    let mut project = cardinal_core::project::Project::new(name);
+    for p in pages {
+        let mut d = p.diagram;
+        if d.name.trim().is_empty() {
+            d.name = p.name;
+        }
+        project.add_model(d);
+    }
+    Ok(project)
+}
+
+/// Every model of `project` as one page of a draw.io file.
+pub fn drawio_text(project: &cardinal_core::project::Project) -> String {
+    let pages: Vec<(&str, &Diagram)> = project
+        .models
+        .iter()
+        .map(|m| (m.diagram.name.as_str(), &m.diagram))
+        .collect();
+    cardinal_drawio::write(&pages)
 }

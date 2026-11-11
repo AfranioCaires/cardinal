@@ -23,7 +23,6 @@ impl Workspace {
     pub fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.canvas_focus.focus(window, cx);
         self.minimap_menu = false;
-        self.rail_menu = None;
         if self.docs.is_empty() {
             return;
         }

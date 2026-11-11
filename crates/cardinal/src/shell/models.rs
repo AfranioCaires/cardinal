@@ -23,6 +23,10 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::Activity => tr!("shell.chip.activity"),
         DiagramKind::Wbs => tr!("shell.chip.wbs"),
         DiagramKind::Free => tr!("shell.chip.free"),
+        DiagramKind::Class => tr!("shell.chip.class"),
+        DiagramKind::UseCase => tr!("shell.chip.use_case"),
+        DiagramKind::Sequence => tr!("shell.chip.sequence"),
+        DiagramKind::State => tr!("shell.chip.state"),
     }
 }
 

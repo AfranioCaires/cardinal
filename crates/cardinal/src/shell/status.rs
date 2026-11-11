@@ -42,7 +42,7 @@ impl Workspace {
             };
             let label = match one {
                 Some(e) => {
-                    let name = e.text.trim();
+                    let name = e.text.trim().lines().next().unwrap_or("").trim();
                     let owner = crate::inspector::panels::attribute_owner(&d.diagram, e.id)
                         .and_then(|o| d.diagram.get(o))
                         .map(|o| tr!("shell.owner_suffix", name = o.text.trim()))
@@ -65,8 +65,9 @@ impl Workspace {
             if let Some(label) = label {
                 left = left.child(
                     div()
+                        .min_w(px(0.0))
                         .text_color(t.text_muted)
-                        .whitespace_nowrap()
+                        .truncate()
                         .child(SharedString::from(label)),
                 );
             }

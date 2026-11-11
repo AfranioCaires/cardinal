@@ -7,6 +7,18 @@ pub(super) struct Item {
     pub(super) cmd: Cmd,
 }
 
+/// Lowercases the first letter of a kind name for use mid-sentence, keeping acronyms such as `UML` or `WBS`.
+fn in_sentence(label: &str) -> String {
+    let first = label.split_whitespace().next().unwrap_or("");
+    if first.chars().count() > 1 && first.chars().all(|c| !c.is_lowercase()) {
+        return label.to_string();
+    }
+    let mut c = label.chars();
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
 impl Workspace {
     pub(super) fn element_items(&self) -> Vec<Item> {
         let Some(doc) = self.doc() else {
@@ -57,14 +69,9 @@ impl Workspace {
             "Ctrl Shift N",
             Cmd::New(DiagramKind::Logical),
         );
-        for k in [
-            DiagramKind::Flowchart,
-            DiagramKind::Activity,
-            DiagramKind::Wbs,
-            DiagramKind::Free,
-        ] {
+        for k in DiagramKind::SHAPE_KINDS {
             add(
-                &tr!("palette.new_diagram_kind", kind = k.label().to_lowercase()),
+                &tr!("palette.new_diagram_kind", kind = in_sentence(k.label())),
                 "",
                 Cmd::New(k),
             );
@@ -172,17 +179,9 @@ impl Workspace {
                 "",
                 Cmd::AddModel(DiagramKind::Logical),
             );
-            for k in [
-                DiagramKind::Flowchart,
-                DiagramKind::Activity,
-                DiagramKind::Wbs,
-                DiagramKind::Free,
-            ] {
+            for k in DiagramKind::SHAPE_KINDS {
                 add(
-                    &tr!(
-                        "palette.add_kind_to_project",
-                        kind = k.label().to_lowercase()
-                    ),
+                    &tr!("palette.add_kind_to_project", kind = in_sentence(k.label())),
                     "",
                     Cmd::AddModel(k),
                 );
@@ -229,6 +228,7 @@ impl Workspace {
             );
         }
         add(tr!("palette.about"), "", Cmd::About);
+        add(tr!("palette.settings"), "Ctrl ,", Cmd::Settings);
         add(
             if self.settings.snap_off {
                 tr!("palette.snap_on")
@@ -267,6 +267,19 @@ impl Workspace {
             "",
             Cmd::Pins,
         );
+        add(
+            if self.settings.tool_rail == crate::io::RailMode::Wide {
+                tr!("palette.hide_tool_names")
+            } else {
+                tr!("palette.show_tool_names")
+            },
+            "Ctrl Shift B",
+            Cmd::ToolNames,
+        );
+        for mode in crate::io::RailMode::ALL {
+            add(&tr!("palette.rail_mode", name = mode.label()), "", Cmd::Rail(mode));
+        }
+        add(tr!("palette.onboarding"), "", Cmd::Onboarding);
         if self.recovered > 0 {
             add(tr!("palette.recover"), "", Cmd::Recover);
         }

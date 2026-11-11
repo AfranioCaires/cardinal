@@ -4,7 +4,8 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::{Card, Diagram, Element, ElementId, ElementKind};
+use cardinal_core::uml::Relation;
+use cardinal_core::{Card, Diagram, DiagramKind, Element, ElementId, ElementKind};
 use gpui::{
     div, px, AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window,
 };
@@ -147,7 +148,9 @@ impl Workspace {
         out
     }
 
-    /// Properties of a link: dashed, arrowheads at each end, a button to remove bends and, when the line is a foreign key, its on-delete and on-update actions.
+    /// Properties of a link: in UML diagrams the relationship and the end labels first; then dashed,
+    /// arrowheads at each end, buttons to reverse the line and remove bends and, when the line is a foreign
+    /// key, its on-delete and on-update actions.
     pub(super) fn section_line(
         &self,
         t: &Tokens,
@@ -156,6 +159,7 @@ impl Workspace {
         l: &cardinal_core::Line,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let mut out = self.section_relation(t, d, id, cx);
         let flip = |label: &'static str, f: fn(&mut cardinal_core::Line)| {
             cx.listener(move |this, _, _, cx| {
                 this.edit_one(label, cx, |d, id| {
@@ -165,7 +169,7 @@ impl Workspace {
                 })
             })
         };
-        let mut out = vec![
+        out.extend([
             ui::toggle(
                 t,
                 "ln-dash",
@@ -190,7 +194,14 @@ impl Workspace {
                 true,
                 flip(tr!("inspector.edit.arrow"), |l| l.b.arrow = !l.b.arrow),
             ),
-        ];
+            div()
+                .pt(px(6.0))
+                .child(
+                    ui::button(t, "ln-reverse", tr!("inspector.reverse_line"), Kind::Quiet)
+                        .on_click(flip(tr!("inspector.reverse_line"), |l| l.reverse())),
+                )
+                .into_any_element(),
+        ]);
         if l.points.len() > 2 {
             out.push(
                 div()
@@ -220,6 +231,63 @@ impl Workspace {
             out.push(row(t, "ON DELETE", self.mono_input(Key::OnDelete)));
             out.push(row(t, "ON UPDATE", self.mono_input(Key::OnUpdate)));
         }
+        out
+    }
+
+    /// The UML relationship picker and the two end labels of line `id`; empty outside UML diagrams.
+    ///
+    /// The picker is left out when the diagram kind offers a single relationship, as state machines do.
+    fn section_relation(
+        &self,
+        t: &Tokens,
+        d: &Diagram,
+        id: ElementId,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let choices = Relation::for_kind(d.kind);
+        let Some(e) = d.get(id).filter(|_| !choices.is_empty()) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if choices.len() > 1 {
+            let current = Relation::of(e, choices);
+            let hov = t.hover;
+            out.push(ui::section_label(t, tr!("inspector.uml_relation")).into_any_element());
+            for (i, &r) in choices.iter().enumerate() {
+                let on = current == Some(r);
+                out.push(
+                    div()
+                        .id(SharedString::from(format!("rel-{i}")))
+                        .h(px(26.0))
+                        .px(px(6.0))
+                        .mx(px(-6.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_size(px(12.5))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hov))
+                        .when(on, |s| s.text_color(t.accent))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.edit_one(r.label(), cx, |d, id| {
+                                if let Some(e) = d.get_mut(id) {
+                                    r.apply(e);
+                                }
+                            });
+                        }))
+                        .child(SharedString::from(r.label()))
+                        .when(on, |s| s.child("✓"))
+                        .into_any_element(),
+                );
+            }
+        }
+        if d.kind == DiagramKind::Class {
+            out.push(ui::section_label(t, tr!("inspector.multiplicity")).into_any_element());
+            out.push(row(t, tr!("inspector.end_a"), self.mono_input(Key::EndA)));
+            out.push(row(t, tr!("inspector.end_b"), self.mono_input(Key::EndB)));
+        }
+        out.push(div().pt(px(8.0)).into_any_element());
         out
     }
 

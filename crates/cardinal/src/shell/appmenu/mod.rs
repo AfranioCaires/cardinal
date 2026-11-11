@@ -10,9 +10,11 @@ use crate::tools::Tool;
 use crate::workspace::Workspace;
 
 mod entries;
+/// The color bar at the top of the canvas menu.
+mod quick;
 mod render;
 
-const W: f32 = 248.0;
+const W: f32 = 290.0;
 const ROW: f32 = 28.0;
 
 #[derive(Clone)]
@@ -50,6 +52,8 @@ pub enum Which {
     App,
     NewTab,
     Canvas,
+    /// Actions on one recent file of the start screen, named by `Workspace::recent_menu`.
+    Recent,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -64,6 +68,8 @@ pub struct AppMenu {
     pub sel: usize,
     /// `(parent row, highlighted item)` while a submenu is open.
     pub sub: Option<(usize, usize)>,
+    /// What the color bar of the canvas menu has open.
+    pub quick: Option<quick::Quick>,
 }
 
 impl Workspace {
@@ -87,10 +93,10 @@ impl Workspace {
         let (x, y) = (f32::from(at.x), f32::from(at.y));
         self.menu_at = (x, y);
         self.app_menu = None;
-        self.rail_menu = None;
         let entries = self.canvas_entries().len();
         let size = window.viewport_size();
-        let tall = entries as f32 * ROW + 16.0;
+        let bar = self.quick_style().map_or(0.0, |_| quick::height(true));
+        let tall = entries as f32 * ROW + 16.0 + bar;
         let below = y + tall <= f32::from(size.height) - 8.0;
         let top = if below { y } else { (y - tall).max(8.0) };
         let left = (x + 2.0).min(f32::from(size.width) - W - 8.0).max(8.0);
@@ -132,6 +138,31 @@ impl Workspace {
         }
     }
 
+    /// Opens the actions menu of the recent file `path` at window position `at`.
+    pub(crate) fn open_recent_menu(
+        &mut self,
+        path: std::path::PathBuf,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.recent_menu = Some(path);
+        let (x, y) = (f32::from(at.x), f32::from(at.y));
+        let size = window.viewport_size();
+        let tall = self.recent_entries().len() as f32 * ROW + 16.0;
+        let top = (y + 2.0).min(f32::from(size.height) - tall - 8.0).max(8.0);
+        let left = (x + 2.0).min(f32::from(size.width) - W - 8.0).max(8.0);
+        self.app_menu = Some(AppMenu {
+            which: Which::Recent,
+            left,
+            top,
+            ..Default::default()
+        });
+        let menu = self.app_menu_focus.clone();
+        window.defer(cx, move |window, cx| menu.focus(window, cx));
+        cx.notify();
+    }
+
     /// Opens or closes the application menu.
     pub(crate) fn toggle_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_menu(Which::App, 6.0, window, cx);
@@ -148,7 +179,6 @@ impl Workspace {
         let was = self.app_menu.take().map(|m| m.which);
         self.canvas_focus.focus(window, cx);
         if was != Some(which) {
-            self.rail_menu = None;
             self.app_menu = Some(AppMenu {
                 which,
                 left,

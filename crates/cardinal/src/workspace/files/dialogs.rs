@@ -4,6 +4,12 @@ use cardinal_i18n::tr;
 
 use gpui::Context;
 
+/// Every extension the open dialog accepts: diagrams, schemas and legacy files.
+const SUPPORTED: &[&str] = &[
+    "cardinal", "brm4", "drawio", "xml", "sql", "ddl", "mmd", "mermaid", "prisma", "brM3", "brm3", "chc",
+    "brMt",
+];
+
 impl Workspace {
     // rfd's blocking dialogs pump a nested message loop on the main thread; a GPUI task firing inside it (the autosave timer) would re-enter the Workspace while it is borrowed and panic. The async dialog resumes with a fresh borrow.
     /// Asks where to save and calls `then` with the chosen path; cancelling calls nothing.
@@ -58,7 +64,7 @@ impl Workspace {
         .detach();
     }
 
-    /// Asks for one or more files and opens them.
+    /// Asks for one or more files of any supported format and opens or imports each.
     pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
         let dir = self
             .doc()
@@ -68,12 +74,13 @@ impl Workspace {
         #[allow(unused_mut)]
         let mut dlg = rfd::AsyncFileDialog::new()
             .set_title(tr!("workspace.open_title"))
-            .add_filter(
-                tr!("workspace.filter_brmodelo"),
-                &["cardinal", "brm4", "brM3", "brm3", "xml", "chc", "brMt"],
-            )
+            .add_filter(tr!("workspace.filter_supported"), SUPPORTED)
             .add_filter("Cardinal", &["cardinal", "brm4"])
-            .add_filter("brModelo 3", &["brM3", "brm3", "xml"])
+            .add_filter("draw.io", &["drawio", "xml"])
+            .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
+            .add_filter("Mermaid", &["mmd", "mermaid"])
+            .add_filter("Prisma", &["prisma"])
+            .add_filter(tr!("workspace.filter_brmodelo"), &["brM3", "brm3", "xml", "chc", "brMt"])
             .add_filter(tr!("workspace.filter_all"), &["*"]);
         #[cfg(not(target_family = "wasm"))]
         if let Some(d) = dir {

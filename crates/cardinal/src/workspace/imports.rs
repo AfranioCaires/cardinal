@@ -47,6 +47,19 @@ pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     (text.contains("model ") && text.contains("@id")).then_some(ImportKind::Prisma)
 }
 
+/// The schema language a file holds, judged by its extension; `None` for diagram files, which open instead.
+pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
+    let ext = std::path::Path::new(file)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())?;
+    match ext.as_str() {
+        "sql" | "ddl" => Some(ImportKind::Sql),
+        "prisma" => Some(ImportKind::Prisma),
+        "mmd" | "mermaid" => Some(ImportKind::Mermaid),
+        _ => None,
+    }
+}
+
 fn sniff_dialect(text: &str) -> SqlDialect {
     let up = text.to_uppercase();
     DIALECT_HINTS

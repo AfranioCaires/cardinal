@@ -8,6 +8,12 @@ pub enum Cmd {
     New(DiagramKind),
     Open,
     OpenRecent(std::path::PathBuf),
+    /// Shows a file in the system file manager.
+    RevealFile(std::path::PathBuf),
+    /// Puts a file's full path on the clipboard.
+    CopyPath(std::path::PathBuf),
+    /// Drops a file from the recent list without touching it.
+    ForgetRecent(std::path::PathBuf),
     Save,
     SaveAs,
     Close,
@@ -18,11 +24,16 @@ pub enum Cmd {
     ExportPng,
     ExportSvg,
     ExportPdf,
+    /// Saves a copy of the document as a draw.io file.
+    ExportDrawio,
+    /// Copies the selection as draw.io XML, ready to paste into draw.io.
+    CopyDrawio,
     Normalize,
     Print,
     Fit,
     Theme,
     About,
+    Settings,
     Language(&'static str),
     Palette,
     InsertAt(Tool, f32, f32),
@@ -39,6 +50,12 @@ pub enum Cmd {
     Background(crate::io::Background),
     Minimap,
     Pins,
+    /// Shows or hides the names in the tool rail.
+    ToolNames,
+    /// Runs the first-run setup again.
+    Onboarding,
+    /// Switches how the tool rail shows the tools.
+    Rail(crate::io::RailMode),
     Tool(Tool),
     SelectAll,
     Delete,
@@ -105,6 +122,8 @@ impl Workspace {
             Cmd::ExportPng => self.export(true, cx),
             Cmd::ExportSvg => self.export(false, cx),
             Cmd::ExportPdf => self.export_pdf(cx),
+            Cmd::ExportDrawio => self.export_drawio(cx),
+            Cmd::CopyDrawio => self.copy_drawio(cx),
             Cmd::Print => self.print(cx),
             Cmd::Normalize => {
                 self.side = crate::panels::side::Side::Check;
@@ -120,6 +139,18 @@ impl Workspace {
             Cmd::Arrange(a) => self.arrange(a, cx),
             Cmd::Theme => self.toggle_theme(window, cx),
             Cmd::About => self.open_about(window, cx),
+            Cmd::RevealFile(p) => crate::io::reveal(&p),
+            Cmd::CopyPath(p) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(p.display().to_string()));
+                self.say(tr!("workspace.path_copied"), crate::workspace::Tone::Ok);
+                cx.notify();
+            }
+            Cmd::ForgetRecent(p) => {
+                self.settings.recent.retain(|r| r.path != p);
+                self.settings.save();
+                cx.notify();
+            }
+            Cmd::Settings => self.open_settings(window, cx),
             Cmd::Language(code) => {
                 cardinal_i18n::set_language(code);
                 self.settings.language = Some(code.to_string());
@@ -141,6 +172,9 @@ impl Workspace {
             Cmd::Mode(m) => self.set_mode(m, window, cx),
             Cmd::Accent(id) => self.set_accent(id, window, cx),
             Cmd::Minimap => self.toggle_minimap(cx),
+            Cmd::ToolNames => self.toggle_tool_names(cx),
+            Cmd::Onboarding => self.open_onboarding(window, cx),
+            Cmd::Rail(mode) => self.set_rail_mode(mode, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;
                 self.settings.save();

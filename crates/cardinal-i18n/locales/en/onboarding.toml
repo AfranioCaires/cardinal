@@ -1,0 +1,18 @@
+back = "Back"
+skip = "Skip"
+next = "Continue"
+done = "Start using Cardinal"
+
+[language]
+title = "Choose your language"
+subtitle = "Cardinal will use it in menus, panels and messages. You can change it later in Settings."
+
+[look]
+title = "Pick a look"
+subtitle = "Light, dark, or following your system. Every choice applies right away."
+
+[canvas]
+title = "Set up the canvas"
+subtitle = "The background behind your diagrams and how much the toolbar shows."
+rail = "TOOLBAR"
+rail_hint = "Switch at any time with Ctrl+Shift+B."

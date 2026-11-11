@@ -58,6 +58,8 @@ mod theme;
 mod themes;
 mod tools;
 mod ui;
+/// Looking for, downloading and installing new releases from GitHub.
+mod update;
 #[cfg(target_family = "wasm")]
 mod web;
 mod workspace;
@@ -77,13 +79,14 @@ fn main() {
     if let Some(code) = cli::run(&args) {
         std::process::exit(code);
     }
+    update::clean_up();
 
     gpui_platform::application()
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            open_main_window(cx, files.clone(), Vec::new(), None);
+            let _ = open_main_window(cx, files.clone(), Vec::new(), None);
         });
 }
 
@@ -118,7 +121,7 @@ fn main() {
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            open_main_window(cx, Vec::new(), Vec::new(), None);
+            let _ = open_main_window(cx, Vec::new(), Vec::new(), None);
         });
 }
 
@@ -133,7 +136,7 @@ fn open_main_window(
     files: Vec<std::path::PathBuf>,
     docs: Vec<doc::Document>,
     bounds: Option<Bounds<gpui::Pixels>>,
-) {
+) -> gpui::AnyWindowHandle {
     let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, size(px(1360.0), px(840.0)), cx));
     let torn = !docs.is_empty();
     let opts = WindowOptions {
@@ -156,5 +159,6 @@ fn open_main_window(
         });
         cx.new(|cx| Root::new(ws, window, cx))
     })
-    .expect("failed to open the main window");
+    .expect("failed to open the main window")
+    .into()
 }

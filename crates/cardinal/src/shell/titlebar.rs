@@ -81,34 +81,64 @@ pub(crate) fn brand_mark(t: &Tokens) -> impl IntoElement {
     div().flex().items_center().child(brand_mark_sized(t, 13.0))
 }
 
+/// Narrowest a tab gets when many are open: its kind tag and close button stay visible, the title is cut.
+const MIN_TAB: f32 = 64.0;
+
+/// Title bar width taken by everything but the tabs and the actions: side padding, brand button, gaps, the new-tab
+/// button and the three window buttons of gpui-component's `TitleBar` (34 px each).
+const FIXED_W: f32 = 12.0 + 26.0 + 20.0 + 28.0 + 3.0 * 34.0 + 12.0;
+
 impl Workspace {
     /// Renders the title bar for the current tabs.
+    ///
+    /// Tabs shrink to share the width, as in browsers, down to [`MIN_TAB`]; past that the strip scrolls sideways.
+    ///
+    /// gpui-component's `TitleBar` never shrinks its content, so the strip is given the width left by the other
+    /// parts explicitly, using the actions width measured in the previous frame. During the first-run setup only the
+    /// brand mark and the window buttons are shown, so nothing leads out of the setup.
     pub(crate) fn render_titlebar(
         &mut self,
         t: &Tokens,
+        window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        if self.onboarding.is_some() {
+            return TitleBar::new()
+                .bg(t.chrome)
+                .border_color(t.hairline)
+                .child(div().h_full().px(px(4.0)).flex().items_center().child(brand_mark(t)));
+        }
+        let room = f32::from(window.viewport_size().width) - FIXED_W - self.actions_w.get();
+        let hint = self.merge_hint;
         let mut tabs = div()
+            .id("tab-strip")
             .flex()
             .items_center()
-            .h_full()
+            .h(px(30.0))
+            .px(px(2.0))
             .gap(px(2.0))
             .min_w(px(0.0))
-            .overflow_hidden();
+            .max_w(px(room.max(MIN_TAB)))
+            .flex_shrink(1.0)
+            .rounded(px(7.0))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .when(hint, |d| d.bg(t.accent_wash).border_color(t.accent))
+            .track_scroll(&self.tab_scroll.0)
+            .overflow_x_scroll();
+        if self.tab_scroll.1 != self.active {
+            self.tab_scroll.1 = self.active;
+            if let Some(i) = self.active {
+                self.tab_scroll.0.scroll_to_item(i);
+            }
+        }
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
         for (i, d) in self.docs.iter().enumerate() {
             let active = self.active == Some(i);
             let hov = t.hover;
             let kind = d.diagram.kind;
-            let tag = match kind {
-                DiagramKind::Conceptual => tr!("shell.chip.conceptual"),
-                DiagramKind::Logical => tr!("shell.chip.logical"),
-                DiagramKind::Flowchart => tr!("shell.chip.flowchart"),
-                DiagramKind::Activity => tr!("shell.chip.activity"),
-                DiagramKind::Wbs => tr!("shell.chip.wbs"),
-                DiagramKind::Free => tr!("shell.chip.free"),
-            };
+            let tag = crate::shell::models::kind_chip(kind);
             let (ws, title, tokens, accent) = (ws.clone(), d.title(), *t, t.accent);
             tabs = tabs.child(
                 div()
@@ -122,12 +152,19 @@ impl Workspace {
                     .gap(px(7.0))
                     .rounded(px(5.0))
                     .max_w(px(220.0))
+                    .min_w(px(MIN_TAB))
+                    .flex_shrink(1.0)
+                    .overflow_hidden()
                     .cursor_pointer()
                     .occlude()
                     .when(active, |s| {
                         s.bg(t.panel).border_1().border_color(t.hairline)
                     })
                     .when(!active, |s| s.hover(move |s| s.bg(hov)))
+                    .tooltip({
+                        let title = d.title();
+                        move |w, cx| gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.active = Some(i);
                         this.after_switch(cx);
@@ -156,12 +193,15 @@ impl Workspace {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(if active { t.accent_text } else { t.text_muted })
+                            .flex_none()
                             .child(tag),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
                             .text_color(if active { t.text } else { t.text_muted })
+                            .flex_1()
+                            .min_w(px(0.0))
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
@@ -171,6 +211,7 @@ impl Workspace {
                         div()
                             .id(SharedString::from(format!("close-{}", d.id)))
                             .size(px(18.0))
+                            .flex_none()
                             .flex()
                             .items_center()
                             .justify_center()
@@ -192,6 +233,9 @@ impl Workspace {
                     ),
             );
         }
+        let tabs = tabs.when(hint, |d| {
+            d.child(div().w(px(2.0)).h(px(20.0)).flex_none().rounded(px(1.0)).bg(t.accent))
+        });
         let primary = self.doc().and_then(|d| match d.diagram.kind {
             DiagramKind::Conceptual => Some(tr!("shell.convert_logical")),
             DiagramKind::Logical => Some(if self.side == crate::panels::side::Side::Sql {
@@ -211,7 +255,9 @@ impl Workspace {
                     .gap(px(10.0))
                     .h_full()
                     .flex_1()
+                    .w(px(0.0))
                     .min_w(px(0.0))
+                    .overflow_hidden()
                     .child(
                         div()
                             .id("brand")
@@ -241,6 +287,7 @@ impl Workspace {
                     .child(tabs)
                     .child(
                         ui::icon_button(t, "new-tab", IconName::Plus, false)
+                            .flex_none()
                             .occlude()
                             .when(self.app_menu.is_none(), |b| {
                                 b.tooltip(|w, cx| {
@@ -263,7 +310,26 @@ impl Workspace {
                 div()
                     .id("titlebar-actions")
                     .occlude()
+                    .relative()
+                    .flex_none()
                     .flex()
+                    .child({
+                        let cell = self.actions_w.clone();
+                        gpui::canvas(
+                            |_, _, _| {},
+                            move |b, _, window, _| {
+                                let w = f32::from(b.size.width);
+                                if (cell.get() - w).abs() > 0.5 {
+                                    cell.set(w);
+                                    window.refresh();
+                                }
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                    })
                     .items_center()
                     .gap(px(6.0))
                     .pr(px(8.0))

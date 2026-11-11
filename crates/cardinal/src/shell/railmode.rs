@@ -1,0 +1,130 @@
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled};
+
+use crate::io::RailMode;
+use crate::theme::Tokens;
+use crate::workspace::Workspace;
+
+/// Size of the miniature drawn in each mode card.
+const W: f32 = 132.0;
+const H: f32 = 84.0;
+
+/// A miniature window showing how the tool rail looks in `mode`.
+fn preview(t: &Tokens, mode: RailMode) -> Div {
+    let dot = |on: bool| {
+        div()
+            .size(px(8.0))
+            .flex_none()
+            .rounded(px(2.0))
+            .bg(if on { t.accent } else { t.hairline_strong })
+    };
+    let bar = |w: f32| div().w(px(w)).h(px(4.0)).rounded(px(2.0)).bg(t.hairline_strong);
+    let narrow = || {
+        div()
+            .w(px(18.0))
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(5.0))
+            .pt(px(7.0))
+            .bg(t.chrome)
+            .border_r_1()
+            .border_color(t.hairline)
+            .child(dot(true))
+            .children((0..5).map(|_| dot(false)))
+    };
+    let wide = || {
+        div()
+            .w(px(60.0))
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .pt(px(7.0))
+            .px(px(5.0))
+            .bg(t.chrome)
+            .border_r_1()
+            .border_color(t.hairline)
+            .children((0..6).map(|i| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(dot(i == 0))
+                    .child(bar(if i % 2 == 0 { 34.0 } else { 24.0 }))
+            }))
+    };
+    let shape = |x: f32, y: f32| {
+        div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(28.0))
+            .h(px(14.0))
+            .rounded(px(2.0))
+            .bg(t.shape_fill)
+            .border_1()
+            .border_color(t.ink_muted)
+    };
+    let sheet = div()
+        .relative()
+        .flex_1()
+        .h_full()
+        .bg(t.sheet)
+        .child(shape(28.0, 16.0))
+        .child(shape(52.0, 50.0));
+    let frame = div().relative().w(px(W)).h(px(H)).flex().bg(t.chrome);
+    match mode {
+        RailMode::Compact => frame.child(narrow()).child(sheet),
+        RailMode::Wide => frame.child(wide()).child(sheet),
+    }
+}
+
+impl Workspace {
+    /// One card per rail mode, each with a miniature of the rail; the current mode is outlined in the accent.
+    ///
+    /// Used by the settings dialog and the first-run setup.
+    pub(crate) fn rail_mode_picker(&self, t: &Tokens, id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.settings.tool_rail;
+        let cards: Vec<_> = RailMode::ALL
+            .iter()
+            .map(|mode| {
+                let mode = *mode;
+                let on = mode == current;
+                div()
+                    .id(SharedString::from(format!("{id}-{mode:?}")))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(7.0))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(mode, cx)))
+                    .child(
+                        div()
+                            .rounded(px(9.0))
+                            .p(px(2.0))
+                            .border_2()
+                            .border_color(if on { t.accent } else { gpui::transparent_black().into() })
+                            .child(
+                                div()
+                                    .rounded(px(6.0))
+                                    .border_1()
+                                    .border_color(t.hairline_strong)
+                                    .overflow_hidden()
+                                    .child(preview(t, mode)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .when(on, |d| d.text_color(t.accent_text).font_weight(FontWeight::SEMIBOLD))
+                            .when(!on, |d| d.text_color(t.text_muted))
+                            .child(mode.label()),
+                    )
+            })
+            .collect();
+        div().flex().gap(px(16.0)).children(cards).into_any_element()
+    }
+}

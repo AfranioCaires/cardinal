@@ -309,6 +309,8 @@ pub struct Panes {
     pub rules_open: bool,
     pub comment_input: gpui::Entity<TextareaState>,
     pub author_input: gpui::Entity<gpui_component::input::InputState>,
+    /// Search box of the language list in the settings dialog and the first-run setup.
+    pub lang_search: gpui::Entity<gpui_component::input::InputState>,
     /// Id of the comment being answered, or `None` for a new thread.
     pub reply_to: Option<u32>,
     pub show_resolved: bool,
@@ -350,7 +352,16 @@ impl Panes {
                 }
             },
         );
-        let subs = vec![pin_sub];
+        let lang_search = cx.new(|cx| {
+            gpui_component::input::InputState::new(window, cx)
+                .placeholder(tr!("settings.language_search"))
+        });
+        let lang_sub = cx.subscribe(&lang_search, |_, _, ev: &InputEvent, cx| {
+            if let InputEvent::Change = ev {
+                cx.notify();
+            }
+        });
+        let subs = vec![pin_sub, lang_sub];
         Self {
             dsl_input,
             dsl_highlight: None,
@@ -363,6 +374,7 @@ impl Panes {
             rules_open: false,
             comment_input,
             author_input,
+            lang_search,
             reply_to: None,
             show_resolved: false,
             pin_input,

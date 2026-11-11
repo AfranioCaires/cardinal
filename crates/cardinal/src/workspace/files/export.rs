@@ -49,6 +49,37 @@ impl Workspace {
     }
 
     /// Exports the diagram as a PDF.
+    /// Writes every model of the document as a page of a `.drawio` file, leaving the document's own path alone.
+    pub fn export_drawio(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let id = doc.id;
+        let sug = io::suggested_path(doc).with_extension(io::DRAWIO_EXTENSION);
+        self.ask_save_path(
+            tr!("workspace.export_drawio"),
+            "draw.io",
+            &[io::DRAWIO_EXTENSION],
+            sug,
+            cx,
+            move |this, path, cx| {
+                let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
+                    return;
+                };
+                let text = io::drawio_text(&doc.project());
+                match io::write_file(&path, text.as_bytes()) {
+                    Ok(()) => this.say(
+                        tr!("workspace.drawio_exported", path = path.display()),
+                        Tone::Ok,
+                    ),
+                    Err(e) => this.say(
+                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                        Tone::Error,
+                    ),
+                }
+                cx.notify();
+            },
+        );
+    }
+
     pub fn export_pdf(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let id = doc.id;

@@ -66,6 +66,8 @@ fn write_element_input(
         (Key::CardMin, ElementKind::Attribute(a)) => a.card_min = v,
         (Key::CardMax, ElementKind::Attribute(a)) => a.card_max = v,
         (Key::Role, ElementKind::Cardinality(c)) => c.role = v,
+        (Key::EndA, ElementKind::Line(l)) => l.a.label = v,
+        (Key::EndB, ElementKind::Line(l)) => l.b.label = v,
         (Key::FieldName | Key::FieldType | Key::FieldComp, ElementKind::Table(t)) => {
             let selected = field
                 .filter(|(t, _)| *t == id)
@@ -114,6 +116,16 @@ impl Workspace {
     /// the names derived from it stay consistent, and renaming an attribute resizes it to fit the text. The foreign-key
     /// actions are stored on the constraint that owns the selected line, not on the line.
     pub fn apply_input(&mut self, k: Key, v: String, cx: &mut Context<Self>) {
+        if k == Key::Hex {
+            let slot = self.inspector.color_slot;
+            let current = slot.zip(self.selection_style()).and_then(|(s, (st, _))| s.get(&st));
+            if let (Some(slot), Some(c)) = (slot, super::colors::parse_hex(&v)) {
+                if current != Some(c) {
+                    self.set_color(slot, Some(c), cx);
+                }
+            }
+            return;
+        }
         let one = self.target_one();
         let Some(doc) = self.doc_mut() else { return };
         let field = doc.field;
@@ -158,7 +170,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Stores the new text of multi-line box `a`: notes, data dictionary, or the hidden-attribute list.
+    /// Stores the new text of multi-line box `a`: notes, data dictionary, the hidden-attribute list, or the
+    /// content of a class box, which is then resized to fit.
     ///
     /// For a selected table with a selected field the text belongs to the field. The hidden list is
     /// removed from the element when blank so it does not leave an empty entry in the file.
@@ -182,7 +195,7 @@ impl Workspace {
                         match a {
                             Area::Notes => f.notes = v,
                             Area::Dict => f.dictionary = v,
-                            Area::Hidden => {}
+                            Area::Hidden | Area::Body => {}
                         }
                     }
                     return;
@@ -190,6 +203,10 @@ impl Workspace {
                 match a {
                     Area::Notes => e.notes = v,
                     Area::Dict => e.dictionary = v,
+                    Area::Body => {
+                        e.text = v;
+                        cardinal_core::uml::fit_class_box(e);
+                    }
                     Area::Hidden => {
                         if v.trim().is_empty() {
                             e.extra.remove(cardinal_core::extra::HIDDEN_ATTRIBUTES);

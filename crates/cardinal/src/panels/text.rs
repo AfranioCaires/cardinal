@@ -91,7 +91,7 @@ impl Workspace {
         let language = ui::segmented(
             t,
             "dsl-language",
-            &["brModelo", "Mermaid"],
+            &["Cardinal", "Mermaid"],
             mermaid as usize,
             move |i, window, cx| {
                 let _ = ent.update(cx, |this, cx| {

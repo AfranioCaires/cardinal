@@ -1,0 +1,18 @@
+back = "Voltar"
+skip = "Pular"
+next = "Continuar"
+done = "Começar a usar o Cardinal"
+
+[language]
+title = "Escolha seu idioma"
+subtitle = "O Cardinal vai usá-lo em menus, painéis e mensagens. Dá para trocar depois nas Configurações."
+
+[look]
+title = "Escolha a aparência"
+subtitle = "Claro, escuro ou seguindo o sistema. Cada escolha vale na hora."
+
+[canvas]
+title = "Ajuste a tela"
+subtitle = "O fundo atrás dos diagramas e o quanto a barra de ferramentas mostra."
+rail = "BARRA DE FERRAMENTAS"
+rail_hint = "Troque quando quiser com Ctrl+Shift+B."

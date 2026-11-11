@@ -10,6 +10,8 @@
 //! behind the inspector's back must call [`Inspector::invalidate`] or the boxes keep stale text.
 
 pub mod apply;
+/// The color palette and the color edits of the selection, shared by the inspector and the context menu.
+pub mod colors;
 pub mod fields;
 pub mod panels;
 
@@ -50,6 +52,12 @@ pub enum Key {
     /// Quick entry that adds an attribute to the selected element on Enter; a leading `*` makes it an identifier.
     NewAttr,
     SqlDefault,
+    /// Label at end `a` of the selected line, such as a UML multiplicity.
+    EndA,
+    /// Label at end `b` of the selected line.
+    EndB,
+    /// Any color for the open color row, as `#RRGGBB`.
+    Hex,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -60,6 +68,8 @@ pub enum Area {
     Dict,
     /// Attributes of an entity that are kept as text and not drawn on the canvas.
     Hidden,
+    /// Whole content of a UML class box: name block and compartments separated by `--` lines.
+    Body,
 }
 
 /// What the inspector boxes are currently showing: document, selection and selected field. Compared against the live state to decide whether a re-sync is needed.
@@ -77,11 +87,13 @@ pub struct Inspector {
     bound: Option<Target>,
     /// Box to focus after the next sync, set when a new element is created so the user can type its name immediately.
     pending_focus: Option<Key>,
+    /// The color row of the appearance section whose palette is open.
+    pub color_slot: Option<colors::Slot>,
     _subs: Vec<Subscription>,
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 16] = [
+pub(crate) const KEYS: [Key; 19] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -98,6 +110,9 @@ pub(crate) const KEYS: [Key; 16] = [
     Key::OnUpdate,
     Key::NewAttr,
     Key::SqlDefault,
+    Key::EndA,
+    Key::EndB,
+    Key::Hex,
 ];
 
 /// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -119,6 +134,8 @@ pub(crate) fn placeholder(k: Key) -> &'static str {
         Key::OnUpdate => "CASCADE, RESTRICT…",
         Key::NewAttr => tr!("inspector.ph.new_attr"),
         Key::SqlDefault => tr!("inspector.ph.sql_default"),
+        Key::EndA | Key::EndB => "0..*",
+        Key::Hex => "#RRGGBB",
     }
 }
 
@@ -150,12 +167,13 @@ impl Inspector {
             ));
             inputs.insert(k, st);
         }
-        for a in [Area::Notes, Area::Dict, Area::Hidden] {
+        for a in [Area::Notes, Area::Dict, Area::Hidden, Area::Body] {
             let st = cx.new(|cx| {
                 TextareaState::new(window, cx).placeholder(match a {
                     Area::Notes => tr!("inspector.ph.notes"),
                     Area::Dict => tr!("inspector.ph.dict"),
                     Area::Hidden => tr!("inspector.ph.hidden"),
+                    Area::Body => tr!("inspector.ph.body"),
                 })
             });
             subs.push(cx.subscribe_in(
@@ -175,6 +193,7 @@ impl Inspector {
             areas,
             bound: None,
             pending_focus: None,
+            color_slot: None,
             _subs: subs,
         }
     }
@@ -217,6 +236,11 @@ impl Inspector {
         self.pending_focus = Some(Key::Name);
     }
 
+    /// Puts `v` in the hex box of the open color row.
+    pub fn set_hex(&self, v: &str, window: &mut Window, cx: &mut App) {
+        self.set(Key::Hex, v, window, cx);
+    }
+
     fn set(&self, k: Key, v: &str, window: &mut Window, cx: &mut App) {
         let st = &self.inputs[&k];
         if st.read(cx).value().as_ref() != v {
@@ -252,6 +276,13 @@ impl Inspector {
             return;
         }
         let d = &doc.diagram;
+        let hex = self
+            .color_slot
+            .zip(doc.selection.first().and_then(|id| d.get(*id)))
+            .and_then(|(slot, e)| slot.get(&e.style))
+            .map(colors::to_hex)
+            .unwrap_or_default();
+        self.set(Key::Hex, &hex, window, cx);
         let one = (doc.selection.len() == 1)
             .then(|| d.get(doc.selection[0]))
             .flatten();
@@ -281,6 +312,7 @@ impl Inspector {
             }
             Some(e) => {
                 self.set(Key::Name, &e.text, window, cx);
+                self.set_area(Area::Body, &e.text, window, cx);
                 self.set_area(Area::Notes, &e.notes, window, cx);
                 self.set_area(Area::Dict, &e.dictionary, window, cx);
                 self.set_area(
@@ -322,7 +354,9 @@ impl Inspector {
                             self.set_area(Area::Notes, &f.notes, window, cx);
                         }
                     }
-                    ElementKind::Line(_) => {
+                    ElementKind::Line(l) => {
+                        self.set(Key::EndA, &l.a.label, window, cx);
+                        self.set(Key::EndB, &l.b.label, window, cx);
                         if let Some((c, _)) = fk_of_line(d, e.id) {
                             self.set(Key::OnDelete, &c.on_delete, window, cx);
                             self.set(Key::OnUpdate, &c.on_update, window, cx);
@@ -334,6 +368,13 @@ impl Inspector {
         }
         self.bound = Some(target);
         if let Some(k) = self.pending_focus.take() {
+            let class_box = one.is_some_and(cardinal_core::uml::is_class_box);
+            if class_box && k == Key::Name {
+                if let Some(st) = self.areas.get(&Area::Body) {
+                    st.update(cx, |s, cx| s.focus(window, cx));
+                }
+                return;
+            }
             let k = if doc.field.is_some() && k == Key::Name {
                 Key::FieldName
             } else {

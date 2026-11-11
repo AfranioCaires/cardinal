@@ -24,6 +24,8 @@ use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
 mod attribute;
+/// Fill, border and text colors of the selection.
+mod colors;
 mod diagram;
 mod element;
 mod relationship;
@@ -122,6 +124,15 @@ impl Workspace {
         Textarea::new(&self.inspector.areas[&a]).small().h(px(72.0))
     }
 
+    /// A multi-line box bound to `a` in the monospace font, `height` pixels high, for content where columns line up, such as class members.
+    pub(crate) fn tall_area(&self, a: Area, height: f32) -> impl IntoElement {
+        div().font_family(MONO_FONT).child(
+            Textarea::new(&self.inspector.areas[&a])
+                .small()
+                .h(px(height)),
+        )
+    }
+
     /// Builds the whole inspector: a scrollable column with the title, the optional back link and the body for the current selection.
     pub fn render_inspector(
         &mut self,
@@ -206,6 +217,11 @@ impl Workspace {
             Some(e) => body.children(self.panel_element(t, doc, e, cx)),
             None if sel.len() > 1 => body
                 .child(muted(t, tr!("inspector.multi_hint")))
+                .children(
+                    d.get(sel[0])
+                        .map(|first| self.section_colors(t, &first.style, first.line().is_some(), cx))
+                        .unwrap_or_default(),
+                )
                 .child(self.arrange_buttons(t, sel.len(), cx))
                 .child(
                     div()

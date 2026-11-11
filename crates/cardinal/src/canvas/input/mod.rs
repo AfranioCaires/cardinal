@@ -167,6 +167,12 @@ impl Workspace {
             cardinal_core::DiagramKind::Conceptual => {
                 edit::connect_conceptual(&mut probe, from, to)
             }
+            cardinal_core::DiagramKind::Sequence => edit::connect_shapes(&mut probe, from, to)
+                .inspect(|made| {
+                    if let Some(e) = made.first().and_then(|id| probe.get_mut(*id)) {
+                        cardinal_core::uml::set_message_height(e, p.y);
+                    }
+                }),
             _ => edit::connect_shapes(&mut probe, from, to),
         };
         match res {

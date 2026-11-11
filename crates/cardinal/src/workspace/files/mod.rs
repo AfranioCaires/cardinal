@@ -59,11 +59,21 @@ impl Workspace {
             self.after_switch(cx);
             return;
         }
-        let res = io::open(path, &mut self.next_id);
         let file = path
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_default();
+        if let Some(kind) = crate::workspace::imports::kind_of(&file) {
+            match std::fs::read(path) {
+                Ok(bytes) => self.import_bytes(kind, &file, bytes, cx),
+                Err(e) => {
+                    self.say(tr!("workspace.read_failed", name = file, error = e), Tone::Error);
+                    cx.notify();
+                }
+            }
+            return;
+        }
+        let res = io::open(path, &mut self.next_id);
         self.add_opened(res, Some(path), &file, cx);
     }
 
@@ -79,6 +89,10 @@ impl Workspace {
     #[cfg(target_family = "wasm")]
     /// Opens a file that arrived as bytes, such as an upload in the browser.
     pub fn open_bytes(&mut self, bytes: Vec<u8>, file: &str, cx: &mut Context<Self>) {
+        if let Some(kind) = crate::workspace::imports::kind_of(file) {
+            self.import_bytes(kind, file, bytes, cx);
+            return;
+        }
         let res = io::open_bytes(bytes, file, None, &mut self.next_id);
         self.add_opened(res, None, file, cx);
     }

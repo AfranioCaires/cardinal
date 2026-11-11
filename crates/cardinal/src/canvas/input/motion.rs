@@ -67,8 +67,7 @@ impl Workspace {
                     .map(|now| {
                         let at = now.translate(raw.x - moved.x, raw.y - moved.y);
                         let others = guides::other_bounds(&doc.diagram, &ids);
-                        let mut straight = guides::linked_bounds(&doc.diagram, &ids);
-                        straight.push(now.translate(-moved.x, -moved.y));
+                        let straight = guides::linked_bounds(&doc.diagram, &ids);
                         guides::snap_straight(at, &others, &straight, 6.0 / doc.zoom)
                     })
                     .unwrap_or_default();

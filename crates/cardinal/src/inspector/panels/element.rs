@@ -7,7 +7,7 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::{Element, ElementKind};
+use cardinal_core::{Diagram, Element, ElementKind};
 use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled};
 
 use crate::doc::Document;
@@ -25,15 +25,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let d = &doc.diagram;
-        let mut out = Vec::new();
-        if !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
-            let label = if matches!(e.kind, ElementKind::Text) {
-                tr!("inspector.text")
-            } else {
-                tr!("inspector.name")
-            };
-            out.push(row(t, label, self.input(Key::Name)));
-        }
+        let mut out = self.section_name(t, d, e);
         match &e.kind {
             ElementKind::AssociativeEntity => {
                 out.push(row(
@@ -83,6 +75,35 @@ impl Workspace {
         if !matches!(e.kind, ElementKind::Line(_)) {
             out.extend(self.section_links(t, d, e, cx));
         }
+        if !matches!(e.kind, ElementKind::Cardinality(_)) {
+            out.extend(self.section_colors(t, &e.style, e.line().is_some(), cx));
+        }
         out
+    }
+
+    /// The box that names the element: the multi-line content of a class box, the label of a line in a UML
+    /// diagram, the text of a text box, or the name of anything else. Other lines and cardinalities have none.
+    fn section_name(&self, t: &Tokens, d: &Diagram, e: &Element) -> Vec<AnyElement> {
+        if cardinal_core::uml::is_class_box(e) {
+            return vec![
+                ui::section_label(t, tr!("inspector.class_content")).into_any_element(),
+                self.tall_area(Area::Body, 160.0).into_any_element(),
+                muted(t, tr!("inspector.class_hint"))
+                    .pt(px(4.0))
+                    .into_any_element(),
+            ];
+        }
+        if matches!(e.kind, ElementKind::Line(_)) && d.kind.is_uml() {
+            return vec![row(t, tr!("inspector.line_label"), self.input(Key::Name))];
+        }
+        if matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
+            return Vec::new();
+        }
+        let label = if matches!(e.kind, ElementKind::Text) {
+            tr!("inspector.text")
+        } else {
+            tr!("inspector.name")
+        };
+        vec![row(t, label, self.input(Key::Name))]
     }
 }

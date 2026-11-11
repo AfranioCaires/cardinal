@@ -28,9 +28,11 @@ actions!(
         ZoomFit,
         ZoomReset,
         Palette,
+        OpenSettings,
         AppMenu,
         Find,
         ToggleSidePanel,
+        ToggleToolNames,
         ToggleTheme,
         PrimaryAction,
         ExportPng,
@@ -77,10 +79,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-l", Tidy, w),
         KeyBinding::new("ctrl-1", ZoomReset, w),
         KeyBinding::new("ctrl-k", Palette, w),
+        KeyBinding::new("ctrl-,", OpenSettings, w),
         KeyBinding::new("f10", AppMenu, w),
         KeyBinding::new("ctrl-shift-p", Palette, w),
         KeyBinding::new("ctrl-f", Find, w),
         KeyBinding::new("ctrl-b", ToggleSidePanel, w),
+        KeyBinding::new("ctrl-shift-b", ToggleToolNames, w),
         KeyBinding::new("ctrl-enter", PrimaryAction, w),
         KeyBinding::new("ctrl-e", ExportPng, w),
         KeyBinding::new("ctrl-p", Print, w),
@@ -101,6 +105,7 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     )
     .on_action(cx.listener(|this, _: &NewLogical, _, cx| this.new_doc(DiagramKind::Logical, cx)))
     .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.open_dialog(cx)))
+    .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
     .on_action(cx.listener(|this, _: &Save, _, cx| {
         this.save(false, cx);
     }))
@@ -133,6 +138,7 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &AppMenu, window, cx| this.toggle_app_menu(window, cx)))
     .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
     .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
+    .on_action(cx.listener(|this, _: &ToggleToolNames, _, cx| this.toggle_tool_names(cx)))
     .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
     .on_action(cx.listener(|this, _: &PrimaryAction, _, cx| {
         if this.review.is_some() {

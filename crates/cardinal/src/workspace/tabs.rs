@@ -5,7 +5,7 @@ use cardinal_i18n::tr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{
-    div, point, prelude::*, px, AnyWindowHandle, App, Bounds, Context, EntityId, ExternalPaths,
+    div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, EntityId, ExternalPaths,
     FontWeight, Global, IntoElement, MouseUpEvent, Pixels, Point, SharedString, Styled, WeakEntity,
     Window,
 };
@@ -101,6 +101,38 @@ pub(crate) fn ghost(
     })
 }
 
+/// Height from the top of the window below which a dragged tab leaves its window; above it the tab only reorders.
+const TEAR_OFF_Y: f32 = 80.0;
+
+/// Where the pointer lands on a torn-off window, measured from its top-left corner: over its first tab.
+const GRIP: Point<Pixels> = Point { x: px(160.0), y: px(16.0) };
+
+/// An invisible element that follows the pointer for the whole window while a tab is dragged.
+///
+/// Element listeners only hear the pointer over their own bounds; these listen to the window, so a tab dragged past
+/// the edge still tears off and a release anywhere ends the drag.
+pub(crate) fn drag_watcher(ws: WeakEntity<Workspace>) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let w = ws.clone();
+            window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Bubble {
+                    let _ = w.update(cx, |this, cx| this.tab_dragged(ev.position, window, cx));
+                }
+            });
+            let w = ws.clone();
+            window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    let _ = w.update(cx, |this, cx| this.tab_released(ev, window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 impl Workspace {
     /// Moves the dragged document to index `at`; ignored when the drag came from another window.
     pub(crate) fn tab_drop_on(&mut self, drag: &TabDrag, at: usize, cx: &mut Context<Self>) {
@@ -118,7 +150,45 @@ impl Workspace {
         self.after_switch(cx);
     }
 
-    /// Ends a tab drag. A release outside the window hands the tab to another window under the pointer or tears it off into a new one.
+    /// Tears the dragged tab off as soon as the pointer leaves the tab strip, as browsers do.
+    ///
+    /// The tab becomes a new window under the pointer, and the system then moves that window until the button is
+    /// released. The only tab of a window moves the window itself instead. Either way, a window released over another
+    /// window's tab strip joins it.
+    pub(crate) fn tab_dragged(&mut self, p: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.tab_drag else {
+            return;
+        };
+        let size = window.viewport_size();
+        let past = p.y > px(TEAR_OFF_Y) || p.y < px(0.0) || p.x < px(0.0) || p.x > size.width;
+        if !past {
+            return;
+        }
+        self.tab_drag = None;
+        cx.stop_active_drag(window);
+        if self.docs.len() < 2 {
+            if super::window_move::follow_pointer(window) {
+                super::merge::watch(window.window_handle(), p, cx);
+            }
+            return;
+        }
+        let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
+            return;
+        };
+        let d = self.take_doc(i, cx);
+        let origin = window.bounds().origin + p - GRIP;
+        let bounds = Bounds { origin, size: window.bounds().size };
+        let handle = crate::open_main_window(cx, Vec::new(), vec![d], Some(bounds));
+        let moving = handle
+            .update(cx, |_, w, _| super::window_move::follow_pointer(w))
+            .unwrap_or(false);
+        if moving {
+            super::merge::watch(handle, GRIP, cx);
+        }
+    }
+
+    /// Ends a tab drag. A release well below the tab strip or outside the window hands the tab to another window under
+    /// the pointer or tears it off into a new one, as browsers do.
     pub(crate) fn tab_released(
         &mut self,
         ev: &MouseUpEvent,
@@ -131,32 +201,28 @@ impl Workspace {
         let size = window.viewport_size();
         let p = ev.position;
         let zero = px(0.0);
-        if p.x >= zero && p.y >= zero && p.x <= size.width && p.y <= size.height {
+        let inside = p.x >= zero && p.y >= zero && p.x <= size.width && p.y <= size.height;
+        if inside && p.y < px(TEAR_OFF_Y) {
             return;
         }
         let screen = window.bounds().origin + p;
-        self.tear_off(doc, screen, window, cx);
+        self.tear_off(doc, screen, inside, window, cx);
     }
 
     fn tear_off(
         &mut self,
         doc: u64,
         screen: Point<Pixels>,
+        inside: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
             return;
         };
-        let me = window.window_handle();
-        let others: Vec<(AnyWindowHandle, WeakEntity<Workspace>)> = cx
-            .try_global::<Windows>()
-            .map(|w| w.0.clone())
-            .unwrap_or_default();
+        // A release over this window is a tear-off, never a move to a window hidden behind it.
+        let others = if inside { Vec::new() } else { self.other_windows(window, cx) };
         for (h, ws) in others {
-            if h == me {
-                continue;
-            }
             let Some(ws) = ws.upgrade() else { continue };
             let hit = h
                 .update(cx, |_, w, _| w.bounds().contains(&screen))
@@ -170,13 +236,26 @@ impl Workspace {
             return;
         }
         if self.docs.len() < 2 {
-            self.say(tr!("workspace.only_tab"), Tone::Info);
+            if !inside {
+                self.say(tr!("workspace.only_tab"), Tone::Info);
+            }
             return;
         }
         let d = self.take_doc(i, cx);
         let size = window.bounds().size;
-        let origin = screen - point(px(160.0), px(16.0));
-        crate::open_main_window(cx, Vec::new(), vec![d], Some(Bounds { origin, size }));
+        let _ = crate::open_main_window(cx, Vec::new(), vec![d], Some(Bounds { origin: screen - GRIP, size }));
+    }
+
+    /// Every other open workspace window.
+    fn other_windows(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(AnyWindowHandle, WeakEntity<Workspace>)> {
+        let me = window.window_handle();
+        cx.try_global::<Windows>()
+            .map(|w| w.0.iter().filter(|(h, _)| *h != me).cloned().collect())
+            .unwrap_or_default()
     }
 
     fn take_doc(&mut self, i: usize, cx: &mut Context<Self>) -> Document {

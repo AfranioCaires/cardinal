@@ -167,14 +167,16 @@ impl Tool {
     }
 }
 
-/// Paints the tool's icon with `color` on an 18x18 design grid anchored at the top-left of `b`.
+/// Paints the tool's icon with `color` on an 18x18 design grid scaled to fit and centered in `b`.
 ///
 /// Shapes are drawn as 1.5 pixel strokes, with fills for the cursor and the filled dots. `Shape` tools
 /// reuse the glyph of the shape itself.
 pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Window, _cx: &mut App) {
-    let x0 = f32::from(b.origin.x);
-    let y0 = f32::from(b.origin.y);
-    let p = |x: f32, y: f32| point(px(x0 + x), px(y0 + y));
+    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    let k = w.min(h) / 18.0;
+    let x0 = f32::from(b.origin.x) + (w - 18.0 * k) / 2.0;
+    let y0 = f32::from(b.origin.y) + (h - 18.0 * k) / 2.0;
+    let p = |x: f32, y: f32| point(px(x0 + x * k), px(y0 + y * k));
     let stroke = |pts: &[(f32, f32)], closed: bool, window: &mut Window| {
         let mut pb = PathBuilder::stroke(px(1.5));
         pb.move_to(p(pts[0].0, pts[0].1));
