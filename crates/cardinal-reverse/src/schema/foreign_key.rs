@@ -65,10 +65,12 @@ pub(super) fn add_foreign_key(
                 a: LineEnd {
                     element: Some(child),
                     arrow: false,
+                    ..Default::default()
                 },
                 b: LineEnd {
                     element: Some(parent),
                     arrow: true,
+                    ..Default::default()
                 },
                 points: vec![pa, pb],
                 smart: true,

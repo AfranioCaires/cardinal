@@ -79,10 +79,12 @@ fn conceptual_errors() {
             a: cardinal_core::LineEnd {
                 element: Some(r2),
                 arrow: false,
+                ..Default::default()
             },
             b: cardinal_core::LineEnd {
                 element: Some(made[0]),
                 arrow: false,
+                ..Default::default()
             },
             ..Default::default()
         }),

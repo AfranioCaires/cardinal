@@ -70,10 +70,12 @@ pub fn add_line(d: &mut Diagram, a: ElementId, b: ElementId, smart: bool) -> Ele
             a: LineEnd {
                 element: Some(a),
                 arrow: false,
+                ..Default::default()
             },
             b: LineEnd {
                 element: Some(b),
                 arrow: false,
+                ..Default::default()
             },
             points: vec![pa, pb],
             smart,
@@ -86,22 +88,31 @@ pub fn add_line(d: &mut Diagram, a: ElementId, b: ElementId, smart: bool) -> Ele
 
 /// Adds a catalogue shape centered on `at`, using its default size and text.
 pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -> ElementId {
-    let (w, h) = def.size;
+    let text = def.text();
+    let (w, h) = match def.glyph {
+        crate::shapes::Glyph::Class => {
+            let (fw, fh) = crate::uml::class_size(text);
+            (fw.max(def.size.0), fh)
+        }
+        _ => def.size,
+    };
     d.add(
         ElementKind::Shape {
             shape: def.id.to_string(),
         },
         Rect::new((at.x - w / 2.0).round(), (at.y - h / 2.0).round(), w, h),
-        def.text(),
+        text,
     )
 }
 
 /// Connects two generic shapes (flowchart, activity, WBS, free diagrams).
 ///
 /// Returns the ids created, or a localized error when an end is missing, is a
-/// line, or both are the same element. In WBS diagrams two packages are joined through a
-/// new `wbs_bar` shape (returned first); elsewhere the line gets a closed arrowhead at
-/// `b`, except in WBS diagrams where it has none.
+/// line, or both are the same element outside UML diagrams, where a self-link is a
+/// self-message or self-transition. In WBS diagrams two packages are joined through a
+/// new `wbs_bar` shape (returned first). UML diagrams give the line the first relation of
+/// [`crate::uml::Relation::for_kind`]; elsewhere it gets a closed arrowhead at `b`, except in WBS
+/// diagrams where it has none.
 pub fn connect_shapes(
     d: &mut Diagram,
     a: ElementId,
@@ -114,7 +125,7 @@ pub fn connect_shapes(
     if [ea, eb].iter().any(|e| e.kind.is_line()) {
         return Err(tr!("core.link.shapes_only").into());
     }
-    if a == b {
+    if a == b && !d.kind.is_uml() {
         return Err(tr!("core.link.two_different").into());
     }
     let class = |e: &Element| match &e.kind {
@@ -136,6 +147,12 @@ pub fn connect_shapes(
         return Ok(vec![bar, l1, l2]);
     }
     let line = add_line(d, a, b, true);
+    if let Some(r) = crate::uml::Relation::default_for(d.kind) {
+        if let Some(e) = d.get_mut(line) {
+            r.apply(e);
+        }
+        return Ok(vec![line]);
+    }
     if d.kind != DiagramKind::Wbs {
         if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
             l.b.arrow = true;

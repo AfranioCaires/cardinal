@@ -24,10 +24,12 @@ fn link(d: &mut Diagram, a: ElementId, b: ElementId) -> ElementId {
             a: LineEnd {
                 element: Some(a),
                 arrow: false,
+                ..Default::default()
             },
             b: LineEnd {
                 element: Some(b),
                 arrow: false,
+                ..Default::default()
             },
             ..Line::default()
         }),

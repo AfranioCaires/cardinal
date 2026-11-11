@@ -12,12 +12,15 @@ mod diagram;
 mod element;
 pub mod extra;
 mod logical;
+/// Bold, italic and colored stretches of element text.
+mod rich;
 mod style;
 
 pub use conceptual::*;
 pub use diagram::*;
 pub use element::*;
 pub use logical::*;
+pub use rich::*;
 pub use style::*;
 
 use cardinal_i18n::tr;
@@ -43,18 +46,50 @@ pub enum DiagramKind {
     #[serde(alias = "eap")]
     Wbs,
     Free,
+    /// UML class diagram.
+    Class,
+    /// UML use case diagram.
+    UseCase,
+    /// UML sequence diagram.
+    Sequence,
+    /// UML state machine diagram.
+    State,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 6] = [
+    pub const ALL: [DiagramKind; 10] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
+        DiagramKind::Class,
+        DiagramKind::UseCase,
+        DiagramKind::Sequence,
+        DiagramKind::State,
     ];
+
+    /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
+    pub const SHAPE_KINDS: [DiagramKind; 8] = [
+        DiagramKind::Flowchart,
+        DiagramKind::Activity,
+        DiagramKind::Wbs,
+        DiagramKind::Free,
+        DiagramKind::Class,
+        DiagramKind::UseCase,
+        DiagramKind::Sequence,
+        DiagramKind::State,
+    ];
+
+    /// Whether this is one of the UML kinds, which draw line labels and offer relationship presets.
+    pub fn is_uml(self) -> bool {
+        matches!(
+            self,
+            DiagramKind::Class | DiagramKind::UseCase | DiagramKind::Sequence | DiagramKind::State
+        )
+    }
 
     /// Localized display name.
     pub fn label(self) -> &'static str {
@@ -65,10 +100,16 @@ impl DiagramKind {
             DiagramKind::Activity => tr!("core.diagram_kind.activity"),
             DiagramKind::Wbs => tr!("core.diagram_kind.wbs"),
             DiagramKind::Free => tr!("core.diagram_kind.free"),
+            DiagramKind::Class => tr!("core.diagram_kind.class"),
+            DiagramKind::UseCase => tr!("core.diagram_kind.use_case"),
+            DiagramKind::Sequence => tr!("core.diagram_kind.sequence"),
+            DiagramKind::State => tr!("core.diagram_kind.state"),
         }
     }
 
     /// Name of the kind in brModelo 3 files, such as `tpConceitual`.
+    ///
+    /// brModelo 3 has no UML diagrams, so the UML kinds are written as free-form diagrams.
     pub fn legacy_name(self) -> &'static str {
         match self {
             DiagramKind::Conceptual => "tpConceitual",
@@ -76,7 +117,11 @@ impl DiagramKind {
             DiagramKind::Flowchart => "tpFluxo",
             DiagramKind::Activity => "tpAtividade",
             DiagramKind::Wbs => "tpEap",
-            DiagramKind::Free => "tpLivre",
+            DiagramKind::Free
+            | DiagramKind::Class
+            | DiagramKind::UseCase
+            | DiagramKind::Sequence
+            | DiagramKind::State => "tpLivre",
         }
     }
 

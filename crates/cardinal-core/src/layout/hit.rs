@@ -51,8 +51,9 @@ impl Hit {
 ///
 /// `tol` is the pick distance in diagram units for thin targets (lines and
 /// specialization triangles). Cardinality labels win over everything below them, then
-/// elements are tried in reverse paint order. Clicking a table row reports
-/// [`Hit::Field`]; the header reports the table.
+/// elements are tried in reverse paint order, and containers (swimlanes, frames, UML boundaries)
+/// only last, so whatever sits inside them wins. Clicking a table row reports [`Hit::Field`]; the
+/// header reports the table.
 pub fn hit(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
     crate::route::with_routes(d, || hit_inner(d, p, tol))
 }
@@ -95,6 +96,9 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
                 }
             }
             _ => {
+                if crate::shapes::is_container(e) {
+                    continue;
+                }
                 if contains(&outline(e), p)
                     || (matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
                         && e.bounds.contains(p))
@@ -104,7 +108,12 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
             }
         }
     }
-    None
+    d.elements
+        .iter()
+        .rev()
+        .filter(|e| crate::shapes::is_container(e))
+        .find(|e| contains(&outline(e), p))
+        .map(|e| Hit::Element(e.id))
 }
 
 /// Elements selected by a rubber band over `r`: shapes that intersect it, and lines only when every point of the route is inside. Cardinality labels follow their line and are never returned.

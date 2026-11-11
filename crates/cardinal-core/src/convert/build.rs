@@ -89,10 +89,12 @@ pub(super) fn build(
             a: LineEnd {
                 element: Some(a),
                 arrow: false,
+                ..Default::default()
             },
             b: LineEnd {
                 element: Some(b),
                 arrow: true,
+                ..Default::default()
             },
             points: vec![ra.center(), rb.center()],
             ..Line::default()

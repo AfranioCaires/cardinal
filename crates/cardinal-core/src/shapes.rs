@@ -1,8 +1,9 @@
-//! Catalogue of the symbols for flowchart, activity, WBS and free-form diagrams.
+//! Catalogue of the symbols for flowchart, activity, WBS, free-form and UML diagrams.
 //!
 //! [`SHAPES`] lists every [`ShapeDef`]. A shape element stores only its `id`; size,
 //! drawing style and default text come from here. Each definition also remembers the
 //! class name brModelo 3 used, so [`def`] and [`current_id`] accept both and old files load.
+//! UML shapes have no brModelo 3 counterpart and no legacy class.
 
 use crate::model::DiagramKind;
 
@@ -24,6 +25,30 @@ pub enum Glyph {
     Lane,
     /// Text only, with no outline.
     Bare,
+    /// UML classifier box, split into compartments by [`crate::uml::compartments`].
+    Class,
+    /// UML stick figure, with its name below the figure.
+    Actor,
+    /// UML package: a folder with a tab on the top-left corner.
+    Package,
+    /// UML system boundary: a rectangle with its name at the top.
+    Boundary,
+    /// UML lifeline: a head box with a dashed line down the middle.
+    Lifeline,
+    /// UML combined fragment: a frame whose operator (`alt`, `loop`...) sits in a tag on the top-left corner.
+    Fragment,
+    /// Database cylinder: an upright drum with an elliptic top.
+    Cylinder,
+    /// Six-sided shape with pointed left and right ends.
+    Hexagon,
+    /// Cloud outline with rounded bumps.
+    Cloud,
+    /// UML component: a box with two small tabs straddling its left side.
+    Component,
+    /// A box drawn in depth, with its top and right faces showing.
+    Cube,
+    /// A horizontal line through the middle, with no outline or fill.
+    Line,
 }
 
 /// Definition of one catalogue symbol.
@@ -31,8 +56,8 @@ pub enum Glyph {
 pub struct ShapeDef {
     // Persisted in saved files as `ElementKind::Shape::shape`; renaming one breaks round-trips.
     pub id: &'static str,
-    /// Class name in brModelo 3 files, accepted when reading.
-    pub legacy_class: &'static str,
+    /// Class name in brModelo 3 files, accepted when reading, or `None` for shapes brModelo 3 lacks.
+    pub legacy_class: Option<&'static str>,
     /// Translation key of the name shown in palettes and the inspector.
     pub label_key: &'static str,
     pub glyph: Glyph,
@@ -42,6 +67,19 @@ pub struct ShapeDef {
     pub text_key: &'static str,
     /// The only diagram kind whose palette offers this shape.
     pub kind: DiagramKind,
+}
+
+impl Glyph {
+    /// Whether the glyph frames other shapes: swimlanes, system boundaries, packages and combined fragments.
+    ///
+    /// Containers are painted behind lines and hit only where no other element is, so the shapes and links
+    /// inside them stay visible and clickable.
+    pub fn is_container(self) -> bool {
+        matches!(
+            self,
+            Glyph::Lane | Glyph::Boundary | Glyph::Package | Glyph::Fragment
+        )
+    }
 }
 
 impl ShapeDef {
@@ -71,7 +109,11 @@ const fn s(
 ) -> ShapeDef {
     ShapeDef {
         id,
-        legacy_class,
+        legacy_class: if legacy_class.is_empty() {
+            None
+        } else {
+            Some(legacy_class)
+        },
         label_key,
         glyph,
         size: (w, h),
@@ -80,7 +122,10 @@ const fn s(
     }
 }
 
-use DiagramKind::{Activity as A, Flowchart as F, Free as L, Wbs as E};
+use DiagramKind::{
+    Activity as A, Class as C, Flowchart as F, Free as L, Sequence as Q, State as T, UseCase as U,
+    Wbs as E,
+};
 use Glyph::*;
 
 /// Every shape, grouped by diagram kind in palette order.
@@ -337,6 +382,66 @@ pub const SHAPES: &[ShapeDef] = &[
     ),
     s(
         L,
+        "free_cylinder",
+        "",
+        "shapes.label.free_cylinder",
+        Cylinder,
+        80.0,
+        90.0,
+        "",
+    ),
+    s(
+        L,
+        "free_hexagon",
+        "",
+        "shapes.label.free_hexagon",
+        Hexagon,
+        120.0,
+        70.0,
+        "",
+    ),
+    s(
+        L,
+        "free_cloud",
+        "",
+        "shapes.label.free_cloud",
+        Cloud,
+        140.0,
+        90.0,
+        "",
+    ),
+    s(
+        L,
+        "free_component",
+        "",
+        "shapes.label.free_component",
+        Component,
+        140.0,
+        70.0,
+        "",
+    ),
+    s(
+        L,
+        "free_cube",
+        "",
+        "shapes.label.free_cube",
+        Cube,
+        120.0,
+        80.0,
+        "",
+    ),
+    s(
+        L,
+        "free_line",
+        "",
+        "shapes.label.free_line",
+        Line,
+        160.0,
+        10.0,
+        "",
+    ),
+    s(
+        L,
         "free_junction",
         "LivreJuncao",
         "shapes.label.free_junction",
@@ -355,11 +460,213 @@ pub const SHAPES: &[ShapeDef] = &[
         150.0,
         "",
     ),
+    s(
+        C,
+        "uml_class",
+        "",
+        "shapes.label.uml_class",
+        Class,
+        180.0,
+        96.0,
+        "shapes.text.uml_class",
+    ),
+    s(
+        C,
+        "uml_interface",
+        "",
+        "shapes.label.uml_interface",
+        Class,
+        180.0,
+        72.0,
+        "shapes.text.uml_interface",
+    ),
+    s(
+        C,
+        "uml_abstract_class",
+        "",
+        "shapes.label.uml_abstract_class",
+        Class,
+        180.0,
+        112.0,
+        "shapes.text.uml_abstract_class",
+    ),
+    s(
+        C,
+        "uml_enumeration",
+        "",
+        "shapes.label.uml_enumeration",
+        Class,
+        160.0,
+        96.0,
+        "shapes.text.uml_enumeration",
+    ),
+    s(
+        C,
+        "uml_package",
+        "",
+        "shapes.label.uml_package",
+        Package,
+        220.0,
+        140.0,
+        "shapes.text.uml_package",
+    ),
+    s(
+        C,
+        "uml_class_note",
+        "",
+        "shapes.label.uml_class_note",
+        Note,
+        150.0,
+        60.0,
+        "shapes.text.uml_note",
+    ),
+    s(
+        U,
+        "uml_actor",
+        "",
+        "shapes.label.uml_actor",
+        Actor,
+        36.0,
+        72.0,
+        "shapes.text.uml_actor",
+    ),
+    s(
+        U,
+        "uml_use_case",
+        "",
+        "shapes.label.uml_use_case",
+        Ellipse,
+        150.0,
+        64.0,
+        "shapes.text.uml_use_case",
+    ),
+    s(
+        U,
+        "uml_system",
+        "",
+        "shapes.label.uml_system",
+        Boundary,
+        320.0,
+        380.0,
+        "shapes.text.uml_system",
+    ),
+    s(
+        U,
+        "uml_use_case_note",
+        "",
+        "shapes.label.uml_use_case_note",
+        Note,
+        150.0,
+        60.0,
+        "shapes.text.uml_note",
+    ),
+    s(
+        Q,
+        "uml_lifeline",
+        "",
+        "shapes.label.uml_lifeline",
+        Lifeline,
+        120.0,
+        320.0,
+        "shapes.text.uml_lifeline",
+    ),
+    s(
+        Q,
+        "uml_activation",
+        "",
+        "shapes.label.uml_activation",
+        Rect,
+        14.0,
+        80.0,
+        "",
+    ),
+    s(
+        Q,
+        "uml_fragment",
+        "",
+        "shapes.label.uml_fragment",
+        Fragment,
+        320.0,
+        180.0,
+        "shapes.text.uml_fragment",
+    ),
+    s(
+        Q,
+        "uml_sequence_note",
+        "",
+        "shapes.label.uml_sequence_note",
+        Note,
+        150.0,
+        60.0,
+        "shapes.text.uml_note",
+    ),
+    s(
+        T,
+        "uml_initial_state",
+        "",
+        "shapes.label.uml_initial_state",
+        Dot,
+        20.0,
+        20.0,
+        "",
+    ),
+    s(
+        T,
+        "uml_state",
+        "",
+        "shapes.label.uml_state",
+        Rounded,
+        120.0,
+        50.0,
+        "shapes.text.uml_state",
+    ),
+    s(
+        T,
+        "uml_choice",
+        "",
+        "shapes.label.uml_choice",
+        Diamond,
+        36.0,
+        36.0,
+        "",
+    ),
+    s(
+        T,
+        "uml_fork_join",
+        "",
+        "shapes.label.uml_fork_join",
+        Bar,
+        80.0,
+        8.0,
+        "",
+    ),
+    s(
+        T,
+        "uml_final_state",
+        "",
+        "shapes.label.uml_final_state",
+        Bullseye,
+        22.0,
+        22.0,
+        "",
+    ),
+    s(
+        T,
+        "uml_state_note",
+        "",
+        "shapes.label.uml_state_note",
+        Note,
+        150.0,
+        60.0,
+        "shapes.text.uml_note",
+    ),
 ];
 
 /// Finds a shape by current id or legacy class name.
 pub fn def(id: &str) -> Option<&'static ShapeDef> {
-    SHAPES.iter().find(|d| d.id == id || d.legacy_class == id)
+    SHAPES
+        .iter()
+        .find(|d| d.id == id || d.legacy_class == Some(id))
 }
 
 /// Normalizes a shape id: legacy class names map to the current id, unknown strings pass through.
@@ -390,6 +697,25 @@ pub fn for_kind(kind: DiagramKind) -> impl Iterator<Item = &'static ShapeDef> {
     SHAPES.iter().filter(move |d| d.kind == kind)
 }
 
+/// Class name to write for this shape in a brModelo 3 file.
+///
+/// Shapes brModelo 3 lacks are written as the free-form shape with the same glyph, or as a free rectangle;
+/// unknown ids pass through unchanged.
+pub fn legacy_class(id: &str) -> &str {
+    let Some(d) = def(id) else { return id };
+    d.legacy_class.unwrap_or_else(|| {
+        for_kind(DiagramKind::Free)
+            .find(|f| f.glyph == d.glyph)
+            .and_then(|f| f.legacy_class)
+            .unwrap_or("LivreRetangulo")
+    })
+}
+
+/// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
+pub fn is_container(e: &crate::Element) -> bool {
+    matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape).is_container())
+}
+
 /// Glyph of the shape with this id, defaulting to a plain rectangle for unknown ids.
 pub fn glyph(id: &str) -> Glyph {
     def(id).map_or(Glyph::Rect, |d| d.glyph)
@@ -404,13 +730,8 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         assert!(SHAPES
             .iter()
-            .all(|d| seen.insert(d.id) && seen.insert(d.legacy_class)));
-        for k in [
-            DiagramKind::Flowchart,
-            DiagramKind::Activity,
-            DiagramKind::Wbs,
-            DiagramKind::Free,
-        ] {
+            .all(|d| seen.insert(d.id) && d.legacy_class.is_none_or(|c| seen.insert(c))));
+        for k in DiagramKind::SHAPE_KINDS {
             assert!(for_kind(k).count() >= 2, "{k:?}");
         }
     }

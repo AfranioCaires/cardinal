@@ -10,10 +10,10 @@ use std::collections::BTreeMap;
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
-use super::{Attribute, CardLabel, ElementId, Specialization, Style, Table};
+use super::{Attribute, CardLabel, ElementId, RichText, Specialization, Style, Table};
 use crate::geom::{Color, Point, Rect};
 
-/// One end of a [`Line`]: the element it is glued to (if any) and whether it has an arrowhead.
+/// One end of a [`Line`]: the element it is glued to (if any), its decoration and its label.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LineEnd {
     /// `None` leaves the end free at the matching point of [`Line::points`].
@@ -21,6 +21,45 @@ pub struct LineEnd {
     pub element: Option<ElementId>,
     #[serde(default)]
     pub arrow: bool,
+    /// UML decoration drawn at this end. When it is not [`Marker::None`] it replaces the arrowhead.
+    #[serde(default, skip_serializing_if = "Marker::is_none")]
+    pub marker: Marker,
+    /// Text drawn next to this end, such as a UML multiplicity (`0..*`) or role name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+}
+
+/// Decoration at one end of a line: the UML class diagram markers and the crow's-foot cardinalities of free ER sketches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Marker {
+    #[default]
+    None,
+    /// Hollow triangle: generalization and realization, at the end of the parent.
+    Triangle,
+    /// Hollow diamond: aggregation, at the end of the whole.
+    Diamond,
+    /// Filled diamond: composition, at the end of the whole.
+    FilledDiamond,
+    /// Crow's foot: one bar across the line.
+    One,
+    /// Crow's foot: two bars, exactly one.
+    MandatoryOne,
+    /// Crow's foot: a fork, many.
+    Many,
+    /// Crow's foot: a fork and a bar, one or many.
+    OneOrMany,
+    /// Crow's foot: a fork and a circle, zero or many.
+    ZeroOrMany,
+    /// Crow's foot: a bar and a circle, zero or one.
+    ZeroOrOne,
+}
+
+impl Marker {
+    /// Whether this is [`Marker::None`].
+    pub fn is_none(&self) -> bool {
+        *self == Marker::None
+    }
 }
 
 /// A connector, possibly bent.
@@ -57,6 +96,14 @@ impl Default for Line {
             open_arrow: true,
             smart: true,
         }
+    }
+}
+
+impl Line {
+    /// Swaps the two ends, with their arrowheads, markers and labels, and reverses the stored route.
+    pub fn reverse(&mut self) {
+        std::mem::swap(&mut self.a, &mut self.b);
+        self.points.reverse();
     }
 }
 
@@ -141,6 +188,9 @@ pub struct Element {
     pub dictionary: String,
     #[serde(default, skip_serializing_if = "is_default_style")]
     pub style: Style,
+    /// Bold, italic and colored stretches of `text`, kept from rich labels of imported files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rich: Option<RichText>,
     /// Owning element, such as the entity an attribute belongs to. Removing or moving the parent affects this element too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ElementId>,
@@ -168,6 +218,7 @@ impl Element {
             notes: String::new(),
             dictionary: String::new(),
             style: Style::default(),
+            rich: None,
             parent: None,
             extra: BTreeMap::new(),
         }

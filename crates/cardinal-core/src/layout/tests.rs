@@ -32,10 +32,12 @@ fn routes_entity_relationship_border_to_border() {
             a: LineEnd {
                 element: Some(a),
                 arrow: false,
+                ..Default::default()
             },
             b: LineEnd {
                 element: Some(r),
                 arrow: false,
+                ..Default::default()
             },
             ..Line::default()
         }),
@@ -67,10 +69,12 @@ fn self_relationship_lines_do_not_overlap() {
                 a: LineEnd {
                     element: Some(a),
                     arrow: false,
+                    ..Default::default()
                 },
                 b: LineEnd {
                     element: Some(r),
                     arrow: false,
+                    ..Default::default()
                 },
                 ..Line::default()
             }),

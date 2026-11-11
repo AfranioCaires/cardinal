@@ -122,12 +122,19 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
 /// the element so the line stops at its border. Several smart lines between the same
 /// two elements are fanned out 16 units apart; a specialization attached through
 /// its apex keeps the apex as the end point.
+/// Messages in sequence diagrams follow [`crate::uml::message_route`] instead, and UML
+/// self-links [`crate::uml::self_loop_route`].
 pub fn route(d: &Diagram, le: &Element) -> Vec<Point> {
     let Some(l) = le.line() else {
         return Vec::new();
     };
     let ea = l.a.element.and_then(|id| d.get(id));
     let eb = l.b.element.and_then(|id| d.get(id));
+    if let Some(special) =
+        crate::uml::message_route(d, le).or_else(|| crate::uml::self_loop_route(d, le))
+    {
+        return special;
+    }
     if let Some(routed) = crate::route::lookup(d, le) {
         return routed;
     }

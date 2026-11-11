@@ -21,7 +21,8 @@
 //! - [`sync`]: re-runs the conversion and three-way merges the result into a logical
 //!   model the user has since edited.
 //! - [`sql`]: DDL generation from a logical diagram.
-//! - [`shapes`]: catalogue of flowchart, activity, WBS and free-form symbols.
+//! - [`shapes`]: catalogue of flowchart, activity, WBS, free-form and UML symbols; [`uml`]
+//!   adds class compartments and relationship presets.
 //! - [`history`] and [`text`]: undo stack and accent-insensitive text folding.
 //!
 //! Text shown to users goes through `cardinal_i18n`. Interchange formats (Mermaid, DBML,
@@ -41,6 +42,13 @@ pub mod shapes;
 pub mod sql;
 pub mod sync;
 pub mod text;
+/// UML helpers on top of the shape catalogue: classifier compartments and relationship presets.
+///
+/// A class box keeps its whole content in [`Element::text`], with compartments separated by lines
+/// holding only `--`; [`uml::compartments`] splits it and [`uml::class_size`] measures it. Line
+/// relationships are not a separate type: [`uml::Relation`] is a preset over the [`Line`] fields
+/// (dash, arrowheads and [`Marker`]s), so any line can be turned into any relationship and back.
+pub mod uml;
 
 pub use geom::{Color, Point, Rect};
 pub use model::*;

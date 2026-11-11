@@ -217,8 +217,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
             w.close("Legenda");
         }
         ElementKind::Shape { shape } => {
-            let class =
-                cardinal_core::shapes::def(shape).map_or(shape.as_str(), |d| d.legacy_class);
+            let class = cardinal_core::shapes::legacy_class(shape);
             let tag: String = class
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric())

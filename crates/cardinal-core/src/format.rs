@@ -248,10 +248,12 @@ mod tests {
                 a: LineEnd {
                     element: Some(a),
                     arrow: false,
+                    ..Default::default()
                 },
                 b: LineEnd {
                     element: Some(b),
                     arrow: false,
+                    ..Default::default()
                 },
                 points: vec![Point::new(130.0, 48.0), Point::new(200.0, 48.0)],
                 ..Line::default()

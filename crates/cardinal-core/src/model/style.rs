@@ -65,6 +65,38 @@ pub struct Style {
     /// Corner radius in diagram units for rectangular shapes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corner_radius: Option<f32>,
+    /// Which sides of a rectangle get a border; `None` borders all four.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<Sides>,
+}
+
+/// The sides of a rectangle that are bordered, such as the cells of a table that only draw the lines between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sides {
+    pub top: bool,
+    pub right: bool,
+    pub bottom: bool,
+    pub left: bool,
+}
+
+impl Sides {
+    /// All four sides.
+    pub const ALL: Sides = Sides {
+        top: true,
+        right: true,
+        bottom: true,
+        left: true,
+    };
+
+    /// Each side bordered by either `self` or `other`.
+    pub fn union(self, other: Sides) -> Sides {
+        Sides {
+            top: self.top || other.top,
+            right: self.right || other.right,
+            bottom: self.bottom || other.bottom,
+            left: self.left || other.left,
+        }
+    }
 }
 
 /// Two-color fill.
