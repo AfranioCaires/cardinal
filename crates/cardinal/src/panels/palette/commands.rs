@@ -6,6 +6,12 @@ use super::*;
 /// Commands carry their parameters (a diagram kind, a path, a position) so the same value can be listed in the palette and run later.
 pub enum Cmd {
     New(DiagramKind),
+    /// Opens a copy of a ready-made template.
+    Template(crate::templates::Template),
+    /// Opens the gallery of kinds and templates.
+    Gallery,
+    /// Saves the active diagram among the user's templates.
+    SaveTemplate,
     Open,
     OpenRecent(std::path::PathBuf),
     /// Shows a file in the system file manager.
@@ -103,6 +109,9 @@ impl Workspace {
     pub fn run_cmd(&mut self, cmd: Cmd, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             Cmd::New(k) => self.new_doc(k, cx),
+            Cmd::Template(s) => self.new_from_template(s, cx),
+            Cmd::Gallery => self.open_gallery(cx),
+            Cmd::SaveTemplate => self.save_as_template(cx),
             Cmd::Open => self.open_dialog(cx),
             Cmd::AddModel(k) => self.add_model(k, cx),
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),

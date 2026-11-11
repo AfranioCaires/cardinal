@@ -55,6 +55,11 @@ pub(super) fn cover(s: Template, t: &Tokens) -> AnyElement {
     let Some((_, d)) = all.iter().find(|(x, _)| *x == s) else {
         return div().into_any_element();
     };
+    picture(d, t)
+}
+
+/// Diagram `d` drawn small in the three tones of theme `t`, whatever its own colors.
+pub(super) fn picture(d: &Diagram, t: &Tokens) -> AnyElement {
     let none = HashSet::new();
     let light = Tokens::light();
     let mut prims = scene::build(

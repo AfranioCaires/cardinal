@@ -1,0 +1,42 @@
+use cardinal_core::Diagram;
+use serde::{Deserialize, Serialize};
+
+/// Store key of the user's templates, shared by every window.
+const KEY: &str = "templates.json";
+
+/// A diagram the user saved to start new ones from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mine {
+    pub name: String,
+    pub diagram: Diagram,
+}
+
+/// The saved templates, oldest first; empty when none were saved or the file cannot be read.
+pub fn load() -> Vec<Mine> {
+    crate::store::read(KEY)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Replaces the saved templates with `all`.
+pub fn save(all: &[Mine]) {
+    if let Ok(text) = serde_json::to_string(all) {
+        crate::store::write(KEY, &text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_template_survives_the_round_trip_through_text() {
+        let mine = Mine {
+            name: "x".into(),
+            diagram: crate::templates::Template::Bpmn.build(),
+        };
+        let text = serde_json::to_string(&[mine.clone()]).unwrap();
+        let back: Vec<Mine> = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, vec![mine]);
+    }
+}

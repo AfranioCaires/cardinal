@@ -170,6 +170,10 @@ pub struct Workspace {
     /// The open version comparison, which takes over the window like the review.
     pub compare: Option<crate::panels::compare::Compare>,
     pub side: crate::panels::side::Side,
+    /// The templates the user saved, oldest first.
+    pub my_templates: Vec<crate::templates::mine::Mine>,
+    /// Whether the gallery of kinds and templates is open over the editor.
+    pub gallery_open: bool,
     /// The drawer open beside the tool rail, if any.
     pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
@@ -333,6 +337,7 @@ impl Render for Workspace {
             .when(self.export_dialog.is_some(), |d| {
                 d.child(self.render_export(&t, cx))
             })
+            .when(self.gallery_open, |d| d.child(self.render_gallery(&t, cx)))
             .when(self.confirm.is_some(), |d| {
                 d.child(self.render_confirm(&t, cx))
             })
@@ -408,6 +413,8 @@ impl Workspace {
             connect: None,
             side_drag: None,
             drawer: None,
+            my_templates: crate::templates::mine::load(),
+            gallery_open: false,
             minimap_menu: false,
             merge_hint: false,
             tab_scroll: (gpui::ScrollHandle::new(), None),

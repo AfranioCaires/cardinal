@@ -9,6 +9,8 @@ pub enum StartTab {
     All,
     /// The files opened lately.
     Recent,
+    /// The templates the user saved.
+    Mine,
     /// The kinds of one category.
     Of(Category),
 }
@@ -79,12 +81,13 @@ impl Category {
         }
     }
 
-    /// Number of templates in the category.
+    /// Number of blank kinds and templates in the category.
     pub fn count(self) -> usize {
-        DiagramKind::ALL
+        let kinds = DiagramKind::ALL
             .iter()
             .filter(|k| Category::of(**k) == self)
-            .count()
+            .count();
+        kinds + examples(Some(self)).count()
     }
 }
 
@@ -137,7 +140,10 @@ mod tests {
     #[test]
     fn every_kind_is_in_exactly_one_category() {
         let total: usize = Category::ALL.iter().map(|c| c.count()).sum();
-        assert_eq!(total, DiagramKind::ALL.len());
+        assert_eq!(
+            total,
+            DiagramKind::ALL.len() + crate::templates::Template::ALL.len()
+        );
         assert_eq!(templates(None).count(), DiagramKind::ALL.len());
     }
 }

@@ -38,6 +38,7 @@ impl Workspace {
 
     /// Opens a blank diagram of `kind`, numbered after the existing ones of that kind.
     pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
+        self.gallery_open = false;
         self.next_id += 1;
         let n = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
         let doc = Document::blank(self.next_id, kind, n);
@@ -50,6 +51,7 @@ impl Workspace {
 
     /// Opens a new document holding a copy of starter `t`, fitted to the view.
     pub fn new_from_template(&mut self, t: crate::templates::Template, cx: &mut Context<Self>) {
+        self.gallery_open = false;
         self.next_id += 1;
         let doc = Document::new(self.next_id, t.build());
         self.add_doc(doc, cx);

@@ -29,6 +29,7 @@ impl Workspace {
                     .map(|k| (k.label().to_string(), shortcut(k), Cmd::New(k)))
                     .collect(),
             },
+            Entry::item(tr!("menu.new_from_template"), "", Cmd::Gallery),
             Entry::item(tr!("menu.open_or_import"), "Ctrl O", Cmd::Open),
         ];
         let recent: Vec<(String, &'static str, Cmd)> = self
@@ -94,6 +95,11 @@ impl Workspace {
                 tr!("menu.save_as"),
                 "Ctrl Shift S",
                 Cmd::SaveAs,
+            ));
+            v.push(Entry::item(
+                tr!("menu.save_template"),
+                "",
+                Cmd::SaveTemplate,
             ));
             v.push(Entry::Sub {
                 label: tr!("menu.export_image"),

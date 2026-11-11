@@ -19,6 +19,8 @@ pub mod catalog;
 mod recent;
 /// The covers of the templates, drawn small and monochrome.
 mod starters;
+/// The gallery dialog, saving diagrams as templates and removing them.
+mod gallery;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
 /// Small sketches of each diagram kind for the template cards.
@@ -104,6 +106,7 @@ impl Workspace {
         match self.start_tab {
             StartTab::All => self.create_blocks(t, None, cx),
             StartTab::Of(c) => self.create_blocks(t, Some(c), cx),
+            StartTab::Mine => vec![self.mine_block(t, cx)],
             StartTab::Recent => vec![match self.render_recent(t, cx) {
                 Some(table) => table.into_any_element(),
                 None => div()
@@ -147,7 +150,7 @@ impl Workspace {
         let all = item(
             "start-all".into(),
             tr!("start.all_templates"),
-            DiagramKind::ALL.len(),
+            DiagramKind::ALL.len() + crate::templates::Template::ALL.len(),
             StartTab::All,
         );
         let recent = item(
@@ -155,6 +158,12 @@ impl Workspace {
             tr!("start.recent"),
             self.settings.recent.len(),
             StartTab::Recent,
+        );
+        let mine = item(
+            "start-mine".into(),
+            tr!("start.mine"),
+            self.my_templates.len(),
+            StartTab::Mine,
         );
         let cats: Vec<_> = Category::ALL
             .into_iter()
@@ -180,6 +189,7 @@ impl Workspace {
             .gap(px(2.0))
             .child(all)
             .child(recent)
+            .child(mine)
             .child(
                 div()
                     .px(px(10.0))

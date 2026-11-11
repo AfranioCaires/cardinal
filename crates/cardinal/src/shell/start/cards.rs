@@ -6,7 +6,7 @@ use gpui::{
 use gpui_component::tooltip::Tooltip;
 
 use super::catalog::{self, Category};
-use super::starters::cover;
+use super::starters::{cover, picture};
 use crate::templates::Template;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -155,6 +155,76 @@ impl Workspace {
         if !cards.is_empty() {
             out.push(block(tr!("start.templates"), grid(cards)));
         }
+        if filter.is_none() && !self.my_templates.is_empty() {
+            out.push(self.mine_block(t, cx));
+        }
         out
+    }
+
+    /// The user's templates, each card opening its template; a right click asks to remove it.
+    pub(super) fn mine_block(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        if self.my_templates.is_empty() {
+            return block(
+                tr!("start.mine"),
+                div()
+                    .text_size(px(13.0))
+                    .text_color(t.text_muted)
+                    .child(tr!("start.mine_empty")),
+            );
+        }
+        let accent = t.accent;
+        let cards = self
+            .my_templates
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                div()
+                    .id(SharedString::from(format!("mine-{i}")))
+                    .w(px(CARD_W))
+                    .p(px(6.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .rounded(px(8.0))
+                    .bg(t.panel)
+                    .border_1()
+                    .border_color(t.hairline)
+                    .cursor_pointer()
+                    .hover(move |st| st.border_color(accent))
+                    .tooltip(|w, cx| Tooltip::new(tr!("start.mine_tip")).build(w, cx))
+                    .on_click(cx.listener(move |this, _, _, cx| this.new_from_mine(i, cx)))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, _, window, cx| this.ask_remove_mine(i, window, cx)),
+                    )
+                    .child(
+                        div()
+                            .h(px(COVER_H))
+                            .rounded(px(5.0))
+                            .bg(t.sheet)
+                            .overflow_hidden()
+                            .child(picture(&m.diagram, t)),
+                    )
+                    .child(
+                        div()
+                            .px(px(2.0))
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(SharedString::from(m.name.clone())),
+                    )
+                    .child(
+                        div()
+                            .px(px(2.0))
+                            .pb(px(2.0))
+                            .text_size(px(11.5))
+                            .text_color(t.text_muted)
+                            .truncate()
+                            .child(m.diagram.kind.label()),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        block(tr!("start.mine"), grid(cards))
     }
 }

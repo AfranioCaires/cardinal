@@ -26,6 +26,8 @@ mod screens;
 mod trees;
 /// Class, use case and sequence diagram starters.
 mod uml;
+/// Templates the user saved from their own diagrams.
+pub mod mine;
 
 /// A ready-made diagram offered on the start screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -76,6 +76,14 @@ impl Workspace {
                 Cmd::New(k),
             );
         }
+        add(tr!("palette.gallery"), "", Cmd::Gallery);
+        for s in crate::templates::Template::ALL {
+            add(
+                &tr!("palette.template", name = s.label()),
+                "",
+                Cmd::Template(s),
+            );
+        }
         add(tr!("palette.open"), "Ctrl O", Cmd::Open);
         add(
             tr!("palette.import_sql"),
