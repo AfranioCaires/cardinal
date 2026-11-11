@@ -110,19 +110,22 @@ impl Workspace {
             tr!("inspector.stroke_precise"),
             tr!("inspector.stroke_hand"),
         ];
-        out.push(row(
-            t,
-            tr!("inspector.stroke_style"),
-            ui::segmented(
+        let always_hand = d.kind == DiagramKind::Excalidraw;
+        out.extend((!always_hand).then(|| {
+            row(
                 t,
-                "sketch",
-                &labels,
-                crate::render::scene::is_sketch(d) as usize,
-                move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| this.set_sketch(i == 1, cx));
-                },
-            ),
-        ));
+                tr!("inspector.stroke_style"),
+                ui::segmented(
+                    t,
+                    "sketch",
+                    &labels,
+                    crate::render::scene::is_sketch(d) as usize,
+                    move |i, _, cx| {
+                        let _ = ent.update(cx, |this, cx| this.set_sketch(i == 1, cx));
+                    },
+                ),
+            )
+        }));
         if d.kind == DiagramKind::Logical {
             out.push(ui::section_label(t, tr!("inspector.sql_generation")).into_any_element());
             out.push(row(

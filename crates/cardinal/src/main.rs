@@ -88,7 +88,12 @@ fn main() {
     gpui_platform::application()
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
-            if let Err(e) = cx.text_system().add_fonts(vec![render::HAND_FONT_DATA.into()]) {
+            let fonts = vec![
+                render::HAND_FONT_DATA.into(),
+                render::SANS_FONT_DATA.into(),
+                render::CODE_FONT_DATA.into(),
+            ];
+            if let Err(e) = cx.text_system().add_fonts(fonts) {
                 eprintln!("Cardinal: {e}");
             }
             gpui_component::init(cx);
@@ -107,18 +112,14 @@ fn main() {
         .with_assets(assets::AppAssets)
         .run(|cx: &mut App| {
             let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
-                include_bytes!("../assets/fonts/Inter-Regular.ttf")
-                    .as_slice()
-                    .into(),
+                render::SANS_FONT_DATA.into(),
                 include_bytes!("../assets/fonts/Inter-Medium.ttf")
                     .as_slice()
                     .into(),
                 include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
                     .as_slice()
                     .into(),
-                include_bytes!("../assets/fonts/FiraMono-Medium.ttf")
-                    .as_slice()
-                    .into(),
+                render::CODE_FONT_DATA.into(),
                 include_bytes!("../assets/fonts/Inter-SystemAlias.ttf")
                     .as_slice()
                     .into(),

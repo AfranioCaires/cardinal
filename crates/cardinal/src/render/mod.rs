@@ -23,3 +23,7 @@ pub mod scene;
 
 /// Excalifont, the font of hand-drawn diagrams ([`scene::HAND_FONT`]), registered at startup and embedded in exports.
 pub const HAND_FONT_DATA: &[u8] = include_bytes!("../../assets/fonts/Excalifont-Regular.ttf");
+/// The family of [`cardinal_core::Font::SANS_FAMILY`].
+pub const SANS_FONT_DATA: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
+/// The family of [`cardinal_core::Font::CODE_FAMILY`].
+pub const CODE_FONT_DATA: &[u8] = include_bytes!("../../assets/fonts/FiraMono-Medium.ttf");

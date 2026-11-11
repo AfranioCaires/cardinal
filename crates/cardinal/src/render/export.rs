@@ -260,6 +260,8 @@ fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
             let mut db = resvg::usvg::fontdb::Database::new();
             db.load_system_fonts();
             db.load_font_data(super::HAND_FONT_DATA.to_vec());
+            db.load_font_data(super::SANS_FONT_DATA.to_vec());
+            db.load_font_data(super::CODE_FONT_DATA.to_vec());
             std::sync::Arc::new(db)
         })
         .clone()

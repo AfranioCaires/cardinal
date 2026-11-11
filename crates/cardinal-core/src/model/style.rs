@@ -32,6 +32,10 @@ impl Default for Font {
 impl Font {
     /// Excalidraw's hand-drawn family, shipped with the app.
     pub const HAND_FAMILY: &'static str = "Excalifont";
+    /// The plain sans-serif family shipped with the app, Excalidraw's "normal" text.
+    pub const SANS_FAMILY: &'static str = "Inter";
+    /// The monospace family shipped with the app, Excalidraw's "code" text.
+    pub const CODE_FAMILY: &'static str = "Fira Mono";
 
     // `style` is the java.awt.Font bitmask: 1 = bold, 2 = italic.
     /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask.

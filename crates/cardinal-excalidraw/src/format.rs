@@ -12,6 +12,8 @@ pub(crate) mod family {
     pub const CASCADIA: u64 = 3;
     /// Hand-drawn Excalifont, the current default.
     pub const EXCALIFONT: u64 = 5;
+    /// The current code font.
+    pub const COMIC_SHANNS: u64 = 8;
 }
 
 /// The string field `k` of `v`, or `""`.
@@ -65,22 +67,29 @@ pub(crate) fn hex(c: Color) -> String {
     format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)
 }
 
-/// The Cardinal font family for an Excalidraw family id: the default family for the hand-drawn and sans
-/// families, which the canvas draws in its sketch or UI font, and a monospace font for Cascadia.
+/// The Cardinal font family for an Excalidraw family id: Excalifont for the hand-drawn families, the shipped
+/// monospace font for the code families and the shipped sans-serif font for the rest.
 pub(crate) fn family_name(id: u64) -> String {
-    match id {
-        family::CASCADIA => "Cascadia Code".into(),
-        _ => cardinal_core::Font::default().family,
-    }
+    let name = match id {
+        family::VIRGIL | family::EXCALIFONT => cardinal_core::Font::HAND_FAMILY,
+        family::CASCADIA | family::COMIC_SHANNS => cardinal_core::Font::CODE_FAMILY,
+        _ => cardinal_core::Font::SANS_FAMILY,
+    };
+    name.into()
 }
 
-/// The Excalidraw family id for a Cardinal font family; `sketch` picks the hand-drawn default.
+/// The Excalidraw family id for a Cardinal font family; the default families follow `sketch`, picking the
+/// hand-drawn one when it is set.
 pub(crate) fn family_id(name: &str, sketch: bool) -> u64 {
     let lower = name.to_ascii_lowercase();
     if lower.contains("mono") || lower.contains("cascadia") || lower.contains("consol") {
         return family::CASCADIA;
     }
-    [family::HELVETICA, family::EXCALIFONT][sketch as usize]
+    if lower == "excalifont" || lower == "virgil" {
+        return family::EXCALIFONT;
+    }
+    let default = lower.is_empty() || ["arial", "dialog", "helvetica"].contains(&lower.as_str());
+    [family::HELVETICA, family::EXCALIFONT][(sketch && default) as usize]
 }
 
 /// A stable pseudo-random number for `id`, used as the element seed so strokes look the same on every export.

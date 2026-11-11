@@ -37,6 +37,8 @@ mod holder;
 /// Where an element links to.
 mod link;
 mod relationship;
+/// Excalidraw's properties on an Excalidraw board.
+mod sketch;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {

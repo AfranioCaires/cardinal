@@ -294,7 +294,8 @@ impl Workspace {
         if self.doc().is_some() {
             add(tr!("palette.compare"), "", Cmd::Compare);
         }
-        if let Some(doc) = self.doc() {
+        let board = |d: &cardinal_core::Diagram| d.kind == cardinal_core::DiagramKind::Excalidraw;
+        if let Some(doc) = self.doc().filter(|doc| !board(&doc.diagram)) {
             add(
                 if crate::render::scene::is_sketch(&doc.diagram) {
                     tr!("palette.draw_precise")

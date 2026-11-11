@@ -29,6 +29,14 @@ impl Workspace {
             return self.panel_group(t, d, e, cx);
         }
         let mut out = self.section_name(t, d, e);
+        if d.kind == cardinal_core::DiagramKind::Excalidraw {
+            out.extend(self.section_sketch(t, e, cx));
+            if let ElementKind::Line(l) = &e.kind {
+                out.extend(self.section_line(t, d, e.id, l, cx));
+            }
+            out.extend(self.section_link(t, doc, e, cx));
+            return out;
+        }
         out.extend(self.section_format(t, cx));
         match &e.kind {
             ElementKind::AssociativeEntity => {
