@@ -18,6 +18,7 @@ cardinal-sql = { path = "crates/cardinal-sql" }
 cardinal-reverse = { path = "crates/cardinal-reverse" }
 cardinal-analysis = { path = "crates/cardinal-analysis" }
 cardinal-i18n = { path = "crates/cardinal-i18n" }
+cardinal-drawio = { path = "crates/cardinal-drawio" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 quick-xml = "0.42"

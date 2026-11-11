@@ -1,0 +1,223 @@
+use cardinal_core::shapes::{self, Glyph};
+use cardinal_core::{Element, ElementKind, Font, Line, Marker, Style};
+
+use crate::read::edge::{decor, Decor};
+use crate::read::shape::{self as read_shape, CARDINAL_SHAPE};
+use crate::style::{format_color, num, StyleMap};
+
+/// draw.io style for a shape glyph, as the closest built-in draw.io shape.
+fn glyph_style(g: Glyph) -> &'static str {
+    match g {
+        Glyph::Rect => "rounded=0;whiteSpace=wrap;html=1;",
+        Glyph::Rounded => "rounded=1;whiteSpace=wrap;html=1;",
+        Glyph::Stadium => "rounded=1;arcSize=50;whiteSpace=wrap;html=1;",
+        Glyph::Ellipse => "ellipse;whiteSpace=wrap;html=1;",
+        Glyph::Diamond => "rhombus;whiteSpace=wrap;html=1;",
+        Glyph::Triangle => "triangle;direction=north;whiteSpace=wrap;html=1;",
+        Glyph::Document => "shape=document;whiteSpace=wrap;html=1;boundedLbl=1;",
+        Glyph::Documents => "shape=mxgraph.flowchart.multi-document;whiteSpace=wrap;html=1;",
+        Glyph::Cylinder => "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=15;",
+        Glyph::Hexagon => "shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;size=0.2;",
+        Glyph::Cloud => "ellipse;shape=cloud;whiteSpace=wrap;html=1;",
+        Glyph::Component => "shape=component;align=left;spacingLeft=36;rounded=0;dashed=0;html=1;",
+        Glyph::Cube => "shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;",
+        Glyph::Line => "line;strokeWidth=1;html=1;",
+        Glyph::Note => "shape=note;whiteSpace=wrap;html=1;size=14;",
+        Glyph::Dot => "ellipse;fillColor=#000000;html=1;",
+        Glyph::Bullseye => "ellipse;shape=endState;fillColor=#000000;html=1;",
+        Glyph::Bar => "rounded=0;fillColor=#000000;strokeColor=none;html=1;",
+        Glyph::Lane => "swimlane;startSize=24;whiteSpace=wrap;html=1;container=1;",
+        Glyph::Bare => "text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;",
+        Glyph::Class => {
+            "verticalAlign=top;align=left;overflow=fill;whiteSpace=wrap;html=1;spacingLeft=4;"
+        }
+        Glyph::Actor => "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;",
+        Glyph::Package => {
+            "shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;"
+        }
+        Glyph::Boundary => "rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=none;",
+        Glyph::Lifeline => {
+            "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;"
+        }
+        Glyph::Fragment => "shape=umlFrame;whiteSpace=wrap;html=1;",
+    }
+}
+
+/// Style for an element with no preserved draw.io style.
+fn generated(e: &Element) -> StyleMap {
+    let base = match &e.kind {
+        ElementKind::Shape { shape } => {
+            let mut s = StyleMap::parse(glyph_style(shapes::glyph(shape)));
+            s.set(CARDINAL_SHAPE, shape.as_str());
+            if let Some(sides) = e.style.sides {
+                s.set("shape", "partialRectangle");
+                let flag = |on: bool| if on { "1" } else { "0" };
+                s.set("top", flag(sides.top));
+                s.set("right", flag(sides.right));
+                s.set("bottom", flag(sides.bottom));
+                s.set("left", flag(sides.left));
+            }
+            return s;
+        }
+        ElementKind::Line(l) if l.smart => {
+            "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;"
+        }
+        ElementKind::Line(_) => "rounded=0;html=1;",
+        ElementKind::Entity | ElementKind::AssociativeEntity => glyph_style(Glyph::Rect),
+        ElementKind::Table(_) => glyph_style(Glyph::Class),
+        ElementKind::Relationship => glyph_style(Glyph::Diamond),
+        ElementKind::Attribute(_) => glyph_style(Glyph::Ellipse),
+        ElementKind::Specialization(_) | ElementKind::Union(_) => glyph_style(Glyph::Triangle),
+        ElementKind::Text | ElementKind::Cardinality(_) | ElementKind::Legend { .. } => {
+            glyph_style(Glyph::Bare)
+        }
+    };
+    StyleMap::parse(base)
+}
+
+/// The base style for `e`: the preserved one when it still describes the same shape, else a generated one.
+fn base(e: &Element) -> StyleMap {
+    let preserved = e.extra.get(crate::keys::STYLE).map(|s| StyleMap::parse(s));
+    match (&e.kind, preserved) {
+        (ElementKind::Shape { shape }, Some(p)) if read_shape::shape_for(&p).0 == shape => p,
+        (ElementKind::Line(_), Some(p)) => p,
+        _ => generated(e),
+    }
+}
+
+/// The final style string of `e`: the base style with the properties Cardinal models applied
+/// wherever they differ from what the base style already says.
+pub(crate) fn style_for(e: &Element) -> StyleMap {
+    let mut s = base(e);
+    let rounded =
+        matches!(&e.kind, ElementKind::Shape { shape } if shapes::glyph(shape) == Glyph::Rounded);
+    let decoded = read_shape::element_style(&s, e.bounds, rounded);
+    apply_style(&mut s, &e.style, &decoded, rounded);
+    if let ElementKind::Line(l) = &e.kind {
+        let (d, _) = decor(&s);
+        apply_line(&mut s, l, &d);
+    }
+    s
+}
+
+fn set_color(s: &mut StyleMap, key: &str, cur: Option<cardinal_core::Color>) {
+    match cur {
+        Some(c) => s.set(key, format_color(c)),
+        None => s.remove(key),
+    }
+}
+
+fn apply_style(s: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool) {
+    let pairs = [
+        ("fillColor", cur.fill, dec.fill),
+        ("strokeColor", cur.border, dec.border),
+        ("fontColor", cur.text_color, dec.text_color),
+    ];
+    for (key, c, d) in pairs {
+        if c != d {
+            set_color(s, key, c);
+        }
+    }
+    if cur.gradient != dec.gradient {
+        match cur.gradient {
+            Some(g) => {
+                s.set("fillColor", format_color(g.start));
+                s.set("gradientColor", format_color(g.end));
+            }
+            None => s.remove("gradientColor"),
+        }
+    }
+    if cur.alpha != dec.alpha {
+        s.remove("fillOpacity");
+        match cur.alpha {
+            Some(a) => s.set("opacity", num(a * 100.0)),
+            None => s.remove("opacity"),
+        }
+    }
+    let font = cur.font.clone().unwrap_or_default();
+    let dec_font = dec.font.clone().unwrap_or_else(|| Font {
+        family: read_shape::DEFAULT_FAMILY.into(),
+        size: read_shape::DEFAULT_SIZE,
+        bold: false,
+        italic: false,
+    });
+    if font.family != dec_font.family {
+        s.set("fontFamily", font.family.as_str());
+    }
+    if font.size != dec_font.size {
+        s.set("fontSize", num(font.size));
+    }
+    if (font.bold, font.italic) != (dec_font.bold, dec_font.italic) {
+        let old = s.num("fontStyle").unwrap_or(0.0) as i32;
+        let bits = (old & !3) | font.legacy_style();
+        s.set("fontStyle", bits.to_string());
+    }
+    if rounded && cur.corner_radius != dec.corner_radius {
+        match cur.corner_radius {
+            Some(r) => {
+                s.set("rounded", "1");
+                s.set("absoluteArcSize", "1");
+                s.set("arcSize", num(r * 2.0));
+            }
+            None => {
+                s.remove("absoluteArcSize");
+                s.remove("arcSize");
+            }
+        }
+    }
+}
+
+/// The `(arrow name, fill)` pair draw.io uses for one Cardinal line end.
+fn arrow_name(arrow: bool, marker: Marker, open: bool) -> (&'static str, Option<&'static str>) {
+    match marker {
+        Marker::Triangle => ("block", Some("0")),
+        Marker::Diamond => ("diamond", Some("0")),
+        Marker::FilledDiamond => ("diamond", Some("1")),
+        Marker::One => ("ERone", Some("0")),
+        Marker::MandatoryOne => ("ERmandOne", Some("0")),
+        Marker::Many => ("ERmany", Some("0")),
+        Marker::OneOrMany => ("ERoneToMany", Some("0")),
+        Marker::ZeroOrMany => ("ERzeroToMany", Some("0")),
+        Marker::ZeroOrOne => ("ERzeroToOne", Some("0")),
+        Marker::None if !arrow => ("none", None),
+        Marker::None if open => ("open", None),
+        Marker::None => ("classic", Some("1")),
+    }
+}
+
+fn apply_line(s: &mut StyleMap, l: &Line, d: &Decor) {
+    let ends = [
+        (
+            "endArrow", "endFill", l.b.arrow, l.b.marker, d.b_arrow, d.b_marker,
+        ),
+        (
+            "startArrow",
+            "startFill",
+            l.a.arrow,
+            l.a.marker,
+            d.a_arrow,
+            d.a_marker,
+        ),
+    ];
+    for (arrow_key, fill_key, arrow, marker, d_arrow, d_marker) in ends {
+        let open_changed = arrow && l.open_arrow != d.open_arrow;
+        if arrow == d_arrow && marker == d_marker && !open_changed {
+            continue;
+        }
+        let (name, fill) = arrow_name(arrow, marker, l.open_arrow);
+        s.set(arrow_key, name);
+        match fill {
+            Some(f) => s.set(fill_key, f),
+            None => s.remove(fill_key),
+        }
+    }
+    if l.dashed && !d.dashed {
+        s.set("dashed", "1");
+    }
+    if !l.dashed && d.dashed {
+        s.remove("dashed");
+    }
+    if l.width != d.width {
+        s.set("strokeWidth", num(l.width));
+    }
+}

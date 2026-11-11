@@ -1,0 +1,255 @@
+use std::collections::{BTreeMap, HashMap};
+
+use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind, Rect};
+
+use crate::xml::{self, Node};
+use crate::{decode, keys, Error, Page};
+
+/// Cell collection, classification and absolute geometry.
+mod cells;
+/// Edges into lines: ends, waypoints, arrows and folded labels.
+pub(crate) mod edge;
+/// HTML labels into plain text and back.
+pub(crate) mod label;
+/// Vertex styles into catalogue shapes and Cardinal styles.
+pub(crate) mod shape;
+/// Partial borders and the row and column rules of draw.io tables.
+mod sides;
+
+use cells::{Cell, Cells, Role};
+
+/// Reads draw.io content into one [`Page`] per `<diagram>`.
+///
+/// Accepts a whole `<mxfile>` (pages stored as XML or compressed), a lone `<diagram>`, a bare
+/// `<mxGraphModel>` and clipboard data, which may be URL encoded. Content that can only be
+/// approximated produces warnings on its page rather than an error.
+pub fn read(input: &str) -> Result<Vec<Page>, Error> {
+    let text = input.trim_start_matches('\u{feff}').trim();
+    if text.starts_with('%') {
+        let decoded = decode::url(text).map_err(Error::Xml)?;
+        return read(&decoded);
+    }
+    let root = xml::parse(text)?;
+    match root.name.as_str() {
+        "mxfile" => root
+            .children
+            .iter()
+            .filter(|c| c.name == "diagram")
+            .enumerate()
+            .map(|(i, d)| diagram_page(d, i))
+            .collect(),
+        "diagram" => Ok(vec![diagram_page(&root, 0)?]),
+        "mxGraphModel" => Ok(vec![convert("Page-1", None, &root)]),
+        other => Err(Error::NotDrawio(other.to_string())),
+    }
+}
+
+fn diagram_page(d: &Node, index: usize) -> Result<Page, Error> {
+    let name = d
+        .attr("name")
+        .map_or_else(|| format!("Page-{}", index + 1), str::to_string);
+    let id = d.attr("id");
+    if let Some(model) = d.child("mxGraphModel") {
+        return Ok(convert(&name, id, model));
+    }
+    let payload = d.text.trim();
+    if payload.is_empty() {
+        return Ok(convert(&name, id, &Node::new("mxGraphModel")));
+    }
+    let fail = |reason: String| Error::Compressed {
+        page: name.clone(),
+        reason,
+    };
+    let inner = decode::compressed(payload).map_err(fail)?;
+    let model = xml::parse(&inner).map_err(|e| fail(e.to_string()))?;
+    Ok(convert(&name, id, &model))
+}
+
+/// Converts one `<mxGraphModel>` into a page.
+fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
+    let empty = Node::new("root");
+    let cells = Cells::new(model.child("root").unwrap_or(&empty));
+    let mut d = Diagram::new(DiagramKind::Free, name);
+    let mut approx: BTreeMap<String, usize> = BTreeMap::new();
+
+    let mut ids = HashMap::new();
+    let mut bounds = HashMap::new();
+    for (c, role) in cells.list.iter().zip(&cells.roles) {
+        if matches!(role, Role::Vertex | Role::Edge) {
+            ids.insert(c.id.clone(), ElementId(ids.len() as u32 + 1));
+        }
+        if *role == Role::Vertex {
+            bounds.insert(c.id.clone(), cells.bounds(c));
+        }
+    }
+    let mut labels: HashMap<&str, Vec<&Cell>> = HashMap::new();
+    for (c, role) in cells.list.iter().zip(&cells.roles) {
+        if let (Role::EdgeLabel, Some(p)) = (role, c.parent.as_deref()) {
+            labels.entry(p).or_default().push(c);
+        }
+    }
+
+    let mut layers = String::new();
+    let mut structural = String::new();
+    for (c, role) in cells.list.iter().zip(&cells.roles) {
+        match role {
+            Role::Root => {
+                d.extra.insert(keys::ROOT_ID.into(), c.id.clone());
+            }
+            Role::Layer => layers.push_str(&c.raw.to_xml()),
+            Role::Group => structural.push_str(&c.raw.to_xml()),
+            Role::EdgeLabel => {}
+            Role::Vertex => {
+                let mut e = vertex(c, ids[&c.id], bounds[&c.id], &mut approx);
+                e.style.sides = sides::sides(&cells, c);
+                d.elements.push(e);
+            }
+            Role::Edge => {
+                let children = labels.get(c.id.as_str()).map_or(&[][..], Vec::as_slice);
+                let e = edge_element(&cells, c, &ids, &bounds, children, &mut approx);
+                d.elements.push(e);
+            }
+        }
+    }
+
+    let mut attrs = model.clone();
+    attrs.children.clear();
+    d.extra.insert(keys::MODEL.into(), attrs.to_xml());
+    if let Some(id) = page_id {
+        d.extra.insert(keys::PAGE_ID.into(), id.to_string());
+    }
+    for (key, xml) in [(keys::LAYERS, layers), (keys::STRUCTURAL, structural)] {
+        if !xml.is_empty() {
+            d.extra.insert(key.into(), xml);
+        }
+    }
+    let warnings = approx
+        .into_iter()
+        .map(|(what, n)| format!("{what} ({n} cell{})", if n == 1 { "" } else { "s" }))
+        .collect();
+    Page {
+        name: name.to_string(),
+        diagram: d,
+        warnings,
+    }
+}
+
+fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>) -> Element {
+    let s = c.style_map();
+    let (shape, note) = shape::shape_for(&s);
+    if let Some(note) = note {
+        let what = match note.as_str() {
+            "image" => "image drawn as a rectangle".to_string(),
+            n => format!("shape \"{n}\" drawn as {shape}"),
+        };
+        *approx.entry(what).or_default() += 1;
+    }
+    let rounded = cardinal_core::shapes::glyph(shape) == cardinal_core::shapes::Glyph::Rounded;
+    let mut e = Element::new(
+        id,
+        ElementKind::Shape {
+            shape: shape.to_string(),
+        },
+        r,
+        String::new(),
+    );
+    e.style = shape::element_style(&s, r, rounded);
+    preserve(c, &mut e.extra);
+    if c.relative() {
+        if let Some(off) = c.geometry_point("offset") {
+            e.extra.insert(
+                keys::OFFSET.into(),
+                format!("{},{}", crate::style::num(off.x), crate::style::num(off.y)),
+            );
+        }
+    }
+    set_label(c, &mut e);
+    e
+}
+
+fn edge_element(
+    cells: &Cells,
+    c: &Cell,
+    ids: &HashMap<String, ElementId>,
+    bounds: &HashMap<String, Rect>,
+    children: &[&Cell],
+    approx: &mut BTreeMap<String, usize>,
+) -> Element {
+    let s = c.style_map();
+    let mut e = Element::new(ids[&c.id], ElementKind::Text, Rect::default(), "");
+    preserve(c, &mut e.extra);
+    let mut line = edge::line(cells, c, ids, bounds, &mut e.extra);
+    let (_, unknown) = edge::decor(&s);
+    for name in unknown {
+        *approx
+            .entry(format!("arrow \"{name}\" approximated"))
+            .or_default() += 1;
+    }
+    set_label(c, &mut e);
+    let folded = edge::labels(std::mem::take(&mut e.text), children);
+    e.text = folded.text;
+    line.a.label = folded.a;
+    line.b.label = folded.b;
+    for (slot, xml) in folded.raw {
+        e.extra.insert(format!("{}{slot}", keys::LABEL_CELL), xml);
+    }
+    e.style = shape::element_style(&s, Rect::default(), false);
+    e.kind = ElementKind::Line(line);
+    e
+}
+
+fn set_label(c: &Cell, e: &mut Element) {
+    let text = edge::label_text(c);
+    if c.style_map().flag("html") {
+        let (rich, spans) = label::html_to_rich(&c.value);
+        e.rich = (!spans.is_empty()).then_some(cardinal_core::RichText { text: rich, spans });
+    }
+    if text != c.value {
+        e.extra.insert(keys::VALUE_HTML.into(), c.value.clone());
+    }
+    e.text = text;
+}
+
+/// Stores the cell data Cardinal does not model in `extra`.
+fn preserve(c: &Cell, extra: &mut BTreeMap<String, String>) {
+    extra.insert(keys::ID.into(), c.id.clone());
+    if let Some(p) = &c.parent {
+        extra.insert(keys::PARENT.into(), p.clone());
+    }
+    if !c.style.is_empty() {
+        extra.insert(keys::STYLE.into(), c.style.clone());
+    }
+    if let Some(w) = &c.wrapper {
+        extra.insert(keys::WRAPPER.into(), w.name.clone());
+        for (k, v) in w.attrs.iter().filter(|(k, _)| k != "id" && k != "label") {
+            extra.insert(format!("{}{k}", keys::WRAPPER_ATTR), v.clone());
+        }
+    }
+    for (k, v) in &c.other {
+        extra.insert(format!("{}{k}", keys::CELL_ATTR), v.clone());
+    }
+    let Some(g) = &c.geometry else { return };
+    for (k, v) in &g.attrs {
+        if !matches!(k.as_str(), "x" | "y" | "width" | "height" | "as") {
+            extra.insert(format!("{}{k}", keys::GEOMETRY_ATTR), v.clone());
+        }
+    }
+    let unmodeled: String = g
+        .children
+        .iter()
+        .filter(|ch| !modeled_geometry_child(ch, c))
+        .map(Node::to_xml)
+        .collect();
+    if !unmodeled.is_empty() {
+        extra.insert(keys::GEOMETRY_XML.into(), unmodeled);
+    }
+}
+
+fn modeled_geometry_child(ch: &Node, c: &Cell) -> bool {
+    match (ch.name.as_str(), ch.attr("as")) {
+        ("Array", Some("points")) => c.edge,
+        ("mxPoint", Some("sourcePoint" | "targetPoint")) => c.edge,
+        ("mxPoint", Some("offset")) => !c.edge && c.relative(),
+        _ => false,
+    }
+}

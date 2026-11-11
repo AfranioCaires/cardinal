@@ -681,6 +681,7 @@ dependencies = [
  "anyhow",
  "cardinal-analysis",
  "cardinal-core",
+ "cardinal-drawio",
  "cardinal-i18n",
  "cardinal-interop",
  "cardinal-layout",
@@ -693,13 +694,17 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-platform",
  "js-sys",
+ "raw-window-handle",
  "resvg 0.45.1",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "wasm-bindgen",
  "web-sys",
  "web-time",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -721,6 +726,18 @@ dependencies = [
  "cardinal-i18n",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cardinal-drawio"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "base64 0.22.1",
+ "cardinal-core",
+ "miniz_oxide 0.8.9",
+ "percent-encoding",
+ "quick-xml 0.42.0",
  "thiserror 2.0.21",
 ]
 

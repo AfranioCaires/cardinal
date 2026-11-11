@@ -1,0 +1,14 @@
+[package]
+name = "cardinal-drawio"
+description = "draw.io (diagrams.net) import and export for Cardinal diagrams"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+miniz_oxide = "=0.8.9"
+base64 = "=0.22.1"
+percent-encoding = "=2.3.2"
