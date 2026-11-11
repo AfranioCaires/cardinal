@@ -31,6 +31,7 @@ hint_org_chart = "Click Person (1) and the canvas, or paste a list with name, ro
 hint_tree = "Click Question (1) and the canvas, then drag from its port: the first branch is yes, the second no."
 hint_mind_map = "Select the central topic and press Tab to add a topic, Enter for the next one. Paste a Markdown list to add a whole branch."
 hint_network = "Draw a VLAN or subnet, put devices inside it and give each an IP: addresses outside the subnet turn red."
+hint_c4 = "Double-click a software system to open its containers, or a container to open its components."
 hint_table = "Press T and click to create a table. L links tables and creates the foreign key."
 link_drop_on_shape = "Release (or click) on another shape to link."
 link_pick_target = "Now click the target shape. Esc cancels."

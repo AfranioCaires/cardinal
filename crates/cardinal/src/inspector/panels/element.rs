@@ -33,6 +33,7 @@ impl Workspace {
         out.extend(self.section_area(t, e));
         out.extend(self.section_status(t, e, cx));
         out.extend(self.section_address(t, d, e));
+        out.extend(self.section_c4(t, e, cx));
         if d.kind == cardinal_core::DiagramKind::Excalidraw {
             out.extend(self.section_sketch(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {

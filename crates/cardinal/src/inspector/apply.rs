@@ -66,9 +66,12 @@ fn write_element_input(
             e.extra
                 .insert(cardinal_core::extra::AREA.into(), v.trim().to_string());
         }
-        (Key::Ip | Key::Cidr, _) => {
-            let key =
-                [cardinal_core::extra::IP, cardinal_core::extra::CIDR][(k == Key::Cidr) as usize];
+        (Key::Ip | Key::Cidr | Key::Tech, _) => {
+            let key = match k {
+                Key::Ip => cardinal_core::extra::IP,
+                Key::Cidr => cardinal_core::extra::CIDR,
+                _ => cardinal_core::extra::TECH,
+            };
             if v.trim().is_empty() {
                 e.extra.remove(key);
             } else {

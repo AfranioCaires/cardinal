@@ -234,6 +234,19 @@ pub fn avatar(r: Rect) -> Rect {
     Rect::new(r.x + 10.0f32.min(r.w * 0.08), r.center().y - s / 2.0, s, s)
 }
 
+/// The head of a C4 person filling `r`, centered at its top.
+pub fn c4_head(r: Rect) -> Rect {
+    let d = (r.w.min(r.h) * 0.36).min(56.0);
+    Rect::new(r.center().x - d / 2.0, r.y, d, d)
+}
+
+/// The box of a C4 person filling `r`, below its head and overlapped by it.
+fn c4_body(r: Rect) -> Rect {
+    let h = c4_head(r);
+    let top = h.y + h.h * 0.78;
+    Rect::new(r.x, top, r.w, r.bottom() - top)
+}
+
 /// The status dot of a feature tree node filling `r`, near its left end.
 pub fn status_dot(r: Rect) -> Rect {
     let s = 10.0f32.min(r.h * 0.4);
@@ -249,6 +262,17 @@ pub fn card_radius(r: Rect) -> f32 {
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::C4(cardinal_core::shapes::C4::Person) => vec![
+            part(rounded(c4_body(r), 16.0f32.min(r.h * 0.15)), true, false),
+            part(ellipse(c4_head(r)), true, false),
+        ],
+        Glyph::C4(cardinal_core::shapes::C4::Database) => cylinder(r),
+        Glyph::C4(cardinal_core::shapes::C4::Boundary) => {
+            let mut frame = part(rect(r), true, false);
+            frame.dashed = true;
+            vec![frame]
+        }
+        Glyph::C4(_) => vec![part(rounded(r, 8.0f32.min(r.h * 0.1)), true, false)],
         Glyph::Device(d) => super::devices::parts(d, r),
         Glyph::Zone => super::devices::zone(r),
         Glyph::Feature => vec![
@@ -503,6 +527,23 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
+        Glyph::C4(cardinal_core::shapes::C4::Person) => Some(c4_body(r).inflate(-8.0)),
+        Glyph::C4(cardinal_core::shapes::C4::Database) => {
+            let cap = cylinder_cap(r);
+            Some(Rect::new(
+                r.x + 8.0,
+                r.y + cap + 4.0,
+                r.w - 16.0,
+                r.h - cap * 1.5 - 8.0,
+            ))
+        }
+        Glyph::C4(cardinal_core::shapes::C4::Boundary) => Some(Rect::new(
+            r.x + 10.0,
+            r.bottom() - 38.0,
+            (r.w - 20.0).max(0.0),
+            32.0,
+        )),
+        Glyph::C4(_) => Some(r.inflate(-8.0)),
         Glyph::Device(_) => Some(super::devices::device_label(r)),
         Glyph::Zone => Some(super::devices::zone_label(r)),
         Glyph::Feature => {

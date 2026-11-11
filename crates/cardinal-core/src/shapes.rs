@@ -63,6 +63,27 @@ pub enum Glyph {
     Device(Device),
     /// A VLAN or subnet: a dashed frame holding devices, named at its top left with its address block.
     Zone,
+    /// A C4 element: its name in bold, its type and technology in brackets and its description.
+    C4(C4),
+}
+
+/// The elements of C4 diagrams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum C4 {
+    /// A user or role, drawn with a head above the box.
+    Person,
+    /// A software system being described.
+    System,
+    /// A software system outside the one being described, drawn greyed.
+    External,
+    /// An application or data store inside a system.
+    Container,
+    /// A container that stores data, drawn as a drum.
+    Database,
+    /// A part of a container.
+    Component,
+    /// The dashed frame of the system or container a diagram zooms into.
+    Boundary,
 }
 
 /// The kinds of network device.
@@ -184,6 +205,7 @@ impl Glyph {
                 | Glyph::Fragment
                 | Glyph::Ui(Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel)
                 | Glyph::Zone
+                | Glyph::C4(C4::Boundary)
         )
     }
 }
@@ -231,7 +253,7 @@ const fn s(
 use DiagramKind::{
     Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
     Network as K, OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R,
-    UseCase as U, Wbs as E, Wireframe as W,
+    UseCase as U, Wbs as E, Wireframe as W, C4 as V,
 };
 use Glyph::*;
 use Icon::*;
@@ -1267,6 +1289,76 @@ pub const SHAPES: &[ShapeDef] = &[
         320.0,
         180.0,
         "shapes.text.net_zone",
+    ),
+    s(
+        V,
+        "c4_person",
+        "",
+        "shapes.label.c4_person",
+        C4(C4::Person),
+        170.0,
+        150.0,
+        "shapes.text.c4_person",
+    ),
+    s(
+        V,
+        "c4_system",
+        "",
+        "shapes.label.c4_system",
+        C4(C4::System),
+        210.0,
+        110.0,
+        "shapes.text.c4_system",
+    ),
+    s(
+        V,
+        "c4_external",
+        "",
+        "shapes.label.c4_external",
+        C4(C4::External),
+        210.0,
+        110.0,
+        "shapes.text.c4_external",
+    ),
+    s(
+        V,
+        "c4_container",
+        "",
+        "shapes.label.c4_container",
+        C4(C4::Container),
+        210.0,
+        110.0,
+        "shapes.text.c4_container",
+    ),
+    s(
+        V,
+        "c4_database",
+        "",
+        "shapes.label.c4_database",
+        C4(C4::Database),
+        210.0,
+        120.0,
+        "shapes.text.c4_database",
+    ),
+    s(
+        V,
+        "c4_component",
+        "",
+        "shapes.label.c4_component",
+        C4(C4::Component),
+        190.0,
+        100.0,
+        "shapes.text.c4_component",
+    ),
+    s(
+        V,
+        "c4_boundary",
+        "",
+        "shapes.label.c4_boundary",
+        C4(C4::Boundary),
+        520.0,
+        340.0,
+        "shapes.text.c4_boundary",
     ),
 ];
 

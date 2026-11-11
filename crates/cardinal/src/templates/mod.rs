@@ -10,6 +10,8 @@ mod data;
 mod flows;
 /// The org chart starter.
 mod org;
+/// The C4 context starter.
+mod c4;
 /// The office network starter.
 mod network;
 /// The wireframe starter.
@@ -38,18 +40,20 @@ pub enum Template {
     FeatureTree,
     MindMap,
     Network,
+    C4,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 17] = [
+    pub const ALL: [Template; 18] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
         Template::Architecture,
         Template::Network,
+        Template::C4,
         Template::Wireframe,
         Template::OrgChart,
         Template::DecisionTree,
@@ -80,6 +84,7 @@ impl Template {
             Template::DecisionTree | Template::FeatureTree => DiagramKind::Tree,
             Template::MindMap => DiagramKind::MindMap,
             Template::Network => DiagramKind::Network,
+            Template::C4 => DiagramKind::C4,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -102,6 +107,7 @@ impl Template {
             Template::FeatureTree => tr!("templates.feature_tree.name"),
             Template::MindMap => tr!("templates.mind_map.name"),
             Template::Network => tr!("templates.network.name"),
+            Template::C4 => tr!("templates.c4.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -125,6 +131,7 @@ impl Template {
             Template::FeatureTree => tr!("templates.feature_tree.detail"),
             Template::MindMap => tr!("templates.mind_map.detail"),
             Template::Network => tr!("templates.network.detail"),
+            Template::C4 => tr!("templates.c4.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -148,6 +155,7 @@ impl Template {
             Template::FeatureTree => trees::features(),
             Template::MindMap => trees::mind_map(),
             Template::Network => network::network(),
+            Template::C4 => c4::c4(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

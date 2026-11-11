@@ -212,6 +212,8 @@ mod feature;
 mod topic;
 /// Network devices with their address, and network zones.
 mod device;
+/// C4 people, systems, containers, components and boundaries.
+mod c4;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

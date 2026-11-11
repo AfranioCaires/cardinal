@@ -45,6 +45,7 @@ fn glyph_style(g: Glyph) -> &'static str {
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
         }
         Glyph::Ui(w) => widget_style(w),
+        Glyph::C4(k) => c4_style(k),
         Glyph::Device(d) => device_style(d),
         Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
@@ -332,5 +333,17 @@ fn device_style(d: cardinal_core::shapes::Device) -> &'static str {
         Device::AccessPoint => "shape=mxgraph.cisco.wireless.wireless_transport;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Device::Workstation => "shape=mxgraph.cisco.computers_and_peripherals.pc;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Device::Printer => "shape=mxgraph.cisco.computers_and_peripherals.printer;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+    }
+}
+
+/// The draw.io look of C4 element kind `k`.
+fn c4_style(k: cardinal_core::shapes::C4) -> &'static str {
+    use cardinal_core::shapes::C4;
+    match k {
+        C4::Person => "shape=mxgraph.c4.person2;whiteSpace=wrap;html=1;",
+        C4::Database => "shape=cylinder3;whiteSpace=wrap;html=1;size=10;",
+        C4::External => "rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#E9ECEF;",
+        C4::Boundary => "rounded=0;dashed=1;container=1;fillColor=none;whiteSpace=wrap;html=1;verticalAlign=bottom;align=left;spacingLeft=8;",
+        C4::System | C4::Container | C4::Component => "rounded=1;arcSize=6;whiteSpace=wrap;html=1;",
     }
 }

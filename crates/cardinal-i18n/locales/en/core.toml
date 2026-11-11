@@ -17,6 +17,7 @@ org_chart = "Org chart"
 tree = "Decision or feature tree"
 mind_map = "Mind map"
 network = "Network"
+c4 = "C4 model"
 
 [element_kind]
 group = "Group"
@@ -96,3 +97,12 @@ transition = "Transition"
 [tree]
 yes = "yes"
 no = "no"
+
+[c4]
+person = "Person"
+system = "Software System"
+external = "External System"
+container = "Container"
+component = "Component"
+level_containers = "Containers"
+level_components = "Components"

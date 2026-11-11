@@ -28,6 +28,8 @@
 //! Text shown to users goes through `cardinal_i18n`. Interchange formats (Mermaid, DBML,
 //! brModelo 3 and so on) live in the interop and legacy crates, which depend on this one.
 
+/// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
+pub mod c4;
 pub mod convert;
 /// Differences between two versions of a diagram, and undoing chosen ones.
 pub mod diff;

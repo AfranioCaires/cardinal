@@ -30,6 +30,10 @@ pub const STATUS: &str = "status";
 pub const IP: &str = "ip";
 /// Network zone extra: the IPv4 block of the VLAN or subnet, such as `10.0.20.0/24`.
 pub const CIDR: &str = "cidr";
+/// C4 container or component extra: the technology it is built with, such as `React`.
+pub const TECH: &str = "tech";
+/// C4 boundary extra: what the boundary stands for, `system` or `container`.
+pub const BOUNDARY_OF: &str = "boundary_of";
 /// Mind map topic extra: `1` when the branch below it is folded away.
 pub const COLLAPSED: &str = "collapsed";
 /// Mind map element extra: the id of the folded topic that hides it.

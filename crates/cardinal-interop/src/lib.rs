@@ -29,6 +29,8 @@
 //! Internal helpers live in `graph` (diagram queries shared by exporters) and `util`
 //! (identifier sanitizing, unique naming, escaping).
 
+/// C4 models as Mermaid C4 and Structurizr DSL.
+pub mod c4;
 mod dbml;
 mod dictionary;
 pub mod dsl;

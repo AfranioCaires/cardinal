@@ -1,6 +1,6 @@
 use cardinal_core::layout::drawn_bounds;
 use cardinal_core::project::ModelId;
-use cardinal_core::{ElementId, ElementKind, Point, Rect};
+use cardinal_core::{DiagramKind, ElementId, ElementKind, Point, Rect};
 use cardinal_drawio::keys::PAGE_ID;
 use cardinal_i18n::tr;
 use gpui::Context;
@@ -100,5 +100,40 @@ impl Workspace {
         });
         self.inspector.invalidate();
         cx.notify();
+    }
+
+    /// Opens the C4 diagram one level below element `id`: the one the element already links to, or a new one made
+    /// by [`cardinal_core::c4::zoom_in`], whose boundary links back up. Returns whether the element has a level
+    /// below to open.
+    pub fn drill_down(&mut self, id: ElementId, cx: &mut Context<Self>) -> bool {
+        let Some(doc) = self.doc() else { return false };
+        let d = &doc.diagram;
+        if d.kind != DiagramKind::C4 {
+            return false;
+        }
+        if d.get(id).is_some_and(|e| !e.link.trim().is_empty()) {
+            self.open_link(id, cx);
+            return true;
+        }
+        let Some((mut below, boundary)) = cardinal_core::c4::zoom_in(d, id) else {
+            return false;
+        };
+        let doc = self.doc_mut().unwrap();
+        let parent = doc.active_model.clone();
+        let parent_page = page_of(doc, &parent);
+        doc.diagram
+            .extra
+            .entry(PAGE_ID.into())
+            .or_insert(parent_page.clone());
+        if let Some(b) = below.get_mut(boundary) {
+            b.link = format!("{PAGE_LINK}{parent_page}");
+        }
+        let mut target = None;
+        doc.edit_project(|p| target = Some(p.add_model(below)));
+        let Some(target) = target else { return false };
+        doc.select(vec![id]);
+        self.link_to_model(target.clone(), cx);
+        self.switch_model(&target, cx);
+        true
     }
 }

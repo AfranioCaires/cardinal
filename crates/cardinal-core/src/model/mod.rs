@@ -76,11 +76,13 @@ pub enum DiagramKind {
     MindMap,
     /// Network topology: devices, the cables between them and the VLANs or subnets that hold them.
     Network,
+    /// C4 architecture: people, software systems, containers and components, one zoom level per diagram.
+    C4,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 18] = [
+    pub const ALL: [DiagramKind; 19] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -95,6 +97,7 @@ impl DiagramKind {
         DiagramKind::Tree,
         DiagramKind::MindMap,
         DiagramKind::Network,
+        DiagramKind::C4,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -102,7 +105,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 15] = [
+    pub const SHAPE_KINDS: [DiagramKind; 16] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -114,6 +117,7 @@ impl DiagramKind {
         DiagramKind::Tree,
         DiagramKind::MindMap,
         DiagramKind::Network,
+        DiagramKind::C4,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -149,6 +153,7 @@ impl DiagramKind {
             DiagramKind::Tree => tr!("core.diagram_kind.tree"),
             DiagramKind::MindMap => tr!("core.diagram_kind.mind_map"),
             DiagramKind::Network => tr!("core.diagram_kind.network"),
+            DiagramKind::C4 => tr!("core.diagram_kind.c4"),
         }
     }
 
@@ -173,7 +178,8 @@ impl DiagramKind {
             | DiagramKind::OrgChart
             | DiagramKind::Tree
             | DiagramKind::MindMap
-            | DiagramKind::Network => "tpLivre",
+            | DiagramKind::Network
+            | DiagramKind::C4 => "tpLivre",
         }
     }
 

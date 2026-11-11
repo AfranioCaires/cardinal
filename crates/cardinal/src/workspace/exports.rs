@@ -28,6 +28,10 @@ pub enum TextExport {
     MongoValidator,
     /// The topics of a mind map as a Markdown outline.
     Outline,
+    /// A C4 diagram in Mermaid's C4 syntax.
+    MermaidC4,
+    /// A C4 diagram as a Structurizr DSL workspace.
+    Structurizr,
 }
 
 impl TextExport {
@@ -36,6 +40,9 @@ impl TextExport {
     pub fn all(kind: Option<DiagramKind>) -> Vec<TextExport> {
         if kind == Some(DiagramKind::MindMap) {
             return vec![TextExport::Outline];
+        }
+        if kind == Some(DiagramKind::C4) {
+            return vec![TextExport::MermaidC4, TextExport::Structurizr];
         }
         if kind == Some(DiagramKind::Document) {
             return vec![
@@ -74,6 +81,8 @@ impl TextExport {
             TextExport::JsonSchema => tr!("workspace.export_json_schema").into(),
             TextExport::MongoValidator => tr!("workspace.export_mongo").into(),
             TextExport::Outline => tr!("workspace.export_outline").into(),
+            TextExport::MermaidC4 => tr!("workspace.export_mermaid_c4").into(),
+            TextExport::Structurizr => tr!("workspace.export_structurizr").into(),
         }
     }
 
@@ -91,6 +100,8 @@ impl TextExport {
             TextExport::JsonSchema => "json",
             TextExport::MongoValidator => "js",
             TextExport::Outline => "md",
+            TextExport::MermaidC4 => "mmd",
+            TextExport::Structurizr => "dsl",
         }
     }
 
@@ -125,6 +136,8 @@ impl TextExport {
             TextExport::JsonSchema => cardinal_interop::nosql::json_schema(d),
             TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(d),
             TextExport::Outline => cardinal_interop::outline::markdown_from_mind(d),
+            TextExport::MermaidC4 => cardinal_interop::c4::mermaid_c4(d),
+            TextExport::Structurizr => cardinal_interop::c4::structurizr(d),
         }
     }
 }

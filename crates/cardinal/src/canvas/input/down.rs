@@ -175,6 +175,10 @@ impl Workspace {
                             };
                         }
                         self.inspector.invalidate();
+                        if ev.click_count >= 2 && self.drill_down(id, cx) {
+                            cx.notify();
+                            return;
+                        }
                         if ev.click_count >= 2 {
                             self.reveal_properties(cx);
                             self.inspector.focus_name_next(window, cx);

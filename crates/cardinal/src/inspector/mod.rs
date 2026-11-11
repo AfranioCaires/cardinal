@@ -68,6 +68,8 @@ pub enum Key {
     Ip,
     /// IPv4 block of a network zone.
     Cidr,
+    /// Technology of a C4 system, container or component.
+    Tech,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -103,7 +105,7 @@ pub struct Inspector {
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 23] = [
+pub(crate) const KEYS: [Key; 24] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -127,6 +129,7 @@ pub(crate) const KEYS: [Key; 23] = [
     Key::Area,
     Key::Ip,
     Key::Cidr,
+    Key::Tech,
 ];
 
 /// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -154,6 +157,7 @@ pub(crate) fn placeholder(k: Key) -> &'static str {
         Key::Area => tr!("inspector.ph.area"),
         Key::Ip => "10.0.20.11",
         Key::Cidr => "10.0.20.0/24",
+        Key::Tech => tr!("inspector.ph.tech"),
     }
 }
 
@@ -347,6 +351,8 @@ impl Inspector {
                 self.set(Key::Ip, ip.map_or("", String::as_str), window, cx);
                 let cidr = e.extra.get(cardinal_core::extra::CIDR);
                 self.set(Key::Cidr, cidr.map_or("", String::as_str), window, cx);
+                let tech = e.extra.get(cardinal_core::extra::TECH);
+                self.set(Key::Tech, tech.map_or("", String::as_str), window, cx);
                 self.set_area(Area::Body, &e.text, window, cx);
                 self.set_area(Area::Notes, &e.notes, window, cx);
                 self.set_area(Area::Dict, &e.dictionary, window, cx);

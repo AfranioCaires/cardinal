@@ -17,6 +17,7 @@ org_chart = "Organograma"
 tree = "Árvore"
 mind_map = "Mapa mental"
 network = "Rede"
+c4 = "Modelo C4"
 
 [element_kind]
 group = "Grupo"
@@ -96,3 +97,12 @@ transition = "Transição"
 [tree]
 yes = "sim"
 no = "não"
+
+[c4]
+person = "Pessoa"
+system = "Sistema de Software"
+external = "Sistema Externo"
+container = "Container"
+component = "Componente"
+level_containers = "Containers"
+level_components = "Componentes"
