@@ -47,6 +47,7 @@ fn glyph_style(g: Glyph) -> &'static str {
         Glyph::Ui(w) => widget_style(w),
         Glyph::C4(k) => c4_style(k),
         Glyph::Dfd(k) => dfd_style(k),
+        Glyph::Sticky(k) => sticky_style(k),
         Glyph::Device(d) => device_style(d),
         Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
@@ -357,5 +358,36 @@ fn dfd_style(k: cardinal_core::shapes::Dfd) -> &'static str {
         Dfd::Process => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;",
         Dfd::Bubble => "ellipse;aspect=fixed;whiteSpace=wrap;html=1;",
         Dfd::Store => "shape=partialRectangle;right=0;whiteSpace=wrap;html=1;",
+    }
+}
+
+/// The draw.io look of Event Storming sticky kind `k`: paper in the method's color, without an outline.
+fn sticky_style(k: cardinal_core::shapes::Sticky) -> &'static str {
+    use cardinal_core::shapes::Sticky;
+    match k {
+        Sticky::Event => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#FFA94D;"
+        }
+        Sticky::Command => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#74C0FC;"
+        }
+        Sticky::Actor => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#FFE066;"
+        }
+        Sticky::Aggregate => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#FFEC99;"
+        }
+        Sticky::Policy => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#D0BFFF;"
+        }
+        Sticky::ReadModel => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#8CE99A;"
+        }
+        Sticky::External => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#FCC2D7;"
+        }
+        Sticky::Hotspot => {
+            "rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;fillColor=#F06595;"
+        }
     }
 }

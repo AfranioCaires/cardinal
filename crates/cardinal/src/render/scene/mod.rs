@@ -216,6 +216,8 @@ mod device;
 mod c4;
 /// Data flow entities, processes and stores in either notation.
 mod dfd;
+/// Event Storming sticky notes.
+mod sticky;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

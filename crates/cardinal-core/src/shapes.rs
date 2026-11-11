@@ -67,6 +67,43 @@ pub enum Glyph {
     C4(C4),
     /// A data flow diagram element, drawn in the notation its diagram uses.
     Dfd(Dfd),
+    /// An Event Storming sticky note, in its kind's color.
+    Sticky(Sticky),
+}
+
+/// The sticky notes of Event Storming.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sticky {
+    /// Something that happened in the domain, in the past tense.
+    Event,
+    /// An intention that makes something happen.
+    Command,
+    /// The person who issues a command.
+    Actor,
+    /// The thing that takes commands and decides which events follow.
+    Aggregate,
+    /// A rule reacting to an event with a command: whenever this, then that.
+    Policy,
+    /// The data someone looks at to decide.
+    ReadModel,
+    /// A system outside the domain.
+    External,
+    /// A question, problem or disagreement to come back to.
+    Hotspot,
+}
+
+impl Sticky {
+    /// Every sticky kind, in palette order.
+    pub const ALL: [Sticky; 8] = [
+        Sticky::Event,
+        Sticky::Command,
+        Sticky::Actor,
+        Sticky::Aggregate,
+        Sticky::Policy,
+        Sticky::ReadModel,
+        Sticky::External,
+        Sticky::Hotspot,
+    ];
 }
 
 /// The elements of data flow diagrams.
@@ -266,9 +303,9 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Dfd as D, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
-    Network as K, OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R,
-    UseCase as U, Wbs as E, Wireframe as W, C4 as V,
+    Activity as A, Class as C, Dfd as D, EventStorming as G, Excalidraw as X, Flowchart as F,
+    Free as L, MindMap as N, Network as K, OrgChart as O, Sequence as Q, State as T,
+    SystemDesign as Y, Tree as R, UseCase as U, Wbs as E, Wireframe as W, C4 as V,
 };
 use Glyph::*;
 use Icon::*;
@@ -1414,6 +1451,96 @@ pub const SHAPES: &[ShapeDef] = &[
         120.0,
         120.0,
         "shapes.text.dfd_bubble",
+    ),
+    s(
+        G,
+        "es_event",
+        "",
+        "shapes.label.es_event",
+        Sticky(Sticky::Event),
+        120.0,
+        120.0,
+        "shapes.text.es_event",
+    ),
+    s(
+        G,
+        "es_command",
+        "",
+        "shapes.label.es_command",
+        Sticky(Sticky::Command),
+        120.0,
+        120.0,
+        "shapes.text.es_command",
+    ),
+    s(
+        G,
+        "es_actor",
+        "",
+        "shapes.label.es_actor",
+        Sticky(Sticky::Actor),
+        100.0,
+        80.0,
+        "shapes.text.es_actor",
+    ),
+    s(
+        G,
+        "es_aggregate",
+        "",
+        "shapes.label.es_aggregate",
+        Sticky(Sticky::Aggregate),
+        180.0,
+        120.0,
+        "shapes.text.es_aggregate",
+    ),
+    s(
+        G,
+        "es_policy",
+        "",
+        "shapes.label.es_policy",
+        Sticky(Sticky::Policy),
+        120.0,
+        120.0,
+        "shapes.text.es_policy",
+    ),
+    s(
+        G,
+        "es_read_model",
+        "",
+        "shapes.label.es_read_model",
+        Sticky(Sticky::ReadModel),
+        120.0,
+        120.0,
+        "shapes.text.es_read_model",
+    ),
+    s(
+        G,
+        "es_external",
+        "",
+        "shapes.label.es_external",
+        Sticky(Sticky::External),
+        180.0,
+        110.0,
+        "shapes.text.es_external",
+    ),
+    s(
+        G,
+        "es_hotspot",
+        "",
+        "shapes.label.es_hotspot",
+        Sticky(Sticky::Hotspot),
+        110.0,
+        110.0,
+        "shapes.text.es_hotspot",
+    ),
+    s(
+        G,
+        "es_context",
+        "",
+        "shapes.label.es_context",
+        Lane,
+        1200.0,
+        230.0,
+        "shapes.text.es_context",
     ),
 ];
 

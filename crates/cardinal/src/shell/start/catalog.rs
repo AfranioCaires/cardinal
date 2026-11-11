@@ -64,7 +64,10 @@ impl Category {
             | DiagramKind::UseCase
             | DiagramKind::Sequence
             | DiagramKind::State => Category::Uml,
-            DiagramKind::Flowchart | DiagramKind::Activity | DiagramKind::Dfd => Category::Process,
+            DiagramKind::Flowchart
+            | DiagramKind::Activity
+            | DiagramKind::Dfd
+            | DiagramKind::EventStorming => Category::Process,
             DiagramKind::Wbs => Category::Planning,
             DiagramKind::SystemDesign | DiagramKind::Network | DiagramKind::C4 => {
                 Category::Architecture
@@ -97,6 +100,7 @@ pub fn detail(kind: DiagramKind) -> &'static str {
         DiagramKind::Network => tr!("start.detail.network"),
         DiagramKind::C4 => tr!("start.detail.c4"),
         DiagramKind::Dfd => tr!("start.detail.dfd"),
+        DiagramKind::EventStorming => tr!("start.detail.event_storming"),
         DiagramKind::Flowchart => tr!("start.detail.flowchart"),
         DiagramKind::Activity => tr!("start.detail.activity"),
         DiagramKind::Wbs => tr!("start.detail.wbs"),

@@ -100,6 +100,16 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
             line(&[(76.0, 32.0), (86.0, 32.0)]),
             line(&[(12.0, 56.0), (24.0, 50.0), (36.0, 58.0), (50.0, 52.0)]),
         ],
+        DiagramKind::EventStorming => vec![
+            shape(Rect, 2.0, 2.0, 116.0, 32.0),
+            shape(Rect, 2.0, 38.0, 116.0, 32.0),
+            shape(Rect, 8.0, 10.0, 16.0, 16.0),
+            shape(Rect, 30.0, 10.0, 16.0, 16.0),
+            shape(Rect, 52.0, 10.0, 22.0, 16.0),
+            shape(Rect, 80.0, 10.0, 16.0, 16.0),
+            shape(Rect, 60.0, 46.0, 16.0, 16.0),
+            shape(Rect, 82.0, 46.0, 22.0, 16.0),
+        ],
         DiagramKind::Dfd => vec![
             shape(Rect, 4.0, 26.0, 24.0, 18.0),
             shape(Rounded, 44.0, 20.0, 30.0, 30.0),

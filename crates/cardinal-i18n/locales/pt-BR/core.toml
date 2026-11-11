@@ -19,6 +19,7 @@ mind_map = "Mapa mental"
 network = "Rede"
 c4 = "Modelo C4"
 dfd = "Fluxo de dados"
+event_storming = "Event Storming"
 
 [element_kind]
 group = "Grupo"

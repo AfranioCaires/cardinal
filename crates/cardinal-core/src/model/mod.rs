@@ -80,11 +80,13 @@ pub enum DiagramKind {
     C4,
     /// Data flow: external entities, numbered processes, data stores and the flows between them.
     Dfd,
+    /// Event Storming: sticky notes in the method's colors along a timeline, in bounded context lanes.
+    EventStorming,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 20] = [
+    pub const ALL: [DiagramKind; 21] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -101,6 +103,7 @@ impl DiagramKind {
         DiagramKind::Network,
         DiagramKind::C4,
         DiagramKind::Dfd,
+        DiagramKind::EventStorming,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -108,7 +111,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 17] = [
+    pub const SHAPE_KINDS: [DiagramKind; 18] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -122,6 +125,7 @@ impl DiagramKind {
         DiagramKind::Network,
         DiagramKind::C4,
         DiagramKind::Dfd,
+        DiagramKind::EventStorming,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -159,6 +163,7 @@ impl DiagramKind {
             DiagramKind::Network => tr!("core.diagram_kind.network"),
             DiagramKind::C4 => tr!("core.diagram_kind.c4"),
             DiagramKind::Dfd => tr!("core.diagram_kind.dfd"),
+            DiagramKind::EventStorming => tr!("core.diagram_kind.event_storming"),
         }
     }
 
@@ -185,7 +190,8 @@ impl DiagramKind {
             | DiagramKind::MindMap
             | DiagramKind::Network
             | DiagramKind::C4
-            | DiagramKind::Dfd => "tpLivre",
+            | DiagramKind::Dfd
+            | DiagramKind::EventStorming => "tpLivre",
         }
     }
 

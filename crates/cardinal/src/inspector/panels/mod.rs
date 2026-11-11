@@ -49,6 +49,8 @@ mod network;
 mod c4;
 /// Numbers, notation and exploding of data flow diagrams.
 mod dfd;
+/// The kind of Event Storming sticky notes.
+mod storm;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {

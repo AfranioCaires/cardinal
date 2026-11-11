@@ -32,6 +32,8 @@
 pub mod c4;
 /// Data flow diagrams: notation, process numbering and exploding a process into the level below.
 pub mod dfd;
+/// Event Storming sticky notes: their kinds and colors.
+pub mod storm;
 /// Copying the neighbors of an element into the diagram one level below it.
 pub mod zoom;
 pub mod convert;

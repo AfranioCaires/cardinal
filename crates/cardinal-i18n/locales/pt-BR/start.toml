@@ -17,6 +17,7 @@ detail.mind_map = "Uma ideia central com ramos coloridos que se organizam sozinh
 detail.network = "Roteadores, switches, servidores e os cabos entre eles, agrupados por VLAN ou sub-rede"
 detail.c4 = "Pessoas, sistemas, containers e componentes, aproximando um nível de cada vez"
 detail.dfd = "Entidades externas, processos numerados, depósitos de dados e os fluxos entre eles"
+detail.event_storming = "Eventos de domínio, comandos, políticas e pontos quentes em post-its, por contexto delimitado"
 detail.document = "Coleções e documentos"
 detail.sequence = "Mensagens entre participantes no tempo"
 detail.state = "Estados e as transições entre eles"
