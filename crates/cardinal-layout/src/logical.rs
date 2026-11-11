@@ -64,6 +64,7 @@ pub fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
         v_gap: opts.v_gap,
         comp_gap: opts.h_gap * 2.0,
         align_top: true,
+        horizontal: opts.horizontal,
     };
     let pts = side_by_side(&sizes, &edges, opts, |s, a, e| {
         fit_screen(sugiyama::layout_anchored(s, a, e, &p), s, opts)
@@ -91,6 +92,14 @@ fn side_by_side(
     opts: &LayoutOptions,
     layout: impl Fn(&[(f32, f32)], &[f32], &[(usize, usize)]) -> Vec<Point>,
 ) -> Vec<Point> {
+    // Worked out as if layers ran top to bottom, so with horizontal layers every size and point is transposed
+    // on the way in and out and side tables land above and below their hub.
+    let flip = opts.horizontal;
+    let t = |s: (f32, f32)| [s, (s.1, s.0)][flip as usize];
+    let tp = |p: Point| [p, Point::new(p.y, p.x)][flip as usize];
+    let finals = sizes;
+    let local: Vec<(f32, f32)> = sizes.iter().map(|s| t(*s)).collect();
+    let sizes = &local[..];
     let n = sizes.len();
     let mut nb: Vec<Vec<usize>> = vec![Vec::new(); n];
     for &(a, b) in edges {
@@ -126,7 +135,7 @@ fn side_by_side(
     }
     if !is_side.iter().any(|s| *s) {
         let anchors: Vec<f32> = sizes.iter().map(|s| s.0 / 2.0).collect();
-        return layout(sizes, &anchors, edges);
+        return layout(finals, &anchors, edges);
     }
     let gap = opts.h_gap.max(CORRIDOR) + 20.0;
     let keep: Vec<usize> = (0..n).filter(|&v| !is_side[v]).collect();
@@ -155,7 +164,11 @@ fn side_by_side(
         .iter()
         .map(|&v| block(v).0 + sizes[v].0 / 2.0)
         .collect();
-    let bpts = layout(&bsizes, &anchors, &bedges);
+    let bfinal: Vec<(f32, f32)> = bsizes.iter().map(|s| t(*s)).collect();
+    let bpts: Vec<Point> = layout(&bfinal, &anchors, &bedges)
+        .into_iter()
+        .map(tp)
+        .collect();
     let mut out = vec![Point::new(0.0, 0.0); n];
     for (i, &v) in keep.iter().enumerate() {
         let (lw, (_, bh)) = block(v);
@@ -170,7 +183,7 @@ fn side_by_side(
             out[r] = Point::new(at.x + lw + sizes[v].0 + gap, y(r));
         }
     }
-    out
+    out.into_iter().map(tp).collect()
 }
 
 const SCREEN_ASPECT: f32 = 1.6;

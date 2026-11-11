@@ -126,3 +126,4 @@ fn rich_converted_to_logical_has_straight_lines() {
     }
     assert!(bent.is_empty(), "{bent:#?}");
 }
+

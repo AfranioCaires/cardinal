@@ -24,6 +24,9 @@ pub struct Params {
     pub comp_gap: f32,
     /// When true, nodes of a layer share a top edge. Otherwise they are centered vertically in the layer.
     pub align_top: bool,
+    /// When true, layers run left to right: `v_gap` separates columns, `h_gap` stacks the nodes of a column, and
+    /// anchors are vertical offsets. Components are still packed in rows.
+    pub horizontal: bool,
 }
 
 /// Lays out nodes whose edges attach at their horizontal center. See [`layout_anchored`].
@@ -34,7 +37,7 @@ pub fn layout(sizes: &[(f32, f32)], edges: &[(usize, usize)], p: &Params) -> Vec
 
 /// Returns the top-left position of each node, in the same order as `sizes`.
 ///
-/// `anchors[i]` is the x offset inside node `i` at which edges attach; the layered alignment lines anchors up, not centers. `edges` are `(from, to)` pairs, with `from` placed in an earlier layer. Out-of-range indexes are ignored. Components are sorted by size, largest first, and wrapped into rows about 1.6 times as wide as tall.
+/// `anchors[i]` is the offset inside node `i`, across the direction of flow, at which edges attach; the layered alignment lines anchors up, not centers. `edges` are `(from, to)` pairs, with `from` placed in an earlier layer. Out-of-range indexes are ignored. Components are sorted by size, largest first, and wrapped into rows about 1.6 times as wide as tall.
 pub fn layout_anchored(
     sizes: &[(f32, f32)],
     anchors: &[f32],
@@ -83,7 +86,8 @@ pub fn layout_anchored(
         for (i, &v) in comp.iter().enumerate() {
             local[v] = i;
         }
-        let csizes: Vec<(f32, f32)> = comp.iter().map(|&v| sizes[v]).collect();
+        let flip = |s: (f32, f32)| [s, (s.1, s.0)][p.horizontal as usize];
+        let csizes: Vec<(f32, f32)> = comp.iter().map(|&v| flip(sizes[v])).collect();
         let canchors: Vec<f32> = comp.iter().map(|&v| anchors[v]).collect();
         let cedges: Vec<(usize, usize)> = edges
             .iter()
@@ -91,6 +95,11 @@ pub fn layout_anchored(
             .map(|&(a, b)| (local[a], local[b]))
             .collect();
         let (pts, w, h) = layout_component(&csizes, &canchors, &cedges, p);
+        let pts: Vec<Point> = pts
+            .into_iter()
+            .map(|q| [q, Point::new(q.y, q.x)][p.horizontal as usize])
+            .collect();
+        let (w, h) = flip((w, h));
         placed.push((comp, pts, w, h));
     }
 

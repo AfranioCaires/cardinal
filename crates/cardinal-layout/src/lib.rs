@@ -28,6 +28,16 @@ pub use conceptual::layout_conceptual;
 pub use logical::layout_logical;
 pub use tidy::{tidy, tidy_with};
 
+/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, and only
+/// overlap removal ([`tidy_with`]) for every other kind, whose drawings are left in the shape they were made.
+pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
+    match d.kind {
+        cardinal_core::DiagramKind::Logical => layout_logical(d, opts),
+        cardinal_core::DiagramKind::Conceptual => layout_conceptual(d, opts),
+        _ => tidy_with(d, &[], opts),
+    }
+}
+
 pub(crate) use common::*;
 
 #[cfg(test)]

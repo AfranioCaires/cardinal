@@ -133,17 +133,52 @@ pub(super) fn place_column(
     }
 }
 
+/// Appends attribute rectangles stacked in one column under the core (`below`) or over it, circles first, so lines
+/// leaving the core sideways stay clear of them; nested attributes are indented.
+pub(super) fn place_stack(
+    nodes: &[&AttrNode],
+    below: bool,
+    core: (f32, f32),
+    out: &mut Vec<(ElementId, Rect, u8)>,
+) {
+    let rows: usize = nodes.iter().map(|n| n.rows()).sum();
+    if rows == 0 {
+        return;
+    }
+    let x0 = (core.0 / 2.0).round();
+    let mut y = if below {
+        core.1 + SIDE_GAP
+    } else {
+        -SIDE_GAP - ATTR_H - (rows - 1) as f32 * ROW
+    };
+    fn walk(n: &AttrNode, x: f32, y: &mut f32, out: &mut Vec<(ElementId, Rect, u8)>) {
+        out.push((n.id, Rect::new(x, *y, n.w, ATTR_H), 0));
+        *y += ROW;
+        for c in &n.children {
+            walk(c, x + INDENT, y, out);
+        }
+    }
+    for n in nodes {
+        walk(n, x0, &mut y, out);
+    }
+}
+
 /// Builds the block for `core`.
 ///
-/// `left_side` forces all attributes to one side (`Some(true)` is left). Blocks with satellite relationships always put attributes on the left and the satellites on the right. Without a forced side, attributes keep their current side unless that leaves one column more than two rows taller than the other.
+/// With `horizontal` the attributes hang in a column under the core, or over it when `left_side` is `Some(true)`,
+/// spilling to the other side when one column would be more than two rows taller. Otherwise `left_side` forces all attributes to one side (`Some(true)` is left). Blocks with satellite relationships always put attributes on the left and the satellites on the right. Without a forced side, attributes keep their current side unless that leaves one column more than two rows taller than the other.
 pub(super) fn make_block(
     d: &Diagram,
     core: &Element,
     tree: Vec<AttrNode>,
     sats: &[(ElementId, (f32, f32))],
     left_side: Option<bool>,
+    horizontal: bool,
 ) -> Block {
     let size = node_size(core);
+    if horizontal {
+        return stacked_block(core, &tree, sats, size, left_side == Some(true));
+    }
     let cx = core.bounds.center().x;
     let (mut left, mut right): (Vec<&AttrNode>, Vec<&AttrNode>) = (Vec::new(), Vec::new());
     for n in &tree {
@@ -183,6 +218,47 @@ pub(super) fn make_block(
     for (id, (w, h)) in sats {
         attrs.push((*id, Rect::new(size.0 + 70.0, y, *w, *h), 0));
         y += h + 30.0;
+    }
+    let extent = attrs
+        .iter()
+        .fold(Rect::new(0.0, 0.0, size.0, size.1), |r, a| r.union(&a.1));
+    Block {
+        core: core.id,
+        core_size: size,
+        attrs,
+        extent,
+    }
+}
+
+/// The block of `core` for horizontal layouts: attributes under it, a long column split across both sides, or all
+/// of them over it when `raised` to clear a line below; satellites go above them all.
+fn stacked_block(
+    core: &Element,
+    tree: &[AttrNode],
+    sats: &[(ElementId, (f32, f32))],
+    size: (f32, f32),
+    raised: bool,
+) -> Block {
+    let mut main: Vec<&AttrNode> = tree.iter().collect();
+    let mut spill: Vec<&AttrNode> = Vec::new();
+    let rows = |v: &Vec<&AttrNode>| v.iter().map(|n| n.rows()).sum::<usize>();
+    while !raised && rows(&main) > rows(&spill) + 2 && rows(&main) > 4 {
+        let n = main
+            .pop()
+            .expect("a column taller than the other is not empty");
+        spill.insert(0, n);
+    }
+    let (under, over) = if raised { (spill, main) } else { (main, spill) };
+    let mut attrs = Vec::new();
+    place_stack(&under, true, size, &mut attrs);
+    place_stack(&over, false, size, &mut attrs);
+    let top = attrs.iter().map(|a| a.1.y).fold(0.0, f32::min);
+    let total: f32 =
+        sats.iter().map(|s| s.1 .0).sum::<f32>() + 30.0 * sats.len().saturating_sub(1) as f32;
+    let mut x = (size.0 / 2.0 - total / 2.0).round();
+    for (id, (w, h)) in sats {
+        attrs.push((*id, Rect::new(x, top - 60.0 - h, *w, *h), 0));
+        x += w + 30.0;
     }
     let extent = attrs
         .iter()

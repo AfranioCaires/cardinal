@@ -83,11 +83,19 @@ fn logical_chain() -> (Diagram, ElementId, ElementId, ElementId) {
 }
 
 #[test]
-fn logical_parents_above_children() {
+fn logical_parents_left_of_children() {
     let (mut d, a, b, c) = logical_chain();
-    layout_logical(&mut d, &LayoutOptions::default());
-    let y = |id| d.get(id).unwrap().bounds.y;
+    let vertical = LayoutOptions {
+        horizontal: false,
+        ..LayoutOptions::default()
+    };
+    let mut v = d.clone();
+    layout_logical(&mut v, &vertical);
+    let y = |id| v.get(id).unwrap().bounds.y;
     assert!(y(a) < y(b) && y(b) < y(c));
+    layout_logical(&mut d, &LayoutOptions::default());
+    let x = |id| d.get(id).unwrap().bounds.x;
+    assert!(x(a) < x(b) && x(b) < x(c));
     assert!(overlaps(&d).is_empty());
     for e in d.elements.iter().filter(|e| e.kind.is_line()) {
         assert_eq!(e.line().unwrap().points.len(), 2);
@@ -113,16 +121,24 @@ fn tidy_removes_overlaps_and_keeps_order() {
     let c = edit::create(&mut d, ElementKind::Entity, Point::new(103.0, 300.0));
     edit::connect_conceptual(&mut d, a, b).unwrap();
     assert!(!overlaps(&d).is_empty());
+    let (ca, cc) = (d.get(a).unwrap().bounds, d.get(c).unwrap().bounds);
     tidy(&mut d, &[]);
     assert!(overlaps(&d).is_empty(), "{:?}", overlaps(&d));
     let x = |id| d.get(id).unwrap().bounds.x;
     let y = |id| d.get(id).unwrap().bounds.y;
     assert!(x(a) < x(b));
     assert!(y(a) < y(c));
-    for e in d.elements.iter().filter(|e| is_node(e)) {
-        assert_eq!(e.bounds.x % 10.0, 0.0);
-        assert_eq!(e.bounds.y % 10.0, 0.0);
-    }
+    assert_eq!(
+        d.get(a).unwrap().bounds,
+        ca,
+        "nodes clear of others stay put"
+    );
+    assert_eq!(
+        d.get(c).unwrap().bounds,
+        cc,
+        "nodes clear of others stay put"
+    );
+    assert_eq!(x(b) % 10.0, 0.0, "a pushed node lands on the grid");
 }
 
 #[test]
@@ -138,4 +154,25 @@ fn tidy_selection_only_moves_selected() {
         .unwrap()
         .bounds
         .intersects(&d.get(b).unwrap().bounds));
+}
+
+#[test]
+fn tidy_keeps_shapes_inside_the_shape_holding_them() {
+    let mut d = Diagram::new(DiagramKind::Free, "t");
+    let frame = edit::create(&mut d, ElementKind::Entity, Point::new(0.0, 0.0));
+    let inner = edit::create(&mut d, ElementKind::Entity, Point::new(0.0, 0.0));
+    let outside = edit::create(&mut d, ElementKind::Entity, Point::new(0.0, 0.0));
+    d.get_mut(frame).unwrap().bounds = Rect::new(100.0, 100.0, 400.0, 300.0);
+    d.get_mut(inner).unwrap().bounds = Rect::new(150.0, 150.0, 120.0, 60.0);
+    d.get_mut(outside).unwrap().bounds = Rect::new(480.0, 120.0, 120.0, 60.0);
+    let held = d.get(inner).unwrap().bounds;
+    tidy(&mut d, &[]);
+    let (f, i) = (d.get(frame).unwrap().bounds, d.get(inner).unwrap().bounds);
+    assert_eq!(i, held, "the held shape is not pushed out");
+    assert!(i.x >= f.x && i.right() <= f.right() && i.y >= f.y && i.bottom() <= f.bottom());
+    let o = d.get(outside).unwrap().bounds;
+    assert!(
+        !o.intersects(&f),
+        "the shape straddling the frame is moved clear of it"
+    );
 }

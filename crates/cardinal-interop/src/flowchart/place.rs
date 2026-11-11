@@ -15,6 +15,7 @@ const PARAMS: Params = Params {
     v_gap: 60.0,
     comp_gap: 60.0,
     align_top: false,
+    horizontal: false,
 };
 
 /// Top-left corner for the new elements: below everything already in `d`.

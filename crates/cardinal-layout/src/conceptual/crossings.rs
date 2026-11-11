@@ -54,8 +54,9 @@ pub(super) fn crosses(p: Point, q: Point, r: &Rect) -> bool {
     true
 }
 
-/// Owners whose attributes sit under a line, each paired with `true` when the attribute is currently on the right, which means it should move left.
-pub(super) fn text_hits(d: &Diagram) -> Vec<(ElementId, bool)> {
+/// Owners whose attributes sit under a line, each paired with `true` when the attribute should move to the other
+/// side: left when it is on the right, or with `horizontal` layouts over the owner when it is under it.
+pub(super) fn text_hits(d: &Diagram, horizontal: bool) -> Vec<(ElementId, bool)> {
     let attrs: Vec<(&Element, Rect)> = d
         .elements
         .iter()
@@ -86,7 +87,8 @@ pub(super) fn text_hits(d: &Diagram) -> Vec<(ElementId, bool)> {
                 continue;
             };
             let Some(o) = d.get(owner) else { continue };
-            let left = a.bounds.center().x > o.bounds.center().x;
+            let (ac, oc) = (a.bounds.center(), o.bounds.center());
+            let left = if horizontal { ac.y > oc.y } else { ac.x > oc.x };
             if !out.iter().any(|(x, _)| *x == owner) {
                 out.push((owner, left));
             }

@@ -23,7 +23,7 @@ pub fn layout_conceptual(d: &mut Diagram, opts: &LayoutOptions) {
     let mut sides: HashMap<ElementId, bool> = HashMap::new();
     let mut best = source.clone();
     layout_pass(&mut best, opts, &sides);
-    let mut best_hits = text_hits(&best);
+    let mut best_hits = text_hits(&best, opts.horizontal);
     for _ in 0..4 {
         if best_hits.is_empty() {
             break;
@@ -40,7 +40,7 @@ pub fn layout_conceptual(d: &mut Diagram, opts: &LayoutOptions) {
         }
         let mut cand = source.clone();
         layout_pass(&mut cand, opts, &sides);
-        let hits = text_hits(&cand);
+        let hits = text_hits(&cand, opts.horizontal);
         if hits.len() >= best_hits.len() {
             break;
         }
@@ -101,6 +101,7 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
             tree,
             sats.get(&id).map(Vec::as_slice).unwrap_or(&[]),
             sides.get(&id).copied(),
+            opts.horizontal,
         ));
     }
     let rest: Vec<ElementId> = d
@@ -120,7 +121,7 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
         };
         claimed.insert(id);
         let core = d.get(id).unwrap();
-        blocks.push(make_block(d, core, tree, &[], None));
+        blocks.push(make_block(d, core, tree, &[], None, opts.horizontal));
     }
     let index: HashMap<ElementId, usize> = blocks
         .iter()
@@ -213,10 +214,17 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
         v_gap: opts.v_gap,
         comp_gap: opts.h_gap * 2.0,
         align_top: false,
+        horizontal: opts.horizontal,
     };
     let anchors: Vec<f32> = blocks
         .iter()
-        .map(|b| b.core_size.0 / 2.0 - b.extent.x)
+        .map(|b| {
+            if opts.horizontal {
+                b.core_size.1 / 2.0 - b.extent.y
+            } else {
+                b.core_size.0 / 2.0 - b.extent.x
+            }
+        })
         .collect();
     let pts = sugiyama::layout_anchored(&sizes, &anchors, &edges, &p);
 
@@ -228,7 +236,7 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
         place(d, b.core, core_at);
         if let Some(e) = d.get_mut(b.core) {
             if let ElementKind::Specialization(s) | ElementKind::Union(s) = &mut e.kind {
-                s.direction = 0;
+                s.direction = [0, 3][opts.horizontal as usize];
             }
             if e.table().is_some() {
                 e.bounds.w = b.core_size.0;

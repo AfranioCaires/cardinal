@@ -220,6 +220,32 @@ pub fn card_end(d: &Diagram, c: &CardLabel) -> Option<(Vec<Point>, bool)> {
     Some((pts, at_b))
 }
 
+/// For a label whose line runs beside a twin joining the same two elements, the side that keeps the label outside
+/// the pair: in [`card_rect`] terms `1.0` is above a flat line or right of a steep one.
+fn twin_side(d: &Diagram, c: &CardLabel, pts: &[Point], flat: bool) -> Option<f32> {
+    let me = d.get(c.line?)?;
+    let l = me.line()?;
+    let (a, b) = (l.a.element?, l.b.element?);
+    let twin = d.lines_of(a).find(|e| {
+        e.id != me.id
+            && e.line().is_some_and(|t| {
+                (t.a.element == Some(a) && t.b.element == Some(b))
+                    || (t.a.element == Some(b) && t.b.element == Some(a))
+            })
+    })?;
+    let mid = |p: &[Point]| {
+        let (s, e) = (p[0], p[p.len() - 1]);
+        Point::new((s.x + e.x) / 2.0, (s.y + e.y) / 2.0)
+    };
+    let other = route(d, twin);
+    if other.len() < 2 {
+        return None;
+    }
+    let (m, o) = (mid(pts), mid(&other));
+    let gap = if flat { o.y - m.y } else { m.x - o.x };
+    (gap.abs() > 0.5).then(|| gap.signum())
+}
+
 /// Box where the cardinality label `ce` is painted.
 ///
 /// Manual labels keep their stored position. Otherwise the box sits just off the
@@ -255,6 +281,7 @@ pub fn card_rect(d: &Diagram, ce: &Element) -> Rect {
     let crowded = pts.len() == 2 && len < 2.0 * (along + extent / 2.0) + 4.0;
     let along = if crowded { len / 4.0 } else { along };
     let side = if crowded && at_b { -1.0 } else { 1.0 };
+    let side = twin_side(d, c, &pts, ux.abs() > uy.abs()).unwrap_or(side);
     let (nx, ny) = if ux.abs() > uy.abs() {
         (0.0, -side)
     } else {

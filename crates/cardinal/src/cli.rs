@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use cardinal_core::{Diagram, DiagramKind};
+use cardinal_core::Diagram;
 
 use crate::{io, render};
 
@@ -60,12 +60,7 @@ fn first_diagram(path: &str) -> anyhow::Result<Diagram> {
 fn export(kind: &str, input: &str, output: &str, arrange: bool) -> anyhow::Result<()> {
     let mut d = first_diagram(input)?;
     if arrange {
-        let opts = cardinal_layout::LayoutOptions::default();
-        match d.kind {
-            DiagramKind::Logical => cardinal_layout::layout_logical(&mut d, &opts),
-            DiagramKind::Conceptual => cardinal_layout::layout_conceptual(&mut d, &opts),
-            _ => cardinal_layout::tidy(&mut d, &[]),
-        }
+        cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     }
     match kind {
         "--png" => std::fs::write(

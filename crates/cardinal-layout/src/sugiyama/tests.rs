@@ -8,6 +8,7 @@ fn params() -> Params {
         v_gap: 30.0,
         comp_gap: 40.0,
         align_top: true,
+        horizontal: false,
     }
 }
 

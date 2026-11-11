@@ -167,6 +167,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn templates_come_organized_so_organizing_moves_nothing() {
+        for t in Template::ALL {
+            let before = t.build();
+            let mut after = before.clone();
+            cardinal_layout::arrange(&mut after, &cardinal_layout::LayoutOptions::default());
+            for (a, b) in before.elements.iter().zip(&after.elements) {
+                let (p, q) = (a.bounds, b.bounds);
+                assert!(
+                    (p.x - q.x).abs() < 1.0 && (p.y - q.y).abs() < 1.0,
+                    "{t:?}: organizing moved {:?} from {p:?} to {q:?}",
+                    a.text
+                );
+            }
+        }
+    }
+
+    #[test]
     fn every_template_builds_a_named_diagram_of_its_kind() {
         for t in Template::ALL {
             let d = t.build();

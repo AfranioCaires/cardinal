@@ -23,6 +23,8 @@ pub struct LayoutOptions {
     pub margin: f32,
     /// When true, cardinality labels the user dragged by hand return to automatic placement. When false they keep their offset from the midpoint of their line.
     pub reset_manual_labels: bool,
+    /// When true, layers run left to right instead of top to bottom, which suits wide screens.
+    pub horizontal: bool,
 }
 
 impl Default for LayoutOptions {
@@ -33,6 +35,7 @@ impl Default for LayoutOptions {
             grid: 10.0,
             margin: 40.0,
             reset_manual_labels: true,
+            horizontal: true,
         }
     }
 }

@@ -2,7 +2,7 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::{layout, DiagramKind, ElementKind};
+use cardinal_core::{layout, ElementKind};
 use gpui::Context;
 
 impl Workspace {
@@ -29,17 +29,9 @@ impl Workspace {
             return;
         }
         let opts = cardinal_layout::LayoutOptions::default();
-        match doc.diagram.kind {
-            DiagramKind::Logical => doc.edit(tr!("workspace.edit.arrange"), |d| {
-                cardinal_layout::layout_logical(d, &opts)
-            }),
-            DiagramKind::Conceptual => doc.edit(tr!("workspace.edit.arrange"), |d| {
-                cardinal_layout::layout_conceptual(d, &opts)
-            }),
-            _ => doc.edit(tr!("workspace.edit.arrange"), |d| {
-                cardinal_layout::tidy(d, &[])
-            }),
-        }
+        doc.edit(tr!("workspace.edit.arrange"), |d| {
+            cardinal_layout::arrange(d, &opts)
+        });
         self.inspector.invalidate();
         self.say(tr!("workspace.arranged"), Tone::Ok);
         self.zoom_fit(cx);
@@ -104,12 +96,7 @@ pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core
     let Some(before) = bounds(d) else { return };
     let mut part = d.clone();
     part.elements.retain(|e| inside(e));
-    let opts = cardinal_layout::LayoutOptions::default();
-    match part.kind {
-        DiagramKind::Logical => cardinal_layout::layout_logical(&mut part, &opts),
-        DiagramKind::Conceptual => cardinal_layout::layout_conceptual(&mut part, &opts),
-        _ => cardinal_layout::tidy(&mut part, &[]),
-    }
+    cardinal_layout::arrange(&mut part, &cardinal_layout::LayoutOptions::default());
     let Some(after) = bounds(&part) else { return };
     let ids: Vec<cardinal_core::ElementId> = part
         .elements

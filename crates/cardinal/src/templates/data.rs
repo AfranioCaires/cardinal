@@ -32,7 +32,9 @@ pub fn conceptual() -> Diagram {
         contains = tr!("templates.data.contains"),
         quantity = tr!("templates.data.quantity"),
     );
-    parse(&text)
+    let mut d = parse(&text);
+    cardinal_layout::layout_conceptual(&mut d, &cardinal_layout::LayoutOptions::default());
+    d
 }
 
 /// The same store as tables with keys, ready to generate SQL.
