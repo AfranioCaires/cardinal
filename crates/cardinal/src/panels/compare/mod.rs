@@ -23,6 +23,8 @@ mod actions;
 mod git;
 /// The change list in the middle column.
 mod list;
+/// The SQL that takes a database from the older version to the current one.
+mod migration;
 /// The state of an open comparison and where its older version comes from.
 mod model;
 
@@ -42,6 +44,9 @@ impl Workspace {
         };
         if let Some(c) = self.compare.as_mut().filter(|c| c.rev != rev) {
             c.refresh(&now, rev);
+        }
+        if let Some(c) = self.compare.as_mut().filter(|c| c.migration) {
+            c.prepare_script(&now, rev);
         }
         let Some(c) = &self.compare else {
             return div().into_any_element();
@@ -92,8 +97,13 @@ impl Workspace {
             tr!("compare.pane_now").to_string(),
             cx,
         );
-        let list = Self::compare_list(t, c, &now, cx);
-        let top = Self::compare_header(t, c, source, &project, cx);
+        let middle = if c.migration {
+            Self::compare_migration(t, c, cx).into_any_element()
+        } else {
+            Self::compare_list(t, c, &now, cx).into_any_element()
+        };
+        let migratable = migration::migratable(&c.before, &now);
+        let top = Self::compare_header(t, c, source, &project, migratable, cx);
         div()
             .flex_1()
             .min_h(px(0.0))
@@ -117,7 +127,7 @@ impl Workspace {
                             .border_l_1()
                             .border_r_1()
                             .border_color(t.hairline)
-                            .child(list),
+                            .child(middle),
                     )
                     .child(now_pane),
             )
@@ -129,9 +139,14 @@ impl Workspace {
         c: &Compare,
         source: String,
         project: &cardinal_core::project::Project,
+        migratable: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let picked = c.picked.len();
+        let script_label = [
+            tr!("compare.migration_show"),
+            tr!("compare.migration_hide"),
+        ][c.migration as usize];
         let mut menu = div()
             .absolute()
             .top(px(34.0))
@@ -220,6 +235,18 @@ impl Workspace {
                 div()
                     .flex()
                     .gap(px(8.0))
+                    .when(migratable, |d| {
+                        d.child(
+                            ui::button(t, "cmp-migration", script_label, Kind::Quiet).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    if let Some(c) = &mut this.compare {
+                                        c.migration = !c.migration;
+                                    }
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                    })
                     .child(
                         ui::button(
                             t,

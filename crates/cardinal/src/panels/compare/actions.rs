@@ -82,6 +82,12 @@ impl Workspace {
             picked: HashSet::new(),
             hover: None,
             menu_open: false,
+            migration: false,
+            dialect: match crate::panels::sql::target_of(doc) {
+                crate::panels::sql::Target::Sql(d) => d,
+                crate::panels::sql::Target::Prisma => cardinal_sql::Dialect::PostgreSql,
+            },
+            script: None,
             lview: Rc::new(Cell::new(None)),
             rview: Rc::new(Cell::new(None)),
         };

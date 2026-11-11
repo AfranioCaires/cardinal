@@ -63,6 +63,12 @@ pub struct Compare {
     /// Element under the pointer in either pane or in the list.
     pub hover: Option<ElementId>,
     pub menu_open: bool,
+    /// Shows the migration script in the middle column instead of the change list.
+    pub migration: bool,
+    /// The dialect the migration script is written in.
+    pub dialect: cardinal_sql::Dialect,
+    /// The last migration script, with the revision and dialect it was made for.
+    pub(super) script: Option<(u64, cardinal_sql::Dialect, cardinal_sql::Ddl)>,
     pub(super) lview: Rc<Cell<Option<View>>>,
     pub(super) rview: Rc<Cell<Option<View>>>,
 }
