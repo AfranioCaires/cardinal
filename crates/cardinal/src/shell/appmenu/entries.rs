@@ -104,6 +104,7 @@ impl Workspace {
                     items: texts,
                 });
             }
+            v.push(Entry::item(tr!("menu.compare"), "", Cmd::Compare));
             v.push(Entry::item(tr!("menu.print"), "Ctrl P", Cmd::Print));
             v.push(Entry::item(tr!("menu.close_tab"), "Ctrl W", Cmd::Close));
             v.push(Entry::Rule);

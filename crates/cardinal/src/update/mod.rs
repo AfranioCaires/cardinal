@@ -9,7 +9,7 @@ use crate::workspace::Workspace;
 
 /// Looking up the latest GitHub release and downloading its assets with the system `curl`.
 #[cfg(not(target_family = "wasm"))]
-mod github;
+pub(crate) mod github;
 /// Checksum verification and swapping the running executable for the new one.
 #[cfg(not(target_family = "wasm"))]
 mod install;

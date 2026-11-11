@@ -291,6 +291,9 @@ impl Workspace {
             "",
             Cmd::Minimap,
         );
+        if self.doc().is_some() {
+            add(tr!("palette.compare"), "", Cmd::Compare);
+        }
         if let Some(doc) = self.doc() {
             add(
                 if crate::render::scene::is_sketch(&doc.diagram) {

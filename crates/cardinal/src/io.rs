@@ -436,6 +436,16 @@ pub fn autosave(doc: &Document) {
     }
 }
 
+/// The autosaved copy of document `id`, if there is one.
+pub fn autosaved_text(id: u64) -> Option<String> {
+    store::read(&autosave_name(id, format::EXTENSION))
+}
+
+/// Whether document `id` has an autosaved copy.
+pub fn autosaved(id: u64) -> bool {
+    autosaved_text(id).is_some()
+}
+
 /// Deletes the autosave files of document `id`, including those left by the previous file extension.
 pub fn clear_autosave(id: u64) {
     store::remove(&autosave_name(id, format::EXTENSION));

@@ -1,0 +1,205 @@
+use std::collections::{BTreeSet, HashMap};
+
+use serde_json::Value;
+
+use crate::{Diagram, Element, ElementId, ElementKind};
+
+/// What differs between two versions of the same element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Aspect {
+    Text,
+    Moved,
+    Resized,
+    Style,
+    /// The kind-specific content: fields of a table, the shape id, the ends or bends of a line.
+    Content,
+    /// Notes, dictionary entry, link, grouping, layer, lock or extras.
+    Details,
+}
+
+/// One difference between a diagram `before` and a diagram `after`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    /// The element exists only in `after`.
+    Added(ElementId),
+    /// The element exists only in `before`.
+    Removed(ElementId),
+    /// The element exists in both with these differences, in [`Aspect`] order.
+    Changed(ElementId, Vec<Aspect>),
+}
+
+impl Change {
+    pub fn id(&self) -> ElementId {
+        match self {
+            Change::Added(id) | Change::Removed(id) | Change::Changed(id, _) => *id,
+        }
+    }
+}
+
+/// Bounds closer than this many units count as unchanged, so float noise is not a move.
+const EPS: f32 = 0.5;
+
+/// The differences that turn `before` into `after`, matching elements by id: removals first, then additions
+/// and changes in the order of `after`.
+///
+/// Lines whose route is computed are compared without their stored points, which follow the shapes they join.
+pub fn diff(before: &Diagram, after: &Diagram) -> Vec<Change> {
+    let old: HashMap<ElementId, &Element> = before.elements.iter().map(|e| (e.id, e)).collect();
+    let new: HashMap<ElementId, &Element> = after.elements.iter().map(|e| (e.id, e)).collect();
+    let mut out: Vec<Change> = before
+        .elements
+        .iter()
+        .filter(|e| !new.contains_key(&e.id))
+        .map(|e| Change::Removed(e.id))
+        .collect();
+    for e in &after.elements {
+        let Some(was) = old.get(&e.id) else {
+            out.push(Change::Added(e.id));
+            continue;
+        };
+        let aspects = compare(was, e);
+        if !aspects.is_empty() {
+            out.push(Change::Changed(e.id, aspects));
+        }
+    }
+    out
+}
+
+fn compare(a: &Element, b: &Element) -> Vec<Aspect> {
+    let mut out = BTreeSet::new();
+    if a.text != b.text || json(&a.rich) != json(&b.rich) {
+        out.insert(Aspect::Text);
+    }
+    let (ra, rb) = (a.bounds, b.bounds);
+    if (ra.w - rb.w).abs() > EPS || (ra.h - rb.h).abs() > EPS {
+        out.insert(Aspect::Resized);
+    }
+    let shape = !a.kind.is_line();
+    if shape && ((ra.x - rb.x).abs() > EPS || (ra.y - rb.y).abs() > EPS) {
+        out.insert(Aspect::Moved);
+    }
+    if json(&a.style) != json(&b.style) {
+        out.insert(Aspect::Style);
+    }
+    if content(&a.kind) != content(&b.kind) {
+        out.insert(Aspect::Content);
+    }
+    if details(a) != details(b) {
+        out.insert(Aspect::Details);
+    }
+    if !shape {
+        out.remove(&Aspect::Resized);
+    }
+    out.into_iter().collect()
+}
+
+fn json<T: serde::Serialize>(v: &T) -> Value {
+    serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
+/// The kind as JSON, without the points of a routed line.
+fn content(k: &ElementKind) -> Value {
+    match k {
+        ElementKind::Line(l) if l.smart => {
+            let mut l = l.clone();
+            l.points.clear();
+            json(&ElementKind::Line(l))
+        }
+        _ => json(k),
+    }
+}
+
+fn details(e: &Element) -> Value {
+    serde_json::json!([
+        e.notes,
+        e.dictionary,
+        e.link,
+        e.parent,
+        e.owner,
+        e.container,
+        e.layer,
+        e.locked,
+        e.extra
+    ])
+}
+
+/// `current` with the chosen `picks` undone toward `before`: added elements are deleted, removed ones come back
+/// and changed ones return to their old version. Picks that no longer apply are skipped.
+pub fn revert(current: &Diagram, before: &Diagram, picks: &[Change]) -> Diagram {
+    let mut d = current.clone();
+    for c in picks {
+        let old = before.get(c.id());
+        match (c, old) {
+            (Change::Removed(id), Some(e)) if d.get(*id).is_none() => d.elements.push(e.clone()),
+            (Change::Changed(id, _), Some(e)) => {
+                if let Some(slot) = d.get_mut(*id) {
+                    *slot = e.clone();
+                }
+            }
+            _ => {}
+        }
+    }
+    let added: Vec<ElementId> = picks
+        .iter()
+        .filter_map(|c| match c {
+            Change::Added(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    if !added.is_empty() {
+        crate::edit::delete(&mut d, &added);
+    }
+    d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DiagramKind, Point};
+
+    fn sample() -> Diagram {
+        let mut d = Diagram::new(DiagramKind::Free, "t");
+        let def = crate::shapes::def("free_rectangle").unwrap();
+        let a = crate::edit::create_shape(&mut d, def, Point::new(100.0, 100.0));
+        let b = crate::edit::create_shape(&mut d, def, Point::new(400.0, 100.0));
+        crate::edit::connect_shapes(&mut d, a, b).unwrap();
+        d
+    }
+
+    #[test]
+    fn edits_show_up_as_changes_and_revert_back() {
+        let before = sample();
+        let mut after = before.clone();
+        let (a, b) = (after.elements[0].id, after.elements[1].id);
+        after.get_mut(a).unwrap().set_text("Renamed".into());
+        after.get_mut(a).unwrap().bounds.x += 40.0;
+        let def = crate::shapes::def("free_circle").unwrap();
+        let c = crate::edit::create_shape(&mut after, def, Point::new(0.0, 300.0));
+        crate::edit::delete(&mut after, &[b]);
+
+        let changes = diff(&before, &after);
+        assert!(changes.contains(&Change::Changed(a, vec![Aspect::Text, Aspect::Moved])));
+        assert!(changes.contains(&Change::Removed(b)));
+        assert!(changes.contains(&Change::Added(c)));
+
+        let back = revert(&after, &before, &changes);
+        assert!(
+            diff(&before, &back).is_empty(),
+            "{:?}",
+            diff(&before, &back)
+        );
+        let only_text = revert(&after, &before, &[Change::Added(c)]);
+        assert!(only_text.get(c).is_none());
+        assert!(only_text.get(b).is_none());
+    }
+
+    #[test]
+    fn a_line_following_a_moved_shape_is_not_a_change() {
+        let before = sample();
+        let mut after = before.clone();
+        let a = after.elements[0].id;
+        crate::layout::move_elements(&mut after, &[a], 30.0, 0.0);
+        let changes = diff(&before, &after);
+        assert_eq!(changes, vec![Change::Changed(a, vec![Aspect::Moved])]);
+    }
+}

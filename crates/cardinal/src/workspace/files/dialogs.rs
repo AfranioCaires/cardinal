@@ -5,7 +5,7 @@ use cardinal_i18n::tr;
 use gpui::Context;
 
 /// Every extension the open dialog accepts: diagrams, schemas and legacy files.
-const SUPPORTED: &[&str] = &[
+pub(crate) const SUPPORTED: &[&str] = &[
     "cardinal", "brm4", "drawio", "excalidraw", "xml", "sql", "ddl", "mmd", "mermaid", "prisma", "brM3", "brm3",
     "chc", "brMt", "png", "svg",
 ];

@@ -1,0 +1,308 @@
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use cardinal_core::diff::Change;
+use cardinal_core::{layout, Diagram, ElementKind};
+use cardinal_i18n::tr;
+use gpui::{
+    canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, SharedString, Window,
+};
+use gpui_component::scroll::ScrollableElement as _;
+
+use crate::render::paint::{self, View};
+use crate::render::scene::{self, Paint, Prim, Stroke};
+use crate::theme::Tokens;
+use crate::ui::{self, Kind};
+use crate::workspace::Workspace;
+
+/// Opening a comparison, reading its sources and undoing chosen changes.
+mod actions;
+/// Recent commits of the document's file, read with the system `git`.
+#[cfg(not(target_family = "wasm"))]
+mod git;
+/// The change list in the middle column.
+mod list;
+/// The state of an open comparison and where its older version comes from.
+mod model;
+
+pub use model::Compare;
+
+impl Workspace {
+    /// Renders the comparison screen: the older version, the change list and the diagram as it is now.
+    pub fn render_compare(&mut self, t: &Tokens, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = self
+            .docs
+            .iter()
+            .find(|d| Some(d.id) == self.compare.as_ref().map(|c| c.doc_id))
+            .map(|d| (d.diagram.clone(), d.rev, d.project()));
+        let Some((now, rev, project)) = now else {
+            self.compare = None;
+            return div().into_any_element();
+        };
+        if let Some(c) = self.compare.as_mut().filter(|c| c.rev != rev) {
+            c.refresh(&now, rev);
+        }
+        let Some(c) = &self.compare else {
+            return div().into_any_element();
+        };
+        let hover: HashSet<_> = c.hover.into_iter().collect();
+        let paint = Paint {
+            t,
+            highlight: &hover,
+            dim_others: !hover.is_empty(),
+            keep_ink: true,
+        };
+        let marks = |d: &Diagram, keep: fn(&Change) -> bool| -> Vec<Prim> {
+            c.changes
+                .iter()
+                .filter(|ch| keep(ch))
+                .filter_map(|ch| {
+                    let e = d.get(ch.id()).filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))?;
+                    let (_, color) = list::tone(t, ch);
+                    Some(Prim::Rect {
+                        r: layout::drawn_bounds(e).inflate(5.0),
+                        fill: None,
+                        stroke: Some(Stroke { color, width: 2.0, dashed: false }),
+                        radius: 4.0,
+                    })
+                })
+                .collect()
+        };
+        let mut left = scene::build(&c.before, &paint);
+        left.extend(marks(&c.before, |ch| !matches!(ch, Change::Added(_))));
+        let mut right = scene::build(&now, &paint);
+        right.extend(marks(&now, |ch| !matches!(ch, Change::Removed(_))));
+        let source = c.source.label(&project);
+        let before_pane = Self::compare_pane(
+            t,
+            true,
+            left,
+            c.before.clone(),
+            c.lview.clone(),
+            tr!("compare.pane_before", source = source.clone()).to_string(),
+            cx,
+        );
+        let now_pane = Self::compare_pane(
+            t,
+            false,
+            right,
+            now.clone(),
+            c.rview.clone(),
+            tr!("compare.pane_now").to_string(),
+            cx,
+        );
+        let list = Self::compare_list(t, c, &now, cx);
+        let top = Self::compare_header(t, c, source, &project, cx);
+        div()
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col()
+            .child(top)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .child(before_pane)
+                    .child(
+                        div()
+                            .id("cmp-list")
+                            .w(px(340.0))
+                            .flex_none()
+                            .h_full()
+                            .overflow_y_scrollbar()
+                            .bg(t.panel)
+                            .border_l_1()
+                            .border_r_1()
+                            .border_color(t.hairline)
+                            .child(list),
+                    )
+                    .child(now_pane),
+            )
+            .into_any_element()
+    }
+
+    fn compare_header(
+        t: &Tokens,
+        c: &Compare,
+        source: String,
+        project: &cardinal_core::project::Project,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let picked = c.picked.len();
+        let mut menu = div()
+            .absolute()
+            .top(px(34.0))
+            .left(px(0.0))
+            .w(px(320.0))
+            .py(px(4.0))
+            .bg(t.panel)
+            .border_1()
+            .border_color(t.hairline)
+            .rounded(px(6.0))
+            .shadow_lg()
+            .flex()
+            .flex_col();
+        for (i, s) in c.sources.iter().enumerate() {
+            let s2 = s.clone();
+            menu = menu.child(
+                div()
+                    .id(SharedString::from(format!("cmp-src-{i}")))
+                    .px(px(12.0))
+                    .py(px(6.0))
+                    .text_size(px(12.5))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(t.hover))
+                    .when(*s == c.source, |d| d.font_weight(FontWeight::SEMIBOLD))
+                    .child(SharedString::from(s.label(project)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let sources = this.compare.as_ref().map(|c| c.sources.clone()).unwrap_or_default();
+                        this.compare_with(s2.clone(), sources, cx);
+                    })),
+            );
+        }
+        menu = menu.child(
+            div()
+                .id("cmp-src-file")
+                .px(px(12.0))
+                .py(px(6.0))
+                .text_size(px(12.5))
+                .cursor_pointer()
+                .hover(|d| d.bg(t.hover))
+                .child(tr!("compare.source_file"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(c) = &mut this.compare {
+                        c.menu_open = false;
+                    }
+                    this.compare_file(cx);
+                })),
+        );
+        let chooser = div()
+            .relative()
+            .child(
+                ui::button(t, "cmp-source", format!("{source}  ▾"), Kind::Quiet).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(c) = &mut this.compare {
+                            c.menu_open = !c.menu_open;
+                        }
+                        cx.notify();
+                    },
+                )),
+            )
+            .when(c.menu_open, |d| d.child(menu));
+        div()
+            .h(px(44.0))
+            .flex_none()
+            .px(px(14.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .bg(t.panel)
+            .border_b_1()
+            .border_color(t.hairline)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr!("compare.title")),
+                    )
+                    .child(div().text_size(px(12.0)).text_color(t.text_muted).child(tr!("compare.with")))
+                    .child(chooser),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(
+                        ui::button(
+                            t,
+                            "cmp-revert",
+                            tr!("compare.revert_picked", count = picked).to_string(),
+                            Kind::Primary,
+                        )
+                        .when(picked == 0, |b| b.opacity(0.45))
+                        .on_click(cx.listener(|this, _, _, cx| this.revert_picked(cx))),
+                    )
+                    .child(
+                        ui::button(t, "cmp-close", tr!("compare.close"), Kind::Quiet).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.compare = None;
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
+    }
+
+    /// One read-only canvas fitted to its diagram; the pointer over an element highlights it on both sides.
+    fn compare_pane(
+        t: &Tokens,
+        left: bool,
+        prims: Vec<Prim>,
+        d: Diagram,
+        cell: Rc<Cell<Option<View>>>,
+        label: String,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let cell2 = cell.clone();
+        let d2 = d.clone();
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(t.sheet)
+            .child(
+                div()
+                    .h(px(30.0))
+                    .flex_none()
+                    .px(px(12.0))
+                    .flex()
+                    .items_center()
+                    .bg(t.panel)
+                    .border_b_1()
+                    .border_color(t.hairline)
+                    .text_size(px(12.0))
+                    .text_color(t.text_muted)
+                    .child(SharedString::from(label)),
+            )
+            .child(
+                div()
+                    .id(if left { "cmp-left" } else { "cmp-right" })
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .relative()
+                    .overflow_hidden()
+                    .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+                        let Some(v) = cell2.get() else { return };
+                        let hit = layout::hit(&d2, v.to_diagram(ev.position), 5.0 / v.zoom).map(|h| h.id());
+                        let Some(c) = &mut this.compare else { return };
+                        if c.hover != hit {
+                            c.hover = hit;
+                            cx.notify();
+                        }
+                    }))
+                    .child(
+                        canvas(
+                            |_, _, _| {},
+                            move |b, _, window, cx| {
+                                let v = crate::panels::review::fit_view(&d, b);
+                                cell.set(Some(v));
+                                window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
+                                    paint::paint(&prims, &v, window, cx)
+                                });
+                            },
+                        )
+                        .size_full(),
+                    ),
+            )
+    }
+}

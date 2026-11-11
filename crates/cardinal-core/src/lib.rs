@@ -29,6 +29,8 @@
 //! brModelo 3 and so on) live in the interop and legacy crates, which depend on this one.
 
 pub mod convert;
+/// Differences between two versions of a diagram, and undoing chosen ones.
+pub mod diff;
 pub mod edit;
 pub mod format;
 pub mod geom;

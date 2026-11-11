@@ -66,6 +66,8 @@ pub enum Cmd {
     Minimap,
     /// Switches the active diagram between hand-drawn and precise strokes.
     Sketch,
+    /// Compares the active model with an older version.
+    Compare,
     Pins,
     /// Shows or hides the names in the tool rail.
     ToolNames,
@@ -199,6 +201,7 @@ impl Workspace {
             Cmd::Mode(m) => self.set_mode(m, window, cx),
             Cmd::Accent(id) => self.set_accent(id, window, cx),
             Cmd::Minimap => self.toggle_minimap(cx),
+            Cmd::Compare => self.open_compare(cx),
             Cmd::Sketch => {
                 let on = self.doc().is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
                 self.set_sketch(!on, cx);

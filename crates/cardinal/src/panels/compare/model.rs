@@ -1,0 +1,129 @@
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use cardinal_core::diff::{self, Change};
+use cardinal_core::project::{ModelId, Project};
+use cardinal_core::{Diagram, ElementId};
+use cardinal_i18n::tr;
+
+use crate::render::paint::View;
+
+/// Where the version compared with the open diagram comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Source {
+    /// The document's file as last saved.
+    Saved,
+    /// The copy kept in the autosave area.
+    Autosave,
+    /// A version marked inside the project, by id.
+    Snapshot(u32),
+    /// Another file picked by the user.
+    File(PathBuf),
+    /// The document's file as committed to git, by abbreviated hash.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    Commit { hash: String, subject: String },
+}
+
+impl Source {
+    /// Short name of the source for the header and the source menu.
+    pub fn label(&self, project: &Project) -> String {
+        match self {
+            Source::Saved => tr!("compare.source_saved").to_string(),
+            Source::Autosave => tr!("compare.source_autosave").to_string(),
+            Source::Snapshot(id) => project
+                .snapshots
+                .iter()
+                .find(|s| s.id == *id)
+                .map_or_else(String::new, |s| {
+                    tr!("compare.source_snapshot", label = s.label).to_string()
+                }),
+            Source::File(p) => p
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().to_string()),
+            Source::Commit { hash, subject } => format!("{hash} · {subject}"),
+        }
+    }
+}
+
+/// An open comparison between a version of the active model and the model as it is now.
+pub struct Compare {
+    /// Id of the document compared, which stays valid if tabs are reordered.
+    pub doc_id: u64,
+    pub source: Source,
+    /// Every source that can be picked for this document, gathered when the comparison opened.
+    pub sources: Vec<Source>,
+    pub before: Diagram,
+    /// Revision of the document the changes were computed against.
+    pub rev: u64,
+    pub changes: Vec<Change>,
+    /// Indexes into `changes` chosen to be undone.
+    pub picked: HashSet<usize>,
+    /// Element under the pointer in either pane or in the list.
+    pub hover: Option<ElementId>,
+    pub menu_open: bool,
+    pub(super) lview: Rc<Cell<Option<View>>>,
+    pub(super) rview: Rc<Cell<Option<View>>>,
+}
+
+impl Compare {
+    /// Recomputes the changes from `before` to `now` and forgets choices that no longer point at the same change.
+    pub(super) fn refresh(&mut self, now: &Diagram, rev: u64) {
+        let old: Vec<Change> = self
+            .picked
+            .iter()
+            .filter_map(|i| self.changes.get(*i).cloned())
+            .collect();
+        self.changes = diff::diff(&self.before, now);
+        self.picked = self
+            .changes
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| old.contains(c))
+            .map(|(i, _)| i)
+            .collect();
+        self.rev = rev;
+    }
+}
+
+/// The model `id` in `project`, or its first model when the project has no model with that id.
+pub(super) fn model_of(project: &Project, id: &ModelId) -> Option<Diagram> {
+    project
+        .models
+        .iter()
+        .find(|m| &m.id == id)
+        .or_else(|| project.models.first())
+        .map(|m| m.diagram.clone())
+}
+
+/// The model `id` from the file contents `bytes`, read as any format Cardinal opens.
+pub(super) fn model_from_bytes(
+    bytes: Vec<u8>,
+    name: &str,
+    id: &ModelId,
+) -> Result<Diagram, String> {
+    let mut next = 0;
+    let docs = crate::io::open_bytes(bytes, name, None, &mut next).map_err(|e| format!("{e:#}"))?;
+    let doc = docs
+        .first()
+        .ok_or_else(|| tr!("compare.empty_file").to_string())?;
+    Ok(model_of(doc.project_ref(), id).unwrap_or_else(|| doc.diagram.clone()))
+}
+
+/// The model `id` from the file at `path`.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn model_from_path(path: &Path, id: &ModelId) -> Result<Diagram, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    model_from_bytes(bytes, &name, id)
+}
+
+/// The model `id` from the file at `path`; the web build has no file system.
+#[cfg(target_family = "wasm")]
+pub(super) fn model_from_path(_path: &Path, _id: &ModelId) -> Result<Diagram, String> {
+    Err(tr!("compare.no_files").to_string())
+}

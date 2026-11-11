@@ -7,6 +7,8 @@
 pub mod about;
 pub mod check;
 pub mod comments;
+/// Comparing the open diagram with an older version and undoing chosen changes.
+pub mod compare;
 pub mod confirm;
 pub mod connect;
 /// The export dialog: format, scope, scale and a preview of the image.

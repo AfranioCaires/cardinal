@@ -158,6 +158,8 @@ pub struct Workspace {
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
     pub review: Option<Review>,
+    /// The open version comparison, which takes over the window like the review.
+    pub compare: Option<crate::panels::compare::Compare>,
     pub side: crate::panels::side::Side,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
     pub sql_migration: bool,
@@ -222,6 +224,7 @@ impl Render for Workspace {
         if self.focus_canvas_pending
             && self.app_menu.is_none()
             && self.review.is_none()
+            && self.compare.is_none()
             && self.palette.is_none()
             && self.connect.is_none()
             && !self.docs.is_empty()
@@ -233,6 +236,7 @@ impl Render for Workspace {
             .sync(self.active.and_then(|i| self.docs.get(i)), window, cx);
         let body = match self.screen() {
             Screen::Review => self.render_review(&t, window, cx).into_any_element(),
+            Screen::Compare => self.render_compare(&t, window, cx).into_any_element(),
             Screen::Start => self.render_start(&t, cx).into_any_element(),
             Screen::Editor => div()
                 .relative()
@@ -409,6 +413,7 @@ impl Workspace {
             menu_locked: None,
             theme,
             review: None,
+            compare: None,
             side: Default::default(),
             sql_migration: false,
             sql_target_menu: false,
@@ -508,6 +513,8 @@ impl Workspace {
 enum Screen {
     /// The conversion review takes over the whole window.
     Review,
+    /// So does the version comparison.
+    Compare,
     /// No document is open.
     Start,
     Editor,
@@ -517,6 +524,9 @@ impl Workspace {
     fn screen(&self) -> Screen {
         if self.review.is_some() {
             return Screen::Review;
+        }
+        if self.compare.is_some() {
+            return Screen::Compare;
         }
         if self.docs.is_empty() {
             return Screen::Start;

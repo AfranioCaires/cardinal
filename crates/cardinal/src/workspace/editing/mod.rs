@@ -303,7 +303,7 @@ impl Workspace {
             self.canvas_focus.focus(window, cx);
             return;
         }
-        if self.review.take().is_some() {
+        if self.review.take().is_some() || self.compare.take().is_some() {
             return;
         }
         if !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None) {

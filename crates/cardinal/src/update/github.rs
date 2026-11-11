@@ -29,7 +29,7 @@ pub fn asset_name() -> String {
 }
 
 /// A command that runs without flashing a console window on Windows.
-fn quiet(program: &str) -> Command {
+pub(crate) fn quiet(program: &str) -> Command {
     let mut c = Command::new(program);
     #[cfg(target_os = "windows")]
     {

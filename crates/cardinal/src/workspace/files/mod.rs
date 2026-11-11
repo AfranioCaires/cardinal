@@ -14,7 +14,7 @@ use crate::doc::Document;
 use crate::io::{self};
 use crate::tools::Tool;
 
-mod dialogs;
+pub(crate) mod dialogs;
 mod export;
 
 impl Workspace {
@@ -30,6 +30,7 @@ impl Workspace {
         self.tool = Tool::Select;
         self.drag = Drag::None;
         self.review = None;
+        self.compare = None;
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
         cx.notify();
