@@ -209,6 +209,12 @@ impl Workspace {
             return Vec::new();
         };
         let (x, y) = self.menu_at;
+        if let Some(id) = self.menu_locked {
+            return vec![
+                Entry::item(tr!("menu.unlock"), "", Cmd::Unlock(Some(id))),
+                Entry::item(tr!("menu.copy_style"), "", Cmd::CopyStyle(Some(id))),
+            ];
+        }
         let picked: Vec<&cardinal_core::Element> = doc
             .selection
             .iter()
@@ -235,6 +241,9 @@ impl Workspace {
             ));
             v.push(Entry::item(tr!("menu.organize"), "Ctrl L", Cmd::Organize));
             v.push(Entry::item(tr!("menu.fit"), "Ctrl 0", Cmd::Fit));
+            if doc.diagram.elements.iter().any(|e| e.locked) {
+                v.push(Entry::item(tr!("menu.unlock_all"), "", Cmd::Unlock(None)));
+            }
             return v;
         }
         let one = picked.len() == 1;
@@ -266,7 +275,14 @@ impl Workspace {
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
         v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));
         v.push(Entry::item(tr!("menu.copy_drawio"), "", Cmd::CopyDrawio));
+        v.push(Entry::item(tr!("menu.export_selection"), "Ctrl E", Cmd::ExportPng));
         v.push(Entry::item(tr!("menu.duplicate"), "Ctrl D", Cmd::Duplicate));
+        v.push(Entry::Rule);
+        v.push(Entry::item(tr!("menu.copy_style"), "Ctrl Shift C", Cmd::CopyStyle(None)));
+        if crate::workspace::editing::style_clip::has_copied_style() {
+            v.push(Entry::item(tr!("menu.paste_style"), "Ctrl Shift V", Cmd::PasteStyle));
+        }
+        v.push(Entry::item(tr!("menu.lock"), "Ctrl Alt L", Cmd::Lock));
         v.push(Entry::Rule);
         if !one {
             v.push(Entry::item(

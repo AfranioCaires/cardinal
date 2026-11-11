@@ -1,0 +1,339 @@
+use std::collections::HashSet;
+
+use cardinal_core::layout::element_rect;
+use cardinal_core::project::ModelId;
+use cardinal_core::text::fold;
+use cardinal_core::{Diagram, Element, ElementId, ElementKind};
+use cardinal_i18n::tr;
+use gpui::{
+    div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
+    Subscription, Window,
+};
+use gpui_component::input::{Input, InputEvent, InputState, SelectAll};
+use gpui_kit_assets::IconName;
+
+use crate::doc::Document;
+use crate::theme::Tokens;
+use crate::ui;
+use crate::workspace::Workspace;
+
+/// The open find bar: its query, the matches and the one on screen.
+pub struct FindState {
+    pub input: Entity<InputState>,
+    /// Matches of the searched models, the active model's first, each model's in reading order.
+    pub hits: Vec<(ModelId, ElementId)>,
+    /// Index into `hits` of the match on screen.
+    pub at: usize,
+    /// Searches every model of the project instead of only the active one.
+    pub all_models: bool,
+    _sub: Subscription,
+}
+
+/// The text of `e` a search looks at: its label, plus both end labels for a line.
+/// Cardinalities are left out because they only repeat `(0,n)` style numbers.
+fn haystack(e: &Element) -> Option<String> {
+    match &e.kind {
+        ElementKind::Cardinality(_) => None,
+        ElementKind::Line(l) => Some(format!("{} {} {}", e.text, l.a.label, l.b.label)),
+        _ => Some(e.text.clone()),
+    }
+}
+
+/// Elements of `d` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
+pub fn matches(d: &Diagram, query: &str) -> Vec<ElementId> {
+    let q = fold(query);
+    let words: Vec<&str> = q.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(ElementId, f32, f32)> = d
+        .elements
+        .iter()
+        .filter(|e| {
+            haystack(e).is_some_and(|h| {
+                let h = fold(&h);
+                words.iter().all(|w| h.contains(w))
+            })
+        })
+        .map(|e| {
+            let r = element_rect(d, e);
+            (e.id, r.y, r.x)
+        })
+        .collect();
+    found.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
+    found.into_iter().map(|(id, _, _)| id).collect()
+}
+
+/// Matches of `query` in the active model, followed by the other models' when `all` is set.
+fn hits(doc: &Document, query: &str, all: bool) -> Vec<(ModelId, ElementId)> {
+    let active = doc.active_model.clone();
+    let mut v: Vec<(ModelId, ElementId)> = matches(&doc.diagram, query)
+        .into_iter()
+        .map(|id| (active.clone(), id))
+        .collect();
+    if !all {
+        return v;
+    }
+    for (model, _, _) in doc.models() {
+        if model == active {
+            continue;
+        }
+        let Some(d) = doc.model_diagram(&model) else {
+            continue;
+        };
+        v.extend(matches(d, query).into_iter().map(|id| (model.clone(), id)));
+    }
+    v
+}
+
+impl Workspace {
+    /// Opens the find bar, or focuses it and selects the query when it is already open. Does nothing without a document.
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.doc().is_none() {
+            return;
+        }
+        if let Some(f) = &self.find {
+            let input = f.input.clone();
+            input.update(cx, |s, cx| s.focus(window, cx));
+            window.dispatch_action(Box::new(SelectAll), cx);
+            return;
+        }
+        self.palette = None;
+        self.inspector.cancel_focus();
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("canvas.find_placeholder")));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Workspace, _, ev: &InputEvent, _, cx| match ev {
+                InputEvent::Change => this.refresh_find(cx),
+                InputEvent::PressEnter { shift, .. } => {
+                    this.step_find([1, -1][*shift as usize], cx)
+                }
+                _ => {}
+            },
+        );
+        input.update(cx, |s, cx| s.focus(window, cx));
+        self.find = Some(FindState {
+            input,
+            hits: Vec::new(),
+            at: 0,
+            all_models: false,
+            _sub: sub,
+        });
+        cx.notify();
+    }
+
+    /// Closes the find bar and gives the keyboard back to the canvas.
+    pub fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find = None;
+        self.canvas_focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Searches again for the current query and shows the first match.
+    fn refresh_find(&mut self, cx: &mut Context<Self>) {
+        let Some(f) = &self.find else { return };
+        let query = f.input.read(cx).value().to_string();
+        let all = f.all_models;
+        let found = self
+            .doc()
+            .map(|doc| hits(doc, &query, all))
+            .unwrap_or_default();
+        if let Some(f) = &mut self.find {
+            f.hits = found;
+            f.at = 0;
+        }
+        self.show_hit(cx);
+    }
+
+    /// Moves `delta` matches forward, wrapping around at both ends.
+    fn step_find(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(f) = &mut self.find else { return };
+        let n = f.hits.len() as isize;
+        if n == 0 {
+            return;
+        }
+        f.at = (f.at as isize + delta).rem_euclid(n) as usize;
+        self.show_hit(cx);
+    }
+
+    /// Switches between searching the active model and the whole project.
+    fn toggle_find_scope(&mut self, cx: &mut Context<Self>) {
+        if let Some(f) = &mut self.find {
+            f.all_models = !f.all_models;
+        }
+        self.refresh_find(cx);
+    }
+
+    /// Centers the current match, switching models when it lives in another one, while the keyboard stays in the bar.
+    fn show_hit(&mut self, cx: &mut Context<Self>) {
+        let hit = self.find.as_ref().and_then(|f| f.hits.get(f.at).cloned());
+        let Some((model, id)) = hit else {
+            cx.notify();
+            return;
+        };
+        if self.doc().is_some_and(|d| d.active_model != model) {
+            self.switch_model(&model, cx);
+            self.focus_canvas_pending = false;
+            // A model shown for the first time asks to be fitted on the next paint, which would undo the centering below.
+            if let Some(doc) = self.doc_mut() {
+                doc.needs_fit = false;
+            }
+        }
+        self.reveal(id, cx);
+    }
+
+    /// The matches in the active model, which the canvas draws at full strength while it dims the rest. `None` when there are none.
+    pub(crate) fn find_set(&self) -> Option<HashSet<ElementId>> {
+        let f = self.find.as_ref()?;
+        let active = &self.doc()?.active_model;
+        let set: HashSet<ElementId> = f
+            .hits
+            .iter()
+            .filter(|(m, _)| m == active)
+            .map(|(_, id)| *id)
+            .collect();
+        (!set.is_empty()).then_some(set)
+    }
+
+    /// The floating find bar at the top of the canvas, or nothing while it is closed.
+    pub(crate) fn render_find(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let f = self.find.as_ref()?;
+        let typed = !f.input.read(cx).value().trim().is_empty();
+        let count: SharedString = match f.hits.len() {
+            0 => tr!("canvas.find_none").into(),
+            n => tr!("canvas.find_count", at = f.at + 1, n = n).into(),
+        };
+        let many = self.doc().is_some_and(|d| d.models().len() > 1);
+        let tool = |name: &str, icon: IconName, active: bool, tip: &'static str| {
+            ui::icon_button(t, SharedString::from(format!("find-{name}")), icon, active)
+                .size(px(26.0))
+                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+        };
+        let bar = div()
+            .id("find-bar")
+            .occlude()
+            .w(px(400.0))
+            .h(px(40.0))
+            .pl(px(10.0))
+            .pr(px(4.0))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .bg(t.raised)
+            .border_1()
+            .border_color(t.hairline_strong)
+            .rounded(px(8.0))
+            .shadow(vec![gpui::BoxShadow {
+                color: t.shadow,
+                offset: gpui::point(px(0.0), px(6.0)),
+                blur_radius: px(18.0),
+                spread_radius: px(0.0),
+                inset: false,
+            }])
+            .child(ui::icon(IconName::Search, t.text_muted, 15.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(Input::new(&f.input).appearance(false)),
+            )
+            .when(typed, |d| {
+                d.child(
+                    div()
+                        .px(px(4.0))
+                        .text_size(px(12.0))
+                        .text_color(t.text_muted)
+                        .whitespace_nowrap()
+                        .child(count),
+                )
+            })
+            .when(many, |d| {
+                d.child(
+                    tool(
+                        "scope",
+                        IconName::Files,
+                        f.all_models,
+                        tr!("canvas.find_all_models"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_find_scope(cx))),
+                )
+            })
+            .child(
+                tool("prev", IconName::ChevronUp, false, tr!("canvas.find_prev"))
+                    .on_click(cx.listener(|this, _, _, cx| this.step_find(-1, cx))),
+            )
+            .child(
+                tool(
+                    "next",
+                    IconName::ChevronDown,
+                    false,
+                    tr!("canvas.find_next"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.step_find(1, cx))),
+            )
+            .child(
+                tool("close", IconName::X, false, tr!("canvas.close_tip"))
+                    .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx))),
+            );
+        Some(
+            div()
+                .absolute()
+                .top(px(12.0))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(bar),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::{DiagramKind, Rect};
+
+    fn diagram(texts: &[(&str, f32, f32)]) -> Diagram {
+        let mut d = Diagram::new(DiagramKind::Conceptual, "test");
+        for (text, x, y) in texts {
+            d.add(ElementKind::Entity, Rect::new(*x, *y, 100.0, 40.0), *text);
+        }
+        d
+    }
+
+    fn texts(d: &Diagram, query: &str) -> Vec<String> {
+        matches(d, query)
+            .into_iter()
+            .map(|id| d.get(id).unwrap().text.clone())
+            .collect()
+    }
+
+    #[test]
+    fn matching_ignores_case_and_accents_and_needs_every_word() {
+        let d = diagram(&[
+            ("Order Item", 0.0, 0.0),
+            ("Ação", 0.0, 100.0),
+            ("Order", 0.0, 200.0),
+        ]);
+        assert_eq!(texts(&d, "item order"), ["Order Item"]);
+        assert_eq!(texts(&d, "ACAO"), ["Ação"]);
+        assert_eq!(texts(&d, "order").len(), 2);
+        assert!(texts(&d, "   ").is_empty());
+    }
+
+    #[test]
+    fn matches_come_in_reading_order() {
+        let d = diagram(&[
+            ("box b", 300.0, 0.0),
+            ("box c", 0.0, 100.0),
+            ("box a", 0.0, 0.0),
+        ]);
+        assert_eq!(texts(&d, "box"), ["box a", "box b", "box c"]);
+    }
+}

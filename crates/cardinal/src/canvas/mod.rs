@@ -11,6 +11,8 @@
 //! The scene is cached per document revision, so any code that changes a diagram without going through
 //! [`crate::doc::Document::edit`] or `touch` leaves a stale picture.
 
+/// The find bar: Ctrl F searches element text and steps through the matches.
+mod find;
 pub mod guides;
 pub mod input;
 mod minimap;
@@ -34,6 +36,7 @@ mod grid;
 
 pub(crate) use geometry::*;
 pub(crate) use grid::*;
+pub use find::FindState;
 
 impl Workspace {
     /// Builds the canvas element for the active document, or an empty filler when none is open.
@@ -61,7 +64,7 @@ impl Workspace {
             return div().flex_1().into_any_element();
         };
         let needs_fit = doc.needs_fit;
-        let view = self.view_set();
+        let view = self.find_set().or_else(|| self.view_set());
         let key = scene_key(doc, t, view.as_ref());
         let prims = self.scene_prims(doc, t, view.as_ref(), key);
         let over = self.overlay_prims(doc, t);

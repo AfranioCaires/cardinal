@@ -14,6 +14,10 @@ use crate::tools::Tool;
 mod appearance;
 mod arrangement;
 mod clipboard;
+/// Locking elements so the canvas leaves them alone.
+mod lock;
+/// Copying one element's look onto others.
+pub(crate) mod style_clip;
 
 /// Fits the whole diagram into a `w` by `h` pixel viewport by setting the document's zoom and offset.
 pub fn fit(doc: &mut Document, w: f32, h: f32) {
@@ -119,7 +123,7 @@ impl Workspace {
                 .diagram
                 .elements
                 .iter()
-                .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+                .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)) && !e.locked)
                 .map(|e| e.id)
                 .collect();
             doc.select(ids);
@@ -160,10 +164,16 @@ impl Workspace {
         let b = self.canvas_bounds.get();
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
         let Some(doc) = self.doc_mut() else { return };
-        let Some(r) = doc.diagram.get(id).map(|e| e.bounds) else {
+        let Some((r, locked)) = doc.diagram.get(id).map(|e| {
+            (
+                cardinal_core::layout::element_rect(&doc.diagram, e),
+                e.locked,
+            )
+        }) else {
             return;
         };
-        doc.select(vec![id]);
+        // A locked element is shown but not selected, so keyboard edits cannot reach it.
+        doc.select(if locked { Vec::new() } else { vec![id] });
         doc.zoom = doc.zoom.max(0.9);
         doc.ox = w / 2.0 - (r.x + r.w / 2.0) * doc.zoom;
         doc.oy = h / 2.0 - (r.y + r.h / 2.0) * doc.zoom;
@@ -268,6 +278,14 @@ impl Workspace {
             return;
         }
         if self.palette.take().is_some() {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
+        if self.export_dialog.take().is_some() {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
+        if self.find.take().is_some() {
             self.canvas_focus.focus(window, cx);
             return;
         }

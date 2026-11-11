@@ -116,6 +116,20 @@ impl Workspace {
             add(tr!("palette.redo"), "Ctrl Y", Cmd::Redo);
             add(tr!("palette.select_all"), "Ctrl A", Cmd::SelectAll);
             add(tr!("palette.delete_selection"), "Delete", Cmd::Delete);
+            if doc.is_some_and(|d| !d.selection.is_empty()) {
+                add(
+                    tr!("palette.copy_style"),
+                    "Ctrl Shift C",
+                    Cmd::CopyStyle(None),
+                );
+                add(tr!("palette.lock_selection"), "Ctrl Alt L", Cmd::Lock);
+            }
+            if crate::workspace::editing::style_clip::has_copied_style() {
+                add(tr!("palette.paste_style"), "Ctrl Shift V", Cmd::PasteStyle);
+            }
+            if doc.is_some_and(|d| d.diagram.elements.iter().any(|e| e.locked)) {
+                add(tr!("palette.unlock_all"), "", Cmd::Unlock(None));
+            }
             add(tr!("palette.fit"), "Ctrl 0", Cmd::Fit);
             add(tr!("palette.organize"), "Ctrl L", Cmd::Organize);
             add(tr!("palette.tidy"), "Ctrl Shift L", Cmd::Tidy);
@@ -277,7 +291,11 @@ impl Workspace {
             Cmd::ToolNames,
         );
         for mode in crate::io::RailMode::ALL {
-            add(&tr!("palette.rail_mode", name = mode.label()), "", Cmd::Rail(mode));
+            add(
+                &tr!("palette.rail_mode", name = mode.label()),
+                "",
+                Cmd::Rail(mode),
+            );
         }
         add(tr!("palette.onboarding"), "", Cmd::Onboarding);
         if self.recovered > 0 {
@@ -306,16 +324,10 @@ impl Workspace {
             .unwrap_or_default();
         let q = cardinal_core::text::fold(&q);
         let words: Vec<&str> = q.split_whitespace().collect();
-        let find = self.palette.as_ref().is_some_and(|p| p.find);
-        let items = if find {
-            self.element_items()
-        } else {
-            let mut v = self.palette_items();
-            if q.trim().chars().count() > 1 {
-                v.extend(self.element_items());
-            }
-            v
-        };
+        let mut items = self.palette_items();
+        if q.trim().chars().count() > 1 {
+            items.extend(self.element_items());
+        }
         items
             .into_iter()
             .filter(|it| {

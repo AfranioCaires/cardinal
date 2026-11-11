@@ -45,7 +45,7 @@ impl Workspace {
         if ev.button == MouseButton::Right {
             let p = self.to_diagram(ev.position);
             let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-            let hit = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
+            let hit = layout::hit_any(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
             self.drag = Drag::None;
             self.tool = Tool::Select;
             self.open_canvas_menu(ev.position, hit, window, cx);

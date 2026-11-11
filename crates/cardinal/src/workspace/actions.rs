@@ -46,6 +46,9 @@ actions!(
         Quit,
         Organize,
         Tidy,
+        CopyStyle,
+        PasteStyle,
+        LockSel,
     ]
 );
 
@@ -68,6 +71,9 @@ pub fn bind_keys(cx: &mut App) {
         // Workspace-wide so a schema can be pasted on the start screen; text fields keep their own Ctrl+V (deeper contexts win).
         KeyBinding::new("ctrl-v", PasteSel, w),
         KeyBinding::new("ctrl-d", Duplicate, c),
+        KeyBinding::new("ctrl-shift-c", CopyStyle, c),
+        KeyBinding::new("ctrl-shift-v", PasteStyle, c),
+        KeyBinding::new("ctrl-alt-l", LockSel, c),
         KeyBinding::new("ctrl-a", SelectAll, c),
         KeyBinding::new("delete", DeleteSel, c),
         KeyBinding::new("backspace", DeleteSel, c),
@@ -123,6 +129,9 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &CutSel, _, cx| this.copy(true, cx)))
     .on_action(cx.listener(|this, _: &PasteSel, _, cx| this.paste(16.0, cx)))
     .on_action(cx.listener(|this, _: &Duplicate, _, cx| this.duplicate(cx)))
+    .on_action(cx.listener(|this, _: &CopyStyle, _, cx| this.copy_style(None, cx)))
+    .on_action(cx.listener(|this, _: &PasteStyle, _, cx| this.paste_style(cx)))
+    .on_action(cx.listener(|this, _: &LockSel, _, cx| this.lock_selection(cx)))
     .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
     .on_action(cx.listener(|this, _: &DeleteSel, _, cx| this.delete_selection(cx)))
     .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_by(1.2, None, cx)))
@@ -147,8 +156,8 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
             this.primary_action(cx)
         }
     }))
-    .on_action(cx.listener(|this, _: &ExportPng, _, cx| this.export(true, cx)))
-    .on_action(cx.listener(|this, _: &ExportSvg, _, cx| this.export(false, cx)))
+    .on_action(cx.listener(|this, _: &ExportPng, _, cx| this.open_export(true, cx)))
+    .on_action(cx.listener(|this, _: &ExportSvg, _, cx| this.open_export(false, cx)))
     .on_action(cx.listener(|this, _: &Print, _, cx| this.print(cx)))
     .on_action(cx.listener(|this, _: &NextTab, _, cx| this.switch_tab(1, cx)))
     .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.switch_tab(-1, cx)))

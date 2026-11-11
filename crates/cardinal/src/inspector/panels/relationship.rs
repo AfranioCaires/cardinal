@@ -304,7 +304,10 @@ impl Workspace {
             .into_iter()
             .filter_map(|n| d.get(n))
             .filter(|x| !(owns_attributes(&e.kind) && matches!(x.kind, ElementKind::Attribute(_))))
-            .map(|x| (x.id, format!("{} · {}", x.kind.label(), display_name(x))))
+            .map(|x| {
+                let name = display_name(x).replace('\n', " ");
+                (x.id, format!("{} · {}", x.kind.label(), name))
+            })
             .collect();
         if links.is_empty() {
             return Vec::new();
@@ -331,7 +334,14 @@ impl Workspace {
                         this.inspector.invalidate();
                         cx.notify();
                     }))
-                    .child(SharedString::from(label))
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(SharedString::from(label)),
+                    )
                     .into_any_element(),
             );
         }

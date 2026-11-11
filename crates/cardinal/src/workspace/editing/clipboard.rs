@@ -132,7 +132,12 @@ impl Workspace {
     }
 
     /// Pastes `els` into the open diagram with fresh ids, shifted by `offset`, and selects them.
-    fn paste_elements(&mut self, els: Vec<cardinal_core::Element>, offset: f32, cx: &mut Context<Self>) {
+    fn paste_elements(
+        &mut self,
+        els: Vec<cardinal_core::Element>,
+        offset: f32,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.doc_mut() else { return };
         let mut new_ids = Vec::new();
         doc.edit(tr!("workspace.edit.paste"), |d| {

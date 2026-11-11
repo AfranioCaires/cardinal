@@ -18,6 +18,7 @@ use cardinal_core::{format, Diagram};
 use serde::{Deserialize, Serialize};
 
 use crate::doc::{Document, LegacyOrigin};
+use crate::render::embed::{self, Embedded};
 use crate::store;
 
 /// Writes `bytes` to `path`, or triggers a browser download named after the file on the web build. Errors carry a localized message with the path.
@@ -261,6 +262,16 @@ pub fn open_bytes(
         *next_id += 1;
         Document::new(*next_id, diagram)
     };
+    if embed::is_png(&bytes) || embed::is_svg(&bytes) {
+        let project = match embed::extract(&bytes) {
+            Some(Embedded::Native(text)) => format::read(&text).map_err(|e| anyhow!("{e}"))?,
+            Some(Embedded::Drawio(text)) => drawio_project(&text, &name)?,
+            None => return Err(anyhow!("{}", tr!("files.no_embedded"))),
+        };
+        *next_id += 1;
+        // `path` stays empty so that saving asks for a file instead of writing the diagram over the picture.
+        return Ok(vec![Document::from_project(*next_id, project)]);
+    }
     if cardinal_drawio::looks_like_drawio(&bytes) {
         let text = String::from_utf8_lossy(&bytes);
         *next_id += 1;
@@ -529,7 +540,10 @@ pub fn reveal(path: &Path) {
         .arg(format!("/select,{}", path.display()))
         .spawn();
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+    let _ = std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     if let Some(dir) = path.parent() {
         let _ = std::process::Command::new("xdg-open").arg(dir).spawn();

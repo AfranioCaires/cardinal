@@ -54,19 +54,26 @@ impl Hit {
 /// elements are tried in reverse paint order, and containers (swimlanes, frames, UML boundaries)
 /// only last, so whatever sits inside them wins. Clicking a table row reports [`Hit::Field`]; the
 /// header reports the table.
+///
+/// Locked elements are skipped, so clicks reach whatever is below them; see [`hit_any`].
 pub fn hit(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    crate::route::with_routes(d, || hit_inner(d, p, tol))
+    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| !e.locked))
 }
 
-fn hit_inner(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    for e in d.elements.iter().rev() {
+/// Like [`hit`], but locked elements count too, for the context menu that unlocks them.
+pub fn hit_any(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
+    crate::route::with_routes(d, || hit_inner(d, p, tol, |_| true))
+}
+
+fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -> Option<Hit> {
+    for e in d.elements.iter().rev().filter(|e| pick(e)) {
         if let ElementKind::Cardinality(_) = e.kind {
             if card_rect(d, e).inflate(1.0).contains(p) {
                 return Some(Hit::Element(e.id));
             }
         }
     }
-    for e in d.elements.iter().rev() {
+    for e in d.elements.iter().rev().filter(|e| pick(e)) {
         match &e.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
@@ -120,7 +127,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
 pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
     d.elements
         .iter()
-        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)) && !e.locked)
         .filter(|e| match &e.kind {
             ElementKind::Line(_) => {
                 let pts = route(d, e);

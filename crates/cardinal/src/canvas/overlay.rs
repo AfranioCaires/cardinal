@@ -85,6 +85,9 @@ impl Workspace {
                 }
             }
         }
+        for e in doc.diagram.elements.iter().filter(|e| e.locked && !e.kind.is_line()) {
+            lock_badge(&mut over, layout::drawn_bounds(e), zoom, t);
+        }
         let show_ports = matches!(self.drag, Drag::None);
         if let Some(e) = self
             .port_owner
@@ -213,4 +216,35 @@ impl Workspace {
             _ => CursorStyle::Crosshair,
         }
     }
+}
+
+/// A small padlock inside the top-right corner of `b`, the same size on screen at any zoom.
+fn lock_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
+    let u = 1.0 / zoom;
+    let (x, y) = (b.right() - 15.0 * u, b.y + 4.0 * u);
+    let mut ink = t.text_faint;
+    ink.a = 0.85;
+    let p = cardinal_core::Point::new;
+    over.push(Prim::Path {
+        pts: vec![
+            p(x + 2.5 * u, y + 5.0 * u),
+            p(x + 2.5 * u, y + 2.5 * u),
+            p(x + 5.0 * u, y),
+            p(x + 7.5 * u, y + 2.5 * u),
+            p(x + 7.5 * u, y + 5.0 * u),
+        ],
+        closed: false,
+        fill: None,
+        stroke: Some(Stroke {
+            color: ink,
+            width: 1.4 * u,
+            dashed: false,
+        }),
+    });
+    over.push(Prim::Rect {
+        r: Rect::new(x, y + 5.0 * u, 10.0 * u, 7.5 * u),
+        fill: Some(ink),
+        stroke: None,
+        radius: 1.5 * u,
+    });
 }

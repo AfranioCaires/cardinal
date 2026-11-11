@@ -93,6 +93,11 @@ pub(crate) fn style_for(e: &Element) -> StyleMap {
         matches!(&e.kind, ElementKind::Shape { shape } if shapes::glyph(shape) == Glyph::Rounded);
     let decoded = read_shape::element_style(&s, e.bounds, rounded);
     apply_style(&mut s, &e.style, &decoded, rounded);
+    if e.locked {
+        s.set("locked", "1");
+    } else {
+        s.remove("locked");
+    }
     if let ElementKind::Line(l) = &e.kind {
         let (d, _) = decor(&s);
         apply_line(&mut s, l, &d);

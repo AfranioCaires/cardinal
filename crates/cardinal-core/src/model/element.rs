@@ -194,6 +194,9 @@ pub struct Element {
     /// Owning element, such as the entity an attribute belongs to. Removing or moving the parent affects this element too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ElementId>,
+    /// Locked elements are drawn as usual but cannot be picked, moved or selected on the canvas until unlocked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
     /// Free-form settings keyed by [`crate::extra`] constants.
     #[serde(
         default,
@@ -201,6 +204,10 @@ pub struct Element {
         deserialize_with = "super::extra::deserialize"
     )]
     pub extra: BTreeMap<String, String>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn is_default_style(s: &Style) -> bool {
@@ -220,6 +227,7 @@ impl Element {
             style: Style::default(),
             rich: None,
             parent: None,
+            locked: false,
             extra: BTreeMap::new(),
         }
     }

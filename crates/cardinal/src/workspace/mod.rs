@@ -132,6 +132,9 @@ pub struct Workspace {
     pub dark: bool,
     pub inspector: Inspector,
     pub palette: Option<PaletteState>,
+    pub find: Option<crate::canvas::FindState>,
+    pub export_prefs: crate::panels::export::ExportPrefs,
+    pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
     pub review: Option<Review>,
     pub side: crate::panels::side::Side,
@@ -166,6 +169,8 @@ pub struct Workspace {
     pub app_menu_focus: FocusHandle,
     /// Window position where the canvas context menu was opened, used to place inserted elements.
     pub menu_at: (f32, f32),
+    /// The locked element the canvas context menu was opened on, which offers only unlocking.
+    pub menu_locked: Option<cardinal_core::ElementId>,
     pub theme: Theme,
     pub panes: crate::panels::side::Panes,
     /// Number of autosaved documents found at startup and not yet recovered.
@@ -222,13 +227,25 @@ impl Render for Workspace {
                         .flex()
                         .flex_col()
                         .child(self.render_model_bar(&t, cx))
-                        .child(self.render_canvas(&t, window, cx)),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h(px(0.0))
+                                .relative()
+                                .flex()
+                                .child(self.render_canvas(&t, window, cx))
+                                .children(self.render_find(&t, cx)),
+                        ),
                 )
                 .child(self.render_side(&t, window, cx))
                 .into_any_element(),
         };
         // Shortcuts are dispatched before key handlers: they are switched off while a modal is open so focus stays inside it.
-        let modal = self.about || self.settings_open || self.onboarding.is_some() || self.confirm.is_some();
+        let modal = self.about
+            || self.settings_open
+            || self.export_dialog.is_some()
+            || self.onboarding.is_some()
+            || self.confirm.is_some();
         if modal && !self.confirm_focus.contains_focused(window, cx) {
             self.confirm_focus.focus(window, cx);
         }
@@ -272,6 +289,7 @@ impl Render for Workspace {
             })
             .when(self.about, |d| d.child(self.render_about(&t, cx)))
             .when(self.settings_open, |d| d.child(self.render_settings(&t, cx)))
+            .when(self.export_dialog.is_some(), |d| d.child(self.render_export(&t, cx)))
             .when(self.confirm.is_some(), |d| {
                 d.child(self.render_confirm(&t, cx))
             })
@@ -335,6 +353,9 @@ impl Workspace {
             dark,
             inspector,
             palette: None,
+            find: None,
+            export_prefs: Default::default(),
+            export_dialog: None,
             connect: None,
             side_drag: None,
             minimap_menu: false,
@@ -353,6 +374,7 @@ impl Workspace {
             app_menu: None,
             app_menu_focus: cx.focus_handle(),
             menu_at: (0.0, 0.0),
+            menu_locked: None,
             theme,
             review: None,
             side: Default::default(),

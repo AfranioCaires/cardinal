@@ -9,6 +9,8 @@ pub mod check;
 pub mod comments;
 pub mod confirm;
 pub mod connect;
+/// The export dialog: format, scope, scale and a preview of the image.
+pub mod export;
 pub mod palette;
 pub mod review;
 /// The settings dialog: appearance, language and canvas preferences.

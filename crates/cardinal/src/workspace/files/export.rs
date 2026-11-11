@@ -7,48 +7,6 @@ use gpui::Context;
 use crate::io::{self};
 
 impl Workspace {
-    /// Exports the diagram as PNG (`png`) or SVG.
-    pub fn export(&mut self, png: bool, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
-        let id = doc.id;
-        let ext = if png { "png" } else { "svg" };
-        let sug = io::suggested_path(doc).with_extension(ext);
-        self.ask_save_path(
-            tr!("workspace.export_image"),
-            if png {
-                tr!("workspace.image_png")
-            } else {
-                tr!("workspace.image_svg")
-            },
-            &[ext],
-            sug,
-            cx,
-            move |this, path, cx| {
-                let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
-                    return;
-                };
-                let res = if png {
-                    crate::render::export::png(&doc.diagram, 2.0)
-                        .and_then(|b| io::write_file(&path, &b))
-                } else {
-                    io::write_file(&path, crate::render::export::svg(&doc.diagram).as_bytes())
-                };
-                match res {
-                    Ok(()) => this.say(
-                        tr!("workspace.image_exported", path = path.display()),
-                        Tone::Ok,
-                    ),
-                    Err(e) => this.say(
-                        tr!("workspace.export_failed", error = format!("{e:#}")),
-                        Tone::Error,
-                    ),
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    /// Exports the diagram as a PDF.
     /// Writes every model of the document as a page of a `.drawio` file, leaving the document's own path alone.
     pub fn export_drawio(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };

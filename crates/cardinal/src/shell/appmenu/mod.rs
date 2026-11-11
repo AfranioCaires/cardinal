@@ -84,11 +84,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
-        match hit {
-            Some(id) if !doc.selection.contains(&id) => doc.select(vec![id]),
-            None => doc.select(Vec::new()),
+        let locked = hit.filter(|id| doc.diagram.get(*id).is_some_and(|e| e.locked));
+        match (hit, locked) {
+            (_, Some(_)) => {}
+            (Some(id), None) if !doc.selection.contains(&id) => doc.select(vec![id]),
+            (None, _) => doc.select(Vec::new()),
             _ => {}
         }
+        self.menu_locked = locked;
         self.inspector.invalidate();
         let (x, y) = (f32::from(at.x), f32::from(at.y));
         self.menu_at = (x, y);

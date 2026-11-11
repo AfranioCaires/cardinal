@@ -7,6 +7,11 @@
 //! (Heuser symbols, cardinality labels, table layout) lives in `scene`, [`notation`] and [`glyphs`], so
 //! the canvas and every export always agree on how a diagram looks.
 
+/// Windows bitmaps of exported images, for the clipboard.
+#[cfg(not(target_family = "wasm"))]
+pub mod dib;
+/// The diagram stored inside exported images, and reading it back.
+pub mod embed;
 pub mod export;
 pub mod glyphs;
 pub mod notation;

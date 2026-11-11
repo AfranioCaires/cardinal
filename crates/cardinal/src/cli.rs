@@ -68,9 +68,12 @@ fn export(kind: &str, input: &str, output: &str, arrange: bool) -> anyhow::Resul
         }
     }
     match kind {
-        "--png" => std::fs::write(output, render::export::png(&d, 2.0)?)?,
+        "--png" => std::fs::write(
+            output,
+            render::export::png_with(&d, &Default::default(), 2.0)?,
+        )?,
         "--pdf" => std::fs::write(output, render::pdf::pdf(&d))?,
-        _ => std::fs::write(output, render::export::svg(&d))?,
+        _ => std::fs::write(output, render::export::svg_with(&d, &Default::default()))?,
     }
     Ok(())
 }

@@ -6,8 +6,8 @@ use gpui::Context;
 
 /// Every extension the open dialog accepts: diagrams, schemas and legacy files.
 const SUPPORTED: &[&str] = &[
-    "cardinal", "brm4", "drawio", "xml", "sql", "ddl", "mmd", "mermaid", "prisma", "brM3", "brm3", "chc",
-    "brMt",
+    "cardinal", "brm4", "drawio", "xml", "sql", "ddl", "mmd", "mermaid", "prisma", "brM3", "brm3",
+    "chc", "brMt", "png", "svg",
 ];
 
 impl Workspace {
@@ -79,8 +79,12 @@ impl Workspace {
             .add_filter("draw.io", &["drawio", "xml"])
             .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
             .add_filter("Mermaid", &["mmd", "mermaid"])
+            .add_filter(tr!("workspace.filter_image"), &["png", "svg"])
             .add_filter("Prisma", &["prisma"])
-            .add_filter(tr!("workspace.filter_brmodelo"), &["brM3", "brm3", "xml", "chc", "brMt"])
+            .add_filter(
+                tr!("workspace.filter_brmodelo"),
+                &["brM3", "brm3", "xml", "chc", "brMt"],
+            )
             .add_filter(tr!("workspace.filter_all"), &["*"]);
         #[cfg(not(target_family = "wasm"))]
         if let Some(d) = dir {

@@ -203,7 +203,7 @@ impl Workspace {
         }
     }
 
-    /// The connectable top-level element whose neighborhood (22 pixels around it) contains `p`, topmost first. This decides whose link ports appear. Only in Select mode.
+    /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `p`, topmost first. This decides whose link ports appear. Only in Select mode.
     pub(crate) fn port_owner_near(&self, p: Point) -> Option<ElementId> {
         let d = self.doc()?;
         if self.tool != Tool::Select {
@@ -214,7 +214,7 @@ impl Workspace {
             .elements
             .iter()
             .rev()
-            .filter(|e| crate::canvas::connectable(&e.kind) && e.parent.is_none())
+            .filter(|e| crate::canvas::connectable(&e.kind) && e.parent.is_none() && !e.locked)
             .find(|e| layout::drawn_bounds(e).inflate(reach).contains(p))
             .map(|e| e.id)
     }

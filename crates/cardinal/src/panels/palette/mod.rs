@@ -1,6 +1,6 @@
-//! The command palette and element finder.
+//! The command palette.
 //!
-//! One overlay serves two modes: the palette lists commands ([`Cmd`]) plus, after two typed characters, the diagram's elements; find mode (`PaletteState::find`) lists elements only.
+//! The overlay lists commands ([`Cmd`]) plus, after two typed characters, the diagram's elements. Searching inside the diagram is the find bar's job, see `crate::canvas`.
 //! `items.rs` builds the candidate list for the current document and `commands.rs` dispatches the chosen [`Cmd`].
 //! Matching is accent- and case-insensitive and requires every typed word to appear in the label.
 use crate::panels::side::Side;
@@ -25,8 +25,6 @@ pub struct PaletteState {
     pub input: Entity<InputState>,
     /// Index of the highlighted row; reset to `0` whenever the query changes.
     pub sel: usize,
-    /// `true` in find mode, which lists elements instead of commands.
-    pub find: bool,
     _sub: Subscription,
 }
 
@@ -43,18 +41,6 @@ impl Workspace {
 
     /// Opens the command palette, or closes it when it is already open.
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_palette_mode(false, window, cx);
-    }
-
-    /// Opens find mode, or closes it when open; does nothing without a document.
-    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.doc().is_none() {
-            return;
-        }
-        self.open_palette_mode(true, window, cx);
-    }
-
-    fn open_palette_mode(&mut self, find: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.is_some() {
             self.palette = None;
             cx.notify();
@@ -62,11 +48,7 @@ impl Workspace {
         }
         self.inspector.cancel_focus();
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(if find {
-                tr!("palette.find_placeholder")
-            } else {
-                tr!("palette.placeholder")
-            })
+            InputState::new(window, cx).placeholder(tr!("palette.placeholder"))
         });
         let sub = cx.subscribe_in(
             &input,
@@ -86,7 +68,6 @@ impl Workspace {
         self.palette = Some(PaletteState {
             input,
             sel: 0,
-            find,
             _sub: sub,
         });
         cx.notify();
@@ -128,11 +109,7 @@ impl Workspace {
                     .py(px(8.0))
                     .text_size(px(12.5))
                     .text_color(t.text_muted)
-                    .child(if self.palette.as_ref().is_some_and(|p| p.find) {
-                        tr!("palette.no_element")
-                    } else {
-                        tr!("palette.no_match")
-                    }),
+                    .child(tr!("palette.no_match")),
             );
         }
         for (i, it) in items.into_iter().enumerate().take(14) {

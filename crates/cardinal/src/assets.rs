@@ -22,6 +22,7 @@ gpui_kit_assets::icon_assets!(
         Copy,
         Download,
         ExternalLink,
+        Files,
         Info,
         Database,
         Grid3x3,

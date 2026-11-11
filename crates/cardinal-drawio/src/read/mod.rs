@@ -154,6 +154,7 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
         String::new(),
     );
     e.style = shape::element_style(&s, r, rounded);
+    e.locked = s.flag("locked");
     preserve(c, &mut e.extra);
     if c.relative() {
         if let Some(off) = c.geometry_point("offset") {
@@ -194,6 +195,7 @@ fn edge_element(
         e.extra.insert(format!("{}{slot}", keys::LABEL_CELL), xml);
     }
     e.style = shape::element_style(&s, Rect::default(), false);
+    e.locked = s.flag("locked");
     e.kind = ElementKind::Line(line);
     e
 }
