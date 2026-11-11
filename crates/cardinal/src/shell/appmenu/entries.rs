@@ -173,6 +173,7 @@ impl Workspace {
             (DiagramKind::Activity, ""),
             (DiagramKind::Wbs, ""),
             (DiagramKind::Free, ""),
+            (DiagramKind::Excalidraw, ""),
             (DiagramKind::SystemDesign, ""),
             (DiagramKind::Class, ""),
             (DiagramKind::UseCase, ""),
@@ -194,6 +195,7 @@ impl Workspace {
                     DiagramKind::Sequence => tr!("menu.kind_sequence"),
                     DiagramKind::State => tr!("menu.kind_state"),
                     DiagramKind::SystemDesign => tr!("menu.kind_system_design"),
+                    DiagramKind::Excalidraw => tr!("menu.kind_excalidraw"),
                 }
                 .to_string(),
                 keys,

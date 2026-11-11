@@ -7,7 +7,7 @@
 //! and in UML diagrams their text is drawn beside the middle of the route.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect};
+use cardinal_core::{Diagram, DiagramKind, Element, ElementKind, LineEnd, Marker, Point, Rect};
 use gpui::Rgba;
 
 use super::*;
@@ -59,7 +59,11 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         .map(|c| cx.adapt(rgba(c)))
         .filter(|_| !cx.p.highlight.contains(&e.id))
         .unwrap_or(ink);
-    let width = (l.width * 1.2).clamp(1.0, 6.0);
+    let width = if d.kind == DiagramKind::Excalidraw {
+        l.width
+    } else {
+        (l.width * 1.2).clamp(1.0, 6.0)
+    };
     cx.out.push(Prim::Path {
         pts: path,
         closed: false,
@@ -67,7 +71,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         stroke: Some(Stroke {
             color,
             width,
-            dashed: l.dashed,
+            dash: super::line_dash(e, l.dashed),
         }),
     });
     let n = pts.len();

@@ -30,6 +30,9 @@ impl Default for Font {
 }
 
 impl Font {
+    /// Excalidraw's hand-drawn family, shipped with the app.
+    pub const HAND_FAMILY: &'static str = "Excalifont";
+
     // `style` is the java.awt.Font bitmask: 1 = bold, 2 = italic.
     /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask.
     pub fn from_legacy(family: &str, size: f32, style: i32) -> Self {

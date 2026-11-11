@@ -50,6 +50,7 @@ pub fn create(d: &mut Diagram, kind: ElementKind, at: Point) -> ElementId {
         Rect::new((at.x - w / 2.0).round(), (at.y - h / 2.0).round(), w, h),
         name,
     );
+    dress(d, id);
     if is_assoc {
         if let Some(e) = d.get_mut(id) {
             e.extra.insert(
@@ -96,13 +97,40 @@ pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -
         }
         _ => def.size,
     };
-    d.add(
+    let id = d.add(
         ElementKind::Shape {
             shape: def.id.to_string(),
         },
         Rect::new((at.x - w / 2.0).round(), (at.y - h / 2.0).round(), w, h),
         text,
-    )
+    );
+    dress(d, id);
+    id
+}
+
+/// Gives the new element `id` the look its diagram starts elements with. On an Excalidraw board those are
+/// Excalidraw's own defaults: a see-through fill, 20 unit [`Font::HAND_FAMILY`] text, round rectangle corners and
+/// arrows with an open head.
+fn dress(d: &mut Diagram, id: ElementId) {
+    if d.kind != DiagramKind::Excalidraw {
+        return;
+    }
+    let Some(e) = d.get_mut(id) else { return };
+    e.style.font = Some(Font {
+        family: Font::HAND_FAMILY.into(),
+        size: 20.0,
+        bold: false,
+        italic: false,
+    });
+    if let ElementKind::Shape { shape } = &e.kind {
+        if shape == "sketch_rectangle" {
+            e.extra.insert(crate::extra::EDGES.into(), "round".into());
+        }
+        e.style.fill = Some(crate::geom::Color(0, 0, 0, 0));
+    }
+    if let Some(l) = e.line_mut() {
+        l.open_arrow = true;
+    }
 }
 
 /// Connects two generic shapes (flowchart, activity, WBS, free diagrams).
@@ -159,6 +187,7 @@ pub fn connect_shapes(
             l.open_arrow = false;
         }
     }
+    dress(d, line);
     Ok(vec![line])
 }
 

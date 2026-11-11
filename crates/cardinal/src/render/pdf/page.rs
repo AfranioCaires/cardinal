@@ -46,7 +46,10 @@ impl Page {
     pub(super) fn stroke(&mut self, s: &Stroke) {
         let (r, g, b) = rgb(s.color);
         self.op(format!("{r:.3} {g:.3} {b:.3} RG {:.2} w", s.width.max(0.5)));
-        self.op(if s.dashed { "[5 3] 0 d" } else { "[] 0 d" });
+        self.op(match s.dash {
+            Some([on, off]) => format!("[{on} {off}] 0 d"),
+            None => "[] 0 d".into(),
+        });
     }
 
     /// Fills and/or strokes the current path, closing it for the stroke when `closed`.

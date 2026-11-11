@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Color, Diagram, Element, ElementId, ElementKind, Point, Rect};
+use cardinal_core::{Color, Diagram, DiagramKind, Element, ElementId, ElementKind, Point, Rect};
 use gpui::Rgba;
 
 use crate::theme::Tokens;
@@ -20,8 +20,14 @@ pub struct Stroke {
     pub color: Rgba,
     /// Line width in diagram units; the painter scales it by zoom with a floor of 0.75 pixels.
     pub width: f32,
-    pub dashed: bool,
+    /// Dash and gap lengths in diagram units, or `None` for a solid line.
+    pub dash: Option<[f32; 2]>,
 }
+
+/// The dash of a dashed line.
+pub const DASH: [f32; 2] = [5.0, 3.0];
+/// The dash of a dotted line; dashes shorter than 2 units are painted with round caps.
+pub const DOT: [f32; 2] = [1.5, 4.0];
 
 /// Horizontal alignment of text inside its rectangle.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -434,7 +440,7 @@ impl Ctx<'_> {
         Some(Stroke {
             color,
             width: STROKE,
-            dashed: false,
+            dash: None,
         })
     }
 }
@@ -454,8 +460,10 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         drawn_lines: Vec::new(),
     };
     let sketchy = is_sketch(d);
+    let excalidraw = d.kind == DiagramKind::Excalidraw;
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
+        pen(&mut cx[from..], e, excalidraw);
         if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
             sketch::roughen(cx, from, sketch::Look::of(e));
         }
@@ -497,7 +505,58 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
 
 /// Whether `d` is drawn as a hand sketch.
 pub fn is_sketch(d: &Diagram) -> bool {
-    d.extra.get(cardinal_core::extra::SKETCH).is_some_and(|v| v == "1")
+    d.kind == DiagramKind::Excalidraw
+        || d.extra.get(cardinal_core::extra::SKETCH).is_some_and(|v| v == "1")
+}
+
+/// Applies the outline width, dash and corner extras of `e` to its primitives from `from`.
+///
+/// On an Excalidraw board outlines default to 1 unit, Excalidraw's own 2 pixel pen. Lines take their dash from
+/// [`line_dash`] instead, so their arrowheads stay solid.
+fn pen(out: &mut [Prim], e: &Element, excalidraw: bool) {
+    if e.kind.is_line() {
+        return;
+    }
+    let width = e
+        .extra
+        .get(cardinal_core::extra::STROKE_WIDTH)
+        .and_then(|w| w.parse::<f32>().ok())
+        .or(excalidraw.then_some(1.0));
+    let dash = match e.extra.get(cardinal_core::extra::STROKE_STYLE).map(String::as_str) {
+        Some("dashed") => Some(DASH),
+        Some("dotted") => Some(DOT),
+        _ => None,
+    };
+    let round = e
+        .extra
+        .get(cardinal_core::extra::EDGES)
+        .is_some_and(|v| v == "round");
+    for p in out {
+        let stroke = match p {
+            Prim::Rect {
+                r, stroke, radius, ..
+            } => {
+                if round && *radius < 0.5 {
+                    *radius = crate::render::glyphs::rounded_radius(*r);
+                }
+                stroke
+            }
+            Prim::Ellipse { stroke, .. } | Prim::Path { stroke, .. } => stroke,
+            _ => continue,
+        };
+        if let Some(s) = stroke {
+            s.width = width.unwrap_or(s.width);
+            s.dash = dash.or(s.dash);
+        }
+    }
+}
+
+/// The dash of line `e`: dotted when its [`cardinal_core::extra::STROKE_STYLE`] says so, else dashed when `dashed`.
+pub(super) fn line_dash(e: &Element, dashed: bool) -> Option<[f32; 2]> {
+    match e.extra.get(cardinal_core::extra::STROKE_STYLE).map(String::as_str) {
+        Some("dotted") => Some(DOT),
+        _ => dashed.then_some(DASH),
+    }
 }
 
 /// Whether `e` is painted before the links: wide top-level text boxes and legends, and container shapes

@@ -61,17 +61,20 @@ pub enum DiagramKind {
     State,
     /// Software architecture: clients, services, stores and the traffic between them.
     SystemDesign,
+    /// A hand-drawn whiteboard with Excalidraw's tools and look, read from and saved to `.excalidraw` files.
+    Excalidraw,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 11] = [
+    pub const ALL: [DiagramKind; 12] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
+        DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
         DiagramKind::Class,
         DiagramKind::UseCase,
@@ -80,11 +83,12 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 9] = [
+    pub const SHAPE_KINDS: [DiagramKind; 10] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
+        DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
         DiagramKind::Class,
         DiagramKind::UseCase,
@@ -114,6 +118,7 @@ impl DiagramKind {
             DiagramKind::Sequence => tr!("core.diagram_kind.sequence"),
             DiagramKind::State => tr!("core.diagram_kind.state"),
             DiagramKind::SystemDesign => tr!("core.diagram_kind.system_design"),
+            DiagramKind::Excalidraw => tr!("core.diagram_kind.excalidraw"),
         }
     }
 
@@ -132,7 +137,8 @@ impl DiagramKind {
             | DiagramKind::UseCase
             | DiagramKind::Sequence
             | DiagramKind::State
-            | DiagramKind::SystemDesign => "tpLivre",
+            | DiagramKind::SystemDesign
+            | DiagramKind::Excalidraw => "tpLivre",
         }
     }
 

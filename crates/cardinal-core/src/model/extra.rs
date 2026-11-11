@@ -18,6 +18,12 @@ pub const SEED: &str = "seed";
 pub const ROUGHNESS: &str = "roughness";
 /// Element extra: how a hand-drawn shape is filled: `hachure`, `cross-hatch` or `solid` (the default).
 pub const FILL_STYLE: &str = "fill_style";
+/// Element extra: width of its outline in diagram units, overriding the kind's own.
+pub const STROKE_WIDTH: &str = "stroke_width";
+/// Element extra: `dashed` or `dotted` outline; solid when absent.
+pub const STROKE_STYLE: &str = "stroke_style";
+/// Shape extra: `round` gives a rectangle rounded corners.
+pub const EDGES: &str = "edges";
 /// Associative entity extra: name of the relationship it reifies.
 pub const RELATIONSHIP: &str = "relationship";
 /// Entity extra: attributes collapsed out of view, one `name[type]` per line, converted to plain fields.

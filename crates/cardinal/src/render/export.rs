@@ -53,10 +53,11 @@ fn stroke_attr(s: &Option<Stroke>) -> String {
             " stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"{}",
             col(s.color),
             s.width,
-            if s.dashed {
-                " stroke-dasharray=\"5 3\""
-            } else {
-                ""
+            match s.dash {
+                Some([on, off]) if on < 2.0 =>
+                    format!(" stroke-dasharray=\"{on} {off}\" stroke-linecap=\"round\""),
+                Some([on, off]) => format!(" stroke-dasharray=\"{on} {off}\""),
+                None => String::new(),
             }
         ),
         None => String::new(),

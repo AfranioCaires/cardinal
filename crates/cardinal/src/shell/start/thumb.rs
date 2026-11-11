@@ -81,6 +81,14 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
             shape(Note, 70.0, 46.0, 30.0, 20.0),
             line(&[(42.0, 29.0), (58.0, 26.0)]),
         ],
+        DiagramKind::Excalidraw => vec![
+            shape(Rounded, 6.0, 20.0, 32.0, 24.0),
+            shape(Diamond, 46.0, 16.0, 30.0, 32.0),
+            shape(Ellipse, 86.0, 20.0, 28.0, 24.0),
+            line(&[(38.0, 32.0), (46.0, 32.0)]),
+            line(&[(76.0, 32.0), (86.0, 32.0)]),
+            line(&[(12.0, 56.0), (24.0, 50.0), (36.0, 58.0), (50.0, 52.0)]),
+        ],
         DiagramKind::SystemDesign => vec![
             shape(Rounded, 4.0, 24.0, 28.0, 22.0),
             shape(Rounded, 46.0, 24.0, 28.0, 22.0),

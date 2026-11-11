@@ -46,7 +46,7 @@ pub(super) fn table(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &St
         stroke: Some(Stroke {
             color: mix(t.header_fill, ink, 0.3),
             width: 1.0,
-            dashed: false,
+            dash: None,
         }),
     });
     cx.out.push(Prim::Rect {
@@ -83,7 +83,7 @@ pub(super) fn table(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &St
                 stroke: Some(Stroke {
                     color: muted,
                     width: 1.0,
-                    dashed: true,
+                    dash: Some(DASH),
                 }),
             });
             continue;

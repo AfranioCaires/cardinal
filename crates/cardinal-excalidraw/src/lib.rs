@@ -29,7 +29,7 @@ pub use write::write;
 /// An Excalidraw scene converted into a Cardinal diagram.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
-    /// The scene as a hand-drawn [`cardinal_core::DiagramKind::Free`] diagram.
+    /// The scene as a [`cardinal_core::DiagramKind::Excalidraw`] board.
     pub diagram: Diagram,
     /// Human-readable notes about content that was approximated or left out while importing.
     pub warnings: Vec<String>,

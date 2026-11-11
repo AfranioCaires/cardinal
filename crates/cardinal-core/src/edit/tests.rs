@@ -98,3 +98,28 @@ fn flowchart_links_are_arrows_and_eap_packages_meet_at_a_bar() {
     );
     assert_eq!(e.get(made[0]).unwrap().kind.label(), "Connector bar");
 }
+
+#[test]
+fn excalidraw_boards_start_elements_with_excalidraw_defaults() {
+    let mut d = Diagram::new(DiagramKind::Excalidraw, "");
+    let a = create_shape(
+        &mut d,
+        crate::shapes::def("sketch_rectangle").unwrap(),
+        Point::new(100.0, 100.0),
+    );
+    let b = create_shape(
+        &mut d,
+        crate::shapes::def("sketch_ellipse").unwrap(),
+        Point::new(400.0, 100.0),
+    );
+    let line = *connect_shapes(&mut d, a, b).unwrap().last().unwrap();
+    let rect = d.get(a).unwrap();
+    assert_eq!(rect.style.fill.map(|c| c.3), Some(0));
+    assert_eq!(rect.style.font.as_ref().unwrap().family, Font::HAND_FAMILY);
+    assert_eq!(
+        rect.extra.get(crate::extra::EDGES).map(String::as_str),
+        Some("round")
+    );
+    assert!(d.get(b).unwrap().extra.get(crate::extra::EDGES).is_none());
+    assert!(d.get(line).unwrap().line().unwrap().open_arrow);
+}

@@ -9,9 +9,10 @@ use serde_json::Value;
 use crate::format::{color, family_name, num, stroke, text};
 use crate::{keys, Error, Scene};
 
-/// Reads an Excalidraw scene, or the JSON Excalidraw puts on the clipboard, into a hand-drawn free diagram.
+/// Reads an Excalidraw scene, or the JSON Excalidraw puts on the clipboard, into an
+/// [`DiagramKind::Excalidraw`] board.
 ///
-/// Rectangles, ellipses and diamonds become free shapes, frames become containers, arrows and lines become
+/// Rectangles, ellipses and diamonds become the board's shapes, keeping their pen width, dash and corners, frames become containers, arrows and lines become
 /// lines attached to the elements they are bound to, freehand strokes become freehand lines, and text bound to
 /// a container becomes that container's label. Groups are kept by their outermost group. Images, embeds and
 /// rotation have no Cardinal counterpart and are reported in the warnings.
@@ -30,14 +31,10 @@ pub fn read(input: &str) -> Result<Scene, Error> {
         })
         .unwrap_or_default();
     let mut r = Reader {
-        d: Diagram::new(DiagramKind::Free, "Excalidraw"),
+        d: Diagram::new(DiagramKind::Excalidraw, "Excalidraw"),
         ids: HashMap::new(),
         warnings: Vec::new(),
     };
-    let sketchy = live.iter().any(|v| num(v, "roughness", 1.0) > 0.0);
-    if sketchy || live.is_empty() {
-        r.d.extra.insert(extra::SKETCH.into(), "1".into());
-    }
     for v in &live {
         let bound = !text(v, "containerId").is_empty() && text(v, "type") == "text";
         if !bound && converts(text(v, "type")) {
@@ -149,12 +146,15 @@ impl Reader {
             "rectangle" | "ellipse" | "diamond" if exported.is_some() => {
                 Element::new(id, shape(exported.unwrap_or_default()), bounds(v), "")
             }
-            "rectangle" if v.get("roundness").is_some_and(|r| !r.is_null()) => {
-                Element::new(id, shape("free_rounded_rectangle"), bounds(v), "")
+            "rectangle" => {
+                let mut r = Element::new(id, shape("sketch_rectangle"), bounds(v), "");
+                if v.get("roundness").is_some_and(|r| !r.is_null()) {
+                    r.extra.insert(extra::EDGES.into(), "round".into());
+                }
+                r
             }
-            "rectangle" => Element::new(id, shape("free_rectangle"), bounds(v), ""),
-            "ellipse" => Element::new(id, shape("free_circle"), bounds(v), ""),
-            "diamond" => Element::new(id, shape("free_diamond"), bounds(v), ""),
+            "ellipse" => Element::new(id, shape("sketch_ellipse"), bounds(v), ""),
+            "diamond" => Element::new(id, shape("sketch_diamond"), bounds(v), ""),
             "frame" | "magicframe" => {
                 let mut f = Element::new(id, shape("free_container"), bounds(v), text(v, "name"));
                 f.container = true;
@@ -344,5 +344,14 @@ fn keep_look(e: &mut Element, v: &Value) {
     let fill = text(v, "fillStyle");
     if matches!(fill, "hachure" | "cross-hatch" | "solid") {
         e.extra.insert(extra::FILL_STYLE.into(), fill.into());
+    }
+    let dash = text(v, "strokeStyle");
+    if matches!(dash, "dashed" | "dotted") {
+        e.extra.insert(extra::STROKE_STYLE.into(), dash.into());
+    }
+    let width = num(v, "strokeWidth", 2.0);
+    if e.line().is_none() && (width - 2.0).abs() > 0.01 {
+        e.extra
+            .insert(extra::STROKE_WIDTH.into(), (width / 2.0).to_string());
     }
 }

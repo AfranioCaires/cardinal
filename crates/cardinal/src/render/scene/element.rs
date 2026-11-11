@@ -113,7 +113,7 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
             let stroke = Some(Stroke {
                 color: ink,
                 width: 1.3,
-                dashed: a.optional,
+                dash: a.optional.then_some(DASH),
             });
             cx.out.push(Prim::Ellipse {
                 r: circle,

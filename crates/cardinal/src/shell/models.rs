@@ -28,6 +28,7 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::Sequence => tr!("shell.chip.sequence"),
         DiagramKind::State => tr!("shell.chip.state"),
         DiagramKind::SystemDesign => tr!("shell.chip.system_design"),
+        DiagramKind::Excalidraw => tr!("shell.chip.excalidraw"),
     }
 }
 

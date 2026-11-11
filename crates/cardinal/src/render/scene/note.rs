@@ -27,7 +27,7 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
             stroke: Some(Stroke {
                 color: t.hairline_strong,
                 width: 1.0,
-                dashed: false,
+                dash: None,
             }),
             radius: if text_kind == 3 { 8.0 } else { 2.0 },
         });
@@ -77,7 +77,7 @@ pub(super) fn legend(cx: &mut Ctx, e: &Element, items: &[cardinal_core::LegendIt
         stroke: Some(Stroke {
             color: t.hairline_strong,
             width: 1.0,
-            dashed: false,
+            dash: None,
         }),
         radius: 3.0,
     });
@@ -102,7 +102,7 @@ pub(super) fn legend(cx: &mut Ctx, e: &Element, items: &[cardinal_core::LegendIt
                 stroke: Some(Stroke {
                     color: ink,
                     width: 1.0,
-                    dashed: false,
+                    dash: None,
                 }),
                 radius: 2.0,
             });

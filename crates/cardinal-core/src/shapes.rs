@@ -151,7 +151,7 @@ const fn s(
 
 use DiagramKind::{
     Activity as A, Class as C, Flowchart as F, Free as L, Sequence as Q, State as T,
-    SystemDesign as Y, UseCase as U, Wbs as E,
+    Excalidraw as X, SystemDesign as Y, UseCase as U, Wbs as E,
 };
 use Glyph::*;
 use Icon::*;
@@ -687,6 +687,36 @@ pub const SHAPES: &[ShapeDef] = &[
         150.0,
         60.0,
         "shapes.text.uml_note",
+    ),
+    s(
+        X,
+        "sketch_rectangle",
+        "",
+        "shapes.label.sketch_rectangle",
+        Rect,
+        120.0,
+        80.0,
+        "",
+    ),
+    s(
+        X,
+        "sketch_diamond",
+        "",
+        "shapes.label.sketch_diamond",
+        Diamond,
+        120.0,
+        80.0,
+        "",
+    ),
+    s(
+        X,
+        "sketch_ellipse",
+        "",
+        "shapes.label.sketch_ellipse",
+        Ellipse,
+        120.0,
+        80.0,
+        "",
     ),
     s(
         Y,

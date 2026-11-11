@@ -11,7 +11,7 @@ use gpui::CursorStyle;
 
 use super::{handles, ports, push_outline, resizable, resize_cursor, HANDLE, PORT_R};
 use crate::doc::Document;
-use crate::render::scene::{self, Paint, Prim, Stroke};
+use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
 use crate::theme::Tokens;
 use crate::tools::Tool;
 use crate::workspace::{Drag, Workspace};
@@ -65,7 +65,7 @@ impl Workspace {
         let sel_stroke = Some(Stroke {
             color: t.selection,
             width: 1.25 / zoom,
-            dashed: false,
+            dash: None,
         });
         if let Some(Hit::Element(h) | Hit::Field(h, _)) = self.hover {
             if !doc.selection.contains(&h) && matches!(self.drag, Drag::None | Drag::Link { .. }) {
@@ -79,7 +79,7 @@ impl Workspace {
                         Stroke {
                             color: c,
                             width: 1.0 / zoom,
-                            dashed: false,
+                            dash: None,
                         },
                     );
                 }
@@ -116,7 +116,7 @@ impl Workspace {
                     stroke: Some(Stroke {
                         color: t.raised,
                         width: 1.0 / zoom,
-                        dashed: false,
+                        dash: None,
                     }),
                 });
             }
@@ -125,7 +125,7 @@ impl Workspace {
             if let Some(e) = doc.diagram.get(*id) {
                 let group = matches!(e.kind, cardinal_core::ElementKind::Group);
                 let s = Stroke {
-                    dashed: group,
+                    dash: group.then_some(DASH),
                     ..sel_stroke.unwrap()
                 };
                 push_outline(&mut over, &doc.diagram, e, s);
@@ -145,7 +145,7 @@ impl Workspace {
             let stroke = Some(Stroke {
                 color: t.selection,
                 width: 1.25 / zoom,
-                dashed: false,
+                dash: None,
             });
             if split {
                 over.push(Prim::Ellipse {
@@ -170,7 +170,7 @@ impl Workspace {
                 stroke: Some(Stroke {
                     color: t.selection,
                     width: 1.0 / zoom,
-                    dashed: false,
+                    dash: None,
                 }),
             });
         }
@@ -204,7 +204,7 @@ impl Workspace {
                         stroke: Some(Stroke {
                             color: t.selection,
                             width: 1.25 / zoom,
-                            dashed: false,
+                            dash: None,
                         }),
                         radius: 1.0 / zoom,
                     });
@@ -220,7 +220,7 @@ impl Workspace {
                     stroke: Some(Stroke {
                         color: t.ink,
                         width: 1.5,
-                        dashed: false,
+                        dash: None,
                     }),
                 });
             }
@@ -231,7 +231,7 @@ impl Workspace {
                     stroke: Some(Stroke {
                         color: t.selection,
                         width: 1.0 / zoom,
-                        dashed: false,
+                        dash: None,
                     }),
                     radius: 0.0,
                 });
@@ -246,7 +246,7 @@ impl Workspace {
                             stroke: Some(Stroke {
                                 color: t.selection,
                                 width: 1.5 / zoom,
-                                dashed: true,
+                                dash: Some(DASH),
                             }),
                             radius: 4.0 / zoom,
                         },
@@ -262,7 +262,7 @@ impl Workspace {
                         stroke: Some(Stroke {
                             color: t.selection,
                             width: 1.5 / zoom,
-                            dashed: true,
+                            dash: Some(DASH),
                         }),
                     });
                 }
@@ -319,7 +319,7 @@ fn link_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
     let stroke = Some(Stroke {
         color: t.accent_text,
         width: 1.3 * u,
-        dashed: false,
+        dash: None,
     });
     over.push(Prim::Rect {
         r,
@@ -327,7 +327,7 @@ fn link_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
         stroke: Some(Stroke {
             color: t.hairline_strong,
             width: u,
-            dashed: false,
+            dash: None,
         }),
         radius: 3.0 * u,
     });
@@ -374,7 +374,7 @@ fn lock_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
         stroke: Some(Stroke {
             color: ink,
             width: 1.4 * u,
-            dashed: false,
+            dash: None,
         }),
     });
     over.push(Prim::Rect {

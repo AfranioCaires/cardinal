@@ -87,7 +87,7 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
                 None
             } else {
                 cx.stroke(ink).map(|st| Stroke {
-                    dashed: part.dashed,
+                    dash: part.dashed.then_some(DASH),
                     ..st
                 })
             },

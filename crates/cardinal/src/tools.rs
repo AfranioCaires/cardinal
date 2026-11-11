@@ -72,10 +72,14 @@ impl Tool {
                 [Tool::Select, Tool::Hand]
                     .into_iter()
                     .chain(shapes)
-                    .chain([Tool::Link, Tool::Text, Tool::Comment])
+                    .chain([Tool::Link, Tool::Text])
+                    .chain((k != DiagramKind::Excalidraw).then_some(Tool::Comment))
                     .chain(
-                        matches!(k, DiagramKind::Free | DiagramKind::SystemDesign)
-                            .then_some(Tool::Pen),
+                        matches!(
+                            k,
+                            DiagramKind::Free | DiagramKind::SystemDesign | DiagramKind::Excalidraw
+                        )
+                        .then_some(Tool::Pen),
                     )
                     .collect()
             }

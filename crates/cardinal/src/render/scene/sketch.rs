@@ -6,7 +6,7 @@ use roughr::{Point2D, Srgba};
 use super::{Prim, Stroke};
 
 /// Font of text in hand-drawn diagrams: Excalifont, the font Excalidraw draws in, embedded with the app.
-pub const HAND_FONT: &str = "Excalifont";
+pub const HAND_FONT: &str = cardinal_core::Font::HAND_FAMILY;
 
 /// Scale of text set in [`HAND_FONT`], which runs wider than the UI font, so labels still fit their shapes.
 const HAND_SCALE: f32 = 0.92;
@@ -127,7 +127,7 @@ fn options(
     linear: bool,
 ) -> Options {
     let width = stroke.map_or(1.0, |s| s.width) * WIDTH_SCALE;
-    let dashed = stroke.is_some_and(|s| s.dashed);
+    let dashed = stroke.is_some_and(|s| s.dash.is_some());
     let mut b = OptionsBuilder::default();
     b.seed(look.seed as u64)
         .bowing(1.0)
@@ -190,17 +190,32 @@ fn emit(
                 let pen = Stroke {
                     color,
                     width: width / 2.0,
-                    dashed: false,
+                    dash: None,
                 };
                 prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
             }
             (OpSetType::Path, _, Some(s)) => {
-                let pen = Stroke { width, ..s };
+                let pen = Stroke {
+                    width,
+                    dash: hand_dash(s.dash, width),
+                    ..s
+                };
                 prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
             }
             _ => {}
         }
     }
+}
+
+/// Excalidraw's dash for a pen `width` wide: dots for a dotted line, long dashes otherwise, with gaps growing with the pen.
+fn hand_dash(dash: Option<[f32; 2]>, width: f32) -> Option<[f32; 2]> {
+    dash.map(|d| {
+        if d == super::DOT {
+            [1.5, 6.0 + width]
+        } else {
+            [8.0, 8.0 + width]
+        }
+    })
 }
 
 fn open(pts: Vec<Point>, s: Stroke) -> Prim {
@@ -277,7 +292,7 @@ mod tests {
             stroke: Some(Stroke {
                 color: ink(),
                 width: 1.0,
-                dashed: false,
+                dash: None,
             }),
             radius: 0.0,
         }]

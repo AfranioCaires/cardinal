@@ -32,7 +32,8 @@ pub fn mermaid(d: &Diagram) -> String {
         | DiagramKind::Activity
         | DiagramKind::Wbs
         | DiagramKind::Free
-        | DiagramKind::SystemDesign => crate::flowchart(d),
+        | DiagramKind::SystemDesign
+        | DiagramKind::Excalidraw => crate::flowchart(d),
         DiagramKind::Logical => logical(d),
         _ => conceptual(d),
     }

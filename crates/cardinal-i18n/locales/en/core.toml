@@ -10,6 +10,7 @@ use_case = "UML use case"
 sequence = "UML sequence"
 state = "UML state machine"
 system_design = "System design"
+excalidraw = "Excalidraw"
 
 [element_kind]
 group = "Group"

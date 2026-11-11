@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use cardinal_core::layout::{drawn_bounds, route};
 use cardinal_core::shapes::{glyph, Glyph};
 use cardinal_core::{
-    extra, Bends, Diagram, Element, ElementId, ElementKind, Line, LinePath, Marker, Point,
-    TextAlign,
+    extra, Bends, Diagram, DiagramKind, Element, ElementId, ElementKind, Line, LinePath, Marker,
+    Point, TextAlign,
 };
 use serde_json::{json, Map, Value};
 
@@ -111,7 +111,8 @@ impl<'a> Writer<'a> {
         }
         Self {
             d,
-            sketch: d.extra.get(extra::SKETCH).is_some_and(|v| v == "1"),
+            sketch: d.kind == DiagramKind::Excalidraw
+                || d.extra.get(extra::SKETCH).is_some_and(|v| v == "1"),
             ids,
             arrows,
         }
@@ -150,6 +151,17 @@ impl<'a> Writer<'a> {
         }
         if let Some(f) = e.extra.get(extra::FILL_STYLE) {
             m.insert("fillStyle".into(), json!(f));
+        }
+        if let Some(w) = e
+            .extra
+            .get(extra::STROKE_WIDTH)
+            .and_then(|w| w.parse::<f32>().ok())
+        {
+            m.insert("strokeWidth".into(), json!(w * 2.0));
+        }
+        let dash = e.extra.get(extra::STROKE_STYLE).map(String::as_str);
+        if let Some(s @ ("dashed" | "dotted")) = dash {
+            m.insert("strokeStyle".into(), json!(s));
         }
         let stroke = e
             .style
@@ -242,10 +254,18 @@ impl<'a> Writer<'a> {
             _ => ("rectangle", false),
         };
         let mut m = self.base(e, kind, b.x, b.y, b.w, b.h);
-        if round {
-            m.insert("roundness".into(), json!({ "type": 3 }));
+        let edges = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
+        if kind == "rectangle" {
+            m.insert(
+                "roundness".into(),
+                [Value::Null, json!({ "type": 3 })][(round || edges) as usize].clone(),
+            );
         }
-        if let ElementKind::Shape { shape } = &e.kind {
+        let foreign = match &e.kind {
+            ElementKind::Shape { shape } if !shape.starts_with("sketch_") => Some(shape),
+            _ => None,
+        };
+        if let Some(shape) = foreign {
             let custom = m.entry("customData").or_insert_with(|| json!({}));
             if let Some(c) = custom.as_object_mut() {
                 c.insert(keys::SHAPE.into(), json!(shape));
@@ -397,9 +417,13 @@ impl<'a> Writer<'a> {
         let has_text = !e.text.trim().is_empty();
         m.insert("points".into(), Value::Array(points));
         m.insert("strokeWidth".into(), json!(l.width * 2.0));
+        let dotted = e
+            .extra
+            .get(extra::STROKE_STYLE)
+            .is_some_and(|s| s == "dotted");
         m.insert(
             "strokeStyle".into(),
-            json!(["solid", "dashed"][l.dashed as usize]),
+            json!(["solid", "dashed", "dotted"][[l.dashed as usize, 2][dotted as usize]]),
         );
         m.insert("boundElements".into(), self.bound_text(has_text, &text_id));
         if freehand {

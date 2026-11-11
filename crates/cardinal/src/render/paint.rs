@@ -80,8 +80,8 @@ fn stroke_poly(v: &View, pts: &[Point], closed: bool, s: &Stroke, window: &mut W
     }
     let w = (s.width * v.zoom).max(0.75);
     let mut b = PathBuilder::stroke(px(w));
-    if s.dashed {
-        b = b.dash_array(&[px(5.0 * v.zoom), px(3.0 * v.zoom)]);
+    if let Some([on, off]) = s.dash {
+        b = b.dash_array(&[px(on * v.zoom), px(off * v.zoom)]);
     }
     b.move_to(v.to_screen(pts[0]));
     for p in &pts[1..] {
@@ -138,7 +138,7 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                     Some(s) => (px((s.width * v.zoom).max(0.75)), hsla(s.color)),
                     None => (px(0.0), gpui::transparent_black()),
                 };
-                if stroke.is_some_and(|s| s.dashed) {
+                if stroke.is_some_and(|s| s.dash.is_some()) {
                     if let Some(f) = fill {
                         window.paint_quad(quad(
                             b,
@@ -169,7 +169,7 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                 }
             }
             Prim::Ellipse { r, fill, stroke } => {
-                if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dashed) {
+                if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
                     let b = v.rect(*r);
                     let (bw, bc) = match stroke {
                         Some(s) => (px((s.width * v.zoom).max(0.75)), hsla(s.color)),

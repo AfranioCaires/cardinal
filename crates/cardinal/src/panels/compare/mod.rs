@@ -63,7 +63,7 @@ impl Workspace {
                     Some(Prim::Rect {
                         r: layout::drawn_bounds(e).inflate(5.0),
                         fill: None,
-                        stroke: Some(Stroke { color, width: 2.0, dashed: false }),
+                        stroke: Some(Stroke { color, width: 2.0, dash: None}),
                         radius: 4.0,
                     })
                 })

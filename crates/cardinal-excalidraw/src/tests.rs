@@ -45,10 +45,11 @@ fn scenes_are_recognized() {
 fn reading_maps_shapes_text_lines_and_groups() {
     let scene = read(SCENE).unwrap();
     let d = &scene.diagram;
-    assert_eq!(d.extra.get(extra::SKETCH).map(String::as_str), Some("1"));
+    assert_eq!(d.kind, cardinal_core::DiagramKind::Excalidraw);
     let by_text = |t: &str| d.elements.iter().find(|e| e.text == t).unwrap();
     let api = by_text("API");
-    assert!(matches!(&api.kind, ElementKind::Shape { shape } if shape == "free_rounded_rectangle"));
+    assert!(matches!(&api.kind, ElementKind::Shape { shape } if shape == "sketch_rectangle"));
+    assert_eq!(api.extra.get(extra::EDGES).map(String::as_str), Some("round"));
     assert_eq!(api.style.font.as_ref().unwrap().size, 20.0);
     assert!(api.style.border.is_none(), "default ink follows the theme");
     let line = d
