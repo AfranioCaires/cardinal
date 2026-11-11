@@ -191,7 +191,7 @@ pub fn connect_shapes(
     let d_kind = d.kind;
     if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
         match d_kind {
-            DiagramKind::Wbs => {}
+            DiagramKind::Wbs | DiagramKind::Tree => {}
             DiagramKind::OrgChart => l.path = LinePath::Orthogonal,
             _ => {
                 l.b.arrow = true;
@@ -199,8 +199,35 @@ pub fn connect_shapes(
             }
         }
     }
+    if let Some(answer) = branch_answer(d, a, line) {
+        if let Some(e) = d.get_mut(line) {
+            e.text = answer.into();
+        }
+    }
     dress(d, line);
     Ok(vec![line])
+}
+
+/// The answer a new branch `line` out of decision tree question `a` starts with: yes for the first branch, no
+/// for the second, none after that or when `a` is not a question.
+fn branch_answer(d: &Diagram, a: ElementId, line: ElementId) -> Option<&'static str> {
+    let question = matches!(
+        d.get(a).map(|e| &e.kind),
+        Some(ElementKind::Shape { shape }) if shape == "tree_question"
+    );
+    if d.kind != DiagramKind::Tree || !question {
+        return None;
+    }
+    let before = d
+        .elements
+        .iter()
+        .filter(|e| e.id != line)
+        .filter_map(|e| e.line())
+        .filter(|l| l.a.element == Some(a))
+        .count();
+    [tr!("core.tree.yes"), tr!("core.tree.no")]
+        .get(before)
+        .copied()
 }
 
 /// Draws a line from `a` to `b` the way the arrow and line tools do. Each end is glued to the element given with

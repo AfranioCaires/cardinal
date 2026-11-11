@@ -270,6 +270,7 @@ impl Workspace {
                 let doc = self.doc_mut().unwrap();
                 let ids = doc.selection.clone();
                 doc.diagram.adopt(&ids);
+                cardinal_layout::keep_arranged(&mut doc.diagram);
                 doc.touch();
             }
             Drag::Move {

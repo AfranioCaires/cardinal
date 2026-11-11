@@ -69,11 +69,14 @@ pub enum DiagramKind {
     Wireframe,
     /// People and areas of an organization, as a tree laid out automatically.
     OrgChart,
+    /// Decision trees (questions, answers on the branches, outcomes) and feature trees (product, modules,
+    /// features with a status), laid out automatically.
+    Tree,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 15] = [
+    pub const ALL: [DiagramKind; 16] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -85,6 +88,7 @@ impl DiagramKind {
         DiagramKind::SystemDesign,
         DiagramKind::Wireframe,
         DiagramKind::OrgChart,
+        DiagramKind::Tree,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -92,7 +96,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 12] = [
+    pub const SHAPE_KINDS: [DiagramKind; 13] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -101,6 +105,7 @@ impl DiagramKind {
         DiagramKind::SystemDesign,
         DiagramKind::Wireframe,
         DiagramKind::OrgChart,
+        DiagramKind::Tree,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -133,6 +138,7 @@ impl DiagramKind {
             DiagramKind::Excalidraw => tr!("core.diagram_kind.excalidraw"),
             DiagramKind::Wireframe => tr!("core.diagram_kind.wireframe"),
             DiagramKind::OrgChart => tr!("core.diagram_kind.org_chart"),
+            DiagramKind::Tree => tr!("core.diagram_kind.tree"),
         }
     }
 
@@ -154,7 +160,8 @@ impl DiagramKind {
             | DiagramKind::SystemDesign
             | DiagramKind::Excalidraw
             | DiagramKind::Wireframe
-            | DiagramKind::OrgChart => "tpLivre",
+            | DiagramKind::OrgChart
+            | DiagramKind::Tree => "tpLivre",
         }
     }
 

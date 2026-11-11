@@ -57,6 +57,8 @@ pub enum Glyph {
     Ui(Widget),
     /// An org chart card: a round avatar with the person's initials, then the name and, below it, the role.
     Person,
+    /// A feature tree node: a rounded box with a status dot before its name.
+    Feature,
 }
 
 /// The pieces of wireframes.
@@ -91,6 +93,9 @@ pub enum Widget {
     /// A small symbol, named by the element's [`crate::extra::UI_ICON`].
     Icon,
 }
+
+/// The statuses of a feature tree node, from not started to finished; the first is the default.
+pub const STATUSES: [&str; 3] = ["planned", "doing", "done"];
 
 /// The symbols a wireframe icon can show, in picker order; the first is the default.
 pub const UI_ICONS: [&str; 8] = [
@@ -199,7 +204,8 @@ const fn s(
 
 use DiagramKind::{
     Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, OrgChart as O,
-    Sequence as Q, State as T, SystemDesign as Y, UseCase as U, Wbs as E, Wireframe as W,
+    Sequence as Q, State as T, SystemDesign as Y, Tree as R, UseCase as U, Wbs as E,
+    Wireframe as W,
 };
 use Glyph::*;
 use Icon::*;
@@ -1085,6 +1091,36 @@ pub const SHAPES: &[ShapeDef] = &[
         160.0,
         44.0,
         "shapes.text.org_unit",
+    ),
+    s(
+        R,
+        "tree_question",
+        "",
+        "shapes.label.tree_question",
+        Diamond,
+        150.0,
+        70.0,
+        "shapes.text.tree_question",
+    ),
+    s(
+        R,
+        "tree_result",
+        "",
+        "shapes.label.tree_result",
+        Rounded,
+        130.0,
+        44.0,
+        "shapes.text.tree_result",
+    ),
+    s(
+        R,
+        "tree_feature",
+        "",
+        "shapes.label.tree_feature",
+        Feature,
+        160.0,
+        40.0,
+        "shapes.text.tree_feature",
     ),
 ];
 

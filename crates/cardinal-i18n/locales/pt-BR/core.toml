@@ -14,6 +14,7 @@ system_design = "System design"
 excalidraw = "Excalidraw"
 wireframe = "Wireframe"
 org_chart = "Organograma"
+tree = "Árvore"
 
 [element_kind]
 group = "Grupo"
@@ -89,3 +90,7 @@ sync_message = "Mensagem síncrona"
 async_message = "Mensagem assíncrona"
 reply = "Retorno"
 transition = "Transição"
+
+[tree]
+yes = "sim"
+no = "não"

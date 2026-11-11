@@ -283,3 +283,27 @@ fn nested_fields_move_together() {
         "a nested field stays inside its parent"
     );
 }
+
+#[test]
+fn branches_out_of_a_tree_question_start_as_yes_then_no() {
+    let mut d = Diagram::new(DiagramKind::Tree, "t");
+    let def = |id| crate::shapes::def(id).unwrap();
+    let q = create_shape(&mut d, def("tree_question"), Point::new(0.0, 0.0));
+    let texts: Vec<String> = (0..3)
+        .map(|i| {
+            let r = create_shape(
+                &mut d,
+                def("tree_result"),
+                Point::new(300.0, i as f32 * 90.0),
+            );
+            let line = connect_shapes(&mut d, q, r).unwrap()[0];
+            d.get(line).unwrap().text.clone()
+        })
+        .collect();
+    assert_eq!(texts, ["yes", "no", ""]);
+    assert!(d
+        .elements
+        .iter()
+        .filter_map(|e| e.line())
+        .all(|l| !l.b.arrow));
+}

@@ -100,6 +100,17 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
             line(&[(76.0, 32.0), (86.0, 32.0)]),
             line(&[(12.0, 56.0), (24.0, 50.0), (36.0, 58.0), (50.0, 52.0)]),
         ],
+        DiagramKind::Tree => vec![
+            shape(Diamond, 4.0, 22.0, 34.0, 24.0),
+            shape(Diamond, 52.0, 6.0, 30.0, 20.0),
+            shape(Rounded, 52.0, 44.0, 30.0, 16.0),
+            shape(Rounded, 94.0, 2.0, 24.0, 12.0),
+            shape(Rounded, 94.0, 20.0, 24.0, 12.0),
+            line(&[(38.0, 34.0), (52.0, 16.0)]),
+            line(&[(38.0, 34.0), (52.0, 52.0)]),
+            line(&[(82.0, 16.0), (94.0, 8.0)]),
+            line(&[(82.0, 16.0), (94.0, 26.0)]),
+        ],
         DiagramKind::OrgChart => vec![
             shape(Person, 4.0, 26.0, 34.0, 16.0),
             shape(Person, 52.0, 6.0, 34.0, 14.0),

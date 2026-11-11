@@ -39,7 +39,7 @@ pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
             layout_logical(d, opts)
         }
         cardinal_core::DiagramKind::Conceptual => layout_conceptual(d, opts),
-        cardinal_core::DiagramKind::OrgChart => {
+        cardinal_core::DiagramKind::OrgChart | cardinal_core::DiagramKind::Tree => {
             let down = d
                 .extra
                 .get(cardinal_core::extra::TREE_DIRECTION)
@@ -53,7 +53,10 @@ pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
 /// Whether diagrams of `kind` are always laid out automatically, so every edit that adds or links nodes runs
 /// [`arrange`] again.
 pub fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
-    matches!(kind, cardinal_core::DiagramKind::OrgChart)
+    matches!(
+        kind,
+        cardinal_core::DiagramKind::OrgChart | cardinal_core::DiagramKind::Tree
+    )
 }
 
 /// Runs [`arrange`] with the default options when `d` is [`self_arranging`].

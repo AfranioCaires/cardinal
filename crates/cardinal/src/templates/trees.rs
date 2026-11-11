@@ -1,0 +1,116 @@
+use cardinal_core::edit::{connect_shapes, create_shape};
+use cardinal_core::extra::STATUS;
+use cardinal_core::{shapes, Diagram, DiagramKind, ElementId, Point};
+use cardinal_i18n::tr;
+
+/// One line of a starter tree outline.
+#[derive(Debug, PartialEq, Eq)]
+struct Node<'a> {
+    /// How many levels below the root, two spaces of indent each.
+    depth: usize,
+    /// The answer written on the branch into the node, before ` > `.
+    answer: Option<&'a str>,
+    text: &'a str,
+    /// The feature status, in brackets at the end.
+    status: Option<&'a str>,
+}
+
+/// Reads one outline line such as `  yes > Returning customer?` or `  Login [done]`.
+fn node(line: &str) -> Node<'_> {
+    let rest = line.trim_start();
+    let depth = (line.len() - rest.len()) / 2;
+    let (answer, rest) = rest
+        .split_once(" > ")
+        .map_or((None, rest), |(a, r)| (Some(a), r));
+    let (text, status) = rest
+        .strip_suffix(']')
+        .and_then(|r| r.rsplit_once(" ["))
+        .map_or((rest, None), |(t, s)| (t, Some(s)));
+    Node {
+        depth,
+        answer,
+        text,
+        status,
+    }
+}
+
+/// A tree diagram built from `outline`, one node per line linked from the closest less indented line above it,
+/// each drawn as the shape `shape` picks for it, then laid out.
+fn tree(outline: &str, shape: fn(&Node) -> &'static str) -> Diagram {
+    let mut d = Diagram::new(DiagramKind::Tree, "");
+    let mut parents: Vec<ElementId> = Vec::new();
+    for (i, n) in outline
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(node)
+        .enumerate()
+    {
+        let def = shapes::def(shape(&n)).expect("tree shapes are defined");
+        let id = create_shape(&mut d, def, Point::new(0.0, i as f32 * 80.0));
+        if let Some(e) = d.get_mut(id) {
+            e.set_text(n.text.to_string());
+            if let Some(s) = n.status {
+                e.extra.insert(STATUS.into(), s.into());
+            }
+        }
+        parents.truncate(n.depth);
+        if let Some(p) = parents.last().copied() {
+            let line = connect_shapes(&mut d, p, id)
+                .ok()
+                .and_then(|l| l.first().copied());
+            if let (Some(e), Some(a)) = (line.and_then(|l| d.get_mut(l)), n.answer) {
+                e.set_text(a.to_string());
+            }
+        }
+        parents.push(id);
+    }
+    cardinal_layout::keep_arranged(&mut d);
+    d
+}
+
+/// A discount policy as questions with yes and no branches leading to outcomes.
+pub fn decision() -> Diagram {
+    tree(tr!("templates.decision_tree.outline"), |n| {
+        ["tree_result", "tree_question"][n.text.ends_with('?') as usize]
+    })
+}
+
+/// A product split into modules and features, each with how far along it is.
+pub fn features() -> Diagram {
+    tree(tr!("templates.feature_tree.outline"), |_| "tree_feature")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outline_lines_carry_depth_answer_text_and_status() {
+        assert_eq!(
+            node("    yes > Returning customer?"),
+            Node {
+                depth: 2,
+                answer: Some("yes"),
+                text: "Returning customer?",
+                status: None
+            }
+        );
+        assert_eq!(
+            node("  Login [done]"),
+            Node {
+                depth: 1,
+                answer: None,
+                text: "Login",
+                status: Some("done")
+            }
+        );
+    }
+
+    #[test]
+    fn the_decision_starter_labels_every_branch() {
+        let d = decision();
+        let lines: Vec<_> = d.elements.iter().filter(|e| e.line().is_some()).collect();
+        assert!(lines.len() >= 4);
+        assert!(lines.iter().all(|l| !l.text.is_empty()));
+    }
+}

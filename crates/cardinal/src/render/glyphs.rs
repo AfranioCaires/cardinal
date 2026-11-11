@@ -234,6 +234,12 @@ pub fn avatar(r: Rect) -> Rect {
     Rect::new(r.x + 10.0f32.min(r.w * 0.08), r.center().y - s / 2.0, s, s)
 }
 
+/// The status dot of a feature tree node filling `r`, near its left end.
+pub fn status_dot(r: Rect) -> Rect {
+    let s = 10.0f32.min(r.h * 0.4);
+    Rect::new(r.x + 10.0f32.min(r.w * 0.1), r.center().y - s / 2.0, s, s)
+}
+
 /// Corner radius of an org chart card filling `r`.
 pub fn card_radius(r: Rect) -> f32 {
     6.0f32.min(r.h * 0.15)
@@ -243,6 +249,10 @@ pub fn card_radius(r: Rect) -> f32 {
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Feature => vec![
+            part(rounded(r, rounded_radius(r)), true, false),
+            part(ellipse(status_dot(r)), true, true),
+        ],
         Glyph::Person => vec![
             part(rounded(r, card_radius(r)), true, false),
             part(ellipse(avatar(r)), true, false),
@@ -491,6 +501,15 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
+        Glyph::Feature => {
+            let dot = status_dot(r);
+            Some(Rect::new(
+                dot.right() + 6.0,
+                r.y,
+                r.right() - dot.right() - 12.0,
+                r.h,
+            ))
+        }
         Glyph::Person => {
             let a = avatar(r);
             Some(Rect::new(

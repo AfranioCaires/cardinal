@@ -22,6 +22,7 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::Document => tr!("shell.chip.document"),
         DiagramKind::Wireframe => tr!("shell.chip.wireframe"),
         DiagramKind::OrgChart => tr!("shell.chip.org_chart"),
+        DiagramKind::Tree => tr!("shell.chip.tree"),
         DiagramKind::Flowchart => tr!("shell.chip.flowchart"),
         DiagramKind::Activity => tr!("shell.chip.activity"),
         DiagramKind::Wbs => tr!("shell.chip.wbs"),

@@ -45,6 +45,7 @@ fn glyph_style(g: Glyph) -> &'static str {
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
         }
         Glyph::Ui(w) => widget_style(w),
+        Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
         Glyph::Person => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;align=left;spacingLeft=48;",
     }
 }

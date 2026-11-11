@@ -12,6 +12,8 @@ mod flows;
 mod org;
 /// The wireframe starter.
 mod screens;
+/// The decision tree and feature tree starters.
+mod trees;
 /// Class, use case and sequence diagram starters.
 mod uml;
 
@@ -30,12 +32,14 @@ pub enum Template {
     Architecture,
     Wireframe,
     OrgChart,
+    DecisionTree,
+    FeatureTree,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 13] = [
+    pub const ALL: [Template; 15] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
@@ -43,6 +47,8 @@ impl Template {
         Template::Architecture,
         Template::Wireframe,
         Template::OrgChart,
+        Template::DecisionTree,
+        Template::FeatureTree,
         Template::Kanban,
         Template::Class,
         Template::UseCase,
@@ -65,6 +71,7 @@ impl Template {
             Template::Architecture => DiagramKind::SystemDesign,
             Template::Wireframe => DiagramKind::Wireframe,
             Template::OrgChart => DiagramKind::OrgChart,
+            Template::DecisionTree | Template::FeatureTree => DiagramKind::Tree,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -83,6 +90,8 @@ impl Template {
             Template::Architecture => tr!("templates.architecture.name"),
             Template::Wireframe => tr!("templates.wireframe.name"),
             Template::OrgChart => tr!("templates.org_chart.name"),
+            Template::DecisionTree => tr!("templates.decision_tree.name"),
+            Template::FeatureTree => tr!("templates.feature_tree.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -102,6 +111,8 @@ impl Template {
             Template::Architecture => tr!("templates.architecture.detail"),
             Template::Wireframe => tr!("templates.wireframe.detail"),
             Template::OrgChart => tr!("templates.org_chart.detail"),
+            Template::DecisionTree => tr!("templates.decision_tree.detail"),
+            Template::FeatureTree => tr!("templates.feature_tree.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -121,6 +132,8 @@ impl Template {
             Template::Architecture => boards::architecture(),
             Template::Wireframe => screens::wireframe(),
             Template::OrgChart => org::org_chart(),
+            Template::DecisionTree => trees::decision(),
+            Template::FeatureTree => trees::features(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

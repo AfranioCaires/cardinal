@@ -41,6 +41,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         service(cx, e, b, ink, tc);
         return;
     }
+    if g == Glyph::Feature {
+        super::feature::feature(cx, e, s);
+        return;
+    }
     if g == Glyph::Person {
         super::person::person(cx, e, s);
         return;
