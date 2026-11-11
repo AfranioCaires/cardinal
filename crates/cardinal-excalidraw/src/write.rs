@@ -141,6 +141,16 @@ impl<'a> Writer<'a> {
         for (k, v) in defaults.as_object().into_iter().flatten() {
             m.entry(k.clone()).or_insert_with(|| v.clone());
         }
+        if let Some(r) = e
+            .extra
+            .get(extra::ROUGHNESS)
+            .and_then(|r| r.parse::<u8>().ok())
+        {
+            m.insert("roughness".into(), json!(r));
+        }
+        if let Some(f) = e.extra.get(extra::FILL_STYLE) {
+            m.insert("fillStyle".into(), json!(f));
+        }
         let stroke = e
             .style
             .border
@@ -158,6 +168,7 @@ impl<'a> Writer<'a> {
             ("y", json!(y)),
             ("width", json!(w)),
             ("height", json!(h)),
+            ("seed", json!(extra::seed(e.id.0, &e.extra))),
             ("strokeColor", json!(stroke)),
             ("backgroundColor", json!(fill)),
             (

@@ -1,28 +1,57 @@
-use std::f32::consts::TAU;
-
-use cardinal_core::{Point, Rect};
+use cardinal_core::{extra, Element, Point};
+use roughr::core::{FillStyle, OpSet, OpSetType, OpType, Options, OptionsBuilder};
+use roughr::generator::Generator;
+use roughr::{Point2D, Srgba};
 
 use super::{Prim, Stroke};
 
-/// Handwriting font of text in hand-drawn diagrams; a font every install of the system already has.
-#[cfg(target_os = "macos")]
-const HAND_FONT: &str = "Chalkboard SE";
-/// Handwriting font of text in hand-drawn diagrams; a font every install of the system already has.
-#[cfg(not(target_os = "macos"))]
-const HAND_FONT: &str = "Segoe Print";
+/// Font of text in hand-drawn diagrams: Excalifont, the font Excalidraw draws in, embedded with the app.
+pub const HAND_FONT: &str = "Excalifont";
 
 /// Scale of text set in [`HAND_FONT`], which runs wider than the UI font, so labels still fit their shapes.
-const HAND_SCALE: f32 = 0.88;
+const HAND_SCALE: f32 = 0.92;
 
-/// Outlines drawn this many times, each pass a little off, like a pen going over a line twice.
-const PASSES: u64 = 2;
+/// Excalidraw's stroke widths are twice Cardinal's line widths, so a default line draws as its default "bold".
+const WIDTH_SCALE: f32 = 2.0;
 
-/// Redraws the primitives from `from` on as if sketched by hand: outlines become two wobbly pen passes and text
-/// without a chosen font is set in [`HAND_FONT`]. Fills keep their exact shape under the strokes.
+/// How the strokes of one element are sketched.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Look {
+    seed: u32,
+    /// 0 is Excalidraw's "architect", 1 its "artist", 2 its "cartoonist".
+    roughness: f32,
+    fill: FillStyle,
+}
+
+impl Look {
+    /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does.
+    pub(super) fn of(e: &Element) -> Self {
+        let roughness = e
+            .extra
+            .get(extra::ROUGHNESS)
+            .and_then(|r| r.parse::<f32>().ok())
+            .unwrap_or(1.0);
+        let fill = match e.extra.get(extra::FILL_STYLE).map(String::as_str) {
+            Some("hachure") => FillStyle::Hachure,
+            Some("cross-hatch") => FillStyle::CrossHatch,
+            _ => FillStyle::Solid,
+        };
+        Look {
+            seed: extra::seed(e.id.0, &e.extra),
+            roughness,
+            fill,
+        }
+    }
+}
+
+/// Redraws the primitives from `from` on the way Excalidraw draws them with rough.js: outlines in two loose pen
+/// passes, fills as hachure, cross-hatch or a slightly-off solid, and text without a chosen font in [`HAND_FONT`].
 ///
-/// The wobble is seeded by each primitive's own shape, not its position, so a shape keeps its look while it is dragged.
-pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize) {
+/// Every shape is generated at its own origin and moved into place, as Excalidraw does, so it keeps its look
+/// while it is dragged.
+pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
     let tail: Vec<Prim> = prims.drain(from..).collect();
+    let gen = Generator::default();
     for p in tail {
         match p {
             Prim::Text(mut t) => {
@@ -38,270 +67,248 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize) {
                 stroke,
                 radius,
             } => {
-                let pts = outline(r, radius);
-                let seed = hash(&[r.w, r.h, radius]);
-                closed(prims, pts, fill, stroke, seed);
+                let o = Some(options(look, stroke, fill, r.w, r.h, false));
+                let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
+                let sets = if radius < 0.5 {
+                    gen.rectangle(0.0, 0.0, r.w as f64, r.h as f64, &o).sets
+                } else {
+                    gen.path::<f64>(rounded(r.w, r.h, radius), &o).sets
+                };
+                emit(prims, &sets, Point::new(r.x, r.y), stroke, fill);
             }
             Prim::Ellipse { r, fill, stroke } => {
-                if let Some(fill) = fill {
-                    prims.push(Prim::Ellipse {
-                        r,
-                        fill: Some(fill),
-                        stroke: None,
-                    });
-                }
-                let Some(s) = stroke else { continue };
-                let seed = hash(&[r.w, r.h, 7.0]);
-                for pass in 0..passes(s) {
-                    prims.push(pen(ellipse(r, &mut Rng::new(seed, pass)), s));
-                }
+                let mut o = options(look, stroke, fill, r.w, r.h, false);
+                o.curve_fitting = Some(1.0);
+                let (w, h) = (r.w as f64, r.h as f64);
+                let sets = gen.ellipse(w / 2.0, h / 2.0, w, h, &Some(o)).sets;
+                emit(prims, &sets, Point::new(r.x, r.y), stroke, fill);
             }
             Prim::Path {
                 pts,
-                closed: true,
+                closed,
                 fill,
                 stroke,
             } => {
-                let seed = shape_hash(&pts);
-                closed(prims, pts, fill, stroke, seed);
-            }
-            Prim::Path {
-                pts,
-                closed: false,
-                stroke,
-                ..
-            } => {
-                let Some(s) = stroke else { continue };
-                let seed = shape_hash(&pts);
-                for pass in 0..passes(s) {
-                    prims.push(pen(wobble(&pts, false, &mut Rng::new(seed, pass)), s));
-                }
+                let Some(&origin) = pts.first() else { continue };
+                let (w, h) = extent(&pts);
+                let local: Vec<_> = pts
+                    .iter()
+                    .map(|p| Point2D::new((p.x - origin.x) as f64, (p.y - origin.y) as f64))
+                    .collect();
+                let fill = fill.filter(|_| closed);
+                let o = Some(options(look, stroke, fill, w, h, !closed));
+                let sets = if closed {
+                    gen.polygon(&local, &o).sets
+                } else {
+                    gen.linear_path(&local, false, &o).sets
+                };
+                emit(prims, &sets, origin, stroke, fill);
             }
         }
     }
 }
 
-/// A closed outline `pts`: its fill exactly, then the pen passes over its edges.
-fn closed(
-    prims: &mut Vec<Prim>,
-    pts: Vec<Point>,
-    fill: Option<gpui::Rgba>,
+fn extent(pts: &[Point]) -> (f32, f32) {
+    let (mut lo, mut hi) = (pts[0], pts[0]);
+    for p in pts {
+        lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
+        hi = Point::new(hi.x.max(p.x), hi.y.max(p.y));
+    }
+    (hi.x - lo.x, hi.y - lo.y)
+}
+
+/// The rough.js options Excalidraw passes for an element drawn with `look`, `stroke` and `fill`, `w` by `h` large.
+fn options(
+    look: Look,
     stroke: Option<Stroke>,
-    seed: u64,
-) {
-    if let Some(s) = stroke {
-        if let Some(fill) = fill {
-            prims.push(Prim::Path {
-                pts: pts.clone(),
-                closed: true,
-                fill: Some(fill),
-                stroke: None,
-            });
-        }
-        for pass in 0..passes(s) {
-            prims.push(pen(wobble(&pts, true, &mut Rng::new(seed, pass)), s));
-        }
-        return;
+    fill: Option<gpui::Rgba>,
+    w: f32,
+    h: f32,
+    linear: bool,
+) -> Options {
+    let width = stroke.map_or(1.0, |s| s.width) * WIDTH_SCALE;
+    let dashed = stroke.is_some_and(|s| s.dashed);
+    let mut b = OptionsBuilder::default();
+    b.seed(look.seed as u64)
+        .bowing(1.0)
+        .roughness(adjusted(look.roughness, w, h, linear))
+        .stroke_width(width + [0.0, 0.5][dashed as usize])
+        .fill_weight(width / 2.0)
+        .hachure_gap(width * 4.0)
+        .disable_multi_stroke(dashed)
+        .preserve_vertices(look.roughness < 2.0)
+        .fill_style(look.fill);
+    if fill.is_some() {
+        b.fill(Srgba::new(0.0, 0.0, 0.0, 1.0));
     }
-    prims.push(Prim::Path {
-        pts,
-        closed: true,
-        fill,
-        stroke: None,
-    });
+    let mut o = b.build().expect("randomness is seeded above");
+    if stroke.is_none() {
+        o.stroke = None;
+    }
+    o
 }
 
-/// How many pen passes draw `s`: dashes go over once, since two offset dash patterns read as noise.
-fn passes(s: Stroke) -> u64 {
-    [PASSES, 1][s.dashed as usize]
+/// Excalidraw calms small shapes down so they stay legible.
+fn adjusted(roughness: f32, w: f32, h: f32, linear: bool) -> f32 {
+    let (max, min) = (w.max(h), w.min(h));
+    if (min >= 20.0 && max >= 50.0) || min >= 15.0 || (linear && max >= 50.0) {
+        return roughness;
+    }
+    (roughness / [2.0, 3.0][(max < 10.0) as usize]).min(2.5)
 }
 
-/// One open pen stroke through `pts`, a little thinner than the outline it stands for since two of them overlap.
-fn pen(pts: Vec<Point>, s: Stroke) -> Prim {
+/// Excalidraw's outline of a `w` by `h` rectangle with corners of `r`.
+fn rounded(w: f32, h: f32, r: f32) -> String {
+    let (x, y) = (w - r, h - r);
+    format!(
+        "M {r} 0 L {x} 0 Q {w} 0, {w} {r} L {w} {y} Q {w} {h}, {x} {h} L {r} {h} Q 0 {h}, 0 {y} L 0 {r} Q 0 0, {r} 0"
+    )
+}
+
+/// The primitives of the rough.js `sets`, drawn at `origin`: outlines as pen strokes, hachures as thinner strokes in
+/// the fill color, and solid fills as polygons.
+fn emit(
+    prims: &mut Vec<Prim>,
+    sets: &[OpSet<f64>],
+    origin: Point,
+    stroke: Option<Stroke>,
+    fill: Option<gpui::Rgba>,
+) {
+    let width = stroke.map_or(1.0, |s| s.width) * WIDTH_SCALE;
+    for set in sets {
+        let polys = polylines(set, origin);
+        match (&set.op_set_type, fill, stroke) {
+            (OpSetType::FillPath, Some(fill), _) => {
+                prims.extend(polys.into_iter().map(|pts| Prim::Path {
+                    pts,
+                    closed: true,
+                    fill: Some(fill),
+                    stroke: None,
+                }));
+            }
+            (OpSetType::FillSketch, Some(color), _) => {
+                let pen = Stroke {
+                    color,
+                    width: width / 2.0,
+                    dashed: false,
+                };
+                prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
+            }
+            (OpSetType::Path, _, Some(s)) => {
+                let pen = Stroke { width, ..s };
+                prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn open(pts: Vec<Point>, s: Stroke) -> Prim {
     Prim::Path {
         pts,
         closed: false,
         fill: None,
-        stroke: Some(Stroke {
-            width: s.width * 0.8,
-            ..s
-        }),
+        stroke: Some(s),
     }
 }
 
-/// The corners of `r`, with each rounded corner as a short arc.
-fn outline(r: Rect, radius: f32) -> Vec<Point> {
-    let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
-    if radius < 0.5 {
-        return vec![
-            Point::new(r.x, r.y),
-            Point::new(r.x + r.w, r.y),
-            Point::new(r.x + r.w, r.y + r.h),
-            Point::new(r.x, r.y + r.h),
-        ];
-    }
-    let corners = [
-        (r.x + r.w - radius, r.y + radius, -0.25),
-        (r.x + r.w - radius, r.y + r.h - radius, 0.0),
-        (r.x + radius, r.y + r.h - radius, 0.25),
-        (r.x + radius, r.y + radius, 0.5),
-    ];
-    corners
-        .iter()
-        .flat_map(|&(cx, cy, turn)| {
-            (0..=4).map(move |i| {
-                let a = (turn + i as f32 / 16.0) * TAU;
-                Point::new(cx + radius * a.cos(), cy + radius * a.sin())
-            })
-        })
-        .collect()
-}
-
-/// A pen pass around the ellipse in `r`, starting at a random angle and running a little past the start.
-fn ellipse(r: Rect, rng: &mut Rng) -> Vec<Point> {
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let n = ((r.w + r.h) / 12.0).clamp(16.0, 48.0) as usize;
-    let start = rng.next() * TAU;
-    let overrun = 1.0 + 0.08 * (1.0 + rng.next());
-    let squash = 1.0 + 0.03 * rng.next();
-    let (wave, phase) = (0.02 * rng.next(), rng.next() * TAU);
-    (0..=n)
-        .map(|i| {
-            let a = start + overrun * TAU * i as f32 / n as f32;
-            let k = 1.0 + wave * (2.0 * a + phase).sin();
-            Point::new(
-                cx + r.w / 2.0 * k * squash * a.cos(),
-                cy + r.h / 2.0 * k / squash * a.sin(),
-            )
-        })
-        .collect()
-}
-
-/// A pen pass along `pts`, closing back to the start when `closed`.
-///
-/// Long edges become bowed curves; runs of short edges, such as rounded corners and curves, are only shifted by
-/// the pass so their shape survives. Edge ends are left loose only on sharp outlines, where no curve meets them.
-fn wobble(pts: &[Point], closed: bool, rng: &mut Rng) -> Vec<Point> {
-    let mut path: Vec<Point> = pts.to_vec();
-    if closed {
-        path.extend(pts.first().copied());
-    }
-    let (dx, dy) = (rng.next() * 0.9, rng.next() * 0.9);
-    let shifted = |p: Point| Point::new(p.x + dx, p.y + dy);
-    let sharp = path.windows(2).all(|w| dist(w[0], w[1]) > SHORT);
-    let mut out = Vec::with_capacity(path.len() * 7);
-    out.extend(path.first().copied().map(shifted));
-    for w in path.windows(2) {
-        if dist(w[0], w[1]) > SHORT {
-            edge(shifted(w[0]), shifted(w[1]), sharp, rng, &mut out);
-        } else {
-            out.push(shifted(w[1]));
+/// The polylines `set` traces moved by `origin`, one per move, with its cubic curves flattened.
+fn polylines(set: &OpSet<f64>, origin: Point) -> Vec<Vec<Point>> {
+    let at = |x: f64, y: f64| Point::new(x as f32 + origin.x, y as f32 + origin.y);
+    let mut out: Vec<Vec<Point>> = Vec::new();
+    for op in &set.ops {
+        let d = &op.data;
+        match op.op {
+            OpType::Move => out.push(vec![at(d[0], d[1])]),
+            OpType::LineTo => current(&mut out, origin).push(at(d[0], d[1])),
+            OpType::BCurveTo => {
+                let poly = current(&mut out, origin);
+                let a = *poly.last().expect("a polyline always holds its start");
+                let (b, c, e) = (at(d[0], d[1]), at(d[2], d[3]), at(d[4], d[5]));
+                let len = dist(a, b) + dist(b, c) + dist(c, e);
+                let steps = (len / 5.0).clamp(2.0, 24.0) as usize;
+                poly.extend((1..=steps).map(|i| cubic(a, b, c, e, i as f32 / steps as f32)));
+            }
         }
     }
+    out.retain(|p| p.iter().any(|q| dist(*q, p[0]) > 0.01));
     out
 }
 
-/// Edges at most this long are drawn as they are.
-const SHORT: f32 = 14.0;
+fn current(out: &mut Vec<Vec<Point>>, origin: Point) -> &mut Vec<Point> {
+    if out.is_empty() {
+        out.push(vec![origin]);
+    }
+    let n = out.len() - 1;
+    &mut out[n]
+}
+
+fn cubic(a: Point, b: Point, c: Point, d: Point, t: f32) -> Point {
+    let u = 1.0 - t;
+    let (k0, k1, k2, k3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+    Point::new(
+        k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x,
+        k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y,
+    )
+}
 
 fn dist(a: Point, b: Point) -> f32 {
     ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
 }
 
-/// A bowed stroke from `a` to `b`, as points on a quadratic curve; `loose` lets its ends stray a little.
-fn edge(a: Point, b: Point, loose: bool, rng: &mut Rng, out: &mut Vec<Point>) {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let len = dist(a, b);
-    if len < 0.5 {
-        out.push(b);
-        return;
-    }
-    let slack = (len / 50.0).clamp(0.5, 2.2) * loose as u8 as f32;
-    let bow = (len * 0.025).min(4.0) * rng.next();
-    let a = Point::new(a.x + rng.next() * slack, a.y + rng.next() * slack);
-    let b = Point::new(b.x + rng.next() * slack, b.y + rng.next() * slack);
-    let (nx, ny) = (-dy / len, dx / len);
-    let c = Point::new((a.x + b.x) / 2.0 + nx * bow, (a.y + b.y) / 2.0 + ny * bow);
-    let steps = [2, 6][(len > 24.0) as usize];
-    for i in 0..=steps {
-        let t = i as f32 / steps as f32;
-        let u = 1.0 - t;
-        out.push(Point::new(
-            u * u * a.x + 2.0 * u * t * c.x + t * t * b.x,
-            u * u * a.y + 2.0 * u * t * c.y + t * t * b.y,
-        ));
-    }
-}
-
-/// A seed from the shape of `pts`, measured from their first point so moving them keeps it.
-fn shape_hash(pts: &[Point]) -> u64 {
-    let Some(o) = pts.first() else { return 1 };
-    let rel: Vec<f32> = pts.iter().flat_map(|p| [p.x - o.x, p.y - o.y]).collect();
-    hash(&rel)
-}
-
-/// FNV-1a over `vals` rounded to whole units.
-fn hash(vals: &[f32]) -> u64 {
-    vals.iter().fold(0xcbf2_9ce4_8422_2325, |h, v| {
-        (h ^ (v.round() as i64 as u64)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
-/// A small deterministic generator (SplitMix64).
-struct Rng(u64);
-
-impl Rng {
-    fn new(seed: u64, pass: u64) -> Self {
-        Rng(seed ^ pass.wrapping_mul(0x9E37_79B9_7F4A_7C15))
-    }
-
-    /// The next number in `[-1, 1)`.
-    fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^= z >> 31;
-        (z >> 40) as f32 / (1u64 << 23) as f32 - 1.0
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cardinal_core::Rect;
 
-    fn boxed(x: f32) -> Vec<Prim> {
-        let ink = gpui::Rgba {
+    fn ink() -> gpui::Rgba {
+        gpui::Rgba {
             r: 0.0,
             g: 0.0,
             b: 0.0,
             a: 1.0,
-        };
-        vec![Prim::Rect {
-            r: Rect::new(x, 10.0, 120.0, 60.0),
-            fill: Some(ink),
-            stroke: Some(Stroke {
-                color: ink,
-                width: 1.5,
-                dashed: false,
-            }),
-            radius: 6.0,
-        }]
-    }
-
-    fn first_points(p: &[Prim]) -> Vec<(f32, f32)> {
-        match &p[1] {
-            Prim::Path { pts, .. } => pts.iter().map(|q| (q.x, q.y)).collect(),
-            _ => panic!("expected a pen stroke"),
         }
     }
 
+    fn boxed(x: f32) -> Vec<Prim> {
+        vec![Prim::Rect {
+            r: Rect::new(x, 10.0, 120.0, 60.0),
+            fill: Some(ink()),
+            stroke: Some(Stroke {
+                color: ink(),
+                width: 1.0,
+                dashed: false,
+            }),
+            radius: 0.0,
+        }]
+    }
+
+    fn look(fill: FillStyle) -> Look {
+        Look {
+            seed: 1234,
+            roughness: 1.0,
+            fill,
+        }
+    }
+
+    fn strokes(p: &[Prim]) -> Vec<Vec<(f32, f32)>> {
+        p.iter()
+            .filter_map(|p| match p {
+                Prim::Path {
+                    pts,
+                    stroke: Some(_),
+                    ..
+                } => Some(pts.iter().map(|q| (q.x, q.y)).collect()),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
-    fn outlines_become_a_fill_and_two_steady_pen_passes() {
+    fn a_solid_box_is_a_fill_under_two_pen_passes_that_survive_a_move() {
         let (mut a, mut b) = (boxed(0.0), boxed(300.0));
-        roughen(&mut a, 0);
-        roughen(&mut b, 0);
-        assert_eq!(a.len(), 3, "fill plus two passes");
+        roughen(&mut a, 0, look(FillStyle::Solid));
+        roughen(&mut b, 0, look(FillStyle::Solid));
         assert!(matches!(
             &a[0],
             Prim::Path {
@@ -310,15 +317,32 @@ mod tests {
                 ..
             }
         ));
-        let moved: Vec<(f32, f32)> = first_points(&b)
-            .iter()
-            .map(|(x, y)| (x - 300.0, *y))
-            .collect();
-        for (p, q) in first_points(&a).iter().zip(&moved) {
-            assert!(
-                (p.0 - q.0).abs() < 1e-3 && (p.1 - q.1).abs() < 1e-3,
-                "moving keeps the wobble"
-            );
+        // rough.js draws each of the four edges twice.
+        assert_eq!(strokes(&a).len(), 8);
+        for (p, q) in strokes(&a).iter().zip(&strokes(&b)) {
+            for (u, v) in p.iter().zip(q) {
+                assert!((u.0 - (v.0 - 300.0)).abs() < 1e-3 && (u.1 - v.1).abs() < 1e-3);
+            }
         }
+    }
+
+    #[test]
+    fn hachure_fills_with_strokes_and_seeds_change_the_drawing() {
+        let mut a = boxed(0.0);
+        roughen(&mut a, 0, look(FillStyle::Hachure));
+        assert!(strokes(&a).len() > 12, "hachure lines besides the outline");
+        assert!(a
+            .iter()
+            .all(|p| !matches!(p, Prim::Path { fill: Some(_), .. })));
+        let mut b = boxed(0.0);
+        roughen(
+            &mut b,
+            0,
+            Look {
+                seed: 99,
+                ..look(FillStyle::Hachure)
+            },
+        );
+        assert_ne!(strokes(&a).last(), strokes(&b).last());
     }
 }

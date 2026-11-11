@@ -192,6 +192,7 @@ mod note;
 mod shape;
 /// Hand-drawn look of diagrams marked as sketches.
 mod sketch;
+pub use sketch::HAND_FONT;
 mod table;
 
 pub(crate) use shape::label_is_bold;
@@ -456,7 +457,7 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
         if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
-            sketch::roughen(cx, from);
+            sketch::roughen(cx, from, sketch::Look::of(e));
         }
     };
     for layer in 0..d.layers.len().max(1) {

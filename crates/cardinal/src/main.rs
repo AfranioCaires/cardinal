@@ -88,6 +88,9 @@ fn main() {
     gpui_platform::application()
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
+            if let Err(e) = cx.text_system().add_fonts(vec![render::HAND_FONT_DATA.into()]) {
+                eprintln!("Cardinal: {e}");
+            }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
             let _ = open_main_window(cx, files.clone(), Vec::new(), None);
@@ -119,6 +122,7 @@ fn main() {
                 include_bytes!("../assets/fonts/Inter-SystemAlias.ttf")
                     .as_slice()
                     .into(),
+                render::HAND_FONT_DATA.into(),
             ];
             if let Err(e) = cx.text_system().add_fonts(fonts) {
                 web_sys::console::error_1(&format!("Cardinal: fontes: {e}").into());

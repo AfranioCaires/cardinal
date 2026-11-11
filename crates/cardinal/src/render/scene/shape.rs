@@ -55,6 +55,23 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         }
         return;
     }
+    let stroke = cx.stroke(ink);
+    let whole = match g {
+        Glyph::Ellipse => Some(Prim::Ellipse {
+            r: b,
+            fill: Some(fill),
+            stroke,
+        }),
+        Glyph::Rect | Glyph::Rounded => Some(Prim::Rect {
+            r: b,
+            fill: Some(fill),
+            stroke,
+            radius: [0.0, crate::render::glyphs::rounded_radius(b)][(g == Glyph::Rounded) as usize],
+        }),
+        _ => None,
+    };
+    let parts = if whole.is_some() { Vec::new() } else { parts };
+    cx.out.extend(whole);
     for part in parts {
         let solid = part.solid;
         let bare = g == Glyph::Bare;

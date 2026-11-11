@@ -118,6 +118,18 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
         s,
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"{x} {y} {w} {h}\"{content}>\n{metadata}"
     );
+    if prims
+        .iter()
+        .any(|p| matches!(p, Prim::Text(t) if t.family.as_deref() == Some(scene::HAND_FONT)))
+    {
+        use base64::Engine as _;
+        let font = base64::engine::general_purpose::STANDARD.encode(super::HAND_FONT_DATA);
+        let _ = writeln!(
+            s,
+            "<defs><style>@font-face{{font-family:\"{}\";src:url(data:font/ttf;base64,{font}) format(\"truetype\");}}</style></defs>",
+            scene::HAND_FONT
+        );
+    }
     if !transparent {
         let _ = writeln!(
             s,
@@ -246,6 +258,7 @@ fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
         .get_or_init(|| {
             let mut db = resvg::usvg::fontdb::Database::new();
             db.load_system_fonts();
+            db.load_font_data(super::HAND_FONT_DATA.to_vec());
             std::sync::Arc::new(db)
         })
         .clone()

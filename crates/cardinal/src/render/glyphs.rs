@@ -88,6 +88,11 @@ fn ellipse(r: Rect) -> Vec<Point> {
         .collect()
 }
 
+/// Corner radius of a [`Glyph::Rounded`] shape filling `r`.
+pub fn rounded_radius(r: Rect) -> f32 {
+    (r.h * 0.25).min(12.0)
+}
+
 fn rounded(r: Rect, rad: f32) -> Vec<Point> {
     let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
     let corners = [
@@ -243,7 +248,7 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
             true,
             false,
         )],
-        Glyph::Rounded => vec![part(rounded(r, (r.h * 0.25).min(12.0)), true, false)],
+        Glyph::Rounded => vec![part(rounded(r, rounded_radius(r)), true, false)],
         Glyph::Stadium => vec![part(rounded(r, r.h / 2.0), true, false)],
         Glyph::Ellipse => vec![part(ellipse(r), true, false)],
         Glyph::Dot => vec![part(ellipse(r), true, true)],

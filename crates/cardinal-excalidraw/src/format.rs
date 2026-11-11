@@ -85,9 +85,7 @@ pub(crate) fn family_id(name: &str, sketch: bool) -> u64 {
 
 /// A stable pseudo-random number for `id`, used as the element seed so strokes look the same on every export.
 pub(crate) fn seed(id: u32) -> u64 {
-    let mut x = (id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
-    x ^= x >> 29;
-    (x % 2_000_000_000) + 1
+    cardinal_core::extra::default_seed(id) as u64
 }
 
 /// Rough width and height of `text` at `size`, for the boxes of text elements that Excalidraw measures itself.

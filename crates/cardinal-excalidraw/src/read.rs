@@ -180,6 +180,7 @@ impl Reader {
         e.locked = v.get("locked").and_then(Value::as_bool).unwrap_or(false);
         e.link = text(v, "link").to_string();
         e.extra.insert(keys::ID.into(), text(v, "id").to_string());
+        keep_look(&mut e, v);
         e.extra.insert(keys::ELEMENT.into(), v.to_string());
         Some(e)
     }
@@ -326,4 +327,22 @@ fn style_text(e: &mut Element, v: &Value) {
         "center" if matches!(e.kind, ElementKind::Text) => Some(TextAlign::Center),
         _ => None,
     };
+}
+
+/// Keeps the seed, roughness and fill style of `v` on `e`, which the sketch renderer draws it with.
+fn keep_look(e: &mut Element, v: &Value) {
+    if let Some(seed) = v.get("seed").and_then(Value::as_u64).filter(|s| *s > 0) {
+        e.extra
+            .insert(extra::SEED.into(), (seed as u32).max(1).to_string());
+    }
+    if let Some(r) = v.get("roughness").and_then(Value::as_f64) {
+        e.extra.insert(
+            extra::ROUGHNESS.into(),
+            (r.round() as i64).clamp(0, 2).to_string(),
+        );
+    }
+    let fill = text(v, "fillStyle");
+    if matches!(fill, "hachure" | "cross-hatch" | "solid") {
+        e.extra.insert(extra::FILL_STYLE.into(), fill.into());
+    }
 }

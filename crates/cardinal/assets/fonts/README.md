@@ -1,4 +1,4 @@
-Fonts for the web build only (a browser canvas has no system fonts).
+Fonts for the web build (a browser canvas has no system fonts), plus the hand-drawn font every build embeds.
 
 - `Inter-*.ttf`: Inter (SIL OFL 1.1, `Inter-LICENSE.txt`), static instances
   of the variable font at weights 400/500/600, subset to Latin.
@@ -7,3 +7,7 @@ Fonts for the web build only (a browser canvas has no system fonts).
   family still resolves.
 - `FiraMono-Medium.ttf`: Fira Mono (SIL OFL 1.1, `FiraMono-LICENSE.txt`),
   subset to Latin.
+- `Excalifont-Regular.ttf`: Excalifont by Excalidraw (SIL OFL 1.1, `Excalifont-OFL.txt`), the font of hand-drawn
+  diagrams, converted from the WOFF2 Excalidraw serves. Registered on desktop and web and loaded for PNG/PDF export.
+  Virgil, Excalidraw's older font, is not shipped: its license is freeware for personal use only, so scenes that
+  use it are drawn in Excalifont.

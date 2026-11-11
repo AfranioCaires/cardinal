@@ -12,6 +12,12 @@ use serde::{Deserialize, Deserializer};
 pub const SKETCH: &str = "sketch";
 /// Line extra: `1` marks a freehand stroke drawn with the pen, whose points are the stroke itself rather than bends.
 pub const FREEHAND: &str = "freehand";
+/// Element extra: seed of its hand-drawn strokes, so it keeps its look; Excalidraw's `seed` when imported.
+pub const SEED: &str = "seed";
+/// Element extra: how rough its hand-drawn strokes are: `0` architect, `1` artist (the default), `2` cartoonist.
+pub const ROUGHNESS: &str = "roughness";
+/// Element extra: how a hand-drawn shape is filled: `hachure`, `cross-hatch` or `solid` (the default).
+pub const FILL_STYLE: &str = "fill_style";
 /// Associative entity extra: name of the relationship it reifies.
 pub const RELATIONSHIP: &str = "relationship";
 /// Entity extra: attributes collapsed out of view, one `name[type]` per line, converted to plain fields.
@@ -26,6 +32,22 @@ pub const ORIGIN: &str = "origin";
 pub const STATEMENT_SEPARATOR: &str = "statement_separator";
 /// Diagram extra: text prepended verbatim to every table and constraint name in generated SQL, so `app_` gives `app_users` (a schema would need its own dot).
 pub const SCHEMA_PREFIX: &str = "schema_prefix";
+
+/// The seed of the hand-drawn strokes of element `id`: its [`SEED`] extra when set, else a stable number derived from the id.
+pub fn seed(id: u32, extra: &BTreeMap<String, String>) -> u32 {
+    extra
+        .get(SEED)
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|s| *s > 0)
+        .unwrap_or_else(|| default_seed(id))
+}
+
+/// A stable pseudo-random number in `1..=2_000_000_000` for `id`, in the range Excalidraw draws its seeds from.
+pub fn default_seed(id: u32) -> u32 {
+    let mut x = (id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
+    x ^= x >> 29;
+    ((x % 2_000_000_000) + 1) as u32
+}
 
 const RENAMED: &[(&str, &str)] = &[
     ("relacionamento", RELATIONSHIP),
