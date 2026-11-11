@@ -253,6 +253,7 @@ impl Workspace {
                 }));
             out.push(
                 div()
+                    .id(SharedString::from(format!("attr-row-{i}")))
                     .h(px(24.0))
                     .px(px(4.0))
                     .mx(px(-4.0))

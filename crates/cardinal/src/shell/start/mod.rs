@@ -278,6 +278,7 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, _, cx| this.new_doc(kind, cx)))
                     .child(
                         div()
+                            .id(SharedString::from(format!("template-preview-{kind:?}")))
                             .h(px(104.0))
                             .p(px(10.0))
                             .rounded(px(6.0))

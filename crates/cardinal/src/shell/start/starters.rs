@@ -93,6 +93,7 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(s, cx)))
                     .child(
                         div()
+                            .id(SharedString::from(format!("starter-preview-{s:?}")))
                             .h(px(PREVIEW_H))
                             .rounded(px(6.0))
                             .bg(t.sheet)

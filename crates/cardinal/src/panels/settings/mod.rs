@@ -131,6 +131,7 @@ impl Workspace {
             .rounded(px(10.0))
             .border_1()
             .border_color(t.hairline_strong)
+            .p(px(1.0))
             .overflow_hidden()
             .shadow(vec![gpui::BoxShadow {
                 color: t.shadow,
@@ -151,6 +152,8 @@ impl Workspace {
                     .w(px(210.0))
                     .flex_none()
                     .p(px(12.0))
+                    .rounded_tl(px(9.0))
+                    .rounded_bl(px(9.0))
                     .bg(t.panel)
                     .border_r_1()
                     .border_color(t.hairline)
