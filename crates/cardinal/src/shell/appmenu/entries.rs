@@ -307,6 +307,11 @@ impl Workspace {
             ));
         }
         v.push(Entry::item(tr!("menu.lock"), "Ctrl Alt L", Cmd::Lock));
+        v.push(Entry::item(
+            tr!("menu.save_to_library"),
+            "",
+            Cmd::SaveToLibrary,
+        ));
         if !one {
             v.push(Entry::item(tr!("menu.group"), "Ctrl G", Cmd::Group));
         }

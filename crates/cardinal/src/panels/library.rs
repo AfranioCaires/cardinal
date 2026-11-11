@@ -1,0 +1,397 @@
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use cardinal_core::{layout, Diagram, ElementKind};
+use cardinal_i18n::tr;
+use gpui::{
+    canvas, div, prelude::*, px, AnyElement, Context, Entity, IntoElement, ParentElement,
+    SharedString, Styled, Subscription, Window,
+};
+use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::Sizable;
+use gpui_kit_assets::IconName;
+
+use crate::library::{self, Item};
+use crate::render::paint::{self, View};
+use crate::render::scene::{self, Paint};
+use crate::theme::Tokens;
+use crate::ui::{self, Kind};
+use crate::workspace::{Tone, Workspace};
+
+/// Width and height of an item's preview in the library panel.
+const THUMB: (f32, f32) = (72.0, 52.0);
+
+/// A library item name being edited in place.
+pub struct LibraryRename {
+    pub index: usize,
+    pub input: Entity<InputState>,
+    _sub: Subscription,
+}
+
+/// Scales diagram `d` to fit `b`, never past its real size.
+fn fit(d: &Diagram, b: gpui::Bounds<gpui::Pixels>) -> View {
+    let r = scene::bounds(d);
+    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    let pad = 5.0;
+    let z = ((w - pad * 2.0) / r.w.max(1.0))
+        .min((h - pad * 2.0) / r.h.max(1.0))
+        .min(1.0);
+    View {
+        ox: f32::from(b.origin.x) + (w - r.w * z) / 2.0 - r.x * z,
+        oy: f32::from(b.origin.y) + (h - r.h * z) / 2.0 - r.y * z,
+        zoom: z,
+    }
+}
+
+impl Workspace {
+    /// Rereads the library, which another window may have changed.
+    pub fn reload_library(&mut self) {
+        self.library = library::load();
+    }
+
+    /// Saves the selection as a new library item, named after its first text.
+    pub fn save_to_library(&mut self, cx: &mut Context<Self>) {
+        self.reload_library();
+        let n = self.library.len() + 1;
+        let Some(doc) = self.doc() else { return };
+        let d = &doc.diagram;
+        let name = library::suggest_name(d, &doc.selection)
+            .unwrap_or_else(|| tr!("side.library_item_n", n = n));
+        let Some(item) = Item::from_selection(d, &doc.selection, name) else {
+            self.say(tr!("side.library_pick_first"), Tone::Info);
+            cx.notify();
+            return;
+        };
+        let msg = tr!("side.library_saved", name = item.name);
+        self.library.push(item);
+        library::save(&self.library);
+        self.say(msg, Tone::Info);
+        cx.notify();
+    }
+
+    /// Adds a copy of library item `index` in the middle of the visible canvas, on the active layer, as one undo step, and selects it.
+    pub fn insert_from_library(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(item) = self.library.get(index).cloned() else {
+            return;
+        };
+        let b = self.canvas_bounds.get();
+        let mid = self.to_diagram(b.center());
+        let Some(doc) = self.doc_mut() else { return };
+        let size = layout::extent(&item.diagram()).unwrap_or_default();
+        let (dx, dy) = (
+            (mid.x - size.w / 2.0).round(),
+            (mid.y - size.h / 2.0).round(),
+        );
+        let layer = doc.layer;
+        let mut picked = Vec::new();
+        doc.edit(tr!("side.edit.insert_item"), |d| {
+            let fresh = layout::clone_remapped(&item.elements, d.next_id().0, dx, dy);
+            picked = fresh
+                .iter()
+                .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+                .filter(|e| e.owner.is_none() && e.parent.is_none())
+                .map(|e| e.id)
+                .collect();
+            let ids: Vec<_> = fresh.iter().map(|e| e.id).collect();
+            d.elements.extend(fresh.into_iter().map(|mut e| {
+                e.layer = layer;
+                e
+            }));
+            d.adopt(&ids);
+        });
+        doc.select(picked);
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Deletes library item `index`.
+    fn remove_from_library(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.library.len() {
+            self.library.remove(index);
+            library::save(&self.library);
+        }
+        cx.notify();
+    }
+
+    /// Starts editing the name of library item `index` in place.
+    fn rename_library_item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.library.get(index).map(|i| i.name.clone()) else {
+            return;
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Workspace, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.finish_library_rename(cx);
+                }
+            },
+        );
+        input.update(cx, |s, cx| s.focus(window, cx));
+        self.library_rename = Some(LibraryRename {
+            index,
+            input,
+            _sub: sub,
+        });
+        cx.notify();
+    }
+
+    /// Applies the name being edited, unless it is blank.
+    fn finish_library_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.library_rename.take() else {
+            return;
+        };
+        let name = r.input.read(cx).value().trim().to_string();
+        if let Some(item) = self.library.get_mut(r.index).filter(|_| !name.is_empty()) {
+            item.name = name;
+            library::save(&self.library);
+        }
+        cx.notify();
+    }
+
+    /// Asks for a draw.io library file and adds its shapes to the library.
+    #[cfg(not(target_family = "wasm"))]
+    fn import_library(&mut self, cx: &mut Context<Self>) {
+        let dlg = rfd::AsyncFileDialog::new()
+            .set_title(tr!("side.library_import"))
+            .add_filter(tr!("side.library_filter"), &["xml"]);
+        cx.spawn(async move |this, cx| {
+            let Some(f) = dlg.pick_file().await else {
+                return;
+            };
+            let text = String::from_utf8_lossy(&f.read().await).into_owned();
+            let _ = this.update(cx, |this, cx| this.add_library_text(&text, cx));
+        })
+        .detach();
+    }
+
+    /// Adds the shapes of draw.io library `text`, naming untitled ones by number.
+    #[cfg(not(target_family = "wasm"))]
+    fn add_library_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let entries = match cardinal_drawio::read_library(text) {
+            Ok(e) => e,
+            Err(e) => {
+                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+                cx.notify();
+                return;
+            }
+        };
+        self.reload_library();
+        let mut added = 0;
+        for (title, d) in entries {
+            let n = self.library.len() + 1;
+            let name = if title.trim().is_empty() {
+                tr!("side.library_item_n", n = n)
+            } else {
+                title
+            };
+            if let Some(item) = Item::from_elements(name, d.kind, d.elements) {
+                self.library.push(item);
+                added += 1;
+            }
+        }
+        library::save(&self.library);
+        self.say(
+            cardinal_i18n::tr_n!("side.library_imported_n", added),
+            Tone::Info,
+        );
+        cx.notify();
+    }
+
+    /// Asks where to save the library as a draw.io library file, then writes it.
+    #[cfg(not(target_family = "wasm"))]
+    fn export_library(&mut self, cx: &mut Context<Self>) {
+        let suggested = dirs::document_dir()
+            .unwrap_or_default()
+            .join(format!("{}.xml", tr!("side.library")));
+        self.ask_save_dialog(
+            tr!("side.library_export"),
+            tr!("side.library_filter"),
+            &["xml"],
+            suggested,
+            cx,
+            |this, path, cx| {
+                let ds: Vec<_> = this
+                    .library
+                    .iter()
+                    .map(|i| (i.name.as_str(), i.diagram()))
+                    .collect();
+                let pairs: Vec<_> = ds.iter().map(|(n, d)| (*n, d)).collect();
+                match std::fs::write(&path, cardinal_drawio::write_library(&pairs)) {
+                    Ok(()) => this.say(tr!("side.library_exported"), Tone::Info),
+                    Err(e) => this.say(tr!("workspace.export_failed", error = e), Tone::Error),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    /// Buttons that import a draw.io library and export this one as a draw.io library.
+    #[cfg(not(target_family = "wasm"))]
+    fn library_file_actions(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut out = vec![
+            ui::button(t, "lib-import", tr!("side.library_import"), Kind::Quiet)
+                .on_click(cx.listener(|this, _, _, cx| this.import_library(cx)))
+                .into_any_element(),
+        ];
+        if !self.library.is_empty() {
+            out.push(
+                ui::button(t, "lib-export", tr!("side.library_export"), Kind::Quiet)
+                    .on_click(cx.listener(|this, _, _, cx| this.export_library(cx)))
+                    .into_any_element(),
+            );
+        }
+        out
+    }
+
+    /// No file dialogs on the web, so no import or export there.
+    #[cfg(target_family = "wasm")]
+    fn library_file_actions(&self, _t: &Tokens, _cx: &mut Context<Self>) -> Vec<AnyElement> {
+        Vec::new()
+    }
+
+    /// The library panel: the saved items with a preview each, and the actions that add to it.
+    pub fn render_library(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let picked = self.doc().is_some_and(|d| !d.selection.is_empty());
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .child(
+                ui::button(t, "lib-save", tr!("side.library_save"), Kind::Quiet)
+                    .when(!picked, |b| b.opacity(0.5))
+                    .on_click(cx.listener(|this, _, _, cx| this.save_to_library(cx))),
+            )
+            .children(self.library_file_actions(t, cx));
+        let mut col = div()
+            .id("library")
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .px(px(10.0))
+            .pt(px(10.0))
+            .pb(px(16.0))
+            .child(div().pb(px(10.0)).child(actions));
+        if self.library.is_empty() {
+            return col
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .text_size(px(12.0))
+                        .text_color(t.text_muted)
+                        .child(tr!("side.library_empty")),
+                )
+                .into_any_element();
+        }
+        for i in 0..self.library.len() {
+            col = col.child(self.library_row(t, i, cx));
+        }
+        col.child(
+            div()
+                .pt(px(8.0))
+                .px(px(4.0))
+                .text_size(px(11.5))
+                .text_color(t.text_faint)
+                .child(tr!("side.library_hint")),
+        )
+        .into_any_element()
+    }
+
+    /// One library item: its preview, its name or the box renaming it, and rename and delete buttons. A click inserts it.
+    fn library_row(&self, t: &Tokens, i: usize, cx: &mut Context<Self>) -> AnyElement {
+        let item = &self.library[i];
+        let d = item.diagram();
+        let none = HashSet::new();
+        let prims = Rc::new(scene::build(
+            &d,
+            &Paint {
+                t,
+                highlight: &none,
+                dim_others: false,
+                keep_ink: false,
+            },
+        ));
+        let hov = t.hover;
+        let editing = self.library_rename.as_ref().filter(|r| r.index == i);
+        let name: AnyElement = match editing {
+            Some(r) => div()
+                .flex_1()
+                .child(Input::new(&r.input).small())
+                .into_any_element(),
+            None => div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .child(SharedString::from(item.name.clone()))
+                .into_any_element(),
+        };
+        div()
+            .id(SharedString::from(format!("lib-item-{i}")))
+            .p(px(4.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(5.0))
+            .text_size(px(12.5))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hov))
+            .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
+            .child(
+                div()
+                    .w(px(THUMB.0))
+                    .h(px(THUMB.1))
+                    .flex_none()
+                    .rounded(px(4.0))
+                    .bg(t.sheet)
+                    .border_1()
+                    .border_color(t.hairline)
+                    .overflow_hidden()
+                    .child(
+                        canvas(
+                            |_, _, _| {},
+                            move |b, _, window, cx| {
+                                let v = fit(&d, b);
+                                window.with_content_mask(
+                                    Some(gpui::ContentMask { bounds: b }),
+                                    |window| paint::paint(&prims, &v, window, cx),
+                                );
+                            },
+                        )
+                        .size_full(),
+                    ),
+            )
+            .child(name)
+            .child(
+                ui::icon_button(
+                    t,
+                    SharedString::from(format!("lib-ren-{i}")),
+                    IconName::Pencil,
+                    false,
+                )
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("side.library_rename")).build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.rename_library_item(i, window, cx);
+                })),
+            )
+            .child(
+                ui::icon_button(
+                    t,
+                    SharedString::from(format!("lib-del-{i}")),
+                    IconName::Trash,
+                    false,
+                )
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("side.library_delete")).build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.remove_from_library(i, cx);
+                })),
+            )
+            .into_any_element()
+    }
+}

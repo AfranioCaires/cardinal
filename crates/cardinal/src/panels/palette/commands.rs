@@ -49,6 +49,7 @@ pub enum Cmd {
     Lock,
     Group,
     Ungroup,
+    SaveToLibrary,
     /// Makes the selected shapes containers, or plain shapes again.
     Container(bool),
     /// Unlocks one element, or all of them when `None`.
@@ -182,6 +183,7 @@ impl Workspace {
             Cmd::Lock => self.lock_selection(cx),
             Cmd::Group => self.group_selection(cx),
             Cmd::Ungroup => self.ungroup_selection(cx),
+            Cmd::SaveToLibrary => self.save_to_library(cx),
             Cmd::Container(on) => self.set_container(on, cx),
             Cmd::Unlock(id) => self.unlock(id, cx),
             Cmd::Snap => self.toggle_snap(cx),

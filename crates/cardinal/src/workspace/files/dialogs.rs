@@ -37,7 +37,7 @@ impl Workspace {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    pub(super) fn ask_save_dialog(
+    pub(crate) fn ask_save_dialog(
         &mut self,
         title: &str,
         filter: &str,

@@ -15,6 +15,8 @@ use crate::workspace::Workspace;
 pub mod catalog;
 /// The recent files table.
 mod recent;
+/// Ready-made diagrams with a live preview of each.
+mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
 /// Small sketches of each diagram kind for the template cards.
@@ -85,39 +87,40 @@ impl Workspace {
             .id("start")
             .overflow_y_scrollbar()
             .child(
+                div()
+                    .px(px(32.0))
+                    .pt(px(24.0))
+                    .pb(px(40.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(22.0))
+                    .child(self.render_start_header(t, cx))
+                    .children(self.render_recovery(t, cx))
+                    .child(self.render_templates(t, cx))
+                    .children(self.render_starters(t, cx))
+                    .children(self.render_recent(t, cx).map(|table| {
                         div()
-                            .px(px(32.0))
-                            .pt(px(24.0))
-                            .pb(px(40.0))
                             .flex()
                             .flex_col()
-                            .gap(px(22.0))
-                            .child(self.render_start_header(t, cx))
-                            .children(self.render_recovery(t, cx))
-                            .child(self.render_templates(t, cx))
-                            .children(self.render_recent(t, cx).map(|table| {
+                            .gap(px(8.0))
+                            .child(
                                 div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(8.0))
-                                    .child(
-                                        div()
-                                            .text_size(px(13.5))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(tr!("shell.recent")),
-                                    )
-                                    .child(table)
-                            })),
-                    )
+                                    .text_size(px(13.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(tr!("shell.recent")),
+                            )
+                            .child(table)
+                    })),
+            )
     }
 
     fn render_start_sidebar(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let hov = t.hover;
         let current = self.start_filter;
         let item = |id: SharedString,
-                        label: &'static str,
-                        count: Option<usize>,
-                        filter: Option<Category>| {
+                    label: &'static str,
+                    count: Option<usize>,
+                    filter: Option<Category>| {
             let on = current == filter;
             div()
                 .id(id)
@@ -219,9 +222,8 @@ impl Workspace {
                     .child(ui::kbd(t, "Ctrl K")),
             )
             .child(
-                ui::button(t, "start-import", tr!("start.import"), ui::Kind::Quiet).on_click(
-                    cx.listener(|this, _, _, cx| this.open_dialog(cx)),
-                ),
+                ui::button(t, "start-import", tr!("start.import"), ui::Kind::Quiet)
+                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
             )
     }
 

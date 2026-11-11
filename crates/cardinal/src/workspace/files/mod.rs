@@ -47,6 +47,17 @@ impl Workspace {
         );
     }
 
+    /// Opens a new document holding a copy of starter `t`, fitted to the view.
+    pub fn new_from_template(&mut self, t: crate::templates::Template, cx: &mut Context<Self>) {
+        self.next_id += 1;
+        let doc = Document::new(self.next_id, t.build());
+        self.add_doc(doc, cx);
+        self.say(
+            tr!("workspace.new_from_template", name = t.label()),
+            Tone::Info,
+        );
+    }
+
     #[cfg(not(target_family = "wasm"))]
     /// Opens a file, or activates its tab if it is already open; failed paths are dropped from the recent list.
     pub fn open_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {

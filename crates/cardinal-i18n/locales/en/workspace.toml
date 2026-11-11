@@ -57,6 +57,7 @@ imported_tables_warn.other = "{n} tables imported, {w} warnings (see the diagram
 imported_with_warnings.one = "Imported from {label} with {n} caveat. See Properties."
 imported_with_warnings.other = "Imported from {label} with {n} caveats. See Properties."
 new_diagram = "New {kind} diagram."
+new_from_template = "Opened a copy of \"{name}\"."
 nothing_redo = "Nothing to redo."
 nothing_undo = "Nothing to undo."
 only_tab = "This is the window's only tab; it is already alone."

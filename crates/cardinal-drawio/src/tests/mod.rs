@@ -334,3 +334,30 @@ fn layers_come_in_with_their_state_and_go_back_out() {
     assert!(!again.layers[1].hidden && again.layers[1].locked);
     assert_eq!(by_id(&again, "b").layer, Some(again.layers[1].id));
 }
+
+#[test]
+fn shape_libraries_round_trip_and_read_compressed_entries() {
+    let d = one_page(&file(
+        r#"<mxCell id="a" value="Card" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry" /></mxCell>"#,
+    ))
+    .diagram;
+    let lib = crate::write_library(&[("Card", &d)]);
+    assert!(lib.starts_with("<mxlibrary>"), "{lib}");
+    let back = crate::read_library(&lib).unwrap();
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].0, "Card");
+    assert_eq!(back[0].1.elements[0].text, "Card");
+    let packed = crate::decode::compress(&model(
+        r#"<mxCell id="b" value="Packed" vertex="1" parent="1"><mxGeometry width="40" height="40" as="geometry" /></mxCell>"#,
+    ));
+    let text = format!(
+        r#"<mxlibrary>[{{"xml":"{packed}","w":40,"h":40}},{{"data":"data:image/png;base64,AA==","w":10,"h":10}}]</mxlibrary>"#
+    );
+    let read = crate::read_library(&text).unwrap();
+    assert_eq!(read.len(), 1);
+    assert_eq!(
+        (read[0].0.as_str(), read[0].1.elements[0].text.as_str()),
+        ("", "Packed")
+    );
+    assert!(crate::read_library("<mxlibrary>nope</mxlibrary>").is_err());
+}

@@ -13,6 +13,8 @@ pub mod connect;
 pub mod export;
 /// The layers panel: showing, locking, naming and ordering the diagram's layers.
 pub mod layers;
+/// The personal shape library: pieces of diagram saved to reuse in any document.
+pub mod library;
 pub mod palette;
 pub mod review;
 /// The settings dialog: appearance, language and canvas preferences.

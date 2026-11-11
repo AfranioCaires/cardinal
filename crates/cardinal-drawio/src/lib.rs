@@ -2,6 +2,8 @@ use cardinal_core::Diagram;
 
 /// Decoding of compressed `<diagram>` payloads and URL-encoded clipboard content.
 mod decode;
+/// Reading and writing draw.io custom shape libraries (`<mxlibrary>`).
+mod library;
 /// Reading `.drawio` files and clipboard XML into Cardinal diagrams.
 mod read;
 /// Parsing, editing and re-serializing draw.io style strings.
@@ -60,6 +62,7 @@ pub mod keys {
     pub const STRUCTURAL: &str = "drawio.structural";
 }
 
+pub use library::{read_library, write_library};
 pub use read::read;
 pub use write::write;
 
@@ -86,6 +89,9 @@ pub enum Error {
     /// A compressed page could not be decoded.
     #[error("cannot decode compressed page \"{page}\": {reason}")]
     Compressed { page: String, reason: String },
+    /// An `<mxlibrary>` whose content is not the expected JSON list of shapes.
+    #[error("invalid shape library: {0}")]
+    Library(String),
 }
 
 /// Whether `input` looks like draw.io content: a file, a bare graph model or URL-encoded clipboard data.

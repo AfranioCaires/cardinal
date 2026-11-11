@@ -146,6 +146,9 @@ pub struct Workspace {
     pub palette: Option<PaletteState>,
     pub find: Option<crate::canvas::FindState>,
     pub layer_rename: Option<crate::panels::layers::LayerRename>,
+    /// The personal shape library, as last read from the store.
+    pub library: Vec<crate::library::Item>,
+    pub library_rename: Option<crate::panels::library::LibraryRename>,
     pub export_prefs: crate::panels::export::ExportPrefs,
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
@@ -375,6 +378,8 @@ impl Workspace {
             palette: None,
             find: None,
             layer_rename: None,
+            library: crate::library::load(),
+            library_rename: None,
             export_prefs: Default::default(),
             export_dialog: None,
             connect: None,

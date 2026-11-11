@@ -123,6 +123,7 @@ impl Workspace {
                     Cmd::CopyStyle(None),
                 );
                 add(tr!("palette.lock_selection"), "Ctrl Alt L", Cmd::Lock);
+                add(tr!("palette.save_to_library"), "", Cmd::SaveToLibrary);
             }
             if doc.is_some_and(|d| d.selection.len() > 1) {
                 add(tr!("palette.group"), "Ctrl G", Cmd::Group);

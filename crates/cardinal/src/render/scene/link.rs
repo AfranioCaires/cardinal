@@ -80,7 +80,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         decorate(cx, end, tip, from, l.open_arrow, color);
         end_label(cx, &end.label, tip, from, tc);
     }
-    if d.kind.is_uml() && !e.text.trim().is_empty() {
+    if !e.text.trim().is_empty() {
         middle_label(cx, e, &pts, tc);
     }
 }

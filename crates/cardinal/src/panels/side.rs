@@ -30,16 +30,18 @@ pub enum Side {
     Text,
     Comments,
     Layers,
+    Library,
 }
 
 impl Side {
-    const ALL: [Side; 6] = [
+    const ALL: [Side; 7] = [
         Side::Inspector,
         Side::Check,
         Side::Sql,
         Side::Text,
         Side::Comments,
         Side::Layers,
+        Side::Library,
     ];
 
     fn label(self) -> &'static str {
@@ -50,12 +52,13 @@ impl Side {
             Side::Text => tr!("side.text"),
             Side::Comments => tr!("side.comments"),
             Side::Layers => tr!("side.layers"),
+            Side::Library => tr!("side.library"),
         }
     }
 
     fn fits(self, kind: DiagramKind) -> bool {
         match self {
-            Side::Inspector | Side::Comments | Side::Layers => true,
+            Side::Inspector | Side::Comments | Side::Layers | Side::Library => true,
             Side::Check | Side::Sql | Side::Text => {
                 matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
             }
@@ -75,6 +78,9 @@ impl Workspace {
         } else {
             side
         };
+        if self.side == Side::Library {
+            self.reload_library();
+        }
         self.settings.side_hidden = false;
         cx.notify();
     }
@@ -178,9 +184,9 @@ impl Workspace {
             .items_end()
             .gap(px(2.0))
             .overflow_x_scroll();
-        let text_tabs = Side::ALL
-            .into_iter()
-            .filter(|s| s.fits(kind) && !matches!(s, Side::Comments | Side::Layers));
+        let text_tabs = Side::ALL.into_iter().filter(|s| {
+            s.fits(kind) && !matches!(s, Side::Comments | Side::Layers | Side::Library)
+        });
         for side in text_tabs {
             let active = side == shown;
             let hov = t.hover;
@@ -227,6 +233,20 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(2.0))
+                    .child(
+                        ui::icon_button(
+                            t,
+                            "side-library",
+                            IconName::Shapes,
+                            shown == Side::Library,
+                        )
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr!("side.library")).build(w, cx)
+                        })
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.toggle_side(Side::Library, cx)),
+                        ),
+                    )
                     .child(
                         ui::icon_button(t, "side-layers", IconName::Layers, shown == Side::Layers)
                             .tooltip(|w, cx| {
@@ -286,6 +306,7 @@ impl Workspace {
             Side::Text => self.render_text(t, window, cx).into_any_element(),
             Side::Comments => self.render_comments(t, window, cx).into_any_element(),
             Side::Layers => self.render_layers(t, cx).into_any_element(),
+            Side::Library => self.render_library(t, cx).into_any_element(),
         };
         div()
             .relative()

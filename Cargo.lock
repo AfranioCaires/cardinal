@@ -738,6 +738,8 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "percent-encoding",
  "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

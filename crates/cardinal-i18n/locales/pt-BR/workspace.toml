@@ -57,6 +57,7 @@ imported_tables_warn.other = "{n} tabelas importadas, {w} avisos (veja as observ
 imported_with_warnings.one = "Importado do {label} com {n} ressalva. Veja em Propriedades."
 imported_with_warnings.other = "Importado do {label} com {n} ressalvas. Veja em Propriedades."
 new_diagram = "Novo diagrama {kind}."
+new_from_template = "Aberta uma cópia de \"{name}\"."
 nothing_redo = "Nada para refazer."
 nothing_undo = "Nada para desfazer."
 only_tab = "Esta é a única aba da janela; ela já está sozinha."

@@ -50,10 +50,14 @@ mod cursor;
 mod doc;
 mod inspector;
 mod io;
+/// Pieces of diagram the user saved to reuse in any document.
+mod library;
 mod panels;
 mod render;
 mod shell;
 mod store;
+/// Ready-made diagrams to start from.
+mod templates;
 mod theme;
 mod themes;
 mod tools;

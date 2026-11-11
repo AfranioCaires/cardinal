@@ -172,7 +172,8 @@ impl Ctx<'_> {
     }
 }
 
-fn model(d: &Diagram) -> Node {
+/// The `<mxGraphModel>` of diagram `d`.
+pub(crate) fn model(d: &Diagram) -> Node {
     let mut m = d
         .extra
         .get(keys::MODEL)
