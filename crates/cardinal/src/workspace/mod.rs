@@ -209,8 +209,6 @@ pub struct Workspace {
     pub recovered: usize,
     /// What the start screen lists: every kind, the recent files or one category.
     pub start_tab: crate::shell::start::StartTab,
-    /// The start screen card under the pointer, which shows its buttons.
-    pub start_hover: Option<cardinal_core::DiagramKind>,
     /// When the last autosave ran, for the status bar.
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
@@ -433,7 +431,6 @@ impl Workspace {
             panes,
             recovered: io::recoverable().len(),
             start_tab: Default::default(),
-            start_hover: None,
             last_autosave: None,
             clipboard_cache: None,
             _subs: Vec::new(),

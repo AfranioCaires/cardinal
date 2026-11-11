@@ -123,6 +123,13 @@ pub fn templates(filter: Option<Category>) -> impl Iterator<Item = DiagramKind> 
         .filter(move |k| filter.is_none_or(|c| Category::of(*k) == c))
 }
 
+/// The templates shown for `filter`, in start screen order; every template when `filter` is `None`.
+pub fn examples(filter: Option<Category>) -> impl Iterator<Item = crate::templates::Template> {
+    crate::templates::Template::ALL
+        .into_iter()
+        .filter(move |s| filter.is_none_or(|c| Category::of(s.kind()) == c))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

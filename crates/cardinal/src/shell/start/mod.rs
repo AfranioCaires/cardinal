@@ -11,13 +11,13 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// One card per diagram kind, grouped by category.
+/// The tiles that create blank diagrams and the cards that open templates.
 mod cards;
 /// Kind categories and what each kind is for.
 pub mod catalog;
 /// The recent files table.
 mod recent;
-/// The ready-made example of each kind, drawn small on its card.
+/// The covers of the templates, drawn small and monochrome.
 mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
@@ -102,11 +102,8 @@ impl Workspace {
     /// What the chosen sidebar entry lists: every category's cards, one category's, or the recent files.
     fn render_start_tab(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         match self.start_tab {
-            StartTab::All => Category::ALL
-                .into_iter()
-                .map(|c| self.category_section(t, c, cx))
-                .collect(),
-            StartTab::Of(c) => vec![self.category_section(t, c, cx)],
+            StartTab::All => self.create_blocks(t, None, cx),
+            StartTab::Of(c) => self.create_blocks(t, Some(c), cx),
             StartTab::Recent => vec![match self.render_recent(t, cx) {
                 Some(table) => table.into_any_element(),
                 None => div()

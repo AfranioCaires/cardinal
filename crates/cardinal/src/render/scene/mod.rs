@@ -222,6 +222,8 @@ mod sticky;
 mod bpmn;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
+/// Covers drawn in one ink and two paper tones.
+pub mod mono;
 
 pub(crate) use shape::label_is_bold;
 

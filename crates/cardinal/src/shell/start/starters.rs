@@ -2,11 +2,11 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use cardinal_core::{Diagram, DiagramKind};
-use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, IntoElement, Pixels, Styled};
+use cardinal_core::Diagram;
+use gpui::{canvas, div, prelude::*, AnyElement, Bounds, Pixels};
 
 use crate::render::paint::{self, View};
-use crate::render::scene::{self, Paint};
+use crate::render::scene::{self, mono, Paint};
 use crate::templates::Template;
 use crate::theme::Tokens;
 
@@ -49,31 +49,25 @@ fn fit(d: &Diagram, b: Bounds<Pixels>) -> View {
     }
 }
 
-/// The example that opens from the card of `kind`, if it has one.
-pub(super) fn example_of(kind: DiagramKind) -> Option<Template> {
-    Template::ALL.into_iter().find(|t| t.kind() == kind)
-}
-
-/// The card picture of `kind`: its example drawn small when it has one, the kind's sketch otherwise.
-pub(super) fn preview(kind: DiagramKind, t: &Tokens) -> AnyElement {
+/// The cover of template `s`: its diagram drawn small in the three tones of theme `t`, whatever its own colors.
+pub(super) fn cover(s: Template, t: &Tokens) -> AnyElement {
     let all = built();
-    let Some((_, d)) = all.iter().find(|(s, _)| s.kind() == kind) else {
-        return div()
-            .size_full()
-            .p(px(10.0))
-            .child(super::thumb::thumbnail(kind, t.text_muted, t.panel))
-            .into_any_element();
+    let Some((_, d)) = all.iter().find(|(x, _)| *x == s) else {
+        return div().into_any_element();
     };
     let none = HashSet::new();
-    let prims = Rc::new(scene::build(
+    let light = Tokens::light();
+    let mut prims = scene::build(
         d,
         &Paint {
-            t,
+            t: &light,
             highlight: &none,
             dim_others: false,
             keep_ink: false,
         },
-    ));
+    );
+    mono::monochrome(&mut prims, &mono::Tones::of(t));
+    let prims = Rc::new(prims);
     let d = d.clone();
     canvas(
         |_, _, _| {},
