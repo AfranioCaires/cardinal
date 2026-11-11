@@ -19,6 +19,8 @@ pub mod bends;
 mod find;
 /// The quick formatting bar floating over the selection.
 pub(crate) mod format_bar;
+/// The color, look and line buttons of the format bar and the lists they open.
+mod bar_style;
 pub mod guides;
 pub mod input;
 mod minimap;

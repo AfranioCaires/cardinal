@@ -4,6 +4,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, SharedString, Styled};
 use gpui_kit_assets::IconName;
 
+use super::bar_style::pop_button;
 use crate::inspector::colors::rgba;
 use crate::theme::Tokens;
 use crate::ui;
@@ -33,9 +34,16 @@ pub(crate) const HIGHLIGHTS: [Color; 5] = [
     hex(0xe8d9f5),
 ];
 
-/// Which color list is open under the format bar.
+/// Which list is open under the format bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColorPop {
+    Fill,
+    /// The border of a shape or the color of a line.
+    Border,
+    /// The ready-made looks.
+    Looks,
+    /// Width, dash and arrow of a line.
+    Line,
     Text,
     Highlight,
 }
@@ -243,17 +251,18 @@ pub(crate) fn clear_button(t: &Tokens, prefix: &str, cx: &Context<Workspace>) ->
 }
 
 impl Workspace {
-    /// The quick formatting bar floating over the selection, with the color list under it when one is open.
+    /// The quick formatting bar floating over the selection, with the list under it when one is open.
     ///
-    /// It shows while the selection has text to format and nothing is being dragged, above the selection or
-    /// below it when there is no room above.
+    /// It shows for any selection while nothing is being dragged, above the selection or below it when there is
+    /// no room above: colors and looks first, then the text controls when the selection has text to format.
     pub(crate) fn render_format_bar(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if !matches!(self.drag, Drag::None) {
             return Vec::new();
         }
-        let Some(look) = self.text_look(cx) else {
+        let Some((style, line)) = self.selection_style() else {
             return Vec::new();
         };
+        let look = self.text_look(cx);
         let Some(doc) = self.doc() else {
             return Vec::new();
         };
@@ -276,7 +285,10 @@ impl Workspace {
         if x1 < 0.0 || y1 < 0.0 || x0 > cw || y0 > ch {
             return Vec::new();
         }
-        let width = [330.0, 425.0][look.alignable as usize];
+        let text_w = look
+            .as_ref()
+            .map_or(0.0, |l| [330.0, 425.0][l.alignable as usize]);
+        let width = super::bar_style::group_width(line) + text_w;
         let x = ((x0 + x1) / 2.0 - width / 2.0).clamp(8.0, (cw - width - 8.0).max(8.0));
         let above = y0 - BAR_GAP - BAR_H;
         let y = if above >= 8.0 {
@@ -284,51 +296,38 @@ impl Workspace {
         } else {
             (y1 + BAR_GAP).min(ch - BAR_H - 8.0)
         };
-        let mut row: Vec<AnyElement> = flag_buttons(t, "fmt", &look, cx);
         let pop = self.format_pop;
-        let color_button = |which: ColorPop, icon: IconName, tint, tip: &'static str| {
-            div()
-                .id(SharedString::from(format!("fmt-pop-{which:?}")))
-                .h(px(28.0))
-                .px(px(5.0))
-                .flex()
-                .items_center()
-                .gap(px(2.0))
-                .rounded(px(5.0))
-                .cursor_pointer()
-                .when(pop == Some(which), |d| d.bg(t.accent_wash))
-                .hover(|s| s.bg(t.hover))
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.format_pop = (pop != Some(which)).then_some(which);
-                    cx.notify();
-                }))
-                .child(ui::icon(icon, tint, 15.0))
-                .child(ui::icon(IconName::ChevronDown, t.text_muted, 10.0))
-                .into_any_element()
-        };
-        let tint = look.color.map(rgba).unwrap_or(t.text);
-        row.push(divider(t));
-        row.push(color_button(
-            ColorPop::Text,
-            IconName::Baseline,
-            tint,
-            tr!("canvas.format.color"),
-        ));
-        row.push(color_button(
-            ColorPop::Highlight,
-            IconName::Highlighter,
-            t.text_muted,
-            tr!("canvas.format.highlight"),
-        ));
-        row.push(divider(t));
-        row.extend(size_buttons(t, "fmt", &look, cx));
-        if look.alignable {
+        let mut row = self.style_buttons(t, &style, line, cx);
+        if let Some(look) = &look {
             row.push(divider(t));
-            row.extend(align_buttons(t, "fmt", &look, cx));
+            row.extend(flag_buttons(t, "fmt", look, cx));
+            let tint = look.color.map(rgba).unwrap_or(t.text);
+            row.push(divider(t));
+            row.push(pop_button(
+                t,
+                ColorPop::Text,
+                pop,
+                tr!("canvas.format.color"),
+                ui::icon(IconName::Baseline, tint, 15.0).into_any_element(),
+                cx,
+            ));
+            row.push(pop_button(
+                t,
+                ColorPop::Highlight,
+                pop,
+                tr!("canvas.format.highlight"),
+                ui::icon(IconName::Highlighter, t.text_muted, 15.0).into_any_element(),
+                cx,
+            ));
+            row.push(divider(t));
+            row.extend(size_buttons(t, "fmt", look, cx));
+            if look.alignable {
+                row.push(divider(t));
+                row.extend(align_buttons(t, "fmt", look, cx));
+            }
+            row.push(divider(t));
+            row.push(clear_button(t, "fmt", cx));
         }
-        row.push(divider(t));
-        row.push(clear_button(t, "fmt", cx));
         let shell = |d: gpui::Div| {
             d.absolute()
                 .left(px(x))
@@ -350,16 +349,22 @@ impl Workspace {
             .gap(px(1.0))
             .children(row)
             .into_any_element()];
-        if let Some(which) = pop {
-            let (colors, current, highlight): (&[Color], _, _) = match which {
-                ColorPop::Text => (&TEXT_COLORS, look.color, false),
-                ColorPop::Highlight => (&HIGHLIGHTS, None, true),
+        let list = pop.and_then(|which| {
+            let text = |colors: &[Color], current, highlight| {
+                swatches(t, "fmt-sw", colors, current, highlight, cx)
             };
+            match which {
+                ColorPop::Text => Some(text(&TEXT_COLORS, look.as_ref()?.color, false)),
+                ColorPop::Highlight => look.as_ref().map(|_| text(&HIGHLIGHTS, None, true)),
+                _ => self.style_pop(t, which, &style, cx),
+            }
+        });
+        if let Some(list) = list {
             out.push(
                 shell(div())
                     .top(px(y + BAR_H + 4.0))
                     .p(px(8.0))
-                    .child(swatches(t, "fmt-sw", colors, current, highlight, cx))
+                    .child(list)
                     .into_any_element(),
             );
         }

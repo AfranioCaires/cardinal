@@ -1,0 +1,337 @@
+use cardinal_core::{Color, Style};
+use cardinal_i18n::tr;
+use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
+use gpui_component::tooltip::Tooltip;
+use gpui_kit_assets::IconName;
+
+use super::format_bar::ColorPop;
+use crate::inspector::colors::{rgba, swatch, Slot, LOOKS};
+use crate::theme::Tokens;
+use crate::ui;
+use crate::workspace::Workspace;
+
+/// Line widths offered, in diagram units.
+const WIDTHS: [f32; 4] = [1.0, 1.5, 2.5, 4.0];
+
+/// Rough width of the style group of a shape (fill, border, looks) and of a line (color, look).
+pub(super) const fn group_width(line: bool) -> f32 {
+    [150.0, 90.0][line as usize]
+}
+
+/// A bar button opening the list `which` under the bar, showing `face` and a caret.
+pub(super) fn pop_button(
+    t: &Tokens,
+    which: ColorPop,
+    open: Option<ColorPop>,
+    tip: &'static str,
+    face: AnyElement,
+    cx: &Context<Workspace>,
+) -> AnyElement {
+    let hov = t.hover;
+    div()
+        .id(SharedString::from(format!("fmt-pop-{which:?}")))
+        .h(px(28.0))
+        .px(px(5.0))
+        .flex()
+        .items_center()
+        .gap(px(3.0))
+        .rounded(px(5.0))
+        .cursor_pointer()
+        .when(open == Some(which), |d| d.bg(t.accent_wash))
+        .hover(move |s| s.bg(hov))
+        .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.format_pop = (open != Some(which)).then_some(which);
+            cx.notify();
+        }))
+        .child(face)
+        .child(ui::icon(IconName::ChevronDown, t.text_muted, 10.0))
+        .into_any_element()
+}
+
+/// A round chip filled with `fill`.
+fn dot(t: &Tokens, fill: Rgba) -> AnyElement {
+    div()
+        .size(px(16.0))
+        .rounded_full()
+        .border_1()
+        .border_color(t.hairline_strong)
+        .bg(fill)
+        .into_any_element()
+}
+
+/// A ring drawn in `color`.
+fn ring(color: Rgba) -> AnyElement {
+    div()
+        .size(px(16.0))
+        .rounded_full()
+        .border_2()
+        .border_color(color)
+        .into_any_element()
+}
+
+/// Three strokes of growing weight, the face of the line look button.
+fn weights(t: &Tokens) -> AnyElement {
+    div()
+        .w(px(16.0))
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .children([1.0, 2.0, 3.0].map(|h| div().h(px(h)).w_full().bg(t.text)))
+        .into_any_element()
+}
+
+/// A row of option buttons with the one at `on` raised.
+fn options(
+    t: &Tokens,
+    id: &str,
+    faces: Vec<AnyElement>,
+    on: Option<usize>,
+    cx: &Context<Workspace>,
+    pick: fn(&mut Workspace, usize, &mut Context<Workspace>),
+) -> AnyElement {
+    let hov = t.hover;
+    let cells = faces.into_iter().enumerate().map(|(i, face)| {
+        div()
+            .id(SharedString::from(format!("{id}-{i}")))
+            .h(px(26.0))
+            .min_w(px(34.0))
+            .px(px(6.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.0))
+            .border_1()
+            .border_color([t.hairline_strong, t.accent][(on == Some(i)) as usize])
+            .cursor_pointer()
+            .hover(move |s| s.bg(hov))
+            .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
+            .child(face)
+    });
+    div().flex().gap(px(4.0)).children(cells).into_any_element()
+}
+
+impl Workspace {
+    /// The buttons that open the colors and looks of the selection: fill, border and looks for shapes; color and
+    /// width, dash and arrow for lines.
+    pub(super) fn style_buttons(
+        &self,
+        t: &Tokens,
+        style: &Style,
+        line: bool,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
+        let open = self.format_pop;
+        let border = style.border.map_or(t.ink, rgba);
+        if line {
+            return vec![
+                pop_button(
+                    t,
+                    ColorPop::Border,
+                    open,
+                    Slot::Border.label(true),
+                    ring(border),
+                    cx,
+                ),
+                pop_button(
+                    t,
+                    ColorPop::Line,
+                    open,
+                    tr!("canvas.format.line"),
+                    weights(t),
+                    cx,
+                ),
+            ];
+        }
+        let looks = div()
+            .text_size(px(12.0))
+            .text_color(t.text_muted)
+            .child(tr!("menu.looks"))
+            .into_any_element();
+        vec![
+            pop_button(
+                t,
+                ColorPop::Fill,
+                open,
+                Slot::Fill.label(false),
+                dot(t, style.fill.map_or(t.shape_fill, rgba)),
+                cx,
+            ),
+            pop_button(
+                t,
+                ColorPop::Border,
+                open,
+                Slot::Border.label(false),
+                ring(border),
+                cx,
+            ),
+            pop_button(t, ColorPop::Looks, open, tr!("menu.looks"), looks, cx),
+        ]
+    }
+
+    /// The list `which` opens under the bar for the selection styled `style`, or `None` when it is a text list.
+    pub(super) fn style_pop(
+        &self,
+        t: &Tokens,
+        which: ColorPop,
+        style: &Style,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let slot_row = |slot: Slot| {
+            let cells = std::iter::once(None)
+                .chain(slot.palette().iter().copied().map(Some))
+                .enumerate()
+                .map(|(i, c): (usize, Option<Color>)| {
+                    swatch(
+                        t,
+                        format!("fmt-{slot:?}-{i}"),
+                        c,
+                        None,
+                        c == slot.get(style),
+                        18.0,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_color(slot, c, cx)))
+                    .into_any_element()
+                });
+            div().flex().gap(px(2.0)).children(cells).into_any_element()
+        };
+        match which {
+            ColorPop::Fill => Some(slot_row(Slot::Fill)),
+            ColorPop::Border => Some(slot_row(Slot::Border)),
+            ColorPop::Looks => {
+                let cells = std::iter::once(None)
+                    .chain(LOOKS.iter().copied().map(Some))
+                    .enumerate()
+                    .map(|(i, look)| {
+                        let on = match look {
+                            Some(l) => (Some(l.0), Some(l.1)) == (style.fill, style.border),
+                            None => style.fill.is_none() && style.border.is_none(),
+                        };
+                        swatch(
+                            t,
+                            format!("fmt-look-{i}"),
+                            look.map(|l| l.0),
+                            look.map(|l| l.1),
+                            on,
+                            18.0,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_look(look, cx)))
+                        .into_any_element()
+                    });
+                Some(div().flex().gap(px(2.0)).children(cells).into_any_element())
+            }
+            ColorPop::Line => Some(self.line_pop(t, cx)),
+            ColorPop::Text | ColorPop::Highlight => None,
+        }
+    }
+
+    /// Width, dash and arrow choices for the selected lines, showing those of the first.
+    fn line_pop(&self, t: &Tokens, cx: &Context<Self>) -> AnyElement {
+        let first = self
+            .doc()
+            .and_then(|d| d.selection.iter().find_map(|id| d.diagram.get(*id)?.line()))
+            .cloned();
+        let width = first.as_ref().map_or(1.0, |l| l.width);
+        let dashed = first.as_ref().is_some_and(|l| l.dashed);
+        let arrow = first.as_ref().is_some_and(|l| l.b.arrow);
+        let on_width = WIDTHS.iter().position(|w| (w - width).abs() < 0.01);
+        let bars = WIDTHS
+            .iter()
+            .map(|w| {
+                div()
+                    .w(px(20.0))
+                    .h(px(w.max(1.0)))
+                    .bg(t.text)
+                    .into_any_element()
+            })
+            .collect();
+        let dash = |gap: bool| {
+            div()
+                .flex()
+                .gap(px([0.0, 3.0][gap as usize]))
+                .children(
+                    (0..[1, 3][gap as usize])
+                        .map(|_| div().w(px([20.0, 5.0][gap as usize])).h(px(1.5)).bg(t.text)),
+                )
+                .into_any_element()
+        };
+        let label = |s: &'static str| {
+            div()
+                .w(px(52.0))
+                .text_size(px(11.5))
+                .text_color(t.text_muted)
+                .child(s)
+        };
+        let ends = vec![
+            div().text_size(px(12.0)).child("—").into_any_element(),
+            div().text_size(px(12.0)).child("→").into_any_element(),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(label(tr!("canvas.format.width")))
+                    .child(options(
+                        t,
+                        "fmt-width",
+                        bars,
+                        on_width,
+                        cx,
+                        |this, i, cx| this.edit_lines(cx, move |l| l.width = WIDTHS[i]),
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(label(tr!("canvas.format.dash")))
+                    .child(options(
+                        t,
+                        "fmt-dash",
+                        vec![dash(false), dash(true)],
+                        Some(dashed as usize),
+                        cx,
+                        |this, i, cx| this.edit_lines(cx, move |l| l.dashed = i == 1),
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(label(tr!("canvas.format.arrow")))
+                    .child(options(
+                        t,
+                        "fmt-arrow",
+                        ends,
+                        Some(arrow as usize),
+                        cx,
+                        |this, i, cx| this.edit_lines(cx, move |l| l.b.arrow = i == 1),
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// Runs `f` on every selected line, as one undoable edit.
+    fn edit_lines(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl Fn(&mut cardinal_core::Line) + 'static,
+    ) {
+        let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
+            return;
+        };
+        self.edit_doc(tr!("canvas.format.line"), cx, move |d| {
+            for id in &ids {
+                if let Some(l) = d.get_mut(*id).and_then(|e| e.line_mut()) {
+                    f(l);
+                }
+            }
+        });
+    }
+}
