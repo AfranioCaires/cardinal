@@ -2,7 +2,7 @@ use cardinal_core::{Element, ElementKind, Line, Point};
 
 use super::{fragments, styles, unique, Ctx};
 use crate::keys;
-use crate::read::label::{html_to_text, text_to_html};
+use crate::read::label::{html_to_rich, html_to_text, rich_to_html, text_to_html};
 use crate::style::{num, StyleMap};
 use crate::xml::Node;
 
@@ -18,12 +18,18 @@ pub(super) fn element(ctx: &mut Ctx<'_>, e: &Element) -> Vec<Node> {
     }
 }
 
-/// The label value to write: the preserved HTML when it still reads as `text`, else `text` itself.
+/// The label value to write: the preserved HTML when it still reads as `text` with the same stretches, the
+/// stretches of `text` as HTML, or `text` itself.
 fn value(e: &Element, text: &str, html: bool) -> String {
+    let spans = e.rich.as_ref().map_or(&[][..], |r| r.spans_for(text));
     if let Some(raw) = e.extra.get(keys::VALUE_HTML) {
-        if html_to_text(raw) == text {
+        let same_spans = spans.is_empty() || html_to_rich(raw).1 == spans;
+        if html_to_text(raw) == text && same_spans {
             return raw.clone();
         }
+    }
+    if !spans.is_empty() {
+        return rich_to_html(text, spans);
     }
     if html {
         return text_to_html(text);

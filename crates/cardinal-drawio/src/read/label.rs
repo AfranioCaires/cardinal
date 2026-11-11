@@ -12,8 +12,8 @@ pub(crate) fn html_to_text(html: &str) -> String {
     html_to_rich(html).0
 }
 
-/// Like [`html_to_text`], plus the stretches of the text that `<b>`, `<i>`, `<font color>` and inline
-/// `font-weight`, `font-style` and `color` styles mark.
+/// Like [`html_to_text`], plus the stretches of the text that `<b>`, `<i>`, `<u>`, `<s>`, `<font color>` and
+/// inline `font-weight`, `font-style`, `text-decoration`, `color` and `background-color` styles mark.
 pub(crate) fn html_to_rich(html: &str) -> (String, Vec<Span>) {
     let mut out = Out::default();
     let mut rest = html;
@@ -37,7 +37,10 @@ pub(crate) fn html_to_rich(html: &str) -> (String, Vec<Span>) {
 struct Look {
     bold: Option<bool>,
     italic: Option<bool>,
+    underline: Option<bool>,
+    strike: Option<bool>,
     color: Option<Color>,
+    highlight: Option<Color>,
 }
 
 /// The text built so far, the look of each of its chars and the open tags with the look inside them.
@@ -114,21 +117,28 @@ impl Out {
             if look == Look::default() || ch == '\n' {
                 continue;
             }
+            let span = Span {
+                start: at,
+                end: text.len(),
+                bold: look.bold,
+                italic: look.italic,
+                underline: look.underline,
+                strike: look.strike,
+                color: look.color,
+                highlight: look.highlight,
+            };
             match spans.last_mut() {
                 Some(s)
                     if s.end == at
-                        && (s.bold, s.italic, s.color) == (look.bold, look.italic, look.color) =>
+                        && Span {
+                            start: s.start,
+                            end: s.end,
+                            ..span.clone()
+                        } == *s =>
                 {
                     s.end = text.len()
                 }
-                _ => spans.push(Span {
-                    start: at,
-                    end: text.len(),
-                    bold: look.bold,
-                    italic: look.italic,
-                    color: look.color,
-                    ..Span::default()
-                }),
+                _ => spans.push(span),
             }
         }
         (text, spans)
@@ -180,6 +190,8 @@ fn styled(base: Look, name: &str, inner: &str) -> Look {
     match name {
         "b" | "strong" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "th" => look.bold = Some(true),
         "i" | "em" | "cite" => look.italic = Some(true),
+        "u" | "ins" => look.underline = Some(true),
+        "s" | "strike" | "del" => look.strike = Some(true),
         _ => {}
     }
     if let Some(c) = attr(inner, "color").and_then(color) {
@@ -197,6 +209,13 @@ fn styled(base: Look, name: &str, inner: &str) -> Look {
                 )
             }
             "font-style" => look.italic = Some(matches!(value.as_str(), "italic" | "oblique")),
+            "text-decoration" | "text-decoration-line" => {
+                let none = value == "none";
+                let has = |w: &str| value.contains(w).then_some(true).or(none.then_some(false));
+                look.underline = has("underline").or(look.underline);
+                look.strike = has("line-through").or(look.strike);
+            }
+            "background-color" | "background" => look.highlight = color(&value).or(look.highlight),
             _ => {}
         }
     }
@@ -316,6 +335,50 @@ pub(crate) fn text_to_html(text: &str) -> String {
     out
 }
 
+/// `text` as an HTML label with each span wrapped in a `<span>` whose inline style draws it, the inverse of
+/// [`html_to_rich`].
+pub(crate) fn rich_to_html(text: &str, spans: &[Span]) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for s in spans {
+        if s.start < at || s.end > text.len() {
+            continue;
+        }
+        out.push_str(&text_to_html(&text[at..s.start]));
+        let mut css = Vec::new();
+        if let Some(b) = s.bold {
+            css.push(["font-weight:normal", "font-weight:bold"][b as usize].to_string());
+        }
+        if let Some(i) = s.italic {
+            css.push(["font-style:normal", "font-style:italic"][i as usize].to_string());
+        }
+        let lines: Vec<&str> = [(s.underline, "underline"), (s.strike, "line-through")]
+            .into_iter()
+            .filter_map(|(on, name)| (on == Some(true)).then_some(name))
+            .collect();
+        if !lines.is_empty() {
+            css.push(format!("text-decoration:{}", lines.join(" ")));
+        }
+        if let Some(c) = s.color {
+            css.push(format!("color:{}", crate::style::format_color(c)));
+        }
+        if let Some(c) = s.highlight {
+            css.push(format!(
+                "background-color:{}",
+                crate::style::format_color(c)
+            ));
+        }
+        out.push_str(&format!(
+            "<span style=\"{}\">{}</span>",
+            css.join(";"),
+            text_to_html(&text[s.start..s.end])
+        ));
+        at = s.end;
+    }
+    out.push_str(&text_to_html(&text[at..]));
+    out
+}
+
 /// Tags that start a new line when they open, as they render as blocks in draw.io labels.
 const BLOCK_TAGS: &[&str] = &[
     "div",
@@ -366,6 +429,32 @@ mod tests {
             html_to_rich(r#"api<br><font style="font-size:9px;font-weight:normal">5 files</font>"#);
         assert_eq!(&text[spans[0].start..spans[0].end], "5 files");
         assert_eq!(spans[0].bold, Some(false));
+    }
+
+    #[test]
+    fn written_stretches_read_back_the_same() {
+        let text = "a <b> & c
+next";
+        let spans = vec![
+            Span {
+                start: 0,
+                end: 5,
+                bold: Some(true),
+                underline: Some(true),
+                highlight: Some(Color(255, 242, 168, 255)),
+                ..Span::default()
+            },
+            Span {
+                start: 8,
+                end: 9,
+                italic: Some(false),
+                strike: Some(true),
+                color: Some(Color(204, 0, 0, 255)),
+                ..Span::default()
+            },
+        ];
+        let html = rich_to_html(text, &spans);
+        assert_eq!(html_to_rich(&html), (text.to_string(), spans));
     }
 
     #[test]

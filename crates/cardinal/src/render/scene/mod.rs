@@ -247,6 +247,16 @@ impl Ctx<'_> {
         c
     }
 
+    /// A highlighter color behind text: light colors are toned toward the theme fill in a dark theme, so the light
+    /// text of that theme stays readable on them.
+    fn wash(&self, c: Rgba) -> Rgba {
+        let t = self.p.t;
+        if t.dark && lum(c) > 0.45 {
+            return mix(c, t.shape_fill, 0.6);
+        }
+        c
+    }
+
     /// Whether `e` is drawn in its own colors rather than highlighted or faded.
     fn plain(&self, e: &Element) -> bool {
         matches!(self.look(e.id), Look::Normal) && !self.p.highlight.contains(&e.id)
@@ -380,7 +390,7 @@ impl Ctx<'_> {
                 underline: s.underline.unwrap_or(false),
                 strike: s.strike.unwrap_or(false),
                 color: s.color.filter(|_| plain).map(|c| self.adapt(rgba(c))),
-                highlight: s.highlight.filter(|_| plain).map(|c| self.adapt(rgba(c))),
+                highlight: s.highlight.filter(|_| plain).map(|c| self.wash(rgba(c))),
             });
             at = b;
         }

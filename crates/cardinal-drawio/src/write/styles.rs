@@ -116,6 +116,20 @@ pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
     } else {
         s.remove("locked");
     }
+    if e.rich
+        .as_ref()
+        .is_some_and(|r| !r.spans_for(&e.text).is_empty())
+    {
+        s.set("html", "1");
+    }
+    if let Some(a) = e.style.align {
+        let name = match a {
+            cardinal_core::TextAlign::Left => "left",
+            cardinal_core::TextAlign::Center => "center",
+            cardinal_core::TextAlign::Right => "right",
+        };
+        s.set("align", name);
+    }
     // Cells read from draw.io hold their children without `container=1` too, so only generated styles need the flag.
     let implied = s.has("swimlane") || e.extra.contains_key(crate::keys::STYLE);
     if e.container && !implied && !s.flag("container") {
