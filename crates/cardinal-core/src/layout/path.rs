@@ -105,13 +105,46 @@ fn tidy(pts: &mut Vec<Point>) {
     }
 }
 
-/// The points to draw for the line `e`: its route with the bends rounded or curved as the line asks.
+/// The points to draw for the line `e`: its route with the bends rounded or curved as the line asks. A curved line
+/// on an Excalidraw board runs through its bends, as Excalidraw draws round arrows; elsewhere the bends pull the
+/// curve the way draw.io's curved edges do.
 pub fn drawn_route(d: &Diagram, e: &Element) -> Vec<Point> {
     let pts = route(d, e);
     match e.line() {
+        Some(l) if l.bends == Bends::Curved && d.kind == DiagramKind::Excalidraw => through(&pts),
         Some(l) => smooth(&pts, l.bends),
         None => pts,
     }
+}
+
+/// The point at `t` (0 to 1) along piece `i` of the curve running through every point of `pts`, the piece between
+/// `pts[i]` and `pts[i + 1]`.
+pub fn through_at(pts: &[Point], i: usize, t: f32) -> Point {
+    let n = pts.len();
+    let at = |k: usize| pts[k.min(n - 1)];
+    let (p0, p1, p2, p3) = (at(i.saturating_sub(1)), at(i), at(i + 1), at(i + 2));
+    // Uniform Catmull-Rom spline, the curve rough.js fits through the points of an Excalidraw arrow.
+    let (t2, t3) = (t * t, t * t * t);
+    let f = |a: f32, b: f32, c: f32, d: f32| {
+        0.5 * (2.0 * b
+            + (c - a) * t
+            + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+            + (3.0 * b - a - 3.0 * c + d) * t3)
+    };
+    Point::new(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y))
+}
+
+/// Flattens the curve running through every point of `pts` into a polyline. Two points stay a straight line.
+pub fn through(pts: &[Point]) -> Vec<Point> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let mut out = vec![pts[0]];
+    for i in 0..n - 1 {
+        out.extend((1..=STEPS * 2).map(|k| through_at(pts, i, k as f32 / (STEPS * 2) as f32)));
+    }
+    out
 }
 
 /// Flattens `pts` into a polyline that follows `bends`. Sharp bends come back unchanged.
@@ -272,6 +305,10 @@ mod tests {
             assert_eq!((s[0], *s.last().unwrap()), (pts[0], pts[2]));
             assert!(s.len() > pts.len());
         }
+        let curve = through(&pts);
+        assert_eq!((curve[0], *curve.last().unwrap()), (pts[0], pts[2]));
+        let near = |p: &Point| (p.x - pts[1].x).abs() + (p.y - pts[1].y).abs() < 0.01;
+        assert!(curve.iter().any(near), "the curve runs through every bend");
         let flat = vec![Point::new(0.0, 50.0), Point::new(200.0, 50.0)];
         let across = vec![Point::new(100.0, 0.0), Point::new(100.0, 100.0)];
         assert_eq!(hops(&flat, &[]).len(), 2);

@@ -47,12 +47,13 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         return;
     }
     if d.kind == DiagramKind::Excalidraw {
-        let n = pts.len();
         if l.a.element.is_some() {
-            pts[0] = short_of(pts[0], pts[1]);
+            trim_start(&mut pts);
         }
         if l.b.element.is_some() {
-            pts[n - 1] = short_of(pts[n - 1], pts[n - 2]);
+            pts.reverse();
+            trim_start(&mut pts);
+            pts.reverse();
         }
     }
     let path = if l.jumps {
@@ -90,7 +91,12 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     let (_, tc) = cx.state(e.id);
     let tc = cx.text_color(e, tc);
     let board = (d.kind == DiagramKind::Excalidraw).then_some(width);
-    for (end, tip, from) in [(&l.a, pts[0], pts[1]), (&l.b, pts[n - 1], pts[n - 2])] {
+    let reach = [0.0, 30.0][(l.bends == cardinal_core::Bends::Curved) as usize];
+    let ends = [
+        (&l.a, pts[0], back_along(pts.iter(), reach)),
+        (&l.b, pts[n - 1], back_along(pts.iter().rev(), reach)),
+    ];
+    for (end, tip, from) in ends {
         decorate(cx, end, tip, from, l.open_arrow, color, board);
         end_label(cx, &end.label, tip, from, tc);
     }
@@ -99,17 +105,47 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     }
 }
 
-/// `end` moved toward `toward` by the gap Excalidraw leaves between a bound arrow and its shape, unless the segment
-/// is too short to spare it.
-fn short_of(end: Point, toward: Point) -> Point {
-    // Excalidraw's binding gap: FIXED_BINDING_DISTANCE is 5 at its stroke width 2, our width 1.
-    const GAP: f32 = 5.0;
-    let (dx, dy) = (toward.x - end.x, toward.y - end.y);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len < GAP * 3.0 {
-        return end;
+/// Excalidraw's binding gap between a bound arrow and its shape: FIXED_BINDING_DISTANCE is 5 at its stroke width 2,
+/// our width 1.
+const GAP: f32 = 5.0;
+
+/// Cuts [`GAP`] off the start of polyline `pts`, along the line, unless it is too short to spare it.
+fn trim_start(pts: &mut Vec<Point>) {
+    let total: f32 = pts
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
+    if total < GAP * 3.0 {
+        return;
     }
-    Point::new(end.x + dx / len * GAP, end.y + dy / len * GAP)
+    let mut left = GAP;
+    while pts.len() > 1 {
+        let (a, b) = (pts[0], pts[1]);
+        let len = (b.x - a.x).hypot(b.y - a.y);
+        if len > left {
+            pts[0] = Point::new(
+                a.x + (b.x - a.x) / len * left,
+                a.y + (b.y - a.y) / len * left,
+            );
+            return;
+        }
+        left -= len;
+        pts.remove(0);
+    }
+}
+
+/// The point of the polyline `pts`, walked from its first point, at least `reach` away from that first point, or
+/// its second point when `reach` is zero; the last point when the line is shorter.
+fn back_along<'a>(mut pts: impl Iterator<Item = &'a Point>, reach: f32) -> Point {
+    let tip = *pts.next().expect("a drawn line has two points");
+    let mut last = tip;
+    for p in pts {
+        last = *p;
+        if (p.x - tip.x).hypot(p.y - tip.y) >= reach {
+            return last;
+        }
+    }
+    last
 }
 
 /// Draws the marker of `end` at `tip`, or its arrowhead when it has no marker. `board` is the stroke width on

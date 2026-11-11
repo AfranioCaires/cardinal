@@ -29,18 +29,21 @@ fn control(d: &Diagram, e: &Element) -> Vec<Point> {
     pts
 }
 
-/// Where the bend handles of `e` sit, each with what dragging it does.
+/// Where the bend handles of `e` sit, each with what dragging it does. On a curve drawn through its bends, as on
+/// Excalidraw boards, the handles that add a bend sit on the curve halfway between two bends.
 pub fn handles(d: &Diagram, e: &Element) -> Vec<(Point, Bend)> {
     let pts = control(d, e);
+    let through = d.kind == cardinal_core::DiagramKind::Excalidraw
+        && e.line()
+            .is_some_and(|l| l.bends == cardinal_core::Bends::Curved);
     let mut out = Vec::new();
     for (i, w) in pts.windows(2).enumerate() {
         if i > 0 {
             out.push((w[0], Bend::At(i)));
         }
-        out.push((
-            Point::new((w[0].x + w[1].x) / 2.0, (w[0].y + w[1].y) / 2.0),
-            Bend::Split(i + 1),
-        ));
+        let chord = Point::new((w[0].x + w[1].x) / 2.0, (w[0].y + w[1].y) / 2.0);
+        let middle = [chord, layout::through_at(&pts, i, 0.5)][through as usize];
+        out.push((middle, Bend::Split(i + 1)));
     }
     out
 }

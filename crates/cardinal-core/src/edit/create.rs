@@ -140,6 +140,8 @@ fn dress(d: &mut Diagram, id: ElementId) {
     }
     if let Some(l) = e.line_mut() {
         l.open_arrow = true;
+        // Excalidraw's default arrow type is "round": a bend dragged out of it makes a smooth curve.
+        l.bends = Bends::Curved;
     }
 }
 
