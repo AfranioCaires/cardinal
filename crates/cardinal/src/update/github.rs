@@ -141,7 +141,9 @@ mod tests {
     #[test]
     fn same_version_or_missing_build_is_ignored() {
         let same = Version::parse("4.1.0").unwrap();
-        assert!(pick(BODY, &same, "cardinal-windows-x86_64.exe").unwrap().is_none());
+        assert!(pick(BODY, &same, "cardinal-windows-x86_64.exe")
+            .unwrap()
+            .is_none());
         let old = Version::parse("4.0.0").unwrap();
         assert!(pick(BODY, &old, "cardinal-linux-x86_64").unwrap().is_none());
     }

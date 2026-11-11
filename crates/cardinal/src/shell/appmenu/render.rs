@@ -43,7 +43,12 @@ impl Workspace {
         let quick = (m.which == Which::Canvas)
             .then(|| self.quick_style())
             .flatten()
-            .map(|style| (self.render_quick(t, &m, &style, cx), super::quick::height(m.quick.is_some())));
+            .map(|style| {
+                (
+                    self.render_quick(t, &m, &style, cx),
+                    super::quick::height(m.quick.is_some()),
+                )
+            });
         let mut list = div().flex().flex_col();
         let mut sub_top = 0.0;
         let mut y = 4.0 + quick.as_ref().map_or(0.0, |q| q.1);

@@ -1,4 +1,6 @@
-use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
+};
 
 use crate::io::RailMode;
 use crate::theme::Tokens;
@@ -11,13 +13,19 @@ const H: f32 = 84.0;
 /// A miniature window showing how the tool rail looks in `mode`.
 fn preview(t: &Tokens, mode: RailMode) -> Div {
     let dot = |on: bool| {
-        div()
-            .size(px(8.0))
-            .flex_none()
-            .rounded(px(2.0))
-            .bg(if on { t.accent } else { t.hairline_strong })
+        div().size(px(8.0)).flex_none().rounded(px(2.0)).bg(if on {
+            t.accent
+        } else {
+            t.hairline_strong
+        })
     };
-    let bar = |w: f32| div().w(px(w)).h(px(4.0)).rounded(px(2.0)).bg(t.hairline_strong);
+    let bar = |w: f32| {
+        div()
+            .w(px(w))
+            .h(px(4.0))
+            .rounded(px(2.0))
+            .bg(t.hairline_strong)
+    };
     let narrow = || {
         div()
             .w(px(18.0))
@@ -86,7 +94,12 @@ impl Workspace {
     /// One card per rail mode, each with a miniature of the rail; the current mode is outlined in the accent.
     ///
     /// Used by the settings dialog and the first-run setup.
-    pub(crate) fn rail_mode_picker(&self, t: &Tokens, id: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn rail_mode_picker(
+        &self,
+        t: &Tokens,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let current = self.settings.tool_rail;
         let cards: Vec<_> = RailMode::ALL
             .iter()
@@ -106,7 +119,11 @@ impl Workspace {
                             .rounded(px(9.0))
                             .p(px(2.0))
                             .border_2()
-                            .border_color(if on { t.accent } else { gpui::transparent_black().into() })
+                            .border_color(if on {
+                                t.accent
+                            } else {
+                                gpui::transparent_black().into()
+                            })
                             .child(
                                 div()
                                     .rounded(px(6.0))
@@ -119,12 +136,19 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(12.5))
-                            .when(on, |d| d.text_color(t.accent_text).font_weight(FontWeight::SEMIBOLD))
+                            .when(on, |d| {
+                                d.text_color(t.accent_text)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
                             .when(!on, |d| d.text_color(t.text_muted))
                             .child(mode.label()),
                     )
             })
             .collect();
-        div().flex().gap(px(16.0)).children(cards).into_any_element()
+        div()
+            .flex()
+            .gap(px(16.0))
+            .children(cards)
+            .into_any_element()
     }
 }

@@ -77,7 +77,11 @@ fn civil(days: i64) -> (i64, i64, i64) {
 
 impl Workspace {
     /// The recent files table, or `None` when there are none.
-    pub(super) fn render_recent(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    pub(super) fn render_recent(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
         if self.settings.recent.is_empty() {
             return None;
         }

@@ -41,9 +41,15 @@ pub enum State {
     Current,
     Available(Release),
     /// `done` bytes of the release have been written so far.
-    Downloading { release: Release, done: u64 },
+    Downloading {
+        release: Release,
+        done: u64,
+    },
     /// Downloaded and verified at `path`, waiting for the user to restart.
-    Ready { release: Release, path: PathBuf },
+    Ready {
+        release: Release,
+        path: PathBuf,
+    },
     Failed(String),
 }
 

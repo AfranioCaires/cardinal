@@ -18,11 +18,21 @@ pub(super) fn logo(size: f32) -> impl IntoElement {
             let s = size / 64.0;
             let x0 = f32::from(b.origin.x);
             let y0 = f32::from(b.origin.y);
-            window.paint_quad(
-                quad(b, px(14.0 * s), rgb(0x16181C), px(0.0), gpui::transparent_black(), Default::default())
-            );
+            window.paint_quad(quad(
+                b,
+                px(14.0 * s),
+                rgb(0x16181C),
+                px(0.0),
+                gpui::transparent_black(),
+                Default::default(),
+            ));
             // The SVG source draws on a 64 grid translated by 10.88 and scaled by 0.66.
-            let p = |x: f32, y: f32| point(px(x0 + (10.88 + x * 0.66) * s), px(y0 + (10.88 + y * 0.66) * s));
+            let p = |x: f32, y: f32| {
+                point(
+                    px(x0 + (10.88 + x * 0.66) * s),
+                    px(y0 + (10.88 + y * 0.66) * s),
+                )
+            };
             let line = |pts: &[(f32, f32)], color: Rgba, window: &mut Window| {
                 let mut pb = PathBuilder::stroke(px(6.0 * 0.66 * s));
                 pb.move_to(p(pts[0].0, pts[0].1));
@@ -80,8 +90,24 @@ pub(super) fn window(n: &Tokens, accent: Rgba) -> Div {
         .bg(n.sheet)
         .child(shape(14.0, 14.0, 44.0, false))
         .child(shape(80.0, 44.0, 52.0, true))
-        .child(div().absolute().left(px(58.0)).top(px(23.0)).w(px(22.0)).h(px(1.0)).bg(n.ink_muted))
-        .child(div().absolute().left(px(80.0)).top(px(23.0)).w(px(1.0)).h(px(21.0)).bg(n.ink_muted));
+        .child(
+            div()
+                .absolute()
+                .left(px(58.0))
+                .top(px(23.0))
+                .w(px(22.0))
+                .h(px(1.0))
+                .bg(n.ink_muted),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(80.0))
+                .top(px(23.0))
+                .w(px(1.0))
+                .h(px(21.0))
+                .bg(n.ink_muted),
+        );
     div()
         .w(px(W))
         .h(px(H))
@@ -98,7 +124,13 @@ pub(super) fn window(n: &Tokens, accent: Rgba) -> Div {
                 .px(px(5.0))
                 .border_b_1()
                 .border_color(n.hairline)
-                .child(div().w(px(22.0)).h(px(5.0)).rounded(px(2.0)).bg(n.hairline_strong))
+                .child(
+                    div()
+                        .w(px(22.0))
+                        .h(px(5.0))
+                        .rounded(px(2.0))
+                        .bg(n.hairline_strong),
+                )
                 .child(div().w(px(16.0)).h(px(5.0)).rounded(px(2.0)).bg(n.hairline)),
         )
         .child(div().flex_1().flex().child(rail).child(sheet))
@@ -151,7 +183,10 @@ fn paint_pattern(background: Background, b: Bounds<Pixels>, color: Rgba, window:
             while y < h {
                 let mut x = step;
                 while x < w {
-                    window.paint_quad(gpui::fill(cell(x0 + x - 1.0, y0 + y - 1.0, 2.0, 2.0), color));
+                    window.paint_quad(gpui::fill(
+                        cell(x0 + x - 1.0, y0 + y - 1.0, 2.0, 2.0),
+                        color,
+                    ));
                     x += step;
                 }
                 y += step;

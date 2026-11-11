@@ -8,7 +8,11 @@ use crate::workspace::Workspace;
 
 impl Workspace {
     /// The settings shortcut at the foot of the start screen sidebar.
-    pub(super) fn render_start_footer(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_start_footer(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let hov = t.hover;
         div()
             .id("start-settings")

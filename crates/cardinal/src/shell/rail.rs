@@ -5,9 +5,7 @@ use crate::workspace::*;
 use cardinal_i18n::tr;
 
 use cardinal_core::DiagramKind;
-use gpui::{
-    div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled,
-};
+use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
 use crate::io::RailMode;
 use crate::theme::{Tokens, RAIL_W};
@@ -151,11 +149,14 @@ impl Workspace {
                 this.canvas_focus.focus(window, cx);
             }));
         match look {
-            Look::Icon => base
-                .size(px(32.0))
-                .justify_center()
-                .child(glyph)
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)),
+            Look::Icon => {
+                base.size(px(32.0))
+                    .justify_center()
+                    .child(glyph)
+                    .tooltip(move |w, cx| {
+                        gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                    })
+            }
             Look::Row => base
                 .h(px(30.0))
                 .px(px(7.0))
@@ -199,18 +200,21 @@ impl Workspace {
             .map(|d| d.diagram.kind)
             .unwrap_or(DiagramKind::Conceptual);
         let tools = Tool::for_kind(kind);
-        let link_at = tools.iter().position(|t| *t == Tool::Link).unwrap_or(tools.len());
-        let split = link_at.min(2);
-        let nav: Vec<Entry> = tools[..split]
+        let link_at = tools
             .iter()
-            .map(|t| Entry::Tool(*t))
-            .collect();
+            .position(|t| *t == Tool::Link)
+            .unwrap_or(tools.len());
+        let split = link_at.min(2);
+        let nav: Vec<Entry> = tools[..split].iter().map(|t| Entry::Tool(*t)).collect();
         // Only these kinds have a real automatic layout; elsewhere arranging is a matter of taste.
         let diagram: &[Entry] = match kind {
             DiagramKind::Conceptual | DiagramKind::Logical => &[Entry::Organize],
             _ => &[],
         };
-        let elements: Vec<Entry> = tools[split..link_at].iter().map(|t| Entry::Tool(*t)).collect();
+        let elements: Vec<Entry> = tools[split..link_at]
+            .iter()
+            .map(|t| Entry::Tool(*t))
+            .collect();
         let connect: Vec<Entry> = tools[link_at..].iter().map(|t| Entry::Tool(*t)).collect();
         let mode = self.settings.tool_rail;
         let mut n = 0;
@@ -222,7 +226,14 @@ impl Workspace {
                 })
                 .collect::<Vec<_>>()
         };
-        let rule = || div().w(px(20.0)).h(px(1.0)).my(px(4.0)).flex_none().bg(t.hairline);
+        let rule = || {
+            div()
+                .w(px(20.0))
+                .h(px(1.0))
+                .my(px(4.0))
+                .flex_none()
+                .bg(t.hairline)
+        };
         let body = div()
             .id("rail-tools")
             .flex_1()
@@ -256,15 +267,28 @@ impl Workspace {
                 .children(entries(diagram, Look::Row, self, cx)),
         };
         let (icon, tip) = match mode {
-            RailMode::Compact => (gpui_kit_assets::IconName::PanelLeftOpen, tr!("shell.tools_expand")),
-            RailMode::Wide => (gpui_kit_assets::IconName::PanelLeftClose, tr!("shell.tools_collapse")),
+            RailMode::Compact => (
+                gpui_kit_assets::IconName::PanelLeftOpen,
+                tr!("shell.tools_expand"),
+            ),
+            RailMode::Wide => (
+                gpui_kit_assets::IconName::PanelLeftClose,
+                tr!("shell.tools_collapse"),
+            ),
         };
         let names = crate::ui::icon_button(t, "rail-names", icon, false)
             .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
-        let settings = crate::ui::icon_button(t, "rail-settings", gpui_kit_assets::IconName::Settings, false)
-            .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(tr!("shell.settings_tip")).build(w, cx))
-            .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
+        let settings = crate::ui::icon_button(
+            t,
+            "rail-settings",
+            gpui_kit_assets::IconName::Settings,
+            false,
+        )
+        .tooltip(|w, cx| {
+            gpui_component::tooltip::Tooltip::new(tr!("shell.settings_tip")).build(w, cx)
+        })
+        .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
         let compact = mode == RailMode::Compact;
         let footer = div()
             .pb(px(10.0))

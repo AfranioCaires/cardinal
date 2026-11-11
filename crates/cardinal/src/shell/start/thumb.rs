@@ -215,11 +215,16 @@ mod tests {
         for kind in DiagramKind::ALL {
             for m in sketch(kind) {
                 let pts = match m {
-                    Mark::Shape(_, r) => vec![Point::new(r.x, r.y), Point::new(r.right(), r.bottom())],
+                    Mark::Shape(_, r) => {
+                        vec![Point::new(r.x, r.y), Point::new(r.right(), r.bottom())]
+                    }
                     Mark::Line(p) | Mark::Dashed(p) => p,
                 };
                 for p in pts {
-                    assert!(p.x >= 0.0 && p.x <= W && p.y >= 0.0 && p.y <= H, "{kind:?} {p:?}");
+                    assert!(
+                        p.x >= 0.0 && p.x <= W && p.y >= 0.0 && p.y <= H,
+                        "{kind:?} {p:?}"
+                    );
                 }
             }
         }

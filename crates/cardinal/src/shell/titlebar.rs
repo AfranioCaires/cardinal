@@ -103,10 +103,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.onboarding.is_some() {
-            return TitleBar::new()
-                .bg(t.chrome)
-                .border_color(t.hairline)
-                .child(div().h_full().px(px(4.0)).flex().items_center().child(brand_mark(t)));
+            return TitleBar::new().bg(t.chrome).border_color(t.hairline).child(
+                div()
+                    .h_full()
+                    .px(px(4.0))
+                    .flex()
+                    .items_center()
+                    .child(brand_mark(t)),
+            );
         }
         let room = f32::from(window.viewport_size().width) - FIXED_W - self.actions_w.get();
         let hint = self.merge_hint;
@@ -163,7 +167,9 @@ impl Workspace {
                     .when(!active, |s| s.hover(move |s| s.bg(hov)))
                     .tooltip({
                         let title = d.title();
-                        move |w, cx| gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
+                        move |w, cx| {
+                            gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
+                        }
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.active = Some(i);
@@ -234,7 +240,14 @@ impl Workspace {
             );
         }
         let tabs = tabs.when(hint, |d| {
-            d.child(div().w(px(2.0)).h(px(20.0)).flex_none().rounded(px(1.0)).bg(t.accent))
+            d.child(
+                div()
+                    .w(px(2.0))
+                    .h(px(20.0))
+                    .flex_none()
+                    .rounded(px(1.0))
+                    .bg(t.accent),
+            )
         });
         let primary = self.doc().and_then(|d| match d.diagram.kind {
             DiagramKind::Conceptual => Some(tr!("shell.convert_logical")),

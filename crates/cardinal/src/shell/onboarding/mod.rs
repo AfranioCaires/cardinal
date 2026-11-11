@@ -56,7 +56,13 @@ impl Step {
 }
 
 /// A selectable card: a preview with a caption, outlined in the accent when chosen.
-fn card(t: &Tokens, id: SharedString, on: bool, preview: Div, label: &'static str) -> Stateful<Div> {
+fn card(
+    t: &Tokens,
+    id: SharedString,
+    on: bool,
+    preview: Div,
+    label: &'static str,
+) -> Stateful<Div> {
     let ring = if on { t.accent } else { t.hairline_strong };
     div()
         .id(id)
@@ -70,7 +76,11 @@ fn card(t: &Tokens, id: SharedString, on: bool, preview: Div, label: &'static st
                 .rounded(px(9.0))
                 .p(px(2.0))
                 .border_2()
-                .border_color(if on { t.accent } else { gpui::transparent_black().into() })
+                .border_color(if on {
+                    t.accent
+                } else {
+                    gpui::transparent_black().into()
+                })
                 .child(
                     div()
                         .rounded(px(6.0))
@@ -83,7 +93,10 @@ fn card(t: &Tokens, id: SharedString, on: bool, preview: Div, label: &'static st
         .child(
             div()
                 .text_size(px(12.5))
-                .when(on, |d| d.text_color(t.accent_text).font_weight(FontWeight::SEMIBOLD))
+                .when(on, |d| {
+                    d.text_color(t.accent_text)
+                        .font_weight(FontWeight::SEMIBOLD)
+                })
                 .when(!on, |d| d.text_color(t.text_muted))
                 .child(label),
         )
@@ -135,7 +148,12 @@ impl Workspace {
     /// Renders the setup in place of the window body: an icon, the question, its choices, and the step controls.
     ///
     /// Choices run the same [`Cmd`] as the settings dialog, so the app changes behind the setup as the user picks.
-    pub(crate) fn render_onboarding(&self, step: Step, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_onboarding(
+        &self,
+        step: Step,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let badge = match step {
             Step::Language => preview::logo(72.0).into_any_element(),
             Step::Look => self.step_icon(t, IconName::Palette),
@@ -147,13 +165,16 @@ impl Workspace {
             Step::Canvas => self.onboarding_canvas(t, cx),
         };
         let at = step.index();
-        let dots = div().flex().gap(px(6.0)).children(Step::ALL.iter().enumerate().map(|(i, _)| {
-            div()
-                .h(px(6.0))
-                .w(px(if i == at { 18.0 } else { 6.0 }))
-                .rounded_full()
-                .bg(if i == at { t.accent } else { t.hairline_strong })
-        }));
+        let dots = div()
+            .flex()
+            .gap(px(6.0))
+            .children(Step::ALL.iter().enumerate().map(|(i, _)| {
+                div()
+                    .h(px(6.0))
+                    .w(px(if i == at { 18.0 } else { 6.0 }))
+                    .rounded_full()
+                    .bg(if i == at { t.accent } else { t.hairline_strong })
+            }));
         let back = match step.back() {
             Some(_) => ui::button(t, "onboarding-back", tr!("onboarding.back"), Kind::Quiet)
                 .on_click(cx.listener(|this, _, _, cx| this.onboarding_back(cx))),
@@ -172,7 +193,13 @@ impl Workspace {
             .items_center()
             .child(div().flex_1().flex().child(back.h(px(32.0)).px(px(14.0))))
             .child(dots)
-            .child(div().flex_1().flex().justify_end().child(next.h(px(32.0)).px(px(18.0))));
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_end()
+                    .child(next.h(px(32.0)).px(px(18.0))),
+            );
         div()
             .id("onboarding")
             .track_focus(&self.confirm_focus)
@@ -209,7 +236,15 @@ impl Workspace {
                     .text_color(t.text_muted)
                     .child(step.subtitle()),
             )
-            .child(div().h(px(340.0)).pt(px(28.0)).flex().flex_col().items_center().child(body))
+            .child(
+                div()
+                    .h(px(340.0))
+                    .pt(px(28.0))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(body),
+            )
             .child(div().flex_1().min_h(px(24.0)))
             .child(div().pb(px(32.0)).child(footer))
     }
@@ -227,20 +262,35 @@ impl Workspace {
     }
 
     /// One card per sheet background, each with a miniature of the pattern; used here and in the settings dialog.
-    pub(crate) fn background_picker(&self, t: &Tokens, id: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn background_picker(
+        &self,
+        t: &Tokens,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let current = self.settings.background();
         let cards: Vec<_> = Background::ALL
             .iter()
             .map(|b| {
                 let b = *b;
-                card(t, SharedString::from(format!("{id}-{b:?}")), b == current, preview::sheet(t, b), b.label())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.run_cmd(Cmd::Background(b), window, cx);
-                        cx.notify();
-                    }))
+                card(
+                    t,
+                    SharedString::from(format!("{id}-{b:?}")),
+                    b == current,
+                    preview::sheet(t, b),
+                    b.label(),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.run_cmd(Cmd::Background(b), window, cx);
+                    cx.notify();
+                }))
             })
             .collect();
-        div().flex().gap(px(16.0)).children(cards).into_any_element()
+        div()
+            .flex()
+            .gap(px(16.0))
+            .children(cards)
+            .into_any_element()
     }
 
     /// The searchable language list shared with the settings dialog.
@@ -255,7 +305,11 @@ impl Workspace {
         let accent = look.accent_def();
         let shown = |dark: bool| {
             let n = family.neutrals(dark);
-            let a = if dark { accent.dark.accent } else { accent.light.accent };
+            let a = if dark {
+                accent.dark.accent
+            } else {
+                accent.light.accent
+            };
             preview::window(&n, gpui::rgb(a))
         };
         let modes = Mode::ALL.iter().map(|m| {
@@ -279,47 +333,75 @@ impl Workspace {
                             .child(shown(true)),
                     ),
             };
-            card(t, SharedString::from(format!("onboarding-mode-{m:?}")), m == look.mode, picture, m.name())
-                .on_click(cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Mode(m), window, cx)))
+            card(
+                t,
+                SharedString::from(format!("onboarding-mode-{m:?}")),
+                m == look.mode,
+                picture,
+                m.name(),
+            )
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Mode(m), window, cx)),
+            )
         });
-        let families = FAMILIES.iter().map(|f| {
-            let id = f.id;
-            let on = id == look.family;
-            let hov = t.hover;
-            div()
-                .id(SharedString::from(format!("onboarding-family-{id}")))
-                .h(px(28.0))
-                .px(px(12.0))
-                .flex()
-                .items_center()
-                .rounded_full()
-                .border_1()
-                .cursor_pointer()
-                .text_size(px(12.5))
-                .when(on, |d| d.border_color(t.accent).bg(t.accent_wash).text_color(t.accent_text))
-                .when(!on, |d| d.border_color(t.hairline_strong).hover(move |s| s.bg(hov)))
-                .on_click(cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Family(id), window, cx)))
-                .child(f.name)
-        });
-        let accents = family.accents.iter().map(|a| {
-            let id = a.id;
-            let c = gpui::rgb(if t.dark { a.dark.accent } else { a.light.accent });
-            let on = id == accent.id;
-            let name = a.label();
-            div()
-                .id(SharedString::from(format!("onboarding-accent-{id}")))
-                .size(px(28.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .border_2()
-                .border_color(if on { c } else { gpui::transparent_black().into() })
-                .cursor_pointer()
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(name).build(w, cx))
-                .on_click(cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Accent(id), window, cx)))
-                .child(div().size(px(20.0)).rounded_full().bg(c))
-        });
+        let families =
+            FAMILIES.iter().map(|f| {
+                let id = f.id;
+                let on = id == look.family;
+                let hov = t.hover;
+                div()
+                    .id(SharedString::from(format!("onboarding-family-{id}")))
+                    .h(px(28.0))
+                    .px(px(12.0))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .border_1()
+                    .cursor_pointer()
+                    .text_size(px(12.5))
+                    .when(on, |d| {
+                        d.border_color(t.accent)
+                            .bg(t.accent_wash)
+                            .text_color(t.accent_text)
+                    })
+                    .when(!on, |d| {
+                        d.border_color(t.hairline_strong).hover(move |s| s.bg(hov))
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.run_cmd(Cmd::Family(id), window, cx)
+                    }))
+                    .child(f.name)
+            });
+        let accents =
+            family.accents.iter().map(|a| {
+                let id = a.id;
+                let c = gpui::rgb(if t.dark {
+                    a.dark.accent
+                } else {
+                    a.light.accent
+                });
+                let on = id == accent.id;
+                let name = a.label();
+                div()
+                    .id(SharedString::from(format!("onboarding-accent-{id}")))
+                    .size(px(28.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_2()
+                    .border_color(if on {
+                        c
+                    } else {
+                        gpui::transparent_black().into()
+                    })
+                    .cursor_pointer()
+                    .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(name).build(w, cx))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.run_cmd(Cmd::Accent(id), window, cx)
+                    }))
+                    .child(div().size(px(20.0)).rounded_full().bg(c))
+            });
         div()
             .flex()
             .flex_col()

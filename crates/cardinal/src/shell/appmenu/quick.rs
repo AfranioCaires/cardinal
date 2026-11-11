@@ -1,6 +1,8 @@
 use cardinal_core::Style;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+};
 use gpui_kit_assets::IconName;
 
 use super::AppMenu;
@@ -45,7 +47,13 @@ impl Workspace {
     /// The color bar of the canvas menu: fill, border, text and looks, each opening its swatches below.
     ///
     /// A swatch applies to the selection and leaves the menu open, so colors can be tried one after another.
-    pub(super) fn render_quick(&self, t: &Tokens, m: &AppMenu, style: &Style, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_quick(
+        &self,
+        t: &Tokens,
+        m: &AppMenu,
+        style: &Style,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let hov = t.hover;
         let wash = t.accent_wash;
         let button = |id: &'static str, which: Quick| {
@@ -74,7 +82,9 @@ impl Workspace {
         let border = style.border.map_or(t.ink, rgba);
         let text = style.text_color.map_or(t.ink, rgba);
         let tip = |label: &'static str| {
-            move |w: &mut gpui::Window, cx: &mut gpui::App| gpui_component::tooltip::Tooltip::new(label).build(w, cx)
+            move |w: &mut gpui::Window, cx: &mut gpui::App| {
+                gpui_component::tooltip::Tooltip::new(label).build(w, cx)
+            }
         };
         let bar = div()
             .h(px(34.0))
@@ -97,7 +107,13 @@ impl Workspace {
             .child(
                 button("quick-border", Quick::Color(Slot::Border))
                     .tooltip(tip(Slot::Border.label(false)))
-                    .child(div().size(px(16.0)).rounded_full().border_2().border_color(border)),
+                    .child(
+                        div()
+                            .size(px(16.0))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(border),
+                    ),
             )
             .child(
                 button("quick-text", Quick::Color(Slot::Text))
@@ -128,20 +144,37 @@ impl Workspace {
                     .chain(LOOKS.iter().copied().map(Some))
                     .enumerate()
                     .map(|(i, look)| {
-                        let on = look.map(|l| (Some(l.0), Some(l.1))) == Some((style.fill, style.border))
+                        let on = look.map(|l| (Some(l.0), Some(l.1)))
+                            == Some((style.fill, style.border))
                             || (look.is_none() && style.fill.is_none() && style.border.is_none());
-                        swatch(t, format!("quick-look-{i}"), look.map(|l| l.0), look.map(|l| l.1), on, 18.0, true)
-                            .on_click(cx.listener(move |this, _, _, cx| this.set_look(look, cx)))
-                            .into_any_element()
+                        swatch(
+                            t,
+                            format!("quick-look-{i}"),
+                            look.map(|l| l.0),
+                            look.map(|l| l.1),
+                            on,
+                            18.0,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_look(look, cx)))
+                        .into_any_element()
                     })
                     .collect(),
                 Quick::Color(slot) => std::iter::once(None)
                     .chain(slot.palette().iter().copied().map(Some))
                     .enumerate()
                     .map(|(i, c)| {
-                        swatch(t, format!("quick-{slot:?}-{i}"), c, None, c == slot.get(style), 18.0, true)
-                            .on_click(cx.listener(move |this, _, _, cx| this.set_color(slot, c, cx)))
-                            .into_any_element()
+                        swatch(
+                            t,
+                            format!("quick-{slot:?}-{i}"),
+                            c,
+                            None,
+                            c == slot.get(style),
+                            18.0,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_color(slot, c, cx)))
+                        .into_any_element()
                     })
                     .collect(),
             };
