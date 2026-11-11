@@ -58,8 +58,8 @@ impl Side {
 
     fn fits(self, kind: DiagramKind) -> bool {
         match self {
-            Side::Inspector | Side::Comments | Side::Layers | Side::Library => true,
-            Side::Check | Side::Sql | Side::Text => {
+            Side::Inspector | Side::Comments | Side::Layers | Side::Library | Side::Text => true,
+            Side::Check | Side::Sql => {
                 matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
             }
         }
@@ -337,6 +337,14 @@ pub struct Panes {
     pub dsl_errors: Vec<String>,
     /// `true` when the editor shows Mermaid instead of the text format.
     pub dsl_mermaid: bool,
+    /// The text last written to the editor or applied from it, which a change event matching it does not re-apply.
+    pub dsl_text: String,
+    /// Counts edits, so only the last one applies once typing settles.
+    pub dsl_gen: u64,
+    /// Canvas selection last shown in the editor.
+    pub dsl_sel: Vec<cardinal_core::ElementId>,
+    /// Editor line of the cursor last followed on the canvas.
+    pub dsl_line: Option<usize>,
     /// Last analysis of the dependency box, or the error message it produced.
     pub fd_report: Option<Result<super::check::FdReport, String>>,
     /// Table that Apply will decompose, set by loading dependencies from the selection.
@@ -396,7 +404,15 @@ impl Panes {
                 cx.notify();
             }
         });
-        let subs = vec![pin_sub, lang_sub];
+        let dsl_sub = cx.subscribe(&dsl_input, |ws: &mut Workspace, _, ev: &InputEvent, cx| {
+            if let InputEvent::Change = ev {
+                ws.on_dsl_change(cx);
+            }
+        });
+        let cursor_sub = cx.observe_in(&dsl_input, window, |ws: &mut Workspace, _, window, cx| {
+            ws.follow_text_cursor(window, cx);
+        });
+        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub];
         Self {
             dsl_input,
             dsl_highlight: None,
@@ -404,6 +420,10 @@ impl Panes {
             dsl_source: None,
             dsl_errors: Vec::new(),
             dsl_mermaid: false,
+            dsl_text: String::new(),
+            dsl_gen: 0,
+            dsl_sel: Vec::new(),
+            dsl_line: None,
             fd_report: None,
             fd_table: None,
             rules_open: false,

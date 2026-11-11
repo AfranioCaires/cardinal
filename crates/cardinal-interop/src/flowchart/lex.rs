@@ -1,0 +1,206 @@
+use super::FORMS;
+
+/// An edge operator read between two nodes.
+pub(super) struct Op {
+    pub(super) dashed: bool,
+    /// A head at the start node (`<--`, `o--`, `x--`).
+    pub(super) tail: bool,
+    /// A head at the end node.
+    pub(super) head: bool,
+    pub(super) label: String,
+    /// `~~~`: a layout-only link Mermaid does not draw.
+    pub(super) invisible: bool,
+}
+
+/// Characters an edge body is made of: solid `-`, thick `=` and dotted `.`.
+fn is_body(c: char) -> bool {
+    matches!(c, '-' | '=' | '.')
+}
+
+/// Splits a node id off the start of `s`. A `-` belongs to the id only when a letter, digit or `_` follows it.
+pub(super) fn id(s: &str) -> (&str, &str) {
+    let mut end = 0;
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    for (i, c) in s.char_indices() {
+        let dash_in_id = c == '-' && s[i + 1..].chars().next().is_some_and(word);
+        if !(word(c) || dash_in_id) {
+            break;
+        }
+        end = i + c.len_utf8();
+    }
+    s.split_at(end)
+}
+
+/// Reads a bracketed label at the start of `s`: `(label, form index, rest)`.
+///
+/// Longer openers win (`((` over `(`); among forms sharing an opener, the closer found first wins. An
+/// unquoted label may not contain the last character of its own closer.
+pub(super) fn shape(s: &str) -> Option<(String, usize, &str)> {
+    let mut opens: Vec<&str> = FORMS.iter().map(|f| f.open).collect();
+    opens.sort_by_key(|o| std::cmp::Reverse(o.len()));
+    opens.dedup();
+    for open in opens.into_iter().filter(|o| s.starts_with(*o)) {
+        let inner = &s[open.len()..];
+        let best = FORMS
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.open == open)
+            .filter_map(|(i, f)| closed(inner, f.close).map(|(lab, end)| (end, i, lab)))
+            .min_by_key(|(end, i, _)| (*end, *i));
+        if let Some((end, i, lab)) = best {
+            return Some((lab, i, &inner[end..]));
+        }
+    }
+    None
+}
+
+/// Finds `close` after a label at the start of `inner`: the decoded label and the byte offset past `close`.
+fn closed(inner: &str, close: &str) -> Option<(String, usize)> {
+    let lead = inner.len() - inner.trim_start().len();
+    if let Some(q) = inner[lead..].strip_prefix('"') {
+        let qend = q.find('"')?;
+        let after = &q[qend + 1..];
+        let gap = after.len() - after.trim_start().len();
+        if !after[gap..].starts_with(close) {
+            return None;
+        }
+        let end = inner.len() - after.len() + gap + close.len();
+        return Some((decode(&q[..qend], true), end));
+    }
+    let at = inner.find(close)?;
+    let raw = &inner[..at];
+    let last = close.chars().last()?;
+    if raw.contains(last) {
+        return None;
+    }
+    Some((decode(raw, false), at + close.len()))
+}
+
+/// Reads an edge operator, with its `|label|` or `-- label -->` text, at the start of `s`.
+pub(super) fn op(s: &str) -> Option<(Op, &str)> {
+    if let Some(r) = s.strip_prefix("~~~") {
+        let invisible = Op {
+            dashed: false,
+            tail: false,
+            head: false,
+            label: String::new(),
+            invisible: true,
+        };
+        return Some((invisible, r.trim_start_matches('~')));
+    }
+    let mut r = s;
+    let marked = |r: &str| {
+        let mut c = r.chars();
+        matches!(c.next(), Some('o' | 'x')) && c.next().is_some_and(is_body)
+    };
+    let tail = r.starts_with('<') || marked(r);
+    if tail {
+        r = &r[1..];
+    }
+    let body_len = r.find(|c: char| !is_body(c)).unwrap_or(r.len());
+    let body = &r[..body_len];
+    if body.len() < 2 {
+        return None;
+    }
+    r = &r[body_len..];
+    let (mut head, rest) = end_head(r);
+    r = rest;
+    let mut label = String::new();
+    let closer = match body {
+        "--" => Some("--"),
+        "-." => Some(".-"),
+        "==" => Some("=="),
+        _ => None,
+    };
+    let texty = !head && r.starts_with(char::is_whitespace);
+    if let Some(at) = closer.filter(|_| texty).and_then(|c| r.find(c)) {
+        label = decode(r[..at].trim(), false);
+        let after = &r[at..];
+        let n = after.find(|c: char| !is_body(c)).unwrap_or(after.len());
+        (head, r) = end_head(&after[n..]);
+    }
+    let t = r.trim_start();
+    if let Some(p) = t.strip_prefix('|') {
+        let close = p.find('|')?;
+        label = decode(p[..close].trim(), false);
+        r = &p[close + 1..];
+    }
+    let op = Op {
+        dashed: body.contains('.'),
+        tail,
+        head,
+        label,
+        invisible: false,
+    };
+    Some((op, r))
+}
+
+/// Reads the head closing an edge body: `>`, or `o` / `x` when no id character follows.
+fn end_head(r: &str) -> (bool, &str) {
+    if let Some(rest) = r.strip_prefix('>') {
+        return (true, rest);
+    }
+    let mut c = r.chars();
+    let mark = matches!(c.next(), Some('o' | 'x'));
+    let alone = c.next().is_none_or(|n| n.is_whitespace() || n == '|');
+    if mark && alone {
+        return (true, &r[1..]);
+    }
+    (false, r)
+}
+
+/// Turns label text back into plain text: quotes, Markdown backticks, `<br>` and `#code;` entities.
+///
+/// `quoted` labels keep their spaces; unquoted ones are trimmed and lose a surrounding pair of quotes.
+pub(super) fn decode(raw: &str, quoted: bool) -> String {
+    let mut s = raw;
+    if !quoted {
+        s = s.trim();
+        if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+            s = &s[1..s.len() - 1];
+        }
+    }
+    if s.len() >= 2 && s.starts_with('`') && s.ends_with('`') {
+        s = &s[1..s.len() - 1];
+    }
+    if !s.is_empty() && s.trim().is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find(['<', '#']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let (text, used) = token(rest);
+        out.push_str(&text);
+        rest = &rest[used..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Decodes one `<br>` variant or `#name;` / `#123;` entity at the start of `s`, or passes one character through.
+fn token(s: &str) -> (String, usize) {
+    for br in ["<br>", "<br/>", "<br />"] {
+        if s.len() >= br.len() && s[..br.len()].eq_ignore_ascii_case(br) {
+            return ("\n".into(), br.len());
+        }
+    }
+    let first = s.chars().next().map_or(1, char::len_utf8);
+    let Some(end) = s.find(';').filter(|e| *e > 1 && s.starts_with('#')) else {
+        return (s[..first].to_string(), first);
+    };
+    let name = &s[1..end];
+    let named = match name {
+        "quot" => Some('"'),
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        _ => None,
+    };
+    let c = named.or_else(|| name.parse::<u32>().ok().and_then(char::from_u32));
+    match c {
+        Some(c) => (c.to_string(), end + 1),
+        None => (s[..first].to_string(), first),
+    }
+}

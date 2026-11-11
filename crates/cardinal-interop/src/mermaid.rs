@@ -16,7 +16,7 @@ use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
 /// Exports `d` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
-/// Mermaid draws, an `erDiagram` otherwise.
+/// Mermaid draws, a [`crate::flowchart()`] for the other shape kinds, an `erDiagram` otherwise.
 ///
 /// Logical diagrams list each table with `PK`/`FK`/`UK` markers and draw one line per foreign key
 /// (solid when the key is part of the primary key, dotted otherwise). Any other kind is treated as conceptual:
@@ -28,6 +28,11 @@ pub fn mermaid(d: &Diagram) -> String {
         return uml;
     }
     match d.kind {
+        DiagramKind::Flowchart
+        | DiagramKind::Activity
+        | DiagramKind::Wbs
+        | DiagramKind::Free
+        | DiagramKind::SystemDesign => crate::flowchart(d),
         DiagramKind::Logical => logical(d),
         _ => conceptual(d),
     }

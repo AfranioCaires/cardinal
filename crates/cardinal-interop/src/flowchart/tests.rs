@@ -1,0 +1,173 @@
+use cardinal_core::edit::{connect_shapes, create_shape};
+use cardinal_core::shapes::{self, Glyph};
+use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind, Point};
+
+use super::*;
+
+fn shape(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
+    let e = create_shape(d, shapes::def(id).unwrap(), Point::new(x, y));
+    d.get_mut(e).unwrap().text = text.into();
+    e
+}
+
+fn by_text<'a>(d: &'a Diagram, text: &str) -> &'a Element {
+    d.elements.iter().find(|e| e.text == text).unwrap()
+}
+
+fn count(d: &Diagram, f: fn(&Element) -> bool) -> usize {
+    d.elements.iter().filter(|e| f(e)).count()
+}
+
+/// Start, a decision and a step inside a lane, with one dashed labelled line.
+fn sample() -> Diagram {
+    let mut d = Diagram::new(DiagramKind::Flowchart, "Orders");
+    let lane = shape(&mut d, "free_container", 300.0, 100.0, "Back office");
+    d.get_mut(lane).unwrap().bounds = cardinal_core::Rect::new(200.0, 20.0, 400.0, 160.0);
+    let start = shape(&mut d, "flow_terminator", 60.0, 100.0, "Pedido Novo");
+    let check = shape(&mut d, "flow_decision", 300.0, 100.0, "Paid?");
+    let ship = shape(&mut d, "flow_process", 480.0, 100.0, "Ship \"now\"\nfast");
+    for x in [check, ship] {
+        d.get_mut(x).unwrap().owner = Some(lane);
+    }
+    connect_shapes(&mut d, start, check).unwrap();
+    let l = connect_shapes(&mut d, check, ship).unwrap()[0];
+    let line = d.get_mut(l).unwrap();
+    line.text = "yes".into();
+    line.line_mut().unwrap().dashed = true;
+    d
+}
+
+#[test]
+fn writes_nodes_subgraphs_and_edges() {
+    let out = flowchart(&sample());
+    let want = "---\ntitle: \"Orders\"\n---\nflowchart LR\n    subgraph back_office [Back office]\n        paid{Paid?}\n        ship_now_fast[\"Ship #quot;now#quot;<br>fast\"]\n    end\n    pedido_novo([Pedido Novo])\n    pedido_novo --> paid\n    paid -.->|yes| ship_now_fast\n";
+    assert_eq!(out, want);
+    assert_eq!(crate::mermaid(&sample()), out);
+}
+
+#[test]
+fn ids_are_slugged_and_unique() {
+    let mut d = Diagram::new(DiagramKind::Free, "");
+    for t in ["Pedido Novo", "Pédido nóvo", "", "1st", "end"] {
+        shape(&mut d, "free_rectangle", 0.0, 0.0, t);
+    }
+    let ids: Vec<String> = mermaid_ids(&d).into_iter().map(|(_, s)| s).collect();
+    assert_eq!(
+        ids,
+        ["pedido_novo", "pedido_novo_2", "n3", "n_1st", "n_end"]
+    );
+}
+
+#[test]
+fn reads_every_form_and_edge() {
+    let text = "%% demo\ngraph TD;\n  a[Rect] --> b(Round)\n  b --- c([Stadium]) -.-> d[[Sub]]\n  d ==> e[(Db)] & f((Circle))\n  f <--> g(((Final)))\n  g -- go --> h{Choice}\n  h -. maybe .-> i{{Hex}}\n  i --o j>Flag]\n  j -->|\"say #quot;hi#quot;\"| k[/Trap\\]\n  subgraph s1 [Group one]\n    k --x l[\"two<br>lines\"]\n  end\n  classDef hot fill:#f00\n  class a hot\n  style b fill:#0f0\n";
+    let f = read::read(text).unwrap();
+    assert!(f.vertical);
+    let form = |id: &str| f.nodes.iter().find(|n| n.id == id).unwrap();
+    let glyph = |id: &str| FORMS[form(id).form].glyphs.first().copied();
+    assert_eq!(glyph("a"), Some(Glyph::Rect));
+    assert_eq!(glyph("b"), Some(Glyph::Rounded));
+    assert_eq!(glyph("c"), Some(Glyph::Stadium));
+    assert_eq!(glyph("d"), Some(Glyph::Documents));
+    assert_eq!(glyph("e"), Some(Glyph::Cylinder));
+    assert_eq!(glyph("f"), Some(Glyph::Ellipse));
+    assert_eq!(glyph("g"), Some(Glyph::Bullseye));
+    assert_eq!(glyph("h"), Some(Glyph::Diamond));
+    assert_eq!(glyph("i"), Some(Glyph::Hexagon));
+    assert_eq!(glyph("j"), Some(Glyph::Cloud));
+    assert_eq!(glyph("k"), Some(Glyph::Triangle));
+    assert_eq!(form("l").label, "two\nlines");
+    assert_eq!(form("l").parent.as_deref(), Some("s1"));
+    assert!(form("s1").subgraph && form("s1").label == "Group one");
+    let e: Vec<(String, bool, bool, bool, String)> = f
+        .edges
+        .iter()
+        .map(|e| {
+            let pair = format!("{}{}", e.from, e.to);
+            (pair, e.dashed, e.tail, e.head, e.label.clone())
+        })
+        .collect();
+    let want = [
+        ("ab", false, false, true, ""),
+        ("bc", false, false, false, ""),
+        ("cd", true, false, true, ""),
+        ("de", false, false, true, ""),
+        ("df", false, false, true, ""),
+        ("fg", false, true, true, ""),
+        ("gh", false, false, true, "go"),
+        ("hi", true, false, true, "maybe"),
+        ("ij", false, false, true, ""),
+        ("jk", false, false, true, "say \"hi\""),
+        ("kl", false, false, true, ""),
+    ];
+    let want: Vec<_> = want
+        .iter()
+        .map(|(p, d, t, h, l)| (p.to_string(), *d, *t, *h, l.to_string()))
+        .collect();
+    assert_eq!(e, want);
+}
+
+#[test]
+fn malformed_lines_are_reported_and_the_rest_read() {
+    let errs = read::read("flowchart LR\n  a --> b\n  c -> d\n  end\n  subgraph x\n").unwrap_err();
+    let at: Vec<(usize, usize)> = errs.iter().map(|e| (e.line, e.col)).collect();
+    assert_eq!(at, [(3, 5), (4, 3), (5, 1)]);
+}
+
+#[test]
+fn round_trip_changes_nothing() {
+    let d = sample();
+    let back = apply_flowchart(&flowchart(&d), &d).unwrap();
+    assert_eq!(back, d);
+    let parsed = crate::parse_mermaid(&flowchart(&d)).unwrap();
+    assert_eq!(parsed.kind, DiagramKind::Flowchart);
+    assert_eq!(
+        flowchart(&parsed).lines().count(),
+        flowchart(&d).lines().count()
+    );
+    assert_eq!(crate::apply_mermaid(&flowchart(&d), &d).unwrap(), d);
+}
+
+#[test]
+fn renamed_label_keeps_bounds_and_shape_changes_follow_the_form() {
+    let d = sample();
+    let text = flowchart(&d)
+        .replace("([Pedido Novo])", "([Pedido aprovado])")
+        .replace("paid{Paid?}", "paid((Paid?))");
+    let back = apply_flowchart(&text, &d).unwrap();
+    let old = by_text(&d, "Pedido Novo");
+    let new = back.get(old.id).unwrap();
+    assert_eq!(new.text, "Pedido aprovado");
+    assert_eq!(new.bounds, old.bounds);
+    let paid = back.get(by_text(&d, "Paid?").id).unwrap();
+    assert!(matches!(&paid.kind, ElementKind::Shape { shape } if shape == "flow_connector"));
+}
+
+#[test]
+fn new_nodes_are_created_and_removed_ones_deleted_with_their_lines() {
+    let d = sample();
+    let text = flowchart(&d).replace("    pedido_novo --> paid\n", "")
+        + "    paid --> archive[(Archive)]\n    subgraph late [Later]\n      x[Extra]\n    end\n";
+    let text = text.replace("    pedido_novo([Pedido Novo])\n", "");
+    let back = apply_flowchart(&text, &d).unwrap();
+    assert!(back.elements.iter().all(|e| e.text != "Pedido Novo"));
+    let archive = by_text(&back, "Archive");
+    assert!(matches!(&archive.kind, ElementKind::Shape { shape } if shape == "free_cylinder"));
+    let extent = d.extent().unwrap();
+    assert!(archive.bounds.y > extent.bottom());
+    let late = by_text(&back, "Later");
+    let x = by_text(&back, "Extra");
+    assert_eq!(x.owner, Some(late.id));
+    assert!(late.container && late.bounds.contains(x.bounds.center()));
+    assert_eq!(count(&back, |e| e.kind.is_line()), 2);
+    assert_eq!(back.lines_of(archive.id).count(), 1);
+}
+
+#[test]
+fn subgraphs_move_existing_elements_between_containers() {
+    let d = sample();
+    let text = flowchart(&d).replace("        paid{Paid?}\n", "") + "    paid{Paid?}\n";
+    let back = apply_flowchart(&text, &d).unwrap();
+    assert_eq!(back.get(by_text(&d, "Paid?").id).unwrap().owner, None);
+    assert_eq!(back.elements.len(), d.elements.len());
+}

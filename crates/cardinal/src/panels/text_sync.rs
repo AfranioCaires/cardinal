@@ -1,0 +1,188 @@
+use std::time::Duration;
+
+use cardinal_core::{Diagram, DiagramKind, ElementId};
+use gpui::{Context, Focusable as _, Window};
+
+use crate::workspace::Workspace;
+
+/// Typing pauses this long before the text is applied to the diagram.
+const SETTLE: Duration = Duration::from_millis(400);
+
+/// Whether diagrams of `kind` are shown as Mermaid only, having no text-format form.
+pub(crate) fn mermaid_only(kind: DiagramKind) -> bool {
+    !matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
+}
+
+/// Whether Mermaid text can be applied back to diagrams of `kind`; the UML kinds are written but not read.
+pub(crate) fn writable(kind: DiagramKind) -> bool {
+    !kind.is_uml()
+}
+
+/// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
+fn names(d: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {
+    if mermaid && mermaid_only(d.kind) {
+        return cardinal_interop::mermaid_ids(d);
+    }
+    d.elements
+        .iter()
+        .filter(|e| !e.kind.is_line() && !e.text.trim().is_empty())
+        .map(|e| {
+            let word: String = e
+                .text
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { '_' })
+                .collect();
+            (e.id, word)
+        })
+        .collect()
+}
+
+/// The leading identifier of `line`, the way node declarations and entity blocks start.
+fn lead(line: &str) -> &str {
+    let t = line.trim_start();
+    let end = t
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
+        .unwrap_or(t.len());
+    &t[..end]
+}
+
+/// Byte range of the first line of `text` declaring `name`.
+fn line_of(text: &str, name: &str) -> Option<std::ops::Range<usize>> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if lead(line) == name {
+            let body = line.trim_end_matches(['\n', '\r']);
+            return Some(at..at + body.len());
+        }
+        at += line.len();
+    }
+    None
+}
+
+impl Workspace {
+    /// Called when the text in the panel's editor changes: applies it once typing settles.
+    pub(crate) fn on_dsl_change(&mut self, cx: &mut Context<Self>) {
+        let text = self.panes.dsl_input.read(cx).value().to_string();
+        if text == self.panes.dsl_text {
+            return;
+        }
+        self.panes.dsl_gen += 1;
+        let gen = self.panes.dsl_gen;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.panes.dsl_gen == gen {
+                    this.apply_live(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Applies the editor text to the diagram as one undoable step, keeping the text as typed; errors are listed
+    /// under the editor and leave the diagram alone.
+    fn apply_live(&mut self, cx: &mut Context<Self>) {
+        let text = self.panes.dsl_input.read(cx).value().to_string();
+        let mermaid = self.panes.dsl_mermaid;
+        let Some(doc) = self.doc_mut() else { return };
+        let mermaid = mermaid || mermaid_only(doc.diagram.kind);
+        if mermaid && !writable(doc.diagram.kind) {
+            return;
+        }
+        let res = if mermaid {
+            cardinal_interop::apply_mermaid(&text, &doc.diagram)
+        } else {
+            cardinal_interop::dsl::apply(&text, &doc.diagram)
+        };
+        match res {
+            Ok(new) => {
+                if new != doc.diagram {
+                    doc.edit(cardinal_i18n::tr!("text_panel.edit_label"), |d| *d = new);
+                }
+                self.panes.dsl_source = Some((doc.id, doc.rev));
+                self.panes.dsl_text = text;
+                self.panes.dsl_errors.clear();
+                self.inspector.invalidate();
+            }
+            Err(errors) => {
+                self.panes.dsl_errors = errors.iter().map(ToString::to_string).collect();
+            }
+        }
+        cx.notify();
+    }
+
+    /// Selects in the editor the line declaring the element picked on the canvas, while the editor is not being typed in.
+    pub(crate) fn show_selection_in_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        if doc.selection == self.panes.dsl_sel {
+            return;
+        }
+        let selection = doc.selection.clone();
+        let names = names(&doc.diagram, self.panes.dsl_mermaid);
+        self.panes.dsl_sel = selection.clone();
+        let input = self.panes.dsl_input.clone();
+        if input.read(cx).focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let Some(first) = selection.first() else {
+            return;
+        };
+        let Some((_, name)) = names.iter().find(|(id, _)| id == first) else {
+            return;
+        };
+        let text = input.read(cx).value().to_string();
+        if let Some(range) = line_of(&text, name) {
+            input.update(cx, |s, cx| s.set_selected_range(range, cx));
+        }
+    }
+
+    /// Selects on the canvas the element declared on the editor line holding the cursor, when that line changes.
+    pub(crate) fn follow_text_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.panes.dsl_input.read(cx);
+        if !input.focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let line = input.cursor_position().line as usize;
+        if self.panes.dsl_line == Some(line) {
+            return;
+        }
+        self.panes.dsl_line = Some(line);
+        let text = input.value().to_string();
+        let token = text
+            .lines()
+            .nth(line)
+            .map(lead)
+            .unwrap_or_default()
+            .to_string();
+        let mermaid = self.panes.dsl_mermaid;
+        let Some(doc) = self.doc_mut() else { return };
+        let hit = names(&doc.diagram, mermaid)
+            .into_iter()
+            .find(|(_, n)| *n == token)
+            .map(|(id, _)| id);
+        if let Some(id) = hit.filter(|id| doc.selection != [*id]) {
+            doc.select(vec![id]);
+            self.panes.dsl_sel = vec![id];
+            self.inspector.invalidate();
+            cx.notify();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_are_found_by_their_leading_name() {
+        let text = "flowchart LR\n    start([Start])\n    pay{Paid?}\n    start --> pay\n";
+        let r = line_of(text, "pay").unwrap();
+        assert_eq!(&text[r], "    pay{Paid?}");
+        assert_eq!(lead("  order_2[\"Order\"]"), "order_2");
+        assert!(line_of(text, "ship").is_none());
+    }
+}

@@ -11,9 +11,14 @@
 //! Both also write the UML kinds: class, sequence and state diagrams in Mermaid, and
 //! those plus use case diagrams in PlantUML.
 //!
-//! Mermaid is the only format that also reads. [`mermaid_to_dsl`] rewrites an `erDiagram`
-//! as DSL source, [`parse_mermaid`] builds a new diagram from it and [`apply_mermaid`]
-//! merges it into an existing one. The [`dsl`] module is the editable text form of a
+//! Mermaid also writes flowcharts for the flowchart, activity, WBS, free and system design kinds
+//! ([`flowchart()`]).
+//!
+//! Mermaid is the only format that also reads, both `erDiagram` and `flowchart` / `graph` text.
+//! [`mermaid_to_dsl`] rewrites an `erDiagram` as DSL source, [`parse_mermaid`] builds a new
+//! diagram from either kind of text and [`apply_mermaid`] merges it into an existing one; for
+//! flowcharts it hands over to [`apply_flowchart`], which matches nodes to elements by
+//! [`mermaid_ids`] and keeps their positions. The [`dsl`] module is the editable text form of a
 //! diagram, with its own parser, printer and builder; its grammar is in
 //! `docs/text-format.md`.
 //!
@@ -27,6 +32,11 @@
 mod dbml;
 mod dictionary;
 pub mod dsl;
+/// Mermaid flowcharts for the shape diagram kinds: the writer, the reader and the position-keeping merge.
+///
+/// One bracket-form table (`FORMS`) maps glyphs to Mermaid node shapes in both directions, so a
+/// round trip keeps each element's exact shape.
+mod flowchart;
 mod graph;
 mod mermaid;
 mod mermaid_read;
@@ -43,6 +53,7 @@ mod util;
 
 pub use dbml::dbml;
 pub use dictionary::{dictionary_html, dictionary_markdown};
+pub use flowchart::{apply_flowchart, flowchart, mermaid_ids};
 pub use mermaid::mermaid;
 pub use mermaid_read::{apply_mermaid, mermaid_to_dsl, parse_mermaid};
 pub use plantuml::plantuml;

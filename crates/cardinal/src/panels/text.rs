@@ -3,7 +3,9 @@
 //! The editor is regenerated from the diagram when the document changes (`sync_dsl`) and written back with Apply, which parses the text against the current diagram so unmentioned layout and properties survive.
 //! A failed parse leaves the diagram untouched and lists the errors.
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled, Window};
+use gpui::{
+    div, prelude::*, px, Context, Focusable as _, IntoElement, SharedString, Styled, Window,
+};
 use gpui_component::input::Editor;
 use gpui_component::Sizable;
 
@@ -15,25 +17,37 @@ impl Workspace {
     fn sync_dsl(&mut self, force: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let source = (doc.id, doc.rev);
-        if !force && self.panes.dsl_source.is_some_and(|(id, _)| id == doc.id) {
+        let typing = self
+            .panes
+            .dsl_input
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
+        let current = self.panes.dsl_source == Some(source);
+        let same_doc = self.panes.dsl_source.is_some_and(|(id, _)| id == doc.id);
+        if !force && (current || (same_doc && typing)) {
             return;
         }
-        let text = if self.panes.dsl_mermaid {
+        let mermaid = self.panes.dsl_mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
+        let text = if mermaid {
             cardinal_interop::mermaid(&doc.diagram)
         } else {
             cardinal_interop::dsl::print(&doc.diagram)
         };
+        self.panes.dsl_text = text.clone();
         self.panes
             .dsl_input
             .update(cx, |s, cx| s.set_value(text, window, cx));
         self.panes.dsl_source = Some(source);
         self.panes.dsl_errors.clear();
+        self.panes.dsl_sel.clear();
     }
 
     fn apply_dsl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.panes.dsl_input.read(cx).value().to_string();
         let mermaid = self.panes.dsl_mermaid;
         let Some(doc) = self.doc_mut() else { return };
+        let mermaid = mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
         let res = if mermaid {
             cardinal_interop::apply_mermaid(&text, &doc.diagram)
         } else {
@@ -42,6 +56,7 @@ impl Workspace {
         match res {
             Ok(new) => {
                 doc.edit(tr!("text_panel.edit_label"), |d| *d = new);
+                self.panes.dsl_text = text;
                 self.panes.dsl_errors.clear();
                 self.inspector.invalidate();
                 self.sync_dsl(true, window, cx);
@@ -62,7 +77,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         self.sync_dsl(false, window, cx);
-        let look = (t.dark, self.panes.dsl_mermaid);
+        self.show_selection_in_text(window, cx);
+        let kind = self
+            .doc()
+            .map_or(cardinal_core::DiagramKind::Conceptual, |d| d.diagram.kind);
+        let only_mermaid = super::text_sync::mermaid_only(kind);
+        let read_only = !super::text_sync::writable(kind);
+        let look = (t.dark, self.panes.dsl_mermaid || only_mermaid);
         if self.panes.dsl_highlight != Some(look) {
             let lang = if look.1 {
                 super::syntax::Lang::Mermaid
@@ -86,7 +107,11 @@ impl Workspace {
                 .text_color(t.danger)
                 .child(SharedString::from(e.clone()))
         });
-        let mermaid = self.panes.dsl_mermaid;
+        let mermaid = self.panes.dsl_mermaid || only_mermaid;
+        let hint = [
+            [tr!("text_panel.live_hint"), tr!("text_panel.mermaid_hint")][mermaid as usize],
+            tr!("text_panel.read_only_hint"),
+        ][read_only as usize];
         let ent = cx.entity().downgrade();
         let language = ui::segmented(
             t,
@@ -111,15 +136,13 @@ impl Workspace {
             .gap(px(8.0))
             .px(px(14.0))
             .py(px(10.0))
-            .child(language)
-            .when(mermaid, |d| {
-                d.child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(t.text_muted)
-                        .child(tr!("text_panel.mermaid_hint")),
-                )
-            })
+            .when(!only_mermaid, |d| d.child(language))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(t.text_muted)
+                    .child(hint),
+            )
             .child(
                 div()
                     .flex()

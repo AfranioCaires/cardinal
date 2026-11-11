@@ -45,10 +45,16 @@ pub fn mermaid_to_dsl(text: &str, kind: Option<DiagramKind>) -> Result<String, V
 
 /// Builds a new diagram from Mermaid text. Logical results are laid out automatically.
 ///
+/// `flowchart` / `graph` text makes a flowchart diagram through [`crate::apply_flowchart`]; anything
+/// else is read as an `erDiagram`.
+///
 /// # Errors
 ///
 /// Returns the Mermaid read errors, or the DSL errors if the generated source does not parse.
 pub fn parse_mermaid(text: &str) -> Result<Diagram, Vec<ParseError>> {
+    if crate::flowchart::is_flowchart(text) {
+        return crate::apply_flowchart(text, &Diagram::new(DiagramKind::Flowchart, ""));
+    }
     let mut d = dsl::parse(&mermaid_to_dsl(text, None)?)?.diagram;
     if d.kind == DiagramKind::Logical {
         cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
@@ -58,8 +64,11 @@ pub fn parse_mermaid(text: &str) -> Result<Diagram, Vec<ParseError>> {
 
 /// Merges Mermaid text into `existing`, keeping its kind and the positions of elements that survive.
 ///
-/// Returns the updated diagram, or the errors from reading or applying the text. Matching rules are
-/// those of [`crate::dsl::apply`].
+/// Returns the updated diagram, or the errors from reading or applying the text. Flowchart text goes
+/// to [`crate::apply_flowchart`]; for an `erDiagram` the matching rules are those of [`crate::dsl::apply`].
 pub fn apply_mermaid(text: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
+    if crate::flowchart::is_flowchart(text) {
+        return crate::apply_flowchart(text, existing);
+    }
     dsl::apply(&mermaid_to_dsl(text, Some(existing.kind))?, existing)
 }
