@@ -29,6 +29,41 @@ pub struct LineEnd {
     pub label: String,
 }
 
+/// How a line runs between its ends and bends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinePath {
+    /// Straight segments through the stored points.
+    #[default]
+    Straight,
+    /// Horizontal and vertical segments only, with elbows added between the stored points.
+    Orthogonal,
+}
+
+impl LinePath {
+    pub fn is_straight(&self) -> bool {
+        *self == LinePath::Straight
+    }
+}
+
+/// How a line is drawn through its bends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bends {
+    #[default]
+    Sharp,
+    /// Corners rounded off with a small arc.
+    Rounded,
+    /// A smooth curve that uses the bends as control points.
+    Curved,
+}
+
+impl Bends {
+    pub fn is_sharp(&self) -> bool {
+        *self == Bends::Sharp
+    }
+}
+
 /// Decoration at one end of a line: the UML class diagram markers and the crow's-foot cardinalities of free ER sketches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +118,13 @@ pub struct Line {
     /// Let the router choose the path. Defaults to `true`.
     #[serde(default = "super::yes")]
     pub smart: bool,
+    #[serde(default, skip_serializing_if = "LinePath::is_straight")]
+    pub path: LinePath,
+    #[serde(default, skip_serializing_if = "Bends::is_sharp")]
+    pub bends: Bends,
+    /// Hops over the lines drawn before it where they cross.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub jumps: bool,
 }
 
 impl Default for Line {
@@ -95,6 +137,9 @@ impl Default for Line {
             width: 1.0,
             open_arrow: true,
             smart: true,
+            path: LinePath::Straight,
+            bends: Bends::Sharp,
+            jumps: false,
         }
     }
 }
@@ -216,6 +261,9 @@ pub struct Element {
     /// Locked elements are drawn as usual but cannot be picked, moved or selected on the canvas until unlocked.
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// Where clicking the element's link badge leads: a web address, or `data:page/id,<page>` for another diagram of the project.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub link: String,
     /// Free-form settings keyed by [`crate::extra`] constants.
     #[serde(
         default,
@@ -250,6 +298,7 @@ impl Element {
             container: false,
             layer: None,
             locked: false,
+            link: String::new(),
             extra: BTreeMap::new(),
         }
     }

@@ -42,10 +42,16 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
 /// Appends the polyline of a link and its arrowheads. Lines with fewer than two route points are skipped.
 pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     let Some(l) = e.line() else { return };
-    let pts = layout::route(d, e);
+    let pts = layout::drawn_route(d, e);
     if pts.len() < 2 {
         return;
     }
+    let path = if l.jumps {
+        layout::hops(&pts, &cx.drawn_lines)
+    } else {
+        pts.clone()
+    };
+    cx.drawn_lines.push(pts.clone());
     let (ink, _) = cx.state(e.id);
     let color = e
         .style
@@ -55,7 +61,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         .unwrap_or(ink);
     let width = (l.width * 1.2).clamp(1.0, 6.0);
     cx.out.push(Prim::Path {
-        pts: pts.clone(),
+        pts: path,
         closed: false,
         fill: None,
         stroke: Some(Stroke {

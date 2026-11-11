@@ -42,7 +42,10 @@ thread_local! {
     static PINNED: RefCell<Option<(usize, Routes)>> = const { RefCell::new(None) };
 }
 fn shape(e: &Element) -> bool {
-    !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) && e.parent.is_none()
+    !matches!(
+        e.kind,
+        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
+    ) && e.parent.is_none()
 }
 
 fn ends(l: &Line) -> Option<(ElementId, ElementId)> {
@@ -119,7 +122,8 @@ fn fingerprint(d: &Diagram) -> u64 {
     h
 }
 
-pub(crate) fn lookup(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
+/// The route the router chose for the line `le`, or `None` when the router leaves that line alone.
+pub fn lookup(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
     if d.kind != DiagramKind::Logical {
         return None;
     }

@@ -143,7 +143,8 @@ fn polygon(o: &Outline) -> Vec<Point> {
     }
 }
 
-fn seg_intersect(p: Point, p2: Point, q: Point, q2: Point) -> Option<f32> {
+/// Where the segment `p`..`p2` crosses `q`..`q2`, as a fraction of the way from `p` to `p2`; `None` for parallel or disjoint segments.
+pub(crate) fn seg_intersect(p: Point, p2: Point, q: Point, q2: Point) -> Option<f32> {
     let r = (p2.x - p.x, p2.y - p.y);
     let s = (q2.x - q.x, q2.y - q.y);
     let den = r.0 * s.1 - r.1 * s.0;

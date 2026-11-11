@@ -8,7 +8,7 @@ use crate::model::*;
 pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
     match &e.kind {
         ElementKind::Line(_) => {
-            let pts = route(d, e);
+            let pts = drawn_route(d, e);
             if pts.is_empty() {
                 return e.bounds;
             }
@@ -83,7 +83,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
         match &e.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
-                let pts = route(d, e);
+                let pts = drawn_route(d, e);
                 if pts.windows(2).any(|w| dist_segment(p, w[0], w[1]) <= tol) {
                     return Some(Hit::Element(e.id));
                 }
@@ -137,7 +137,7 @@ pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
         .filter(|e| d.pickable(e))
         .filter(|e| match &e.kind {
             ElementKind::Line(_) => {
-                let pts = route(d, e);
+                let pts = drawn_route(d, e);
                 !pts.is_empty() && pts.iter().all(|p| r.contains(*p))
             }
             _ => r.intersects(&element_rect(d, e)),

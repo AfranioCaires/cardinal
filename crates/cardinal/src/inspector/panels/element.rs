@@ -79,6 +79,7 @@ impl Workspace {
             out.extend(self.section_links(t, d, e, cx));
         }
         out.extend(self.section_container(t, d, e, cx));
+        out.extend(self.section_link(t, doc, e, cx));
         if !matches!(e.kind, ElementKind::Cardinality(_)) {
             out.extend(self.section_colors(t, &e.style, e.line().is_some(), cx));
         }

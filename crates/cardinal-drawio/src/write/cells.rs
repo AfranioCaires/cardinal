@@ -10,7 +10,8 @@ use crate::xml::Node;
 pub(super) fn element(ctx: &mut Ctx<'_>, e: &Element) -> Vec<Node> {
     let id = ctx.ids[&e.id].clone();
     let parent = ctx.parent_of(e);
-    let style = styles::style_for(e);
+    let routed = ctx.d.kind == cardinal_core::DiagramKind::Logical;
+    let style = styles::style_for(e, routed);
     match e.line() {
         Some(l) => edge(ctx, e, l, &id, &parent, &style),
         None => vec![vertex(ctx, e, &id, &parent, &style)],
@@ -76,7 +77,9 @@ fn prefixed<'e>(e: &'e Element, prefix: &'e str) -> impl Iterator<Item = (&'e st
 
 /// Puts `id` and `value` on the cell, or on a `<UserObject>`/`<object>` wrapper when the element had one.
 fn wrap(e: &Element, id: &str, value: String, mut c: Node) -> Node {
-    let Some(tag) = e.extra.get(keys::WRAPPER) else {
+    // draw.io keeps links on a wrapper, so a linked element that had none gets one.
+    let linked = Some("UserObject").filter(|_| !e.link.is_empty());
+    let Some(tag) = e.extra.get(keys::WRAPPER).map(String::as_str).or(linked) else {
         let mut attrs = vec![("id".to_string(), id.to_string()), ("value".into(), value)];
         attrs.append(&mut c.attrs);
         c.attrs = attrs;
@@ -85,6 +88,9 @@ fn wrap(e: &Element, id: &str, value: String, mut c: Node) -> Node {
     let mut w = Node::new(tag).with("label", value);
     for (k, v) in prefixed(e, keys::WRAPPER_ATTR) {
         w.set(k, v);
+    }
+    if !e.link.is_empty() {
+        w.set("link", e.link.as_str());
     }
     w.set("id", id);
     w.children.push(c);

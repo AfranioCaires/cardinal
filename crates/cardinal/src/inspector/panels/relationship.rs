@@ -160,6 +160,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = self.section_relation(t, d, id, cx);
+        let connector = self.section_connector(t, l, cx);
         let flip = |label: &'static str, f: fn(&mut cardinal_core::Line)| {
             cx.listener(move |this, _, _, cx| {
                 this.edit_one(label, cx, |d, id| {
@@ -194,14 +195,15 @@ impl Workspace {
                 true,
                 flip(tr!("inspector.edit.arrow"), |l| l.b.arrow = !l.b.arrow),
             ),
-            div()
-                .pt(px(6.0))
-                .child(
-                    ui::button(t, "ln-reverse", tr!("inspector.reverse_line"), Kind::Quiet)
-                        .on_click(flip(tr!("inspector.reverse_line"), |l| l.reverse())),
-                )
-                .into_any_element(),
         ]);
+        out.extend(connector);
+        out.extend([div()
+            .pt(px(6.0))
+            .child(
+                ui::button(t, "ln-reverse", tr!("inspector.reverse_line"), Kind::Quiet)
+                    .on_click(flip(tr!("inspector.reverse_line"), |l| l.reverse())),
+            )
+            .into_any_element()]);
         if l.points.len() > 2 {
             out.push(
                 div()
@@ -211,6 +213,7 @@ impl Workspace {
                             .on_click(flip(tr!("inspector.remove_bends"), |l| {
                                 let (a, b) = (l.points[0], *l.points.last().unwrap());
                                 l.points = vec![a, b];
+                                l.smart = true;
                             })),
                     )
                     .into_any_element(),

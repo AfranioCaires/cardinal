@@ -99,14 +99,23 @@ impl Workspace {
             .filter(|_| show_ports)
             .and_then(|id| doc.diagram.get(id))
         {
-            let r = PORT_R / zoom;
-            for q in ports(layout::drawn_bounds(e), zoom) {
-                over.push(Prim::Ellipse {
-                    r: Rect::new(q.x - r, q.y - r, r * 2.0, r * 2.0),
-                    fill: Some(t.raised),
+            // Arrows pointing away from the shape: click one for a linked copy on that side, drag it for a link.
+            let s = PORT_R * 1.5 / zoom;
+            let out = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
+            for (q, (ux, uy)) in ports(layout::drawn_bounds(e), zoom).into_iter().zip(out) {
+                let p = cardinal_core::Point::new;
+                let base = p(q.x - ux * s * 0.6, q.y - uy * s * 0.6);
+                over.push(Prim::Path {
+                    pts: vec![
+                        p(q.x + ux * s, q.y + uy * s),
+                        p(base.x - uy * s, base.y + ux * s),
+                        p(base.x + uy * s, base.y - ux * s),
+                    ],
+                    closed: true,
+                    fill: Some(t.accent),
                     stroke: Some(Stroke {
-                        color: t.accent,
-                        width: 1.5 / zoom,
+                        color: t.raised,
+                        width: 1.0 / zoom,
                         dashed: false,
                     }),
                 });
@@ -120,6 +129,37 @@ impl Workspace {
                     ..sel_stroke.unwrap()
                 };
                 push_outline(&mut over, &doc.diagram, e, s);
+            }
+        }
+        for e in doc.diagram.elements.iter().filter(|e| {
+            !e.link.is_empty()
+                && !matches!(e.kind, cardinal_core::ElementKind::Line(_))
+                && doc.diagram.shown(e)
+        }) {
+            link_badge(&mut over, layout::drawn_bounds(e), zoom, t);
+        }
+        for (h, bend) in self.bend_handles() {
+            let split = matches!(bend, super::bends::Bend::Split(_));
+            let s = [7.0, 6.0][split as usize] / zoom;
+            let r = Rect::new(h.x - s / 2.0, h.y - s / 2.0, s, s);
+            let stroke = Some(Stroke {
+                color: t.selection,
+                width: 1.25 / zoom,
+                dashed: false,
+            });
+            if split {
+                over.push(Prim::Ellipse {
+                    r,
+                    fill: Some(t.sheet),
+                    stroke,
+                });
+            } else {
+                over.push(Prim::Rect {
+                    r,
+                    fill: Some(t.selection),
+                    stroke,
+                    radius: 1.0 / zoom,
+                });
             }
         }
         for (a, b) in &self.guides {
@@ -235,6 +275,7 @@ impl Workspace {
             (Some(h), _, _) => resize_cursor(h),
             (_, Drag::Link { .. }, _) => CursorStyle::Crosshair,
             _ if on_port => CursorStyle::Crosshair,
+            (_, Drag::None, Tool::Select) if self.over_link => CursorStyle::PointingHand,
             (_, Drag::Pan { .. }, _) => GRABBING,
             (_, _, Tool::Select) if self.space_down => GRAB,
             (_, _, Tool::Hand) => GRAB,
@@ -257,6 +298,48 @@ fn drop_target(doc: &Document) -> Option<Rect> {
     skip.extend(d.held_by(&doc.selection));
     let c = d.container_at(layout::drawn_bounds(first).center(), &skip)?;
     (Some(c) != first.owner).then(|| d.get(c).map(layout::drawn_bounds))?
+}
+
+/// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
+fn link_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
+    let r = crate::workspace::links::badge_rect(b, zoom);
+    let u = 1.0 / zoom;
+    let stroke = Some(Stroke {
+        color: t.accent_text,
+        width: 1.3 * u,
+        dashed: false,
+    });
+    over.push(Prim::Rect {
+        r,
+        fill: Some(t.raised),
+        stroke: Some(Stroke {
+            color: t.hairline_strong,
+            width: u,
+            dashed: false,
+        }),
+        radius: 3.0 * u,
+    });
+    let p = cardinal_core::Point::new;
+    let (x, y, s) = (r.x + 3.5 * u, r.y + 3.5 * u, r.w - 7.0 * u);
+    let open = |pts| Prim::Path {
+        pts,
+        closed: false,
+        fill: None,
+        stroke,
+    };
+    over.push(open(vec![
+        p(x + s * 0.45, y),
+        p(x, y),
+        p(x, y + s),
+        p(x + s, y + s),
+        p(x + s, y + s * 0.55),
+    ]));
+    over.push(open(vec![p(x + s * 0.4, y + s * 0.6), p(x + s, y)]));
+    over.push(open(vec![
+        p(x + s * 0.6, y),
+        p(x + s, y),
+        p(x + s, y + s * 0.4),
+    ]));
 }
 
 /// A small padlock inside the top-right corner of `b`, the same size on screen at any zoom.

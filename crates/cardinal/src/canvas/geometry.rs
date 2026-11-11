@@ -87,7 +87,7 @@ pub(crate) fn push_outline(
 ) {
     match &e.kind {
         ElementKind::Line(_) => {
-            let pts = layout::route(d, e);
+            let pts = layout::drawn_route(d, e);
             over.push(Prim::Path {
                 pts,
                 closed: false,

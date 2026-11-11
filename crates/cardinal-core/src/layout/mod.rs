@@ -10,11 +10,14 @@
 
 mod geometry;
 mod hit;
+/// Orthogonal routes, rounded and curved bends, and hops where lines cross.
+mod path;
 mod routing;
 mod transform;
 
 pub use geometry::*;
 pub use hit::*;
+pub use path::*;
 pub use routing::*;
 pub use transform::*;
 

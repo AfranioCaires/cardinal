@@ -283,7 +283,9 @@ fn wrappers_and_unknown_shapes_are_kept() {
     let u = by_id(&page.diagram, "u1");
     assert_eq!(u.text, "Linked");
     assert_eq!(u.extra[keys::WRAPPER], "UserObject");
-    assert_eq!(u.extra["drawio.object.link"], "https://example.com");
+    assert_eq!(u.link, "https://example.com");
+    let again = one_page(&crate::write(&[("p", &page.diagram)]));
+    assert_eq!(by_id(&again.diagram, "u1").link, "https://example.com");
     assert_eq!(shape_of(u), "free_cylinder");
     assert_eq!(page.warnings.len(), 1, "{:?}", page.warnings);
     assert!(page.warnings.iter().any(|w| w.contains("image")));

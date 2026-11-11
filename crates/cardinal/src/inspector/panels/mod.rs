@@ -26,10 +26,14 @@ use crate::workspace::Workspace;
 mod attribute;
 /// Fill, border and text colors of the selection.
 mod colors;
+/// Path, bends and jumps of a line.
+mod connector;
 mod diagram;
 mod element;
 /// Groups and containers.
 mod holder;
+/// Where an element links to.
+mod link;
 mod relationship;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.

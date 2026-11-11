@@ -58,6 +58,8 @@ pub enum Key {
     EndB,
     /// Any color for the open color row, as `#RRGGBB`.
     Hex,
+    /// Web address or diagram the element links to.
+    Link,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -93,7 +95,7 @@ pub struct Inspector {
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 19] = [
+pub(crate) const KEYS: [Key; 20] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -113,6 +115,7 @@ pub(crate) const KEYS: [Key; 19] = [
     Key::EndA,
     Key::EndB,
     Key::Hex,
+    Key::Link,
 ];
 
 /// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -136,6 +139,7 @@ pub(crate) fn placeholder(k: Key) -> &'static str {
         Key::SqlDefault => tr!("inspector.ph.sql_default"),
         Key::EndA | Key::EndB => "0..*",
         Key::Hex => "#RRGGBB",
+        Key::Link => "https://…",
     }
 }
 
@@ -312,6 +316,7 @@ impl Inspector {
             }
             Some(e) => {
                 self.set(Key::Name, &e.text, window, cx);
+                self.set(Key::Link, &e.link, window, cx);
                 self.set_area(Area::Body, &e.text, window, cx);
                 self.set_area(Area::Notes, &e.notes, window, cx);
                 self.set_area(Area::Dict, &e.dictionary, window, cx);

@@ -122,6 +122,11 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
 
     hold(&cells, &ids, &mut d);
     read_layers(&cells, &mut d);
+    for e in d.elements.iter_mut() {
+        if let Some(link) = e.extra.remove(&format!("{}link", keys::WRAPPER_ATTR)) {
+            e.link = link;
+        }
+    }
 
     let mut attrs = model.clone();
     attrs.children.clear();

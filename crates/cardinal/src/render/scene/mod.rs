@@ -172,6 +172,8 @@ struct Ctx<'a> {
     out: Vec<Prim>,
     /// Where the last label of an element ended in its text, so the next line of it is looked up after that.
     rich_at: Option<(ElementId, usize)>,
+    /// Paths of the lines drawn so far, which later lines with jumps hop over.
+    drawn_lines: Vec<Vec<cardinal_core::Point>>,
 }
 
 impl Ctx<'_> {
@@ -395,6 +397,7 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         p,
         out: Vec::with_capacity(d.elements.len() * 3),
         rich_at: None,
+        drawn_lines: Vec::new(),
     };
     for layer in 0..d.layers.len().max(1) {
         let on: Vec<&Element> = d

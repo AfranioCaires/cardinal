@@ -1,5 +1,5 @@
 use cardinal_core::{Color, Style};
-use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Stateful, Div, Styled};
+use gpui::{div, prelude::*, px, Context, Div, Rgba, SharedString, Stateful, Styled};
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -136,14 +136,22 @@ pub(crate) fn swatch(
         .when(edge.is_none(), |d| d.border_1())
         .when_some(fill, |d, c| d.bg(rgba(c)))
         .when(fill.is_none() && edge.is_none(), |d| {
-            d.child(crate::ui::icon(gpui_kit_assets::IconName::X, t.text_muted, size * 0.55))
+            d.child(crate::ui::icon(
+                gpui_kit_assets::IconName::X,
+                t.text_muted,
+                size * 0.55,
+            ))
         });
     div()
         .id(id.into())
         .p(px(2.0))
         .rounded(px(radius + 2.0))
         .border_1()
-        .border_color(if on { accent } else { gpui::transparent_black().into() })
+        .border_color(if on {
+            accent
+        } else {
+            gpui::transparent_black().into()
+        })
         .cursor_pointer()
         .hover(move |s| s.border_color(accent))
         .child(face)

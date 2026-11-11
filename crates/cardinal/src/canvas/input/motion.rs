@@ -41,8 +41,10 @@ impl Workspace {
                 self.hover_handle = handle;
                 self.port_owner = ports;
                 let on = self.port_at(p).is_some();
-                if changed || on != self.over_port {
+                let link = self.link_badge_at(p).is_some();
+                if changed || on != self.over_port || link != self.over_link {
                     self.over_port = on;
+                    self.over_link = link;
                     cx.notify();
                 }
             }
@@ -175,6 +177,10 @@ impl Workspace {
                 cx.notify();
             }
             Drag::Pin { .. } => self.drag_pin(p, cx),
+            Drag::Bend { id, bend, recorded } => {
+                self.drag_bend(id, bend, recorded, p);
+                cx.notify();
+            }
             Drag::Link {
                 from, left, armed, ..
             } => {
@@ -258,6 +264,17 @@ impl Workspace {
                 from, left, armed, ..
             } => {
                 let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
+                let shape = self
+                    .doc()
+                    .and_then(|d| d.diagram.get(from))
+                    .map(layout::drawn_bounds);
+                // Released on the port it started from: a click, which adds a linked copy on that side.
+                let click = !armed && !ev.modifiers.shift && self.port_at(p) == Some(from);
+                if let Some(r) = shape.filter(|_| click) {
+                    self.sprout(from, crate::canvas::sprout::port_side(r, p), window, cx);
+                    cx.notify();
+                    return;
+                }
                 let target =
                     layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
                 if target == Some(from) && !left && !armed {

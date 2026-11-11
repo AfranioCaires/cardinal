@@ -1,7 +1,7 @@
 use cardinal_core::shapes::{self, Glyph};
-use cardinal_core::{Element, ElementKind, Font, Line, Marker, Style};
+use cardinal_core::{Bends, Element, ElementKind, Font, Line, LinePath, Marker, Style};
 
-use crate::read::edge::{decor, Decor};
+use crate::read::edge::{decor, shape, Decor};
 use crate::read::shape::{self as read_shape, CARDINAL_SHAPE};
 use crate::style::{format_color, num, StyleMap};
 
@@ -43,8 +43,8 @@ fn glyph_style(g: Glyph) -> &'static str {
     }
 }
 
-/// Style for an element with no preserved draw.io style.
-fn generated(e: &Element) -> StyleMap {
+/// Style for an element with no preserved draw.io style. `routed` tells that smart lines are drawn orthogonally, as in logical diagrams.
+fn generated(e: &Element, routed: bool) -> StyleMap {
     let base = match &e.kind {
         ElementKind::Shape { shape } => {
             let mut s = StyleMap::parse(glyph_style(shapes::glyph(shape)));
@@ -59,7 +59,7 @@ fn generated(e: &Element) -> StyleMap {
             }
             return s;
         }
-        ElementKind::Line(l) if l.smart => {
+        ElementKind::Line(l) if path_of(l, routed) == LinePath::Orthogonal => {
             "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;"
         }
         ElementKind::Line(_) => "rounded=0;html=1;",
@@ -77,12 +77,12 @@ fn generated(e: &Element) -> StyleMap {
 }
 
 /// The base style for `e`: the preserved one when it still describes the same shape, else a generated one.
-fn base(e: &Element) -> StyleMap {
+fn base(e: &Element, routed: bool) -> StyleMap {
     let preserved = e.extra.get(crate::keys::STYLE).map(|s| StyleMap::parse(s));
     match (&e.kind, preserved) {
         (ElementKind::Shape { shape }, Some(p)) if read_shape::shape_for(&p).0 == shape => p,
         (ElementKind::Line(_) | ElementKind::Group, Some(p)) => p,
-        _ => generated(e),
+        _ => generated(e, routed),
     }
 }
 
@@ -95,10 +95,18 @@ pub(crate) fn text(e: &Element, s: &StyleMap) -> String {
         .unwrap_or_else(|| s.to_string())
 }
 
+/// The path a line is drawn with: orthogonal when it asks for it, or when it is a smart line in a diagram whose smart lines are `routed`.
+fn path_of(l: &Line, routed: bool) -> LinePath {
+    if routed && l.smart && l.points.len() <= 2 {
+        return LinePath::Orthogonal;
+    }
+    l.path
+}
+
 /// The final style string of `e`: the base style with the properties Cardinal models applied
-/// wherever they differ from what the base style already says.
-pub(crate) fn style_for(e: &Element) -> StyleMap {
-    let mut s = base(e);
+/// wherever they differ from what the base style already says. `routed` is as in [`generated`].
+pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
+    let mut s = base(e, routed);
     let rounded =
         matches!(&e.kind, ElementKind::Shape { shape } if shapes::glyph(shape) == Glyph::Rounded);
     let decoded = read_shape::element_style(&s, e.bounds, rounded);
@@ -119,6 +127,7 @@ pub(crate) fn style_for(e: &Element) -> StyleMap {
     if let ElementKind::Line(l) = &e.kind {
         let (d, _) = decor(&s);
         apply_line(&mut s, l, &d);
+        apply_path(&mut s, path_of(l, routed), l.bends, l.jumps);
     }
     s
 }
@@ -205,6 +214,31 @@ fn arrow_name(arrow: bool, marker: Marker, open: bool) -> (&'static str, Option<
         Marker::None if !arrow => ("none", None),
         Marker::None if open => ("open", None),
         Marker::None => ("classic", Some("1")),
+    }
+}
+
+/// Sets the edge style keys for `path`, `bends` and `jumps` that differ from what `s` already says.
+fn apply_path(s: &mut StyleMap, path: LinePath, bends: Bends, jumps: bool) {
+    let (was_path, was_bends, was_jumps) = shape(s);
+    if path != was_path {
+        match path {
+            LinePath::Orthogonal => s.set("edgeStyle", "orthogonalEdgeStyle"),
+            LinePath::Straight => s.remove("edgeStyle"),
+        }
+    }
+    if bends != was_bends {
+        s.remove("curved");
+        match bends {
+            Bends::Curved => s.set("curved", "1"),
+            Bends::Rounded => s.set("rounded", "1"),
+            Bends::Sharp => s.set("rounded", "0"),
+        }
+    }
+    if jumps && !was_jumps {
+        s.set("jumpStyle", "arc");
+    }
+    if !jumps && was_jumps {
+        s.remove("jumpStyle");
     }
 }
 

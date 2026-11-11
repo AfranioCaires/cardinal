@@ -138,6 +138,9 @@ pub fn route(d: &Diagram, le: &Element) -> Vec<Point> {
     if let Some(routed) = crate::route::lookup(d, le) {
         return routed;
     }
+    if l.path == LinePath::Orthogonal {
+        return orthogonal_route(l, ea, eb);
+    }
     let mut pts = l.points.clone();
     if pts.len() < 2 {
         let a = ea.map(anchor).unwrap_or_default();

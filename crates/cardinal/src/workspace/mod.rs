@@ -15,6 +15,8 @@ pub mod editing;
 pub mod exports;
 pub mod files;
 pub mod imports;
+/// Links on elements: following them and pointing them at other diagrams.
+pub mod links;
 /// Joining a dropped window to the window whose tab strip is under the pointer.
 mod merge;
 pub mod tabs;
@@ -90,6 +92,12 @@ pub enum Drag {
         left: bool,
         armed: bool,
     },
+    /// Dragging bend `bend` of line `id`; `recorded` tells whether the undo entry was already taken.
+    Bend {
+        id: ElementId,
+        bend: crate::canvas::bends::Bend,
+        recorded: bool,
+    },
     /// Dragging comment pin `id` from `from` to `cur`; `moved` is set once the pointer has actually moved.
     Pin {
         id: u32,
@@ -122,6 +130,8 @@ pub struct Workspace {
     /// Element whose connection ports are currently shown.
     pub port_owner: Option<ElementId>,
     pub over_port: bool,
+    /// Whether the pointer is on a link badge.
+    pub over_link: bool,
     pub space_down: bool,
     pub focus: FocusHandle,
     pub canvas_focus: FocusHandle,
@@ -352,6 +362,7 @@ impl Workspace {
             hover_handle: None,
             port_owner: None,
             over_port: false,
+            over_link: false,
             space_down: false,
             focus: cx.focus_handle(),
             canvas_focus: cx.focus_handle(),

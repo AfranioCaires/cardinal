@@ -104,6 +104,17 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                if let Some(id) = self.link_badge_at(p) {
+                    self.open_link(id, cx);
+                    cx.notify();
+                    return;
+                }
+                if let Some((id, bend)) = self.bend_at(p) {
+                    self.press_bend(id, bend, ev.click_count >= 2);
+                    self.inspector.invalidate();
+                    cx.notify();
+                    return;
+                }
                 if let Some((id, handle, orig)) = self.handle_at(p) {
                     self.drag = Drag::Resize {
                         id,

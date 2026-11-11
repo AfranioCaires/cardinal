@@ -58,6 +58,7 @@ fn write_element_input(
             e.text = v;
         }
         (Key::Name, _) => e.text = v,
+        (Key::Link, _) => e.link = v.trim().to_string(),
         (Key::RelName, _) => {
             e.extra.insert(cardinal_core::extra::RELATIONSHIP.into(), v);
         }
@@ -118,7 +119,9 @@ impl Workspace {
     pub fn apply_input(&mut self, k: Key, v: String, cx: &mut Context<Self>) {
         if k == Key::Hex {
             let slot = self.inspector.color_slot;
-            let current = slot.zip(self.selection_style()).and_then(|(s, (st, _))| s.get(&st));
+            let current = slot
+                .zip(self.selection_style())
+                .and_then(|(s, (st, _))| s.get(&st));
             if let (Some(slot), Some(c)) = (slot, super::colors::parse_hex(&v)) {
                 if current != Some(c) {
                     self.set_color(slot, Some(c), cx);

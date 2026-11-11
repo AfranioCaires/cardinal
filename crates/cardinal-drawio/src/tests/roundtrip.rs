@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use cardinal_core::{Color, Diagram, DiagramKind, ElementKind, Line, LineEnd, Marker, Point, Rect};
+use cardinal_core::{
+    Bends, Color, Diagram, DiagramKind, ElementKind, Line, LineEnd, LinePath, Marker, Point, Rect,
+};
 
 use super::{by_id, file, line_of, one_page, shape_of, BOXES, EDGES};
 use crate::{keys, read, write};
@@ -149,6 +151,9 @@ fn diagrams_made_in_cardinal_read_back_as_the_same_shapes() {
         width: 2.0,
         open_arrow: false,
         smart: false,
+        path: LinePath::Orthogonal,
+        bends: Bends::Curved,
+        jumps: true,
     };
     let lid = d.add(ElementKind::Line(line.clone()), Rect::default(), "relates");
     d.get_mut(ids[2]).unwrap().style.fill = Some(Color(1, 2, 3, 255));

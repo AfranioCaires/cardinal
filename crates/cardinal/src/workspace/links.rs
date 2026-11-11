@@ -1,0 +1,104 @@
+use cardinal_core::layout::drawn_bounds;
+use cardinal_core::project::ModelId;
+use cardinal_core::{ElementId, ElementKind, Point, Rect};
+use cardinal_drawio::keys::PAGE_ID;
+use cardinal_i18n::tr;
+use gpui::Context;
+
+use super::{Tone, Workspace};
+use crate::doc::Document;
+
+/// How draw.io spells a link to another page of the same file.
+const PAGE_LINK: &str = "data:page/id,";
+
+/// The link badge of an element whose drawn box is `b`: a square of 14 pixels inside its bottom-right corner.
+pub fn badge_rect(b: Rect, zoom: f32) -> Rect {
+    let s = 14.0 / zoom;
+    let m = 3.0 / zoom;
+    Rect::new(b.right() - s - m, b.bottom() - s - m, s, s)
+}
+
+/// The page id that links to model `id` use: the one it was read with, else its model id.
+fn page_of(doc: &Document, id: &ModelId) -> String {
+    doc.model_diagram(id)
+        .and_then(|d| d.extra.get(PAGE_ID).cloned())
+        .unwrap_or_else(|| id.0.clone())
+}
+
+/// The model a `data:page/id,` link leads to.
+fn model_for(doc: &Document, page: &str) -> Option<ModelId> {
+    doc.models()
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .find(|id| page_of(doc, id) == page)
+}
+
+impl Workspace {
+    /// The element whose link badge is under `p`.
+    pub(crate) fn link_badge_at(&self, p: Point) -> Option<ElementId> {
+        let doc = self.doc()?;
+        let d = &doc.diagram;
+        d.elements
+            .iter()
+            .rev()
+            .filter(|e| !e.link.is_empty() && !matches!(e.kind, ElementKind::Line(_)) && d.shown(e))
+            .find(|e| {
+                badge_rect(drawn_bounds(e), doc.zoom)
+                    .inflate(2.0 / doc.zoom)
+                    .contains(p)
+            })
+            .map(|e| e.id)
+    }
+
+    /// Follows the link of element `id`: switches to the linked diagram, or opens the address in the browser.
+    pub fn open_link(&mut self, id: ElementId, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let Some(link) = doc.diagram.get(id).map(|e| e.link.trim().to_string()) else {
+            return;
+        };
+        if link.is_empty() {
+            return;
+        }
+        if let Some(page) = link.strip_prefix(PAGE_LINK) {
+            match model_for(doc, page) {
+                Some(model) => self.switch_model(&model, cx),
+                None => self.say(tr!("canvas.link_missing_diagram"), Tone::Error),
+            }
+            return;
+        }
+        let schemed = link.contains("://") || link.starts_with("mailto:");
+        let url = if schemed {
+            link
+        } else {
+            format!("https://{link}")
+        };
+        cx.open_url(&url);
+    }
+
+    /// Links the selected element to model `target`, as one undo step. A model without a page id gets its model id as one, so the link survives a draw.io round trip.
+    pub fn link_to_model(&mut self, target: ModelId, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let [id] = doc.selection[..] else { return };
+        let page = page_of(doc, &target);
+        if target == doc.active_model {
+            doc.diagram
+                .extra
+                .entry(PAGE_ID.into())
+                .or_insert(page.clone());
+        } else {
+            let wanted = page.clone();
+            doc.edit_project(|p| {
+                if let Some(m) = p.model_mut(&target) {
+                    m.diagram.extra.entry(PAGE_ID.into()).or_insert(wanted);
+                }
+            });
+        }
+        doc.edit(tr!("inspector.link"), |d| {
+            if let Some(e) = d.get_mut(id) {
+                e.link = format!("{PAGE_LINK}{page}");
+            }
+        });
+        self.inspector.invalidate();
+        cx.notify();
+    }
+}

@@ -11,6 +11,8 @@
 //! The scene is cached per document revision, so any code that changes a diagram without going through
 //! [`crate::doc::Document::edit`] or `touch` leaves a stale picture.
 
+/// Dragging the bends of the selected line.
+pub mod bends;
 /// The find bar: Ctrl F searches element text and steps through the matches.
 mod find;
 pub mod guides;
@@ -18,6 +20,8 @@ pub mod input;
 mod minimap;
 mod overlay;
 pub mod pins;
+/// Clicking a port to add a linked copy of the shape on that side.
+pub(crate) mod sprout;
 
 use cardinal_i18n::tr;
 use std::collections::HashSet;
@@ -34,9 +38,9 @@ use crate::workspace::{fit, Drag, Workspace};
 mod geometry;
 mod grid;
 
+pub use find::FindState;
 pub(crate) use geometry::*;
 pub(crate) use grid::*;
-pub use find::FindState;
 
 impl Workspace {
     /// Builds the canvas element for the active document, or an empty filler when none is open.
