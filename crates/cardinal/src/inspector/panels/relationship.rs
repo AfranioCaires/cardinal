@@ -160,6 +160,35 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = self.section_relation(t, d, id, cx);
+        let document = d.kind == cardinal_core::DiagramKind::Document;
+        if document && fk_of_line(d, id).is_some() {
+            let ent = cx.entity().downgrade();
+            out.push(row(
+                t,
+                tr!("inspector.nested.relation"),
+                ui::segmented(
+                    t,
+                    "ln-embed",
+                    &[
+                        tr!("inspector.nested.reference"),
+                        tr!("inspector.nested.embed"),
+                    ],
+                    cardinal_core::edit::is_embedded(l) as usize,
+                    move |i, _, cx| {
+                        let _ = ent.update(cx, |this, cx| {
+                            this.edit_one(tr!("inspector.nested.relation"), cx, |d, id| {
+                                cardinal_core::edit::set_embedded(d, id, i == 1)
+                            })
+                        });
+                    },
+                ),
+            ));
+            out.push(
+                muted(t, tr!("inspector.nested.relation_hint"))
+                    .pb(px(6.0))
+                    .into_any_element(),
+            );
+        }
         let connector = self.section_connector(t, l, cx);
         let flip = |label: &'static str, f: fn(&mut cardinal_core::Line)| {
             cx.listener(move |this, _, _, cx| {
@@ -219,7 +248,7 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        if let Some((c, tid)) = fk_of_line(d, id) {
+        if let Some((c, tid)) = fk_of_line(d, id).filter(|_| !document) {
             let name = |id: Option<ElementId>| {
                 id.and_then(|i| d.get(i))
                     .map(|e| e.text.clone())

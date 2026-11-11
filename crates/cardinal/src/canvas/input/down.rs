@@ -127,6 +127,18 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                if let Some(Hit::Field(tid, i)) = hit.filter(|_| !shift && !ctrl) {
+                    let on = self
+                        .doc()
+                        .and_then(|d| d.diagram.get(tid))
+                        .is_some_and(|e| layout::on_disclosure(e, i, p));
+                    if on {
+                        self.edit_doc(tr!("canvas.edit.toggle_nested"), cx, |d| {
+                            edit::toggle_collapsed(d, tid, i)
+                        });
+                        return;
+                    }
+                }
                 let doc = self.doc_mut().unwrap();
                 match hit {
                     Some(h) => {
@@ -296,7 +308,7 @@ impl Workspace {
                     Tool::Relationship => ElementKind::Relationship,
                     Tool::Associative => ElementKind::AssociativeEntity,
                     Tool::Union => ElementKind::Union(Default::default()),
-                    Tool::Table => ElementKind::Table(Default::default()),
+                    Tool::Table | Tool::Collection => ElementKind::Table(Default::default()),
                     _ => ElementKind::Text,
                 };
                 let label = tr!("canvas.edit.create", kind = kind.label().to_lowercase());

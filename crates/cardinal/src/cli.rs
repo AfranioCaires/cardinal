@@ -48,6 +48,17 @@ fn first_diagram(path: &str) -> anyhow::Result<Diagram> {
             anyhow::anyhow!("{path}: {}", all.join("; "))
         });
     }
+    if path.ends_with(".json") {
+        let text = std::fs::read_to_string(path)?;
+        let stem = Path::new(path)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut d = cardinal_interop::nosql::diagram_from_json(&text, &stem)
+            .map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
+        cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
+        return Ok(d);
+    }
     let mut next = 0;
     let docs = io::open(Path::new(path), &mut next)?;
     let doc = docs

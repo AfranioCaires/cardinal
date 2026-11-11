@@ -46,6 +46,8 @@ pub struct ElementId(pub u32);
 pub enum DiagramKind {
     Conceptual,
     Logical,
+    /// Document database (NoSQL): collections whose fields nest objects and arrays, linked by reference or embedding.
+    Document,
     Flowchart,
     Activity,
     #[serde(alias = "eap")]
@@ -67,9 +69,10 @@ pub enum DiagramKind {
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 12] = [
+    pub const ALL: [DiagramKind; 13] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
+        DiagramKind::Document,
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -109,6 +112,7 @@ impl DiagramKind {
         match self {
             DiagramKind::Conceptual => tr!("core.diagram_kind.conceptual"),
             DiagramKind::Logical => tr!("core.diagram_kind.logical"),
+            DiagramKind::Document => tr!("core.diagram_kind.document"),
             DiagramKind::Flowchart => tr!("core.diagram_kind.flowchart"),
             DiagramKind::Activity => tr!("core.diagram_kind.activity"),
             DiagramKind::Wbs => tr!("core.diagram_kind.wbs"),
@@ -128,7 +132,7 @@ impl DiagramKind {
     pub fn legacy_name(self) -> &'static str {
         match self {
             DiagramKind::Conceptual => "tpConceitual",
-            DiagramKind::Logical => "tpLogico",
+            DiagramKind::Logical | DiagramKind::Document => "tpLogico",
             DiagramKind::Flowchart => "tpFluxo",
             DiagramKind::Activity => "tpAtividade",
             DiagramKind::Wbs => "tpEap",

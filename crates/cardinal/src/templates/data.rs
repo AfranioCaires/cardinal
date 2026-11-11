@@ -65,3 +65,47 @@ pub fn logical() -> Diagram {
     cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
+
+/// The same store as a document database: customers with an embedded address, orders that reference their
+/// customer and hold their items, products, and reviews of products by customers, read from sample documents.
+pub fn document() -> Diagram {
+    let text = format!(
+        r#"{{
+  "{customers}": [{{"_id": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f6"}}, "{name}": "", "email": "",
+    "{address}": {{"{street}": "", "{city}": ""}}}}],
+  "{orders}": [{{"_id": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f7"}}, "{customer_id}": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f6"}},
+    "{placed}": {{"$date": "2024-01-02T10:00:00Z"}},
+    "{items}": [{{"{product_id}": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f8"}}, "{quantity}": 1, "{price}": 9.5}}],
+    "total": 9.5}}],
+  "{products}": [{{"_id": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f8"}}, "{description}": "", "{price}": 9.5, "tags": [""]}}],
+  "{reviews}": [{{"_id": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f9"}}, "{product_id}": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f8"}},
+    "{customer_id}": {{"$oid": "65a1f0c2e4b0a1b2c3d4e5f6"}}, "{rating}": 5, "{comment}": ""}}]
+}}"#,
+        reviews = tr!("templates.document.reviews"),
+        rating = tr!("templates.document.rating"),
+        comment = tr!("templates.document.comment"),
+        customers = tr!("templates.document.customers"),
+        orders = tr!("templates.document.orders"),
+        products = tr!("templates.document.products"),
+        name = tr!("templates.document.customer_name"),
+        address = tr!("templates.document.address"),
+        street = tr!("templates.document.street"),
+        city = tr!("templates.document.city"),
+        customer_id = tr!("templates.document.customer_id"),
+        placed = tr!("templates.document.placed"),
+        items = tr!("templates.document.items"),
+        product_id = tr!("templates.document.product_id"),
+        quantity = tr!("templates.document.quantity"),
+        price = tr!("templates.document.price"),
+        description = tr!("templates.document.description"),
+    );
+    let mut d = cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.document.name"))
+        .unwrap_or_else(|e| {
+            panic!(
+                "starter documents do not parse: {e}
+{text}"
+            )
+        });
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
+    d
+}

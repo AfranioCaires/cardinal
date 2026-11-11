@@ -302,12 +302,13 @@ pub const HEADER_H: f32 = 30.0;
 pub fn estimate_table_size(name: &str, fields: &[Field]) -> (f32, f32) {
     let chars = fields
         .iter()
-        .map(|f| f.name.chars().count() + f.data_type.chars().count() + 3)
+        .map(|f| f.name.chars().count() + f.data_type.chars().count() + 3 + f.depth as usize * 2)
         .chain(std::iter::once(name.chars().count()))
         .max()
         .unwrap_or(8);
     let w = (chars as f32 * 7.2 + 48.0).max(150.0);
-    let h = HEADER_H + ROW_H * fields.len().max(1) as f32 + 8.0;
+    let rows = crate::model::visible_rows(fields).len();
+    let h = HEADER_H + ROW_H * rows.max(1) as f32 + 8.0;
     (w, h)
 }
 

@@ -28,6 +28,37 @@ pub struct Field {
     pub notes: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub dictionary: String,
+    /// How deep the field sits inside embedded documents: `0` for a top-level field, one more for each enclosing
+    /// object or array field above it. Only document (NoSQL) diagrams nest fields.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub depth: u8,
+    /// Hides the fields nested under this one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed: bool,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// The indexes of the fields drawn as rows: every field except those nested under a collapsed one.
+pub fn visible_rows(fields: &[Field]) -> Vec<usize> {
+    let mut hidden_below: Option<u8> = None;
+    let mut out = Vec::with_capacity(fields.len());
+    for (i, f) in fields.iter().enumerate() {
+        if hidden_below.is_some_and(|d| f.depth > d) {
+            continue;
+        }
+        hidden_below = f.collapsed.then_some(f.depth);
+        out.push(i);
+    }
+    out
+}
+
+/// Whether field `i` of `fields` has fields nested under it.
+pub fn has_children(fields: &[Field], i: usize) -> bool {
+    let depth = fields.get(i).map_or(0, |f| f.depth);
+    fields.get(i + 1).is_some_and(|n| n.depth > depth)
 }
 
 /// Kind of table constraint.
@@ -94,6 +125,11 @@ pub struct Table {
 }
 
 impl Table {
+    /// The indexes of the fields drawn as rows, see [`visible_rows`].
+    pub fn rows(&self) -> Vec<usize> {
+        visible_rows(&self.fields)
+    }
+
     /// Whether a primary or unique key of the table starts with exactly `fields`, in any order, so the index the
     /// database builds for that key also serves lookups by those fields.
     pub fn key_leads_with(&self, fields: &[usize]) -> bool {

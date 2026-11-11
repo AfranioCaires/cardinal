@@ -47,6 +47,17 @@ impl Hit {
     }
 }
 
+/// Whether `p` falls on the disclosure triangle of field `i` of collection `e`, the one that shows or hides the
+/// fields nested under it.
+pub fn on_disclosure(e: &Element, i: usize, p: Point) -> bool {
+    let Some(t) = e.table() else { return false };
+    if !crate::model::has_children(&t.fields, i) {
+        return false;
+    }
+    let x = drawn_bounds(e).x + 8.0 + t.fields[i].depth as f32 * super::NEST_INDENT;
+    (x - 2.0..x + super::DISCLOSURE_W).contains(&p.x)
+}
+
 /// Topmost element under `p`, or `None`.
 ///
 /// `tol` is the pick distance in diagram units for thin targets (lines and
@@ -92,8 +103,11 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
                 let b = drawn_bounds(e);
                 if b.contains(p) {
                     let row = ((p.y - b.y - HEADER_H) / ROW_H).floor();
-                    if row >= 0.0 && (row as usize) < t.fields.len() {
-                        return Some(Hit::Field(e.id, row as usize));
+                    let field = (row >= 0.0)
+                        .then(|| t.rows().get(row as usize).copied())
+                        .flatten();
+                    if let Some(i) = field {
+                        return Some(Hit::Field(e.id, i));
                     }
                     return Some(Hit::Element(e.id));
                 }

@@ -150,3 +150,136 @@ fn drawn_lines_glue_to_the_shapes_at_their_ends_and_stay_free_elsewhere() {
     let l = free.get(id).unwrap().line().unwrap();
     assert!(!l.a.arrow && !l.b.arrow);
 }
+
+fn names_and_depths(d: &Diagram, t: ElementId) -> Vec<(String, u8)> {
+    d.get(t)
+        .unwrap()
+        .table()
+        .unwrap()
+        .fields
+        .iter()
+        .map(|f| (f.name.clone(), f.depth))
+        .collect()
+}
+
+#[test]
+fn collections_start_with_an_object_id_and_nest_fields() {
+    let mut d = Diagram::new(DiagramKind::Document, "");
+    let orders = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let t = d.get(orders).unwrap().table().unwrap();
+    assert_eq!(t.fields[0].name, "_id");
+    assert_eq!(t.fields[0].data_type, OBJECT_ID);
+    assert!(t.fields[0].primary_key);
+
+    let items = add_field(&mut d, orders, false, false).unwrap();
+    let after = add_field(&mut d, orders, false, false).unwrap();
+    let sku = add_nested_field(&mut d, orders, items).unwrap();
+    assert_eq!(sku, items + 1, "nested fields go right under their parent");
+    let depths: Vec<u8> = names_and_depths(&d, orders).iter().map(|f| f.1).collect();
+    assert_eq!(depths, vec![0, 0, 1, 0]);
+    let t = d.get(orders).unwrap().table().unwrap();
+    assert_eq!(t.fields[items].data_type, OBJECT);
+    assert_eq!(t.fields[after + 1].depth, 0);
+
+    toggle_collapsed(&mut d, orders, items);
+    let t = d.get(orders).unwrap().table().unwrap();
+    assert_eq!(
+        t.rows(),
+        vec![0, 1, 3],
+        "a collapsed field hides what is nested under it"
+    );
+
+    indent_field(&mut d, orders, 3, true);
+    let depths: Vec<u8> = names_and_depths(&d, orders).iter().map(|f| f.1).collect();
+    assert_eq!(depths, vec![0, 0, 1, 1]);
+    indent_field(&mut d, orders, 1, false);
+    assert_eq!(
+        names_and_depths(&d, orders)[1].1,
+        0,
+        "top-level fields cannot move out"
+    );
+    indent_field(&mut d, orders, 0, true);
+    assert_eq!(
+        names_and_depths(&d, orders)[0].1,
+        0,
+        "the first field has nothing to nest under"
+    );
+
+    remove_field(&mut d, orders, items);
+    assert_eq!(
+        names_and_depths(&d, orders).len(),
+        1,
+        "removing a field removes what it holds"
+    );
+}
+
+#[test]
+fn collections_reference_or_embed_each_other() {
+    let mut d = Diagram::new(DiagramKind::Document, "");
+    let orders = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let clients = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(400.0, 0.0),
+    );
+    rename_for_test(&mut d, clients, "clients");
+    let line = connect_collections(&mut d, orders, clients).unwrap()[0];
+    let t = d.get(orders).unwrap().table().unwrap();
+    let f = t.fields.last().unwrap();
+    assert_eq!(
+        (f.name.as_str(), f.data_type.as_str()),
+        ("clients_id", OBJECT_ID)
+    );
+    let l = d.get(line).unwrap().line().unwrap();
+    assert!(l.dashed && l.b.arrow && !is_embedded(l));
+
+    set_embedded(&mut d, line, true);
+    let l = d.get(line).unwrap().line().unwrap();
+    assert!(!l.dashed && !l.b.arrow && is_embedded(l));
+    let t = d.get(orders).unwrap().table().unwrap();
+    assert_eq!(t.fields.last().unwrap().data_type, OBJECT);
+}
+
+fn rename_for_test(d: &mut Diagram, id: ElementId, name: &str) {
+    d.get_mut(id).unwrap().text = name.into();
+}
+
+#[test]
+fn nested_fields_move_together() {
+    let mut d = Diagram::new(DiagramKind::Document, "");
+    let t = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let a = add_field(&mut d, t, false, false).unwrap();
+    add_nested_field(&mut d, t, a).unwrap();
+    let b = add_field(&mut d, t, false, false).unwrap();
+    let rename = |d: &mut Diagram, i: usize, n: &str| {
+        if let Some(ElementKind::Table(tb)) = d.get_mut(t).map(|e| &mut e.kind) {
+            tb.fields[i].name = n.into();
+        }
+    };
+    rename(&mut d, a, "a");
+    rename(&mut d, a + 1, "a.x");
+    rename(&mut d, b, "b");
+    let order =
+        |d: &Diagram| -> Vec<String> { names_and_depths(d, t).into_iter().map(|f| f.0).collect() };
+    assert_eq!(move_field_block(&mut d, t, b, true), Some(1));
+    assert_eq!(order(&d), vec!["_id", "b", "a", "a.x"]);
+    assert_eq!(move_field_block(&mut d, t, 1, false), Some(3));
+    assert_eq!(order(&d), vec!["_id", "a", "a.x", "b"]);
+    assert_eq!(
+        move_field_block(&mut d, t, 2, true),
+        None,
+        "a nested field stays inside its parent"
+    );
+}

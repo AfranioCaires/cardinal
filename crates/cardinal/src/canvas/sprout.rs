@@ -71,8 +71,12 @@ impl Workspace {
             t.fields.clear();
         }
         probe.elements.push(e);
+        if probe.kind == DiagramKind::Document {
+            edit::add_field(&mut probe, id, true, false);
+        }
         let linked = match probe.kind {
             DiagramKind::Logical => edit::connect_tables(&mut probe, from, id),
+            DiagramKind::Document => edit::connect_collections(&mut probe, from, id),
             DiagramKind::Conceptual => edit::connect_conceptual(&mut probe, from, id),
             _ => edit::connect_shapes(&mut probe, from, id),
         };

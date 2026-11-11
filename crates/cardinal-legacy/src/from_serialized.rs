@@ -264,6 +264,8 @@ pub fn item_of<'s>(o: Obj<'s>, ctx: &Ctx) -> Item<'s> {
                     separator: c.bool_field("separador").unwrap_or(false),
                     notes: c.str_field("observacao").unwrap_or("").to_string(),
                     dictionary: c.str_field("dicionario").unwrap_or("").to_string(),
+                    depth: 0,
+                    collapsed: false,
                 })
                 .collect();
         }

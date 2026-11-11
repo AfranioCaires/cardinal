@@ -29,10 +29,12 @@ impl Workspace {
             return;
         }
         let mermaid = self.panes.dsl_mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
-        let text = if mermaid {
-            cardinal_interop::mermaid(&doc.diagram)
-        } else {
-            cardinal_interop::dsl::print(&doc.diagram)
+        let text = match doc.diagram.kind {
+            cardinal_core::DiagramKind::Document => {
+                cardinal_interop::nosql::json_schema(&doc.diagram)
+            }
+            _ if mermaid => cardinal_interop::mermaid(&doc.diagram),
+            _ => cardinal_interop::dsl::print(&doc.diagram),
         };
         self.panes.dsl_text = text.clone();
         self.panes

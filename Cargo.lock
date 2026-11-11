@@ -788,6 +788,8 @@ dependencies = [
  "cardinal-i18n",
  "cardinal-layout",
  "cardinal-legacy",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

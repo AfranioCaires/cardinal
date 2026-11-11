@@ -175,9 +175,13 @@ impl Workspace {
             });
         }
         if let Some((tid, i)) = doc.field {
-            if let Some(e) = doc.diagram.get(tid) {
+            let row = doc.diagram.get(tid).and_then(|e| {
+                let r = e.table()?.rows().iter().position(|&r| r == i)?;
+                Some((e, r))
+            });
+            if let Some((e, r)) = row {
                 let b = layout::drawn_bounds(e);
-                let y = b.y + layout::HEADER_H + 4.0 + i as f32 * layout::ROW_H;
+                let y = b.y + layout::HEADER_H + 4.0 + r as f32 * layout::ROW_H;
                 over.insert(
                     0,
                     Prim::Rect {

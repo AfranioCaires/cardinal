@@ -22,11 +22,24 @@ pub enum TextExport {
     DictionaryMd,
     DictionaryHtml,
     LegacyXml,
+    /// A JSON Schema of the collections of a document diagram.
+    JsonSchema,
+    /// A `mongosh` script creating the collections of a document diagram with validators.
+    MongoValidator,
 }
 
 impl TextExport {
-    /// Every format, with the SQL dialects first, in menu order.
-    pub fn all() -> Vec<TextExport> {
+    /// The formats offered for diagrams of `kind`, in menu order: the schema formats for document diagrams, else
+    /// every other format with the SQL dialects first.
+    pub fn all(kind: Option<DiagramKind>) -> Vec<TextExport> {
+        if kind == Some(DiagramKind::Document) {
+            return vec![
+                TextExport::JsonSchema,
+                TextExport::MongoValidator,
+                TextExport::DictionaryMd,
+                TextExport::DictionaryHtml,
+            ];
+        }
         let mut v: Vec<_> = Dialect::ALL.iter().map(|d| TextExport::Sql(*d)).collect();
         v.extend([
             TextExport::Prisma,
@@ -53,6 +66,8 @@ impl TextExport {
             TextExport::DictionaryMd => tr!("workspace.export_dict_md").into(),
             TextExport::DictionaryHtml => tr!("workspace.export_dict_html").into(),
             TextExport::LegacyXml => tr!("workspace.export_legacy").into(),
+            TextExport::JsonSchema => tr!("workspace.export_json_schema").into(),
+            TextExport::MongoValidator => tr!("workspace.export_mongo").into(),
         }
     }
 
@@ -67,6 +82,8 @@ impl TextExport {
             TextExport::DictionaryMd => "md",
             TextExport::DictionaryHtml => "html",
             TextExport::LegacyXml => "xml",
+            TextExport::JsonSchema => "json",
+            TextExport::MongoValidator => "js",
         }
     }
 
@@ -98,6 +115,8 @@ impl TextExport {
             TextExport::DictionaryMd => cardinal_interop::dictionary_markdown(d),
             TextExport::DictionaryHtml => cardinal_interop::dictionary_html(d),
             TextExport::LegacyXml => cardinal_legacy::to_xml::to_xml(d),
+            TextExport::JsonSchema => cardinal_interop::nosql::json_schema(d),
+            TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(d),
         }
     }
 }

@@ -40,6 +40,8 @@ mod flowchart;
 mod graph;
 mod mermaid;
 mod mermaid_read;
+/// Document (NoSQL) models: collections inferred from sample JSON, JSON Schema and MongoDB validators.
+pub mod nosql;
 mod plantuml;
 mod prisma;
 mod tikz;

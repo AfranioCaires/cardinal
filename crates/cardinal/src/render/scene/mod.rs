@@ -202,6 +202,8 @@ mod shape;
 mod sketch;
 pub use sketch::HAND_FONT;
 mod table;
+/// Drawing of a document database collection, with its nested fields.
+mod collection;
 
 pub(crate) use shape::label_is_bold;
 
@@ -218,6 +220,8 @@ struct Style<'a> {
 
 struct Ctx<'a> {
     p: &'a Paint<'a>,
+    /// The diagram being drawn.
+    d: &'a Diagram,
     out: Vec<Prim>,
     /// Where the last label of an element ended in its text, so the next line of it is looked up after that.
     rich_at: Option<(ElementId, usize)>,
@@ -457,6 +461,7 @@ pub fn build(d: &Diagram, p: &Paint) -> Vec<Prim> {
 fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
     let mut cx = Ctx {
         p,
+        d,
         out: Vec::with_capacity(d.elements.len() * 3),
         rich_at: None,
         drawn_lines: Vec::new(),

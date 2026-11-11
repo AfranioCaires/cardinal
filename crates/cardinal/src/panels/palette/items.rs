@@ -92,6 +92,11 @@ impl Workspace {
             "",
             Cmd::Import(crate::workspace::imports::ImportKind::Mermaid),
         );
+        add(
+            tr!("palette.import_json"),
+            "",
+            Cmd::Import(crate::workspace::imports::ImportKind::Json),
+        );
 
         add(tr!("palette.import_database"), "", Cmd::Connect);
         if doc.is_some() {
@@ -109,7 +114,7 @@ impl Workspace {
                     Cmd::SuggestConceptual,
                 );
             }
-            for f in crate::workspace::exports::TextExport::all() {
+            for f in crate::workspace::exports::TextExport::all(doc.map(|d| d.diagram.kind)) {
                 add(&format!("{}…", f.label()), "", Cmd::ExportText(f));
             }
             add(tr!("palette.undo"), "Ctrl Z", Cmd::Undo);

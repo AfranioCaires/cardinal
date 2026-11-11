@@ -208,7 +208,9 @@ impl Workspace {
         let nav: Vec<Entry> = tools[..split].iter().map(|t| Entry::Tool(*t)).collect();
         // Only these kinds have a real automatic layout; elsewhere arranging is a matter of taste.
         let diagram: &[Entry] = match kind {
-            DiagramKind::Conceptual | DiagramKind::Logical => &[Entry::Organize],
+            DiagramKind::Conceptual | DiagramKind::Logical | DiagramKind::Document => {
+                &[Entry::Organize]
+            }
             _ => &[],
         };
         let elements: Vec<Entry> = tools[split..link_at]

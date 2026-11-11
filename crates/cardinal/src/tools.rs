@@ -24,6 +24,8 @@ pub enum Tool {
     Link,
     Text,
     Table,
+    /// A collection of a document diagram: a table with nested fields.
+    Collection,
     Field,
     KeyField,
     Comment,
@@ -58,6 +60,15 @@ impl Tool {
                 Tool::Associative,
                 Tool::Specialization,
                 Tool::Union,
+                Tool::Link,
+                Tool::Text,
+                Tool::Comment,
+            ],
+            DiagramKind::Document => vec![
+                Tool::Select,
+                Tool::Hand,
+                Tool::Collection,
+                Tool::Field,
                 Tool::Link,
                 Tool::Text,
                 Tool::Comment,
@@ -123,7 +134,7 @@ impl Tool {
             Tool::Union => "U",
             Tool::Link => "L",
             Tool::Text => "N",
-            Tool::Table => "T",
+            Tool::Table | Tool::Collection => "T",
             Tool::Field => "F",
             Tool::KeyField => "K",
             Tool::Comment => "C",
@@ -153,6 +164,7 @@ impl Tool {
             Tool::Link => tr!("tools.label.link"),
             Tool::Text => tr!("tools.label.text"),
             Tool::Table => tr!("tools.label.table"),
+            Tool::Collection => tr!("tools.label.collection"),
             Tool::Field => tr!("tools.label.field"),
             Tool::KeyField => tr!("tools.label.key_field"),
             Tool::Comment => tr!("tools.label.comment"),
@@ -181,6 +193,7 @@ impl Tool {
             }
             Tool::Text => tr!("tools.hint.text"),
             Tool::Table => tr!("tools.hint.table"),
+            Tool::Collection => tr!("tools.hint.collection"),
             Tool::Field | Tool::KeyField => tr!("tools.hint.field"),
             Tool::Shape(_) => tr!("tools.hint.shape"),
             Tool::Comment => tr!("tools.hint.comment"),
@@ -331,7 +344,7 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
             stroke(&[(6.0, 7.0), (12.0, 7.0)], false, window);
             stroke(&[(6.0, 10.5), (10.0, 10.5)], false, window);
         }
-        Tool::Table => {
+        Tool::Table | Tool::Collection => {
             stroke(
                 &[(2.0, 2.5), (16.0, 2.5), (16.0, 15.5), (2.0, 15.5)],
                 true,

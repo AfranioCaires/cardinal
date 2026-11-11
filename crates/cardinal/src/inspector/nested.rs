@@ -1,0 +1,101 @@
+use cardinal_core::edit::{self, DOCUMENT_TYPES};
+use cardinal_core::{ElementId, ElementKind, Field};
+use cardinal_i18n::tr;
+use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
+
+use crate::theme::{Tokens, MONO_FONT};
+use crate::ui::{self, Kind};
+use crate::workspace::Workspace;
+
+impl Workspace {
+    /// The editor pieces a field of a collection has on top of a table field's: one click per BSON type, and
+    /// nesting the field under the one above, back out, or a new field inside it.
+    pub(crate) fn nested_field_tools(
+        &self,
+        t: &Tokens,
+        table: ElementId,
+        i: usize,
+        f: &Field,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let hov = t.hover;
+        let types = DOCUMENT_TYPES.into_iter().map(|ty| {
+            let on = f.data_type == ty;
+            div()
+                .id(SharedString::from(format!("f-type-{ty}")))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color([t.hairline_strong, t.accent][on as usize])
+                .text_color([t.text_muted, t.accent_text][on as usize])
+                .font_family(MONO_FONT)
+                .text_size(px(11.0))
+                .cursor_pointer()
+                .when(!on, |d| d.hover(move |s| s.bg(hov)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.edit_doc(tr!("sql_panel.edit_set_type"), cx, |d| {
+                        if let Some(ElementKind::Table(tb)) = d.get_mut(table).map(|e| &mut e.kind)
+                        {
+                            if let Some(f) = tb.fields.get_mut(i) {
+                                f.data_type = ty.into();
+                            }
+                        }
+                    })
+                }))
+                .child(ty)
+        });
+        let nests = edit::nests(&f.data_type);
+        let small = |id: &'static str, label: &'static str| {
+            ui::button(t, id, label, Kind::Quiet)
+                .h(px(24.0))
+                .px(px(8.0))
+                .text_size(px(11.5))
+        };
+        let nesting = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.0))
+            .pt(px(6.0))
+            .child(
+                small("f-outdent", tr!("inspector.nested.outdent"))
+                    .when(f.depth == 0, |d| d.opacity(0.5))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
+                            edit::indent_field(d, table, i, false)
+                        })
+                    })),
+            )
+            .child(
+                small("f-indent", tr!("inspector.nested.indent"))
+                    .when(i == 0, |d| d.opacity(0.5))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_doc(tr!("inspector.nested.indent"), cx, |d| {
+                            edit::indent_field(d, table, i, true)
+                        })
+                    })),
+            )
+            .child(
+                small("f-child", tr!("inspector.nested.add_inside"))
+                    .when(!nests, |d| d.opacity(0.7))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let mut made = None;
+                        this.edit_doc(tr!("inspector.nested.add_inside"), cx, |d| {
+                            made = edit::add_nested_field(d, table, i)
+                        });
+                        if let (Some(doc), Some(n)) = (this.doc_mut(), made) {
+                            doc.field = Some((table, n));
+                        }
+                        this.inspector.invalidate();
+                        this.inspector.focus_name_next(window, cx);
+                    })),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .pb(px(10.0))
+            .child(div().flex().flex_wrap().gap(px(4.0)).children(types))
+            .child(nesting)
+            .into_any_element()
+    }
+}

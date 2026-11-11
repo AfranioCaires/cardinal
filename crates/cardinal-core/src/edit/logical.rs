@@ -11,20 +11,21 @@ fn table_mut(d: &mut Diagram, id: ElementId) -> Option<&mut Table> {
     }
 }
 
-/// Appends a field with a unique name and a default type (`INTEGER` for keys, `VARCHAR(100)` otherwise), returning its index or `None` when `table` is not a table. A primary-key field is also added to the key constraint.
+/// Appends a field with a unique name and a default type (`INTEGER` for keys, `VARCHAR(100)` otherwise; `ObjectId`
+/// named `_id` and `String` in document diagrams), returning its index or `None` when `table` is not a table. A
+/// primary-key field is also added to the key constraint.
 pub fn add_field(d: &mut Diagram, table: ElementId, pk: bool, fk: bool) -> Option<usize> {
+    let document = d.kind == DiagramKind::Document;
     let t = table_mut(d, table)?;
-    let base = if pk { "id" } else { tr!("core.new_name.field") };
+    let field = tr!("core.new_name.field");
+    let base = [[field, field], ["id", "_id"]][pk as usize][document as usize];
+    let types = [["VARCHAR(100)", "INTEGER"], ["String", super::OBJECT_ID]];
     let name = crate::names::unique_suffixed(base, "", |c| {
         t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
     });
     t.fields.push(Field {
         name,
-        data_type: if pk {
-            "INTEGER".into()
-        } else {
-            "VARCHAR(100)".into()
-        },
+        data_type: types[document as usize][pk as usize].into(),
         primary_key: pk,
         foreign_key: fk,
         ..Field::default()
@@ -97,12 +98,22 @@ pub fn set_unique(d: &mut Diagram, table: ElementId, field: usize, on: bool) {
     }
 }
 
-/// Removes a field and repairs everything that indexed it.
+/// Removes a field, with the fields nested under it, and repairs everything that indexed them.
 ///
 /// Constraints on the table lose the field and are dropped when empty. Foreign keys in
 /// other tables that referenced the removed field lose that column pair; indices above
 /// `field` shift down everywhere.
 pub fn remove_field(d: &mut Diagram, table: ElementId, field: usize) {
+    let end = match d.get(table).and_then(|e| e.table()) {
+        Some(t) => super::subtree_end(&t.fields, field),
+        None => return,
+    };
+    for i in (field..=end).rev() {
+        remove_one_field(d, table, i);
+    }
+}
+
+fn remove_one_field(d: &mut Diagram, table: ElementId, field: usize) {
     let fix = |v: &mut Vec<usize>| {
         v.retain(|&x| x != field);
         for x in v.iter_mut() {

@@ -36,6 +36,8 @@ pub(super) fn build(
                 separator: false,
                 notes: f.notes.clone(),
                 dictionary: f.dict.clone(),
+                depth: 0,
+                collapsed: false,
             })
             .collect();
         let (w, h) = estimate_table_size(&t.name, &fields);

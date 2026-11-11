@@ -27,6 +27,9 @@ impl Workspace {
         selected: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let document = self
+            .doc()
+            .is_some_and(|d| d.diagram.kind == cardinal_core::DiagramKind::Document);
         let mut col = div().flex().flex_col();
         col = col.child(
             div()
@@ -41,12 +44,14 @@ impl Workspace {
                     div()
                         .flex()
                         .gap(px(4.0))
-                        .child(
-                            ui::button(t, "add-key", tr!("inspector.add_key_btn"), Kind::Quiet)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.add_field(table, true, window, cx)
-                                })),
-                        )
+                        .when(!document, |d| {
+                            d.child(
+                                ui::button(t, "add-key", tr!("inspector.add_key_btn"), Kind::Quiet)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.add_field(table, true, window, cx)
+                                    })),
+                            )
+                        })
                         .child(
                             ui::button(t, "add-field", tr!("inspector.add_field_btn"), Kind::Quiet)
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -80,7 +85,8 @@ impl Workspace {
                 div()
                     .id(SharedString::from(format!("field-{i}")))
                     .h(px(28.0))
-                    .px(px(8.0))
+                    .pr(px(8.0))
+                    .pl(px(8.0 + f.depth as f32 * 12.0))
                     .flex()
                     .items_center()
                     .gap(px(8.0))
@@ -163,40 +169,49 @@ impl Workspace {
                 tr!("inspector.type"),
                 self.mono_input(Key::FieldType).into_any_element(),
             ));
-            col = col.child(row(
-                tr!("inspector.constraints"),
-                self.mono_input(Key::FieldComp).into_any_element(),
-            ));
-            col = col.child(ui::toggle(
-                t,
-                "f-pk",
-                tr!("inspector.primary_key"),
-                f.primary_key,
-                true,
-                cx.listener(move |this, _, _, cx| {
-                    if let Some(doc) = this.doc_mut() {
-                        doc.edit(tr!("inspector.primary_key"), |d| {
-                            edit::set_primary_key(d, table, i, !f.primary_key)
-                        });
-                    }
-                    cx.notify();
-                }),
-            ));
-            col = col.child(ui::toggle(
-                t,
-                "f-uq",
-                tr!("inspector.unique"),
-                f.unique,
-                true,
-                cx.listener(move |this, _, _, cx| {
-                    if let Some(doc) = this.doc_mut() {
-                        doc.edit(tr!("inspector.unique"), |d| {
-                            edit::set_unique(d, table, i, !f.unique)
-                        });
-                    }
-                    cx.notify();
-                }),
-            ));
+            if document {
+                col = col.child(self.nested_field_tools(t, table, i, &f, cx));
+            }
+            col = col.when(!document, |col| {
+                col.child(row(
+                    tr!("inspector.constraints"),
+                    self.mono_input(Key::FieldComp).into_any_element(),
+                ))
+            });
+            col = col.when(!document, |col| {
+                col.child(ui::toggle(
+                    t,
+                    "f-pk",
+                    tr!("inspector.primary_key"),
+                    f.primary_key,
+                    true,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Some(doc) = this.doc_mut() {
+                            doc.edit(tr!("inspector.primary_key"), |d| {
+                                edit::set_primary_key(d, table, i, !f.primary_key)
+                            });
+                        }
+                        cx.notify();
+                    }),
+                ))
+            });
+            col = col.when(!document, |col| {
+                col.child(ui::toggle(
+                    t,
+                    "f-uq",
+                    tr!("inspector.unique"),
+                    f.unique,
+                    true,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Some(doc) = this.doc_mut() {
+                            doc.edit(tr!("inspector.unique"), |d| {
+                                edit::set_unique(d, table, i, !f.unique)
+                            });
+                        }
+                        cx.notify();
+                    }),
+                ))
+            });
             col = col.child(
                 div()
                     .flex()
@@ -270,6 +285,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
+        if doc.diagram.kind == cardinal_core::DiagramKind::Document {
+            let mut moved = None;
+            doc.edit(tr!("inspector.edit.move_field"), |d| {
+                moved = edit::move_field_block(d, table, i, up)
+            });
+            if let Some(n) = moved {
+                doc.field = Some((table, n));
+            }
+            self.inspector.invalidate();
+            cx.notify();
+            return;
+        }
         let n = doc
             .diagram
             .get(table)

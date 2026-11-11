@@ -25,6 +25,10 @@ pub use transform::*;
 pub const ROW_H: f32 = crate::convert::ROW_H;
 /// Height of a logical table's title bar, in diagram units.
 pub const HEADER_H: f32 = crate::convert::HEADER_H;
+/// Indent of each nesting level of a collection's fields, in diagram units.
+pub const NEST_INDENT: f32 = 12.0;
+/// Width of the disclosure triangle in front of a collection field that holds nested fields.
+pub const DISCLOSURE_W: f32 = 12.0;
 
 #[cfg(test)]
 mod tests;

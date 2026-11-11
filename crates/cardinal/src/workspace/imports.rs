@@ -16,6 +16,8 @@ pub enum ImportKind {
     Sql,
     Prisma,
     Mermaid,
+    /// Sample documents of a document database, read into collections.
+    Json,
 }
 
 const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
@@ -82,6 +84,9 @@ impl Workspace {
             ImportKind::Mermaid => dlg
                 .set_title(tr!("workspace.import_mermaid_title"))
                 .add_filter("Mermaid", &["mmd", "mermaid", "md", "txt"]),
+            ImportKind::Json => dlg
+                .set_title(tr!("workspace.import_json_title"))
+                .add_filter("JSON", &["json", "ndjson", "jsonl", "txt"]),
         };
         cx.spawn(async move |this, cx| {
             let Some(f) = dlg.pick_file().await else {
@@ -113,7 +118,20 @@ impl Workspace {
                 return;
             }
         };
+        let stem = std::path::Path::new(name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let res = match kind {
+            ImportKind::Json => cardinal_interop::nosql::diagram_from_json(&text, &stem)
+                .map(|mut diagram| {
+                    cardinal_layout::arrange(&mut diagram, &Default::default());
+                    Imported {
+                        diagram,
+                        warnings: Vec::new(),
+                    }
+                })
+                .map_err(cardinal_reverse::ReverseError::Unsupported),
             ImportKind::Sql => cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
             ImportKind::Prisma => cardinal_reverse::import_prisma(&text),
             ImportKind::Mermaid => cardinal_interop::parse_mermaid(&text)
@@ -132,13 +150,7 @@ impl Workspace {
                 }),
         };
         match res {
-            Ok(imp) => {
-                let stem = std::path::Path::new(name)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                self.open_imported(imp, &stem, cx)
-            }
+            Ok(imp) => self.open_imported(imp, &stem, cx),
             Err(e) => {
                 self.say(tr!("workspace.import_failed", error = e), Tone::Error);
                 cx.notify();
@@ -161,7 +173,7 @@ impl Workspace {
                 list = warnings.join("\n- ")
             );
         }
-        let logical = diagram.kind == DiagramKind::Logical;
+        let logical = matches!(diagram.kind, DiagramKind::Logical | DiagramKind::Document);
         let tables = diagram
             .elements
             .iter()

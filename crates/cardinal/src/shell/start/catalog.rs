@@ -49,7 +49,9 @@ impl Category {
     /// The category a diagram kind's template is listed under.
     pub fn of(kind: DiagramKind) -> Category {
         match kind {
-            DiagramKind::Conceptual | DiagramKind::Logical => Category::Data,
+            DiagramKind::Conceptual | DiagramKind::Logical | DiagramKind::Document => {
+                Category::Data
+            }
             DiagramKind::Class
             | DiagramKind::UseCase
             | DiagramKind::Sequence
@@ -75,6 +77,7 @@ pub fn detail(kind: DiagramKind) -> &'static str {
     match kind {
         DiagramKind::Conceptual => tr!("start.detail.conceptual"),
         DiagramKind::Logical => tr!("start.detail.logical"),
+        DiagramKind::Document => tr!("start.detail.document"),
         DiagramKind::Flowchart => tr!("start.detail.flowchart"),
         DiagramKind::Activity => tr!("start.detail.activity"),
         DiagramKind::Wbs => tr!("start.detail.wbs"),

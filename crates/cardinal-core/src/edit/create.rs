@@ -29,10 +29,14 @@ pub fn create(d: &mut Diagram, kind: ElementKind, at: Point) -> ElementId {
         ElementKind::AssociativeEntity => tr!("core.new_name.associative"),
         ElementKind::Relationship => tr!("core.new_name.relationship"),
         ElementKind::Attribute(_) => tr!("core.new_name.attribute"),
+        ElementKind::Table(_) if d.kind == DiagramKind::Document => {
+            tr!("core.new_name.collection")
+        }
         ElementKind::Table(_) => tr!("core.new_name.table"),
         ElementKind::Text => tr!("core.new_name.text"),
         _ => "",
     };
+    let collection = d.kind == DiagramKind::Document && matches!(kind, ElementKind::Table(_));
     let disc = std::mem::discriminant(&kind);
     let name = if base.is_empty() || matches!(kind, ElementKind::Attribute(_) | ElementKind::Text) {
         base.to_string()
@@ -51,6 +55,9 @@ pub fn create(d: &mut Diagram, kind: ElementKind, at: Point) -> ElementId {
         name,
     );
     dress(d, id);
+    if collection {
+        add_field(d, id, true, false);
+    }
     if is_assoc {
         if let Some(e) = d.get_mut(id) {
             e.extra.insert(

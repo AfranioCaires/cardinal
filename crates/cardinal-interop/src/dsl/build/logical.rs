@@ -64,6 +64,8 @@ pub(super) fn build_logical(b: &mut B, m: &Model) {
                                 separator: false,
                                 notes: f.clauses.notes.clone().unwrap_or_default(),
                                 dictionary: f.clauses.dictionary.clone().unwrap_or_default(),
+                                depth: 0,
+                                collapsed: false,
                             }
                         }
                     })

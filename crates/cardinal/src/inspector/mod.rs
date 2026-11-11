@@ -13,6 +13,8 @@ pub mod apply;
 /// The color palette and the color edits of the selection, shared by the inspector and the context menu.
 pub mod colors;
 pub mod fields;
+/// The nesting and BSON type tools of a collection's fields.
+mod nested;
 pub mod panels;
 
 use cardinal_i18n::tr;

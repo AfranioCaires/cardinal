@@ -4,7 +4,7 @@ use cardinal_i18n::tr;
 
 /// The system design architecture and the kanban board on the free canvas.
 mod boards;
-/// Conceptual and logical starters, written in the text format.
+/// Conceptual, logical and document database starters, written in the text format or as sample documents.
 mod data;
 /// Flowchart, state machine and work breakdown starters.
 mod flows;
@@ -17,6 +17,7 @@ pub enum Template {
     Flowchart,
     Conceptual,
     Logical,
+    Document,
     Class,
     UseCase,
     Sequence,
@@ -28,9 +29,10 @@ pub enum Template {
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 10] = [
+    pub const ALL: [Template; 11] = [
         Template::Conceptual,
         Template::Logical,
+        Template::Document,
         Template::Flowchart,
         Template::Architecture,
         Template::Kanban,
@@ -46,6 +48,7 @@ impl Template {
             Template::Flowchart => DiagramKind::Flowchart,
             Template::Conceptual => DiagramKind::Conceptual,
             Template::Logical => DiagramKind::Logical,
+            Template::Document => DiagramKind::Document,
             Template::Class => DiagramKind::Class,
             Template::UseCase => DiagramKind::UseCase,
             Template::Sequence => DiagramKind::Sequence,
@@ -61,6 +64,7 @@ impl Template {
             Template::Flowchart => tr!("templates.flowchart.name"),
             Template::Conceptual => tr!("templates.conceptual.name"),
             Template::Logical => tr!("templates.logical.name"),
+            Template::Document => tr!("templates.document.name"),
             Template::Class => tr!("templates.class.name"),
             Template::UseCase => tr!("templates.use_case.name"),
             Template::Sequence => tr!("templates.sequence.name"),
@@ -77,6 +81,7 @@ impl Template {
             Template::Flowchart => tr!("templates.flowchart.detail"),
             Template::Conceptual => tr!("templates.conceptual.detail"),
             Template::Logical => tr!("templates.logical.detail"),
+            Template::Document => tr!("templates.document.detail"),
             Template::Class => tr!("templates.class.detail"),
             Template::UseCase => tr!("templates.use_case.detail"),
             Template::Sequence => tr!("templates.sequence.detail"),
@@ -93,6 +98,7 @@ impl Template {
             Template::Flowchart => flows::flowchart(),
             Template::Conceptual => data::conceptual(),
             Template::Logical => data::logical(),
+            Template::Document => data::document(),
             Template::Class => uml::class(),
             Template::UseCase => uml::use_case(),
             Template::Sequence => uml::sequence(),

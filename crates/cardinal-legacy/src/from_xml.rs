@@ -144,6 +144,8 @@ pub fn item_of(n: &XmlNode) -> Item<'_> {
                         separator: c.child("Separador").is_some(),
                         notes: p.str("Observacao").unwrap_or_default(),
                         dictionary: p.str("Dicionario").unwrap_or_default(),
+                        depth: 0,
+                        collapsed: false,
                     }
                 })
                 .collect();

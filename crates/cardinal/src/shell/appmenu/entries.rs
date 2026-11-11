@@ -70,6 +70,11 @@ impl Workspace {
                     "",
                     Cmd::Import(ImportKind::Mermaid),
                 ),
+                (
+                    tr!("palette.import_json").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Json),
+                ),
             ],
         });
         if has_doc {
@@ -94,10 +99,11 @@ impl Workspace {
                     ),
                 ],
             });
-            let texts: Vec<_> = crate::workspace::exports::TextExport::all()
-                .into_iter()
-                .map(|f| (format!("{}…", f.label()), "", Cmd::ExportText(f)))
-                .collect();
+            let texts: Vec<_> =
+                crate::workspace::exports::TextExport::all(self.doc().map(|d| d.diagram.kind))
+                    .into_iter()
+                    .map(|f| (format!("{}…", f.label()), "", Cmd::ExportText(f)))
+                    .collect();
             if !texts.is_empty() {
                 v.push(Entry::Sub {
                     label: tr!("menu.export_code"),
@@ -169,6 +175,7 @@ impl Workspace {
         let kinds = [
             (DiagramKind::Conceptual, "Ctrl N"),
             (DiagramKind::Logical, "Ctrl Shift N"),
+            (DiagramKind::Document, ""),
             (DiagramKind::Flowchart, ""),
             (DiagramKind::Activity, ""),
             (DiagramKind::Wbs, ""),
@@ -186,6 +193,7 @@ impl Workspace {
                 label: match k {
                     DiagramKind::Conceptual => tr!("menu.kind_conceptual"),
                     DiagramKind::Logical => tr!("menu.kind_logical"),
+                    DiagramKind::Document => tr!("menu.kind_document"),
                     DiagramKind::Flowchart => tr!("menu.kind_flowchart"),
                     DiagramKind::Activity => tr!("menu.kind_activity"),
                     DiagramKind::Wbs => tr!("menu.kind_wbs"),

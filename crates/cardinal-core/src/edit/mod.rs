@@ -10,11 +10,14 @@
 
 mod conceptual;
 mod create;
+/// Collections of document (NoSQL) diagrams: nested fields, references and embedding.
+mod document;
 mod logical;
 mod sizing;
 
 pub use conceptual::*;
 pub use create::*;
+pub use document::*;
 pub use logical::*;
 pub use sizing::*;
 

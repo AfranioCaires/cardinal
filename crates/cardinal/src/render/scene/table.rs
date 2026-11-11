@@ -9,8 +9,19 @@ use cardinal_core::{Element, Point, Rect};
 
 use super::*;
 
-/// Appends the primitives of table element `e` with data `tb`.
+/// Appends the primitives of table element `e` with data `tb`; collections of document diagrams are drawn by
+/// [`super::collection::collection`].
 pub(super) fn table(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
+    if cx.d.kind == cardinal_core::DiagramKind::Document {
+        super::collection::collection(cx, e, tb, s);
+        return;
+    }
+    frame(cx, e, s);
+    rows(cx, e, tb, s);
+}
+
+/// The box of a table or collection: the body, the tinted header with the name and the rule under it.
+pub(super) fn frame(cx: &mut Ctx, e: &Element, s: &Style) {
     let Style { t, ink, tc, b, .. } = *s;
     let header = Rect::new(b.x, b.y, b.w, HEADER_H);
     cx.out.push(Prim::Rect {
@@ -64,11 +75,21 @@ pub(super) fn table(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &St
         true,
         Align::Center,
     );
-    let muted = match cx.look(e.id) {
-        Look::Highlighted => t.accent_text,
-        Look::Faded => tc,
-        Look::Normal => t.ink_muted,
-    };
+}
+
+/// The color of the secondary text of element `e`: types, tags and markers.
+pub(super) fn muted(cx: &Ctx, e: &Element, s: &Style) -> gpui::Rgba {
+    match cx.look(e.id) {
+        Look::Highlighted => s.t.accent_text,
+        Look::Faded => s.tc,
+        Look::Normal => s.t.ink_muted,
+    }
+}
+
+/// One row per field of a relational table: key tag, name and type.
+fn rows(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
+    let Style { t, tc, b, .. } = *s;
+    let muted = muted(cx, e, s);
     for (i, f) in tb.fields.iter().enumerate() {
         let y = b.y + HEADER_H + 4.0 + i as f32 * ROW_H;
         let row = Rect::new(b.x + 8.0, y, b.w - 16.0, ROW_H);

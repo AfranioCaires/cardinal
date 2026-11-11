@@ -13,9 +13,10 @@ pub(crate) fn mermaid_only(kind: DiagramKind) -> bool {
     !matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
 }
 
-/// Whether Mermaid text can be applied back to diagrams of `kind`; the UML kinds are written but not read.
+/// Whether the text can be applied back to diagrams of `kind`; the UML kinds are written but not read, and
+/// document diagrams show their JSON Schema.
 pub(crate) fn writable(kind: DiagramKind) -> bool {
-    !kind.is_uml()
+    !kind.is_uml() && kind != DiagramKind::Document
 }
 
 /// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
