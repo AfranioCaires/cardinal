@@ -84,6 +84,7 @@ impl Workspace {
             self.say(msg.clone(), Tone::Error);
             return;
         }
+        cardinal_layout::keep_arranged(&mut probe);
         let doc = self.doc_mut().unwrap();
         doc.history.record(tr!("canvas.edit.sprout"), &doc.diagram);
         doc.diagram = probe;

@@ -22,6 +22,10 @@ pub const FILL_STYLE: &str = "fill_style";
 pub const ICON: &str = "icon";
 /// Wireframe icon extra: the symbol it shows, one of [`crate::shapes::UI_ICONS`].
 pub const UI_ICON: &str = "ui_icon";
+/// Org chart person extra: the area the person works in, which picks the color of the card's avatar.
+pub const AREA: &str = "area";
+/// Diagram extra of trees such as org charts: `down` lays the levels out top to bottom instead of left to right.
+pub const TREE_DIRECTION: &str = "tree_direction";
 /// Element extra: width of its outline in diagram units, overriding the kind's own.
 pub const STROKE_WIDTH: &str = "stroke_width";
 /// Element extra: `dashed` or `dotted` outline; solid when absent.

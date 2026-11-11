@@ -13,6 +13,7 @@ state = "UML state machine"
 system_design = "System design"
 excalidraw = "Excalidraw"
 wireframe = "Wireframe"
+org_chart = "Org chart"
 
 [element_kind]
 group = "Group"

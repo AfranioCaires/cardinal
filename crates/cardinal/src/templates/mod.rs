@@ -8,6 +8,8 @@ mod boards;
 mod data;
 /// Flowchart, state machine and work breakdown starters.
 mod flows;
+/// The org chart starter.
+mod org;
 /// The wireframe starter.
 mod screens;
 /// Class, use case and sequence diagram starters.
@@ -27,18 +29,20 @@ pub enum Template {
     Wbs,
     Architecture,
     Wireframe,
+    OrgChart,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 12] = [
+    pub const ALL: [Template; 13] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
         Template::Architecture,
         Template::Wireframe,
+        Template::OrgChart,
         Template::Kanban,
         Template::Class,
         Template::UseCase,
@@ -60,6 +64,7 @@ impl Template {
             Template::Wbs => DiagramKind::Wbs,
             Template::Architecture => DiagramKind::SystemDesign,
             Template::Wireframe => DiagramKind::Wireframe,
+            Template::OrgChart => DiagramKind::OrgChart,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -77,6 +82,7 @@ impl Template {
             Template::Wbs => tr!("templates.wbs.name"),
             Template::Architecture => tr!("templates.architecture.name"),
             Template::Wireframe => tr!("templates.wireframe.name"),
+            Template::OrgChart => tr!("templates.org_chart.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -95,6 +101,7 @@ impl Template {
             Template::Wbs => tr!("templates.wbs.detail"),
             Template::Architecture => tr!("templates.architecture.detail"),
             Template::Wireframe => tr!("templates.wireframe.detail"),
+            Template::OrgChart => tr!("templates.org_chart.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -113,6 +120,7 @@ impl Template {
             Template::Wbs => flows::wbs(),
             Template::Architecture => boards::architecture(),
             Template::Wireframe => screens::wireframe(),
+            Template::OrgChart => org::org_chart(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

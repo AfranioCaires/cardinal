@@ -62,6 +62,8 @@ pub enum Key {
     Hex,
     /// Web address or diagram the element links to.
     Link,
+    /// Area of an org chart person.
+    Area,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -97,7 +99,7 @@ pub struct Inspector {
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 20] = [
+pub(crate) const KEYS: [Key; 21] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -118,6 +120,7 @@ pub(crate) const KEYS: [Key; 20] = [
     Key::EndB,
     Key::Hex,
     Key::Link,
+    Key::Area,
 ];
 
 /// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -142,6 +145,7 @@ pub(crate) fn placeholder(k: Key) -> &'static str {
         Key::EndA | Key::EndB => "0..*",
         Key::Hex => "#RRGGBB",
         Key::Link => "https://…",
+        Key::Area => tr!("inspector.ph.area"),
     }
 }
 
@@ -326,6 +330,8 @@ impl Inspector {
             Some(e) => {
                 self.set(Key::Name, &e.text, window, cx);
                 self.set(Key::Link, &e.link, window, cx);
+                let area = e.extra.get(cardinal_core::extra::AREA);
+                self.set(Key::Area, area.map_or("", String::as_str), window, cx);
                 self.set_area(Area::Body, &e.text, window, cx);
                 self.set_area(Area::Notes, &e.notes, window, cx);
                 self.set_area(Area::Dict, &e.dictionary, window, cx);

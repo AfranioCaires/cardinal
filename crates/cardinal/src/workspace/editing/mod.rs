@@ -106,7 +106,10 @@ impl Workspace {
                 } else {
                     tr!("workspace.edit.delete_elements")
                 };
-                doc.edit(label, |d| edit::delete(d, &ids));
+                doc.edit(label, |d| {
+                    edit::delete(d, &ids);
+                    cardinal_layout::keep_arranged(d);
+                });
                 doc.select(Vec::new());
             }
         }

@@ -30,6 +30,7 @@ impl Workspace {
         }
         let mut out = self.section_name(t, d, e);
         out.extend(self.section_ui_icon(t, e, cx));
+        out.extend(self.section_area(t, e));
         if d.kind == cardinal_core::DiagramKind::Excalidraw {
             out.extend(self.section_sketch(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {

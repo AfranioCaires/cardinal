@@ -228,10 +228,25 @@ fn tile_icon(r: Rect) -> Rect {
 /// Tiles no bigger than this are drawn as their bare icon, as on the tool rail.
 const BARE_TILE: f32 = 24.0;
 
+/// The avatar circle of an org chart card filling `r`, at its left end.
+pub fn avatar(r: Rect) -> Rect {
+    let s = 32.0f32.min(r.h - 12.0).max(r.h * 0.5);
+    Rect::new(r.x + 10.0f32.min(r.w * 0.08), r.center().y - s / 2.0, s, s)
+}
+
+/// Corner radius of an org chart card filling `r`.
+pub fn card_radius(r: Rect) -> f32 {
+    6.0f32.min(r.h * 0.15)
+}
+
 /// Expands glyph `g` into polylines that fit `r`.
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Person => vec![
+            part(rounded(r, card_radius(r)), true, false),
+            part(ellipse(avatar(r)), true, false),
+        ],
         Glyph::Ui(w) => super::widgets::parts(
             w,
             r,
@@ -476,6 +491,15 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
+        Glyph::Person => {
+            let a = avatar(r);
+            Some(Rect::new(
+                a.right() + 8.0,
+                r.y + 4.0,
+                r.right() - a.right() - 12.0,
+                r.h - 8.0,
+            ))
+        }
         Glyph::Tile(_) => {
             let top = tile_icon(r).bottom() + 2.0;
             Some(Rect::new(r.x + 4.0, top, r.w - 8.0, r.bottom() - top - 4.0))

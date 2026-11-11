@@ -1,0 +1,210 @@
+use std::collections::{HashMap, HashSet};
+
+use cardinal_core::geom::Point;
+use cardinal_core::model::*;
+
+use crate::*;
+
+/// Arranges the nodes of `d` as tidy trees that follow its lines from parent (end `a`) to child (end `b`).
+///
+/// Each level gets its own column, or its own row when `horizontal` is false; children keep their current order
+/// and sit side by side, and every parent is centered on its children. Nodes without a parent each start a tree,
+/// placed one after another. The drawing keeps its top-left corner, and lines are reset afterwards.
+pub fn layout_tree(d: &mut Diagram, opts: &LayoutOptions, horizontal: bool) {
+    let old_mid = line_mids(d);
+    let nodes: Vec<ElementId> = d
+        .elements
+        .iter()
+        .filter(|e| is_node(e))
+        .map(|e| e.id)
+        .collect();
+    let Some(origin) = nodes
+        .iter()
+        .filter_map(|id| d.get(*id))
+        .map(|e| Point::new(e.bounds.x, e.bounds.y))
+        .reduce(|a, b| Point::new(a.x.min(b.x), a.y.min(b.y)))
+    else {
+        return;
+    };
+    let tree = Tree::of(d, &nodes, horizontal);
+    let gaps = Gaps {
+        sibling: [opts.h_gap, opts.h_gap / 2.0][horizontal as usize],
+        level: opts.v_gap,
+    };
+    let mut at: HashMap<ElementId, Point> = HashMap::new();
+    tree.place(&gaps, &mut at);
+    let min = at
+        .values()
+        .copied()
+        .reduce(|a, b| Point::new(a.x.min(b.x), a.y.min(b.y)))
+        .unwrap_or(origin);
+    for (id, p) in at {
+        let x = snap(origin.x, opts.grid) + snap(p.x - min.x, opts.grid);
+        let y = snap(origin.y, opts.grid) + snap(p.y - min.y, opts.grid);
+        place(d, id, Point::new(x, y));
+    }
+    reset_lines(d, opts, &old_mid);
+}
+
+/// Spaces between trees' nodes.
+struct Gaps {
+    /// Between neighbors on the same level.
+    sibling: f32,
+    /// Between one level and the next.
+    level: f32,
+}
+
+/// The parent and children of every node, and node sizes along the two axes of the layout.
+struct Tree {
+    roots: Vec<ElementId>,
+    children: HashMap<ElementId, Vec<ElementId>>,
+    /// Size across the levels (breadth) and along them (depth) of each node.
+    size: HashMap<ElementId, (f32, f32)>,
+    horizontal: bool,
+}
+
+impl Tree {
+    /// The forest drawn by the lines between `nodes` of `d`. A node keeps the first parent found; lines that would
+    /// close a cycle are ignored. Siblings and roots are ordered by where they are now along the breadth axis.
+    fn of(d: &Diagram, nodes: &[ElementId], horizontal: bool) -> Tree {
+        let set: HashSet<ElementId> = nodes.iter().copied().collect();
+        let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
+        for l in d.elements.iter().filter_map(|e| e.line()) {
+            let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+                continue;
+            };
+            let known = set.contains(&a) && set.contains(&b) && a != b;
+            if known && !parent.contains_key(&b) && !ancestor(&parent, b, a) {
+                parent.insert(b, a);
+            }
+        }
+        let key = |id: &ElementId| {
+            let c = d.get(*id).map(|e| e.bounds.center()).unwrap_or_default();
+            ([c.x, c.y][horizontal as usize], *id)
+        };
+        let order = |v: &mut Vec<ElementId>| {
+            v.sort_by(|a, b| {
+                let (ka, kb) = (key(a), key(b));
+                ka.0.total_cmp(&kb.0).then(ka.1.cmp(&kb.1))
+            })
+        };
+        let mut children: HashMap<ElementId, Vec<ElementId>> = HashMap::new();
+        for (child, p) in &parent {
+            children.entry(*p).or_default().push(*child);
+        }
+        children.values_mut().for_each(order);
+        let mut roots: Vec<ElementId> = nodes
+            .iter()
+            .copied()
+            .filter(|id| !parent.contains_key(id))
+            .collect();
+        order(&mut roots);
+        let size = nodes
+            .iter()
+            .map(|id| {
+                let (w, h) = d.get(*id).map(node_size).unwrap_or((1.0, 1.0));
+                (*id, [(w, h), (h, w)][horizontal as usize])
+            })
+            .collect();
+        Tree {
+            roots,
+            children,
+            size,
+            horizontal,
+        }
+    }
+
+    fn kids(&self, id: ElementId) -> &[ElementId] {
+        self.children.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Breadth of the subtree under `id`.
+    fn span(&self, id: ElementId, gaps: &Gaps, memo: &mut HashMap<ElementId, f32>) -> f32 {
+        if let Some(s) = memo.get(&id) {
+            return *s;
+        }
+        let kids = self.kids(id);
+        let below: f32 = kids.iter().map(|k| self.span(*k, gaps, memo)).sum::<f32>()
+            + gaps.sibling * kids.len().saturating_sub(1) as f32;
+        let s = below.max(self.size[&id].0);
+        memo.insert(id, s);
+        s
+    }
+
+    /// The top-left corner of every node, in layout units with the first root's subtree starting at zero.
+    fn place(&self, gaps: &Gaps, at: &mut HashMap<ElementId, Point>) {
+        let mut memo = HashMap::new();
+        let mut depth_of: HashMap<ElementId, usize> = HashMap::new();
+        let mut levels: Vec<f32> = Vec::new();
+        let mut stack: Vec<(ElementId, usize)> = self.roots.iter().map(|r| (*r, 0)).collect();
+        while let Some((id, depth)) = stack.pop() {
+            if depth_of.insert(id, depth).is_some() {
+                continue;
+            }
+            if levels.len() <= depth {
+                levels.resize(depth + 1, 0.0);
+            }
+            levels[depth] = levels[depth].max(self.size[&id].1);
+            stack.extend(self.kids(id).iter().map(|k| (*k, depth + 1)));
+        }
+        let mut level_at = Vec::with_capacity(levels.len());
+        let mut acc = 0.0;
+        for l in &levels {
+            level_at.push(acc);
+            acc += l + gaps.level;
+        }
+        let mut centers: HashMap<ElementId, f32> = HashMap::new();
+        let mut start = 0.0;
+        for r in &self.roots {
+            self.center(*r, start, gaps, &mut memo, &mut centers);
+            start += self.span(*r, gaps, &mut memo) + gaps.sibling * 2.0;
+        }
+        for (id, c) in centers {
+            let (breadth, _) = self.size[&id];
+            let along = c - breadth / 2.0;
+            let across = level_at[depth_of[&id]];
+            let p =
+                [Point::new(along, across), Point::new(across, along)][self.horizontal as usize];
+            at.insert(id, p);
+        }
+    }
+
+    /// Records the breadth-axis center of `id` and its subtree laid out from `start`, and returns it.
+    fn center(
+        &self,
+        id: ElementId,
+        start: f32,
+        gaps: &Gaps,
+        memo: &mut HashMap<ElementId, f32>,
+        centers: &mut HashMap<ElementId, f32>,
+    ) -> f32 {
+        let span = self.span(id, gaps, memo);
+        let kids = self.kids(id);
+        let below: f32 = kids.iter().map(|k| self.span(*k, gaps, memo)).sum::<f32>()
+            + gaps.sibling * kids.len().saturating_sub(1) as f32;
+        let mut at = start + (span - below) / 2.0;
+        let mut ends = (None, 0.0);
+        for k in kids {
+            let c = self.center(*k, at, gaps, memo, centers);
+            ends = (ends.0.or(Some(c)), c);
+            at += self.span(*k, gaps, memo) + gaps.sibling;
+        }
+        let c = ends
+            .0
+            .map_or(start + span / 2.0, |first| (first + ends.1) / 2.0);
+        centers.insert(id, c);
+        c
+    }
+}
+
+/// Whether `a` is `b` or one of its ancestors under `parent`.
+fn ancestor(parent: &HashMap<ElementId, ElementId>, a: ElementId, b: ElementId) -> bool {
+    let mut at = Some(b);
+    while let Some(x) = at {
+        if x == a {
+            return true;
+        }
+        at = parent.get(&x).copied();
+    }
+    false
+}

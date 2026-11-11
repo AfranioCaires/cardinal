@@ -67,11 +67,13 @@ pub enum DiagramKind {
     Excalidraw,
     /// Screen sketches: windows, browsers and phones holding buttons, fields, tabs and tables.
     Wireframe,
+    /// People and areas of an organization, as a tree laid out automatically.
+    OrgChart,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 14] = [
+    pub const ALL: [DiagramKind; 15] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -82,6 +84,7 @@ impl DiagramKind {
         DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
         DiagramKind::Wireframe,
+        DiagramKind::OrgChart,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -89,7 +92,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 11] = [
+    pub const SHAPE_KINDS: [DiagramKind; 12] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -97,6 +100,7 @@ impl DiagramKind {
         DiagramKind::Excalidraw,
         DiagramKind::SystemDesign,
         DiagramKind::Wireframe,
+        DiagramKind::OrgChart,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -128,6 +132,7 @@ impl DiagramKind {
             DiagramKind::SystemDesign => tr!("core.diagram_kind.system_design"),
             DiagramKind::Excalidraw => tr!("core.diagram_kind.excalidraw"),
             DiagramKind::Wireframe => tr!("core.diagram_kind.wireframe"),
+            DiagramKind::OrgChart => tr!("core.diagram_kind.org_chart"),
         }
     }
 
@@ -148,7 +153,8 @@ impl DiagramKind {
             | DiagramKind::State
             | DiagramKind::SystemDesign
             | DiagramKind::Excalidraw
-            | DiagramKind::Wireframe => "tpLivre",
+            | DiagramKind::Wireframe
+            | DiagramKind::OrgChart => "tpLivre",
         }
     }
 

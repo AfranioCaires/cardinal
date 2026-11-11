@@ -39,6 +39,8 @@ mod link;
 mod relationship;
 /// The table text and icon picker of wireframe widgets.
 mod widget;
+/// The area of org chart people and the direction of the tree.
+mod tree;
 /// Excalidraw's properties on an Excalidraw board.
 mod sketch;
 

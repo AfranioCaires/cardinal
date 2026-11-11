@@ -188,10 +188,15 @@ pub fn connect_shapes(
         }
         return Ok(vec![line]);
     }
-    if d.kind != DiagramKind::Wbs {
-        if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
-            l.b.arrow = true;
-            l.open_arrow = false;
+    let d_kind = d.kind;
+    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
+        match d_kind {
+            DiagramKind::Wbs => {}
+            DiagramKind::OrgChart => l.path = LinePath::Orthogonal,
+            _ => {
+                l.b.arrow = true;
+                l.open_arrow = false;
+            }
         }
     }
     dress(d, line);

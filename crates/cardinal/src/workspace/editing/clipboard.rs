@@ -75,6 +75,23 @@ impl Workspace {
                 self.paste_excalidraw(&text, offset, cx);
                 return;
             }
+            let org = self
+                .doc()
+                .is_some_and(|d| d.diagram.kind == cardinal_core::DiagramKind::OrgChart);
+            let people = org
+                .then(|| cardinal_interop::org::people_from_table(&text))
+                .flatten();
+            if let Some(people) = people {
+                self.edit_doc(tr!("workspace.edit.paste_people"), cx, |d| {
+                    cardinal_interop::org::add_people(d, &people);
+                    cardinal_layout::keep_arranged(d);
+                });
+                self.say(
+                    tr!("workspace.pasted_people", count = people.len()),
+                    Tone::Ok,
+                );
+                return;
+            }
             match super::imports::sniff_schema(&text) {
                 Some(kind) => {
                     self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx)

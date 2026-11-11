@@ -176,3 +176,49 @@ fn tidy_keeps_shapes_inside_the_shape_holding_them() {
         "the shape straddling the frame is moved clear of it"
     );
 }
+
+#[test]
+fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
+    let mut d = Diagram::new(DiagramKind::OrgChart, "t");
+    let def = cardinal_core::shapes::def("org_person").unwrap();
+    let at = |d: &mut Diagram, x: f32, y: f32| edit::create_shape(d, def, Point::new(x, y));
+    let boss = at(&mut d, 500.0, 500.0);
+    let a = at(&mut d, 0.0, 0.0);
+    let b = at(&mut d, 0.0, 300.0);
+    let c = at(&mut d, 0.0, 600.0);
+    for kid in [a, b, c] {
+        edit::connect_shapes(&mut d, boss, kid).unwrap();
+    }
+    let lone = at(&mut d, 900.0, 900.0);
+    let before = |d: &Diagram| {
+        d.elements
+            .iter()
+            .filter(|e| !e.kind.is_line())
+            .map(|e| (e.bounds.x, e.bounds.y))
+            .fold((f32::MAX, f32::MAX), |m, p| (m.0.min(p.0), m.1.min(p.1)))
+    };
+    let corner = before(&d);
+    layout_tree(&mut d, &LayoutOptions::default(), true);
+    let r = |id| d.get(id).unwrap().bounds;
+    assert!([a, b, c].iter().all(|k| r(*k).x > r(boss).right()));
+    assert_eq!(r(a).x, r(c).x);
+    assert!(
+        r(a).y < r(b).y && r(b).y < r(c).y,
+        "children keep their order"
+    );
+    assert!((r(boss).center().y - r(b).center().y).abs() <= 10.0);
+    assert!(
+        r(lone).y > r(c).bottom(),
+        "a second tree goes after the first"
+    );
+    let moved = before(&d);
+    assert!(
+        (moved.0 - corner.0).abs() <= 10.0 && (moved.1 - corner.1).abs() <= 10.0,
+        "the drawing keeps its corner, up to the grid"
+    );
+
+    layout_tree(&mut d, &LayoutOptions::default(), false);
+    let r = |id| d.get(id).unwrap().bounds;
+    assert!([a, b, c].iter().all(|k| r(*k).y > r(boss).bottom()));
+    assert!(r(a).x < r(b).x && r(b).x < r(c).x);
+}

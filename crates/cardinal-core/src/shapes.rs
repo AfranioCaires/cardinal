@@ -55,6 +55,8 @@ pub enum Glyph {
     Service,
     /// A piece of a screen sketch, drawn by its own rules so it keeps its proportions at any size.
     Ui(Widget),
+    /// An org chart card: a round avatar with the person's initials, then the name and, below it, the role.
+    Person,
 }
 
 /// The pieces of wireframes.
@@ -196,8 +198,8 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, Sequence as Q,
-    State as T, SystemDesign as Y, UseCase as U, Wbs as E, Wireframe as W,
+    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, OrgChart as O,
+    Sequence as Q, State as T, SystemDesign as Y, UseCase as U, Wbs as E, Wireframe as W,
 };
 use Glyph::*;
 use Icon::*;
@@ -1063,6 +1065,26 @@ pub const SHAPES: &[ShapeDef] = &[
         24.0,
         24.0,
         "",
+    ),
+    s(
+        O,
+        "org_person",
+        "",
+        "shapes.label.org_person",
+        Person,
+        180.0,
+        56.0,
+        "shapes.text.org_person",
+    ),
+    s(
+        O,
+        "org_unit",
+        "",
+        "shapes.label.org_unit",
+        Rounded,
+        160.0,
+        44.0,
+        "shapes.text.org_unit",
     ),
 ];
 

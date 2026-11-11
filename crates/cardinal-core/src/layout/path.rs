@@ -15,6 +15,18 @@ const STEPS: usize = 8;
 /// so it ends up shaped like a Z. With bends each one is reached by one elbow, turning the same way every time, and the
 /// first turn is chosen so the line leaves end `a` through the side facing the first bend.
 pub fn orthogonal_route(l: &Line, ea: Option<&Element>, eb: Option<&Element>) -> Vec<Point> {
+    orthogonal_route_along(l, ea, eb, None)
+}
+
+/// Like [`orthogonal_route`], but a line without bends leaves horizontally when `axis` is `Some(true)` and
+/// vertically when `Some(false)`, as long as the boxes have a gap along that axis, so the branches of a tree all
+/// leave their parent the same way.
+pub fn orthogonal_route_along(
+    l: &Line,
+    ea: Option<&Element>,
+    eb: Option<&Element>,
+    axis: Option<bool>,
+) -> Vec<Point> {
     let n = l.points.len();
     let pa = ea
         .map(anchor)
@@ -28,7 +40,7 @@ pub fn orthogonal_route(l: &Line, ea: Option<&Element>, eb: Option<&Element>) ->
     let rb = eb.map(drawn_bounds);
     let via = if n > 2 { &l.points[1..n - 1] } else { &[][..] };
     let mut pts = match via.first() {
-        None => zig(pa, pb, ra, rb),
+        None => zig(pa, pb, ra, rb, axis),
         Some(first) => {
             let across = ra.is_some_and(|r| first.x >= r.x && first.x <= r.right());
             let mut pts = vec![pa];
@@ -55,7 +67,8 @@ pub fn orthogonal_route(l: &Line, ea: Option<&Element>, eb: Option<&Element>) ->
 }
 
 /// A Z from `pa` to `pb` that turns in the middle of the gap between the boxes `ra` and `rb`, or between the points when a box is missing.
-fn zig(pa: Point, pb: Point, ra: Option<Rect>, rb: Option<Rect>) -> Vec<Point> {
+/// It runs along `axis` (horizontal when true) when the boxes have a gap that way, else along the wider gap.
+fn zig(pa: Point, pb: Point, ra: Option<Rect>, rb: Option<Rect>, axis: Option<bool>) -> Vec<Point> {
     let ra = ra.unwrap_or(Rect::new(pa.x, pa.y, 0.0, 0.0));
     let rb = rb.unwrap_or(Rect::new(pb.x, pb.y, 0.0, 0.0));
     let h = (rb.x - ra.right()).max(ra.x - rb.right());
@@ -63,7 +76,10 @@ fn zig(pa: Point, pb: Point, ra: Option<Rect>, rb: Option<Rect>) -> Vec<Point> {
     if h <= 0.0 && v <= 0.0 {
         return vec![pa, Point::new(pb.x, pa.y), pb];
     }
-    if h >= v {
+    let horizontal = axis
+        .filter(|&across| [v > 0.0, h > 0.0][across as usize])
+        .unwrap_or(h >= v);
+    if horizontal {
         let mx =
             [(ra.right() + rb.x) / 2.0, (rb.right() + ra.x) / 2.0][(rb.x < ra.right()) as usize];
         return vec![pa, Point::new(mx, pa.y), Point::new(mx, pb.y), pb];

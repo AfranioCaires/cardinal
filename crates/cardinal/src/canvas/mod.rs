@@ -148,6 +148,7 @@ impl Workspace {
             let msg = match kind {
                 Some(cardinal_core::DiagramKind::Logical) => tr!("canvas.hint_table"),
                 Some(cardinal_core::DiagramKind::Document) => tr!("canvas.hint_collection"),
+                Some(cardinal_core::DiagramKind::OrgChart) => tr!("canvas.hint_org_chart"),
                 _ => tr!("canvas.hint_entity"),
             };
             d.absolute()

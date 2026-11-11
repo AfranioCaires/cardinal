@@ -178,6 +178,9 @@ impl Workspace {
                 }),
             _ => edit::connect_shapes(&mut probe, from, to),
         };
+        if res.is_ok() {
+            cardinal_layout::keep_arranged(&mut probe);
+        }
         match res {
             Ok(made) => {
                 doc.history.record(tr!("canvas.edit.link"), &doc.diagram);

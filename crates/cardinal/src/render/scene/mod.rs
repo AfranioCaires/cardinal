@@ -204,6 +204,8 @@ pub use sketch::HAND_FONT;
 mod table;
 /// Drawing of wireframe widgets and their text.
 mod widget;
+/// Drawing of org chart cards.
+mod person;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

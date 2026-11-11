@@ -116,6 +116,16 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
     centre
 }
 
+/// The axis the branches of `d` run along when it is a tree laid out automatically: horizontal (`true`) unless
+/// the diagram grows top to bottom.
+fn tree_axis(d: &Diagram) -> Option<bool> {
+    let down = d
+        .extra
+        .get(crate::extra::TREE_DIRECTION)
+        .is_some_and(|v| v == "down");
+    (d.kind == DiagramKind::OrgChart).then_some(!down)
+}
+
 /// Drawn polyline of the line element `le`, or empty when `le` is not a line.
 ///
 /// Free ends keep their stored points. Attached ends are clipped to the outline of
@@ -139,7 +149,7 @@ pub fn route(d: &Diagram, le: &Element) -> Vec<Point> {
         return routed;
     }
     if l.path == LinePath::Orthogonal {
-        return orthogonal_route(l, ea, eb);
+        return orthogonal_route_along(l, ea, eb, tree_axis(d));
     }
     let mut pts = l.points.clone();
     if pts.len() < 2 {

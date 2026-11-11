@@ -21,6 +21,8 @@ pub enum Category {
     Architecture,
     /// Screen sketches.
     Screens,
+    /// Hierarchies and ideas: org charts, trees and mind maps.
+    Structure,
     Process,
     Planning,
     Free,
@@ -28,11 +30,12 @@ pub enum Category {
 
 impl Category {
     /// Every category, in sidebar order.
-    pub const ALL: [Category; 7] = [
+    pub const ALL: [Category; 8] = [
         Category::Data,
         Category::Uml,
         Category::Architecture,
         Category::Screens,
+        Category::Structure,
         Category::Process,
         Category::Planning,
         Category::Free,
@@ -44,6 +47,7 @@ impl Category {
             Category::Uml => tr!("start.category.uml"),
             Category::Architecture => tr!("start.category.architecture"),
             Category::Screens => tr!("start.category.screens"),
+            Category::Structure => tr!("start.category.structure"),
             Category::Process => tr!("start.category.process"),
             Category::Planning => tr!("start.category.planning"),
             Category::Free => tr!("start.category.free"),
@@ -64,6 +68,7 @@ impl Category {
             DiagramKind::Wbs => Category::Planning,
             DiagramKind::SystemDesign => Category::Architecture,
             DiagramKind::Wireframe => Category::Screens,
+            DiagramKind::OrgChart => Category::Structure,
             DiagramKind::Free | DiagramKind::Excalidraw => Category::Free,
         }
     }
@@ -84,6 +89,7 @@ pub fn detail(kind: DiagramKind) -> &'static str {
         DiagramKind::Logical => tr!("start.detail.logical"),
         DiagramKind::Document => tr!("start.detail.document"),
         DiagramKind::Wireframe => tr!("start.detail.wireframe"),
+        DiagramKind::OrgChart => tr!("start.detail.org_chart"),
         DiagramKind::Flowchart => tr!("start.detail.flowchart"),
         DiagramKind::Activity => tr!("start.detail.activity"),
         DiagramKind::Wbs => tr!("start.detail.wbs"),

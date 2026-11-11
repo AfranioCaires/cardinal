@@ -59,6 +59,13 @@ fn write_element_input(
         }
         (Key::Name, _) => e.set_text(v),
         (Key::Link, _) => e.link = v.trim().to_string(),
+        (Key::Area, _) if v.trim().is_empty() => {
+            e.extra.remove(cardinal_core::extra::AREA);
+        }
+        (Key::Area, _) => {
+            e.extra
+                .insert(cardinal_core::extra::AREA.into(), v.trim().to_string());
+        }
         (Key::RelName, _) => {
             e.extra.insert(cardinal_core::extra::RELATIONSHIP.into(), v);
         }
