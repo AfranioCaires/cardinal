@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};
 
+/// Diagram extra: `1` draws the diagram hand-drawn, with wobbly strokes and a handwriting font.
+pub const SKETCH: &str = "sketch";
+/// Line extra: `1` marks a freehand stroke drawn with the pen, whose points are the stroke itself rather than bends.
+pub const FREEHAND: &str = "freehand";
 /// Associative entity extra: name of the relationship it reifies.
 pub const RELATIONSHIP: &str = "relationship";
 /// Entity extra: attributes collapsed out of view, one `name[type]` per line, converted to plain fields.

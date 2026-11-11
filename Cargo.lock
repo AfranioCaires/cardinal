@@ -682,6 +682,7 @@ dependencies = [
  "cardinal-analysis",
  "cardinal-core",
  "cardinal-drawio",
+ "cardinal-excalidraw",
  "cardinal-i18n",
  "cardinal-interop",
  "cardinal-layout",
@@ -739,6 +740,15 @@ dependencies = [
  "percent-encoding",
  "quick-xml 0.42.0",
  "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cardinal-excalidraw"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "cardinal-core",
  "serde_json",
  "thiserror 2.0.21",
 ]

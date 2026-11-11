@@ -38,6 +38,37 @@ impl Workspace {
         );
     }
 
+    /// Writes the active model as an Excalidraw scene, leaving the document's own path alone.
+    pub fn export_excalidraw(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let id = doc.id;
+        let sug = io::suggested_path(doc).with_extension(io::EXCALIDRAW_EXTENSION);
+        self.ask_save_path(
+            tr!("workspace.export_excalidraw"),
+            "Excalidraw",
+            &[io::EXCALIDRAW_EXTENSION],
+            sug,
+            cx,
+            move |this, path, cx| {
+                let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
+                    return;
+                };
+                let text = cardinal_excalidraw::write(&doc.diagram);
+                match io::write_file(&path, text.as_bytes()) {
+                    Ok(()) => this.say(
+                        tr!("workspace.drawio_exported", path = path.display()),
+                        Tone::Ok,
+                    ),
+                    Err(e) => this.say(
+                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                        Tone::Error,
+                    ),
+                }
+                cx.notify();
+            },
+        );
+    }
+
     pub fn export_pdf(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let id = doc.id;

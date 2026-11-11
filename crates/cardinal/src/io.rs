@@ -272,6 +272,13 @@ pub fn open_bytes(
         // `path` stays empty so that saving asks for a file instead of writing the diagram over the picture.
         return Ok(vec![Document::from_project(*next_id, project)]);
     }
+    if cardinal_excalidraw::looks_like_excalidraw(&bytes) {
+        let text = String::from_utf8_lossy(&bytes);
+        *next_id += 1;
+        let mut doc = Document::from_project(*next_id, excalidraw_project(&text, &name)?);
+        doc.path = path.map(Path::to_path_buf);
+        return Ok(vec![doc]);
+    }
     if cardinal_drawio::looks_like_drawio(&bytes) {
         let text = String::from_utf8_lossy(&bytes);
         *next_id += 1;
@@ -361,6 +368,8 @@ fn legacy_label(format: cardinal_legacy::LegacyFormat, version: Option<&str>) ->
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
     let text = if is_drawio_path(path) {
         drawio_text(&doc.project())
+    } else if is_excalidraw_path(path) {
+        cardinal_excalidraw::write(&doc.diagram)
     } else {
         format::write(&doc.project()).map_err(|e| anyhow!("{e}"))?
     };
@@ -531,6 +540,32 @@ mod tests {
         let json = serde_json::to_string(&Background::Dots).unwrap();
         assert_eq!(json, "\"dots\"");
     }
+
+    #[test]
+    fn excalidraw_scenes_open_and_save_as_excalidraw() {
+        let scene = r#"{"type": "excalidraw", "elements": [
+            {"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 80, "height": 40, "roughness": 1},
+            {"id": "t", "type": "text", "x": 5, "y": 5, "width": 60, "height": 20, "text": "Web",
+             "fontSize": 20, "fontFamily": 5, "containerId": "a"}]}"#;
+        let mut next = 0;
+        let mut docs =
+            open_bytes(scene.as_bytes().to_vec(), "web.excalidraw", None, &mut next).unwrap();
+        let doc = &mut docs[0];
+        assert_eq!(doc.diagram.elements.len(), 1);
+        assert_eq!(doc.diagram.elements[0].text, "Web");
+        let path =
+            std::env::temp_dir().join(format!("cardinal-test-{}.excalidraw", std::process::id()));
+        save(doc, &path).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(cardinal_excalidraw::looks_like_excalidraw(
+            written.as_bytes()
+        ));
+        assert!(
+            !format::looks_native(written.as_bytes()),
+            "an exported scene must not pass for a Cardinal file"
+        );
+    }
 }
 
 /// Shows `path` selected in the system file manager. Does nothing on the web.
@@ -560,6 +595,27 @@ pub fn is_drawio_path(path: &Path) -> bool {
 
 /// Extension of draw.io files.
 pub const DRAWIO_EXTENSION: &str = "drawio";
+
+/// Extension of Excalidraw scenes.
+pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
+
+/// True when `path` names an Excalidraw scene, which holds only the active model and is saved in Excalidraw's format.
+pub fn is_excalidraw_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXCALIDRAW_EXTENSION))
+}
+
+/// A project with the one model of the Excalidraw scene `text`, named `name`.
+pub fn excalidraw_project(text: &str, name: &str) -> Result<cardinal_core::project::Project> {
+    let scene = cardinal_excalidraw::read(text).map_err(|e| anyhow!("{e}"))?;
+    let mut d = scene.diagram;
+    if !name.trim().is_empty() {
+        d.name = name.to_string();
+    }
+    let mut project = cardinal_core::project::Project::new(name);
+    project.add_model(d);
+    Ok(project)
+}
 
 /// A project with one model per page of the draw.io content `text`, named `name`.
 pub fn drawio_project(text: &str, name: &str) -> Result<cardinal_core::project::Project> {

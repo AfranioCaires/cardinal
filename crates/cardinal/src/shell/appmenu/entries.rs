@@ -87,6 +87,11 @@ impl Workspace {
                     (tr!("menu.export_svg").to_string(), "", Cmd::ExportSvg),
                     (tr!("menu.export_pdf").to_string(), "", Cmd::ExportPdf),
                     (tr!("menu.export_drawio").to_string(), "", Cmd::ExportDrawio),
+                    (
+                        tr!("menu.export_excalidraw").to_string(),
+                        "",
+                        Cmd::ExportExcalidraw,
+                    ),
                 ],
             });
             let texts: Vec<_> = crate::workspace::exports::TextExport::all()
@@ -287,6 +292,11 @@ impl Workspace {
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
         v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));
         v.push(Entry::item(tr!("menu.copy_drawio"), "", Cmd::CopyDrawio));
+        v.push(Entry::item(
+            tr!("menu.copy_excalidraw"),
+            "",
+            Cmd::CopyExcalidraw,
+        ));
         v.push(Entry::item(
             tr!("menu.export_selection"),
             "Ctrl E",

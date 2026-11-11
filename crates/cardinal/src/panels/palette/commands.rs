@@ -28,6 +28,10 @@ pub enum Cmd {
     ExportDrawio,
     /// Copies the selection as draw.io XML, ready to paste into draw.io.
     CopyDrawio,
+    /// Saves a copy of the active model as an Excalidraw scene.
+    ExportExcalidraw,
+    /// Copies the selection as Excalidraw clipboard JSON, ready to paste into Excalidraw.
+    CopyExcalidraw,
     Normalize,
     Print,
     Fit,
@@ -135,6 +139,8 @@ impl Workspace {
             Cmd::ExportPdf => self.export_pdf(cx),
             Cmd::ExportDrawio => self.export_drawio(cx),
             Cmd::CopyDrawio => self.copy_drawio(cx),
+            Cmd::ExportExcalidraw => self.export_excalidraw(cx),
+            Cmd::CopyExcalidraw => self.copy_excalidraw(cx),
             Cmd::Print => self.print(cx),
             Cmd::Normalize => {
                 self.side = crate::panels::side::Side::Check;

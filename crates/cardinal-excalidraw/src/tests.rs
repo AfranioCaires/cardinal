@@ -1,0 +1,106 @@
+use cardinal_core::{extra, ElementKind, Marker};
+use serde_json::Value;
+
+use crate::{looks_like_excalidraw, read, write};
+
+const SCENE: &str = r##"{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    { "id": "box", "type": "rectangle", "x": 100, "y": 100, "width": 160, "height": 80,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#a5d8ff", "roughness": 1, "roundness": { "type": 3 },
+      "groupIds": ["g1"], "boundElements": [{ "id": "label", "type": "text" }, { "id": "arrow", "type": "arrow" }],
+      "customField": 42 },
+    { "id": "label", "type": "text", "x": 130, "y": 128, "width": 100, "height": 25, "text": "API",
+      "originalText": "API", "fontSize": 20, "fontFamily": 5, "textAlign": "center", "containerId": "box" },
+    { "id": "db", "type": "ellipse", "x": 400, "y": 100, "width": 120, "height": 80,
+      "strokeColor": "#e03131", "backgroundColor": "transparent", "groupIds": ["g1"] },
+    { "id": "arrow", "type": "arrow", "x": 260, "y": 140, "width": 140, "height": 0,
+      "points": [[0, 0], [140, 0]], "strokeStyle": "dashed", "strokeWidth": 2,
+      "startBinding": { "elementId": "box", "focus": 0, "gap": 4 },
+      "endBinding": { "elementId": "db", "focus": 0, "gap": 4 },
+      "startArrowhead": null, "endArrowhead": "crowfoot_many" },
+    { "id": "pen", "type": "freedraw", "x": 50, "y": 300, "width": 30, "height": 10,
+      "points": [[0, 0], [10, 5], [20, 2], [30, 10]] },
+    { "id": "note", "type": "text", "x": 50, "y": 400, "width": 80, "height": 25, "text": "free note",
+      "fontSize": 16, "fontFamily": 1, "textAlign": "left", "containerId": null },
+    { "id": "pic", "type": "image", "x": 0, "y": 0, "width": 10, "height": 10 },
+    { "id": "gone", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "isDeleted": true }
+  ],
+  "appState": {},
+  "files": {}
+}"##;
+
+#[test]
+fn scenes_are_recognized() {
+    assert!(looks_like_excalidraw(SCENE));
+    assert!(looks_like_excalidraw(
+        r#"{"type": "excalidraw/clipboard", "elements": []}"#
+    ));
+    assert!(!looks_like_excalidraw("<mxfile/>"));
+}
+
+#[test]
+fn reading_maps_shapes_text_lines_and_groups() {
+    let scene = read(SCENE).unwrap();
+    let d = &scene.diagram;
+    assert_eq!(d.extra.get(extra::SKETCH).map(String::as_str), Some("1"));
+    let by_text = |t: &str| d.elements.iter().find(|e| e.text == t).unwrap();
+    let api = by_text("API");
+    assert!(matches!(&api.kind, ElementKind::Shape { shape } if shape == "free_rounded_rectangle"));
+    assert_eq!(api.style.font.as_ref().unwrap().size, 20.0);
+    assert!(api.style.border.is_none(), "default ink follows the theme");
+    let line = d
+        .elements
+        .iter()
+        .find_map(|e| e.line().filter(|l| l.a.element.is_some()))
+        .unwrap();
+    assert!(line.dashed);
+    assert_eq!(line.b.marker, Marker::Many);
+    assert_eq!(line.a.element, Some(api.id));
+    let pen = d
+        .elements
+        .iter()
+        .find(|e| e.extra.get(extra::FREEHAND).is_some())
+        .unwrap();
+    assert_eq!(pen.line().unwrap().points.len(), 4);
+    assert!(matches!(by_text("free note").kind, ElementKind::Text));
+    let group = d
+        .elements
+        .iter()
+        .find(|e| matches!(e.kind, ElementKind::Group))
+        .unwrap();
+    assert_eq!(
+        d.elements
+            .iter()
+            .filter(|e| e.owner == Some(group.id))
+            .count(),
+        2
+    );
+    assert_eq!(scene.warnings.len(), 1, "{:?}", scene.warnings);
+}
+
+#[test]
+fn writing_reads_back_and_keeps_unmodeled_fields() {
+    let first = read(SCENE).unwrap().diagram;
+    let json = write(&first);
+    let v: Value = serde_json::from_str(&json).unwrap();
+    let elements = v["elements"].as_array().unwrap();
+    let boxed = elements.iter().find(|e| e["id"] == "box").unwrap();
+    assert_eq!(boxed["customField"], 42);
+    assert_eq!(boxed["backgroundColor"], "#a5d8ff");
+    let text = elements.iter().find(|e| e["containerId"] == "box").unwrap();
+    assert_eq!(text["text"], "API");
+    let arrow = elements.iter().find(|e| e["type"] == "arrow").unwrap();
+    assert_eq!(arrow["endBinding"]["elementId"], "db");
+    assert_eq!(arrow["endArrowhead"], "crowfoot_many");
+    let again = read(&json).unwrap().diagram;
+    assert_eq!(again.elements.len(), first.elements.len());
+    let texts = |d: &cardinal_core::Diagram| {
+        let mut t: Vec<String> = d.elements.iter().map(|e| e.text.clone()).collect();
+        t.sort();
+        t
+    };
+    assert_eq!(texts(&again), texts(&first));
+}

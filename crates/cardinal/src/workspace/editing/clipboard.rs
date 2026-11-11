@@ -71,6 +71,10 @@ impl Workspace {
                 self.paste_drawio(&text, offset, cx);
                 return;
             }
+            if cardinal_excalidraw::looks_like_excalidraw(text.as_bytes()) {
+                self.paste_excalidraw(&text, offset, cx);
+                return;
+            }
             match super::imports::sniff_schema(&text) {
                 Some(kind) => {
                     self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx)
@@ -114,6 +118,49 @@ impl Workspace {
         }
         let els: Vec<_> = pages.into_iter().flat_map(|p| p.diagram.elements).collect();
         self.paste_elements(els, offset, cx);
+    }
+
+    /// Adds Excalidraw clipboard content: into the open diagram as elements, or as a new document when none is open.
+    fn paste_excalidraw(&mut self, text: &str, offset: f32, cx: &mut Context<Self>) {
+        if self.doc().is_none() {
+            match crate::io::excalidraw_project(text, tr!("workspace.pasted_name")) {
+                Ok(project) => {
+                    self.next_id += 1;
+                    let mut doc = crate::doc::Document::from_project(self.next_id, project);
+                    doc.dirty = true;
+                    self.add_doc(doc, cx);
+                }
+                Err(e) => self.say(tr!("workspace.import_failed", error = e), Tone::Error),
+            }
+            cx.notify();
+            return;
+        }
+        match cardinal_excalidraw::read(text) {
+            Ok(scene) => self.paste_elements(scene.diagram.elements, offset, cx),
+            Err(e) => {
+                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Copies the selection as Excalidraw clipboard JSON, which Excalidraw pastes as editable shapes.
+    pub fn copy_excalidraw(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let ids = layout::closure(&doc.diagram, &doc.selection);
+        let mut part = doc.diagram.clone();
+        if !ids.is_empty() {
+            part.elements.retain(|e| ids.contains(&e.id));
+        }
+        let n = part.elements.len();
+        let scene = cardinal_excalidraw::write(&part).replacen(
+            "\"type\": \"excalidraw\"",
+            "\"type\": \"excalidraw/clipboard\"",
+            1,
+        );
+        cx.write_to_clipboard(ClipboardItem::new_string(scene));
+        self.say(tr_n!("workspace.copied_excalidraw_n", n), Tone::Info);
+        cx.notify();
     }
 
     /// Copies the selection as a draw.io model, which draw.io pastes as editable shapes.

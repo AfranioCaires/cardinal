@@ -1,0 +1,11 @@
+[package]
+name = "cardinal-excalidraw"
+description = "Excalidraw import and export for Cardinal diagrams"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
