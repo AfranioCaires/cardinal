@@ -14,17 +14,14 @@ use super::{note, shape, table};
 
 /// Appends the primitives of element `e` to `cx`.
 ///
-/// A user-defined fill applies only on a light theme, since custom fills are chosen against white and would clash on dark.
+/// User colors are kept on both themes: [`Ctx::fill_of`] darkens light fills on a dark theme, and the text color is
+/// checked against the fill so a label stays readable.
 pub(super) fn element(cx: &mut Ctx, e: &Element) {
     let t = cx.p.t;
     let (ink, tc) = cx.state(e.id);
-    let tc = cx.text_color(e, tc);
-    let fill = e
-        .style
-        .fill
-        .filter(|_| !t.dark)
-        .map(rgba)
-        .unwrap_or(t.shape_fill);
+    let fill = cx.fill_of(e);
+    let ink = cx.border_of(e, ink);
+    let tc = cx.text_on(e, tc, fill);
     let b = layout::drawn_bounds(e);
     let s = Style {
         t,

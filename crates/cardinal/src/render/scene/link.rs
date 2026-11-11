@@ -3,10 +3,11 @@
 //! A link is a polyline along the route computed by `cardinal_core::layout::route`. Its ends carry arrowheads
 //! in the notations that use them (not crow's-foot or UML, where the cardinality symbol decorates the end). The
 //! cardinality label itself is a separate element that points to its line, so it is drawn last and
-//! silently skipped if the line is gone.
+//! silently skipped if the line is gone. UML lines may instead carry a [`Marker`] and a label at each end,
+//! and in UML diagrams their text is drawn beside the middle of the route.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Diagram, Element, ElementKind, Point, Rect};
+use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect};
 use gpui::Rgba;
 
 use super::*;
@@ -67,11 +68,155 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     if matches!(Notation::of(d), Notation::CrowsFoot | Notation::Uml) {
         return;
     }
-    if l.a.arrow {
-        arrow(cx, pts[0], pts[1], l.open_arrow, color);
+    let (_, tc) = cx.state(e.id);
+    let tc = cx.text_color(e, tc);
+    for (end, tip, from) in [(&l.a, pts[0], pts[1]), (&l.b, pts[n - 1], pts[n - 2])] {
+        decorate(cx, end, tip, from, l.open_arrow, color);
+        end_label(cx, &end.label, tip, from, tc);
     }
-    if l.b.arrow {
-        arrow(cx, pts[n - 1], pts[n - 2], l.open_arrow, color);
+    if d.kind.is_uml() && !e.text.trim().is_empty() {
+        middle_label(cx, e, &pts, tc);
+    }
+}
+
+/// Draws the marker of `end` at `tip`, or its arrowhead when it has no marker.
+fn decorate(cx: &mut Ctx, end: &LineEnd, tip: Point, from: Point, open: bool, color: Rgba) {
+    if !end.marker.is_none() {
+        marker(cx, tip, from, end.marker, color);
+        return;
+    }
+    if end.arrow {
+        arrow(cx, tip, from, open, color);
+    }
+}
+
+/// Unit vector from `from` to `tip` and its left-hand perpendicular.
+fn axes(tip: Point, from: Point) -> ((f32, f32), (f32, f32)) {
+    let (dx, dy) = (tip.x - from.x, tip.y - from.y);
+    let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+    let u = (dx / len, dy / len);
+    (u, (-u.1, u.0))
+}
+
+/// The crow's-foot pieces of an ER marker: whether it has a fork, where its bars cross the line, and where its
+/// circle sits, all measured back from the tip.
+fn crow_parts(m: Marker) -> Option<(bool, &'static [f32], Option<f32>)> {
+    match m {
+        Marker::One => Some((false, &[10.0], None)),
+        Marker::MandatoryOne => Some((false, &[6.0, 12.0], None)),
+        Marker::Many => Some((true, &[], None)),
+        Marker::OneOrMany => Some((true, &[17.0], None)),
+        Marker::ZeroOrMany => Some((true, &[], Some(20.0))),
+        Marker::ZeroOrOne => Some((false, &[6.0], Some(18.0))),
+        Marker::None | Marker::Triangle | Marker::Diamond | Marker::FilledDiamond => None,
+    }
+}
+
+/// Appends a crow's-foot end marker with its fork opening at `tip`.
+fn crow_marker(
+    cx: &mut Ctx,
+    at: impl Fn(f32, f32) -> Point,
+    parts: (bool, &[f32], Option<f32>),
+    color: Rgba,
+) {
+    let (fork, bars, circle) = parts;
+    let stroke = cx.stroke(color);
+    let open = |pts: Vec<Point>| Prim::Path {
+        pts,
+        closed: false,
+        fill: None,
+        stroke,
+    };
+    if fork {
+        cx.out
+            .push(open(vec![at(0.0, -7.0), at(12.0, 0.0), at(0.0, 7.0)]));
+    }
+    for &d in bars {
+        cx.out.push(open(vec![at(d, -7.0), at(d, 7.0)]));
+    }
+    if let Some(d) = circle {
+        let o = at(d, 0.0);
+        cx.out.push(Prim::Ellipse {
+            r: Rect::new(o.x - 4.0, o.y - 4.0, 8.0, 8.0),
+            fill: Some(cx.p.t.sheet),
+            stroke,
+        });
+    }
+}
+
+/// Appends an end marker with its point at `tip`: a 14-unit hollow triangle, an 18-unit diamond that is hollow or
+/// filled, or a crow's-foot cardinality.
+fn marker(cx: &mut Ctx, tip: Point, from: Point, m: Marker, color: Rgba) {
+    let (u, n) = axes(tip, from);
+    let at = move |back: f32, side: f32| {
+        Point::new(
+            tip.x - u.0 * back + n.0 * side,
+            tip.y - u.1 * back + n.1 * side,
+        )
+    };
+    if let Some(parts) = crow_parts(m) {
+        crow_marker(cx, at, parts, color);
+        return;
+    }
+    let (pts, fill) = match m {
+        Marker::None
+        | Marker::One
+        | Marker::MandatoryOne
+        | Marker::Many
+        | Marker::OneOrMany
+        | Marker::ZeroOrMany
+        | Marker::ZeroOrOne => return,
+        Marker::Triangle => (vec![tip, at(14.0, 8.0), at(14.0, -8.0)], cx.p.t.sheet),
+        Marker::Diamond => (
+            vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)],
+            cx.p.t.sheet,
+        ),
+        Marker::FilledDiamond => (vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)], color),
+    };
+    cx.out.push(Prim::Path {
+        pts,
+        closed: true,
+        fill: Some(fill),
+        stroke: cx.stroke(color),
+    });
+}
+
+/// Draws an end label 22 units back from `tip` along the line and 11 units to its side.
+fn end_label(cx: &mut Ctx, text: &str, tip: Point, from: Point, color: Rgba) {
+    if text.trim().is_empty() {
+        return;
+    }
+    let (u, n) = axes(tip, from);
+    let c = Point::new(
+        tip.x - u.0 * 22.0 + n.0 * 11.0,
+        tip.y - u.1 * 22.0 + n.1 * 11.0,
+    );
+    let r = Rect::new(c.x - 50.0, c.y - 7.0, 100.0, 14.0);
+    cx.text(r, text.trim(), 11.0, color, Align::Center, false, false);
+}
+
+/// Draws the line's text beside the point halfway along `pts`: above a mostly horizontal segment, to the right
+/// of a mostly vertical one.
+fn middle_label(cx: &mut Ctx, e: &Element, pts: &[Point], color: Rgba) {
+    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = total / 2.0;
+    for w in pts.windows(2) {
+        let len = w[0].distance(w[1]);
+        if left > len {
+            left -= len;
+            continue;
+        }
+        let (u, _) = axes(w[1], w[0]);
+        let mid = Point::new(w[0].x + u.0 * left, w[0].y + u.1 * left);
+        let text = e.text.replace('\n', " ");
+        if u.0.abs() < 0.5 {
+            let r = Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0);
+            cx.label(e, r, &text, color, 11.5, false, Align::Left);
+            return;
+        }
+        let r = Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0);
+        cx.label(e, r, &text, color, 11.5, false, Align::Center);
+        return;
     }
 }
 

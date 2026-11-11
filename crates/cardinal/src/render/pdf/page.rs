@@ -166,14 +166,22 @@ impl Page {
 
     /// Writes a [`TextPrim`], aligned inside its rectangle using the metrics of the standard fonts.
     pub(super) fn label(&mut self, t: &TextPrim) {
-        let font = Font::of(t);
-        let w = font.text_width(&t.text, t.size);
+        let pieces: Vec<_> = t
+            .pieces()
+            .into_iter()
+            .map(|(s, bold, italic, color)| (s, Font::pick(t.mono, bold, italic), color))
+            .collect();
+        let w: f32 = pieces.iter().map(|(s, f, _)| f.text_width(s, t.size)).sum();
         let x = match t.align {
             Align::Left => t.rect.x,
             Align::Center => t.rect.x + (t.rect.w - w) / 2.0,
             Align::Right => t.rect.right() - w,
         };
         let baseline = t.rect.y + t.rect.h / 2.0 + t.size * 0.35;
-        self.text(font, t.size, t.color, x, baseline, &t.text);
+        let mut x = x;
+        for (s, font, color) in pieces {
+            self.text(font, t.size, color, x, baseline, s);
+            x += font.text_width(s, t.size);
+        }
     }
 }

@@ -5,19 +5,44 @@
 //! [`outline_shape`], which uses the generic outline geometry from `cardinal_core::layout`.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Element, Point};
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{uml, Element, Point};
 
 use super::*;
 
 /// Draws a registered shape from its glyph parts, with the label placed by [`crate::render::glyphs::label_rect`].
+///
+/// Class boxes are drawn by [`class_box`] instead, since their dividers depend on the text.
 pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
     let Style {
         ink, tc, fill, b, ..
     } = *s;
     let g = cardinal_core::shapes::glyph(shape);
-    for part in crate::render::glyphs::parts(g, b) {
+    if g == Glyph::Class {
+        class_box(cx, e, s);
+        return;
+    }
+    let label_chars = e.text.lines().next().map_or(0, |l| l.chars().count());
+    let (parts, label) = match g {
+        Glyph::Fragment => {
+            let (parts, tag) = crate::render::glyphs::fragment(b, label_chars);
+            (parts, Some(tag))
+        }
+        _ => (
+            crate::render::glyphs::parts(g, b),
+            crate::render::glyphs::label_rect(g, b),
+        ),
+    };
+    if let (Glyph::Rect, Some(sides)) = (g, e.style.sides) {
+        partial_rect(cx, b, sides, ink, fill);
+        if let Some(r) = label {
+            stacked(cx, e, r, tc, false, Align::Center);
+        }
+        return;
+    }
+    for part in parts {
         let solid = part.solid;
-        let bare = g == cardinal_core::shapes::Glyph::Bare;
+        let bare = g == Glyph::Bare;
         cx.out.push(Prim::Path {
             pts: part.pts,
             closed: part.closed,
@@ -26,13 +51,111 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
             } else {
                 (part.closed && !bare).then_some(fill)
             },
-            stroke: if bare { None } else { cx.stroke(ink) },
+            stroke: if bare {
+                None
+            } else {
+                cx.stroke(ink).map(|st| Stroke {
+                    dashed: part.dashed,
+                    ..st
+                })
+            },
         });
     }
-    if let Some(r) = crate::render::glyphs::label_rect(g, b) {
-        let lane = g == cardinal_core::shapes::Glyph::Lane;
-        let align = if lane { Align::Left } else { Align::Center };
-        cx.label(e, r, &e.text, tc, 12.0, lane, align);
+    if let Some(r) = label {
+        let (bold, align) = match g {
+            Glyph::Lane | Glyph::Package | Glyph::Fragment => (true, Align::Left),
+            Glyph::Boundary => (true, Align::Center),
+            _ => (false, Align::Center),
+        };
+        stacked(cx, e, r, tc, bold, align);
+    }
+}
+
+/// Fills `b` and borders only the chosen sides of it.
+fn partial_rect(cx: &mut Ctx, b: Rect, sides: cardinal_core::Sides, ink: Rgba, fill: Rgba) {
+    let p = Point::new;
+    cx.out.push(Prim::Rect {
+        r: b,
+        fill: Some(fill),
+        stroke: None,
+        radius: 0.0,
+    });
+    let edges = [
+        (sides.top, p(b.x, b.y), p(b.right(), b.y)),
+        (sides.right, p(b.right(), b.y), p(b.right(), b.bottom())),
+        (sides.bottom, p(b.x, b.bottom()), p(b.right(), b.bottom())),
+        (sides.left, p(b.x, b.y), p(b.x, b.bottom())),
+    ];
+    for (_, from, to) in edges.into_iter().filter(|(on, _, _)| *on) {
+        cx.out.push(Prim::Path {
+            pts: vec![from, to],
+            closed: false,
+            fill: None,
+            stroke: cx.stroke(ink),
+        });
+    }
+}
+
+/// Height of one line of a shape label, in diagram units.
+const LABEL_LINE: f32 = 15.0;
+
+/// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
+fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
+    let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
+    let step = LABEL_LINE * size / 12.0;
+    let lines = super::wrap(&e.text, r.w - 8.0, size);
+    let top = r.center().y - lines.len() as f32 * step / 2.0;
+    for (i, line) in lines.iter().enumerate() {
+        let lr = Rect::new(r.x, top + i as f32 * step, r.w, step);
+        cx.label(e, lr, line, tc, 12.0, bold, align);
+    }
+}
+
+/// Draws a UML classifier: the box, a divider above each compartment after the first, the name block
+/// centered (stereotypes in regular weight, the name in bold) and the members left-aligned. Lines that
+/// do not fit the bounds are left out.
+fn class_box(cx: &mut Ctx, e: &Element, s: &Style) {
+    let Style {
+        ink, tc, fill, b, ..
+    } = *s;
+    cx.out.push(Prim::Rect {
+        r: b,
+        fill: Some(fill),
+        stroke: cx.stroke(ink),
+        radius: 0.0,
+    });
+    let mut y = b.y;
+    for (i, lines) in uml::compartments(&e.text).iter().enumerate() {
+        if y >= b.bottom() - 1.0 {
+            break;
+        }
+        if i > 0 {
+            cx.out.push(Prim::Path {
+                pts: vec![Point::new(b.x, y), Point::new(b.right(), y)],
+                closed: false,
+                fill: None,
+                stroke: cx.stroke(ink),
+            });
+        }
+        for (j, line) in lines.iter().enumerate() {
+            let r = Rect::new(
+                b.x + 8.0,
+                y + uml::PADDING + j as f32 * uml::LINE_HEIGHT,
+                b.w - 16.0,
+                uml::LINE_HEIGHT,
+            );
+            if r.bottom() > b.bottom() + 0.5 {
+                break;
+            }
+            if i > 0 {
+                cx.label(e, r, line.trim_end(), tc, 12.0, false, Align::Left);
+                continue;
+            }
+            let stereotype = uml::is_stereotype(line);
+            let size = if stereotype { 11.0 } else { 12.5 };
+            cx.label(e, r, line.trim(), tc, size, !stereotype, Align::Center);
+        }
+        y += uml::compartment_height(lines.len());
     }
 }
 

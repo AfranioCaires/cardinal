@@ -153,19 +153,35 @@ pub fn svg(d: &Diagram) -> String {
                         UI_FONT.into()
                     }
                 });
+                let weight =
+                    |bold: bool| [" font-weight=\"400\"", " font-weight=\"600\""][bold as usize];
+                let slant = |italic: bool| {
+                    [" font-style=\"normal\"", " font-style=\"italic\""][italic as usize]
+                };
+                let own = |on: bool, base: bool, attr: &dyn Fn(bool) -> &'static str| {
+                    (on != base).then(|| attr(on)).unwrap_or_default()
+                };
+                let body: String = tp
+                    .pieces()
+                    .into_iter()
+                    .map(|(piece, bold, italic, color)| {
+                        format!(
+                            "<tspan{}{} fill=\"{}\">{}</tspan>",
+                            own(bold, tp.bold, &weight),
+                            own(italic, tp.italic, &slant),
+                            col(color),
+                            esc(piece)
+                        )
+                    })
+                    .collect();
                 let _ = writeln!(
                     s,
-                    "<text x=\"{x}\" y=\"{y}\" font-family=\"{}, Arial, sans-serif\" font-size=\"{}\" text-anchor=\"{anchor}\"{}{} fill=\"{}\">{}</text>",
+                    "<text x=\"{x}\" y=\"{y}\" font-family=\"{}, Arial, sans-serif\" font-size=\"{}\" text-anchor=\"{anchor}\"{}{} fill=\"{}\" xml:space=\"preserve\">{body}</text>",
                     esc(&fam),
                     tp.size,
-                    if tp.bold { " font-weight=\"600\"" } else { "" },
-                    if tp.italic {
-                        " font-style=\"italic\""
-                    } else {
-                        ""
-                    },
+                    own(tp.bold, false, &weight),
+                    own(tp.italic, false, &slant),
                     col(tp.color),
-                    esc(&tp.text)
                 );
             }
         }

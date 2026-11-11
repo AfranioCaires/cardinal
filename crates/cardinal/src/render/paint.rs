@@ -220,30 +220,36 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                         UI_FONT.to_string()
                     }
                 });
-                let mut f = font(family);
-                f.weight = if t.bold {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::NORMAL
-                };
-                f.style = if t.italic {
-                    FontStyle::Italic
-                } else {
-                    FontStyle::Normal
-                };
-                let run = TextRun {
-                    len: t.text.len(),
-                    font: f,
-                    color: hsla(t.color),
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
+                let runs: Vec<TextRun> = t
+                    .pieces()
+                    .into_iter()
+                    .map(|(piece, bold, italic, color)| {
+                        let mut f = font(family.clone());
+                        f.weight = if bold {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::NORMAL
+                        };
+                        f.style = if italic {
+                            FontStyle::Italic
+                        } else {
+                            FontStyle::Normal
+                        };
+                        TextRun {
+                            len: piece.len(),
+                            font: f,
+                            color: hsla(color),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        }
+                    })
+                    .collect();
                 let line_h = px(size_px * 1.3);
                 let shaped = window.text_system().shape_line(
                     t.text.clone().into(),
                     px(size_px),
-                    &[run],
+                    &runs,
                     None,
                 );
                 let b = v.rect(t.rect);

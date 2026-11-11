@@ -3,8 +3,6 @@
 //! Because fonts are not embedded, width must be computed from the published Adobe AFM advance widths
 //! (in 1/1000 em) to align and center text. Accented letters are measured as their base letter.
 
-use crate::render::scene::TextPrim;
-
 /// A standard font; the italic variant is used for non-bold italic text and monospace wins over both.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Font {
@@ -23,14 +21,15 @@ impl Font {
         (Font::Mono, "F4", "Courier"),
     ];
 
-    pub(super) fn of(t: &TextPrim) -> Font {
-        if t.mono {
+    /// The font for text that is monospace, bold or italic.
+    pub(super) fn pick(mono: bool, bold: bool, italic: bool) -> Font {
+        if mono {
             return Font::Mono;
         }
-        if t.bold {
+        if bold {
             return Font::Bold;
         }
-        if t.italic {
+        if italic {
             return Font::Italic;
         }
         Font::Regular

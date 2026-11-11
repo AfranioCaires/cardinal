@@ -1,6 +1,6 @@
 //! Builds the primitive list for a diagram.
 //!
-//! [`build`] emits primitives in paint order: wide text boxes and legends first, so they work as backgrounds;
+//! [`build`] emits primitives in paint order: wide text boxes, legends and container shapes first, so they work as backgrounds;
 //! then links; then every other element; then cardinality labels, which must stay on top of the lines they
 //! annotate. The per-kind drawing is in the sub-modules: `element` dispatches on the element kind and uses
 //! `table`, `note` and `shape` for the complex ones, while `link` draws lines, arrowheads, cardinality text
@@ -46,6 +46,35 @@ pub struct TextPrim {
     pub family: Option<String>,
     pub color: Rgba,
     pub align: Align,
+    /// Consecutive stretches of `text` with their own style; empty draws the whole text alike.
+    pub runs: Vec<Run>,
+}
+
+/// A stretch of a [`TextPrim`], `len` bytes long, with its own weight, slant or color; `None` keeps the primitive's.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Run {
+    pub len: usize,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub color: Option<Rgba>,
+}
+
+impl TextPrim {
+    /// The text cut into stretches of one style: text, bold, italic and color.
+    pub fn pieces(&self) -> Vec<(&str, bool, bool, Rgba)> {
+        if self.runs.is_empty() {
+            return vec![(self.text.as_str(), self.bold, self.italic, self.color)];
+        }
+        let mut at = 0;
+        self.runs
+            .iter()
+            .map(|r| {
+                let s = self.text.get(at..at + r.len).unwrap_or_default();
+                at += r.len;
+                (s, r.bold.unwrap_or(self.bold), r.italic.unwrap_or(self.italic), r.color.unwrap_or(self.color))
+            })
+            .collect()
+    }
 }
 
 /// One drawing primitive, in diagram coordinates.
@@ -110,6 +139,9 @@ fn faded(c: Rgba, sheet: Rgba) -> Rgba {
     mix(c, sheet, 0.72)
 }
 
+/// Font families that stand for "the default sans-serif" in imported files (legacy Java, draw.io), drawn in the UI font.
+const DEFAULT_FAMILIES: [&str; 3] = ["Arial", "Dialog", "Helvetica"];
+
 /// Default line width of element outlines, in diagram units.
 pub const STROKE: f32 = 1.5;
 
@@ -133,6 +165,8 @@ struct Style<'a> {
 struct Ctx<'a> {
     p: &'a Paint<'a>,
     out: Vec<Prim>,
+    /// Where the last label of an element ended in its text, so the next line of it is looked up after that.
+    rich_at: Option<(ElementId, usize)>,
 }
 
 impl Ctx<'_> {
@@ -168,6 +202,47 @@ impl Ctx<'_> {
         c
     }
 
+    /// Whether `e` is drawn in its own colors rather than highlighted or faded.
+    fn plain(&self, e: &Element) -> bool {
+        matches!(self.look(e.id), Look::Normal) && !self.p.highlight.contains(&e.id)
+    }
+
+    /// The fill of `e`: its own color, toned down toward the theme fill when a light color meets a dark theme.
+    fn fill_of(&self, e: &Element) -> Rgba {
+        let t = self.p.t;
+        match e.style.fill.map(rgba) {
+            // A see-through fill stays see-through rather than being toned toward the theme fill.
+            Some(c) if c.a == 0.0 => c,
+            Some(c) if t.dark && lum(c) > 0.45 => mix(c, t.shape_fill, 0.72),
+            Some(c) => c,
+            None => t.shape_fill,
+        }
+    }
+
+    /// The outline of `e`: its own border color when set and the element is drawn plainly, `base` otherwise.
+    fn border_of(&self, e: &Element, base: Rgba) -> Rgba {
+        e.style
+            .border
+            .filter(|_| self.plain(e))
+            .map(|c| self.adapt(rgba(c)))
+            .unwrap_or(base)
+    }
+
+    /// The text color of `e` over `fill`: its own color, or `base`, swapped for black or white when it would not read.
+    fn text_on(&self, e: &Element, base: Rgba, fill: Rgba) -> Rgba {
+        if !self.plain(e) {
+            return base;
+        }
+        let want = e.style.text_color.map(rgba).unwrap_or(base);
+        // Text over a see-through fill is read against the sheet behind it.
+        let fill = Some(fill).filter(|f| f.a > 0.0).unwrap_or(self.p.t.sheet);
+        if (lum(want) - lum(fill)).abs() >= 0.4 {
+            return want;
+        }
+        let v = if lum(fill) > 0.5 { 0.1 } else { 0.95 };
+        Rgba { r: v, g: v, b: v, a: 1.0 }
+    }
+
     fn text_color(&self, e: &Element, base: Rgba) -> Rgba {
         if self.p.highlight.contains(&e.id) || (self.p.dim_others && !self.p.highlight.is_empty()) {
             return base;
@@ -196,12 +271,11 @@ impl Ctx<'_> {
                 f.size.clamp(7.0, 40.0),
                 f.bold,
                 f.italic,
-                Some(f.family.clone()).filter(|f| {
-                    !f.eq_ignore_ascii_case("Arial") && !f.eq_ignore_ascii_case("Dialog")
-                }),
+                Some(f.family.clone()).filter(|f| !DEFAULT_FAMILIES.iter().any(|d| f.eq_ignore_ascii_case(d))),
             ),
             None => (size, bold, false, None),
         };
+        let runs = self.rich_runs(e, text);
         self.out.push(Prim::Text(TextPrim {
             rect: r,
             text: text.to_string(),
@@ -212,7 +286,51 @@ impl Ctx<'_> {
             family,
             color,
             align,
+            runs,
         }));
+    }
+
+    /// The runs of `text`, a line of the text of `e`, from the element's rich text; empty when it has none.
+    fn rich_runs(&mut self, e: &Element, text: &str) -> Vec<Run> {
+        let spans = e.rich.as_ref().map_or(&[][..], |r| r.spans_for(&e.text));
+        if spans.is_empty() {
+            return Vec::new();
+        }
+        let from = match self.rich_at {
+            Some((id, at)) if id == e.id => at,
+            _ => 0,
+        };
+        let found = e
+            .text
+            .get(from..)
+            .and_then(|rest| rest.find(text))
+            .map(|i| from + i)
+            .or_else(|| e.text.find(text));
+        let Some(start) = found else {
+            return Vec::new();
+        };
+        let end = start + text.len();
+        self.rich_at = Some((e.id, end));
+        let plain = self.plain(e);
+        let mut runs = Vec::new();
+        let mut at = start;
+        for s in spans.iter().filter(|s| s.end > start && s.start < end) {
+            let (a, b) = (s.start.max(start), s.end.min(end));
+            if a > at {
+                runs.push(Run { len: a - at, ..Run::default() });
+            }
+            runs.push(Run {
+                len: b - a,
+                bold: s.bold,
+                italic: s.italic,
+                color: s.color.filter(|_| plain).map(|c| self.adapt(rgba(c))),
+            });
+            at = b;
+        }
+        if end > at {
+            runs.push(Run { len: end - at, ..Run::default() });
+        }
+        runs
     }
 
     fn text(
@@ -235,6 +353,7 @@ impl Ctx<'_> {
             family: None,
             color,
             align,
+            runs: Vec::new(),
         }));
     }
 
@@ -258,12 +377,9 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
     let mut cx = Ctx {
         p,
         out: Vec::with_capacity(d.elements.len() * 3),
+        rich_at: None,
     };
-    for e in d.elements.iter().filter(|e| {
-        matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
-            && e.parent.is_none()
-            && e.bounds.w > 200.0
-    }) {
+    for e in d.elements.iter().filter(|e| is_background(e)) {
         element(&mut cx, e);
     }
     for e in d.elements.iter().filter(|e| e.line().is_some()) {
@@ -274,10 +390,7 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         .iter()
         .filter(|e| !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)))
     {
-        if matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
-            && e.parent.is_none()
-            && e.bounds.w > 200.0
-        {
+        if is_background(e) {
             continue;
         }
         element(&mut cx, e);
@@ -290,6 +403,15 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         card(&mut cx, d, e);
     }
     cx.out
+}
+
+/// Whether `e` is painted before the links: wide top-level text boxes and legends, and container shapes
+/// such as swimlanes and UML frames, whose fill would otherwise hide the links inside them.
+fn is_background(e: &Element) -> bool {
+    let wide_text = matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
+        && e.parent.is_none()
+        && e.bounds.w > 200.0;
+    wide_text || cardinal_core::shapes::is_container(e)
 }
 
 /// Key badge of a table field: `PK FK`, `PK`, `FK`, `UQ` or empty.
@@ -311,8 +433,49 @@ pub fn key_tag(f: &cardinal_core::Field) -> &'static str {
 }
 
 /// Bounding box of everything drawn, or a 400x300 box for an empty diagram so that exports are never empty.
+///
+/// Besides the elements this covers what is drawn outside them, such as line labels and self-loops; text
+/// width is estimated at 0.56 em per character.
 pub fn bounds(d: &Diagram) -> Rect {
-    layout::extent(d).unwrap_or(Rect::new(0.0, 0.0, 400.0, 300.0))
+    let Some(elements) = layout::extent(d) else {
+        return Rect::new(0.0, 0.0, 400.0, 300.0);
+    };
+    let t = Tokens::light();
+    let none = HashSet::new();
+    let paint = Paint {
+        t: &t,
+        highlight: &none,
+        dim_others: false,
+        keep_ink: false,
+    };
+    build(d, &paint)
+        .iter()
+        .filter_map(drawn_extent)
+        .fold(elements, |acc, r| acc.union(&r))
+}
+
+/// Area a primitive covers, or `None` for an empty path.
+fn drawn_extent(p: &Prim) -> Option<Rect> {
+    match p {
+        Prim::Rect { r, .. } | Prim::Ellipse { r, .. } => Some(*r),
+        Prim::Path { pts, .. } => {
+            let first = *pts.first()?;
+            let start = Rect::new(first.x, first.y, 0.0, 0.0);
+            Some(
+                pts.iter()
+                    .fold(start, |acc, q| acc.union(&Rect::new(q.x, q.y, 0.0, 0.0))),
+            )
+        }
+        Prim::Text(tp) => {
+            let w = tp.text.chars().count() as f32 * tp.size * 0.56;
+            let x = match tp.align {
+                Align::Left => tp.rect.x,
+                Align::Center => tp.rect.center().x - w / 2.0,
+                Align::Right => tp.rect.right() - w,
+            };
+            Some(Rect::new(x, tp.rect.y, w, tp.rect.h))
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -327,4 +490,35 @@ fn fitting_size(text: &str, width: f32, size: f32) -> f32 {
     const CHAR_EM: f32 = 0.56;
     let chars = text.chars().count().max(1) as f32;
     (width / (chars * CHAR_EM)).clamp(7.0, size)
+}
+
+/// Splits `text` into lines no wider than `width` at font `size`, breaking between words and keeping explicit
+/// line breaks. A single word wider than `width` stays on its own line. Widths are estimated at 0.56 em per character.
+pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
+    let max = ((width / (size * 0.56)).floor() as usize).max(1);
+    let mut out = Vec::new();
+    for para in text.lines() {
+        let mut line = String::new();
+        for word in para.split(' ') {
+            let fits = line.is_empty() || line.chars().count() + 1 + word.chars().count() <= max;
+            if !fits {
+                out.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        out.push(line);
+    }
+    out
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    #[test]
+    fn breaks_between_words_and_keeps_newlines() {
+        let lines = super::wrap("one two three\nfour", 0.56 * 10.0 * 9.0, 10.0);
+        assert_eq!(lines, vec!["one two", "three", "four"]);
+    }
 }

@@ -14,10 +14,68 @@ pub struct Part {
     pub closed: bool,
     /// Fill with the ink color instead of the element's fill.
     pub solid: bool,
+    /// Stroke with a dash pattern, such as the body of a lifeline.
+    pub dashed: bool,
 }
 
 fn part(pts: Vec<Point>, closed: bool, solid: bool) -> Part {
-    Part { pts, closed, solid }
+    Part {
+        pts,
+        closed,
+        solid,
+        dashed: false,
+    }
+}
+
+fn stroke_only(pts: Vec<Point>) -> Part {
+    part(pts, false, false)
+}
+
+fn rect(r: Rect) -> Vec<Point> {
+    vec![
+        Point::new(r.x, r.y),
+        Point::new(r.right(), r.y),
+        Point::new(r.right(), r.bottom()),
+        Point::new(r.x, r.bottom()),
+    ]
+}
+
+/// Height of the band under an actor's figure that holds its name.
+fn actor_band(r: Rect) -> f32 {
+    (r.h * 0.2).min(18.0)
+}
+
+/// Height of a package's tab.
+fn package_tab(r: Rect) -> f32 {
+    (r.h * 0.25).min(16.0)
+}
+
+fn lifeline_head(r: Rect) -> f32 {
+    cardinal_core::uml::lifeline_head(r.h)
+}
+
+/// Width and height of a combined fragment's operator tag, wide enough for `chars` characters of the
+/// operator and guard (`loop [retry]`) but at most 60% of the frame.
+fn fragment_tag(r: Rect, chars: usize) -> (f32, f32) {
+    let w = (chars as f32 * 7.0 + 24.0).max(40.0).min(r.w * 0.6);
+    (w, (r.h * 0.3).min(20.0))
+}
+
+/// The parts of a combined fragment whose tag holds `chars` characters, and the rectangle of the tag text.
+pub fn fragment(r: Rect, chars: usize) -> (Vec<Part>, Rect) {
+    let (tw, th) = fragment_tag(r, chars);
+    let cut = th * 0.4;
+    let p = Point::new;
+    let parts = vec![
+        part(rect(r), true, false),
+        stroke_only(vec![
+            p(r.x, r.y + th),
+            p(r.x + tw - cut, r.y + th),
+            p(r.x + tw, r.y + th - cut),
+            p(r.x + tw, r.y),
+        ]),
+    ];
+    (parts, Rect::new(r.x + 6.0, r.y, tw - 10.0, th))
 }
 
 fn ellipse(r: Rect) -> Vec<Point> {
@@ -45,6 +103,101 @@ fn rounded(r: Rect, rad: f32) -> Vec<Point> {
                 let a = (start + i as f32 * 15.0).to_radians();
                 Point::new(cx + rad * a.cos(), cy + rad * a.sin())
             })
+        })
+        .collect()
+}
+
+/// Height of the elliptic top of a cylinder.
+fn cylinder_cap(r: Rect) -> f32 {
+    (r.h * 0.15).min(14.0)
+}
+
+/// A cylinder: the body (sides and bottom arc) and the full top ellipse, drawn over it.
+fn cylinder(r: Rect) -> Vec<Part> {
+    let ry = cylinder_cap(r) / 2.0;
+    let (rx, cx) = (r.w / 2.0, r.x + r.w / 2.0);
+    let arc = |cy: f32, from: f32, to: f32| {
+        (0..=16).map(move |i| {
+            let a = from + (to - from) * i as f32 / 16.0;
+            Point::new(cx + rx * a.cos(), cy + ry * a.sin())
+        })
+    };
+    let pi = std::f32::consts::PI;
+    let mut body: Vec<Point> = arc(r.bottom() - ry, pi, 0.0).collect();
+    body.extend(arc(r.y + ry, 0.0, -pi));
+    let top = Rect::new(r.x, r.y, r.w, ry * 2.0);
+    vec![part(body, true, false), part(ellipse(top), true, false)]
+}
+
+fn hexagon(r: Rect) -> Vec<Point> {
+    let s = (r.w * 0.2).min(r.h * 0.5);
+    let cy = r.y + r.h / 2.0;
+    vec![
+        Point::new(r.x + s, r.y),
+        Point::new(r.right() - s, r.y),
+        Point::new(r.right(), cy),
+        Point::new(r.right() - s, r.bottom()),
+        Point::new(r.x + s, r.bottom()),
+        Point::new(r.x, cy),
+    ]
+}
+
+/// Width and height of the two tabs of a UML component.
+fn component_jetty(r: Rect) -> (f32, f32) {
+    ((r.w * 0.2).min(20.0), (r.h * 0.2).min(10.0))
+}
+
+/// A UML component: the body, then two tabs centered on its left edge at a third and two thirds of its height.
+fn component(r: Rect) -> Vec<Part> {
+    let (jw, jh) = component_jetty(r);
+    let body = Rect::new(r.x + jw / 2.0, r.y, r.w - jw / 2.0, r.h);
+    let tab = |k: f32| {
+        part(
+            rect(Rect::new(r.x, r.y + r.h * k - jh / 2.0, jw, jh)),
+            true,
+            false,
+        )
+    };
+    vec![
+        part(rect(body), true, false),
+        tab(1.0 / 3.0),
+        tab(2.0 / 3.0),
+    ]
+}
+
+/// Depth of a cube: how far its back face is offset up and to the right.
+fn cube_depth(r: Rect) -> f32 {
+    (r.w.min(r.h) * 0.25).min(20.0)
+}
+
+/// A cube: the outline of front, top and right faces, then the three edges that meet at the near top-right corner.
+fn cube(r: Rect) -> Vec<Part> {
+    let d = cube_depth(r);
+    let p = Point::new;
+    let outline = vec![
+        p(r.x, r.y + d),
+        p(r.x + d, r.y),
+        p(r.right(), r.y),
+        p(r.right(), r.bottom() - d),
+        p(r.right() - d, r.bottom()),
+        p(r.x, r.bottom()),
+    ];
+    let corner = p(r.right() - d, r.y + d);
+    vec![
+        part(outline, true, false),
+        stroke_only(vec![p(r.x, r.y + d), corner, p(r.right(), r.y)]),
+        stroke_only(vec![corner, p(r.right() - d, r.bottom())]),
+    ]
+}
+
+/// An ellipse whose radius swells into eight bumps.
+fn cloud(r: Rect) -> Vec<Point> {
+    let c = r.center();
+    (0..96)
+        .map(|i| {
+            let a = i as f32 / 96.0 * std::f32::consts::TAU;
+            let k = 0.86 + 0.14 * (a * 4.0).sin().abs();
+            Point::new(c.x + r.w / 2.0 * k * a.cos(), c.y + r.h / 2.0 * k * a.sin())
         })
         .collect()
 }
@@ -109,6 +262,15 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
             false,
         )],
         Glyph::Document => vec![part(document(r), true, false)],
+        Glyph::Cylinder => cylinder(r),
+        Glyph::Hexagon => vec![part(hexagon(r), true, false)],
+        Glyph::Cloud => vec![part(cloud(r), true, false)],
+        Glyph::Component => component(r),
+        Glyph::Cube => cube(r),
+        Glyph::Line => vec![stroke_only(vec![
+            p(r.x, r.center().y),
+            p(r.right(), r.center().y),
+        ])],
         Glyph::Documents => {
             let o = (r.w.min(r.h) * 0.08).max(2.0);
             let shrink = |k: f32| {
@@ -160,6 +322,56 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
             true,
             true,
         )],
+        Glyph::Class => vec![
+            part(rect(r), true, false),
+            stroke_only(vec![p(r.x, r.y + r.h * 0.3), p(r.right(), r.y + r.h * 0.3)]),
+            stroke_only(vec![
+                p(r.x, r.y + r.h * 0.62),
+                p(r.right(), r.y + r.h * 0.62),
+            ]),
+        ],
+        Glyph::Actor => {
+            let f = Rect::new(r.x, r.y, r.w, r.h - actor_band(r));
+            let head = f.w.min(f.h * 0.28);
+            let c = f.center().x;
+            let neck = f.y + head;
+            let hip = f.y + f.h * 0.62;
+            let arms = f.y + f.h * 0.4;
+            vec![
+                part(
+                    ellipse(Rect::new(c - head / 2.0, f.y, head, head)),
+                    true,
+                    false,
+                ),
+                stroke_only(vec![p(c, neck), p(c, hip)]),
+                stroke_only(vec![p(f.x, arms), p(f.right(), arms)]),
+                stroke_only(vec![
+                    p(f.x, f.bottom()),
+                    p(c, hip),
+                    p(f.right(), f.bottom()),
+                ]),
+            ]
+        }
+        Glyph::Package => {
+            let tab = package_tab(r);
+            vec![
+                part(rect(Rect::new(r.x, r.y, r.w * 0.4, tab)), true, false),
+                part(rect(Rect::new(r.x, r.y + tab, r.w, r.h - tab)), true, false),
+            ]
+        }
+        Glyph::Boundary => vec![part(rect(r), true, false)],
+        Glyph::Lifeline => {
+            let head = lifeline_head(r);
+            let c = r.center().x;
+            vec![
+                part(rect(Rect::new(r.x, r.y, r.w, head)), true, false),
+                Part {
+                    dashed: true,
+                    ..stroke_only(vec![p(c, r.y + head), p(c, r.bottom())])
+                },
+            ]
+        }
+        Glyph::Fragment => fragment(r, 3).0,
         Glyph::Lane => {
             let strip = LANE_STRIP.min(r.h / 3.0);
             vec![
@@ -187,6 +399,8 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
 pub const LANE_STRIP: f32 = 26.0;
 
 /// The area where the shape's label goes, or `None` for glyphs that carry no text (dots, bullseyes and bars).
+///
+/// An actor's name sits in a band at the bottom of its bounds, wider than the figure so that long names fit.
 pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
     match g {
         Glyph::Dot | Glyph::Bullseye | Glyph::Bar => None,
@@ -197,8 +411,40 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             LANE_STRIP.min(r.h / 3.0),
         )),
         Glyph::Diamond => Some(r.inflate(-r.w * 0.15)),
+        Glyph::Actor => {
+            let band = actor_band(r);
+            Some(Rect::new(r.x - 40.0, r.bottom() - band, r.w + 80.0, band))
+        }
+        Glyph::Package => Some(Rect::new(
+            r.x + 8.0,
+            r.y + package_tab(r) + 4.0,
+            r.w - 16.0,
+            18.0,
+        )),
+        Glyph::Boundary => Some(Rect::new(r.x + 8.0, r.y + 4.0, r.w - 16.0, 22.0)),
+        Glyph::Lifeline => Some(Rect::new(r.x, r.y, r.w, lifeline_head(r)).inflate(-4.0)),
+        Glyph::Fragment => Some(fragment(r, 3).1),
         Glyph::Document | Glyph::Documents => {
             Some(Rect::new(r.x + 4.0, r.y + 2.0, r.w - 8.0, r.h * 0.8 - 4.0))
+        }
+        Glyph::Cylinder => {
+            let cap = cylinder_cap(r);
+            Some(Rect::new(
+                r.x + 4.0,
+                r.y + cap + 2.0,
+                r.w - 8.0,
+                r.h - cap - 6.0,
+            ))
+        }
+        Glyph::Hexagon => Some(r.inflate(-r.w * 0.12)),
+        Glyph::Cloud => Some(r.inflate(-r.w * 0.15)),
+        Glyph::Component => {
+            let (jw, _) = component_jetty(r);
+            Some(Rect::new(r.x + jw, r.y, r.w - jw, r.h).inflate(-4.0))
+        }
+        Glyph::Cube => {
+            let d = cube_depth(r);
+            Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         _ => Some(r.inflate(-4.0)),
     }
@@ -212,6 +458,26 @@ pub fn icon_rect(g: Glyph) -> Rect {
             Rect::new(3.0, 3.0, 12.0, 12.0)
         }
         Glyph::Diamond => Rect::new(1.5, 4.0, 15.0, 10.0),
+        Glyph::Actor => Rect::new(4.5, 1.5, 9.0, 16.0),
+        Glyph::Lifeline => Rect::new(4.0, 1.5, 10.0, 15.0),
+        Glyph::Class => Rect::new(3.0, 2.0, 12.0, 14.0),
         _ => Rect::new(2.0, 3.5, 14.0, 11.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_glyph_fits_its_rail_icon_and_a_canvas_box() {
+        for d in cardinal_core::shapes::SHAPES {
+            for r in [icon_rect(d.glyph), Rect::new(0.0, 0.0, d.size.0, d.size.1)] {
+                assert!(!parts(d.glyph, r).is_empty(), "{}", d.id);
+                let _ = label_rect(d.glyph, r);
+            }
+        }
+        let (_, tag) = fragment(icon_rect(Glyph::Fragment), 40);
+        assert!(tag.w.is_finite());
     }
 }
