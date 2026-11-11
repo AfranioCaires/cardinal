@@ -9,6 +9,7 @@ class = "UML class"
 use_case = "UML use case"
 sequence = "UML sequence"
 state = "UML state machine"
+system_design = "System design"
 
 [element_kind]
 group = "Group"

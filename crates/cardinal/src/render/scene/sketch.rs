@@ -179,8 +179,8 @@ fn ellipse(r: Rect, rng: &mut Rng) -> Vec<Point> {
 
 /// A pen pass along `pts`, closing back to the start when `closed`.
 ///
-/// Long edges become bowed curves with loose ends; runs of short edges, such as rounded corners and curves, are
-/// only shifted by the pass so their shape survives.
+/// Long edges become bowed curves; runs of short edges, such as rounded corners and curves, are only shifted by
+/// the pass so their shape survives. Edge ends are left loose only on sharp outlines, where no curve meets them.
 fn wobble(pts: &[Point], closed: bool, rng: &mut Rng) -> Vec<Point> {
     let mut path: Vec<Point> = pts.to_vec();
     if closed {
@@ -188,11 +188,12 @@ fn wobble(pts: &[Point], closed: bool, rng: &mut Rng) -> Vec<Point> {
     }
     let (dx, dy) = (rng.next() * 0.9, rng.next() * 0.9);
     let shifted = |p: Point| Point::new(p.x + dx, p.y + dy);
+    let sharp = path.windows(2).all(|w| dist(w[0], w[1]) > SHORT);
     let mut out = Vec::with_capacity(path.len() * 7);
     out.extend(path.first().copied().map(shifted));
     for w in path.windows(2) {
         if dist(w[0], w[1]) > SHORT {
-            edge(shifted(w[0]), shifted(w[1]), rng, &mut out);
+            edge(shifted(w[0]), shifted(w[1]), sharp, rng, &mut out);
         } else {
             out.push(shifted(w[1]));
         }
@@ -207,15 +208,15 @@ fn dist(a: Point, b: Point) -> f32 {
     ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
 }
 
-/// A bowed stroke from about `a` to about `b`, as points on a quadratic curve.
-fn edge(a: Point, b: Point, rng: &mut Rng, out: &mut Vec<Point>) {
+/// A bowed stroke from `a` to `b`, as points on a quadratic curve; `loose` lets its ends stray a little.
+fn edge(a: Point, b: Point, loose: bool, rng: &mut Rng, out: &mut Vec<Point>) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dist(a, b);
     if len < 0.5 {
         out.push(b);
         return;
     }
-    let slack = (len / 50.0).clamp(0.5, 2.2);
+    let slack = (len / 50.0).clamp(0.5, 2.2) * loose as u8 as f32;
     let bow = (len * 0.025).min(4.0) * rng.next();
     let a = Point::new(a.x + rng.next() * slack, a.y + rng.next() * slack);
     let b = Point::new(b.x + rng.next() * slack, b.y + rng.next() * slack);

@@ -14,6 +14,8 @@ pub mod dib;
 pub mod embed;
 pub mod export;
 pub mod glyphs;
+/// Pictures on the tiles of system design shapes.
+mod icons;
 pub mod notation;
 pub mod paint;
 pub mod pdf;

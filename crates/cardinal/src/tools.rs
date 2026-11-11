@@ -73,7 +73,10 @@ impl Tool {
                     .into_iter()
                     .chain(shapes)
                     .chain([Tool::Link, Tool::Text, Tool::Comment])
-                    .chain((k == DiagramKind::Free).then_some(Tool::Pen))
+                    .chain(
+                        matches!(k, DiagramKind::Free | DiagramKind::SystemDesign)
+                            .then_some(Tool::Pen),
+                    )
                     .collect()
             }
         }

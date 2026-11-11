@@ -223,7 +223,7 @@ impl<'a> Writer<'a> {
             ElementKind::Shape { shape } => match glyph(shape) {
                 Glyph::Ellipse | Glyph::Dot | Glyph::Bullseye => ("ellipse", false),
                 Glyph::Diamond => ("diamond", false),
-                Glyph::Rounded | Glyph::Stadium => ("rectangle", true),
+                Glyph::Rounded | Glyph::Stadium | Glyph::Tile(_) => ("rectangle", true),
                 _ => ("rectangle", false),
             },
             ElementKind::Relationship => ("diamond", false),
@@ -233,6 +233,12 @@ impl<'a> Writer<'a> {
         let mut m = self.base(e, kind, b.x, b.y, b.w, b.h);
         if round {
             m.insert("roundness".into(), json!({ "type": 3 }));
+        }
+        if let ElementKind::Shape { shape } = &e.kind {
+            let custom = m.entry("customData").or_insert_with(|| json!({}));
+            if let Some(c) = custom.as_object_mut() {
+                c.insert(keys::SHAPE.into(), json!(shape));
+            }
         }
         let text = label(e);
         if frame {

@@ -59,17 +59,20 @@ pub enum DiagramKind {
     Sequence,
     /// UML state machine diagram.
     State,
+    /// Software architecture: clients, services, stores and the traffic between them.
+    SystemDesign,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 10] = [
+    pub const ALL: [DiagramKind; 11] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
+        DiagramKind::SystemDesign,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -77,11 +80,12 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 8] = [
+    pub const SHAPE_KINDS: [DiagramKind; 9] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
         DiagramKind::Free,
+        DiagramKind::SystemDesign,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -109,6 +113,7 @@ impl DiagramKind {
             DiagramKind::UseCase => tr!("core.diagram_kind.use_case"),
             DiagramKind::Sequence => tr!("core.diagram_kind.sequence"),
             DiagramKind::State => tr!("core.diagram_kind.state"),
+            DiagramKind::SystemDesign => tr!("core.diagram_kind.system_design"),
         }
     }
 
@@ -126,7 +131,8 @@ impl DiagramKind {
             | DiagramKind::Class
             | DiagramKind::UseCase
             | DiagramKind::Sequence
-            | DiagramKind::State => "tpLivre",
+            | DiagramKind::State
+            | DiagramKind::SystemDesign => "tpLivre",
         }
     }
 

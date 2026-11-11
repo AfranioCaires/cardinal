@@ -27,6 +27,7 @@ pub fn kind_chip(k: DiagramKind) -> &'static str {
         DiagramKind::UseCase => tr!("shell.chip.use_case"),
         DiagramKind::Sequence => tr!("shell.chip.sequence"),
         DiagramKind::State => tr!("shell.chip.state"),
+        DiagramKind::SystemDesign => tr!("shell.chip.system_design"),
     }
 }
 

@@ -140,7 +140,15 @@ impl Reader {
     fn element(&self, v: &Value) -> Option<Element> {
         let id = self.id_of(v)?;
         let shape = |s: &str| ElementKind::Shape { shape: s.into() };
+        let exported = v
+            .get("customData")
+            .and_then(|c| c.get(keys::SHAPE))
+            .and_then(Value::as_str)
+            .filter(|s| cardinal_core::shapes::def(s).is_some());
         let mut e = match text(v, "type") {
+            "rectangle" | "ellipse" | "diamond" if exported.is_some() => {
+                Element::new(id, shape(exported.unwrap_or_default()), bounds(v), "")
+            }
             "rectangle" if v.get("roundness").is_some_and(|r| !r.is_null()) => {
                 Element::new(id, shape("free_rounded_rectangle"), bounds(v), "")
             }

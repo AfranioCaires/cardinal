@@ -19,6 +19,8 @@ pub mod keys {
     pub const ID: &str = "excalidraw.id";
     /// Element extra: the JSON of the bound text element folded into this element.
     pub const TEXT: &str = "excalidraw.text";
+    /// Field of an element's `customData` holding the Cardinal shape it was exported from.
+    pub const SHAPE: &str = "cardinalShape";
 }
 
 pub use read::read;

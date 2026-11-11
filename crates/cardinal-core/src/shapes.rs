@@ -49,6 +49,33 @@ pub enum Glyph {
     Cube,
     /// A horizontal line through the middle, with no outline or fill.
     Line,
+    /// A rounded card with an icon above its label, for the parts of a system design.
+    Tile(Icon),
+}
+
+/// The picture on a [`Glyph::Tile`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    /// A desktop screen: a web or desktop client.
+    Monitor,
+    /// A phone: a mobile app.
+    Phone,
+    /// A gate with traffic passing through: an API gateway.
+    Gateway,
+    /// One node fanning out to three: a load balancer.
+    Balancer,
+    /// A gear: a service or background worker.
+    Gear,
+    /// A lightning bolt: a cache.
+    Bolt,
+    /// A pipe split into slots: a message queue or stream.
+    Queue,
+    /// A bucket: object storage.
+    Bucket,
+    /// A globe: a CDN or DNS.
+    Globe,
+    /// A shield with a check: authentication.
+    Shield,
 }
 
 /// Definition of one catalogue symbol.
@@ -123,10 +150,11 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Flowchart as F, Free as L, Sequence as Q, State as T, UseCase as U,
-    Wbs as E,
+    Activity as A, Class as C, Flowchart as F, Free as L, Sequence as Q, State as T,
+    SystemDesign as Y, UseCase as U, Wbs as E,
 };
 use Glyph::*;
+use Icon::*;
 
 /// Every shape, grouped by diagram kind in palette order.
 pub const SHAPES: &[ShapeDef] = &[
@@ -659,6 +687,156 @@ pub const SHAPES: &[ShapeDef] = &[
         150.0,
         60.0,
         "shapes.text.uml_note",
+    ),
+    s(
+        Y,
+        "sys_user",
+        "",
+        "shapes.label.sys_user",
+        Actor,
+        44.0,
+        80.0,
+        "shapes.text.sys_user",
+    ),
+    s(
+        Y,
+        "sys_client",
+        "",
+        "shapes.label.sys_client",
+        Tile(Monitor),
+        130.0,
+        84.0,
+        "shapes.text.sys_client",
+    ),
+    s(
+        Y,
+        "sys_mobile",
+        "",
+        "shapes.label.sys_mobile",
+        Tile(Phone),
+        130.0,
+        84.0,
+        "shapes.text.sys_mobile",
+    ),
+    s(
+        Y,
+        "sys_cdn",
+        "",
+        "shapes.label.sys_cdn",
+        Tile(Globe),
+        130.0,
+        84.0,
+        "shapes.text.sys_cdn",
+    ),
+    s(
+        Y,
+        "sys_load_balancer",
+        "",
+        "shapes.label.sys_load_balancer",
+        Tile(Balancer),
+        130.0,
+        84.0,
+        "shapes.text.sys_load_balancer",
+    ),
+    s(
+        Y,
+        "sys_gateway",
+        "",
+        "shapes.label.sys_gateway",
+        Tile(Gateway),
+        130.0,
+        84.0,
+        "shapes.text.sys_gateway",
+    ),
+    s(
+        Y,
+        "sys_auth",
+        "",
+        "shapes.label.sys_auth",
+        Tile(Shield),
+        130.0,
+        84.0,
+        "shapes.text.sys_auth",
+    ),
+    s(
+        Y,
+        "sys_service",
+        "",
+        "shapes.label.sys_service",
+        Tile(Gear),
+        130.0,
+        84.0,
+        "shapes.text.sys_service",
+    ),
+    s(
+        Y,
+        "sys_worker",
+        "",
+        "shapes.label.sys_worker",
+        Cube,
+        130.0,
+        70.0,
+        "shapes.text.sys_worker",
+    ),
+    s(
+        Y,
+        "sys_cache",
+        "",
+        "shapes.label.sys_cache",
+        Tile(Bolt),
+        130.0,
+        84.0,
+        "shapes.text.sys_cache",
+    ),
+    s(
+        Y,
+        "sys_queue",
+        "",
+        "shapes.label.sys_queue",
+        Tile(Queue),
+        130.0,
+        84.0,
+        "shapes.text.sys_queue",
+    ),
+    s(
+        Y,
+        "sys_database",
+        "",
+        "shapes.label.sys_database",
+        Cylinder,
+        100.0,
+        96.0,
+        "shapes.text.sys_database",
+    ),
+    s(
+        Y,
+        "sys_bucket",
+        "",
+        "shapes.label.sys_bucket",
+        Tile(Bucket),
+        130.0,
+        84.0,
+        "shapes.text.sys_bucket",
+    ),
+    s(
+        Y,
+        "sys_external",
+        "",
+        "shapes.label.sys_external",
+        Cloud,
+        150.0,
+        90.0,
+        "shapes.text.sys_external",
+    ),
+    s(
+        Y,
+        "sys_zone",
+        "",
+        "shapes.label.sys_zone",
+        Boundary,
+        360.0,
+        240.0,
+        "shapes.text.sys_zone",
     ),
 ];
 

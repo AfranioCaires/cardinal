@@ -41,7 +41,7 @@ impl Category {
             | DiagramKind::State => Category::Uml,
             DiagramKind::Flowchart | DiagramKind::Activity => Category::Process,
             DiagramKind::Wbs => Category::Planning,
-            DiagramKind::Free => Category::Free,
+            DiagramKind::Free | DiagramKind::SystemDesign => Category::Free,
         }
     }
 
@@ -67,6 +67,7 @@ pub fn detail(kind: DiagramKind) -> &'static str {
         DiagramKind::UseCase => tr!("start.detail.use_case"),
         DiagramKind::Sequence => tr!("start.detail.sequence"),
         DiagramKind::State => tr!("start.detail.state"),
+        DiagramKind::SystemDesign => tr!("start.detail.system_design"),
     }
 }
 

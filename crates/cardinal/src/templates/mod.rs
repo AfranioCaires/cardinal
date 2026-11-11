@@ -2,7 +2,7 @@ use cardinal_core::uml::Relation;
 use cardinal_core::{edit, shapes, Diagram, DiagramKind, ElementId, LinePath, Point, Rect};
 use cardinal_i18n::tr;
 
-/// Architecture and kanban boards on the free canvas.
+/// The system design architecture and the kanban board on the free canvas.
 mod boards;
 /// Conceptual and logical starters, written in the text format.
 mod data;
@@ -51,7 +51,8 @@ impl Template {
             Template::Sequence => DiagramKind::Sequence,
             Template::State => DiagramKind::State,
             Template::Wbs => DiagramKind::Wbs,
-            Template::Architecture | Template::Kanban => DiagramKind::Free,
+            Template::Architecture => DiagramKind::SystemDesign,
+            Template::Kanban => DiagramKind::Free,
         }
     }
 

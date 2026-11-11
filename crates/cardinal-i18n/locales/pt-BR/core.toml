@@ -9,6 +9,7 @@ class = "UML de classes"
 use_case = "UML de casos de uso"
 sequence = "UML de sequência"
 state = "UML de estados"
+system_design = "System design"
 
 [element_kind]
 group = "Grupo"

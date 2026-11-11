@@ -10,6 +10,7 @@ fn glyph_style(g: Glyph) -> &'static str {
     match g {
         Glyph::Rect => "rounded=0;whiteSpace=wrap;html=1;",
         Glyph::Rounded => "rounded=1;whiteSpace=wrap;html=1;",
+        Glyph::Tile(_) => "rounded=1;whiteSpace=wrap;html=1;verticalAlign=bottom;spacingBottom=8;",
         Glyph::Stadium => "rounded=1;arcSize=50;whiteSpace=wrap;html=1;",
         Glyph::Ellipse => "ellipse;whiteSpace=wrap;html=1;",
         Glyph::Diamond => "rhombus;whiteSpace=wrap;html=1;",

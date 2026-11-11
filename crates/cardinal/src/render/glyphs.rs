@@ -214,10 +214,25 @@ fn document(r: Rect) -> Vec<Point> {
     pts
 }
 
+/// Where a tile's icon sits: a square centered near the top of the tile, with the label below it.
+fn tile_icon(r: Rect) -> Rect {
+    let s = (r.h * 0.42).min(r.w * 0.5).min(32.0);
+    Rect::new(r.center().x - s / 2.0, r.y + (r.h * 0.1).min(10.0), s, s)
+}
+
+/// Tiles no bigger than this are drawn as their bare icon, as on the tool rail.
+const BARE_TILE: f32 = 24.0;
+
 /// Expands glyph `g` into polylines that fit `r`.
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Tile(i) if r.w <= BARE_TILE => super::icons::icon(i, r),
+        Glyph::Tile(i) => {
+            let mut out = vec![part(rounded(r, (r.h * 0.12).min(10.0)), true, false)];
+            out.extend(super::icons::icon(i, tile_icon(r)));
+            out
+        }
         Glyph::Rect | Glyph::Bare => vec![part(
             vec![
                 p(r.x, r.y),
@@ -446,6 +461,10 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             let d = cube_depth(r);
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
+        Glyph::Tile(_) => {
+            let top = tile_icon(r).bottom() + 2.0;
+            Some(Rect::new(r.x + 4.0, top, r.w - 8.0, r.bottom() - top - 4.0))
+        }
         _ => Some(r.inflate(-4.0)),
     }
 }
@@ -461,6 +480,7 @@ pub fn icon_rect(g: Glyph) -> Rect {
         Glyph::Actor => Rect::new(4.5, 1.5, 9.0, 16.0),
         Glyph::Lifeline => Rect::new(4.0, 1.5, 10.0, 15.0),
         Glyph::Class => Rect::new(3.0, 2.0, 12.0, 14.0),
+        Glyph::Tile(_) => Rect::new(1.5, 1.5, 15.0, 15.0),
         _ => Rect::new(2.0, 3.5, 14.0, 11.0),
     }
 }
