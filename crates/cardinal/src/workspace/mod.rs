@@ -170,6 +170,8 @@ pub struct Workspace {
     /// The open version comparison, which takes over the window like the review.
     pub compare: Option<crate::panels::compare::Compare>,
     pub side: crate::panels::side::Side,
+    /// The drawer open beside the tool rail, if any.
+    pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
     pub sql_migration: bool,
     pub sql_target_menu: bool,
@@ -253,6 +255,7 @@ impl Render for Workspace {
                 .flex_1()
                 .min_h(px(0.0))
                 .child(self.render_rail(&t, cx))
+                .children(self.render_drawer(&t, cx))
                 .child(
                     div()
                         .flex_1()
@@ -404,6 +407,7 @@ impl Workspace {
             export_dialog: None,
             connect: None,
             side_drag: None,
+            drawer: None,
             minimap_menu: false,
             merge_hint: false,
             tab_scroll: (gpui::ScrollHandle::new(), None),

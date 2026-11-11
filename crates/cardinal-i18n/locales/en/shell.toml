@@ -64,6 +64,7 @@ view_select_first = "Select the view's entities or tables (drag an area or use C
 tools_navigate = "NAVIGATE"
 tools_elements = "ELEMENTS"
 tools_connect = "CONNECT AND NOTE"
+tools_add = "Add"
 tools_expand = "Show tool names (Ctrl+Shift+B)"
 tools_collapse = "Icons only (Ctrl+Shift+B)"
 organize = "Arrange"

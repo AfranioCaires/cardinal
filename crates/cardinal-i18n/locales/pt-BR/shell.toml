@@ -64,6 +64,7 @@ view_select_first = "Selecione as entidades ou tabelas da visão (arraste uma á
 tools_navigate = "NAVEGAR"
 tools_elements = "ELEMENTOS"
 tools_connect = "LIGAR E ANOTAR"
+tools_add = "Adicionar"
 tools_expand = "Mostrar nomes das ferramentas (Ctrl+Shift+B)"
 tools_collapse = "Só ícones (Ctrl+Shift+B)"
 organize = "Organizar"

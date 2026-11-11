@@ -8,6 +8,7 @@ use cardinal_core::DiagramKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
 use crate::io::RailMode;
+use crate::panels::drawer::Drawer;
 use crate::theme::{Tokens, RAIL_W};
 use crate::tools::Tool;
 
@@ -27,6 +28,7 @@ enum Look {
 enum Entry {
     Tool(Tool),
     Organize,
+    Drawer(Drawer),
 }
 
 impl Entry {
@@ -34,6 +36,7 @@ impl Entry {
         match self {
             Entry::Tool(tool) => tool.label(),
             Entry::Organize => tr!("shell.organize"),
+            Entry::Drawer(d) => d.label(),
         }
     }
 
@@ -41,6 +44,7 @@ impl Entry {
         match self {
             Entry::Tool(tool) => tool.key(),
             Entry::Organize => "Ctrl L",
+            Entry::Drawer(_) => "",
         }
     }
 
@@ -48,6 +52,7 @@ impl Entry {
         match self {
             Entry::Tool(_) => SharedString::from(format!("tool-{i}")),
             Entry::Organize => SharedString::from("rail-organize"),
+            Entry::Drawer(d) => SharedString::from(format!("rail-drawer-{d:?}")),
         }
     }
 }
@@ -103,7 +108,11 @@ impl Workspace {
         look: Look,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        let active = entry == Entry::Tool(self.tool);
+        let active = match entry {
+            Entry::Tool(tool) => tool == self.tool,
+            Entry::Organize => false,
+            Entry::Drawer(d) => self.shown_drawer() == Some(d),
+        };
         let color = if active { t.accent_text } else { t.text_muted };
         let hov = t.hover;
         let size = 18.0;
@@ -115,18 +124,20 @@ impl Workspace {
             .size(px(size))
             .flex_none()
             .into_any_element(),
-            Entry::Organize => div()
-                .size(px(size))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .child(crate::ui::icon(
-                    gpui_kit_assets::IconName::LayoutDashboard,
-                    color,
-                    size * 0.85,
-                ))
-                .into_any_element(),
+            Entry::Organize | Entry::Drawer(_) => {
+                let icon = match entry {
+                    Entry::Drawer(d) => d.icon(),
+                    _ => gpui_kit_assets::IconName::LayoutDashboard,
+                };
+                div()
+                    .size(px(size))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .child(crate::ui::icon(icon, color, size * 0.85))
+                    .into_any_element()
+            }
         };
         let tip = match entry.key() {
             "" => entry.label().to_string(),
@@ -145,6 +156,7 @@ impl Workspace {
                 match entry {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
                     Entry::Organize => this.organize(cx),
+                    Entry::Drawer(d) => this.toggle_drawer(d, cx),
                 }
                 this.canvas_focus.focus(window, cx);
             }));
@@ -221,6 +233,11 @@ impl Workspace {
             .map(|t| Entry::Tool(*t))
             .collect();
         let connect: Vec<Entry> = tools[link_at..].iter().map(|t| Entry::Tool(*t)).collect();
+        let add: Vec<Entry> = Drawer::ALL
+            .into_iter()
+            .filter(|d| d.fits(kind))
+            .map(Entry::Drawer)
+            .collect();
         let mode = self.settings.tool_rail;
         let mut n = 0;
         let mut entries = |list: &[Entry], look: Look, this: &Self, cx: &mut Context<Self>| {
@@ -256,7 +273,9 @@ impl Workspace {
                 .child(rule())
                 .children(entries(&connect, Look::Icon, self, cx))
                 .when(!diagram.is_empty(), |d| d.child(rule()))
-                .children(entries(diagram, Look::Icon, self, cx)),
+                .children(entries(diagram, Look::Icon, self, cx))
+                .child(rule())
+                .children(entries(&add, Look::Icon, self, cx)),
             RailMode::Wide => body
                 .w_full()
                 .px(px(8.0))
@@ -269,7 +288,9 @@ impl Workspace {
                 .when(!diagram.is_empty(), |d| {
                     d.child(group_heading(t, tr!("shell.tools_diagram"), false))
                 })
-                .children(entries(diagram, Look::Row, self, cx)),
+                .children(entries(diagram, Look::Row, self, cx))
+                .child(group_heading(t, tr!("shell.tools_add"), false))
+                .children(entries(&add, Look::Row, self, cx)),
         };
         let (icon, tip) = match mode {
             RailMode::Compact => (

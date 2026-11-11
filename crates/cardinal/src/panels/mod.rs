@@ -13,6 +13,8 @@ pub mod confirm;
 pub mod connect;
 /// The export dialog: format, scope, scale and a preview of the image.
 pub mod export;
+/// The drawer beside the tool rail, holding what can be added to the diagram: the library and the service icons.
+pub mod drawer;
 /// The service icons panel: AWS, Azure, Google Cloud and brand icons to drop on the canvas.
 pub mod icons;
 /// The layers panel: showing, locking, naming and ordering the diagram's layers.

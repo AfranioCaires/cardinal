@@ -1,4 +1,4 @@
-//! The right-hand side panel: tab strip, resizing and the per-panel state in [`Panes`].
+//! The right-hand side panel, which holds properties and analysis only: tab strip, resizing and the per-panel state in [`Panes`].
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
 //! The width is stored in the user settings under `side_panel` and clamped while dragging; `painel` is the legacy key. While a drag is in progress `render_side_drag` covers the window to keep receiving mouse events.
@@ -30,21 +30,16 @@ pub enum Side {
     Text,
     Comments,
     Layers,
-    Library,
-    /// Service icons; system design and free diagrams only.
-    Icons,
 }
 
 impl Side {
-    const ALL: [Side; 8] = [
+    const ALL: [Side; 6] = [
         Side::Inspector,
         Side::Check,
         Side::Sql,
         Side::Text,
         Side::Comments,
         Side::Layers,
-        Side::Library,
-        Side::Icons,
     ];
 
     fn label(self) -> &'static str {
@@ -55,18 +50,15 @@ impl Side {
             Side::Text => tr!("side.text"),
             Side::Comments => tr!("side.comments"),
             Side::Layers => tr!("side.layers"),
-            Side::Library => tr!("side.library"),
-            Side::Icons => tr!("side.icons"),
         }
     }
 
     fn fits(self, kind: DiagramKind) -> bool {
         match self {
-            Side::Inspector | Side::Comments | Side::Layers | Side::Library | Side::Text => true,
+            Side::Inspector | Side::Comments | Side::Layers | Side::Text => true,
             Side::Check | Side::Sql => {
                 matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
             }
-            Side::Icons => matches!(kind, DiagramKind::SystemDesign | DiagramKind::Free),
         }
     }
 }
@@ -83,9 +75,6 @@ impl Workspace {
         } else {
             side
         };
-        if self.side == Side::Library {
-            self.reload_library();
-        }
         self.settings.side_hidden = false;
         cx.notify();
     }
@@ -189,13 +178,9 @@ impl Workspace {
             .items_end()
             .gap(px(2.0))
             .overflow_x_scroll();
-        let text_tabs = Side::ALL.into_iter().filter(|s| {
-            s.fits(kind)
-                && !matches!(
-                    s,
-                    Side::Comments | Side::Layers | Side::Library | Side::Icons
-                )
-        });
+        let text_tabs = Side::ALL
+            .into_iter()
+            .filter(|s| s.fits(kind) && !matches!(s, Side::Comments | Side::Layers));
         for side in text_tabs {
             let active = side == shown;
             let hov = t.hover;
@@ -242,37 +227,6 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(2.0))
-                    .child(
-                        ui::icon_button(
-                            t,
-                            "side-library",
-                            IconName::Shapes,
-                            shown == Side::Library,
-                        )
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.library")).build(w, cx)
-                        })
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.toggle_side(Side::Library, cx)),
-                        ),
-                    )
-                    .when(Side::Icons.fits(kind), |d| {
-                        d.child(
-                            ui::icon_button(
-                                t,
-                                "side-icons",
-                                IconName::Server,
-                                shown == Side::Icons,
-                            )
-                            .tooltip(|w, cx| {
-                                gpui_component::tooltip::Tooltip::new(tr!("side.icons"))
-                                    .build(w, cx)
-                            })
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.toggle_side(Side::Icons, cx)),
-                            ),
-                        )
-                    })
                     .child(
                         ui::icon_button(t, "side-layers", IconName::Layers, shown == Side::Layers)
                             .tooltip(|w, cx| {
@@ -332,8 +286,6 @@ impl Workspace {
             Side::Text => self.render_text(t, window, cx).into_any_element(),
             Side::Comments => self.render_comments(t, window, cx).into_any_element(),
             Side::Layers => self.render_layers(t, cx).into_any_element(),
-            Side::Library => self.render_library(t, cx).into_any_element(),
-            Side::Icons => self.render_icons(t, cx).into_any_element(),
         };
         div()
             .relative()
