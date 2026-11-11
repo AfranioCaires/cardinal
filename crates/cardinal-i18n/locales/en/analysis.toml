@@ -55,6 +55,8 @@ fk_not_key = "The foreign key {fk} of the table {table} has {count} field(s), bu
 fk_type_mismatch = "The field {field} of the table {table} is {field_type}, but references {referenced}.{referenced_field} of type {referenced_type}."
 cycle_self = "The table {table} references itself through a NOT NULL foreign key."
 cycle = "The tables {tables} reference each other in a cycle through NOT NULL foreign keys."
+loose_entity = "The entity {name} takes part in no relationship."
+fk_no_index = "The foreign key {fk} of the table {table} has no index."
 
 [normalize]
 limit_exceeded = "The analysis exceeded the limit of {limit} attribute combinations; reduce the number of attributes or dependencies."
@@ -209,3 +211,13 @@ why = "The primary key guarantees that each row is unique and can be referenced 
 error = "Error"
 warning = "Warning"
 hint = "Hint"
+
+[rules.loose_entity]
+title = "Loose entity"
+description = "Every entity should take part in at least one relationship or specialization."
+why = "An entity no relationship reaches becomes a table nothing references and that references nothing: often a relationship was forgotten or the entity belongs to another model."
+
+[rules.foreign_key_without_index]
+title = "Foreign key without index"
+description = "Foreign key columns should be indexed unless a primary or unique key starts with them."
+why = "Joins and the checks the database runs when a referenced row is deleted look rows up by the foreign key. Without an index, each of those lookups reads the whole table."

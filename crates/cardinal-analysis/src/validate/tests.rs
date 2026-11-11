@@ -202,6 +202,10 @@ fn logical_rules() {
 #[test]
 fn fk_count_and_cycles() {
     let mut d = Diagram::new(DiagramKind::Logical, "t");
+    d.extra.insert(
+        cardinal_core::extra::INDEX_FOREIGN_KEYS.into(),
+        "true".into(),
+    );
     let a = edit::create(&mut d, ElementKind::Table(Table::default()), p(0.0, 0.0));
     let b = edit::create(&mut d, ElementKind::Table(Table::default()), p(400.0, 0.0));
     rename(&mut d, a, "a");
@@ -222,6 +226,98 @@ fn fk_count_and_cycles() {
     edit::add_field(&mut d, b, true, false);
     let f = validate(&d, &Config::default());
     assert_eq!(count(&f, RuleId::ForeignKeyMismatch), 1, "{f:#?}");
+}
+
+#[test]
+fn unindexed_foreign_keys_are_hinted_until_the_diagram_indexes_them() {
+    let mut d = Diagram::new(DiagramKind::Logical, "t");
+    let a = edit::create(&mut d, ElementKind::Table(Table::default()), p(0.0, 0.0));
+    let b = edit::create(&mut d, ElementKind::Table(Table::default()), p(400.0, 0.0));
+    rename(&mut d, a, "orders");
+    rename(&mut d, b, "clients");
+    edit::add_field(&mut d, a, true, false);
+    edit::add_field(&mut d, b, true, false);
+    edit::connect_tables(&mut d, a, b).unwrap();
+    let f = validate(&d, &Config::default());
+    assert_eq!(rules(&f), vec![RuleId::ForeignKeyWithoutIndex], "{f:#?}");
+    assert_eq!(f[0].fix, Some(Fix::IndexForeignKeys));
+    assert_eq!(f[0].elements, vec![a]);
+    d.extra.insert(
+        cardinal_core::extra::INDEX_FOREIGN_KEYS.into(),
+        "true".into(),
+    );
+    assert!(validate(&d, &Config::default()).is_empty());
+}
+
+#[test]
+fn a_foreign_key_a_key_starts_with_needs_no_index() {
+    let mut d = Diagram::new(DiagramKind::Logical, "t");
+    let a = edit::create(&mut d, ElementKind::Table(Table::default()), p(0.0, 0.0));
+    let b = edit::create(&mut d, ElementKind::Table(Table::default()), p(400.0, 0.0));
+    rename(&mut d, a, "items");
+    rename(&mut d, b, "orders");
+    edit::add_field(&mut d, b, true, false);
+    edit::connect_tables(&mut d, a, b).unwrap();
+    if let ElementKind::Table(t) = &mut d.get_mut(a).unwrap().kind {
+        t.fields[0].primary_key = true;
+    }
+    let f = validate(&d, &Config::default());
+    assert_eq!(count(&f, RuleId::ForeignKeyWithoutIndex), 0, "{f:#?}");
+}
+
+#[test]
+fn entities_outside_every_relationship_are_loose() {
+    let mut d = Diagram::new(DiagramKind::Conceptual, "c");
+    let alone = entity(&mut d, "lonely", p(0.0, 0.0));
+    let f = validate(&d, &Config::default());
+    assert_eq!(
+        count(&f, RuleId::LooseEntity),
+        0,
+        "a single entity is a model in progress"
+    );
+    let other = entity(&mut d, "other", p(400.0, 0.0));
+    let f = validate(&d, &Config::default());
+    let loose: Vec<ElementId> = f
+        .iter()
+        .filter(|x| x.rule == RuleId::LooseEntity)
+        .map(|x| x.elements[0])
+        .collect();
+    assert_eq!(loose, vec![alone, other]);
+}
+
+#[test]
+fn findings_with_an_obvious_repair_carry_it() {
+    let mut d = Diagram::new(DiagramKind::Logical, "t");
+    let empty = edit::create(&mut d, ElementKind::Table(Table::default()), p(0.0, 0.0));
+    let keyless = edit::create(&mut d, ElementKind::Table(Table::default()), p(400.0, 0.0));
+    rename(&mut d, empty, "empty");
+    rename(&mut d, keyless, "keyless");
+    edit::add_field(&mut d, keyless, false, false);
+    edit::add_field(&mut d, keyless, false, false);
+    if let ElementKind::Table(t) = &mut d.get_mut(keyless).unwrap().kind {
+        t.fields[1].data_type = String::new();
+    }
+    let f = validate(&d, &Config::default());
+    let fix = |r: RuleId| f.iter().find(|x| x.rule == r).and_then(|x| x.fix);
+    assert_eq!(fix(RuleId::TableWithoutFields), Some(Fix::AddField));
+    assert_eq!(
+        fix(RuleId::TableWithoutPrimaryKey),
+        Some(Fix::AddPrimaryKey)
+    );
+    assert_eq!(
+        fix(RuleId::FieldWithoutType),
+        Some(Fix::SetFieldType { field: 1 })
+    );
+
+    let mut c = Diagram::new(DiagramKind::Conceptual, "c");
+    let e = edit::create(&mut c, ElementKind::Entity, p(0.0, 0.0));
+    rename(&mut c, e, "client");
+    let f = validate(&c, &Config::default());
+    let no_id = f
+        .iter()
+        .find(|x| x.rule == RuleId::EntityWithoutIdentifier)
+        .unwrap();
+    assert_eq!(no_id.fix, Some(Fix::AddIdentifier));
 }
 
 #[test]

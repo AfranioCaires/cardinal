@@ -238,6 +238,29 @@ ALTER TABLE Purchase ADD CONSTRAINT FK_Purchase_2
 }
 
 #[test]
+fn unindexed_foreign_keys_get_an_index_before_the_constraints() {
+    let mut d = order_customer();
+    assert!(!gen(&d, Dialect::PostgreSql).text.contains("CREATE INDEX"));
+    d.extra.insert(
+        cardinal_core::extra::INDEX_FOREIGN_KEYS.into(),
+        "true".into(),
+    );
+    for dialect in Dialect::ALL {
+        let s = gen(&d, dialect).text;
+        let ix = s.find("CREATE INDEX").unwrap_or_else(|| panic!("{s}"));
+        assert!(s[ix..].contains("Purchase_customer"), "{s}");
+        if let Some(fk) = s.find("ALTER TABLE") {
+            assert!(ix < fk, "{s}");
+        }
+    }
+    let pg = gen(&d, Dialect::PostgreSql).text;
+    assert!(
+        pg.contains("CREATE INDEX IX_Purchase_customer ON Purchase (customer);"),
+        "{pg}"
+    );
+}
+
+#[test]
 fn actions_mapped_per_dialect() {
     let mut d = order_customer();
     let ora = gen(&d, Dialect::Oracle);

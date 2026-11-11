@@ -55,6 +55,8 @@ fk_not_key = "A chave estrangeira {fk} da tabela {table} tem {count} campo(s), m
 fk_type_mismatch = "O campo {field} da tabela {table} é {field_type}, mas referencia {referenced}.{referenced_field} do tipo {referenced_type}."
 cycle_self = "A tabela {table} referencia a si mesma por uma chave estrangeira NOT NULL."
 cycle = "As tabelas {tables} se referenciam em ciclo por chaves estrangeiras NOT NULL."
+loose_entity = "A entidade {name} não participa de nenhum relacionamento."
+fk_no_index = "A chave estrangeira {fk} da tabela {table} não tem índice."
 
 [normalize]
 limit_exceeded = "A análise passou do limite de {limit} combinações de atributos; reduza o número de atributos ou de dependências."
@@ -209,3 +211,13 @@ why = "A chave primária garante que cada linha seja única e possa ser referenc
 error = "Erro"
 warning = "Aviso"
 hint = "Dica"
+
+[rules.loose_entity]
+title = "Entidade solta"
+description = "Toda entidade deveria participar de pelo menos um relacionamento ou especialização."
+why = "Uma entidade que nenhum relacionamento alcança vira uma tabela que ninguém referencia e que não referencia nada: muitas vezes faltou um relacionamento ou a entidade é de outro modelo."
+
+[rules.foreign_key_without_index]
+title = "Chave estrangeira sem índice"
+description = "As colunas de uma chave estrangeira deveriam ter índice, a não ser que uma chave primária ou única comece por elas."
+why = "Junções e as verificações que o banco faz ao apagar uma linha referenciada procuram linhas pela chave estrangeira. Sem índice, cada uma dessas buscas lê a tabela inteira."

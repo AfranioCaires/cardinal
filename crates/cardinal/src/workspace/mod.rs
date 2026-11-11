@@ -140,6 +140,8 @@ pub struct Workspace {
     pub canvas_focus: FocusHandle,
     pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) scene_cache: std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
+    /// The error and warning counts behind the canvas's model-check badge.
+    pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
     pub status: Option<(String, Tone, Instant)>,
     pub settings: Settings,
@@ -380,6 +382,7 @@ impl Workspace {
             canvas_focus: cx.focus_handle(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
             scene_cache: Default::default(),
+            lint_cache: Default::default(),
             status: None,
             settings,
             dark,

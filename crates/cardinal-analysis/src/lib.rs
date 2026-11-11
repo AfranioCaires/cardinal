@@ -22,4 +22,4 @@ pub mod normalize;
 pub mod text;
 pub mod validate;
 
-pub use validate::{validate, Config, Finding, RuleId, Severity};
+pub use validate::{validate, Config, Finding, Fix, RuleId, Severity};

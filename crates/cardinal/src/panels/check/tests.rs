@@ -31,3 +31,37 @@ fn legacy_setting_names_still_load() {
         std::collections::BTreeMap::from([("dependencias".to_string(), "a -> b".to_string())]);
     assert_eq!(saved_fds(&old).map(String::as_str), Some("a -> b"));
 }
+
+#[test]
+fn every_offered_repair_clears_its_finding() {
+    use cardinal_analysis::{validate, Config};
+    let parse = |text: &str| cardinal_interop::dsl::parse(text).unwrap().diagram;
+    let models = [
+        parse("model logical \"m\"\ntable clients { name: VARCHAR(20); note; }\ntable empty { }\n"),
+        parse(
+            "model logical \"m\"\ntable clients { id: INT pk; }\n\
+             table orders { id: INT pk; client: INT; fk (client) -> clients; }\n",
+        ),
+        parse("model conceptual \"m\"\nentity client { name; }\n"),
+    ];
+    let mut repaired = 0;
+    for mut d in models {
+        loop {
+            let findings = validate(&d, &Config::default());
+            let Some(f) = findings.iter().find(|f| f.fix.is_some()) else {
+                break;
+            };
+            let (fix, target) = (f.fix.unwrap(), f.elements[0]);
+            super::fixes::repair(&mut d, target, fix, "INTEGER");
+            let again = validate(&d, &Config::default());
+            assert!(
+                !again
+                    .iter()
+                    .any(|g| g.rule == f.rule && g.message == f.message),
+                "{fix:?} left {f:#?}"
+            );
+            repaired += 1;
+        }
+    }
+    assert!(repaired >= 4, "only {repaired} repairs ran");
+}

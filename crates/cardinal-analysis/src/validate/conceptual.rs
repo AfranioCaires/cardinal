@@ -7,6 +7,7 @@ use super::*;
 pub(super) fn conceptual(cx: &mut Ctx) {
     let d = cx.d;
     use ElementKind as K;
+    let entities = d.elements.iter().filter(|e| is_entity(&e.kind)).count();
 
     for e in &d.elements {
         let name = quoted(&e.text);
@@ -43,10 +44,29 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     .filter(|a| matches!(&a.kind, K::Attribute(x) if x.identifier))
                     .collect();
                 if matches!(e.kind, K::Entity) && ids.is_empty() && !is_subtype(d, e.id) {
-                    cx.push(
+                    cx.push_fix(
                         RuleId::EntityWithoutIdentifier,
                         vec![e.id],
                         tr!("analysis.findings.no_identifier", name = name),
+                        Some(Fix::AddIdentifier),
+                    );
+                }
+                let linked = d.neighbors(e.id).into_iter().any(|n| {
+                    matches!(
+                        kind_of(d, Some(n)),
+                        Some(
+                            K::Relationship
+                                | K::AssociativeEntity
+                                | K::Specialization(_)
+                                | K::Union(_)
+                        )
+                    )
+                });
+                if matches!(e.kind, K::Entity) && !linked && entities > 1 {
+                    cx.push(
+                        RuleId::LooseEntity,
+                        vec![e.id],
+                        tr!("analysis.findings.loose_entity", name = name),
                     );
                 }
                 let composite_id = ids

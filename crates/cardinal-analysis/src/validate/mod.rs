@@ -87,6 +87,7 @@ rules! {
     LinkWithoutCardinality = "link_without_cardinality", Conceptual, Error;
     RelationshipToRelationship = "relationship_to_relationship", Conceptual, Error;
     LooseAttribute = "loose_attribute", Conceptual, Error;
+    LooseEntity = "loose_entity", Conceptual, Warning;
     DuplicateEntityName = "duplicate_entity_name", Conceptual, Error;
     DuplicateRelationshipName = "duplicate_relationship_name", Conceptual, Warning;
     DuplicateAttributeName = "duplicate_attribute_name", Conceptual, Error;
@@ -106,6 +107,7 @@ rules! {
     DuplicateFieldName = "duplicate_field_name", Logical, Error;
     NonPortableName = "non_portable_name", Logical, Warning;
     NotNullForeignKeyCycle = "not_null_foreign_key_cycle", Logical, Warning;
+    ForeignKeyWithoutIndex = "foreign_key_without_index", Logical, Hint;
 }
 
 /// Display data for one rule, for settings screens. Built by [`catalog`].
@@ -158,6 +160,25 @@ pub struct Finding {
     pub message: String,
     /// Localized rationale, the same for every finding of one rule.
     pub why: String,
+    /// The repair that resolves the finding in one step, when there is an obvious one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<Fix>,
+}
+
+/// A one-step repair for a [`Finding`], applied to its first element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fix {
+    /// Adds a primary key field to the table.
+    AddPrimaryKey,
+    /// Adds a first field to the table.
+    AddField,
+    /// Gives the field at this index of the table a data type.
+    SetFieldType { field: usize },
+    /// Adds an identifier attribute to the entity.
+    AddIdentifier,
+    /// Makes the diagram's generated SQL index every foreign key no key covers.
+    IndexForeignKeys,
 }
 
 /// Checks `d` against every enabled rule.
@@ -187,6 +208,15 @@ impl Ctx<'_> {
         self.cfg.enabled(r)
     }
     fn push(&mut self, rule: RuleId, elements: Vec<ElementId>, message: String) {
+        self.push_fix(rule, elements, message, None);
+    }
+    fn push_fix(
+        &mut self,
+        rule: RuleId,
+        elements: Vec<ElementId>,
+        message: String,
+        fix: Option<Fix>,
+    ) {
         if self.on(rule) {
             self.out.push(Finding {
                 rule,
@@ -194,6 +224,7 @@ impl Ctx<'_> {
                 elements,
                 message,
                 why: rule.why().to_string(),
+                fix,
             });
         }
     }

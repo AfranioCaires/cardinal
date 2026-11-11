@@ -4,6 +4,8 @@
 //! to fields by index into [`Table::fields`], so inserting or removing a field must
 //! shift those indices; [`crate::edit`] does this.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::ElementId;
@@ -89,4 +91,35 @@ pub struct Table {
     /// Draws the constraint list under the columns.
     #[serde(default)]
     pub show_constraints: bool,
+}
+
+impl Table {
+    /// Whether a primary or unique key of the table starts with exactly `fields`, in any order, so the index the
+    /// database builds for that key also serves lookups by those fields.
+    pub fn key_leads_with(&self, fields: &[usize]) -> bool {
+        let want: BTreeSet<usize> = fields.iter().copied().collect();
+        let flagged: Vec<usize> = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.primary_key && !f.separator)
+            .map(|(i, _)| i)
+            .collect();
+        let unique = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.unique && !f.separator)
+            .map(|(i, _)| vec![i]);
+        let constraints = self
+            .constraints
+            .iter()
+            .filter(|c| c.kind != ConstraintKind::ForeignKey)
+            .map(|c| c.fields.clone());
+        !want.is_empty()
+            && constraints.chain(unique).chain([flagged]).any(|k| {
+                k.len() >= want.len()
+                    && k[..want.len()].iter().copied().collect::<BTreeSet<_>>() == want
+            })
+    }
 }

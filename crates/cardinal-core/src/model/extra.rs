@@ -40,6 +40,8 @@ pub const ORIGIN: &str = "origin";
 pub const STATEMENT_SEPARATOR: &str = "statement_separator";
 /// Diagram extra: text prepended verbatim to every table and constraint name in generated SQL, so `app_` gives `app_users` (a schema would need its own dot).
 pub const SCHEMA_PREFIX: &str = "schema_prefix";
+/// Diagram extra: `true` makes generated SQL index every foreign key that no primary or unique key starts with.
+pub const INDEX_FOREIGN_KEYS: &str = "index_foreign_keys";
 
 /// The seed of the hand-drawn strokes of element `id`: its [`SEED`] extra when set, else a stable number derived from the id.
 pub fn seed(id: u32, extra: &BTreeMap<String, String>) -> u32 {

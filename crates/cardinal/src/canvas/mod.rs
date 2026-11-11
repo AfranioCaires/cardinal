@@ -131,6 +131,7 @@ impl Workspace {
             )
             .child(self.render_canvas_empty_hint(t))
             .child(self.render_minimap(t, cx))
+            .children(self.render_lint_badge(t, cx))
             .children(self.render_pins(t, cx))
             .children(self.render_format_bar(t, cx))
             .into_any_element()

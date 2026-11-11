@@ -33,6 +33,7 @@ impl Workspace {
         let hov = t.hover;
         for (i, f) in findings.into_iter().enumerate() {
             let ids = f.elements.clone();
+            let repair = f.fix.zip(f.elements.first().copied());
             out.push(
                 div()
                     .id(SharedString::from(format!("finding-{i}")))
@@ -62,6 +63,9 @@ impl Workspace {
                             .text_color(t.text_muted)
                             .child(SharedString::from(f.why)),
                     )
+                    .when_some(repair, |d, (fix, target)| {
+                        d.child(Self::fix_buttons(t, i, target, fix, cx))
+                    })
                     .into_any_element(),
             );
         }

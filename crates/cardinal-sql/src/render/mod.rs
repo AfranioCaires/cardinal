@@ -44,6 +44,8 @@ pub(crate) struct TableDdl {
     pub after: Vec<String>,
     /// Foreign keys as `ALTER TABLE ... ADD CONSTRAINT`, emitted after all tables exist. Empty for SQLite, which declares them inline.
     pub fks: Vec<String>,
+    /// `CREATE INDEX` statements for the foreign keys no key covers, when the diagram asks for them.
+    pub indexes: Vec<String>,
 }
 /// Records a problem without a suggested repair.
 pub(crate) fn problem(

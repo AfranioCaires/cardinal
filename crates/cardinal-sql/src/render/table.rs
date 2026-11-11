@@ -38,10 +38,44 @@ impl Ctx<'_> {
     /// Problems found (no fields, no primary key, bad foreign keys, column notes) are
     /// appended to `problems`; the statements are produced regardless.
     pub fn table_ddl(&self, e: &Element, t: &Table, problems: &mut Vec<Problem>) -> TableDdl {
-        if self.generic() {
-            return self.generic_table_ddl(e, t, problems);
+        let mut out = if self.generic() {
+            self.generic_table_ddl(e, t, problems)
+        } else {
+            self.table_ddl_as(e, t, &self.table(&e.text), problems)
+        };
+        out.indexes = self.fk_indexes(e, t);
+        out
+    }
+
+    /// One `CREATE INDEX` per foreign key of `t` that no primary or unique key starts with, when the diagram's
+    /// [`cardinal_core::extra::INDEX_FOREIGN_KEYS`] is on.
+    fn fk_indexes(&self, e: &Element, t: &Table) -> Vec<String> {
+        let on = self
+            .diagram
+            .extra
+            .get(cardinal_core::extra::INDEX_FOREIGN_KEYS)
+            .is_some_and(|v| v == "true");
+        if !on {
+            return Vec::new();
         }
-        self.table_ddl_as(e, t, &self.table(&e.text), problems)
+        t.constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::ForeignKey && !t.key_leads_with(&c.fields))
+            .map(|c| {
+                let cols: Vec<&str> = c
+                    .fields
+                    .iter()
+                    .filter_map(|&i| t.fields.get(i))
+                    .map(|f| f.name.as_str())
+                    .collect();
+                format!(
+                    "CREATE INDEX {} ON {} {}",
+                    self.cname(&format!("IX_{}_{}", e.text, cols.join("_"))),
+                    self.table(&e.text),
+                    self.cols(t, &c.fields)
+                )
+            })
+            .collect()
     }
 
     /// Generic renderer: names and types verbatim, single-column unnamed keys inline, foreign keys always out of line.

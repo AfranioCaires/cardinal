@@ -39,6 +39,8 @@ pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
         out.push_str(&drops(&ctx, &dep_order, cyclic, &mut problems));
     }
     let mut fks = String::new();
+    // MySQL builds its own index for a foreign key unless one exists already, so ours go in first.
+    let mut indexes = String::new();
     for e in &order {
         let Some(t) = e.table() else { continue };
         let td = ctx.table_ddl(e, t, &mut problems);
@@ -58,6 +60,12 @@ pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
             out.push_str(&sep);
             out.push('\n');
         }
+        for i in &td.indexes {
+            indexes.push('\n');
+            indexes.push_str(i);
+            indexes.push_str(&sep);
+            indexes.push('\n');
+        }
         for f in &td.fks {
             fks.push_str(if generic { " \n" } else { "\n" });
             fks.push_str(f);
@@ -65,6 +73,7 @@ pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
             fks.push('\n');
         }
     }
+    out.push_str(&indexes);
     out.push_str(&fks);
     Ddl {
         text: out,

@@ -20,12 +20,17 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::Sizable;
 use std::collections::BTreeSet;
 
+/// The canvas badge counting the model's problems while it is drawn.
+mod badge;
 mod fds;
+/// One-click repairs offered next to findings.
+mod fixes;
 mod report;
 mod rules;
 #[cfg(test)]
 mod tests;
 mod view;
+pub(crate) use badge::LintCache;
 pub use report::*;
 use view::*;
 

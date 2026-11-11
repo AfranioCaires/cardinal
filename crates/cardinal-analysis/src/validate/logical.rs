@@ -101,22 +101,24 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         if columns(t).next().is_none() {
-            cx.push(
+            cx.push_fix(
                 RuleId::TableWithoutFields,
                 vec![e.id],
                 tr!("analysis.findings.table_no_fields", name = name),
+                Some(Fix::AddField),
             );
             continue;
         }
         if primary_key(t).is_empty() {
-            cx.push(
+            cx.push_fix(
                 RuleId::TableWithoutPrimaryKey,
                 vec![e.id],
                 tr!("analysis.findings.table_no_pk", name = name),
+                Some(Fix::AddPrimaryKey),
             );
         }
         let mut unnamed = 0;
-        for (_, f) in columns(t) {
+        for (fi, f) in columns(t) {
             let fname = quoted(&f.name);
             let blank = f.name.trim().is_empty();
             let reserved = !blank && text::is_reserved(&f.name);
@@ -146,7 +148,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                 );
             }
             if f.data_type.trim().is_empty() {
-                cx.push(
+                cx.push_fix(
                     RuleId::FieldWithoutType,
                     vec![e.id],
                     tr!(
@@ -154,6 +156,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                         field = fname,
                         table = name
                     ),
+                    Some(Fix::SetFieldType { field: fi }),
                 );
             }
         }
@@ -204,6 +207,10 @@ pub(super) fn logical(cx: &mut Ctx) {
 fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
     let d = cx.d;
     let name = quoted(&e.text);
+    let indexed = d
+        .extra
+        .get(cardinal_core::extra::INDEX_FOREIGN_KEYS)
+        .is_some_and(|v| v == "true");
     for c in t
         .constraints
         .iter()
@@ -215,6 +222,14 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
                 .map(|&i| field_name(t, i))
                 .collect::<Vec<_>>(),
         );
+        if !indexed && !t.key_leads_with(&c.fields) {
+            cx.push_fix(
+                RuleId::ForeignKeyWithoutIndex,
+                vec![e.id],
+                tr!("analysis.findings.fk_no_index", fk = local, table = name),
+                Some(Fix::IndexForeignKeys),
+            );
+        }
         let Some((re, rt)) = c
             .references
             .and_then(|r| d.get(r))
