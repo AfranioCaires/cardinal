@@ -168,10 +168,12 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
                 a: LineEnd {
                     element: Some(ea),
                     arrow: ol.a.arrow,
+                    ..Default::default()
                 },
                 b: LineEnd {
                     element: Some(eb),
                     arrow: ol.b.arrow,
+                    ..Default::default()
                 },
                 ..ol.clone()
             };

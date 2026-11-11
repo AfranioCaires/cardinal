@@ -1,0 +1,187 @@
+use cardinal_core::uml::{compartments, is_stereotype};
+use cardinal_core::{Diagram, Element};
+
+use super::*;
+
+const CLASSES: &[&str] = &[
+    "uml_class",
+    "uml_interface",
+    "uml_abstract_class",
+    "uml_enumeration",
+];
+
+/// What kind of classifier a box is, from its stereotype or, failing that, the shape it was made from.
+#[derive(Clone, Copy, PartialEq)]
+enum Classifier {
+    Class,
+    Interface,
+    Abstract,
+    Enumeration,
+}
+
+/// A class box split into its parts.
+struct Class<'a> {
+    e: &'a Element,
+    classifier: Classifier,
+    name: &'a str,
+    /// Stereotypes other than the one that decided [`Class::classifier`], without their guillemets.
+    stereotypes: Vec<&'a str>,
+    /// The compartments after the name block, each a list of trimmed, non-blank members.
+    members: Vec<Vec<&'a str>>,
+}
+
+fn unwrap_stereotype(line: &str) -> &str {
+    line.trim()
+        .trim_start_matches('«')
+        .trim_end_matches('»')
+        .trim_start_matches("<<")
+        .trim_end_matches(">>")
+        .trim()
+}
+
+fn classifier_of(stereotype: &str) -> Option<Classifier> {
+    match stereotype.to_lowercase().as_str() {
+        "interface" => Some(Classifier::Interface),
+        "abstract" => Some(Classifier::Abstract),
+        "enumeration" | "enum" => Some(Classifier::Enumeration),
+        _ => None,
+    }
+}
+
+impl<'a> Class<'a> {
+    fn parse(e: &'a Element) -> Self {
+        let parts = compartments(&e.text);
+        let header = parts.first().cloned().unwrap_or_default();
+        let all_stereotypes: Vec<&str> = header
+            .iter()
+            .filter(|l| is_stereotype(l))
+            .map(|l| unwrap_stereotype(l))
+            .collect();
+        let from_shape = match super::shape_id(e) {
+            Some("uml_interface") => Classifier::Interface,
+            Some("uml_abstract_class") => Classifier::Abstract,
+            Some("uml_enumeration") => Classifier::Enumeration,
+            _ => Classifier::Class,
+        };
+        let classifier = all_stereotypes
+            .iter()
+            .find_map(|s| classifier_of(s))
+            .unwrap_or(from_shape);
+        Class {
+            e,
+            classifier,
+            name: header
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !is_stereotype(l))
+                .unwrap_or("Class"),
+            stereotypes: all_stereotypes
+                .into_iter()
+                .filter(|s| classifier_of(s).is_none())
+                .collect(),
+            members: parts
+                .iter()
+                .skip(1)
+                .map(|c| {
+                    c.iter()
+                        .map(|m| m.trim())
+                        .filter(|m| !m.is_empty())
+                        .collect()
+                })
+                .collect(),
+        }
+    }
+}
+
+fn classes(d: &Diagram) -> Vec<Class<'_>> {
+    super::shapes(d, CLASSES).map(Class::parse).collect()
+}
+
+/// Mermaid `classDiagram`: each class declared with its label, annotations and members as `Id : member`
+/// lines, then one line per relationship between two classes.
+pub(super) fn mermaid(d: &Diagram) -> String {
+    let classes = classes(d);
+    let ids = idents(classes.iter().map(|c| c.e), |e| {
+        classes
+            .iter()
+            .find(|c| c.e.id == e.id)
+            .map_or("Class", |c| c.name)
+    });
+    let mut out = Dialect::Mermaid.header(d, "classDiagram");
+    for c in &classes {
+        let id = &ids[&c.e.id];
+        if id.as_str() == c.name {
+            out.push_str(&format!("    class {id}\n"));
+        } else {
+            out.push_str(&format!("    class {id}[\"{}\"]\n", one_line(c.name)));
+        }
+        let annotation = match c.classifier {
+            Classifier::Interface => Some("interface"),
+            Classifier::Abstract => Some("abstract"),
+            Classifier::Enumeration => Some("enumeration"),
+            Classifier::Class => None,
+        };
+        for a in annotation.into_iter().chain(c.stereotypes.iter().copied()) {
+            out.push_str(&format!("    <<{a}>> {id}\n"));
+        }
+        for m in c.members.iter().flatten() {
+            out.push_str(&format!("    {id} : {}\n", one_line(m)));
+        }
+    }
+    out.push_str(&relations(d, &ids));
+    out
+}
+
+/// PlantUML class diagram: each classifier with its keyword (`class`, `interface`, `abstract class`, `enum`),
+/// extra stereotypes and its compartments separated by `--`, then the relationships.
+pub(super) fn plantuml(d: &Diagram) -> String {
+    let classes = classes(d);
+    let ids = idents(classes.iter().map(|c| c.e), |e| {
+        classes
+            .iter()
+            .find(|c| c.e.id == e.id)
+            .map_or("Class", |c| c.name)
+    });
+    let mut out = Dialect::PlantUml.header(d, "");
+    for c in &classes {
+        let keyword = match c.classifier {
+            Classifier::Class => "class",
+            Classifier::Interface => "interface",
+            Classifier::Abstract => "abstract class",
+            Classifier::Enumeration => "enum",
+        };
+        let stereotypes: String = c.stereotypes.iter().map(|s| format!(" <<{s}>>")).collect();
+        out.push_str(&format!(
+            "{keyword} \"{}\" as {}{stereotypes} {{\n",
+            one_line(c.name),
+            ids[&c.e.id]
+        ));
+        for (i, compartment) in c.members.iter().enumerate() {
+            if i > 0 {
+                out.push_str("  --\n");
+            }
+            for m in compartment {
+                out.push_str(&format!("  {m}\n"));
+            }
+        }
+        out.push_str("}\n");
+    }
+    out.push_str(&relations(d, &ids));
+    out.push_str(Dialect::PlantUml.footer());
+    out
+}
+
+/// One relationship line per link whose two ends are classes. Mermaid and PlantUML share the arrow syntax.
+fn relations(d: &Diagram, ids: &HashMap<ElementId, String>) -> String {
+    let mut out = String::new();
+    for link in Link::all(d) {
+        let (Some(a), Some(b)) = (ids.get(&link.a), ids.get(&link.b)) else {
+            continue;
+        };
+        out.push_str(&format!(
+            "{}\n",
+            relation_line(link.relation(d), a, b, &link)
+        ));
+    }
+    out
+}

@@ -8,11 +8,15 @@ use cardinal_core::*;
 use crate::graph;
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports the logical tables of `d` as a PlantUML entity-relationship diagram.
+/// Exports `d` as PlantUML: the matching UML diagram for the UML kinds, otherwise the logical tables as an
+/// entity-relationship diagram.
 ///
 /// Primary-key fields come first, above a `--` rule. Columns carry `PK`, `FK` and `UQ` stereotypes and a
 /// leading `*` when mandatory. Foreign keys draw crow's-foot lines, solid when identifying and dotted otherwise.
 pub fn plantuml(d: &Diagram) -> String {
+    if let Some(uml) = crate::uml::plantuml(d) {
+        return uml;
+    }
     let mut out = String::from("@startuml\n");
     if !d.name.trim().is_empty() {
         out.push_str(&format!("title {}\n", d.name.replace('\n', " ")));

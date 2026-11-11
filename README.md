@@ -6,6 +6,7 @@ Cardinal is a native, open-source diagramming and data-modeling tool written in 
 - Guided conversion from conceptual to logical model, kept in sync afterwards.
 - SQL DDL generation and migrations for several dialects, plus reverse engineering from live databases.
 - Flowcharts, activity diagrams, WBS and free-form drawings.
+- UML class, use case, sequence and state machine diagrams, exported to Mermaid and PlantUML.
 - Import and export: Mermaid, DBML, PlantUML, Prisma, TikZ, PNG, SVG and PDF.
 - Models as text: a [text format](docs/text-format.md) that round-trips with the diagram.
 - Opens files made with brModelo 3 (`.brM3`, `.xml`).

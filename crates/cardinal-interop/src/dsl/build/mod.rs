@@ -81,10 +81,12 @@ fn add_line(d: &mut Diagram, a: ElementId, b: ElementId, smart: bool) -> Element
             a: LineEnd {
                 element: Some(a),
                 arrow: false,
+                ..Default::default()
             },
             b: LineEnd {
                 element: Some(b),
                 arrow: false,
+                ..Default::default()
             },
             points: vec![pa, pb],
             smart,

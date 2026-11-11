@@ -1,0 +1,172 @@
+use std::collections::HashMap;
+
+use cardinal_core::uml::Relation;
+use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind};
+
+use crate::util::{ident_map, plain_quote};
+
+/// Class diagrams: classifiers with their compartments and the seven class relationships.
+mod class;
+/// Sequence diagrams: lifelines left to right, messages top to bottom, combined fragments as blocks.
+mod sequence;
+/// State machines: states, pseudo-states and transitions, in the syntax Mermaid and PlantUML share.
+mod state;
+/// Use case diagrams: actors, use cases grouped by system boundary, and their relationships.
+mod use_case;
+
+/// Mermaid source for a UML diagram, or `None` for non-UML kinds and for use case diagrams, which Mermaid cannot draw.
+pub(crate) fn mermaid(d: &Diagram) -> Option<String> {
+    match d.kind {
+        DiagramKind::Class => Some(class::mermaid(d)),
+        DiagramKind::Sequence => Some(sequence::mermaid(d)),
+        DiagramKind::State => Some(state::write(d, Dialect::Mermaid)),
+        _ => None,
+    }
+}
+
+/// PlantUML source for a UML diagram, or `None` for non-UML kinds.
+pub(crate) fn plantuml(d: &Diagram) -> Option<String> {
+    match d.kind {
+        DiagramKind::Class => Some(class::plantuml(d)),
+        DiagramKind::UseCase => Some(use_case::plantuml(d)),
+        DiagramKind::Sequence => Some(sequence::plantuml(d)),
+        DiagramKind::State => Some(state::write(d, Dialect::PlantUml)),
+        _ => None,
+    }
+}
+
+/// Target text format, for the writers whose output differs only in a few keywords.
+#[derive(Clone, Copy, PartialEq)]
+enum Dialect {
+    Mermaid,
+    PlantUml,
+}
+
+impl Dialect {
+    /// The opening lines: title, then the diagram keyword (`classDiagram`, `stateDiagram-v2`, ...).
+    /// PlantUML always opens with `@startuml` and takes no keyword.
+    fn header(self, d: &Diagram, keyword: &str) -> String {
+        let title = d.name.trim();
+        match self {
+            Dialect::Mermaid if title.is_empty() => format!("{keyword}\n"),
+            Dialect::Mermaid => format!("---\ntitle: \"{}\"\n---\n{keyword}\n", plain_quote(title)),
+            Dialect::PlantUml if title.is_empty() => "@startuml\n".into(),
+            Dialect::PlantUml => format!("@startuml\ntitle {}\n", plain_quote(title)),
+        }
+    }
+
+    /// The closing line, if the format has one.
+    fn footer(self) -> &'static str {
+        match self {
+            Dialect::Mermaid => "",
+            Dialect::PlantUml => "@enduml\n",
+        }
+    }
+}
+
+/// Catalogue id of a shape element, or `None` for other kinds.
+fn shape_id(e: &Element) -> Option<&str> {
+    match &e.kind {
+        ElementKind::Shape { shape } => Some(shape),
+        _ => None,
+    }
+}
+
+/// Shapes of `d` whose catalogue id is in `ids`, in list order.
+fn shapes<'a>(d: &'a Diagram, ids: &'a [&str]) -> impl Iterator<Item = &'a Element> {
+    d.elements
+        .iter()
+        .filter(move |e| shape_id(e).is_some_and(|s| ids.contains(&s)))
+}
+
+/// A line with both ends attached, as `(line, a, b)`.
+struct Link<'a> {
+    line: &'a Element,
+    a: ElementId,
+    b: ElementId,
+}
+
+impl<'a> Link<'a> {
+    /// Every attached line of `d`, in list order.
+    fn all(d: &'a Diagram) -> impl Iterator<Item = Link<'a>> {
+        d.elements.iter().filter_map(|e| {
+            let l = e.line()?;
+            Some(Link {
+                line: e,
+                a: l.a.element?,
+                b: l.b.element?,
+            })
+        })
+    }
+
+    /// The UML relationship the line shows, among those its diagram kind offers.
+    fn relation(&self, d: &Diagram) -> Option<Relation> {
+        Relation::of(self.line, Relation::for_kind(d.kind))
+    }
+
+    /// The line text on one line, or `None` when blank. Include and extend stereotypes are left out, since
+    /// the arrow already says it.
+    fn text(&self) -> Option<String> {
+        let t = one_line(&self.line.text);
+        let stereotype = Relation::ALL
+            .iter()
+            .any(|r| r.stereotype() == Some(t.as_str()));
+        (!t.is_empty() && !stereotype).then_some(t)
+    }
+}
+
+/// The text of `s` on a single line, quotes made safe.
+fn one_line(s: &str) -> String {
+    plain_quote(s.trim())
+}
+
+/// Unique identifiers for `elements`, derived from `name` of each.
+fn idents<'a>(
+    elements: impl Iterator<Item = &'a Element>,
+    name: impl Fn(&'a Element) -> &'a str,
+) -> HashMap<ElementId, String> {
+    ident_map(elements.map(|e| (e.id, name(e))))
+}
+
+/// A relationship line between two named nodes in the arrow syntax Mermaid class diagrams and PlantUML share,
+/// such as `Order "1" *-- "1..*" Item : holds`.
+///
+/// The whole of a composition or aggregation and the parent of a generalization or realization go on the left,
+/// so the decoration reads as in UML.
+fn relation_line(rel: Option<Relation>, a: &str, b: &str, link: &Link) -> String {
+    let (la, lb) = link
+        .line
+        .line()
+        .map_or(("", ""), |l| (l.a.label.as_str(), l.b.label.as_str()));
+    let (left, arrow, right, l_label, r_label) = match rel {
+        Some(Relation::Generalization) => (b, "<|--", a, lb, la),
+        Some(Relation::Realization) => (b, "<|..", a, lb, la),
+        Some(Relation::Composition) => (b, "*--", a, lb, la),
+        Some(Relation::Aggregation) => (b, "o--", a, lb, la),
+        Some(Relation::DirectedAssociation) => (a, "-->", b, la, lb),
+        Some(Relation::Dependency | Relation::Include | Relation::Extend) => (a, "..>", b, la, lb),
+        _ => (a, "--", b, la, lb),
+    };
+    let quoted = |s: &str| (!s.trim().is_empty()).then(|| format!("\"{}\"", plain_quote(s.trim())));
+    let parts: Vec<String> = [
+        Some(left.to_string()),
+        quoted(l_label),
+        Some(arrow.to_string()),
+        quoted(r_label),
+        Some(right.to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let text = match rel.and_then(|r| r.stereotype()) {
+        Some(st) => Some(st.replace('«', "<<").replace('»', ">>")),
+        None => link.text(),
+    };
+    match text {
+        Some(t) => format!("{} : {t}", parts.join(" ")),
+        None => parts.join(" "),
+    }
+}
+
+#[cfg(test)]
+mod tests;

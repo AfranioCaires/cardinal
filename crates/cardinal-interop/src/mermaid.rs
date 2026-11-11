@@ -15,7 +15,8 @@ use cardinal_core::*;
 use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports `d` as a Mermaid `erDiagram`.
+/// Exports `d` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
+/// Mermaid draws, an `erDiagram` otherwise.
 ///
 /// Logical diagrams list each table with `PK`/`FK`/`UK` markers and draw one line per foreign key
 /// (solid when the key is part of the primary key, dotted otherwise). Any other kind is treated as conceptual:
@@ -23,6 +24,9 @@ use crate::util::{self, crow_left, crow_right, plain_quote};
 /// single labelled line, and n-ary or attributed relationships are reified as boxes.
 /// [`crate::parse_mermaid`] reads this output back.
 pub fn mermaid(d: &Diagram) -> String {
+    if let Some(uml) = crate::uml::mermaid(d) {
+        return uml;
+    }
     match d.kind {
         DiagramKind::Logical => logical(d),
         _ => conceptual(d),

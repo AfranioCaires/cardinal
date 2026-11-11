@@ -23,7 +23,8 @@ Cardinal is a free, open-source diagramming tool with first-class data modeling.
 - draw conceptual ER diagrams (Heuser/Chen notation, with unions and specializations);
 - convert them to a logical model through a guided conversion, and keep the two in sync;
 - generate SQL DDL and migrations, or reverse-engineer a model from a live database;
-- draw flowcharts, activity diagrams, WBS charts and free-form diagrams.
+- draw flowcharts, activity diagrams, WBS charts and free-form diagrams;
+- draw UML class, use case, sequence and state machine diagrams, and export them to Mermaid and PlantUML.
 
 The scope widened on 2026-11-09 from a brModelo successor to a general diagramming tool. Data modeling becomes one mode among many. Next on the roadmap: draw.io support, with its shape libraries including system design, then Excalidraw, implemented natively without a webview.
 

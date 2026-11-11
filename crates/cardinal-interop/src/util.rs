@@ -29,7 +29,7 @@ pub(crate) fn ascii_ident(s: &str) -> String {
 #[derive(Default)]
 pub(crate) struct Namer {
     used: HashSet<String>,
-    /// /// Compare names case-insensitively when checking for collisions.
+    /// Compare names case-insensitively when checking for collisions.
     pub fold: bool,
 }
 

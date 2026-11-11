@@ -8,6 +8,9 @@
 //! relationships, specializations) and never mutate the diagram. Generated headers
 //! go through `cardinal_i18n::tr!`, so exports follow the UI language.
 //!
+//! Both also write the UML kinds: class, sequence and state diagrams in Mermaid, and
+//! those plus use case diagrams in PlantUML.
+//!
 //! Mermaid is the only format that also reads. [`mermaid_to_dsl`] rewrites an `erDiagram`
 //! as DSL source, [`parse_mermaid`] builds a new diagram from it and [`apply_mermaid`]
 //! merges it into an existing one. The [`dsl`] module is the editable text form of a
@@ -30,6 +33,12 @@ mod mermaid_read;
 mod plantuml;
 mod prisma;
 mod tikz;
+/// Mermaid and PlantUML writers for the UML diagram kinds (class, use case, sequence and state machine).
+///
+/// [`mermaid`] and [`plantuml`] hand UML diagrams to [`uml::mermaid`] and [`uml::plantuml`] before
+/// falling back to their entity-relationship output. Relationships are recognized through
+/// `cardinal_core::uml::Relation`, so a line drawn with the inspector presets exports with its UML arrow.
+mod uml;
 mod util;
 
 pub use dbml::dbml;
