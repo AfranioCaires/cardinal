@@ -5,10 +5,14 @@
 //! call for each shape (quads for rectangles and circles, paths otherwise). At very small zoom text is replaced by a gray bar,
 //! since shaping thousands of unreadable glyphs is the main cost of a zoomed-out frame.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use cardinal_core::{Point, Rect};
 use gpui::{
-    font, point, px, quad, size, App, Background, Bounds, FontStyle, FontWeight, Hsla, PathBuilder,
-    Pixels, Rgba, TextAlign, TextRun, Window,
+    font, point, px, quad, size, App, Background, Bounds, Corners, FontStyle, FontWeight, Hsla,
+    PathBuilder, Pixels, RenderImage, Rgba, TextAlign, TextRun, Window,
 };
 
 use crate::render::scene::{Align, Prim, Stroke};
@@ -111,6 +115,7 @@ fn extent(p: &Prim) -> Rect {
             Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y).inflate(pad(stroke) + 1.0)
         }
         Prim::Text(t) => t.rect.inflate(t.size * 2.0),
+        Prim::Image { r, .. } => *r,
     }
 }
 
@@ -207,6 +212,7 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                     stroke_poly(v, pts, *closed, s, window);
                 }
             }
+            Prim::Image { r, icon } => paint_icon(v, *r, icon, window),
             Prim::Text(t) => {
                 let size_px = t.size * v.zoom;
                 if size_px < GREEK_BELOW_PX {
@@ -268,14 +274,8 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                     Align::Right => b.origin.x + b.size.width - w,
                 };
                 let y = b.origin.y + (b.size.height - line_h) / 2.0;
-                let _ = shaped.paint_background(
-                    point(x, y),
-                    line_h,
-                    TextAlign::Left,
-                    None,
-                    window,
-                    cx,
-                );
+                let _ =
+                    shaped.paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx);
                 let _ = shaped.paint(point(x, y), line_h, TextAlign::Left, None, window, cx);
             }
         }
@@ -305,4 +305,48 @@ fn greek(t: &crate::render::scene::TextPrim, v: &View, window: &mut Window) {
         gpui::transparent_black(),
         Default::default(),
     ));
+}
+
+thread_local! {
+    /// Icon pictures already handed to GPUI, by icon and side in pixels; `None` for an icon that failed to draw.
+    static ICON_IMAGES: RefCell<HashMap<(&'static str, u32), Option<Arc<RenderImage>>>> =
+        RefCell::default();
+}
+
+/// Paints service icon `id` in the largest square centered in `r`, from a picture drawn at its on-screen size
+/// rounded up to 16 pixels so zooming reuses pictures.
+fn paint_icon(v: &View, r: Rect, id: &'static str, window: &mut Window) {
+    let s = r.w.min(r.h);
+    let square = Rect::new(r.x + (r.w - s) / 2.0, r.y + (r.h - s) / 2.0, s, s);
+    let side = ((s * v.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
+    if let Some(image) = icon_picture(id, side) {
+        let b = v.rect(square);
+        let _ = window.paint_image(b, b, Corners::default(), image, 0, false);
+    }
+}
+
+/// Service icon `id` drawn `side` pixels square, kept for the next frame; `None` when it is not bundled or fails to draw.
+pub(crate) fn icon_picture(id: &'static str, side: u32) -> Option<Arc<RenderImage>> {
+    ICON_IMAGES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() > 768 {
+            cache.clear();
+        }
+        cache
+            .entry((id, side))
+            .or_insert_with(|| icon_image(id, side))
+            .clone()
+    })
+}
+
+/// Icon `id` drawn `side` pixels square in the straight-alpha BGRA layout GPUI uploads.
+fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
+    let pix = crate::render::services::find(id)?.raster(side, side)?;
+    let mut data = Vec::with_capacity(pix.data().len());
+    for px in pix.pixels() {
+        let c = px.demultiply();
+        data.extend([c.blue(), c.green(), c.red(), c.alpha()]);
+    }
+    let buffer = image::RgbaImage::from_raw(side, side, data)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }

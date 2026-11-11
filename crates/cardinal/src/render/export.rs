@@ -190,6 +190,20 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
                     stroke_attr(stroke)
                 );
             }
+            Prim::Image { r, icon } => {
+                let Some(found) = crate::render::services::find(icon) else {
+                    continue;
+                };
+                let data = base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD,
+                    found.source().as_bytes(),
+                );
+                let _ = writeln!(
+                    s,
+                    "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" href=\"data:image/svg+xml;base64,{data}\"/>",
+                    r.x, r.y, r.w, r.h
+                );
+            }
             Prim::Text(tp) => {
                 let (x, anchor) = match tp.align {
                     Align::Left => (tp.rect.x, "start"),

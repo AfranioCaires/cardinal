@@ -238,6 +238,7 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
             out.extend(super::icons::icon(i, tile_icon(r)));
             out
         }
+        Glyph::Service => vec![part(rounded(r, (r.h * 0.12).min(8.0)), true, false)],
         Glyph::Rect | Glyph::Bare => vec![part(
             vec![
                 p(r.x, r.y),
@@ -435,6 +436,7 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             let band = actor_band(r);
             Some(Rect::new(r.x - 40.0, r.bottom() - band, r.w + 80.0, band))
         }
+        Glyph::Service => Some(Rect::new(r.x - 40.0, r.bottom() + 4.0, r.w + 80.0, 18.0)),
         Glyph::Package => Some(Rect::new(
             r.x + 8.0,
             r.y + package_tab(r) + 4.0,

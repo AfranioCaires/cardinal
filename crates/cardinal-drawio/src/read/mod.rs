@@ -241,6 +241,10 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
     );
     e.style = shape::element_style(&s, r, rounded);
     e.locked = s.flag("locked");
+    if let Some(icon) = s.get(keys::ICON) {
+        e.extra
+            .insert(cardinal_core::extra::ICON.into(), icon.to_string());
+    }
     preserve(c, &mut e.extra);
     if c.relative() {
         if let Some(off) = c.geometry_point("offset") {

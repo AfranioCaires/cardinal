@@ -1,0 +1,125 @@
+use std::borrow::Cow;
+
+use resvg::{tiny_skia, usvg};
+
+/// One icon of the bundled service icon packs, listed in `assets/icons/manifest.json`.
+#[derive(Debug)]
+pub struct ServiceIcon {
+    /// `set/name`, such as `aws/ec2`; what elements store to show the icon.
+    pub id: &'static str,
+    /// `aws`, `azure`, `gcp` or `brands`.
+    pub set: &'static str,
+    /// The product name, such as `Amazon EC2`.
+    pub label: &'static str,
+    /// What the service does, such as `database` or `messaging`.
+    pub category: &'static str,
+    /// The brand color a monochrome glyph is filled with, as `#rrggbb`; `None` for icons drawn in their own colors.
+    pub color: Option<&'static str>,
+    /// The SVG file as shipped upstream.
+    pub svg: &'static [u8],
+}
+
+/// Every bundled icon, in manifest order: grouped by set, then by category.
+pub const ICONS: &[ServiceIcon] = include!(concat!(env!("OUT_DIR"), "/service_icons.rs"));
+
+/// The icon stored as `id`, if it is bundled.
+pub fn find(id: &str) -> Option<&'static ServiceIcon> {
+    ICONS.iter().find(|i| i.id == id)
+}
+
+impl ServiceIcon {
+    /// The SVG text, with a monochrome glyph filled in its brand color.
+    pub fn source(&self) -> Cow<'static, str> {
+        let text = std::str::from_utf8(self.svg).unwrap_or_default();
+        match self.color {
+            Some(c) => Cow::Owned(text.replacen("<svg ", &format!("<svg fill=\"{c}\" "), 1)),
+            None => Cow::Borrowed(text),
+        }
+    }
+
+    /// The icon drawn into a `w` by `h` pixel picture, fitted and centered, with premultiplied alpha.
+    pub fn raster(&self, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+        let tree = usvg::Tree::from_str(&self.source(), &usvg::Options::default()).ok()?;
+        let mut pix = tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
+        let size = tree.size();
+        let k = (w as f32 / size.width()).min(h as f32 / size.height());
+        let dx = (w as f32 - size.width() * k) / 2.0;
+        let dy = (h as f32 - size.height() * k) / 2.0;
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy),
+            &mut pix.as_mut(),
+        );
+        Some(pix)
+    }
+}
+
+/// A copy of `d` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
+/// reading the file back restores them.
+pub fn drawio_ready(d: &cardinal_core::Diagram) -> cardinal_core::Diagram {
+    use base64::Engine as _;
+    let mut out = d.clone();
+    for e in &mut out.elements {
+        let Some(icon) = e
+            .extra
+            .get(cardinal_core::extra::ICON)
+            .and_then(|id| find(id))
+        else {
+            continue;
+        };
+        let data = base64::engine::general_purpose::STANDARD.encode(icon.source().as_bytes());
+        let style = format!(
+            "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;\
+             cardinalShape=sys_icon;{}={};image=data:image/svg+xml,{data};",
+            cardinal_drawio::keys::ICON,
+            icon.id
+        );
+        e.extra.insert(cardinal_drawio::keys::STYLE.into(), style);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_icon_draws_and_ids_are_unique() {
+        let mut ids = std::collections::HashSet::new();
+        for icon in ICONS {
+            assert!(ids.insert(icon.id), "{} is listed twice", icon.id);
+            let pix = icon
+                .raster(32, 32)
+                .unwrap_or_else(|| panic!("{} does not parse", icon.id));
+            assert!(
+                pix.pixels().iter().any(|p| p.alpha() > 0),
+                "{} draws nothing",
+                icon.id
+            );
+        }
+        assert!(ICONS.len() > 250);
+    }
+
+    #[test]
+    fn icons_survive_a_draw_io_round_trip_and_carry_their_picture() {
+        use cardinal_core::{edit, extra, shapes, Diagram, DiagramKind, Point};
+        let mut d = Diagram::new(DiagramKind::SystemDesign, "icons");
+        let def = shapes::def("sys_icon").unwrap();
+        let id = edit::create_shape(&mut d, def, Point::new(100.0, 100.0));
+        d.get_mut(id)
+            .unwrap()
+            .extra
+            .insert(extra::ICON.into(), "aws/ec2".into());
+        let xml = cardinal_drawio::write(&[("icons", &drawio_ready(&d))]);
+        assert!(xml.contains("image=data:image/svg+xml,"));
+        let back = cardinal_drawio::read(&xml).unwrap();
+        let e = &back[0].diagram.elements[0];
+        assert!(
+            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_icon")
+        );
+        assert_eq!(
+            e.extra.get(extra::ICON).map(String::as_str),
+            Some("aws/ec2")
+        );
+    }
+}

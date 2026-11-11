@@ -69,6 +69,7 @@ sys_queue = "Fila"
 sys_database = "Banco de dados"
 sys_bucket = "Armazenamento de objetos"
 sys_external = "API externa"
+sys_icon = "Ícone de serviço"
 sys_zone = "Região / rede"
 
 [text]

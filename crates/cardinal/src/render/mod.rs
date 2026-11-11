@@ -20,6 +20,8 @@ pub mod notation;
 pub mod paint;
 pub mod pdf;
 pub mod scene;
+/// The bundled AWS, Azure, Google Cloud and brand icons.
+pub mod services;
 
 /// Excalifont, the font of hand-drawn diagrams ([`scene::HAND_FONT`]), registered at startup and embedded in exports.
 pub const HAND_FONT_DATA: &[u8] = include_bytes!("../../assets/fonts/Excalifont-Regular.ttf");

@@ -18,6 +18,8 @@ pub const SEED: &str = "seed";
 pub const ROUGHNESS: &str = "roughness";
 /// Element extra: how a hand-drawn shape is filled: `hachure`, `cross-hatch` or `solid` (the default).
 pub const FILL_STYLE: &str = "fill_style";
+/// Shape extra: the bundled service icon it shows, as `set/name` such as `aws/ec2`.
+pub const ICON: &str = "icon";
 /// Element extra: width of its outline in diagram units, overriding the kind's own.
 pub const STROKE_WIDTH: &str = "stroke_width";
 /// Element extra: `dashed` or `dotted` outline; solid when absent.

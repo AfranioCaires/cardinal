@@ -31,10 +31,12 @@ pub enum Side {
     Comments,
     Layers,
     Library,
+    /// Service icons; system design and free diagrams only.
+    Icons,
 }
 
 impl Side {
-    const ALL: [Side; 7] = [
+    const ALL: [Side; 8] = [
         Side::Inspector,
         Side::Check,
         Side::Sql,
@@ -42,6 +44,7 @@ impl Side {
         Side::Comments,
         Side::Layers,
         Side::Library,
+        Side::Icons,
     ];
 
     fn label(self) -> &'static str {
@@ -53,6 +56,7 @@ impl Side {
             Side::Comments => tr!("side.comments"),
             Side::Layers => tr!("side.layers"),
             Side::Library => tr!("side.library"),
+            Side::Icons => tr!("side.icons"),
         }
     }
 
@@ -62,6 +66,7 @@ impl Side {
             Side::Check | Side::Sql => {
                 matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
             }
+            Side::Icons => matches!(kind, DiagramKind::SystemDesign | DiagramKind::Free),
         }
     }
 }
@@ -185,7 +190,11 @@ impl Workspace {
             .gap(px(2.0))
             .overflow_x_scroll();
         let text_tabs = Side::ALL.into_iter().filter(|s| {
-            s.fits(kind) && !matches!(s, Side::Comments | Side::Layers | Side::Library)
+            s.fits(kind)
+                && !matches!(
+                    s,
+                    Side::Comments | Side::Layers | Side::Library | Side::Icons
+                )
         });
         for side in text_tabs {
             let active = side == shown;
@@ -247,6 +256,23 @@ impl Workspace {
                             cx.listener(|this, _, _, cx| this.toggle_side(Side::Library, cx)),
                         ),
                     )
+                    .when(Side::Icons.fits(kind), |d| {
+                        d.child(
+                            ui::icon_button(
+                                t,
+                                "side-icons",
+                                IconName::Server,
+                                shown == Side::Icons,
+                            )
+                            .tooltip(|w, cx| {
+                                gpui_component::tooltip::Tooltip::new(tr!("side.icons"))
+                                    .build(w, cx)
+                            })
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.toggle_side(Side::Icons, cx)),
+                            ),
+                        )
+                    })
                     .child(
                         ui::icon_button(t, "side-layers", IconName::Layers, shown == Side::Layers)
                             .tooltip(|w, cx| {
@@ -307,6 +333,7 @@ impl Workspace {
             Side::Comments => self.render_comments(t, window, cx).into_any_element(),
             Side::Layers => self.render_layers(t, cx).into_any_element(),
             Side::Library => self.render_library(t, cx).into_any_element(),
+            Side::Icons => self.render_icons(t, cx).into_any_element(),
         };
         div()
             .relative()
@@ -359,6 +386,10 @@ pub struct Panes {
     pub show_resolved: bool,
     /// Inline editor of the comment pin being written on the canvas.
     pub pin_input: gpui::Entity<TextareaState>,
+    /// Search box of the icons panel.
+    pub icon_search: gpui::Entity<gpui_component::input::InputState>,
+    /// The set the icons panel shows: 0 for all, then AWS, Azure, Google Cloud and brands.
+    pub icon_set: usize,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -412,7 +443,15 @@ impl Panes {
         let cursor_sub = cx.observe_in(&dsl_input, window, |ws: &mut Workspace, _, window, cx| {
             ws.follow_text_cursor(window, cx);
         });
-        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub];
+        let icon_search = cx.new(|cx| {
+            gpui_component::input::InputState::new(window, cx).placeholder(tr!("side.icons_search"))
+        });
+        let icon_sub = cx.subscribe(&icon_search, |_, _, ev: &InputEvent, cx| {
+            if let InputEvent::Change = ev {
+                cx.notify();
+            }
+        });
+        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub, icon_sub];
         Self {
             dsl_input,
             dsl_highlight: None,
@@ -433,6 +472,8 @@ impl Panes {
             reply_to: None,
             show_resolved: false,
             pin_input,
+            icon_search,
+            icon_set: 0,
             _subs: subs,
         }
     }

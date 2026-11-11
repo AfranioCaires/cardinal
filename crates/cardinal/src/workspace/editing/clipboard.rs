@@ -172,6 +172,7 @@ impl Workspace {
             part.elements.retain(|e| ids.contains(&e.id));
         }
         let n = part.elements.len();
+        let part = crate::render::services::drawio_ready(&part);
         let xml = cardinal_drawio::write(&[(part.name.as_str(), &part)]);
         cx.write_to_clipboard(ClipboardItem::new_string(xml));
         self.say(tr_n!("workspace.copied_drawio_n", n), Tone::Info);

@@ -1,0 +1,2394 @@
+[
+  {
+    "id": "aws/ec2",
+    "set": "aws",
+    "label": "Amazon EC2",
+    "category": "compute",
+    "file": "aws/ec2.svg",
+    "color": null
+  },
+  {
+    "id": "aws/ec2-auto-scaling",
+    "set": "aws",
+    "label": "Amazon EC2 Auto Scaling",
+    "category": "compute",
+    "file": "aws/ec2-auto-scaling.svg",
+    "color": null
+  },
+  {
+    "id": "aws/batch",
+    "set": "aws",
+    "label": "AWS Batch",
+    "category": "compute",
+    "file": "aws/batch.svg",
+    "color": null
+  },
+  {
+    "id": "aws/elastic-beanstalk",
+    "set": "aws",
+    "label": "AWS Elastic Beanstalk",
+    "category": "compute",
+    "file": "aws/elastic-beanstalk.svg",
+    "color": null
+  },
+  {
+    "id": "aws/app-runner",
+    "set": "aws",
+    "label": "AWS App Runner",
+    "category": "compute",
+    "file": "aws/app-runner.svg",
+    "color": null
+  },
+  {
+    "id": "aws/lambda",
+    "set": "aws",
+    "label": "AWS Lambda",
+    "category": "serverless",
+    "file": "aws/lambda.svg",
+    "color": null
+  },
+  {
+    "id": "aws/fargate",
+    "set": "aws",
+    "label": "AWS Fargate",
+    "category": "serverless",
+    "file": "aws/fargate.svg",
+    "color": null
+  },
+  {
+    "id": "aws/step-functions",
+    "set": "aws",
+    "label": "AWS Step Functions",
+    "category": "serverless",
+    "file": "aws/step-functions.svg",
+    "color": null
+  },
+  {
+    "id": "aws/ecs",
+    "set": "aws",
+    "label": "Amazon ECS",
+    "category": "containers",
+    "file": "aws/ecs.svg",
+    "color": null
+  },
+  {
+    "id": "aws/eks",
+    "set": "aws",
+    "label": "Amazon EKS",
+    "category": "containers",
+    "file": "aws/eks.svg",
+    "color": null
+  },
+  {
+    "id": "aws/ecr",
+    "set": "aws",
+    "label": "Amazon ECR",
+    "category": "containers",
+    "file": "aws/ecr.svg",
+    "color": null
+  },
+  {
+    "id": "aws/api-gateway",
+    "set": "aws",
+    "label": "Amazon API Gateway",
+    "category": "api",
+    "file": "aws/api-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "aws/appsync",
+    "set": "aws",
+    "label": "AWS AppSync",
+    "category": "api",
+    "file": "aws/appsync.svg",
+    "color": null
+  },
+  {
+    "id": "aws/vpc",
+    "set": "aws",
+    "label": "Amazon VPC",
+    "category": "network",
+    "file": "aws/vpc.svg",
+    "color": null
+  },
+  {
+    "id": "aws/elastic-load-balancing",
+    "set": "aws",
+    "label": "Elastic Load Balancing",
+    "category": "network",
+    "file": "aws/elastic-load-balancing.svg",
+    "color": null
+  },
+  {
+    "id": "aws/direct-connect",
+    "set": "aws",
+    "label": "AWS Direct Connect",
+    "category": "network",
+    "file": "aws/direct-connect.svg",
+    "color": null
+  },
+  {
+    "id": "aws/transit-gateway",
+    "set": "aws",
+    "label": "AWS Transit Gateway",
+    "category": "network",
+    "file": "aws/transit-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "aws/privatelink",
+    "set": "aws",
+    "label": "AWS PrivateLink",
+    "category": "network",
+    "file": "aws/privatelink.svg",
+    "color": null
+  },
+  {
+    "id": "aws/global-accelerator",
+    "set": "aws",
+    "label": "AWS Global Accelerator",
+    "category": "network",
+    "file": "aws/global-accelerator.svg",
+    "color": null
+  },
+  {
+    "id": "aws/site-to-site-vpn",
+    "set": "aws",
+    "label": "AWS Site-to-Site VPN",
+    "category": "network",
+    "file": "aws/site-to-site-vpn.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cloudfront",
+    "set": "aws",
+    "label": "Amazon CloudFront",
+    "category": "cdn",
+    "file": "aws/cloudfront.svg",
+    "color": null
+  },
+  {
+    "id": "aws/route-53",
+    "set": "aws",
+    "label": "Amazon Route 53",
+    "category": "dns",
+    "file": "aws/route-53.svg",
+    "color": null
+  },
+  {
+    "id": "aws/s3",
+    "set": "aws",
+    "label": "Amazon S3",
+    "category": "storage",
+    "file": "aws/s3.svg",
+    "color": null
+  },
+  {
+    "id": "aws/s3-glacier",
+    "set": "aws",
+    "label": "Amazon S3 Glacier",
+    "category": "storage",
+    "file": "aws/s3-glacier.svg",
+    "color": null
+  },
+  {
+    "id": "aws/ebs",
+    "set": "aws",
+    "label": "Amazon EBS",
+    "category": "storage",
+    "file": "aws/ebs.svg",
+    "color": null
+  },
+  {
+    "id": "aws/efs",
+    "set": "aws",
+    "label": "Amazon EFS",
+    "category": "storage",
+    "file": "aws/efs.svg",
+    "color": null
+  },
+  {
+    "id": "aws/backup",
+    "set": "aws",
+    "label": "AWS Backup",
+    "category": "storage",
+    "file": "aws/backup.svg",
+    "color": null
+  },
+  {
+    "id": "aws/rds",
+    "set": "aws",
+    "label": "Amazon RDS",
+    "category": "database",
+    "file": "aws/rds.svg",
+    "color": null
+  },
+  {
+    "id": "aws/aurora",
+    "set": "aws",
+    "label": "Amazon Aurora",
+    "category": "database",
+    "file": "aws/aurora.svg",
+    "color": null
+  },
+  {
+    "id": "aws/dynamodb",
+    "set": "aws",
+    "label": "Amazon DynamoDB",
+    "category": "database",
+    "file": "aws/dynamodb.svg",
+    "color": null
+  },
+  {
+    "id": "aws/documentdb",
+    "set": "aws",
+    "label": "Amazon DocumentDB",
+    "category": "database",
+    "file": "aws/documentdb.svg",
+    "color": null
+  },
+  {
+    "id": "aws/neptune",
+    "set": "aws",
+    "label": "Amazon Neptune",
+    "category": "database",
+    "file": "aws/neptune.svg",
+    "color": null
+  },
+  {
+    "id": "aws/elasticache",
+    "set": "aws",
+    "label": "Amazon ElastiCache",
+    "category": "cache",
+    "file": "aws/elasticache.svg",
+    "color": null
+  },
+  {
+    "id": "aws/memorydb",
+    "set": "aws",
+    "label": "Amazon MemoryDB",
+    "category": "cache",
+    "file": "aws/memorydb.svg",
+    "color": null
+  },
+  {
+    "id": "aws/sqs",
+    "set": "aws",
+    "label": "Amazon SQS",
+    "category": "messaging",
+    "file": "aws/sqs.svg",
+    "color": null
+  },
+  {
+    "id": "aws/sns",
+    "set": "aws",
+    "label": "Amazon SNS",
+    "category": "messaging",
+    "file": "aws/sns.svg",
+    "color": null
+  },
+  {
+    "id": "aws/eventbridge",
+    "set": "aws",
+    "label": "Amazon EventBridge",
+    "category": "messaging",
+    "file": "aws/eventbridge.svg",
+    "color": null
+  },
+  {
+    "id": "aws/kinesis-data-streams",
+    "set": "aws",
+    "label": "Amazon Kinesis Data Streams",
+    "category": "messaging",
+    "file": "aws/kinesis-data-streams.svg",
+    "color": null
+  },
+  {
+    "id": "aws/msk",
+    "set": "aws",
+    "label": "Amazon MSK",
+    "category": "messaging",
+    "file": "aws/msk.svg",
+    "color": null
+  },
+  {
+    "id": "aws/mq",
+    "set": "aws",
+    "label": "Amazon MQ",
+    "category": "messaging",
+    "file": "aws/mq.svg",
+    "color": null
+  },
+  {
+    "id": "aws/athena",
+    "set": "aws",
+    "label": "Amazon Athena",
+    "category": "analytics",
+    "file": "aws/athena.svg",
+    "color": null
+  },
+  {
+    "id": "aws/emr",
+    "set": "aws",
+    "label": "Amazon EMR",
+    "category": "analytics",
+    "file": "aws/emr.svg",
+    "color": null
+  },
+  {
+    "id": "aws/glue",
+    "set": "aws",
+    "label": "AWS Glue",
+    "category": "analytics",
+    "file": "aws/glue.svg",
+    "color": null
+  },
+  {
+    "id": "aws/redshift",
+    "set": "aws",
+    "label": "Amazon Redshift",
+    "category": "analytics",
+    "file": "aws/redshift.svg",
+    "color": null
+  },
+  {
+    "id": "aws/opensearch",
+    "set": "aws",
+    "label": "Amazon OpenSearch Service",
+    "category": "analytics",
+    "file": "aws/opensearch.svg",
+    "color": null
+  },
+  {
+    "id": "aws/iam",
+    "set": "aws",
+    "label": "AWS IAM",
+    "category": "identity",
+    "file": "aws/iam.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cognito",
+    "set": "aws",
+    "label": "Amazon Cognito",
+    "category": "identity",
+    "file": "aws/cognito.svg",
+    "color": null
+  },
+  {
+    "id": "aws/kms",
+    "set": "aws",
+    "label": "AWS KMS",
+    "category": "security",
+    "file": "aws/kms.svg",
+    "color": null
+  },
+  {
+    "id": "aws/secrets-manager",
+    "set": "aws",
+    "label": "AWS Secrets Manager",
+    "category": "security",
+    "file": "aws/secrets-manager.svg",
+    "color": null
+  },
+  {
+    "id": "aws/waf",
+    "set": "aws",
+    "label": "AWS WAF",
+    "category": "security",
+    "file": "aws/waf.svg",
+    "color": null
+  },
+  {
+    "id": "aws/shield",
+    "set": "aws",
+    "label": "AWS Shield",
+    "category": "security",
+    "file": "aws/shield.svg",
+    "color": null
+  },
+  {
+    "id": "aws/guardduty",
+    "set": "aws",
+    "label": "Amazon GuardDuty",
+    "category": "security",
+    "file": "aws/guardduty.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cloudwatch",
+    "set": "aws",
+    "label": "Amazon CloudWatch",
+    "category": "monitoring",
+    "file": "aws/cloudwatch.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cloudtrail",
+    "set": "aws",
+    "label": "AWS CloudTrail",
+    "category": "monitoring",
+    "file": "aws/cloudtrail.svg",
+    "color": null
+  },
+  {
+    "id": "aws/x-ray",
+    "set": "aws",
+    "label": "AWS X-Ray",
+    "category": "monitoring",
+    "file": "aws/x-ray.svg",
+    "color": null
+  },
+  {
+    "id": "aws/managed-grafana",
+    "set": "aws",
+    "label": "Amazon Managed Grafana",
+    "category": "monitoring",
+    "file": "aws/managed-grafana.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cloudformation",
+    "set": "aws",
+    "label": "AWS CloudFormation",
+    "category": "devops",
+    "file": "aws/cloudformation.svg",
+    "color": null
+  },
+  {
+    "id": "aws/codepipeline",
+    "set": "aws",
+    "label": "AWS CodePipeline",
+    "category": "devops",
+    "file": "aws/codepipeline.svg",
+    "color": null
+  },
+  {
+    "id": "aws/codebuild",
+    "set": "aws",
+    "label": "AWS CodeBuild",
+    "category": "devops",
+    "file": "aws/codebuild.svg",
+    "color": null
+  },
+  {
+    "id": "aws/sagemaker-ai",
+    "set": "aws",
+    "label": "Amazon SageMaker AI",
+    "category": "ml",
+    "file": "aws/sagemaker-ai.svg",
+    "color": null
+  },
+  {
+    "id": "aws/bedrock",
+    "set": "aws",
+    "label": "Amazon Bedrock",
+    "category": "ml",
+    "file": "aws/bedrock.svg",
+    "color": null
+  },
+  {
+    "id": "aws/rekognition",
+    "set": "aws",
+    "label": "Amazon Rekognition",
+    "category": "ml",
+    "file": "aws/rekognition.svg",
+    "color": null
+  },
+  {
+    "id": "aws/ses",
+    "set": "aws",
+    "label": "Amazon SES",
+    "category": "communication",
+    "file": "aws/ses.svg",
+    "color": null
+  },
+  {
+    "id": "aws/amplify",
+    "set": "aws",
+    "label": "AWS Amplify",
+    "category": "client",
+    "file": "aws/amplify.svg",
+    "color": null
+  },
+  {
+    "id": "aws/iot-core",
+    "set": "aws",
+    "label": "AWS IoT Core",
+    "category": "other",
+    "file": "aws/iot-core.svg",
+    "color": null
+  },
+  {
+    "id": "azure/virtual-machine",
+    "set": "azure",
+    "label": "Azure Virtual Machines",
+    "category": "compute",
+    "file": "azure/virtual-machine.svg",
+    "color": null
+  },
+  {
+    "id": "azure/vm-scale-sets",
+    "set": "azure",
+    "label": "Virtual Machine Scale Sets",
+    "category": "compute",
+    "file": "azure/vm-scale-sets.svg",
+    "color": null
+  },
+  {
+    "id": "azure/app-service",
+    "set": "azure",
+    "label": "Azure App Service",
+    "category": "compute",
+    "file": "azure/app-service.svg",
+    "color": null
+  },
+  {
+    "id": "azure/static-web-apps",
+    "set": "azure",
+    "label": "Azure Static Web Apps",
+    "category": "compute",
+    "file": "azure/static-web-apps.svg",
+    "color": null
+  },
+  {
+    "id": "azure/functions",
+    "set": "azure",
+    "label": "Azure Functions",
+    "category": "serverless",
+    "file": "azure/functions.svg",
+    "color": null
+  },
+  {
+    "id": "azure/logic-apps",
+    "set": "azure",
+    "label": "Azure Logic Apps",
+    "category": "serverless",
+    "file": "azure/logic-apps.svg",
+    "color": null
+  },
+  {
+    "id": "azure/container-apps",
+    "set": "azure",
+    "label": "Azure Container Apps",
+    "category": "serverless",
+    "file": "azure/container-apps.svg",
+    "color": null
+  },
+  {
+    "id": "azure/aks",
+    "set": "azure",
+    "label": "Azure Kubernetes Service",
+    "category": "containers",
+    "file": "azure/aks.svg",
+    "color": null
+  },
+  {
+    "id": "azure/container-instances",
+    "set": "azure",
+    "label": "Azure Container Instances",
+    "category": "containers",
+    "file": "azure/container-instances.svg",
+    "color": null
+  },
+  {
+    "id": "azure/container-registry",
+    "set": "azure",
+    "label": "Azure Container Registry",
+    "category": "containers",
+    "file": "azure/container-registry.svg",
+    "color": null
+  },
+  {
+    "id": "azure/api-management",
+    "set": "azure",
+    "label": "Azure API Management",
+    "category": "api",
+    "file": "azure/api-management.svg",
+    "color": null
+  },
+  {
+    "id": "azure/virtual-network",
+    "set": "azure",
+    "label": "Azure Virtual Network",
+    "category": "network",
+    "file": "azure/virtual-network.svg",
+    "color": null
+  },
+  {
+    "id": "azure/load-balancer",
+    "set": "azure",
+    "label": "Azure Load Balancer",
+    "category": "network",
+    "file": "azure/load-balancer.svg",
+    "color": null
+  },
+  {
+    "id": "azure/application-gateway",
+    "set": "azure",
+    "label": "Azure Application Gateway",
+    "category": "network",
+    "file": "azure/application-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "azure/vpn-gateway",
+    "set": "azure",
+    "label": "Azure VPN Gateway",
+    "category": "network",
+    "file": "azure/vpn-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "azure/expressroute",
+    "set": "azure",
+    "label": "Azure ExpressRoute",
+    "category": "network",
+    "file": "azure/expressroute.svg",
+    "color": null
+  },
+  {
+    "id": "azure/private-link",
+    "set": "azure",
+    "label": "Azure Private Link",
+    "category": "network",
+    "file": "azure/private-link.svg",
+    "color": null
+  },
+  {
+    "id": "azure/nat-gateway",
+    "set": "azure",
+    "label": "Azure NAT Gateway",
+    "category": "network",
+    "file": "azure/nat-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "azure/bastion",
+    "set": "azure",
+    "label": "Azure Bastion",
+    "category": "network",
+    "file": "azure/bastion.svg",
+    "color": null
+  },
+  {
+    "id": "azure/network-security-group",
+    "set": "azure",
+    "label": "Network Security Group",
+    "category": "network",
+    "file": "azure/network-security-group.svg",
+    "color": null
+  },
+  {
+    "id": "azure/front-door",
+    "set": "azure",
+    "label": "Azure Front Door",
+    "category": "cdn",
+    "file": "azure/front-door.svg",
+    "color": null
+  },
+  {
+    "id": "azure/cdn",
+    "set": "azure",
+    "label": "Azure CDN",
+    "category": "cdn",
+    "file": "azure/cdn.svg",
+    "color": null
+  },
+  {
+    "id": "azure/dns",
+    "set": "azure",
+    "label": "Azure DNS",
+    "category": "dns",
+    "file": "azure/dns.svg",
+    "color": null
+  },
+  {
+    "id": "azure/storage-account",
+    "set": "azure",
+    "label": "Azure Storage Account",
+    "category": "storage",
+    "file": "azure/storage-account.svg",
+    "color": null
+  },
+  {
+    "id": "azure/blob-storage",
+    "set": "azure",
+    "label": "Azure Blob Storage",
+    "category": "storage",
+    "file": "azure/blob-storage.svg",
+    "color": null
+  },
+  {
+    "id": "azure/files",
+    "set": "azure",
+    "label": "Azure Files",
+    "category": "storage",
+    "file": "azure/files.svg",
+    "color": null
+  },
+  {
+    "id": "azure/disks",
+    "set": "azure",
+    "label": "Azure Managed Disks",
+    "category": "storage",
+    "file": "azure/disks.svg",
+    "color": null
+  },
+  {
+    "id": "azure/data-lake-storage",
+    "set": "azure",
+    "label": "Azure Data Lake Storage",
+    "category": "storage",
+    "file": "azure/data-lake-storage.svg",
+    "color": null
+  },
+  {
+    "id": "azure/backup-vault",
+    "set": "azure",
+    "label": "Azure Backup (Recovery Services Vault)",
+    "category": "storage",
+    "file": "azure/backup-vault.svg",
+    "color": null
+  },
+  {
+    "id": "azure/sql-database",
+    "set": "azure",
+    "label": "Azure SQL Database",
+    "category": "database",
+    "file": "azure/sql-database.svg",
+    "color": null
+  },
+  {
+    "id": "azure/cosmos-db",
+    "set": "azure",
+    "label": "Azure Cosmos DB",
+    "category": "database",
+    "file": "azure/cosmos-db.svg",
+    "color": null
+  },
+  {
+    "id": "azure/postgresql",
+    "set": "azure",
+    "label": "Azure Database for PostgreSQL",
+    "category": "database",
+    "file": "azure/postgresql.svg",
+    "color": null
+  },
+  {
+    "id": "azure/mysql",
+    "set": "azure",
+    "label": "Azure Database for MySQL",
+    "category": "database",
+    "file": "azure/mysql.svg",
+    "color": null
+  },
+  {
+    "id": "azure/table-storage",
+    "set": "azure",
+    "label": "Azure Table Storage",
+    "category": "database",
+    "file": "azure/table-storage.svg",
+    "color": null
+  },
+  {
+    "id": "azure/cache-redis",
+    "set": "azure",
+    "label": "Azure Cache for Redis",
+    "category": "cache",
+    "file": "azure/cache-redis.svg",
+    "color": null
+  },
+  {
+    "id": "azure/service-bus",
+    "set": "azure",
+    "label": "Azure Service Bus",
+    "category": "messaging",
+    "file": "azure/service-bus.svg",
+    "color": null
+  },
+  {
+    "id": "azure/event-hubs",
+    "set": "azure",
+    "label": "Azure Event Hubs",
+    "category": "messaging",
+    "file": "azure/event-hubs.svg",
+    "color": null
+  },
+  {
+    "id": "azure/event-grid",
+    "set": "azure",
+    "label": "Azure Event Grid",
+    "category": "messaging",
+    "file": "azure/event-grid.svg",
+    "color": null
+  },
+  {
+    "id": "azure/queue-storage",
+    "set": "azure",
+    "label": "Azure Queue Storage",
+    "category": "messaging",
+    "file": "azure/queue-storage.svg",
+    "color": null
+  },
+  {
+    "id": "azure/web-pubsub",
+    "set": "azure",
+    "label": "Azure Web PubSub",
+    "category": "messaging",
+    "file": "azure/web-pubsub.svg",
+    "color": null
+  },
+  {
+    "id": "azure/signalr",
+    "set": "azure",
+    "label": "Azure SignalR Service",
+    "category": "messaging",
+    "file": "azure/signalr.svg",
+    "color": null
+  },
+  {
+    "id": "azure/communication-services",
+    "set": "azure",
+    "label": "Azure Communication Services",
+    "category": "communication",
+    "file": "azure/communication-services.svg",
+    "color": null
+  },
+  {
+    "id": "azure/managed-identities",
+    "set": "azure",
+    "label": "Managed Identities",
+    "category": "identity",
+    "file": "azure/managed-identities.svg",
+    "color": null
+  },
+  {
+    "id": "azure/ad-b2c",
+    "set": "azure",
+    "label": "Azure AD B2C",
+    "category": "identity",
+    "file": "azure/ad-b2c.svg",
+    "color": null
+  },
+  {
+    "id": "azure/key-vault",
+    "set": "azure",
+    "label": "Azure Key Vault",
+    "category": "security",
+    "file": "azure/key-vault.svg",
+    "color": null
+  },
+  {
+    "id": "azure/firewall",
+    "set": "azure",
+    "label": "Azure Firewall",
+    "category": "security",
+    "file": "azure/firewall.svg",
+    "color": null
+  },
+  {
+    "id": "azure/waf",
+    "set": "azure",
+    "label": "Azure Web Application Firewall",
+    "category": "security",
+    "file": "azure/waf.svg",
+    "color": null
+  },
+  {
+    "id": "azure/sentinel",
+    "set": "azure",
+    "label": "Microsoft Sentinel",
+    "category": "security",
+    "file": "azure/sentinel.svg",
+    "color": null
+  },
+  {
+    "id": "azure/monitor",
+    "set": "azure",
+    "label": "Azure Monitor",
+    "category": "monitoring",
+    "file": "azure/monitor.svg",
+    "color": null
+  },
+  {
+    "id": "azure/application-insights",
+    "set": "azure",
+    "label": "Application Insights",
+    "category": "monitoring",
+    "file": "azure/application-insights.svg",
+    "color": null
+  },
+  {
+    "id": "azure/log-analytics",
+    "set": "azure",
+    "label": "Log Analytics Workspace",
+    "category": "monitoring",
+    "file": "azure/log-analytics.svg",
+    "color": null
+  },
+  {
+    "id": "azure/managed-grafana",
+    "set": "azure",
+    "label": "Azure Managed Grafana",
+    "category": "monitoring",
+    "file": "azure/managed-grafana.svg",
+    "color": null
+  },
+  {
+    "id": "azure/synapse",
+    "set": "azure",
+    "label": "Azure Synapse Analytics",
+    "category": "analytics",
+    "file": "azure/synapse.svg",
+    "color": null
+  },
+  {
+    "id": "azure/databricks",
+    "set": "azure",
+    "label": "Azure Databricks",
+    "category": "analytics",
+    "file": "azure/databricks.svg",
+    "color": null
+  },
+  {
+    "id": "azure/data-factory",
+    "set": "azure",
+    "label": "Azure Data Factory",
+    "category": "analytics",
+    "file": "azure/data-factory.svg",
+    "color": null
+  },
+  {
+    "id": "azure/stream-analytics",
+    "set": "azure",
+    "label": "Azure Stream Analytics",
+    "category": "analytics",
+    "file": "azure/stream-analytics.svg",
+    "color": null
+  },
+  {
+    "id": "azure/ai-search",
+    "set": "azure",
+    "label": "Azure AI Search",
+    "category": "analytics",
+    "file": "azure/ai-search.svg",
+    "color": null
+  },
+  {
+    "id": "azure/openai",
+    "set": "azure",
+    "label": "Azure OpenAI",
+    "category": "ml",
+    "file": "azure/openai.svg",
+    "color": null
+  },
+  {
+    "id": "azure/machine-learning",
+    "set": "azure",
+    "label": "Azure Machine Learning",
+    "category": "ml",
+    "file": "azure/machine-learning.svg",
+    "color": null
+  },
+  {
+    "id": "azure/ai-foundry",
+    "set": "azure",
+    "label": "Microsoft Foundry",
+    "category": "ml",
+    "file": "azure/ai-foundry.svg",
+    "color": null
+  },
+  {
+    "id": "azure/cognitive-services",
+    "set": "azure",
+    "label": "Azure AI Services",
+    "category": "ml",
+    "file": "azure/cognitive-services.svg",
+    "color": null
+  },
+  {
+    "id": "azure/devops",
+    "set": "azure",
+    "label": "Azure DevOps",
+    "category": "devops",
+    "file": "azure/devops.svg",
+    "color": null
+  },
+  {
+    "id": "azure/iot-hub",
+    "set": "azure",
+    "label": "Azure IoT Hub",
+    "category": "other",
+    "file": "azure/iot-hub.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/compute-engine",
+    "set": "gcp",
+    "label": "Compute Engine",
+    "category": "compute",
+    "file": "gcp/compute-engine.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/gke",
+    "set": "gcp",
+    "label": "Google Kubernetes Engine",
+    "category": "containers",
+    "file": "gcp/gke.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-run",
+    "set": "gcp",
+    "label": "Cloud Run",
+    "category": "serverless",
+    "file": "gcp/cloud-run.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-storage",
+    "set": "gcp",
+    "label": "Cloud Storage",
+    "category": "storage",
+    "file": "gcp/cloud-storage.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-sql",
+    "set": "gcp",
+    "label": "Cloud SQL",
+    "category": "database",
+    "file": "gcp/cloud-sql.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/alloydb",
+    "set": "gcp",
+    "label": "AlloyDB",
+    "category": "database",
+    "file": "gcp/alloydb.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/spanner",
+    "set": "gcp",
+    "label": "Spanner",
+    "category": "database",
+    "file": "gcp/spanner.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/bigquery",
+    "set": "gcp",
+    "label": "BigQuery",
+    "category": "analytics",
+    "file": "gcp/bigquery.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/looker",
+    "set": "gcp",
+    "label": "Looker",
+    "category": "analytics",
+    "file": "gcp/looker.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/vertex-ai",
+    "set": "gcp",
+    "label": "Vertex AI",
+    "category": "ml",
+    "file": "gcp/vertex-ai.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/apigee",
+    "set": "gcp",
+    "label": "Apigee",
+    "category": "api",
+    "file": "gcp/apigee.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/security-command-center",
+    "set": "gcp",
+    "label": "Security Command Center",
+    "category": "security",
+    "file": "gcp/security-command-center.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/app-engine",
+    "set": "gcp",
+    "label": "App Engine",
+    "category": "compute",
+    "file": "gcp/app-engine.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-functions",
+    "set": "gcp",
+    "label": "Cloud Run functions",
+    "category": "serverless",
+    "file": "gcp/cloud-functions.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/workflows",
+    "set": "gcp",
+    "label": "Workflows",
+    "category": "serverless",
+    "file": "gcp/workflows.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/artifact-registry",
+    "set": "gcp",
+    "label": "Artifact Registry",
+    "category": "containers",
+    "file": "gcp/artifact-registry.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/api-gateway",
+    "set": "gcp",
+    "label": "API Gateway",
+    "category": "api",
+    "file": "gcp/api-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/vpc",
+    "set": "gcp",
+    "label": "Virtual Private Cloud",
+    "category": "network",
+    "file": "gcp/vpc.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-load-balancing",
+    "set": "gcp",
+    "label": "Cloud Load Balancing",
+    "category": "network",
+    "file": "gcp/cloud-load-balancing.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-nat",
+    "set": "gcp",
+    "label": "Cloud NAT",
+    "category": "network",
+    "file": "gcp/cloud-nat.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-vpn",
+    "set": "gcp",
+    "label": "Cloud VPN",
+    "category": "network",
+    "file": "gcp/cloud-vpn.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-interconnect",
+    "set": "gcp",
+    "label": "Cloud Interconnect",
+    "category": "network",
+    "file": "gcp/cloud-interconnect.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/private-service-connect",
+    "set": "gcp",
+    "label": "Private Service Connect",
+    "category": "network",
+    "file": "gcp/private-service-connect.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-cdn",
+    "set": "gcp",
+    "label": "Cloud CDN",
+    "category": "cdn",
+    "file": "gcp/cloud-cdn.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-dns",
+    "set": "gcp",
+    "label": "Cloud DNS",
+    "category": "dns",
+    "file": "gcp/cloud-dns.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/persistent-disk",
+    "set": "gcp",
+    "label": "Persistent Disk",
+    "category": "storage",
+    "file": "gcp/persistent-disk.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/filestore",
+    "set": "gcp",
+    "label": "Filestore",
+    "category": "storage",
+    "file": "gcp/filestore.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/firestore",
+    "set": "gcp",
+    "label": "Firestore",
+    "category": "database",
+    "file": "gcp/firestore.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/bigtable",
+    "set": "gcp",
+    "label": "Bigtable",
+    "category": "database",
+    "file": "gcp/bigtable.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/memorystore",
+    "set": "gcp",
+    "label": "Memorystore",
+    "category": "cache",
+    "file": "gcp/memorystore.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/pubsub",
+    "set": "gcp",
+    "label": "Pub/Sub",
+    "category": "messaging",
+    "file": "gcp/pubsub.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/eventarc",
+    "set": "gcp",
+    "label": "Eventarc",
+    "category": "messaging",
+    "file": "gcp/eventarc.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-tasks",
+    "set": "gcp",
+    "label": "Cloud Tasks",
+    "category": "messaging",
+    "file": "gcp/cloud-tasks.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/iam",
+    "set": "gcp",
+    "label": "Identity and Access Management",
+    "category": "identity",
+    "file": "gcp/iam.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/identity-platform",
+    "set": "gcp",
+    "label": "Identity Platform",
+    "category": "identity",
+    "file": "gcp/identity-platform.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/identity-aware-proxy",
+    "set": "gcp",
+    "label": "Identity-Aware Proxy",
+    "category": "identity",
+    "file": "gcp/identity-aware-proxy.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/kms",
+    "set": "gcp",
+    "label": "Cloud KMS",
+    "category": "security",
+    "file": "gcp/kms.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/secret-manager",
+    "set": "gcp",
+    "label": "Secret Manager",
+    "category": "security",
+    "file": "gcp/secret-manager.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/certificate-manager",
+    "set": "gcp",
+    "label": "Certificate Manager",
+    "category": "security",
+    "file": "gcp/certificate-manager.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-armor",
+    "set": "gcp",
+    "label": "Cloud Armor",
+    "category": "security",
+    "file": "gcp/cloud-armor.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-logging",
+    "set": "gcp",
+    "label": "Cloud Logging",
+    "category": "monitoring",
+    "file": "gcp/cloud-logging.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-monitoring",
+    "set": "gcp",
+    "label": "Cloud Monitoring",
+    "category": "monitoring",
+    "file": "gcp/cloud-monitoring.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-trace",
+    "set": "gcp",
+    "label": "Cloud Trace",
+    "category": "monitoring",
+    "file": "gcp/cloud-trace.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/dataflow",
+    "set": "gcp",
+    "label": "Dataflow",
+    "category": "analytics",
+    "file": "gcp/dataflow.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/dataproc",
+    "set": "gcp",
+    "label": "Dataproc",
+    "category": "analytics",
+    "file": "gcp/dataproc.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-composer",
+    "set": "gcp",
+    "label": "Cloud Composer",
+    "category": "analytics",
+    "file": "gcp/cloud-composer.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/looker-studio",
+    "set": "gcp",
+    "label": "Looker Studio",
+    "category": "analytics",
+    "file": "gcp/looker-studio.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-tpu",
+    "set": "gcp",
+    "label": "Cloud TPU",
+    "category": "ml",
+    "file": "gcp/cloud-tpu.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/document-ai",
+    "set": "gcp",
+    "label": "Document AI",
+    "category": "ml",
+    "file": "gcp/document-ai.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/vision-api",
+    "set": "gcp",
+    "label": "Cloud Vision API",
+    "category": "ml",
+    "file": "gcp/vision-api.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-build",
+    "set": "gcp",
+    "label": "Cloud Build",
+    "category": "devops",
+    "file": "gcp/cloud-build.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-deploy",
+    "set": "gcp",
+    "label": "Cloud Deploy",
+    "category": "devops",
+    "file": "gcp/cloud-deploy.svg",
+    "color": null
+  },
+  {
+    "id": "brands/postgresql",
+    "set": "brands",
+    "label": "PostgreSQL",
+    "category": "database",
+    "file": "brands/postgresql.svg",
+    "color": "#4169E1"
+  },
+  {
+    "id": "brands/mysql",
+    "set": "brands",
+    "label": "MySQL",
+    "category": "database",
+    "file": "brands/mysql.svg",
+    "color": "#4479A1"
+  },
+  {
+    "id": "brands/mariadb",
+    "set": "brands",
+    "label": "MariaDB",
+    "category": "database",
+    "file": "brands/mariadb.svg",
+    "color": "#003545"
+  },
+  {
+    "id": "brands/mongodb",
+    "set": "brands",
+    "label": "MongoDB",
+    "category": "database",
+    "file": "brands/mongodb.svg",
+    "color": "#47A248"
+  },
+  {
+    "id": "brands/apachecassandra",
+    "set": "brands",
+    "label": "Apache Cassandra",
+    "category": "database",
+    "file": "brands/apachecassandra.svg",
+    "color": "#1287B1"
+  },
+  {
+    "id": "brands/cockroachlabs",
+    "set": "brands",
+    "label": "Cockroach Labs",
+    "category": "database",
+    "file": "brands/cockroachlabs.svg",
+    "color": "#6933FF"
+  },
+  {
+    "id": "brands/sqlite",
+    "set": "brands",
+    "label": "SQLite",
+    "category": "database",
+    "file": "brands/sqlite.svg",
+    "color": "#003B57"
+  },
+  {
+    "id": "brands/clickhouse",
+    "set": "brands",
+    "label": "ClickHouse",
+    "category": "database",
+    "file": "brands/clickhouse.svg",
+    "color": "#FFCC01"
+  },
+  {
+    "id": "brands/neo4j",
+    "set": "brands",
+    "label": "Neo4j",
+    "category": "database",
+    "file": "brands/neo4j.svg",
+    "color": "#4581C3"
+  },
+  {
+    "id": "brands/influxdb",
+    "set": "brands",
+    "label": "InfluxDB",
+    "category": "database",
+    "file": "brands/influxdb.svg",
+    "color": "#22ADF6"
+  },
+  {
+    "id": "brands/supabase",
+    "set": "brands",
+    "label": "Supabase",
+    "category": "database",
+    "file": "brands/supabase.svg",
+    "color": "#3FCF8E"
+  },
+  {
+    "id": "brands/firebase",
+    "set": "brands",
+    "label": "Firebase",
+    "category": "database",
+    "file": "brands/firebase.svg",
+    "color": "#DD2C00"
+  },
+  {
+    "id": "brands/neon",
+    "set": "brands",
+    "label": "Neon",
+    "category": "database",
+    "file": "brands/neon.svg",
+    "color": "#34D59A"
+  },
+  {
+    "id": "brands/snowflake",
+    "set": "brands",
+    "label": "Snowflake",
+    "category": "database",
+    "file": "brands/snowflake.svg",
+    "color": "#29B5E8"
+  },
+  {
+    "id": "brands/elasticsearch",
+    "set": "brands",
+    "label": "Elasticsearch",
+    "category": "database",
+    "file": "brands/elasticsearch.svg",
+    "color": "#005571"
+  },
+  {
+    "id": "brands/opensearch",
+    "set": "brands",
+    "label": "OpenSearch",
+    "category": "database",
+    "file": "brands/opensearch.svg",
+    "color": "#005EB8"
+  },
+  {
+    "id": "brands/algolia",
+    "set": "brands",
+    "label": "Algolia",
+    "category": "database",
+    "file": "brands/algolia.svg",
+    "color": "#003DFF"
+  },
+  {
+    "id": "brands/qdrant",
+    "set": "brands",
+    "label": "Qdrant",
+    "category": "database",
+    "file": "brands/qdrant.svg",
+    "color": "#DC244C"
+  },
+  {
+    "id": "brands/redis",
+    "set": "brands",
+    "label": "Redis",
+    "category": "cache",
+    "file": "brands/redis.svg",
+    "color": "#FF4438"
+  },
+  {
+    "id": "brands/apachekafka",
+    "set": "brands",
+    "label": "Apache Kafka",
+    "category": "messaging",
+    "file": "brands/apachekafka.svg",
+    "color": "#231F20"
+  },
+  {
+    "id": "brands/rabbitmq",
+    "set": "brands",
+    "label": "RabbitMQ",
+    "category": "messaging",
+    "file": "brands/rabbitmq.svg",
+    "color": "#FF6600"
+  },
+  {
+    "id": "brands/natsdotio",
+    "set": "brands",
+    "label": "NATS.io",
+    "category": "messaging",
+    "file": "brands/natsdotio.svg",
+    "color": "#27AAE1"
+  },
+  {
+    "id": "brands/mqtt",
+    "set": "brands",
+    "label": "MQTT",
+    "category": "messaging",
+    "file": "brands/mqtt.svg",
+    "color": "#660066"
+  },
+  {
+    "id": "brands/celery",
+    "set": "brands",
+    "label": "Celery",
+    "category": "messaging",
+    "file": "brands/celery.svg",
+    "color": "#37814A"
+  },
+  {
+    "id": "brands/temporal",
+    "set": "brands",
+    "label": "Temporal",
+    "category": "messaging",
+    "file": "brands/temporal.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/nginx",
+    "set": "brands",
+    "label": "NGINX",
+    "category": "network",
+    "file": "brands/nginx.svg",
+    "color": "#009639"
+  },
+  {
+    "id": "brands/apache",
+    "set": "brands",
+    "label": "Apache",
+    "category": "network",
+    "file": "brands/apache.svg",
+    "color": "#D22128"
+  },
+  {
+    "id": "brands/traefikproxy",
+    "set": "brands",
+    "label": "Traefik Proxy",
+    "category": "network",
+    "file": "brands/traefikproxy.svg",
+    "color": "#24A1C1"
+  },
+  {
+    "id": "brands/envoyproxy",
+    "set": "brands",
+    "label": "Envoy Proxy",
+    "category": "network",
+    "file": "brands/envoyproxy.svg",
+    "color": "#AC6199"
+  },
+  {
+    "id": "brands/haproxy",
+    "set": "brands",
+    "label": "HAProxy",
+    "category": "network",
+    "file": "brands/haproxy.svg",
+    "color": "#169BD6"
+  },
+  {
+    "id": "brands/istio",
+    "set": "brands",
+    "label": "Istio",
+    "category": "network",
+    "file": "brands/istio.svg",
+    "color": "#466BB0"
+  },
+  {
+    "id": "brands/cloudflare",
+    "set": "brands",
+    "label": "Cloudflare",
+    "category": "cdn",
+    "file": "brands/cloudflare.svg",
+    "color": "#F38020"
+  },
+  {
+    "id": "brands/fastly",
+    "set": "brands",
+    "label": "Fastly",
+    "category": "cdn",
+    "file": "brands/fastly.svg",
+    "color": "#FF282D"
+  },
+  {
+    "id": "brands/akamai",
+    "set": "brands",
+    "label": "Akamai",
+    "category": "cdn",
+    "file": "brands/akamai.svg",
+    "color": "#0096D6"
+  },
+  {
+    "id": "brands/minio",
+    "set": "brands",
+    "label": "MinIO",
+    "category": "storage",
+    "file": "brands/minio.svg",
+    "color": "#C72E49"
+  },
+  {
+    "id": "brands/vercel",
+    "set": "brands",
+    "label": "Vercel",
+    "category": "compute",
+    "file": "brands/vercel.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/netlify",
+    "set": "brands",
+    "label": "Netlify",
+    "category": "compute",
+    "file": "brands/netlify.svg",
+    "color": "#00C7B7"
+  },
+  {
+    "id": "brands/digitalocean",
+    "set": "brands",
+    "label": "DigitalOcean",
+    "category": "compute",
+    "file": "brands/digitalocean.svg",
+    "color": "#0080FF"
+  },
+  {
+    "id": "brands/nodedotjs",
+    "set": "brands",
+    "label": "Node.js",
+    "category": "compute",
+    "file": "brands/nodedotjs.svg",
+    "color": "#5FA04E"
+  },
+  {
+    "id": "brands/python",
+    "set": "brands",
+    "label": "Python",
+    "category": "compute",
+    "file": "brands/python.svg",
+    "color": "#3776AB"
+  },
+  {
+    "id": "brands/go",
+    "set": "brands",
+    "label": "Go",
+    "category": "compute",
+    "file": "brands/go.svg",
+    "color": "#00ADD8"
+  },
+  {
+    "id": "brands/rust",
+    "set": "brands",
+    "label": "Rust",
+    "category": "compute",
+    "file": "brands/rust.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/openjdk",
+    "set": "brands",
+    "label": "OpenJDK",
+    "category": "compute",
+    "file": "brands/openjdk.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/dotnet",
+    "set": "brands",
+    "label": ".NET",
+    "category": "compute",
+    "file": "brands/dotnet.svg",
+    "color": "#512BD4"
+  },
+  {
+    "id": "brands/docker",
+    "set": "brands",
+    "label": "Docker",
+    "category": "containers",
+    "file": "brands/docker.svg",
+    "color": "#2496ED"
+  },
+  {
+    "id": "brands/kubernetes",
+    "set": "brands",
+    "label": "Kubernetes",
+    "category": "containers",
+    "file": "brands/kubernetes.svg",
+    "color": "#326CE5"
+  },
+  {
+    "id": "brands/helm",
+    "set": "brands",
+    "label": "Helm",
+    "category": "containers",
+    "file": "brands/helm.svg",
+    "color": "#0F1689"
+  },
+  {
+    "id": "brands/terraform",
+    "set": "brands",
+    "label": "Terraform",
+    "category": "devops",
+    "file": "brands/terraform.svg",
+    "color": "#844FBA"
+  },
+  {
+    "id": "brands/ansible",
+    "set": "brands",
+    "label": "Ansible",
+    "category": "devops",
+    "file": "brands/ansible.svg",
+    "color": "#EE0000"
+  },
+  {
+    "id": "brands/pulumi",
+    "set": "brands",
+    "label": "Pulumi",
+    "category": "devops",
+    "file": "brands/pulumi.svg",
+    "color": "#8A3391"
+  },
+  {
+    "id": "brands/jenkins",
+    "set": "brands",
+    "label": "Jenkins",
+    "category": "devops",
+    "file": "brands/jenkins.svg",
+    "color": "#D24939"
+  },
+  {
+    "id": "brands/githubactions",
+    "set": "brands",
+    "label": "GitHub Actions",
+    "category": "devops",
+    "file": "brands/githubactions.svg",
+    "color": "#2088FF"
+  },
+  {
+    "id": "brands/gitlab",
+    "set": "brands",
+    "label": "GitLab",
+    "category": "devops",
+    "file": "brands/gitlab.svg",
+    "color": "#FC6D26"
+  },
+  {
+    "id": "brands/argo",
+    "set": "brands",
+    "label": "Argo",
+    "category": "devops",
+    "file": "brands/argo.svg",
+    "color": "#EF7B4D"
+  },
+  {
+    "id": "brands/github",
+    "set": "brands",
+    "label": "GitHub",
+    "category": "devops",
+    "file": "brands/github.svg",
+    "color": "#181717"
+  },
+  {
+    "id": "brands/git",
+    "set": "brands",
+    "label": "Git",
+    "category": "devops",
+    "file": "brands/git.svg",
+    "color": "#F03C2E"
+  },
+  {
+    "id": "brands/vault",
+    "set": "brands",
+    "label": "Vault",
+    "category": "security",
+    "file": "brands/vault.svg",
+    "color": "#FFEC6E"
+  },
+  {
+    "id": "brands/auth0",
+    "set": "brands",
+    "label": "Auth0",
+    "category": "identity",
+    "file": "brands/auth0.svg",
+    "color": "#EB5424"
+  },
+  {
+    "id": "brands/okta",
+    "set": "brands",
+    "label": "Okta",
+    "category": "identity",
+    "file": "brands/okta.svg",
+    "color": "#007DC1"
+  },
+  {
+    "id": "brands/clerk",
+    "set": "brands",
+    "label": "Clerk",
+    "category": "identity",
+    "file": "brands/clerk.svg",
+    "color": "#6C47FF"
+  },
+  {
+    "id": "brands/jsonwebtokens",
+    "set": "brands",
+    "label": "JSON Web Tokens",
+    "category": "identity",
+    "file": "brands/jsonwebtokens.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/openid",
+    "set": "brands",
+    "label": "OpenID",
+    "category": "identity",
+    "file": "brands/openid.svg",
+    "color": "#F78C40"
+  },
+  {
+    "id": "brands/prometheus",
+    "set": "brands",
+    "label": "Prometheus",
+    "category": "monitoring",
+    "file": "brands/prometheus.svg",
+    "color": "#E6522C"
+  },
+  {
+    "id": "brands/grafana",
+    "set": "brands",
+    "label": "Grafana",
+    "category": "monitoring",
+    "file": "brands/grafana.svg",
+    "color": "#F46800"
+  },
+  {
+    "id": "brands/datadog",
+    "set": "brands",
+    "label": "Datadog",
+    "category": "monitoring",
+    "file": "brands/datadog.svg",
+    "color": "#632CA6"
+  },
+  {
+    "id": "brands/newrelic",
+    "set": "brands",
+    "label": "New Relic",
+    "category": "monitoring",
+    "file": "brands/newrelic.svg",
+    "color": "#1CE783"
+  },
+  {
+    "id": "brands/sentry",
+    "set": "brands",
+    "label": "Sentry",
+    "category": "monitoring",
+    "file": "brands/sentry.svg",
+    "color": "#362D59"
+  },
+  {
+    "id": "brands/opentelemetry",
+    "set": "brands",
+    "label": "OpenTelemetry",
+    "category": "monitoring",
+    "file": "brands/opentelemetry.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/elastic",
+    "set": "brands",
+    "label": "Elastic",
+    "category": "monitoring",
+    "file": "brands/elastic.svg",
+    "color": "#005571"
+  },
+  {
+    "id": "brands/kibana",
+    "set": "brands",
+    "label": "Kibana",
+    "category": "monitoring",
+    "file": "brands/kibana.svg",
+    "color": "#005571"
+  },
+  {
+    "id": "brands/splunk",
+    "set": "brands",
+    "label": "Splunk",
+    "category": "monitoring",
+    "file": "brands/splunk.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/pagerduty",
+    "set": "brands",
+    "label": "PagerDuty",
+    "category": "monitoring",
+    "file": "brands/pagerduty.svg",
+    "color": "#06AC38"
+  },
+  {
+    "id": "brands/apachehadoop",
+    "set": "brands",
+    "label": "Apache Hadoop",
+    "category": "analytics",
+    "file": "brands/apachehadoop.svg",
+    "color": "#66CCFF"
+  },
+  {
+    "id": "brands/apachespark",
+    "set": "brands",
+    "label": "Apache Spark",
+    "category": "analytics",
+    "file": "brands/apachespark.svg",
+    "color": "#E25A1C"
+  },
+  {
+    "id": "brands/apacheflink",
+    "set": "brands",
+    "label": "Apache Flink",
+    "category": "analytics",
+    "file": "brands/apacheflink.svg",
+    "color": "#E6526F"
+  },
+  {
+    "id": "brands/apacheairflow",
+    "set": "brands",
+    "label": "Apache Airflow",
+    "category": "analytics",
+    "file": "brands/apacheairflow.svg",
+    "color": "#017CEE"
+  },
+  {
+    "id": "brands/databricks",
+    "set": "brands",
+    "label": "Databricks",
+    "category": "analytics",
+    "file": "brands/databricks.svg",
+    "color": "#FF3621"
+  },
+  {
+    "id": "brands/googleanalytics",
+    "set": "brands",
+    "label": "Google Analytics",
+    "category": "analytics",
+    "file": "brands/googleanalytics.svg",
+    "color": "#E37400"
+  },
+  {
+    "id": "brands/anthropic",
+    "set": "brands",
+    "label": "Anthropic",
+    "category": "ml",
+    "file": "brands/anthropic.svg",
+    "color": "#191919"
+  },
+  {
+    "id": "brands/claude",
+    "set": "brands",
+    "label": "Claude",
+    "category": "ml",
+    "file": "brands/claude.svg",
+    "color": "#D97757"
+  },
+  {
+    "id": "brands/huggingface",
+    "set": "brands",
+    "label": "Hugging Face",
+    "category": "ml",
+    "file": "brands/huggingface.svg",
+    "color": "#FFD21E"
+  },
+  {
+    "id": "brands/pytorch",
+    "set": "brands",
+    "label": "PyTorch",
+    "category": "ml",
+    "file": "brands/pytorch.svg",
+    "color": "#EE4C2C"
+  },
+  {
+    "id": "brands/tensorflow",
+    "set": "brands",
+    "label": "TensorFlow",
+    "category": "ml",
+    "file": "brands/tensorflow.svg",
+    "color": "#FF6F00"
+  },
+  {
+    "id": "brands/ollama",
+    "set": "brands",
+    "label": "Ollama",
+    "category": "ml",
+    "file": "brands/ollama.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/googlegemini",
+    "set": "brands",
+    "label": "Google Gemini",
+    "category": "ml",
+    "file": "brands/googlegemini.svg",
+    "color": "#8E75B2"
+  },
+  {
+    "id": "brands/graphql",
+    "set": "brands",
+    "label": "GraphQL",
+    "category": "api",
+    "file": "brands/graphql.svg",
+    "color": "#E10098"
+  },
+  {
+    "id": "brands/apollographql",
+    "set": "brands",
+    "label": "Apollo GraphQL",
+    "category": "api",
+    "file": "brands/apollographql.svg",
+    "color": "#311C87"
+  },
+  {
+    "id": "brands/swagger",
+    "set": "brands",
+    "label": "Swagger",
+    "category": "api",
+    "file": "brands/swagger.svg",
+    "color": "#85EA2D"
+  },
+  {
+    "id": "brands/openapiinitiative",
+    "set": "brands",
+    "label": "OpenAPI Initiative",
+    "category": "api",
+    "file": "brands/openapiinitiative.svg",
+    "color": "#6BA539"
+  },
+  {
+    "id": "brands/postman",
+    "set": "brands",
+    "label": "Postman",
+    "category": "api",
+    "file": "brands/postman.svg",
+    "color": "#FF6C37"
+  },
+  {
+    "id": "brands/kong",
+    "set": "brands",
+    "label": "Kong",
+    "category": "api",
+    "file": "brands/kong.svg",
+    "color": "#003459"
+  },
+  {
+    "id": "brands/hasura",
+    "set": "brands",
+    "label": "Hasura",
+    "category": "api",
+    "file": "brands/hasura.svg",
+    "color": "#1EB4D4"
+  },
+  {
+    "id": "brands/trpc",
+    "set": "brands",
+    "label": "tRPC",
+    "category": "api",
+    "file": "brands/trpc.svg",
+    "color": "#2596BE"
+  },
+  {
+    "id": "brands/stripe",
+    "set": "brands",
+    "label": "Stripe",
+    "category": "payments",
+    "file": "brands/stripe.svg",
+    "color": "#635BFF"
+  },
+  {
+    "id": "brands/paypal",
+    "set": "brands",
+    "label": "PayPal",
+    "category": "payments",
+    "file": "brands/paypal.svg",
+    "color": "#002991"
+  },
+  {
+    "id": "brands/square",
+    "set": "brands",
+    "label": "Square",
+    "category": "payments",
+    "file": "brands/square.svg",
+    "color": "#3E4348"
+  },
+  {
+    "id": "brands/adyen",
+    "set": "brands",
+    "label": "Adyen",
+    "category": "payments",
+    "file": "brands/adyen.svg",
+    "color": "#0ABF53"
+  },
+  {
+    "id": "brands/mercadopago",
+    "set": "brands",
+    "label": "Mercado Pago",
+    "category": "payments",
+    "file": "brands/mercadopago.svg",
+    "color": "#00B1EA"
+  },
+  {
+    "id": "brands/pix",
+    "set": "brands",
+    "label": "Pix",
+    "category": "payments",
+    "file": "brands/pix.svg",
+    "color": "#77B6A8"
+  },
+  {
+    "id": "brands/visa",
+    "set": "brands",
+    "label": "Visa",
+    "category": "payments",
+    "file": "brands/visa.svg",
+    "color": "#1A1F71"
+  },
+  {
+    "id": "brands/mastercard",
+    "set": "brands",
+    "label": "MasterCard",
+    "category": "payments",
+    "file": "brands/mastercard.svg",
+    "color": "#EB001B"
+  },
+  {
+    "id": "brands/mailgun",
+    "set": "brands",
+    "label": "Mailgun",
+    "category": "communication",
+    "file": "brands/mailgun.svg",
+    "color": "#F06B66"
+  },
+  {
+    "id": "brands/resend",
+    "set": "brands",
+    "label": "Resend",
+    "category": "communication",
+    "file": "brands/resend.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/discord",
+    "set": "brands",
+    "label": "Discord",
+    "category": "communication",
+    "file": "brands/discord.svg",
+    "color": "#5865F2"
+  },
+  {
+    "id": "brands/whatsapp",
+    "set": "brands",
+    "label": "WhatsApp",
+    "category": "communication",
+    "file": "brands/whatsapp.svg",
+    "color": "#25D366"
+  },
+  {
+    "id": "brands/telegram",
+    "set": "brands",
+    "label": "Telegram",
+    "category": "communication",
+    "file": "brands/telegram.svg",
+    "color": "#26A5E4"
+  },
+  {
+    "id": "brands/webrtc",
+    "set": "brands",
+    "label": "WebRTC",
+    "category": "communication",
+    "file": "brands/webrtc.svg",
+    "color": "#333333"
+  },
+  {
+    "id": "brands/socketdotio",
+    "set": "brands",
+    "label": "Socket.io",
+    "category": "communication",
+    "file": "brands/socketdotio.svg",
+    "color": "#010101"
+  },
+  {
+    "id": "brands/googlechrome",
+    "set": "brands",
+    "label": "Google Chrome",
+    "category": "client",
+    "file": "brands/googlechrome.svg",
+    "color": "#4285F4"
+  },
+  {
+    "id": "brands/firefox",
+    "set": "brands",
+    "label": "Firefox",
+    "category": "client",
+    "file": "brands/firefox.svg",
+    "color": "#FF7139"
+  },
+  {
+    "id": "brands/safari",
+    "set": "brands",
+    "label": "Safari",
+    "category": "client",
+    "file": "brands/safari.svg",
+    "color": "#006CFF"
+  },
+  {
+    "id": "brands/android",
+    "set": "brands",
+    "label": "Android",
+    "category": "client",
+    "file": "brands/android.svg",
+    "color": "#3DDC84"
+  },
+  {
+    "id": "brands/apple",
+    "set": "brands",
+    "label": "Apple",
+    "category": "client",
+    "file": "brands/apple.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/linux",
+    "set": "brands",
+    "label": "Linux",
+    "category": "client",
+    "file": "brands/linux.svg",
+    "color": "#FCC624"
+  },
+  {
+    "id": "brands/react",
+    "set": "brands",
+    "label": "React",
+    "category": "client",
+    "file": "brands/react.svg",
+    "color": "#61DAFB"
+  },
+  {
+    "id": "brands/nextdotjs",
+    "set": "brands",
+    "label": "Next.js",
+    "category": "client",
+    "file": "brands/nextdotjs.svg",
+    "color": "#000000"
+  },
+  {
+    "id": "brands/zapier",
+    "set": "brands",
+    "label": "Zapier",
+    "category": "other",
+    "file": "brands/zapier.svg",
+    "color": "#FF4F00"
+  },
+  {
+    "id": "brands/shopify",
+    "set": "brands",
+    "label": "Shopify",
+    "category": "other",
+    "file": "brands/shopify.svg",
+    "color": "#7AB55C"
+  },
+  {
+    "id": "brands/cloudinary",
+    "set": "brands",
+    "label": "Cloudinary",
+    "category": "other",
+    "file": "brands/cloudinary.svg",
+    "color": "#3448C5"
+  }
+]

@@ -147,6 +147,8 @@ pub enum Prim {
         stroke: Option<Stroke>,
     },
     Text(TextPrim),
+    /// A bundled service icon ([`crate::render::services`]) fitted into `r`, keeping its proportions.
+    Image { r: Rect, icon: &'static str },
 }
 
 /// Options for [`build`].
@@ -611,7 +613,7 @@ pub fn bounds(d: &Diagram) -> Rect {
 /// Area a primitive covers, or `None` for an empty path.
 fn drawn_extent(p: &Prim) -> Option<Rect> {
     match p {
-        Prim::Rect { r, .. } | Prim::Ellipse { r, .. } => Some(*r),
+        Prim::Rect { r, .. } | Prim::Ellipse { r, .. } | Prim::Image { r, .. } => Some(*r),
         Prim::Path { pts, .. } => {
             let first = *pts.first()?;
             let start = Rect::new(first.x, first.y, 0.0, 0.0);

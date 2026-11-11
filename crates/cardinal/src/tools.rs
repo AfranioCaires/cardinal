@@ -67,7 +67,7 @@ impl Tool {
                 let shapes = cardinal_core::shapes::SHAPES
                     .iter()
                     .enumerate()
-                    .filter(|(_, d)| d.kind == k)
+                    .filter(|(_, d)| d.kind == k && d.glyph != cardinal_core::shapes::Glyph::Service)
                     .map(|(i, _)| Tool::Shape(i as u8));
                 [Tool::Select, Tool::Hand]
                     .into_iter()

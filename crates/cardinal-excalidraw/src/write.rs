@@ -269,6 +269,9 @@ impl<'a> Writer<'a> {
             let custom = m.entry("customData").or_insert_with(|| json!({}));
             if let Some(c) = custom.as_object_mut() {
                 c.insert(keys::SHAPE.into(), json!(shape));
+                if let Some(icon) = e.extra.get(extra::ICON) {
+                    c.insert(keys::ICON.into(), json!(icon));
+                }
             }
         }
         let text = label(e);

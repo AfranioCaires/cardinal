@@ -643,10 +643,11 @@ pub fn drawio_project(text: &str, name: &str) -> Result<cardinal_core::project::
 
 /// Every model of `project` as one page of a draw.io file.
 pub fn drawio_text(project: &cardinal_core::project::Project) -> String {
-    let pages: Vec<(&str, &Diagram)> = project
+    let ready: Vec<Diagram> = project
         .models
         .iter()
-        .map(|m| (m.diagram.name.as_str(), &m.diagram))
+        .map(|m| crate::render::services::drawio_ready(&m.diagram))
         .collect();
+    let pages: Vec<(&str, &Diagram)> = ready.iter().map(|d| (d.name.as_str(), d)).collect();
     cardinal_drawio::write(&pages)
 }

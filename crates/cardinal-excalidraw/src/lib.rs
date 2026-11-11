@@ -21,6 +21,8 @@ pub mod keys {
     pub const TEXT: &str = "excalidraw.text";
     /// Field of an element's `customData` holding the Cardinal shape it was exported from.
     pub const SHAPE: &str = "cardinalShape";
+    /// Field of an element's `customData` holding the bundled service icon it shows.
+    pub const ICON: &str = "cardinalIcon";
 }
 
 pub use read::read;

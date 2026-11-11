@@ -51,6 +51,8 @@ pub enum Glyph {
     Line,
     /// A rounded card with an icon above its label, for the parts of a system design.
     Tile(Icon),
+    /// A bundled service icon, named by the element's [`crate::extra::ICON`], with its label below it.
+    Service,
 }
 
 /// The picture on a [`Glyph::Tile`].
@@ -857,6 +859,16 @@ pub const SHAPES: &[ShapeDef] = &[
         150.0,
         90.0,
         "shapes.text.sys_external",
+    ),
+    s(
+        Y,
+        "sys_icon",
+        "",
+        "shapes.label.sys_icon",
+        Service,
+        64.0,
+        64.0,
+        "",
     ),
     s(
         Y,

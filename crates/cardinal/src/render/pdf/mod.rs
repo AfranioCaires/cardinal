@@ -20,6 +20,9 @@ mod page;
 
 use fonts::*;
 use page::*;
+
+/// Service icons embedded as pictures.
+mod images;
 #[cfg(test)]
 mod tests;
 
@@ -95,7 +98,10 @@ pub fn pdf(d: &Diagram) -> Vec<u8> {
     let ox = MARGIN + (aw - b.w * s) / 2.0;
     let oy = MARGIN + HEADER;
 
-    let mut page = Page { ops: Vec::new() };
+    let mut page = Page {
+        ops: Vec::new(),
+        images: Vec::new(),
+    };
     page.op(format!("1 0 0 -1 0 {ph} cm"));
     page.op("1 J 1 j");
 
@@ -157,13 +163,14 @@ pub fn pdf(d: &Diagram) -> Vec<u8> {
                 page.paint(fill, stroke, *closed);
             }
             Prim::Text(tp) => page.label(tp),
+            Prim::Image { r, icon } => page.image(r, icon),
         }
     }
     page.op("Q");
-    assemble(pw, ph, &page.ops, title)
+    assemble(pw, ph, &page.ops, title, &page.images)
 }
 
-fn assemble(pw: f32, ph: f32, content: &[u8], title: &str) -> Vec<u8> {
+fn assemble(pw: f32, ph: f32, content: &[u8], title: &str, images: &[&'static str]) -> Vec<u8> {
     let mut objs: Vec<Vec<u8>> = Vec::new();
     objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
     objs.push(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec());
@@ -172,10 +179,11 @@ fn assemble(pw: f32, ph: f32, content: &[u8], title: &str) -> Vec<u8> {
         .enumerate()
         .map(|(i, f)| format!("/{} {} 0 R ", f.1, 5 + i))
         .collect();
+    let (pictures, picture_objs) = images::xobjects(images, 4 + Font::ALL.len());
     objs.push(
         format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] \
-             /Resources << /Font << {fonts}>> >> /Contents 4 0 R >>"
+             /Resources << /Font << {fonts}>> /XObject << {pictures}>> >> /Contents 4 0 R >>"
         )
         .into_bytes(),
     );
@@ -192,6 +200,7 @@ fn assemble(pw: f32, ph: f32, content: &[u8], title: &str) -> Vec<u8> {
             .into_bytes(),
         );
     }
+    objs.extend(picture_objs);
     let mut info = b"<< /Producer (Cardinal) /Title ".to_vec();
     info.extend(pdf_string(title));
     info.extend_from_slice(b" >>");

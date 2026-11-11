@@ -164,6 +164,13 @@ impl Reader {
             "arrow" | "line" | "freedraw" => self.line(id, v),
             _ => return None,
         };
+        let icon = v
+            .get("customData")
+            .and_then(|c| c.get(keys::ICON))
+            .and_then(Value::as_str);
+        if let Some(icon) = icon.filter(|_| exported.is_some()) {
+            e.extra.insert(extra::ICON.into(), icon.into());
+        }
         let line = e.line().is_some();
         let stroke_color = stroke(text(v, "strokeColor"));
         match &e.kind {

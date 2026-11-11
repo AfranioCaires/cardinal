@@ -41,6 +41,9 @@ fn glyph_style(g: Glyph) -> &'static str {
             "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;"
         }
         Glyph::Fragment => "shape=umlFrame;whiteSpace=wrap;html=1;",
+        Glyph::Service => {
+            "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
+        }
     }
 }
 

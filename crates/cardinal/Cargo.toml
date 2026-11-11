@@ -28,6 +28,10 @@ gpui-kit-assets = "=0.9.0"
 rfd = "0.15"
 resvg = "=0.45.1"
 base64 = "=0.22.1"
+# Deflates the pictures embedded in PDF exports.
+miniz_oxide = "=0.8.9"
+# The frames GPUI paints images from; the same version GPUI builds on.
+image = { version = "=0.25.10", default-features = false }
 # The rough.js port with its seeded generator, so a scene drawn from an Excalidraw seed looks as Excalidraw draws it.
 roughr = { package = "roughr-merman", version = "=0.12.6", default-features = false }
 anyhow.workspace = true
@@ -36,6 +40,9 @@ serde_json.workspace = true
 dirs = "6"
 web-time = "1.1"
 semver = "1"
+
+[build-dependencies]
+serde_json = "=1.0.154"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sha2 = "0.10"

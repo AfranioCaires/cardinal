@@ -21,6 +21,8 @@ mod tests;
 ///
 /// Element keys live in [`cardinal_core::Element::extra`], diagram keys in [`Diagram::extra`].
 pub mod keys {
+    /// Style key naming the bundled service icon a shape shows, read back into [`cardinal_core::extra::ICON`].
+    pub const ICON: &str = "cardinalIcon";
     /// Element extra: the original `style` attribute of the cell, used as the base when writing.
     pub const STYLE: &str = "drawio.style";
     /// Element extra: the original cell id, reused when writing so links into the file stay valid.

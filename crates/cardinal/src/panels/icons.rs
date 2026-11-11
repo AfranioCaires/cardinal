@@ -1,0 +1,156 @@
+use cardinal_core::{edit, extra, shapes};
+use cardinal_i18n::tr;
+use gpui::{
+    div, img, prelude::*, px, App, Context, ImageSource, IntoElement, ObjectFit, SharedString,
+    Styled,
+};
+use gpui_component::input::Input;
+use gpui_component::scroll::ScrollableElement as _;
+use gpui_kit_assets::IconName;
+
+use crate::render::paint::icon_picture;
+use crate::render::services::{ServiceIcon, ICONS};
+use crate::theme::Tokens;
+use crate::ui;
+use crate::workspace::Workspace;
+
+/// The sets the filter offers, after "all".
+const SETS: [&str; 4] = ["aws", "azure", "gcp", "brands"];
+/// Side of an icon's cell in the grid.
+const CELL: f32 = 46.0;
+/// Side of the picture in a cell, drawn at twice its size for sharp high-density screens.
+const PICTURE: f32 = 30.0;
+
+/// Whether `icon` matches the lowercase search `q`, by product name, category or id.
+fn matches(icon: &ServiceIcon, q: &str) -> bool {
+    q.is_empty()
+        || icon.label.to_lowercase().contains(q)
+        || icon.category.contains(q)
+        || icon.id.contains(q)
+}
+
+impl Workspace {
+    /// The icons matching the search box and the chosen set, in manifest order.
+    fn shown_icons(&self, cx: &App) -> Vec<&'static ServiceIcon> {
+        let q = self
+            .panes
+            .icon_search
+            .read(cx)
+            .value()
+            .trim()
+            .to_lowercase();
+        let set = self.panes.icon_set.checked_sub(1).map(|i| SETS[i]);
+        ICONS
+            .iter()
+            .filter(|i| set.is_none_or(|s| i.set == s))
+            .filter(|i| matches(i, &q))
+            .collect()
+    }
+
+    /// Adds `icon` to the middle of the canvas on the current layer, labelled with its product name, and selects it.
+    pub fn insert_icon(&mut self, icon: &'static ServiceIcon, cx: &mut Context<Self>) {
+        let Some(def) = shapes::def("sys_icon") else {
+            return;
+        };
+        let mid = self.to_diagram(self.canvas_bounds.get().center());
+        let Some(doc) = self.doc_mut() else { return };
+        let layer = doc.layer;
+        let mut made = None;
+        doc.edit(tr!("side.edit.insert_icon"), |d| {
+            let id = edit::create_shape(d, def, mid);
+            if let Some(e) = d.get_mut(id) {
+                e.text = icon.label.to_string();
+                e.extra.insert(extra::ICON.into(), icon.id.into());
+                e.layer = layer;
+            }
+            made = Some(id);
+        });
+        doc.select(made.into_iter().collect());
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// The icons panel: a search box, the set filter and a grid of the matching icons; a click inserts one.
+    pub fn render_icons(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.shown_icons(cx);
+        let me = cx.entity().downgrade();
+        let sets = [
+            tr!("side.icons_all"),
+            "AWS",
+            "Azure",
+            "GCP",
+            tr!("side.icons_brands"),
+        ];
+        let filter = ui::segmented(
+            t,
+            "icon-set",
+            &sets,
+            self.panes.icon_set,
+            move |i, _, cx| {
+                me.update(cx, |this, cx| {
+                    this.panes.icon_set = i;
+                    cx.notify();
+                })
+                .ok();
+            },
+        );
+        let hov = t.hover;
+        let cells = shown.iter().map(|icon| {
+            let icon: &'static ServiceIcon = icon;
+            let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
+            div()
+                .id(SharedString::from(format!("icon-{}", icon.id)))
+                .size(px(CELL))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hov))
+                .tooltip(move |w, cx| {
+                    gpui_component::tooltip::Tooltip::new(icon.label).build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| this.insert_icon(icon, cx)))
+                .children(picture.map(|p| {
+                    img(ImageSource::Render(p))
+                        .size(px(PICTURE))
+                        .object_fit(ObjectFit::Contain)
+                }))
+        });
+        let grid = div().flex().flex_wrap().gap(px(2.0)).children(cells);
+        let empty = shown.is_empty();
+        div()
+            .id("icons")
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .px(px(10.0))
+            .pt(px(10.0))
+            .pb(px(16.0))
+            .overflow_y_scrollbar()
+            .child(Input::new(&self.panes.icon_search).prefix(ui::icon(
+                IconName::Search,
+                t.text_muted,
+                13.0,
+            )))
+            .child(filter)
+            .child(grid)
+            .when(empty, |d| {
+                d.child(
+                    div()
+                        .px(px(4.0))
+                        .text_size(px(12.0))
+                        .text_color(t.text_muted)
+                        .child(tr!("side.icons_none")),
+                )
+            })
+            .child(
+                div()
+                    .px(px(4.0))
+                    .text_size(px(11.5))
+                    .text_color(t.text_faint)
+                    .child(tr!("side.icons_hint")),
+            )
+    }
+}

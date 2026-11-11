@@ -37,6 +37,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         class_box(cx, e, s);
         return;
     }
+    if g == Glyph::Service {
+        service(cx, e, b, ink, tc);
+        return;
+    }
     let label_chars = e.text.lines().next().map_or(0, |l| l.chars().count());
     let (parts, label) = match g {
         Glyph::Fragment => {
@@ -132,6 +136,39 @@ fn partial_rect(cx: &mut Ctx, b: Rect, sides: cardinal_core::Sides, ink: Rgba, f
 const LABEL_LINE: f32 = 15.0;
 
 /// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
+/// Draws a service icon filling `b`, or a dashed box when the icon is not bundled, with the label lines running down
+/// from just below it.
+fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
+    let icon = e
+        .extra
+        .get(cardinal_core::extra::ICON)
+        .and_then(|id| crate::render::services::find(id));
+    match icon {
+        Some(icon) => cx.out.push(Prim::Image {
+            r: b,
+            icon: icon.id,
+        }),
+        None => cx.out.push(Prim::Rect {
+            r: b,
+            fill: None,
+            stroke: cx.stroke(ink).map(|s| Stroke {
+                dash: Some(DASH),
+                ..s
+            }),
+            radius: 6.0,
+        }),
+    }
+    let Some(r) = crate::render::glyphs::label_rect(Glyph::Service, b) else {
+        return;
+    };
+    let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
+    let step = LABEL_LINE * size / 12.0;
+    for (i, line) in super::wrap(&e.text, r.w - 8.0, size).iter().enumerate() {
+        let lr = Rect::new(r.x, r.y + i as f32 * step, r.w, step);
+        cx.label(e, lr, line, tc, 12.0, false, Align::Center);
+    }
+}
+
 fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
     let align = e.style.align.map_or(align, Align::from);
     let size = e.style.font.as_ref().map_or(12.0, |f| f.size);

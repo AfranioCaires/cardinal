@@ -20,7 +20,10 @@ impl Payload {
         project.add_model(d.clone());
         Self {
             native: cardinal_core::format::write(&project).unwrap_or_default(),
-            drawio: cardinal_drawio::write(&[(d.name.as_str(), d)]),
+            drawio: cardinal_drawio::write(&[(
+                d.name.as_str(),
+                &crate::render::services::drawio_ready(d),
+            )]),
         }
     }
 }
