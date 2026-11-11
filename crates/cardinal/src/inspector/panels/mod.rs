@@ -273,6 +273,12 @@ impl Workspace {
         div()
             .id("inspector-scroll")
             .key_context("Inspector")
+            .capture_action(cx.listener(|this, _: &gpui_component::input::IndentInline, window, cx| {
+                let name = gpui::Focusable::focus_handle(this.inspector.inputs[&Key::Name].read(cx), cx);
+                if name.is_focused(window) && this.add_mind_topic(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .flex_1()
             .min_h(px(0.0))
             .overflow_y_scrollbar()

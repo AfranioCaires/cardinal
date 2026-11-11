@@ -26,12 +26,17 @@ pub enum TextExport {
     JsonSchema,
     /// A `mongosh` script creating the collections of a document diagram with validators.
     MongoValidator,
+    /// The topics of a mind map as a Markdown outline.
+    Outline,
 }
 
 impl TextExport {
     /// The formats offered for diagrams of `kind`, in menu order: the schema formats for document diagrams, else
     /// every other format with the SQL dialects first.
     pub fn all(kind: Option<DiagramKind>) -> Vec<TextExport> {
+        if kind == Some(DiagramKind::MindMap) {
+            return vec![TextExport::Outline];
+        }
         if kind == Some(DiagramKind::Document) {
             return vec![
                 TextExport::JsonSchema,
@@ -68,6 +73,7 @@ impl TextExport {
             TextExport::LegacyXml => tr!("workspace.export_legacy").into(),
             TextExport::JsonSchema => tr!("workspace.export_json_schema").into(),
             TextExport::MongoValidator => tr!("workspace.export_mongo").into(),
+            TextExport::Outline => tr!("workspace.export_outline").into(),
         }
     }
 
@@ -84,6 +90,7 @@ impl TextExport {
             TextExport::LegacyXml => "xml",
             TextExport::JsonSchema => "json",
             TextExport::MongoValidator => "js",
+            TextExport::Outline => "md",
         }
     }
 
@@ -117,6 +124,7 @@ impl TextExport {
             TextExport::LegacyXml => cardinal_legacy::to_xml::to_xml(d),
             TextExport::JsonSchema => cardinal_interop::nosql::json_schema(d),
             TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(d),
+            TextExport::Outline => cardinal_interop::outline::markdown_from_mind(d),
         }
     }
 }

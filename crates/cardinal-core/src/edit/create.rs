@@ -193,6 +193,10 @@ pub fn connect_shapes(
         match d_kind {
             DiagramKind::Wbs | DiagramKind::Tree => {}
             DiagramKind::OrgChart => l.path = LinePath::Orthogonal,
+            DiagramKind::MindMap => {
+                l.path = LinePath::Orthogonal;
+                l.bends = Bends::Curved;
+            }
             _ => {
                 l.b.arrow = true;
                 l.open_arrow = false;

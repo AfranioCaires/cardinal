@@ -95,6 +95,10 @@ impl Workspace {
         };
         match tool {
             Tool::Select => {
+                if let Some(id) = self.fold_badge_at(p) {
+                    self.toggle_branch(id, cx);
+                    return;
+                }
                 if let Some(from) = self.port_at(p) {
                     self.drag = Drag::Link {
                         from,

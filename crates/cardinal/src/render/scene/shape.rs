@@ -41,6 +41,9 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         service(cx, e, b, ink, tc);
         return;
     }
+    if e.extra.contains_key(cardinal_core::extra::COLLAPSED) {
+        super::topic::folded(cx, e, s);
+    }
     if g == Glyph::Feature {
         super::feature::feature(cx, e, s);
         return;

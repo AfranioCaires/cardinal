@@ -55,6 +55,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
+        if doc.diagram.kind == DiagramKind::MindMap {
+            self.grow_topic(from, window, cx);
+            return;
+        }
+        let Some(doc) = self.doc_mut() else { return };
         let Some(src) = doc.diagram.get(from).cloned() else {
             return;
         };

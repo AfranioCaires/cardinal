@@ -75,6 +75,11 @@ impl Workspace {
                     "",
                     Cmd::Import(ImportKind::Json),
                 ),
+                (
+                    tr!("palette.import_outline").to_string(),
+                    "",
+                    Cmd::Import(ImportKind::Outline),
+                ),
             ],
         });
         if has_doc {
@@ -185,6 +190,7 @@ impl Workspace {
             (DiagramKind::Wireframe, ""),
             (DiagramKind::OrgChart, ""),
             (DiagramKind::Tree, ""),
+            (DiagramKind::MindMap, ""),
             (DiagramKind::Class, ""),
             (DiagramKind::UseCase, ""),
             (DiagramKind::Sequence, ""),
@@ -200,6 +206,7 @@ impl Workspace {
                     DiagramKind::Wireframe => tr!("menu.kind_wireframe"),
                     DiagramKind::OrgChart => tr!("menu.kind_org_chart"),
                     DiagramKind::Tree => tr!("menu.kind_tree"),
+                    DiagramKind::MindMap => tr!("menu.kind_mind_map"),
                     DiagramKind::Flowchart => tr!("menu.kind_flowchart"),
                     DiagramKind::Activity => tr!("menu.kind_activity"),
                     DiagramKind::Wbs => tr!("menu.kind_wbs"),

@@ -150,6 +150,7 @@ impl Workspace {
                 Some(cardinal_core::DiagramKind::Document) => tr!("canvas.hint_collection"),
                 Some(cardinal_core::DiagramKind::OrgChart) => tr!("canvas.hint_org_chart"),
                 Some(cardinal_core::DiagramKind::Tree) => tr!("canvas.hint_tree"),
+                Some(cardinal_core::DiagramKind::MindMap) => tr!("canvas.hint_mind_map"),
                 _ => tr!("canvas.hint_entity"),
             };
             d.absolute()

@@ -117,13 +117,17 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
 }
 
 /// The axis the branches of `d` run along when it is a tree laid out automatically: horizontal (`true`) unless
-/// the diagram grows top to bottom.
+/// an org chart grows top to bottom; mind maps always branch sideways.
 fn tree_axis(d: &Diagram) -> Option<bool> {
     let down = d
         .extra
         .get(crate::extra::TREE_DIRECTION)
         .is_some_and(|v| v == "down");
-    (d.kind == DiagramKind::OrgChart).then_some(!down)
+    match d.kind {
+        DiagramKind::OrgChart => Some(!down),
+        DiagramKind::MindMap => Some(true),
+        _ => None,
+    }
 }
 
 /// Drawn polyline of the line element `le`, or empty when `le` is not a line.

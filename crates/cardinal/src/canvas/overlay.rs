@@ -131,6 +131,7 @@ impl Workspace {
                 push_outline(&mut over, &doc.diagram, e, s);
             }
         }
+        fold_buttons(&mut over, doc, zoom, t);
         for e in doc.diagram.elements.iter().filter(|e| {
             !e.link.is_empty()
                 && !matches!(e.kind, cardinal_core::ElementKind::Line(_))
@@ -329,6 +330,41 @@ fn drop_target(doc: &Document) -> Option<Rect> {
 }
 
 /// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
+/// The fold buttons of selected mind map topics whose branch is open: a ring with a minus sign.
+fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, t: &Tokens) {
+    let d = &doc.diagram;
+    if d.kind != cardinal_core::DiagramKind::MindMap {
+        return;
+    }
+    let links = cardinal_core::mind::parents(d);
+    let open = doc.selection.iter().filter(|id| {
+        d.get(**id)
+            .is_some_and(|e| !e.extra.contains_key(cardinal_core::extra::COLLAPSED))
+    });
+    for r in open.filter_map(|id| cardinal_core::mind::fold_badge(d, &links, *id)) {
+        let stroke = Some(Stroke {
+            color: t.selection,
+            width: 1.25 / zoom,
+            dash: None,
+        });
+        over.push(Prim::Ellipse {
+            r,
+            fill: Some(t.raised),
+            stroke: stroke.clone(),
+        });
+        let c = r.center();
+        over.push(Prim::Path {
+            pts: vec![
+                cardinal_core::Point::new(c.x - 3.5, c.y),
+                cardinal_core::Point::new(c.x + 3.5, c.y),
+            ],
+            closed: false,
+            fill: None,
+            stroke,
+        });
+    }
+}
+
 fn link_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
     let r = crate::workspace::links::badge_rect(b, zoom);
     let u = 1.0 / zoom;

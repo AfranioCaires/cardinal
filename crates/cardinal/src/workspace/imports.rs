@@ -18,6 +18,8 @@ pub enum ImportKind {
     Mermaid,
     /// Sample documents of a document database, read into collections.
     Json,
+    /// A Markdown outline, read into a mind map.
+    Outline,
 }
 
 const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
@@ -58,6 +60,7 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
         "sql" | "ddl" => Some(ImportKind::Sql),
         "prisma" => Some(ImportKind::Prisma),
         "mmd" | "mermaid" => Some(ImportKind::Mermaid),
+        "md" | "markdown" => Some(ImportKind::Outline),
         _ => None,
     }
 }
@@ -87,6 +90,9 @@ impl Workspace {
             ImportKind::Json => dlg
                 .set_title(tr!("workspace.import_json_title"))
                 .add_filter("JSON", &["json", "ndjson", "jsonl", "txt"]),
+            ImportKind::Outline => dlg
+                .set_title(tr!("workspace.import_outline_title"))
+                .add_filter("Markdown", &["md", "markdown", "txt"]),
         };
         cx.spawn(async move |this, cx| {
             let Some(f) = dlg.pick_file().await else {
@@ -123,6 +129,17 @@ impl Workspace {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let res = match kind {
+            ImportKind::Outline => cardinal_interop::outline::mind_map_from_markdown(&text, &stem)
+                .map(|mut diagram| {
+                    cardinal_layout::keep_arranged(&mut diagram);
+                    Imported {
+                        diagram,
+                        warnings: Vec::new(),
+                    }
+                })
+                .ok_or(cardinal_reverse::ReverseError::Unsupported(
+                    tr!("workspace.outline_empty").into(),
+                )),
             ImportKind::Json => cardinal_interop::nosql::diagram_from_json(&text, &stem)
                 .map(|mut diagram| {
                     cardinal_layout::arrange(&mut diagram, &Default::default());

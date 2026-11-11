@@ -24,11 +24,14 @@ pub mod sugiyama;
 mod tidy;
 /// Tidy trees for org charts and other hierarchies.
 mod tree;
+/// Mind maps grown sideways from their central topics.
+mod mind;
 
 pub use common::LayoutOptions;
 pub use conceptual::layout_conceptual;
 pub use logical::layout_logical;
 pub use tidy::{tidy, tidy_with};
+pub use mind::layout_mind;
 pub use tree::layout_tree;
 
 /// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, and only
@@ -46,6 +49,7 @@ pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
                 .is_some_and(|v| v == "down");
             layout_tree(d, opts, !down)
         }
+        cardinal_core::DiagramKind::MindMap => layout_mind(d, opts),
         _ => tidy_with(d, &[], opts),
     }
 }
@@ -55,7 +59,9 @@ pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
 pub fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
     matches!(
         kind,
-        cardinal_core::DiagramKind::OrgChart | cardinal_core::DiagramKind::Tree
+        cardinal_core::DiagramKind::OrgChart
+            | cardinal_core::DiagramKind::Tree
+            | cardinal_core::DiagramKind::MindMap
     )
 }
 

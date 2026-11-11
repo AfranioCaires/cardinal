@@ -75,6 +75,9 @@ impl Workspace {
                 self.paste_excalidraw(&text, offset, cx);
                 return;
             }
+            if self.paste_outline(&text, cx) {
+                return;
+            }
             let org = self
                 .doc()
                 .is_some_and(|d| d.diagram.kind == cardinal_core::DiagramKind::OrgChart);

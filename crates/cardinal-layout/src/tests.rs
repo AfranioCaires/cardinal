@@ -222,3 +222,32 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
     assert!([a, b, c].iter().all(|k| r(*k).y > r(boss).bottom()));
     assert!(r(a).x < r(b).x && r(b).x < r(c).x);
 }
+
+#[test]
+fn mind_maps_grow_both_ways_around_a_fixed_central_topic() {
+    use cardinal_core::mind::add_topic;
+    let mut d = Diagram::new(DiagramKind::MindMap, "t");
+    let root = cardinal_core::edit::create_shape(
+        &mut d,
+        cardinal_core::shapes::def("mind_root").unwrap(),
+        Point::new(400.0, 300.0),
+    );
+    let a = add_topic(&mut d, root).unwrap();
+    let b = add_topic(&mut d, root).unwrap();
+    let a1 = add_topic(&mut d, a).unwrap();
+    let a2 = add_topic(&mut d, a).unwrap();
+    let start = d.get(root).unwrap().bounds;
+    layout_mind(&mut d, &LayoutOptions::default());
+    let r = |d: &Diagram, id| d.get(id).unwrap().bounds;
+    assert_eq!(r(&d, root), start, "the central topic stays put");
+    assert!(r(&d, a).x > start.right() && r(&d, b).right() < start.x);
+    assert!(r(&d, a1).x > r(&d, a).right() && r(&d, a1).bottom() <= r(&d, a2).y);
+    let once = d.clone();
+    layout_mind(&mut d, &LayoutOptions::default());
+    assert_eq!(d, once, "laying out again changes nothing");
+
+    d.extra
+        .insert(cardinal_core::extra::MIND_LAYOUT.into(), "right".into());
+    layout_mind(&mut d, &LayoutOptions::default());
+    assert!(r(&d, b).x > start.right());
+}

@@ -203,8 +203,8 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, OrgChart as O,
-    Sequence as Q, State as T, SystemDesign as Y, Tree as R, UseCase as U, Wbs as E,
+    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
+    OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R, UseCase as U, Wbs as E,
     Wireframe as W,
 };
 use Glyph::*;
@@ -1121,6 +1121,26 @@ pub const SHAPES: &[ShapeDef] = &[
         160.0,
         40.0,
         "shapes.text.tree_feature",
+    ),
+    s(
+        N,
+        "mind_root",
+        "",
+        "shapes.label.mind_root",
+        Ellipse,
+        180.0,
+        70.0,
+        "shapes.text.mind_root",
+    ),
+    s(
+        N,
+        "mind_topic",
+        "",
+        "shapes.label.mind_topic",
+        Rounded,
+        130.0,
+        36.0,
+        "shapes.text.mind_topic",
     ),
 ];
 

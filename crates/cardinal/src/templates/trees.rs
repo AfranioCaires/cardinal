@@ -80,6 +80,15 @@ pub fn features() -> Diagram {
     tree(tr!("templates.feature_tree.outline"), |_| "tree_feature")
 }
 
+/// A product launch plan as a mind map, read from a localized Markdown outline.
+pub fn mind_map() -> Diagram {
+    let mut d =
+        cardinal_interop::outline::mind_map_from_markdown(tr!("templates.mind_map.outline"), "")
+            .expect("the starter outline parses");
+    cardinal_layout::keep_arranged(&mut d);
+    d
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

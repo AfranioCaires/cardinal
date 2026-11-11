@@ -54,6 +54,8 @@ actions!(
         FormatBold,
         FormatItalic,
         FormatUnderline,
+        EnterSel,
+        TabSel,
     ]
 );
 
@@ -112,7 +114,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PrevTab, w),
         KeyBinding::new("escape", Cancel, w),
         KeyBinding::new("f2", Rename, c),
-        KeyBinding::new("enter", Rename, c),
+        KeyBinding::new("enter", EnterSel, c),
+        KeyBinding::new("tab", TabSel, c),
         KeyBinding::new("ctrl-shift-q", ToggleSql, w),
         KeyBinding::new("alt-f4", Quit, w),
     ]);
@@ -193,6 +196,14 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.switch_tab(-1, cx)))
     .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
     .on_action(cx.listener(|this, _: &Rename, window, cx| this.rename(window, cx)))
+    .on_action(cx.listener(|this, _: &EnterSel, window, cx| {
+        if !this.add_mind_topic(true, window, cx) {
+            this.rename(window, cx)
+        }
+    }))
+    .on_action(cx.listener(|this, _: &TabSel, window, cx| {
+        this.add_mind_topic(false, window, cx);
+    }))
     .on_action(cx.listener(|this, _: &ToggleSql, _, cx| {
         this.toggle_side(crate::panels::side::Side::Sql, cx)
     }))

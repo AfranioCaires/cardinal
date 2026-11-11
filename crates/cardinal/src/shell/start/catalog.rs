@@ -68,7 +68,7 @@ impl Category {
             DiagramKind::Wbs => Category::Planning,
             DiagramKind::SystemDesign => Category::Architecture,
             DiagramKind::Wireframe => Category::Screens,
-            DiagramKind::OrgChart | DiagramKind::Tree => Category::Structure,
+            DiagramKind::OrgChart | DiagramKind::Tree | DiagramKind::MindMap => Category::Structure,
             DiagramKind::Free | DiagramKind::Excalidraw => Category::Free,
         }
     }
@@ -91,6 +91,7 @@ pub fn detail(kind: DiagramKind) -> &'static str {
         DiagramKind::Wireframe => tr!("start.detail.wireframe"),
         DiagramKind::OrgChart => tr!("start.detail.org_chart"),
         DiagramKind::Tree => tr!("start.detail.tree"),
+        DiagramKind::MindMap => tr!("start.detail.mind_map"),
         DiagramKind::Flowchart => tr!("start.detail.flowchart"),
         DiagramKind::Activity => tr!("start.detail.activity"),
         DiagramKind::Wbs => tr!("start.detail.wbs"),

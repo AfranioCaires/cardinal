@@ -1,9 +1,9 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::extra::{STATUS, TREE_DIRECTION};
+use cardinal_core::extra::{MIND_LAYOUT, STATUS, TREE_DIRECTION};
 use cardinal_core::shapes::{self, Glyph, STATUSES};
-use cardinal_core::{Diagram, Element, ElementKind};
+use cardinal_core::{Diagram, DiagramKind, Element, ElementKind};
 use gpui::{AnyElement, Context, IntoElement};
 
 use crate::theme::Tokens;
@@ -69,6 +69,9 @@ impl Workspace {
         d: &Diagram,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        if d.kind == DiagramKind::MindMap {
+            return self.section_mind_layout(t, d, cx);
+        }
         if !cardinal_layout::self_arranging(d.kind) {
             return Vec::new();
         }
@@ -89,6 +92,40 @@ impl Workspace {
                                 d.extra.insert(TREE_DIRECTION.into(), "down".into());
                             } else {
                                 d.extra.remove(TREE_DIRECTION);
+                            }
+                            cardinal_layout::keep_arranged(d);
+                        })
+                    });
+                },
+            ),
+        )
+        .into_any_element()]
+    }
+
+    /// Whether a mind map grows on both sides of its central topic or only to the right.
+    fn section_mind_layout(
+        &self,
+        t: &Tokens,
+        d: &Diagram,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let right = d.extra.get(MIND_LAYOUT).is_some_and(|v| v == "right");
+        let ent = cx.entity().downgrade();
+        vec![row(
+            t,
+            tr!("inspector.mind_layout"),
+            ui::segmented(
+                t,
+                "mind-layout",
+                &[tr!("inspector.mind_both"), tr!("inspector.mind_right")],
+                right as usize,
+                move |i, _, cx| {
+                    let _ = ent.update(cx, |this, cx| {
+                        this.edit_doc(tr!("inspector.mind_layout"), cx, |d| {
+                            if i == 1 {
+                                d.extra.insert(MIND_LAYOUT.into(), "right".into());
+                            } else {
+                                d.extra.remove(MIND_LAYOUT);
                             }
                             cardinal_layout::keep_arranged(d);
                         })

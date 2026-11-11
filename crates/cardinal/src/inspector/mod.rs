@@ -169,6 +169,9 @@ impl Inspector {
                         ws.add_attribute_from_input(w, cx);
                     }
                     InputEvent::PressEnter { .. } => {
+                        if k == Key::Name && ws.add_mind_topic(true, w, cx) {
+                            return;
+                        }
                         ws.canvas_focus.focus(w, cx);
                         cx.notify();
                     }

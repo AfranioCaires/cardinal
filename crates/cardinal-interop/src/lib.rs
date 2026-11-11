@@ -44,6 +44,8 @@ mod mermaid_read;
 pub mod nosql;
 /// Org charts from pasted people lists.
 pub mod org;
+/// Mind maps as Markdown outlines, both ways.
+pub mod outline;
 mod plantuml;
 mod prisma;
 mod tikz;

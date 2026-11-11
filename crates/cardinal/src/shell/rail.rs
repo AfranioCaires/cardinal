@@ -212,7 +212,8 @@ impl Workspace {
             | DiagramKind::Logical
             | DiagramKind::Document
             | DiagramKind::OrgChart
-            | DiagramKind::Tree => &[Entry::Organize],
+            | DiagramKind::Tree
+            | DiagramKind::MindMap => &[Entry::Organize],
             _ => &[],
         };
         let elements: Vec<Entry> = tools[split..link_at]

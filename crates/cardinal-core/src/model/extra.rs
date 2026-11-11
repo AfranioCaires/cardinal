@@ -26,6 +26,12 @@ pub const UI_ICON: &str = "ui_icon";
 pub const AREA: &str = "area";
 /// Feature tree extra: how far along the feature is, one of [`crate::shapes::STATUSES`].
 pub const STATUS: &str = "status";
+/// Mind map topic extra: `1` when the branch below it is folded away.
+pub const COLLAPSED: &str = "collapsed";
+/// Mind map element extra: the id of the folded topic that hides it.
+pub const FOLDED: &str = "folded";
+/// Mind map diagram extra: `right` grows every branch to the right of the central topic instead of on both sides.
+pub const MIND_LAYOUT: &str = "mind_layout";
 /// Diagram extra of trees such as org charts: `down` lays the levels out top to bottom instead of left to right.
 pub const TREE_DIRECTION: &str = "tree_direction";
 /// Element extra: width of its outline in diagram units, overriding the kind's own.

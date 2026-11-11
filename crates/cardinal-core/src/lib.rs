@@ -36,6 +36,8 @@ pub mod format;
 pub mod geom;
 pub mod history;
 pub mod layout;
+/// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
+pub mod mind;
 pub mod model;
 pub(crate) mod names;
 pub mod project;

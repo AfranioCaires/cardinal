@@ -15,6 +15,7 @@ excalidraw = "Excalidraw"
 wireframe = "Wireframe"
 org_chart = "Org chart"
 tree = "Decision or feature tree"
+mind_map = "Mind map"
 
 [element_kind]
 group = "Group"

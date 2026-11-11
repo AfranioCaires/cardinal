@@ -208,6 +208,8 @@ mod widget;
 mod person;
 /// Drawing of feature tree nodes.
 mod feature;
+/// Fold buttons of mind map topics.
+mod topic;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

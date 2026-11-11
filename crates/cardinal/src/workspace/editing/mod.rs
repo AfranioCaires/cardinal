@@ -22,6 +22,8 @@ mod format;
 pub(crate) use format::TextLook;
 /// Locking elements so the canvas leaves them alone.
 mod lock;
+/// Mind map topics: adding them from the keyboard and folding branches.
+mod mind;
 /// Copying one element's look onto others.
 pub(crate) mod style_clip;
 

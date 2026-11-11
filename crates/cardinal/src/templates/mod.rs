@@ -12,7 +12,7 @@ mod flows;
 mod org;
 /// The wireframe starter.
 mod screens;
-/// The decision tree and feature tree starters.
+/// The decision tree, feature tree and mind map starters.
 mod trees;
 /// Class, use case and sequence diagram starters.
 mod uml;
@@ -34,12 +34,13 @@ pub enum Template {
     OrgChart,
     DecisionTree,
     FeatureTree,
+    MindMap,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 15] = [
+    pub const ALL: [Template; 16] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
@@ -49,6 +50,7 @@ impl Template {
         Template::OrgChart,
         Template::DecisionTree,
         Template::FeatureTree,
+        Template::MindMap,
         Template::Kanban,
         Template::Class,
         Template::UseCase,
@@ -72,6 +74,7 @@ impl Template {
             Template::Wireframe => DiagramKind::Wireframe,
             Template::OrgChart => DiagramKind::OrgChart,
             Template::DecisionTree | Template::FeatureTree => DiagramKind::Tree,
+            Template::MindMap => DiagramKind::MindMap,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -92,6 +95,7 @@ impl Template {
             Template::OrgChart => tr!("templates.org_chart.name"),
             Template::DecisionTree => tr!("templates.decision_tree.name"),
             Template::FeatureTree => tr!("templates.feature_tree.name"),
+            Template::MindMap => tr!("templates.mind_map.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -113,6 +117,7 @@ impl Template {
             Template::OrgChart => tr!("templates.org_chart.detail"),
             Template::DecisionTree => tr!("templates.decision_tree.detail"),
             Template::FeatureTree => tr!("templates.feature_tree.detail"),
+            Template::MindMap => tr!("templates.mind_map.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -134,6 +139,7 @@ impl Template {
             Template::OrgChart => org::org_chart(),
             Template::DecisionTree => trees::decision(),
             Template::FeatureTree => trees::features(),
+            Template::MindMap => trees::mind_map(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();
