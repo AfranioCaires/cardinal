@@ -48,6 +48,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         super::feature::feature(cx, e, s);
         return;
     }
+    if let Glyph::Dfd(k) = g {
+        super::dfd::dfd(cx, e, k, s);
+        return;
+    }
     if let Glyph::C4(k) = g {
         super::c4::c4(cx, e, k, s);
         return;

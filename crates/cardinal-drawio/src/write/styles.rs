@@ -46,6 +46,7 @@ fn glyph_style(g: Glyph) -> &'static str {
         }
         Glyph::Ui(w) => widget_style(w),
         Glyph::C4(k) => c4_style(k),
+        Glyph::Dfd(k) => dfd_style(k),
         Glyph::Device(d) => device_style(d),
         Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
@@ -345,5 +346,16 @@ fn c4_style(k: cardinal_core::shapes::C4) -> &'static str {
         C4::External => "rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#E9ECEF;",
         C4::Boundary => "rounded=0;dashed=1;container=1;fillColor=none;whiteSpace=wrap;html=1;verticalAlign=bottom;align=left;spacingLeft=8;",
         C4::System | C4::Container | C4::Component => "rounded=1;arcSize=6;whiteSpace=wrap;html=1;",
+    }
+}
+
+/// The draw.io look of data flow element kind `k`.
+fn dfd_style(k: cardinal_core::shapes::Dfd) -> &'static str {
+    use cardinal_core::shapes::Dfd;
+    match k {
+        Dfd::Entity => "rounded=0;shadow=1;whiteSpace=wrap;html=1;",
+        Dfd::Process => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;",
+        Dfd::Bubble => "ellipse;aspect=fixed;whiteSpace=wrap;html=1;",
+        Dfd::Store => "shape=partialRectangle;right=0;whiteSpace=wrap;html=1;",
     }
 }

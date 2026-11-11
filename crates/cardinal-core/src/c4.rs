@@ -2,7 +2,7 @@ use cardinal_i18n::tr;
 
 use crate::edit::{connect_shapes, create_shape};
 use crate::extra::{BOUNDARY_OF, TECH};
-use crate::geom::{Point, Rect};
+use crate::geom::Rect;
 use crate::model::*;
 use crate::shapes::{self, Glyph, C4};
 
@@ -90,47 +90,15 @@ pub fn zoom_in(d: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)> {
         b.set_text(name(e).to_string());
         b.extra.insert(BOUNDARY_OF.into(), boundary_kind(e).into());
     }
-    let links: Vec<(ElementId, bool, String)> = d
-        .elements
-        .iter()
-        .filter_map(|l| l.line().map(|x| (l, x)))
-        .filter_map(|(l, x)| {
-            let (a, b) = (x.a.element?, x.b.element?);
-            let other = [(a, true), (b, false)][(a == id) as usize];
-            (a == id || b == id).then(|| (other.0, other.1, l.text.clone()))
-        })
-        .collect();
-    let mut column = [0usize; 2];
-    for (other, source, label) in links {
-        let Some(src) = d.get(other).filter(|o| kind_of(o).is_some()) else {
-            continue;
-        };
-        let def = match &src.kind {
-            ElementKind::Shape { shape } => shapes::def(shape),
-            _ => None,
-        };
-        let Some(def) = def else { continue };
-        let side = (!source) as usize;
-        let x = [
-            frame.x - AROUND - src.bounds.w / 2.0,
-            frame.right() + AROUND + src.bounds.w / 2.0,
-        ][side];
-        let y = frame.y + 60.0 + column[side] as f32 * (src.bounds.h + 40.0);
-        column[side] += 1;
-        let copy = create_shape(&mut out, def, Point::new(x, y));
-        if let Some(c) = out.get_mut(copy) {
-            c.set_text(src.text.clone());
-            c.extra = src.extra.clone();
-            c.bounds.w = src.bounds.w;
-            c.bounds.h = src.bounds.h;
-            c.bounds.x = x - src.bounds.w / 2.0;
-        }
-        let (a, b) = [(boundary, copy), (copy, boundary)][source as usize];
+    let neighbors =
+        crate::zoom::copy_neighbors(d, id, &mut out, frame, AROUND, |o| kind_of(o).is_some());
+    for n in neighbors {
+        let (a, b) = [(boundary, n.copy), (n.copy, boundary)][n.source as usize];
         let line = connect_shapes(&mut out, a, b)
             .ok()
             .and_then(|l| l.last().copied());
         if let Some(l) = line.and_then(|l| out.get_mut(l)) {
-            l.text = label;
+            l.text = n.label;
         }
     }
     Some((out, boundary))
@@ -147,6 +115,7 @@ fn boundary_kind(e: &Element) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::Point;
 
     #[test]
     fn zooming_into_a_system_frames_it_and_keeps_its_neighbors() {

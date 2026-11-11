@@ -18,6 +18,7 @@ tree = "Decision or feature tree"
 mind_map = "Mind map"
 network = "Network"
 c4 = "C4 model"
+dfd = "Data flow"
 
 [element_kind]
 group = "Group"
@@ -106,3 +107,8 @@ container = "Container"
 component = "Component"
 level_containers = "Containers"
 level_components = "Components"
+
+[dfd]
+gane_sarson = "Gane & Sarson"
+yourdon = "Yourdon"
+level = "Level {number}"

@@ -88,7 +88,12 @@ impl Tool {
                     .iter()
                     .enumerate()
                     .filter(|(_, d)| {
-                        d.kind == k && d.glyph != cardinal_core::shapes::Glyph::Service
+                        d.kind == k
+                            && d.glyph != cardinal_core::shapes::Glyph::Service
+                            && d.glyph
+                                != cardinal_core::shapes::Glyph::Dfd(
+                                    cardinal_core::shapes::Dfd::Bubble,
+                                )
                     })
                     .map(|(i, _)| Tool::Shape(i as u8));
                 [Tool::Select, Tool::Hand]

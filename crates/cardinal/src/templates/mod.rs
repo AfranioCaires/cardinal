@@ -12,6 +12,8 @@ mod flows;
 mod org;
 /// The C4 context starter.
 mod c4;
+/// The data flow starter.
+mod dfd;
 /// The office network starter.
 mod network;
 /// The wireframe starter.
@@ -41,16 +43,18 @@ pub enum Template {
     MindMap,
     Network,
     C4,
+    Dfd,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 18] = [
+    pub const ALL: [Template; 19] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
+        Template::Dfd,
         Template::Architecture,
         Template::Network,
         Template::C4,
@@ -85,6 +89,7 @@ impl Template {
             Template::MindMap => DiagramKind::MindMap,
             Template::Network => DiagramKind::Network,
             Template::C4 => DiagramKind::C4,
+            Template::Dfd => DiagramKind::Dfd,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -108,6 +113,7 @@ impl Template {
             Template::MindMap => tr!("templates.mind_map.name"),
             Template::Network => tr!("templates.network.name"),
             Template::C4 => tr!("templates.c4.name"),
+            Template::Dfd => tr!("templates.dfd.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -132,6 +138,7 @@ impl Template {
             Template::MindMap => tr!("templates.mind_map.detail"),
             Template::Network => tr!("templates.network.detail"),
             Template::C4 => tr!("templates.c4.detail"),
+            Template::Dfd => tr!("templates.dfd.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -156,6 +163,7 @@ impl Template {
             Template::MindMap => trees::mind_map(),
             Template::Network => network::network(),
             Template::C4 => c4::c4(),
+            Template::Dfd => dfd::dfd(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

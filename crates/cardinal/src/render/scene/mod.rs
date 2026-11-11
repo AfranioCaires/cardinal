@@ -214,6 +214,8 @@ mod topic;
 mod device;
 /// C4 people, systems, containers, components and boundaries.
 mod c4;
+/// Data flow entities, processes and stores in either notation.
+mod dfd;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 

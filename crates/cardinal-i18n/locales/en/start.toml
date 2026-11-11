@@ -16,6 +16,7 @@ detail.tree = "Questions, answers and outcomes, or features with a status, in a 
 detail.mind_map = "A central idea with colored branches that lay themselves out; Tab adds a child, Enter a sibling"
 detail.network = "Routers, switches, servers and the cables between them, grouped by VLAN or subnet"
 detail.c4 = "People, systems, containers and components, zooming one level at a time"
+detail.dfd = "External entities, numbered processes, data stores and the flows between them"
 detail.document = "Collections and documents"
 detail.sequence = "Messages between participants over time"
 detail.state = "States and the transitions between them"

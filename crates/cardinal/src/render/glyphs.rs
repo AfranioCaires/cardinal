@@ -262,6 +262,11 @@ pub fn card_radius(r: Rect) -> f32 {
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Dfd(cardinal_core::shapes::Dfd::Process) => {
+            vec![part(rounded(r, 10.0f32.min(r.h * 0.15)), true, false)]
+        }
+        Glyph::Dfd(cardinal_core::shapes::Dfd::Bubble) => vec![part(ellipse(r), true, false)],
+        Glyph::Dfd(_) => vec![part(rect(r), true, false)],
         Glyph::C4(cardinal_core::shapes::C4::Person) => vec![
             part(rounded(c4_body(r), 16.0f32.min(r.h * 0.15)), true, false),
             part(ellipse(c4_head(r)), true, false),
@@ -527,6 +532,7 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
+        Glyph::Dfd(_) => Some(r.inflate(-8.0)),
         Glyph::C4(cardinal_core::shapes::C4::Person) => Some(c4_body(r).inflate(-8.0)),
         Glyph::C4(cardinal_core::shapes::C4::Database) => {
             let cap = cylinder_cap(r);

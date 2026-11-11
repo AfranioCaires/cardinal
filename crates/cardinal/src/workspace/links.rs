@@ -102,20 +102,24 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the C4 diagram one level below element `id`: the one the element already links to, or a new one made
-    /// by [`cardinal_core::c4::zoom_in`], whose boundary links back up. Returns whether the element has a level
-    /// below to open.
+    /// Opens the diagram one level below element `id`: the one the element already links to, or a new one made by
+    /// [`cardinal_core::c4::zoom_in`] (whose boundary links back up) for C4 systems and containers, or by
+    /// [`cardinal_core::dfd::explode`] for data flow processes. Returns whether the element has a level below to open.
     pub fn drill_down(&mut self, id: ElementId, cx: &mut Context<Self>) -> bool {
         let Some(doc) = self.doc() else { return false };
         let d = &doc.diagram;
-        if d.kind != DiagramKind::C4 {
+        if !matches!(d.kind, DiagramKind::C4 | DiagramKind::Dfd) {
             return false;
         }
         if d.get(id).is_some_and(|e| !e.link.trim().is_empty()) {
             self.open_link(id, cx);
             return true;
         }
-        let Some((mut below, boundary)) = cardinal_core::c4::zoom_in(d, id) else {
+        let below = match d.kind {
+            DiagramKind::Dfd => cardinal_core::dfd::explode(d, id).map(|b| (b, None)),
+            _ => cardinal_core::c4::zoom_in(d, id).map(|(b, boundary)| (b, Some(boundary))),
+        };
+        let Some((mut below, back)) = below else {
             return false;
         };
         let doc = self.doc_mut().unwrap();
@@ -125,7 +129,7 @@ impl Workspace {
             .extra
             .entry(PAGE_ID.into())
             .or_insert(parent_page.clone());
-        if let Some(b) = below.get_mut(boundary) {
+        if let Some(b) = back.and_then(|b| below.get_mut(b)) {
             b.link = format!("{PAGE_LINK}{parent_page}");
         }
         let mut target = None;

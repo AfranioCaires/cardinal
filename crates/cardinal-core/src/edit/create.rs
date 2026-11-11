@@ -104,6 +104,8 @@ pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -
         }
         _ => def.size,
     };
+    let def = crate::dfd::in_notation(d, def);
+    let (w, h) = [(w, h), def.size][(d.kind == DiagramKind::Dfd) as usize];
     let id = d.add(
         ElementKind::Shape {
             shape: def.id.to_string(),
@@ -112,6 +114,7 @@ pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -
         text,
     );
     dress(d, id);
+    crate::dfd::number_new(d, id);
     id
 }
 

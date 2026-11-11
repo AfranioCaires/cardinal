@@ -65,6 +65,21 @@ pub enum Glyph {
     Zone,
     /// A C4 element: its name in bold, its type and technology in brackets and its description.
     C4(C4),
+    /// A data flow diagram element, drawn in the notation its diagram uses.
+    Dfd(Dfd),
+}
+
+/// The elements of data flow diagrams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dfd {
+    /// A person, organization or system outside the one described, that data comes from or goes to.
+    Entity,
+    /// A numbered process that transforms data, drawn as a rounded box under Gane and Sarson.
+    Process,
+    /// A process drawn as a circle, under Yourdon and DeMarco.
+    Bubble,
+    /// A numbered place where data rests.
+    Store,
 }
 
 /// The elements of C4 diagrams.
@@ -251,7 +266,7 @@ const fn s(
 }
 
 use DiagramKind::{
-    Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
+    Activity as A, Class as C, Dfd as D, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
     Network as K, OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R,
     UseCase as U, Wbs as E, Wireframe as W, C4 as V,
 };
@@ -1359,6 +1374,46 @@ pub const SHAPES: &[ShapeDef] = &[
         520.0,
         340.0,
         "shapes.text.c4_boundary",
+    ),
+    s(
+        D,
+        "dfd_entity",
+        "",
+        "shapes.label.dfd_entity",
+        Dfd(Dfd::Entity),
+        150.0,
+        80.0,
+        "shapes.text.dfd_entity",
+    ),
+    s(
+        D,
+        "dfd_process",
+        "",
+        "shapes.label.dfd_process",
+        Dfd(Dfd::Process),
+        150.0,
+        110.0,
+        "shapes.text.dfd_process",
+    ),
+    s(
+        D,
+        "dfd_store",
+        "",
+        "shapes.label.dfd_store",
+        Dfd(Dfd::Store),
+        190.0,
+        50.0,
+        "shapes.text.dfd_store",
+    ),
+    s(
+        D,
+        "dfd_bubble",
+        "",
+        "shapes.label.dfd_bubble",
+        Dfd(Dfd::Bubble),
+        120.0,
+        120.0,
+        "shapes.text.dfd_bubble",
     ),
 ];
 

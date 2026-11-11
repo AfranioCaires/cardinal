@@ -18,6 +18,7 @@ tree = "Árvore"
 mind_map = "Mapa mental"
 network = "Rede"
 c4 = "Modelo C4"
+dfd = "Fluxo de dados"
 
 [element_kind]
 group = "Grupo"
@@ -106,3 +107,8 @@ container = "Container"
 component = "Componente"
 level_containers = "Containers"
 level_components = "Componentes"
+
+[dfd]
+gane_sarson = "Gane & Sarson"
+yourdon = "Yourdon"
+level = "Nível {number}"

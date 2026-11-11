@@ -32,6 +32,7 @@ hint_tree = "Clique em Pergunta (1) e no canvas, depois arraste da porta: o prim
 hint_mind_map = "Selecione o tópico central e aperte Tab para criar um tópico, Enter para o próximo. Cole uma lista Markdown para criar um ramo inteiro."
 hint_network = "Desenhe uma VLAN ou sub-rede, ponha aparelhos dentro e dê um IP a cada um: endereços fora da sub-rede ficam vermelhos."
 hint_c4 = "Clique duas vezes num sistema de software para abrir seus containers, ou num container para abrir seus componentes."
+hint_dfd = "Clique duas vezes num processo para explodi-lo no nível de baixo. Escolha Gane & Sarson ou Yourdon nas propriedades do diagrama."
 hint_table = "Pressione T e clique para criar uma tabela. L liga tabelas e cria a chave estrangeira."
 link_drop_on_shape = "Solte (ou clique) sobre outra forma para ligar."
 link_pick_target = "Agora clique na forma de destino. Esc cancela."

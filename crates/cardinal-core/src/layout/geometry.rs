@@ -93,7 +93,8 @@ pub fn outline(e: &Element) -> Outline {
         ElementKind::Shape { shape } => match crate::shapes::glyph(shape) {
             crate::shapes::Glyph::Ellipse
             | crate::shapes::Glyph::Dot
-            | crate::shapes::Glyph::Bullseye => Outline::Ellipse(b),
+            | crate::shapes::Glyph::Bullseye
+            | crate::shapes::Glyph::Dfd(crate::shapes::Dfd::Bubble) => Outline::Ellipse(b),
             crate::shapes::Glyph::Diamond => Outline::Diamond(b),
             crate::shapes::Glyph::Triangle => Outline::Triangle(triangle(b, 0)),
             _ => Outline::Rect(b),

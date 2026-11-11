@@ -30,6 +30,10 @@
 
 /// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
 pub mod c4;
+/// Data flow diagrams: notation, process numbering and exploding a process into the level below.
+pub mod dfd;
+/// Copying the neighbors of an element into the diagram one level below it.
+pub mod zoom;
 pub mod convert;
 /// Differences between two versions of a diagram, and undoing chosen ones.
 pub mod diff;

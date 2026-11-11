@@ -127,6 +127,7 @@ impl Workspace {
             )
         }));
         out.extend(self.section_tree_direction(t, d, cx));
+        out.extend(self.section_dfd_notation(t, d, cx));
         if d.kind == DiagramKind::Logical {
             out.push(ui::section_label(t, tr!("inspector.sql_generation")).into_any_element());
             out.push(row(

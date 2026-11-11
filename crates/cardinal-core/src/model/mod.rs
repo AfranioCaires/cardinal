@@ -78,11 +78,13 @@ pub enum DiagramKind {
     Network,
     /// C4 architecture: people, software systems, containers and components, one zoom level per diagram.
     C4,
+    /// Data flow: external entities, numbered processes, data stores and the flows between them.
+    Dfd,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 19] = [
+    pub const ALL: [DiagramKind; 20] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -98,6 +100,7 @@ impl DiagramKind {
         DiagramKind::MindMap,
         DiagramKind::Network,
         DiagramKind::C4,
+        DiagramKind::Dfd,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -105,7 +108,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 16] = [
+    pub const SHAPE_KINDS: [DiagramKind; 17] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -118,6 +121,7 @@ impl DiagramKind {
         DiagramKind::MindMap,
         DiagramKind::Network,
         DiagramKind::C4,
+        DiagramKind::Dfd,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -154,6 +158,7 @@ impl DiagramKind {
             DiagramKind::MindMap => tr!("core.diagram_kind.mind_map"),
             DiagramKind::Network => tr!("core.diagram_kind.network"),
             DiagramKind::C4 => tr!("core.diagram_kind.c4"),
+            DiagramKind::Dfd => tr!("core.diagram_kind.dfd"),
         }
     }
 
@@ -179,7 +184,8 @@ impl DiagramKind {
             | DiagramKind::Tree
             | DiagramKind::MindMap
             | DiagramKind::Network
-            | DiagramKind::C4 => "tpLivre",
+            | DiagramKind::C4
+            | DiagramKind::Dfd => "tpLivre",
         }
     }
 
