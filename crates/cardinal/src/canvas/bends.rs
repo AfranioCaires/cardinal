@@ -55,7 +55,9 @@ impl Workspace {
         let e = doc.diagram.get(doc.selection[0])?;
         let routed = cardinal_core::route::lookup(&doc.diagram, e).is_some()
             || cardinal_core::uml::message_route(&doc.diagram, e).is_some();
-        (e.line().is_some() && !routed && doc.diagram.pickable(e)).then_some((&doc.diagram, e))
+        let freehand = e.extra.contains_key(cardinal_core::extra::FREEHAND);
+        (e.line().is_some() && !routed && !freehand && doc.diagram.pickable(e))
+            .then_some((&doc.diagram, e))
     }
 
     /// Bend handles to draw for the selection.

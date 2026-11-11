@@ -189,6 +189,9 @@ impl Workspace {
                 self.place_pin(p, window, cx);
                 return;
             }
+            Tool::Pen => {
+                self.drag = Drag::Pen { pts: vec![p] };
+            }
             Tool::Link => {
                 if let Some(h) = hit {
                     let id = h.id();

@@ -27,6 +27,7 @@ impl Workspace {
         }
         let p = self.to_diagram(ev.position);
         match self.drag.clone() {
+            Drag::Pen { .. } => self.extend_stroke(p, cx),
             Drag::None => {
                 if self.tool == Tool::Hand || self.space_down {
                     crate::cursor::open_hand();
@@ -221,6 +222,10 @@ impl Workspace {
         let p = self.to_diagram(ev.position);
         match drag {
             Drag::Pin { id, cur, moved, .. } => self.drop_pin(id, cur, moved, window, cx),
+            Drag::Pen { mut pts } => {
+                pts.push(p);
+                self.finish_stroke(pts, cx);
+            }
             Drag::Band { start, cur, add } => {
                 let r = Rect::from_points(start, cur);
                 if r.w > 2.0 || r.h > 2.0 {

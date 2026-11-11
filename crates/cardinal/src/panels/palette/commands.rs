@@ -64,6 +64,8 @@ pub enum Cmd {
     Accent(&'static str),
     Background(crate::io::Background),
     Minimap,
+    /// Switches the active diagram between hand-drawn and precise strokes.
+    Sketch,
     Pins,
     /// Shows or hides the names in the tool rail.
     ToolNames,
@@ -197,6 +199,10 @@ impl Workspace {
             Cmd::Mode(m) => self.set_mode(m, window, cx),
             Cmd::Accent(id) => self.set_accent(id, window, cx),
             Cmd::Minimap => self.toggle_minimap(cx),
+            Cmd::Sketch => {
+                let on = self.doc().is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
+                self.set_sketch(!on, cx);
+            }
             Cmd::ToolNames => self.toggle_tool_names(cx),
             Cmd::Onboarding => self.open_onboarding(window, cx),
             Cmd::Rail(mode) => self.set_rail_mode(mode, cx),

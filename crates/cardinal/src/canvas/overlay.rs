@@ -212,6 +212,18 @@ impl Workspace {
             }
         }
         match &self.drag {
+            Drag::Pen { pts } => {
+                over.push(Prim::Path {
+                    pts: pts.clone(),
+                    closed: false,
+                    fill: None,
+                    stroke: Some(Stroke {
+                        color: t.ink,
+                        width: 1.5,
+                        dashed: false,
+                    }),
+                });
+            }
             Drag::Band { start, cur, .. } => {
                 over.push(Prim::Rect {
                     r: Rect::from_points(*start, *cur),

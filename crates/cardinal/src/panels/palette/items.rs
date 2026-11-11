@@ -291,6 +291,17 @@ impl Workspace {
             "",
             Cmd::Minimap,
         );
+        if let Some(doc) = self.doc() {
+            add(
+                if crate::render::scene::is_sketch(&doc.diagram) {
+                    tr!("palette.draw_precise")
+                } else {
+                    tr!("palette.draw_by_hand")
+                },
+                "",
+                Cmd::Sketch,
+            );
+        }
         add(
             if self.settings.hide_pins {
                 tr!("palette.show_pins")

@@ -225,10 +225,13 @@ impl Reader {
             bends: [Bends::Sharp, Bends::Curved][(round && !elbowed && !freehand) as usize],
             jumps: false,
         };
-        let r = Rect::from_points(
-            line.points.first().copied().unwrap_or_default(),
-            line.points.last().copied().unwrap_or_default(),
-        );
+        let first = line.points.first().copied().unwrap_or_default();
+        let r = line
+            .points
+            .iter()
+            .fold(Rect::from_points(first, first), |r, p| {
+                r.union(&Rect::from_points(*p, *p))
+            });
         let mut e = Element::new(id, ElementKind::Line(line), r, "");
         if freehand {
             e.extra.insert(extra::FREEHAND.into(), "1".into());

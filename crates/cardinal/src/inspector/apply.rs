@@ -287,4 +287,16 @@ impl Workspace {
         self.inspector.invalidate();
         cx.notify();
     }
+
+    /// Draws the active diagram hand-drawn, or precisely again.
+    pub(crate) fn set_sketch(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| {
+            if on {
+                d.extra
+                    .insert(cardinal_core::extra::SKETCH.into(), "1".into());
+            } else {
+                d.extra.remove(cardinal_core::extra::SKETCH);
+            }
+        });
+    }
 }

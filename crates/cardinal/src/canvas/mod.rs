@@ -21,6 +21,8 @@ pub mod guides;
 pub mod input;
 mod minimap;
 mod overlay;
+/// Freehand drawing with the pen tool.
+mod pen;
 pub mod pins;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;

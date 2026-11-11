@@ -99,6 +99,8 @@ pub enum Drag {
         bend: crate::canvas::bends::Bend,
         recorded: bool,
     },
+    /// Drawing a freehand stroke with the pen through `pts`.
+    Pen { pts: Vec<cardinal_core::Point> },
     /// Dragging comment pin `id` from `from` to `cur`; `moved` is set once the pointer has actually moved.
     Pin {
         id: u32,

@@ -27,6 +27,8 @@ pub enum Tool {
     Field,
     KeyField,
     Comment,
+    /// Draws freehand strokes.
+    Pen,
     /// A free-form shape, indexed into `cardinal_core::shapes::SHAPES`.
     Shape(u8),
 }
@@ -71,6 +73,7 @@ impl Tool {
                     .into_iter()
                     .chain(shapes)
                     .chain([Tool::Link, Tool::Text, Tool::Comment])
+                    .chain((k == DiagramKind::Free).then_some(Tool::Pen))
                     .collect()
             }
         }
@@ -105,6 +108,7 @@ impl Tool {
             Tool::Field => "F",
             Tool::KeyField => "K",
             Tool::Comment => "C",
+            Tool::Pen => "P",
             Tool::Shape(_) => self
                 .shape()
                 .and_then(|d| cardinal_core::shapes::for_kind(d.kind).position(|o| o.id == d.id))
@@ -131,6 +135,7 @@ impl Tool {
             Tool::Field => tr!("tools.label.field"),
             Tool::KeyField => tr!("tools.label.key_field"),
             Tool::Comment => tr!("tools.label.comment"),
+            Tool::Pen => tr!("tools.label.pen"),
             Tool::Shape(_) => self.shape().map_or(tr!("tools.label.shape"), |d| d.label()),
         }
     }
@@ -156,6 +161,7 @@ impl Tool {
             Tool::Field | Tool::KeyField => tr!("tools.hint.field"),
             Tool::Shape(_) => tr!("tools.hint.shape"),
             Tool::Comment => tr!("tools.hint.comment"),
+            Tool::Pen => tr!("tools.hint.pen"),
         }
     }
 
@@ -317,6 +323,21 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
                 window,
             );
             stroke(&[(5.0, 9.0), (13.0, 9.0)], false, window);
+        }
+        Tool::Pen => {
+            stroke(
+                &[
+                    (12.5, 2.5),
+                    (15.5, 5.5),
+                    (6.5, 14.5),
+                    (2.5, 15.5),
+                    (3.5, 11.5),
+                    (12.5, 2.5),
+                ],
+                false,
+                window,
+            );
+            stroke(&[(10.5, 4.5), (13.5, 7.5)], false, window);
         }
         Tool::KeyField => {
             circle(6.0, 9.0, 3.5, false, window);

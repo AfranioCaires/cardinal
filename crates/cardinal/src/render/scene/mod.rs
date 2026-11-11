@@ -190,6 +190,8 @@ mod element;
 mod link;
 mod note;
 mod shape;
+/// Hand-drawn look of diagrams marked as sketches.
+mod sketch;
 mod table;
 
 pub(crate) use shape::label_is_bold;
@@ -450,6 +452,13 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         rich_at: None,
         drawn_lines: Vec::new(),
     };
+    let sketchy = is_sketch(d);
+    // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
+    let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
+        if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
+            sketch::roughen(cx, from);
+        }
+    };
     for layer in 0..d.layers.len().max(1) {
         let on: Vec<&Element> = d
             .elements
@@ -457,24 +466,37 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
             .filter(|e| d.layer_index(e) == layer && d.shown(e))
             .collect();
         for e in on.iter().filter(|e| is_background(e)) {
+            let from = cx.out.len();
             element(&mut cx, e);
+            drawn(&mut cx.out, e, from);
         }
         for e in on.iter().filter(|e| e.line().is_some()) {
+            let from = cx.out.len();
             line(&mut cx, d, e);
+            drawn(&mut cx.out, e, from);
         }
         for e in on.iter().filter(|e| {
             !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)) && !is_background(e)
         }) {
+            let from = cx.out.len();
             element(&mut cx, e);
+            drawn(&mut cx.out, e, from);
         }
         for e in on
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
         {
+            let from = cx.out.len();
             card(&mut cx, d, e);
+            drawn(&mut cx.out, e, from);
         }
     }
     cx.out
+}
+
+/// Whether `d` is drawn as a hand sketch.
+pub fn is_sketch(d: &Diagram) -> bool {
+    d.extra.get(cardinal_core::extra::SKETCH).is_some_and(|v| v == "1")
 }
 
 /// Whether `e` is painted before the links: wide top-level text boxes and legends, and container shapes
