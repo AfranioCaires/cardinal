@@ -3,36 +3,63 @@ use crate::render::services;
 /// Side in pixels of the pictures icons are embedded as: sharp at twice the size they usually take on paper.
 const SIDE: u32 = 128;
 
-/// The PDF objects of the service icons `icons`, numbered from `first`, and the page's `/XObject` entries naming
-/// them `/Im0`, `/Im1` and so on.
+/// Something drawn as a picture on a PDF page.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Source {
+    /// A bundled service icon.
+    Icon(&'static str),
+    /// An image embedded in the diagram.
+    Picture(cardinal_core::Picture),
+}
+
+/// Longest side in pixels of the images embedded in a PDF.
+const PICTURE_MAX: u32 = 1600;
+
+/// The pixels of `source` as straight-alpha RGBA rows, with their width and height; a transparent square when it
+/// fails to draw.
+fn pixels(source: &Source) -> (u32, u32, Vec<u8>) {
+    let drawn = match source {
+        Source::Icon(id) => services::find(id)
+            .and_then(|icon| icon.raster(SIDE, SIDE))
+            .map(|p| {
+                let data = p
+                    .pixels()
+                    .iter()
+                    .flat_map(|px| {
+                        let c = px.demultiply();
+                        [c.red(), c.green(), c.blue(), c.alpha()]
+                    })
+                    .collect();
+                (SIDE, SIDE, data)
+            }),
+        Source::Picture(pic) => crate::render::picture::rgba(pic, PICTURE_MAX).map(|img| {
+            let (w, h) = img.dimensions();
+            (w, h, img.into_raw())
+        }),
+    };
+    drawn.unwrap_or_else(|| (SIDE, SIDE, vec![0; (SIDE * SIDE * 4) as usize]))
+}
+
+/// The PDF objects of `sources`, numbered from `first`, and the page's `/XObject` entries naming them `/Im0`,
+/// `/Im1` and so on.
 ///
-/// Each icon is an RGB picture with its alpha as a soft mask, both deflated. An icon that fails to draw is left
-/// fully transparent.
-pub(super) fn xobjects(icons: &[&'static str], first: usize) -> (String, Vec<Vec<u8>>) {
+/// Each is an RGB picture with its alpha as a soft mask, both deflated.
+pub(super) fn xobjects(sources: &[Source], first: usize) -> (String, Vec<Vec<u8>>) {
     let mut names = String::new();
     let mut objs = Vec::new();
-    for (i, id) in icons.iter().enumerate() {
-        let pix = services::find(id).and_then(|icon| icon.raster(SIDE, SIDE));
-        let mut rgb = Vec::with_capacity((SIDE * SIDE * 3) as usize);
-        let mut alpha = Vec::with_capacity((SIDE * SIDE) as usize);
-        match &pix {
-            Some(p) => {
-                for px in p.pixels() {
-                    let c = px.demultiply();
-                    rgb.extend([c.red(), c.green(), c.blue()]);
-                    alpha.push(c.alpha());
-                }
-            }
-            None => {
-                rgb.resize((SIDE * SIDE * 3) as usize, 255);
-                alpha.resize((SIDE * SIDE) as usize, 0);
-            }
+    for (i, source) in sources.iter().enumerate() {
+        let (w, h, data) = pixels(source);
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        let mut alpha = Vec::with_capacity((w * h) as usize);
+        for px in data.chunks_exact(4) {
+            rgb.extend_from_slice(&px[..3]);
+            alpha.push(px[3]);
         }
         let image = first + objs.len();
         names.push_str(&format!("/Im{i} {} 0 R ", image + 1));
         objs.push(stream(
             &format!(
-                "/Type /XObject /Subtype /Image /Width {SIDE} /Height {SIDE} /ColorSpace /DeviceRGB \
+                "/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB \
                  /BitsPerComponent 8 /SMask {} 0 R",
                 image + 2
             ),
@@ -40,7 +67,7 @@ pub(super) fn xobjects(icons: &[&'static str], first: usize) -> (String, Vec<Vec
         ));
         objs.push(stream(
             &format!(
-                "/Type /XObject /Subtype /Image /Width {SIDE} /Height {SIDE} /ColorSpace /DeviceGray \
+                "/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray \
                  /BitsPerComponent 8"
             ),
             &alpha,

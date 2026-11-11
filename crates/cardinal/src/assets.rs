@@ -20,6 +20,7 @@ gpui_kit_assets::icon_assets!(
         Baseline,
         Bold,
         Highlighter,
+        ImagePlus,
         Italic,
         RemoveFormatting,
         Strikethrough,

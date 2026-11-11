@@ -15,13 +15,23 @@ use crate::keys;
 ///
 /// Free shapes become rectangles, ellipses and diamonds by their outline; every other boxed element, such as
 /// an entity or a table, becomes a rectangle with its text. Labels become text bound to their container, lines
-/// become arrows bound to the elements they attach to, freehand lines become freehand strokes and groups become
-/// group ids. Elements read from Excalidraw start from their original JSON, so fields Cardinal does not model
+/// become arrows bound to the elements they attach to, freehand lines become freehand strokes, images become image
+/// elements with their files, and groups become group ids. Elements read from Excalidraw start from their original JSON, so fields Cardinal does not model
 /// survive a round trip.
 pub fn write(d: &Diagram) -> String {
     let w = Writer::new(d);
     let mut out = Vec::new();
+    let mut files = Map::new();
     for e in d.elements.iter().filter(|e| d.shown(e)) {
+        if let Some(pic) = &e.picture {
+            let file = file_id(pic);
+            out.extend(w.image(e, &file));
+            files.insert(
+                file.clone(),
+                json!({ "id": file, "mimeType": pic.mime(), "dataURL": pic.url(), "created": 1 }),
+            );
+            continue;
+        }
         match &e.kind {
             ElementKind::Group => {}
             ElementKind::Line(l) => out.extend(w.line(e, l)),
@@ -35,9 +45,14 @@ pub fn write(d: &Diagram) -> String {
         "source": "cardinal-diagrams",
         "elements": out,
         "appState": { "viewBackgroundColor": "#ffffff", "gridSize": null },
-        "files": {},
+        "files": files,
     });
     serde_json::to_string_pretty(&scene).unwrap_or_default()
+}
+
+/// The Excalidraw file id of `pic`, the same for every element showing it.
+fn file_id(pic: &cardinal_core::Picture) -> String {
+    format!("cardinal-{:016x}", pic.id())
 }
 
 struct Writer<'a> {
@@ -295,6 +310,29 @@ impl<'a> Writer<'a> {
                 Some(self.ids[&e.id].as_str()),
                 b.center(),
             ));
+        }
+        out
+    }
+
+    /// An image element showing file `file`, with the label as a text element below it, since Excalidraw binds
+    /// no text to images.
+    fn image(&self, e: &Element, file: &str) -> Vec<Value> {
+        let b = e.bounds;
+        let mut m = self.base(e, "image", b.x, b.y, b.w, b.h);
+        m.insert("strokeColor".into(), json!("transparent"));
+        m.insert("fileId".into(), json!(file));
+        m.insert("status".into(), json!("saved"));
+        m.insert("scale".into(), json!([1, 1]));
+        m.insert("boundElements".into(), self.bound(e.id, None));
+        let custom = m.entry("customData").or_insert_with(|| json!({}));
+        if let Some(c) = custom.as_object_mut() {
+            c.insert(keys::SHAPE.into(), json!(cardinal_core::shapes::IMAGE));
+        }
+        let mut out = vec![Value::Object(m)];
+        if !e.text.trim().is_empty() {
+            let id = format!("{}-text", self.ids[&e.id]);
+            let at = Point::new(b.x + b.w / 2.0, b.bottom() + 14.0);
+            out.push(self.text(e, &e.text, &id, None, at));
         }
         out
     }

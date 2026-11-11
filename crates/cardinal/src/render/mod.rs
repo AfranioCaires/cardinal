@@ -23,6 +23,8 @@ pub mod widgets;
 pub mod notation;
 pub mod paint;
 pub mod pdf;
+/// Decoding the images embedded in diagrams, for the canvas and the exports.
+pub mod picture;
 pub mod scene;
 /// The bundled AWS, Azure, Google Cloud and brand icons.
 pub mod services;

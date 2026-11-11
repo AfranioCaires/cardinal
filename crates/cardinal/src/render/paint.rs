@@ -115,7 +115,7 @@ fn extent(p: &Prim) -> Rect {
             Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y).inflate(pad(stroke) + 1.0)
         }
         Prim::Text(t) => t.rect.inflate(t.size * 2.0),
-        Prim::Image { r, .. } => *r,
+        Prim::Image { r, .. } | Prim::Picture { r, .. } => *r,
     }
 }
 
@@ -213,6 +213,12 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                 }
             }
             Prim::Image { r, icon } => paint_icon(v, *r, icon, window),
+            Prim::Picture { r, pic } => {
+                if let Some(image) = crate::render::picture::render_image(pic) {
+                    let b = v.rect(*r);
+                    let _ = window.paint_image(b, b, Corners::default(), image, 0, false);
+                }
+            }
             Prim::Text(t) => {
                 let size_px = t.size * v.zoom;
                 if size_px < GREEK_BELOW_PX {

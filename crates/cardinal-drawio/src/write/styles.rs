@@ -142,6 +142,12 @@ pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
         matches!(&e.kind, ElementKind::Shape { shape } if shapes::glyph(shape) == Glyph::Rounded);
     let decoded = read_shape::element_style(&s, e.bounds, rounded);
     apply_style(&mut s, &e.style, &decoded, rounded);
+    if let Some(pic) = &e.picture {
+        s.set("shape", "image");
+        s.set("image", format!("data:{},{}", pic.mime(), pic.base64()));
+        s.set("verticalLabelPosition", "bottom");
+        s.set("verticalAlign", "top");
+    }
     if e.locked {
         s.set("locked", "1");
     } else {

@@ -743,6 +743,7 @@ dependencies = [
 name = "cardinal-core"
 version = "4.0.0-alpha.1"
 dependencies = [
+ "base64 0.22.1",
  "cardinal-i18n",
  "serde",
  "serde_json",

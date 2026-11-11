@@ -14,8 +14,9 @@ use crate::{keys, Error, Scene};
 ///
 /// Rectangles, ellipses and diamonds become the board's shapes, keeping their pen width, dash and corners, frames become containers, arrows and lines become
 /// lines attached to the elements they are bound to, freehand strokes become freehand lines, and text bound to
-/// a container becomes that container's label. Groups are kept by their outermost group. Images, embeds and
-/// rotation have no Cardinal counterpart and are reported in the warnings.
+/// a container becomes that container's label, and images become image shapes. Groups are kept by their outermost
+/// group. Embeds, images whose file is missing and rotation have no Cardinal counterpart and are reported in the
+/// warnings.
 pub fn read(input: &str) -> Result<Scene, Error> {
     let root: Value = serde_json::from_str(input).map_err(|e| Error::Json(e.to_string()))?;
     if !matches!(text(&root, "type"), "excalidraw" | "excalidraw/clipboard") {
@@ -34,6 +35,7 @@ pub fn read(input: &str) -> Result<Scene, Error> {
         d: Diagram::new(DiagramKind::Excalidraw, "Excalidraw"),
         ids: HashMap::new(),
         warnings: Vec::new(),
+        files: root.get("files").cloned().unwrap_or(Value::Null),
     };
     for v in &live {
         let bound = !text(v, "containerId").is_empty() && text(v, "type") == "text";
@@ -89,6 +91,7 @@ fn converts(kind: &str) -> bool {
             | "freedraw"
             | "frame"
             | "magicframe"
+            | "image"
     )
 }
 
@@ -97,6 +100,8 @@ struct Reader {
     /// Excalidraw element id to Cardinal id, for every element that converts.
     ids: HashMap<String, ElementId>,
     warnings: Vec<String>,
+    /// The scene's `files`: the images its image elements show, by file id.
+    files: Value,
 }
 
 fn bounds(v: &Value) -> Rect {
@@ -162,6 +167,16 @@ impl Reader {
             }
             "text" => self.free_text(id, v),
             "arrow" | "line" | "freedraw" => self.line(id, v),
+            "image" => {
+                let pic = self
+                    .files
+                    .get(text(v, "fileId"))
+                    .map(|f| text(f, "dataURL"))
+                    .and_then(cardinal_core::Picture::from_url)?;
+                let mut e = Element::new(id, shape(cardinal_core::shapes::IMAGE), bounds(v), "");
+                e.picture = Some(pic);
+                e
+            }
             _ => return None,
         };
         let icon = v

@@ -95,6 +95,18 @@ pub fn monochrome(prims: &mut [Prim], k: &Tones) {
                     radius: s * 0.2,
                 };
             }
+            Prim::Picture { r, .. } => {
+                *p = Prim::Rect {
+                    r: *r,
+                    fill: Some(k.tint),
+                    stroke: Some(Stroke {
+                        color: k.ink,
+                        width: 1.2,
+                        dash: None,
+                    }),
+                    radius: r.w.min(r.h) * 0.06,
+                };
+            }
         }
     }
 }

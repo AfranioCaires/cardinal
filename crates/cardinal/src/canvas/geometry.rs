@@ -38,6 +38,37 @@ pub(super) fn resize_cursor(handle: usize) -> CursorStyle {
     }
 }
 
+/// The edges `(left, top, right, bottom)` a drag of `handle` gives a box that was `orig`, changed so the box keeps
+/// the proportions of `orig`: a corner grows both sides by the larger change, with the opposite corner staying put;
+/// a side handle grows the other side to match, around its middle.
+pub(super) fn keep_ratio(
+    orig: Rect,
+    handle: usize,
+    (l, t, r, b): (f32, f32, f32, f32),
+) -> (f32, f32, f32, f32) {
+    let (ow, oh) = (orig.w.max(1.0), orig.h.max(1.0));
+    let k = match handle {
+        1 | 5 => (b - t) / oh,
+        3 | 7 => (r - l) / ow,
+        _ => ((r - l) / ow).max((b - t) / oh),
+    };
+    let (w, h) = (ow * k, oh * k);
+    let (mx, my) = (orig.x + ow / 2.0, orig.y + oh / 2.0);
+    match handle {
+        0 => (
+            orig.right() - w,
+            orig.bottom() - h,
+            orig.right(),
+            orig.bottom(),
+        ),
+        2 => (orig.x, orig.bottom() - h, orig.x + w, orig.bottom()),
+        4 => (orig.x, orig.y, orig.x + w, orig.y + h),
+        6 => (orig.right() - w, orig.y, orig.right(), orig.y + h),
+        1 | 5 => (mx - w / 2.0, t, mx + w / 2.0, b),
+        _ => (l, my - h / 2.0, r, my + h / 2.0),
+    }
+}
+
 /// Radius of a link port, in pixels.
 pub(crate) const PORT_R: f32 = 4.5;
 const PORT_OUT: f32 = 14.0;

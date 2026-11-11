@@ -29,6 +29,8 @@ enum Entry {
     Tool(Tool),
     Organize,
     Drawer(Drawer),
+    /// Asks for image files and places them.
+    Picture,
 }
 
 impl Entry {
@@ -37,6 +39,7 @@ impl Entry {
             Entry::Tool(tool) => tool.label(),
             Entry::Organize => tr!("shell.organize"),
             Entry::Drawer(d) => d.label(),
+            Entry::Picture => tr!("shell.add_picture"),
         }
     }
 
@@ -44,7 +47,7 @@ impl Entry {
         match self {
             Entry::Tool(tool) => tool.key(),
             Entry::Organize => "Ctrl L",
-            Entry::Drawer(_) => "",
+            Entry::Drawer(_) | Entry::Picture => "",
         }
     }
 
@@ -53,6 +56,7 @@ impl Entry {
             Entry::Tool(_) => SharedString::from(format!("tool-{i}")),
             Entry::Organize => SharedString::from("rail-organize"),
             Entry::Drawer(d) => SharedString::from(format!("rail-drawer-{d:?}")),
+            Entry::Picture => SharedString::from("rail-picture"),
         }
     }
 }
@@ -110,7 +114,7 @@ impl Workspace {
     ) -> gpui::Stateful<gpui::Div> {
         let active = match entry {
             Entry::Tool(tool) => tool == self.tool,
-            Entry::Organize => false,
+            Entry::Organize | Entry::Picture => false,
             Entry::Drawer(d) => self.shown_drawer() == Some(d),
         };
         let color = if active { t.accent_text } else { t.text_muted };
@@ -124,9 +128,10 @@ impl Workspace {
             .size(px(size))
             .flex_none()
             .into_any_element(),
-            Entry::Organize | Entry::Drawer(_) => {
+            Entry::Organize | Entry::Drawer(_) | Entry::Picture => {
                 let icon = match entry {
                     Entry::Drawer(d) => d.icon(),
+                    Entry::Picture => gpui_kit_assets::IconName::ImagePlus,
                     _ => gpui_kit_assets::IconName::LayoutDashboard,
                 };
                 div()
@@ -157,6 +162,7 @@ impl Workspace {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
                     Entry::Organize => this.organize(cx),
                     Entry::Drawer(d) => this.toggle_drawer(d, cx),
+                    Entry::Picture => this.pick_pictures(cx),
                 }
                 this.canvas_focus.focus(window, cx);
             }));
@@ -237,6 +243,7 @@ impl Workspace {
             .into_iter()
             .filter(|d| d.fits(kind))
             .map(Entry::Drawer)
+            .chain([Entry::Picture])
             .collect();
         let mode = self.settings.tool_rail;
         let mut n = 0;

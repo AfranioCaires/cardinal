@@ -69,6 +69,18 @@ pub(crate) fn shape_name(s: &StyleMap) -> String {
         .to_string()
 }
 
+/// The image of a style's `image` value when it is embedded: draw.io writes `data:image/png,` followed by base64,
+/// dropping the `;base64` a style cannot hold. Web addresses give `None`.
+pub(crate) fn picture(v: &str) -> Option<cardinal_core::Picture> {
+    let rest = v.strip_prefix("data:image/")?;
+    let (head, body) = rest.split_once(',')?;
+    let plain = head.contains(";base64") || body.starts_with('%') || body.starts_with('<');
+    if plain {
+        return cardinal_core::Picture::from_url(v);
+    }
+    cardinal_core::Picture::from_url(&format!("data:image/{head};base64,{body}"))
+}
+
 /// Catalogue shape for a vertex style, with a note when it is only an approximation.
 pub(crate) fn shape_for(s: &StyleMap) -> (&'static str, Option<String>) {
     if let Some(id) = s

@@ -204,6 +204,17 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
                     r.x, r.y, r.w, r.h
                 );
             }
+            Prim::Picture { r, pic } => {
+                let _ = writeln!(
+                    s,
+                    "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"/>",
+                    r.x,
+                    r.y,
+                    r.w,
+                    r.h,
+                    pic.url().replace('"', "%22")
+                );
+            }
             Prim::Text(tp) => {
                 let (x, anchor) = match tp.align {
                     Align::Left => (tp.rect.x, "start"),

@@ -29,6 +29,7 @@ impl Workspace {
             return self.panel_group(t, d, e, cx);
         }
         let mut out = self.section_name(t, d, e);
+        out.extend(self.section_picture(t, e, cx));
         out.extend(self.section_ui_icon(t, e, cx));
         out.extend(self.section_area(t, e));
         out.extend(self.section_status(t, e, cx));

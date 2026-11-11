@@ -163,14 +163,15 @@ pub fn pdf(d: &Diagram) -> Vec<u8> {
                 page.paint(fill, stroke, *closed);
             }
             Prim::Text(tp) => page.label(tp),
-            Prim::Image { r, icon } => page.image(r, icon),
+            Prim::Image { r, icon } => page.image(r, images::Source::Icon(icon)),
+            Prim::Picture { r, pic } => page.image(r, images::Source::Picture(pic.clone())),
         }
     }
     page.op("Q");
     assemble(pw, ph, &page.ops, title, &page.images)
 }
 
-fn assemble(pw: f32, ph: f32, content: &[u8], title: &str, images: &[&'static str]) -> Vec<u8> {
+fn assemble(pw: f32, ph: f32, content: &[u8], title: &str, images: &[images::Source]) -> Vec<u8> {
     let mut objs: Vec<Vec<u8>> = Vec::new();
     objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
     objs.push(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec());

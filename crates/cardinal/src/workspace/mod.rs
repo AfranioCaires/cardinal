@@ -297,7 +297,12 @@ impl Render for Workspace {
             })
             .track_focus(&self.focus)
             .on_drop(
-                cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| this.drop_files(paths, cx)),
+                cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                    let at = window.mouse_position();
+                    let on_canvas = this.canvas_bounds.get().contains(&at) && this.doc().is_some();
+                    let at = on_canvas.then(|| this.to_diagram(at));
+                    this.drop_files(paths, at, cx)
+                }),
             )
             .size_full()
             .flex()

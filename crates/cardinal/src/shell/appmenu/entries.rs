@@ -137,6 +137,11 @@ impl Workspace {
                 "Ctrl A",
                 Cmd::SelectAll,
             ));
+            v.push(Entry::item(
+                tr!("menu.insert_picture"),
+                "",
+                Cmd::InsertPicture,
+            ));
             v.push(Entry::Sub {
                 label: tr!("menu.add_model"),
                 items: DiagramKind::ALL
@@ -297,6 +302,11 @@ impl Workspace {
                 items: tools,
             });
             v.push(Entry::item(tr!("menu.paste"), "Ctrl V", Cmd::Paste));
+            v.push(Entry::item(
+                tr!("menu.insert_picture"),
+                "",
+                Cmd::InsertPicture,
+            ));
             v.push(Entry::Rule);
             v.push(Entry::item(
                 tr!("menu.select_all"),

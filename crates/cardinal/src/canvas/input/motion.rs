@@ -176,6 +176,10 @@ impl Workspace {
                         b = t + min
                     }
                 }
+                let picture = doc.diagram.get(id).is_some_and(|e| e.picture.is_some());
+                if picture && !ev.modifiers.shift {
+                    (l, t, r, b) = super::super::geometry::keep_ratio(orig, handle, (l, t, r, b));
+                }
                 let nb = Rect::new(l.round(), t.round(), (r - l).round(), (b - t).round());
                 if let Some(e) = doc.diagram.get_mut(id) {
                     e.bounds = nb;

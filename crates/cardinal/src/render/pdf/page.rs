@@ -30,24 +30,26 @@ fn paint_op(filled: bool, stroke_closed: Option<bool>) -> &'static str {
 /// An open content stream; `ops` is the raw operator text.
 pub(super) struct Page {
     pub(super) ops: Vec<u8>,
-    /// The service icons drawn so far, in the order of their `/Im` names.
-    pub(super) images: Vec<&'static str>,
+    /// The service icons and images drawn so far, in the order of their `/Im` names.
+    pub(super) images: Vec<images::Source>,
 }
 
 impl Page {
-    /// Draws service icon `icon` in the largest square centered in `r`.
-    pub(super) fn image(&mut self, r: &Rect, icon: &'static str) {
-        let n = match self.images.iter().position(|i| *i == icon) {
+    /// Draws `source` in `r`: a service icon in the largest square centered in it, an image stretched over it.
+    pub(super) fn image(&mut self, r: &Rect, source: images::Source) {
+        let square = matches!(source, images::Source::Icon(_));
+        let n = match self.images.iter().position(|i| *i == source) {
             Some(n) => n,
             None => {
-                self.images.push(icon);
+                self.images.push(source);
                 self.images.len() - 1
             }
         };
         let s = r.w.min(r.h);
-        let (x, y) = (r.x + (r.w - s) / 2.0, r.y + (r.h - s) / 2.0);
+        let (w, h) = [(r.w, r.h), (s, s)][square as usize];
+        let (x, y) = (r.x + (r.w - w) / 2.0, r.y + (r.h - h) / 2.0);
         // The page is drawn y-down, so the picture is flipped back upright.
-        self.op(format!("q {s} 0 0 {} {x} {} cm /Im{n} Do Q", -s, y + s));
+        self.op(format!("q {w} 0 0 {} {x} {} cm /Im{n} Do Q", -h, y + h));
     }
 
     pub(super) fn op(&mut self, s: impl AsRef<str>) {

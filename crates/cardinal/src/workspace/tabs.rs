@@ -302,10 +302,27 @@ impl Workspace {
         self.say(tr!("workspace.tab_moved", title = title), Tone::Ok);
     }
 
-    /// Opens each dropped file.
-    pub(crate) fn drop_files(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+    /// Opens each dropped file, except images that hold no diagram, which are placed around `at` or the middle of
+    /// the canvas.
+    pub(crate) fn drop_files(
+        &mut self,
+        paths: &ExternalPaths,
+        at: Option<cardinal_core::Point>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut pictures = Vec::new();
         for p in paths.paths() {
-            self.open_path(p, cx);
+            let bytes = crate::workspace::editing::is_picture_path(p)
+                .then(|| std::fs::read(p).ok())
+                .flatten()
+                .filter(|b| crate::render::embed::extract(b).is_none());
+            match bytes {
+                Some(b) => pictures.push((p.to_string_lossy().to_string(), b)),
+                None => self.open_path(p, cx),
+            }
+        }
+        if !pictures.is_empty() {
+            self.insert_pictures(pictures, at, cx);
         }
     }
 }

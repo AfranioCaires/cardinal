@@ -336,6 +336,9 @@ use DiagramKind::{
 use Glyph::*;
 use Icon::*;
 
+/// Id of the shape that shows the element's [`crate::Element::picture`], with its label below it, in any diagram.
+pub const IMAGE: &str = "image";
+
 /// Every shape, grouped by diagram kind in palette order.
 pub const SHAPES: &[ShapeDef] = &[
     s(
@@ -486,6 +489,16 @@ pub const SHAPES: &[ShapeDef] = &[
         Bar,
         120.0,
         10.0,
+        "",
+    ),
+    s(
+        L,
+        IMAGE,
+        "",
+        "shapes.label.image",
+        Service,
+        160.0,
+        120.0,
         "",
     ),
     s(
@@ -1690,9 +1703,11 @@ where
     Ok(current_id(&id).to_string())
 }
 
-/// The shapes a diagram kind offers, in palette order.
+/// The shapes a diagram kind offers, in palette order. The image shape is left out: it is added from a file.
 pub fn for_kind(kind: DiagramKind) -> impl Iterator<Item = &'static ShapeDef> {
-    SHAPES.iter().filter(move |d| d.kind == kind)
+    SHAPES
+        .iter()
+        .filter(move |d| d.kind == kind && d.id != IMAGE)
 }
 
 /// Class name to write for this shape in a brModelo 3 file.

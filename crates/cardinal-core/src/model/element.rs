@@ -273,6 +273,9 @@ pub struct Element {
         deserialize_with = "super::extra::deserialize"
     )]
     pub extra: BTreeMap<String, String>,
+    /// The image the element shows, for the image shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<super::Picture>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -302,6 +305,7 @@ impl Element {
             locked: false,
             link: String::new(),
             extra: BTreeMap::new(),
+            picture: None,
         }
     }
 

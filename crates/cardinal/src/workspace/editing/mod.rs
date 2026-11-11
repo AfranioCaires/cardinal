@@ -26,6 +26,9 @@ mod lock;
 mod mind;
 /// Copying one element's look onto others.
 pub(crate) mod style_clip;
+/// Placing images from files, the clipboard and drops, and replacing them.
+mod pictures;
+pub(crate) use pictures::is_picture_path;
 
 /// Fits the whole diagram into a `w` by `h` pixel viewport by setting the document's zoom and offset.
 pub fn fit(doc: &mut Document, w: f32, h: f32) {

@@ -30,8 +30,8 @@ resvg = "=0.45.1"
 base64 = "=0.22.1"
 # Deflates the pictures embedded in PDF exports.
 miniz_oxide = "=0.8.9"
-# The frames GPUI paints images from; the same version GPUI builds on.
-image = { version = "=0.25.10", default-features = false }
+# The frames GPUI paints images from, and the decoders of the images placed in diagrams; the same version GPUI builds on.
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 # The rough.js port with its seeded generator, so a scene drawn from an Excalidraw seed looks as Excalidraw draws it.
 roughr = { package = "roughr-merman", version = "=0.12.6", default-features = false }
 anyhow.workspace = true

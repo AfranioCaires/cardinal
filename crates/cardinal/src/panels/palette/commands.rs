@@ -12,6 +12,8 @@ pub enum Cmd {
     Gallery,
     /// Saves the active diagram among the user's templates.
     SaveTemplate,
+    /// Asks for image files and places them in the diagram.
+    InsertPicture,
     Open,
     OpenRecent(std::path::PathBuf),
     /// Shows a file in the system file manager.
@@ -112,6 +114,7 @@ impl Workspace {
             Cmd::Template(s) => self.new_from_template(s, cx),
             Cmd::Gallery => self.open_gallery(cx),
             Cmd::SaveTemplate => self.save_as_template(cx),
+            Cmd::InsertPicture => self.pick_pictures(cx),
             Cmd::Open => self.open_dialog(cx),
             Cmd::AddModel(k) => self.add_model(k, cx),
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
@@ -212,7 +215,9 @@ impl Workspace {
             Cmd::Minimap => self.toggle_minimap(cx),
             Cmd::Compare => self.open_compare(cx),
             Cmd::Sketch => {
-                let on = self.doc().is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
+                let on = self
+                    .doc()
+                    .is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
                 self.set_sketch(!on, cx);
             }
             Cmd::ToolNames => self.toggle_tool_names(cx),

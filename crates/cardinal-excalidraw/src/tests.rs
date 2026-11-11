@@ -49,7 +49,10 @@ fn reading_maps_shapes_text_lines_and_groups() {
     let by_text = |t: &str| d.elements.iter().find(|e| e.text == t).unwrap();
     let api = by_text("API");
     assert!(matches!(&api.kind, ElementKind::Shape { shape } if shape == "sketch_rectangle"));
-    assert_eq!(api.extra.get(extra::EDGES).map(String::as_str), Some("round"));
+    assert_eq!(
+        api.extra.get(extra::EDGES).map(String::as_str),
+        Some("round")
+    );
     assert_eq!(api.style.font.as_ref().unwrap().size, 20.0);
     assert!(api.style.border.is_none(), "default ink follows the theme");
     let line = d
@@ -104,4 +107,32 @@ fn writing_reads_back_and_keeps_unmodeled_fields() {
         t
     };
     assert_eq!(texts(&again), texts(&first));
+}
+
+#[test]
+fn images_travel_with_their_files() {
+    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Excalidraw, "x");
+    let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
+    let id = cardinal_core::edit::create_picture(
+        &mut d,
+        pic.clone(),
+        cardinal_core::Point::new(100.0, 100.0),
+        (80.0, 40.0),
+    );
+    d.get_mut(id).unwrap().text = "Logo".into();
+    let text = write(&d);
+    let json: Value = serde_json::from_str(&text).unwrap();
+    let file = json["elements"][0]["fileId"].as_str().unwrap();
+    assert_eq!(json["elements"][0]["type"], "image");
+    assert_eq!(json["files"][file]["dataURL"], pic.url());
+    let back = read(&text).unwrap();
+    let img = back
+        .diagram
+        .elements
+        .iter()
+        .find(|e| e.picture.is_some())
+        .unwrap();
+    assert_eq!(img.picture.as_ref(), Some(&pic));
+    assert_eq!(img.bounds.w, 80.0);
+    assert!(back.diagram.elements.iter().any(|e| e.text == "Logo"));
 }

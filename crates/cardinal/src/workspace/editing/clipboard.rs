@@ -6,7 +6,7 @@ use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 
 use cardinal_core::{layout, ElementKind};
-use gpui::{ClipboardItem, Context};
+use gpui::{ClipboardEntry, ClipboardItem, Context};
 
 impl Workspace {
     /// Puts the selection and everything attached to it on the clipboard; with `cut`, also deletes it.
@@ -42,14 +42,25 @@ impl Workspace {
         if self.confirm.is_some() {
             return;
         }
-        if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+        let item = cx.read_from_clipboard();
+        if let Some(image) = item.as_ref().and_then(clipboard_image) {
+            self.insert_pictures(vec![image], None, cx);
+            return;
+        }
+        if let Some(text) = item.and_then(|c| c.text()) {
             self.paste_text(text, offset, cx);
             return;
         }
         let read = cx.read_from_clipboard_async();
         cx.spawn(async move |this, cx| {
-            let text = read.await.ok().flatten().and_then(|c| c.text());
+            let item = read.await.ok().flatten();
+            let image = item.as_ref().and_then(clipboard_image);
+            let text = item.and_then(|c| c.text());
             let _ = this.update(cx, |this, cx| {
+                if let Some(image) = image {
+                    this.insert_pictures(vec![image], None, cx);
+                    return;
+                }
                 match text.or_else(|| this.clipboard_cache.clone()) {
                     Some(t) => this.paste_text(t, offset, cx),
                     None => {
@@ -222,4 +233,19 @@ impl Workspace {
         self.inspector.invalidate();
         cx.notify();
     }
+}
+
+/// The image on the clipboard as a file name and its bytes, when it holds an image and no text: text copied from
+/// a spreadsheet often comes with a picture of the cells, and the text is what is meant.
+fn clipboard_image(item: &ClipboardItem) -> Option<(String, Vec<u8>)> {
+    if item.text().is_some_and(|t| !t.trim().is_empty()) {
+        return None;
+    }
+    item.entries().iter().find_map(|e| match e {
+        ClipboardEntry::Image(i) => Some((
+            format!("clipboard.{}", i.format.extension()),
+            i.bytes.clone(),
+        )),
+        _ => None,
+    })
 }

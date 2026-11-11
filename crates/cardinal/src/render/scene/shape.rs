@@ -175,19 +175,23 @@ fn partial_rect(cx: &mut Ctx, b: Rect, sides: cardinal_core::Sides, ink: Rgba, f
 const LABEL_LINE: f32 = 15.0;
 
 /// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
-/// Draws a service icon filling `b`, or a dashed box when the icon is not bundled, with the label lines running down
-/// from just below it.
+/// Draws the element's image or service icon filling `b`, or a dashed box when it has neither, with the label lines
+/// running down from just below it.
 fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
     let icon = e
         .extra
         .get(cardinal_core::extra::ICON)
         .and_then(|id| crate::render::services::find(id));
-    match icon {
-        Some(icon) => cx.out.push(Prim::Image {
+    match (&e.picture, icon) {
+        (Some(pic), _) => cx.out.push(Prim::Picture {
+            r: b,
+            pic: pic.clone(),
+        }),
+        (None, Some(icon)) => cx.out.push(Prim::Image {
             r: b,
             icon: icon.id,
         }),
-        None => cx.out.push(Prim::Rect {
+        (None, None) => cx.out.push(Prim::Rect {
             r: b,
             fill: None,
             stroke: cx.stroke(ink).map(|s| Stroke {

@@ -14,6 +14,8 @@ pub mod extra;
 /// Adding, removing and reordering layers.
 mod layering;
 mod logical;
+/// Images embedded in elements, kept as `data:` URLs shared between copies.
+pub mod picture;
 /// Groups, containers and layers: which element holds which, and what is shown.
 mod owner;
 /// Styled stretches of element text and the edits that keep them in step with it.
@@ -25,6 +27,7 @@ pub use diagram::*;
 pub use element::*;
 pub use logical::*;
 pub use owner::*;
+pub use picture::Picture;
 pub use rich::*;
 pub use style::*;
 

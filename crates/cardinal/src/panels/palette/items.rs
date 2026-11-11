@@ -77,6 +77,7 @@ impl Workspace {
             );
         }
         add(tr!("palette.gallery"), "", Cmd::Gallery);
+        add(tr!("palette.insert_picture"), "", Cmd::InsertPicture);
         for s in crate::templates::Template::ALL {
             add(
                 &tr!("palette.template", name = s.label()),

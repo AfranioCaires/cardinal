@@ -276,7 +276,7 @@ fn wrappers_and_unknown_shapes_are_kept() {
     <mxGeometry x="10" y="10" width="60" height="80" as="geometry" />
   </mxCell>
 </UserObject>
-<mxCell id="img" value="" style="shape=image;image=data:image/png,abc;" vertex="1" parent="1">
+<mxCell id="img" value="" style="shape=image;image=https://example.com/a.png;" vertex="1" parent="1">
   <mxGeometry x="100" y="10" width="40" height="40" as="geometry" />
 </mxCell>"#;
     let page = one_page(&file(cells));
@@ -360,4 +360,28 @@ fn shape_libraries_round_trip_and_read_compressed_entries() {
         ("", "Packed")
     );
     assert!(crate::read_library("<mxlibrary>nope</mxlibrary>").is_err());
+}
+
+#[test]
+fn embedded_images_are_read_and_written() {
+    let cells = r#"
+<mxCell id="img" value="Logo" style="shape=image;verticalLabelPosition=bottom;image=data:image/png,iVBORw0KGgo=;" vertex="1" parent="1">
+  <mxGeometry x="100" y="10" width="40" height="30" as="geometry" />
+</mxCell>"#;
+    let page = one_page(&file(cells));
+    let e = by_id(&page.diagram, "img");
+    assert_eq!(shape_of(e), cardinal_core::shapes::IMAGE);
+    let pic = e.picture.clone().unwrap();
+    assert_eq!(pic.mime(), "image/png");
+    assert_eq!(pic.bytes().unwrap(), b"\x89PNG\r\n\x1a\n");
+    assert!(page.warnings.is_empty(), "{:?}", page.warnings);
+    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Free, "x");
+    let svg = cardinal_core::Picture::from_url("data:image/svg+xml,%3Csvg%2F%3E").unwrap();
+    cardinal_core::edit::create_picture(&mut d, svg.clone(), cardinal_core::Point::new(50.0, 50.0), (20.0, 20.0));
+    let xml = crate::write(&[("p", &page.diagram), ("q", &d)]);
+    let pages = crate::read(&xml).unwrap();
+    let again = by_id(&pages[0].diagram, "img");
+    assert_eq!(again.picture.as_ref(), Some(&pic));
+    let made = pages[1].diagram.elements.iter().find_map(|e| e.picture.clone()).unwrap();
+    assert_eq!(made.bytes(), svg.bytes());
 }

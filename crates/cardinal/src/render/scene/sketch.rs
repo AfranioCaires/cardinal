@@ -54,7 +54,7 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
     let gen = Generator::default();
     for p in tail {
         match p {
-            image @ Prim::Image { .. } => prims.push(image),
+            image @ (Prim::Image { .. } | Prim::Picture { .. }) => prims.push(image),
             Prim::Text(mut t) => {
                 if t.family.is_none() && !t.mono {
                     t.family = Some(HAND_FONT.into());

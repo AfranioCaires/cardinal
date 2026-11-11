@@ -118,6 +118,35 @@ pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -
     id
 }
 
+/// Adds an image shape showing `pic`, `size` big and centered on `at`, and returns its id.
+pub fn create_picture(
+    d: &mut Diagram,
+    pic: crate::Picture,
+    at: Point,
+    size: (f32, f32),
+) -> ElementId {
+    let (w, h) = size;
+    let id = d.add(
+        ElementKind::Shape {
+            shape: crate::shapes::IMAGE.to_string(),
+        },
+        Rect::new((at.x - w / 2.0).round(), (at.y - h / 2.0).round(), w, h),
+        "",
+    );
+    if let Some(e) = d.get_mut(id) {
+        e.picture = Some(pic);
+    }
+    id
+}
+
+/// The size an image `px` pixels big takes in a diagram: its own size, shrunk to fit `max` units on its longer
+/// side and grown to at least 16 on its shorter one, keeping its proportions.
+pub fn picture_size(px: (f32, f32), max: f32) -> (f32, f32) {
+    let (w, h) = (px.0.max(1.0), px.1.max(1.0));
+    let k = (max / w.max(h)).min(1.0).max(16.0 / w.min(h));
+    ((w * k).round(), (h * k).round())
+}
+
 /// Gives the new element `id` the look its diagram starts elements with. On an Excalidraw board those are
 /// Excalidraw's own defaults: a see-through fill, 20 unit [`Font::HAND_FAMILY`] text, round rectangle corners and
 /// arrows with an open head.

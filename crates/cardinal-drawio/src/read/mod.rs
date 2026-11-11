@@ -222,10 +222,21 @@ fn read_layers(cells: &Cells, d: &mut Diagram) {
 
 fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>) -> Element {
     let s = c.style_map();
-    let (shape, note) = shape::shape_for(&s);
+    // Service icons are written with their picture too, for draw.io to show, but come back as icons.
+    let ours = s
+        .get(shape::CARDINAL_SHAPE)
+        .is_none_or(|v| v == cardinal_core::shapes::IMAGE);
+    let picture = s
+        .get("image")
+        .filter(|_| ours && s.get(keys::ICON).is_none())
+        .and_then(shape::picture);
+    let (shape, note) = match picture {
+        Some(_) => (cardinal_core::shapes::IMAGE, None),
+        None => shape::shape_for(&s),
+    };
     if let Some(note) = note {
         let what = match note.as_str() {
-            "image" => "image drawn as a rectangle".to_string(),
+            "image" => "linked image drawn as a rectangle".to_string(),
             n => format!("shape \"{n}\" drawn as {shape}"),
         };
         *approx.entry(what).or_default() += 1;
@@ -240,6 +251,7 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
         String::new(),
     );
     e.style = shape::element_style(&s, r, rounded);
+    e.picture = picture;
     e.locked = s.flag("locked");
     if let Some(icon) = s.get(keys::ICON) {
         e.extra
