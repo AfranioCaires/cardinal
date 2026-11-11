@@ -26,6 +26,10 @@ pub const UI_ICON: &str = "ui_icon";
 pub const AREA: &str = "area";
 /// Feature tree extra: how far along the feature is, one of [`crate::shapes::STATUSES`].
 pub const STATUS: &str = "status";
+/// Network device extra: its IPv4 address, checked against the subnet of the zone holding it.
+pub const IP: &str = "ip";
+/// Network zone extra: the IPv4 block of the VLAN or subnet, such as `10.0.20.0/24`.
+pub const CIDR: &str = "cidr";
 /// Mind map topic extra: `1` when the branch below it is folded away.
 pub const COLLAPSED: &str = "collapsed";
 /// Mind map element extra: the id of the folded topic that hides it.

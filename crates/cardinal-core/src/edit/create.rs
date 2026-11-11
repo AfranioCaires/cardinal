@@ -191,7 +191,7 @@ pub fn connect_shapes(
     let d_kind = d.kind;
     if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
         match d_kind {
-            DiagramKind::Wbs | DiagramKind::Tree => {}
+            DiagramKind::Wbs | DiagramKind::Tree | DiagramKind::Network => {}
             DiagramKind::OrgChart => l.path = LinePath::Orthogonal,
             DiagramKind::MindMap => {
                 l.path = LinePath::Orthogonal;

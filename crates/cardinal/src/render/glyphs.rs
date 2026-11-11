@@ -249,6 +249,8 @@ pub fn card_radius(r: Rect) -> f32 {
 pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
+        Glyph::Device(d) => super::devices::parts(d, r),
+        Glyph::Zone => super::devices::zone(r),
         Glyph::Feature => vec![
             part(rounded(r, rounded_radius(r)), true, false),
             part(ellipse(status_dot(r)), true, true),
@@ -501,6 +503,8 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
         }
         Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
+        Glyph::Device(_) => Some(super::devices::device_label(r)),
+        Glyph::Zone => Some(super::devices::zone_label(r)),
         Glyph::Feature => {
             let dot = status_dot(r);
             Some(Rect::new(

@@ -43,6 +43,8 @@ mod widget;
 mod tree;
 /// Excalidraw's properties on an Excalidraw board.
 mod sketch;
+/// Device addresses, zone blocks and cables of network diagrams.
+mod network;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {

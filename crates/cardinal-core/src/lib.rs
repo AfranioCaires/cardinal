@@ -39,6 +39,8 @@ pub mod layout;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;
+/// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
+pub mod network;
 pub(crate) mod names;
 pub mod project;
 pub mod route;

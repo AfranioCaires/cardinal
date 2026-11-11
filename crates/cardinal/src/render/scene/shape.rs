@@ -48,6 +48,14 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         super::feature::feature(cx, e, s);
         return;
     }
+    if let Glyph::Device(d) = g {
+        super::device::device(cx, e, d, s);
+        return;
+    }
+    if g == Glyph::Zone {
+        super::device::zone(cx, e, s);
+        return;
+    }
     if g == Glyph::Person {
         super::person::person(cx, e, s);
         return;

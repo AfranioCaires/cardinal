@@ -74,11 +74,13 @@ pub enum DiagramKind {
     Tree,
     /// A central topic with branches of topics around it, laid out automatically and colored per branch.
     MindMap,
+    /// Network topology: devices, the cables between them and the VLANs or subnets that hold them.
+    Network,
 }
 
 impl DiagramKind {
     /// Every kind, in menu order.
-    pub const ALL: [DiagramKind; 17] = [
+    pub const ALL: [DiagramKind; 18] = [
         DiagramKind::Conceptual,
         DiagramKind::Logical,
         DiagramKind::Document,
@@ -92,6 +94,7 @@ impl DiagramKind {
         DiagramKind::OrgChart,
         DiagramKind::Tree,
         DiagramKind::MindMap,
+        DiagramKind::Network,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -99,7 +102,7 @@ impl DiagramKind {
     ];
 
     /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
-    pub const SHAPE_KINDS: [DiagramKind; 14] = [
+    pub const SHAPE_KINDS: [DiagramKind; 15] = [
         DiagramKind::Flowchart,
         DiagramKind::Activity,
         DiagramKind::Wbs,
@@ -110,6 +113,7 @@ impl DiagramKind {
         DiagramKind::OrgChart,
         DiagramKind::Tree,
         DiagramKind::MindMap,
+        DiagramKind::Network,
         DiagramKind::Class,
         DiagramKind::UseCase,
         DiagramKind::Sequence,
@@ -144,6 +148,7 @@ impl DiagramKind {
             DiagramKind::OrgChart => tr!("core.diagram_kind.org_chart"),
             DiagramKind::Tree => tr!("core.diagram_kind.tree"),
             DiagramKind::MindMap => tr!("core.diagram_kind.mind_map"),
+            DiagramKind::Network => tr!("core.diagram_kind.network"),
         }
     }
 
@@ -167,7 +172,8 @@ impl DiagramKind {
             | DiagramKind::Wireframe
             | DiagramKind::OrgChart
             | DiagramKind::Tree
-            | DiagramKind::MindMap => "tpLivre",
+            | DiagramKind::MindMap
+            | DiagramKind::Network => "tpLivre",
         }
     }
 

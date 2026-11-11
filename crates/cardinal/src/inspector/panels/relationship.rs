@@ -314,6 +314,11 @@ impl Workspace {
                 );
             }
         }
+        if d.kind == DiagramKind::Network {
+            if let Some(e) = d.get(id) {
+                out.extend(self.section_cable(t, e, cx));
+            }
+        }
         if d.kind == DiagramKind::Class {
             out.push(ui::section_label(t, tr!("inspector.multiplicity")).into_any_element());
             out.push(row(t, tr!("inspector.end_a"), self.mono_input(Key::EndA)));

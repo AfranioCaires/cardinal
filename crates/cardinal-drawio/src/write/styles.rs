@@ -45,6 +45,8 @@ fn glyph_style(g: Glyph) -> &'static str {
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
         }
         Glyph::Ui(w) => widget_style(w),
+        Glyph::Device(d) => device_style(d),
+        Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
         Glyph::Person => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;align=left;spacingLeft=48;",
     }
@@ -315,5 +317,20 @@ fn apply_line(s: &mut StyleMap, l: &Line, d: &Decor) {
     }
     if l.width != d.width {
         s.set("strokeWidth", num(l.width));
+    }
+}
+
+/// The draw.io stencil of network device `d`, with its label below the picture as Cardinal draws it.
+fn device_style(d: cardinal_core::shapes::Device) -> &'static str {
+    use cardinal_core::shapes::Device;
+    match d {
+        Device::Router => "shape=mxgraph.cisco.routers.router;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Switch => "shape=mxgraph.cisco.switches.workgroup_switch;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Firewall => "shape=mxgraph.cisco.security.firewall;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Server => "shape=mxgraph.cisco.servers.fileserver;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Rack => "shape=mxgraph.rackGeneral.container;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::AccessPoint => "shape=mxgraph.cisco.wireless.wireless_transport;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Workstation => "shape=mxgraph.cisco.computers_and_peripherals.pc;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
+        Device::Printer => "shape=mxgraph.cisco.computers_and_peripherals.printer;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
     }
 }

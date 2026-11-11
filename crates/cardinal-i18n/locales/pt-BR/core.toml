@@ -16,6 +16,7 @@ wireframe = "Wireframe"
 org_chart = "Organograma"
 tree = "Árvore"
 mind_map = "Mapa mental"
+network = "Rede"
 
 [element_kind]
 group = "Grupo"

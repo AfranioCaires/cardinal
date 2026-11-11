@@ -100,6 +100,18 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
             line(&[(76.0, 32.0), (86.0, 32.0)]),
             line(&[(12.0, 56.0), (24.0, 50.0), (36.0, 58.0), (50.0, 52.0)]),
         ],
+        DiagramKind::Network => vec![
+            shape(Cloud, 4.0, 4.0, 30.0, 20.0),
+            shape(Rect, 46.0, 8.0, 24.0, 12.0),
+            shape(Rect, 82.0, 10.0, 34.0, 8.0),
+            shape(Rounded, 40.0, 32.0, 78.0, 34.0),
+            shape(Rect, 50.0, 40.0, 14.0, 20.0),
+            shape(Rect, 72.0, 40.0, 14.0, 20.0),
+            shape(Rect, 94.0, 40.0, 14.0, 20.0),
+            line(&[(34.0, 14.0), (46.0, 14.0)]),
+            line(&[(70.0, 14.0), (82.0, 14.0)]),
+            line(&[(99.0, 18.0), (99.0, 32.0)]),
+        ],
         DiagramKind::MindMap => vec![
             shape(Ellipse, 42.0, 26.0, 36.0, 18.0),
             shape(Rounded, 92.0, 8.0, 26.0, 11.0),

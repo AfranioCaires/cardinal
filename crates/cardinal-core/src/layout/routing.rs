@@ -117,7 +117,8 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
 }
 
 /// The axis the branches of `d` run along when it is a tree laid out automatically: horizontal (`true`) unless
-/// an org chart grows top to bottom; mind maps always branch sideways.
+/// an org chart grows top to bottom; mind maps always branch sideways, and network cables leave devices by their
+/// sides, keeping clear of the names drawn below them.
 fn tree_axis(d: &Diagram) -> Option<bool> {
     let down = d
         .extra
@@ -125,7 +126,7 @@ fn tree_axis(d: &Diagram) -> Option<bool> {
         .is_some_and(|v| v == "down");
     match d.kind {
         DiagramKind::OrgChart => Some(!down),
-        DiagramKind::MindMap => Some(true),
+        DiagramKind::MindMap | DiagramKind::Network => Some(true),
         _ => None,
     }
 }

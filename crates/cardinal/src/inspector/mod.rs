@@ -64,6 +64,10 @@ pub enum Key {
     Link,
     /// Area of an org chart person.
     Area,
+    /// IPv4 address of a network device.
+    Ip,
+    /// IPv4 block of a network zone.
+    Cidr,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -99,7 +103,7 @@ pub struct Inspector {
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 21] = [
+pub(crate) const KEYS: [Key; 23] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -121,6 +125,8 @@ pub(crate) const KEYS: [Key; 21] = [
     Key::Hex,
     Key::Link,
     Key::Area,
+    Key::Ip,
+    Key::Cidr,
 ];
 
 /// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -146,6 +152,8 @@ pub(crate) fn placeholder(k: Key) -> &'static str {
         Key::Hex => "#RRGGBB",
         Key::Link => "https://…",
         Key::Area => tr!("inspector.ph.area"),
+        Key::Ip => "10.0.20.11",
+        Key::Cidr => "10.0.20.0/24",
     }
 }
 
@@ -335,6 +343,10 @@ impl Inspector {
                 self.set(Key::Link, &e.link, window, cx);
                 let area = e.extra.get(cardinal_core::extra::AREA);
                 self.set(Key::Area, area.map_or("", String::as_str), window, cx);
+                let ip = e.extra.get(cardinal_core::extra::IP);
+                self.set(Key::Ip, ip.map_or("", String::as_str), window, cx);
+                let cidr = e.extra.get(cardinal_core::extra::CIDR);
+                self.set(Key::Cidr, cidr.map_or("", String::as_str), window, cx);
                 self.set_area(Area::Body, &e.text, window, cx);
                 self.set_area(Area::Notes, &e.notes, window, cx);
                 self.set_area(Area::Dict, &e.dictionary, window, cx);

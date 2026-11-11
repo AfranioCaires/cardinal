@@ -59,6 +59,31 @@ pub enum Glyph {
     Person,
     /// A feature tree node: a rounded box with a status dot before its name.
     Feature,
+    /// A network device drawn as a small picture of it, with its name and address below.
+    Device(Device),
+    /// A VLAN or subnet: a dashed frame holding devices, named at its top left with its address block.
+    Zone,
+}
+
+/// The kinds of network device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Device {
+    /// A flat drum with crossing arrows on top.
+    Router,
+    /// A flat box with a row of ports.
+    Switch,
+    /// A brick wall.
+    Firewall,
+    /// A tower with drive bays.
+    Server,
+    /// A cabinet of stacked units.
+    Rack,
+    /// A small box sending out radio waves.
+    AccessPoint,
+    /// A desktop screen on a stand.
+    Workstation,
+    /// A printer with a sheet coming out.
+    Printer,
 }
 
 /// The pieces of wireframes.
@@ -158,6 +183,7 @@ impl Glyph {
                 | Glyph::Package
                 | Glyph::Fragment
                 | Glyph::Ui(Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel)
+                | Glyph::Zone
         )
     }
 }
@@ -204,8 +230,8 @@ const fn s(
 
 use DiagramKind::{
     Activity as A, Class as C, Excalidraw as X, Flowchart as F, Free as L, MindMap as N,
-    OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R, UseCase as U, Wbs as E,
-    Wireframe as W,
+    Network as K, OrgChart as O, Sequence as Q, State as T, SystemDesign as Y, Tree as R,
+    UseCase as U, Wbs as E, Wireframe as W,
 };
 use Glyph::*;
 use Icon::*;
@@ -1141,6 +1167,106 @@ pub const SHAPES: &[ShapeDef] = &[
         130.0,
         36.0,
         "shapes.text.mind_topic",
+    ),
+    s(
+        K,
+        "net_router",
+        "",
+        "shapes.label.net_router",
+        Device(Device::Router),
+        64.0,
+        40.0,
+        "shapes.text.net_router",
+    ),
+    s(
+        K,
+        "net_switch",
+        "",
+        "shapes.label.net_switch",
+        Device(Device::Switch),
+        80.0,
+        30.0,
+        "shapes.text.net_switch",
+    ),
+    s(
+        K,
+        "net_firewall",
+        "",
+        "shapes.label.net_firewall",
+        Device(Device::Firewall),
+        60.0,
+        44.0,
+        "shapes.text.net_firewall",
+    ),
+    s(
+        K,
+        "net_server",
+        "",
+        "shapes.label.net_server",
+        Device(Device::Server),
+        40.0,
+        56.0,
+        "shapes.text.net_server",
+    ),
+    s(
+        K,
+        "net_rack",
+        "",
+        "shapes.label.net_rack",
+        Device(Device::Rack),
+        48.0,
+        80.0,
+        "shapes.text.net_rack",
+    ),
+    s(
+        K,
+        "net_ap",
+        "",
+        "shapes.label.net_ap",
+        Device(Device::AccessPoint),
+        56.0,
+        44.0,
+        "shapes.text.net_ap",
+    ),
+    s(
+        K,
+        "net_workstation",
+        "",
+        "shapes.label.net_workstation",
+        Device(Device::Workstation),
+        56.0,
+        48.0,
+        "shapes.text.net_workstation",
+    ),
+    s(
+        K,
+        "net_printer",
+        "",
+        "shapes.label.net_printer",
+        Device(Device::Printer),
+        56.0,
+        48.0,
+        "shapes.text.net_printer",
+    ),
+    s(
+        K,
+        "net_cloud",
+        "",
+        "shapes.label.net_cloud",
+        Cloud,
+        120.0,
+        70.0,
+        "shapes.text.net_cloud",
+    ),
+    s(
+        K,
+        "net_zone",
+        "",
+        "shapes.label.net_zone",
+        Zone,
+        320.0,
+        180.0,
+        "shapes.text.net_zone",
     ),
 ];
 

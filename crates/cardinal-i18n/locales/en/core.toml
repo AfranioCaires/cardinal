@@ -16,6 +16,7 @@ wireframe = "Wireframe"
 org_chart = "Org chart"
 tree = "Decision or feature tree"
 mind_map = "Mind map"
+network = "Network"
 
 [element_kind]
 group = "Group"

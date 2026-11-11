@@ -10,6 +10,8 @@ mod data;
 mod flows;
 /// The org chart starter.
 mod org;
+/// The office network starter.
+mod network;
 /// The wireframe starter.
 mod screens;
 /// The decision tree, feature tree and mind map starters.
@@ -35,17 +37,19 @@ pub enum Template {
     DecisionTree,
     FeatureTree,
     MindMap,
+    Network,
     Kanban,
 }
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 16] = [
+    pub const ALL: [Template; 17] = [
         Template::Conceptual,
         Template::Logical,
         Template::Document,
         Template::Flowchart,
         Template::Architecture,
+        Template::Network,
         Template::Wireframe,
         Template::OrgChart,
         Template::DecisionTree,
@@ -75,6 +79,7 @@ impl Template {
             Template::OrgChart => DiagramKind::OrgChart,
             Template::DecisionTree | Template::FeatureTree => DiagramKind::Tree,
             Template::MindMap => DiagramKind::MindMap,
+            Template::Network => DiagramKind::Network,
             Template::Kanban => DiagramKind::Free,
         }
     }
@@ -96,6 +101,7 @@ impl Template {
             Template::DecisionTree => tr!("templates.decision_tree.name"),
             Template::FeatureTree => tr!("templates.feature_tree.name"),
             Template::MindMap => tr!("templates.mind_map.name"),
+            Template::Network => tr!("templates.network.name"),
             Template::Kanban => tr!("templates.kanban.name"),
         }
     }
@@ -118,6 +124,7 @@ impl Template {
             Template::DecisionTree => tr!("templates.decision_tree.detail"),
             Template::FeatureTree => tr!("templates.feature_tree.detail"),
             Template::MindMap => tr!("templates.mind_map.detail"),
+            Template::Network => tr!("templates.network.detail"),
             Template::Kanban => tr!("templates.kanban.detail"),
         }
     }
@@ -140,6 +147,7 @@ impl Template {
             Template::DecisionTree => trees::decision(),
             Template::FeatureTree => trees::features(),
             Template::MindMap => trees::mind_map(),
+            Template::Network => network::network(),
             Template::Kanban => boards::kanban(),
         };
         d.name = self.label().to_string();

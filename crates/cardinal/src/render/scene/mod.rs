@@ -210,6 +210,8 @@ mod person;
 mod feature;
 /// Fold buttons of mind map topics.
 mod topic;
+/// Network devices with their address, and network zones.
+mod device;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
 
