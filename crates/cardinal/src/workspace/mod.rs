@@ -463,7 +463,9 @@ impl Workspace {
                 cx.background_executor().timer(Duration::from_secs(5)).await;
                 let Ok(due) = this.update(cx, |this, cx| {
                     let s = &this.settings;
+                    // Not mid-gesture: writing the project on the UI thread would stall the drag.
                     let due = !s.autosave_off
+                        && matches!(this.drag, Drag::None)
                         && last.elapsed() >= Duration::from_secs(s.autosave_interval().into());
                     if due {
                         this.autosave_tick(cx);

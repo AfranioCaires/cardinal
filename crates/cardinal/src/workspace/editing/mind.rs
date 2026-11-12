@@ -54,10 +54,7 @@ impl Workspace {
         };
         cardinal_layout::keep_arranged(&mut probe);
         let doc = self.doc_mut().unwrap();
-        doc.history
-            .record(tr!("canvas.edit.add_topic"), &doc.diagram);
-        doc.diagram = probe;
-        doc.touch();
+        doc.commit(tr!("canvas.edit.add_topic"), probe);
         doc.select(vec![id]);
         self.inspector.invalidate();
         self.reveal_properties(cx);

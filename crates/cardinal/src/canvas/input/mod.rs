@@ -183,9 +183,7 @@ impl Workspace {
         }
         match res {
             Ok(made) => {
-                doc.record(tr!("canvas.edit.link"));
-                doc.diagram = probe;
-                doc.touch();
+                doc.commit(tr!("canvas.edit.link"), probe);
                 let first = made
                     .iter()
                     .copied()

@@ -175,10 +175,8 @@ impl Workspace {
         }
         cardinal_layout::keep_arranged(&mut probe);
         let doc = self.doc_mut().unwrap();
-        doc.record(tr!("canvas.edit.sprout"));
-        doc.diagram = probe;
-        doc.diagram.adopt(&[id]);
-        doc.touch();
+        probe.adopt(&[id]);
+        doc.commit(tr!("canvas.edit.sprout"), probe);
         doc.select(vec![id]);
         self.inspector.invalidate();
         self.reveal_properties(cx);

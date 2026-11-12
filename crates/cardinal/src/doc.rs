@@ -302,6 +302,14 @@ impl Document {
         self.last_edit = None;
     }
 
+    /// Replaces the diagram with `next`, an edited copy, as one undo step named `label`, without copying it again.
+    pub fn commit(&mut self, label: &str, next: Diagram) {
+        let before = std::mem::replace(&mut self.diagram, next);
+        self.history.record_owned(label, before);
+        self.touch();
+        self.last_edit = None;
+    }
+
     /// Like [`Document::edit`], but consecutive calls with the same `key` within two seconds share one undo step.
     ///
     /// Used for continuous input such as typing or dragging a slider, so one gesture undoes in one go.

@@ -1,6 +1,6 @@
 //! Findings list and rule toggles of the Check panel.
 //!
-//! Findings are recomputed on every render, because validation is cheap next to a repaint.
+//! Findings come from the validation cached per revision, shared with the corner badge.
 //! Toggling a rule is stored through `Document::edit_project`, so it is undoable and saved with the project.
 use super::*;
 
@@ -11,7 +11,7 @@ impl Workspace {
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let findings = validate(&doc.diagram, &config_of(doc));
+        let findings = self.findings(doc);
         let count = |s: Severity| findings.iter().filter(|f| f.severity == s).count();
         let summary = match findings.len() {
             0 => tr!("check.no_findings").to_string(),
@@ -31,7 +31,7 @@ impl Workspace {
                 .into_any_element(),
         ];
         let hov = t.hover;
-        for (i, f) in findings.into_iter().enumerate() {
+        for (i, f) in findings.iter().cloned().enumerate() {
             let ids = f.elements.clone();
             let repair = f.fix.zip(f.elements.first().copied());
             out.push(

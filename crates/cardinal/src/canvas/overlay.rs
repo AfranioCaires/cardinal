@@ -29,7 +29,7 @@ const GRABBING: CursorStyle = CursorStyle::ClosedHand;
 impl Workspace {
     /// The diagram's primitives for the current frame, reusing the cached scene while `key` matches.
     ///
-    /// During a drag the cache is bypassed and rebuilt every frame: insurance against an edit that forgot to bump the revision.
+    /// Every gesture that changes the diagram bumps its revision, so panning, banding, linking and drawing reuse the scene.
     pub(super) fn scene_prims(
         &self,
         doc: &Document,
@@ -38,9 +38,10 @@ impl Workspace {
         key: u64,
     ) -> Rc<Vec<Prim>> {
         let none = HashSet::new();
-        let cached = matches!(self.drag, Drag::None)
-            .then(|| self.scene_cache.borrow().clone())
-            .flatten()
+        let cached = self
+            .scene_cache
+            .borrow()
+            .clone()
             .filter(|(k, _)| *k == key)
             .map(|(_, p)| p);
         let prims = cached.unwrap_or_else(|| {

@@ -31,7 +31,12 @@ impl History {
 
     /// Pushes the pre-edit state under `label` and discards the redo stack.
     pub fn record(&mut self, label: impl Into<String>, before: &Diagram) {
-        self.undo.push((label.into(), before.clone()));
+        self.record_owned(label, before.clone());
+    }
+
+    /// Like [`History::record`], taking a state the caller no longer needs instead of copying it.
+    pub fn record_owned(&mut self, label: impl Into<String>, before: Diagram) {
+        self.undo.push((label.into(), before));
         if self.undo.len() > self.limit {
             self.undo.remove(0);
         }

@@ -1,26 +1,35 @@
 use cardinal_core::DiagramKind;
 
+use std::rc::Rc;
+
+use cardinal_analysis::Finding;
+
 use super::*;
 use crate::panels::side::Side;
 
-/// What the badge last counted: the document, its revision and the rules in force, then errors and warnings.
-pub(crate) type LintCache = Option<(u64, u64, Config, usize, usize)>;
+/// The last validation: the document, its revision and the rules in force, then what they found.
+pub(crate) type LintCache = Option<(u64, u64, Config, Rc<Vec<Finding>>)>;
 
 impl Workspace {
-    /// Errors and warnings in the active data model, recounted only when the model or the rule choice changed.
-    fn lint_counts(&self, doc: &Document) -> (usize, usize) {
+    /// Findings in the active data model, validated again only when the model or the rule choice changed.
+    pub(super) fn findings(&self, doc: &Document) -> Rc<Vec<Finding>> {
         let cfg = config_of(doc);
         let mut cache = self.lint_cache.borrow_mut();
-        if let Some((id, rev, c, errors, warnings)) = cache.as_ref() {
+        if let Some((id, rev, c, found)) = cache.as_ref() {
             if *id == doc.id && *rev == doc.rev && *c == cfg {
-                return (*errors, *warnings);
+                return found.clone();
             }
         }
-        let findings = validate(&doc.diagram, &cfg);
+        let found = Rc::new(validate(&doc.diagram, &cfg));
+        *cache = Some((doc.id, doc.rev, cfg, found.clone()));
+        found
+    }
+
+    /// Errors and warnings in the active data model.
+    fn lint_counts(&self, doc: &Document) -> (usize, usize) {
+        let findings = self.findings(doc);
         let count = |s: Severity| findings.iter().filter(|f| f.severity == s).count();
-        let (errors, warnings) = (count(Severity::Error), count(Severity::Warning));
-        *cache = Some((doc.id, doc.rev, cfg, errors, warnings));
-        (errors, warnings)
+        (count(Severity::Error), count(Severity::Warning))
     }
 
     /// The corner badge counting the model's errors and warnings while it is drawn; a click opens the Check panel.
