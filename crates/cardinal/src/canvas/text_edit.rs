@@ -22,7 +22,13 @@ pub(crate) struct TextDraft {
 
 impl Workspace {
     /// Opens the canvas editor over `draft` holding `text`, and focuses it once the click that opened it is done.
-    fn open_text(&mut self, draft: TextDraft, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_text(
+        &mut self,
+        draft: TextDraft,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.commit_text(cx);
         self.panes.text_draft = Some(draft);
         let text = text.to_string();
@@ -31,7 +37,9 @@ impl Workspace {
             .update(cx, |s, cx| s.set_value(text, window, cx));
         // Deferred: the click that opened the editor would hand focus back to the canvas.
         cx.defer_in(window, |this, window, cx| {
-            this.panes.text_input.update(cx, |s, cx| s.focus(window, cx));
+            this.panes
+                .text_input
+                .update(cx, |s, cx| s.focus(window, cx));
         });
         cx.notify();
     }
@@ -78,7 +86,13 @@ impl Workspace {
         let Some(draft) = self.panes.text_draft.take() else {
             return;
         };
-        let text = self.panes.text_input.read(cx).value().trim_end().to_string();
+        let text = self
+            .panes
+            .text_input
+            .read(cx)
+            .value()
+            .trim_end()
+            .to_string();
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
         let blank = text.trim().is_empty();
@@ -132,7 +146,11 @@ impl Workspace {
     }
 
     /// The editor of the text being written, over the canvas where the text goes; Escape or a click elsewhere keeps it.
-    pub(crate) fn render_text_edit(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_text_edit(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let draft = self.panes.text_draft?;
         let doc = self.doc()?;
         let z = doc.zoom;

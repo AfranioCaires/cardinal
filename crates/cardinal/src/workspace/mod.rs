@@ -190,6 +190,8 @@ pub struct Workspace {
     /// True while a window being moved would drop its tabs into this one; the tab strip shows it.
     pub merge_hint: bool,
     pub pins: crate::canvas::pins::Pins,
+    /// The menu open on a link port, offering what can grow there.
+    pub(crate) sprout_menu: Option<crate::canvas::sprout::SproutMenu>,
     pub confirm: Option<crate::panels::confirm::Confirm>,
     pub confirm_focus: FocusHandle,
     pub about: bool,
@@ -425,6 +427,7 @@ impl Workspace {
             tab_scroll: (gpui::ScrollHandle::new(), None),
             actions_w: std::rc::Rc::new(std::cell::Cell::new(320.0)),
             pins: Default::default(),
+            sprout_menu: None,
             confirm: None,
             confirm_focus: cx.focus_handle(),
             about: false,

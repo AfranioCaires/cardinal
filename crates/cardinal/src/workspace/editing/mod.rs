@@ -321,6 +321,10 @@ impl Workspace {
             self.canvas_focus.focus(window, cx);
             return;
         }
+        if self.sprout_menu.take().is_some() {
+            cx.notify();
+            return;
+        }
         if let Some(doc) = self.doc_mut() {
             if doc.field.take().is_some() {
                 self.inspector.invalidate();

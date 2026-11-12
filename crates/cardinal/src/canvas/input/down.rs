@@ -24,6 +24,7 @@ impl Workspace {
         self.canvas_focus.focus(window, cx);
         self.minimap_menu = false;
         self.format_pop = None;
+        self.sprout_menu = None;
         if self.docs.is_empty() {
             return;
         }

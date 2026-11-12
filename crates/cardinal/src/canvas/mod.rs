@@ -142,6 +142,7 @@ impl Workspace {
             .children(self.render_pins(t, cx))
             .children(self.render_format_bar(t, cx))
             .children(self.render_text_edit(t, cx))
+            .children(self.render_sprout_menu(t, cx))
             .into_any_element()
     }
 

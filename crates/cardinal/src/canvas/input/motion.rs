@@ -297,7 +297,7 @@ impl Workspace {
                 // Released on the port it started from: a click, which adds a linked copy on that side.
                 let click = !armed && !ev.modifiers.shift && self.port_at(p) == Some(from);
                 if let Some(r) = shape.filter(|_| click) {
-                    self.sprout(from, crate::canvas::sprout::port_side(r, p), window, cx);
+                    self.port_click(from, crate::canvas::sprout::port_side(r, p), window, cx);
                     cx.notify();
                     return;
                 }
