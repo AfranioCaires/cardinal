@@ -23,7 +23,7 @@ jobs:
     name: Test (Linux)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Linux dependencies
@@ -34,7 +34,7 @@ jobs:
     name: Check (WebAssembly)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -69,12 +69,12 @@ jobs:
             package: windows
             experimental: true
           - name: macOS Apple Silicon
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             package: macos
             experimental: false
           - name: macOS Intel
-            os: macos-14
+            os: macos-latest
             target: x86_64-apple-darwin
             package: macos
             experimental: false
@@ -89,7 +89,7 @@ jobs:
             package: linux
             experimental: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -109,8 +109,9 @@ jobs:
         if: matrix.package == 'linux'
         run: ./scripts/linux-deps.sh
 
+      # Not bash: on Windows, Git Bash puts its own `link` ahead of the MSVC linker on PATH.
       - name: Build
-        shell: bash
+        shell: pwsh
         env:
           RUSTFLAGS: ${{ matrix.package == 'windows' && '-C target-feature=+crt-static' || '' }}
         run: cargo build --release --locked -p cardinal --target ${{ matrix.target }}
