@@ -368,7 +368,7 @@ impl Workspace {
     /// Loads settings and language, applies the theme, opens `files`, starts the 20-second autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
-        let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Language);
+        let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Welcome);
         cardinal_i18n::set_language(
             settings
                 .language
