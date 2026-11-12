@@ -30,6 +30,12 @@ impl Workspace {
         }
         let mut out = self.section_name(t, d, e);
         out.extend(self.section_picture(t, e, cx));
+        if e.picture.is_some() {
+            if d.kind == cardinal_core::DiagramKind::Excalidraw {
+                out.extend(self.section_link(t, doc, e, cx));
+            }
+            return out;
+        }
         out.extend(self.section_ui_icon(t, e, cx));
         out.extend(self.section_area(t, e));
         out.extend(self.section_status(t, e, cx));
