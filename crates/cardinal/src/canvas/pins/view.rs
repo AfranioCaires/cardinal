@@ -199,9 +199,9 @@ impl Workspace {
                     false,
                     tr!("canvas.delete_thread"),
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     this.pins.open = None;
-                    this.delete_comment(id, cx)
+                    this.delete_comment(id, window, cx)
                 })),
             )
             .child(

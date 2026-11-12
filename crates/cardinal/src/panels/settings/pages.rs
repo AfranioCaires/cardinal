@@ -251,19 +251,22 @@ impl Workspace {
                             ))),
                     )
                     .child(
-                        ui::button(
+                        ui::button_if(
                             t,
                             "settings-clear-recent",
                             tr!("settings.clear_recent"),
                             Kind::Quiet,
+                            recent > 0,
                         )
                         .h(px(28.0))
                         .px(px(12.0))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.settings.recent.clear();
-                            this.settings.save();
-                            cx.notify();
-                        })),
+                        .when(recent > 0, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| {
+                                this.settings.recent.clear();
+                                this.settings.save();
+                                cx.notify();
+                            }))
+                        }),
                     )
                     .into_any_element(),
             ))

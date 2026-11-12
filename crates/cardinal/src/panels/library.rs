@@ -104,13 +104,28 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Deletes library item `index`.
-    fn remove_from_library(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.library.len() {
-            self.library.remove(index);
-            library::save(&self.library);
-        }
-        cx.notify();
+    /// Asks before deleting library item `index`, which no undo brings back.
+    fn remove_from_library(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.library.get(index).map(|i| i.name.clone()) else {
+            return;
+        };
+        let c = crate::panels::confirm::Confirm::new(
+            tr!("side.library_delete_title"),
+            tr!("side.library_delete_detail", name = name),
+            vec![
+                (tr!("side.library_delete_confirm"), Kind::Danger),
+                (tr!("shell.cancel"), Kind::Quiet),
+            ],
+            1,
+            move |this, choice, _, cx| {
+                if choice == 0 && index < this.library.len() {
+                    this.library.remove(index);
+                    library::save(&this.library);
+                    cx.notify();
+                }
+            },
+        );
+        self.ask(c, window, cx);
     }
 
     /// Starts editing the name of library item `index` in place.
@@ -326,17 +341,21 @@ impl Workspace {
                 .child(SharedString::from(item.name.clone()))
                 .into_any_element(),
         };
-        div()
+        let renaming = editing.is_some();
+        let pick = div()
             .id(SharedString::from(format!("lib-item-{i}")))
+            .flex_1()
+            .min_w(px(0.0))
             .p(px(4.0))
             .flex()
             .items_center()
             .gap(px(8.0))
             .rounded(px(5.0))
-            .text_size(px(12.5))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hov))
-            .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
+            .when(!renaming, |d| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
+            })
             .child(
                 div()
                     .w(px(THUMB.0))
@@ -361,7 +380,13 @@ impl Workspace {
                         .size_full(),
                     ),
             )
-            .child(name)
+            .child(name);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            .text_size(px(12.5))
+            .child(pick)
             .child(
                 ui::icon_button(
                     t,
@@ -373,7 +398,6 @@ impl Workspace {
                     gpui_component::tooltip::Tooltip::new(tr!("side.library_rename")).build(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
                     this.rename_library_item(i, window, cx);
                 })),
             )
@@ -387,9 +411,8 @@ impl Workspace {
                 .tooltip(|w, cx| {
                     gpui_component::tooltip::Tooltip::new(tr!("side.library_delete")).build(w, cx)
                 })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.remove_from_library(i, cx);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.remove_from_library(i, window, cx);
                 })),
             )
             .into_any_element()

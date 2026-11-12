@@ -123,9 +123,11 @@ impl Workspace {
                         t,
                         SharedString::from(format!("c-del-{id}")),
                         tr!("comments.delete"),
-                        Kind::Quiet,
+                        Kind::Danger,
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| this.delete_comment(id, cx))),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.delete_comment(id, window, cx)),
+                    ),
                 ),
         )
         .into_any_element()

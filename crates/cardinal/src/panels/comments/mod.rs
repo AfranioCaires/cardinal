@@ -94,13 +94,40 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Deletes a comment together with all of its replies.
-    pub(crate) fn delete_comment(&mut self, id: u32, cx: &mut Context<Self>) {
-        if let Some(doc) = self.doc_mut() {
-            doc.edit_project(|p| p.comments.retain(|c| c.id != id && c.reply_to != Some(id)));
-        }
-        self.say(tr!("comments.deleted"), Tone::Info);
-        cx.notify();
+    /// Asks before deleting a comment together with all of its replies, which undo doesn't bring back.
+    pub(crate) fn delete_comment(&mut self, id: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let replies = doc
+            .project_ref()
+            .comments
+            .iter()
+            .filter(|c| c.reply_to == Some(id))
+            .count();
+        let c = crate::panels::confirm::Confirm::new(
+            tr!("comments.delete_title"),
+            match replies {
+                0 => tr!("comments.delete_detail_alone").to_string(),
+                n => cardinal_i18n::tr_n!("comments.delete_detail", n),
+            },
+            vec![
+                (tr!("comments.delete"), Kind::Danger),
+                (tr!("shell.cancel"), Kind::Quiet),
+            ],
+            1,
+            move |this, choice, _, cx| {
+                if choice != 0 {
+                    return;
+                }
+                if let Some(doc) = this.doc_mut() {
+                    doc.edit_project(|p| {
+                        p.comments.retain(|c| c.id != id && c.reply_to != Some(id))
+                    });
+                }
+                this.say(tr!("comments.deleted"), Tone::Info);
+                cx.notify();
+            },
+        );
+        self.ask(c, window, cx);
     }
 
     /// Renders the panel.
