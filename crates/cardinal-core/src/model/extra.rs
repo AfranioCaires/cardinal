@@ -8,8 +8,15 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};
 
-/// Diagram extra: `1` draws the diagram hand-drawn, with wobbly strokes and a handwriting font.
+/// Diagram extra: draws the diagram hand-drawn, with wobbly strokes and a handwriting font. The value is how rough
+/// the strokes are, as [`ROUGHNESS`]: `0` architect, `1` artist, `2` cartoonist.
 pub const SKETCH: &str = "sketch";
+/// How rough the strokes of a diagram drawn by hand are, from its [`SKETCH`] extra: `0` to `2`, or `None` when the
+/// diagram is drawn precisely.
+pub fn sketch_level(extra: &BTreeMap<String, String>) -> Option<u8> {
+    extra.get(SKETCH)?.parse::<u8>().ok().map(|v| v.min(2))
+}
+
 /// Line extra: `1` marks a freehand stroke drawn with the pen, whose points are the stroke itself rather than bends.
 pub const FREEHAND: &str = "freehand";
 /// Element extra: seed of its hand-drawn strokes, so it keeps its look; Excalidraw's `seed` when imported.

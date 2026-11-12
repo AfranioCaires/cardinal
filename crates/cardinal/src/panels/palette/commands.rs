@@ -218,7 +218,7 @@ impl Workspace {
                 let on = self
                     .doc()
                     .is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
-                self.set_sketch(!on, cx);
+                self.set_sketch((!on).then_some(1), cx);
             }
             Cmd::ToolNames => self.toggle_tool_names(cx),
             Cmd::Onboarding => self.open_onboarding(window, cx),

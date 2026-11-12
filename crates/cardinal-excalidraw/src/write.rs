@@ -58,6 +58,8 @@ fn file_id(pic: &cardinal_core::Picture) -> String {
 struct Writer<'a> {
     d: &'a Diagram,
     sketch: bool,
+    /// Roughness of shapes without their own: the board's hand-drawn level, or architect for a precise diagram.
+    roughness: u8,
     ids: HashMap<ElementId, String>,
     /// Lines attached to each element, listed in its `boundElements`.
     arrows: HashMap<ElementId, Vec<ElementId>>,
@@ -126,8 +128,9 @@ impl<'a> Writer<'a> {
         }
         Self {
             d,
-            sketch: d.kind == DiagramKind::Excalidraw
-                || d.extra.get(extra::SKETCH).is_some_and(|v| v == "1"),
+            sketch: d.kind == DiagramKind::Excalidraw || extra::sketch_level(&d.extra).is_some(),
+            roughness: extra::sketch_level(&d.extra)
+                .unwrap_or((d.kind == DiagramKind::Excalidraw) as u8),
             ids,
             arrows,
         }
@@ -147,7 +150,7 @@ impl<'a> Writer<'a> {
             "fillStyle": "solid",
             "strokeWidth": 2,
             "strokeStyle": "solid",
-            "roughness": self.sketch as u8,
+            "roughness": self.roughness,
             "roundness": null,
             "seed": seed(e.id.0),
             "version": 1,
@@ -381,7 +384,7 @@ impl<'a> Writer<'a> {
             "fillStyle": "solid",
             "strokeWidth": 2,
             "strokeStyle": "solid",
-            "roughness": self.sketch as u8,
+            "roughness": self.roughness,
             "opacity": 100,
             "groupIds": self.groups(e),
             "frameId": self.frame(e),

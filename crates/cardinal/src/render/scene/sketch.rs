@@ -24,13 +24,14 @@ pub(super) struct Look {
 }
 
 impl Look {
-    /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does.
-    pub(super) fn of(e: &Element) -> Self {
+    /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does, with `rough` for an
+    /// element that has no roughness of its own.
+    pub(super) fn of(e: &Element, rough: f32) -> Self {
         let roughness = e
             .extra
             .get(extra::ROUGHNESS)
             .and_then(|r| r.parse::<f32>().ok())
-            .unwrap_or(1.0);
+            .unwrap_or(rough);
         let fill = match e.extra.get(extra::FILL_STYLE).map(String::as_str) {
             Some("hachure") => FillStyle::Hachure,
             Some("cross-hatch") => FillStyle::CrossHatch,

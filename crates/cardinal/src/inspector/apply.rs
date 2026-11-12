@@ -308,13 +308,14 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Draws the active diagram hand-drawn, or precisely again.
-    pub(crate) fn set_sketch(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| {
-            if on {
+    /// Draws the active diagram hand-drawn at roughness `level`, from 0 to 2, or precisely again with `None`.
+    pub(crate) fn set_sketch(&mut self, level: Option<u8>, cx: &mut Context<Self>) {
+        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| match level {
+            Some(l) => {
                 d.extra
-                    .insert(cardinal_core::extra::SKETCH.into(), "1".into());
-            } else {
+                    .insert(cardinal_core::extra::SKETCH.into(), l.min(2).to_string());
+            }
+            None => {
                 d.extra.remove(cardinal_core::extra::SKETCH);
             }
         });

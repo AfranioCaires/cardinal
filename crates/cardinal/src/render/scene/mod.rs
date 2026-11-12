@@ -493,11 +493,12 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
     };
     let sketchy = is_sketch(d);
     let excalidraw = d.kind == DiagramKind::Excalidraw;
+    let rough = cardinal_core::extra::sketch_level(&d.extra).unwrap_or(1) as f32;
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
         pen(&mut cx[from..], e, excalidraw);
         if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
-            sketch::roughen(cx, from, sketch::Look::of(e));
+            sketch::roughen(cx, from, sketch::Look::of(e, rough));
         }
     };
     for layer in 0..d.layers.len().max(1) {
@@ -537,8 +538,7 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
 
 /// Whether `d` is drawn as a hand sketch.
 pub fn is_sketch(d: &Diagram) -> bool {
-    d.kind == DiagramKind::Excalidraw
-        || d.extra.get(cardinal_core::extra::SKETCH).is_some_and(|v| v == "1")
+    d.kind == DiagramKind::Excalidraw || cardinal_core::extra::sketch_level(&d.extra).is_some()
 }
 
 /// Applies the outline width, dash and corner extras of `e` to its primitives from `from`.

@@ -108,7 +108,9 @@ impl Workspace {
         let ent = cx.entity().downgrade();
         let labels = [
             tr!("inspector.stroke_precise"),
-            tr!("inspector.stroke_hand"),
+            tr!("inspector.sketch.sloppy_architect"),
+            tr!("inspector.sketch.sloppy_artist"),
+            tr!("inspector.sketch.sloppy_cartoonist"),
         ];
         let always_hand = d.kind == DiagramKind::Excalidraw;
         out.extend((!always_hand).then(|| {
@@ -119,9 +121,10 @@ impl Workspace {
                     t,
                     "sketch",
                     &labels,
-                    crate::render::scene::is_sketch(d) as usize,
+                    cardinal_core::extra::sketch_level(&d.extra).map_or(0, |l| l as usize + 1),
                     move |i, _, cx| {
-                        let _ = ent.update(cx, |this, cx| this.set_sketch(i == 1, cx));
+                        let level = i.checked_sub(1).map(|l| l as u8);
+                        let _ = ent.update(cx, |this, cx| this.set_sketch(level, cx));
                     },
                 ),
             )
