@@ -1,6 +1,6 @@
 //! Text exports of the active diagram: SQL dialects, Prisma, DBML, Mermaid, PlantUML, TikZ, data dictionaries and the legacy brModelo XML.
 //!
-//! Formats that need tables (SQL, Prisma, DBML) convert a conceptual diagram to logical first, using default options.
+//! Formats that need tables (SQL, Prisma, DBML, PlantUML) convert a conceptual diagram to logical first, using default options.
 use cardinal_core::{Diagram, DiagramKind};
 use cardinal_i18n::tr;
 use cardinal_interop::PrismaProvider;
@@ -37,38 +37,46 @@ pub enum TextExport {
 }
 
 impl TextExport {
-    /// The formats offered for diagrams of `kind`, in menu order: the schema formats for document diagrams, else
-    /// every other format with the SQL dialects first.
+    /// The formats that mean something for diagrams of `kind`, in menu order; none when no diagram is open.
+    ///
+    /// Database formats go only with data models, the UML text formats only with the UML kinds that can say them,
+    /// and kinds with no text format of their own, such as org charts or networks, get none: they still export as
+    /// pictures, draw.io and Excalidraw.
     pub fn all(kind: Option<DiagramKind>) -> Vec<TextExport> {
-        if kind == Some(DiagramKind::MindMap) {
-            return vec![TextExport::Outline];
-        }
-        if kind == Some(DiagramKind::C4) {
-            return vec![TextExport::MermaidC4, TextExport::Structurizr];
-        }
-        if kind == Some(DiagramKind::Bpmn) {
-            return vec![TextExport::Bpmn];
-        }
-        if kind == Some(DiagramKind::Document) {
-            return vec![
-                TextExport::JsonSchema,
-                TextExport::MongoValidator,
-                TextExport::DictionaryMd,
-                TextExport::DictionaryHtml,
-            ];
-        }
-        let mut v: Vec<_> = Dialect::ALL.iter().map(|d| TextExport::Sql(*d)).collect();
-        v.extend([
-            TextExport::Prisma,
-            TextExport::Dbml,
-            TextExport::Mermaid,
-            TextExport::PlantUml,
-            TextExport::Tikz,
-            TextExport::DictionaryMd,
-            TextExport::DictionaryHtml,
-            TextExport::LegacyXml,
-        ]);
-        v
+        use DiagramKind as K;
+        use TextExport as T;
+        let Some(kind) = kind else {
+            return Vec::new();
+        };
+        let sql = Dialect::ALL.iter().map(|d| T::Sql(*d));
+        let rest: &[TextExport] = match kind {
+            K::Conceptual | K::Logical => &[
+                T::Prisma,
+                T::Dbml,
+                T::Mermaid,
+                T::PlantUml,
+                T::Tikz,
+                T::DictionaryMd,
+                T::DictionaryHtml,
+                T::LegacyXml,
+            ],
+            K::Document => &[
+                T::JsonSchema,
+                T::MongoValidator,
+                T::DictionaryMd,
+                T::DictionaryHtml,
+            ],
+            K::Flowchart | K::Activity | K::Wbs | K::Free => &[T::Mermaid, T::Tikz, T::LegacyXml],
+            K::SystemDesign | K::Excalidraw => &[T::Mermaid],
+            K::Class | K::Sequence | K::State => &[T::Mermaid, T::PlantUml],
+            K::UseCase => &[T::PlantUml],
+            K::MindMap => &[T::Outline],
+            K::C4 => &[T::MermaidC4, T::Structurizr],
+            K::Bpmn => &[T::Bpmn],
+            K::Wireframe | K::OrgChart | K::Tree | K::Network | K::Dfd | K::EventStorming => &[],
+        };
+        let data = matches!(kind, K::Conceptual | K::Logical);
+        sql.filter(|_| data).chain(rest.iter().copied()).collect()
     }
 
     /// Localized menu label.
@@ -115,7 +123,7 @@ impl TextExport {
     fn wants_tables(self) -> bool {
         matches!(
             self,
-            TextExport::Sql(_) | TextExport::Prisma | TextExport::Dbml
+            TextExport::Sql(_) | TextExport::Prisma | TextExport::Dbml | TextExport::PlantUml
         )
     }
 
@@ -171,5 +179,45 @@ impl Workspace {
                 cx.notify();
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn database_formats_go_only_with_data_models() {
+        let has_sql = |k| {
+            TextExport::all(Some(k))
+                .iter()
+                .any(|f| matches!(f, TextExport::Sql(_)))
+        };
+        assert!(has_sql(DiagramKind::Conceptual));
+        assert!(has_sql(DiagramKind::Logical));
+        for k in DiagramKind::ALL {
+            let data = matches!(k, DiagramKind::Conceptual | DiagramKind::Logical);
+            assert_eq!(has_sql(k), data, "{k:?}");
+        }
+        assert!(TextExport::all(Some(DiagramKind::OrgChart)).is_empty());
+        assert_eq!(
+            TextExport::all(Some(DiagramKind::UseCase)),
+            vec![TextExport::PlantUml]
+        );
+        assert!(TextExport::all(None).is_empty());
+    }
+
+    #[test]
+    fn every_offered_format_writes_something_for_its_kind() {
+        for k in DiagramKind::ALL {
+            let d = crate::templates::Template::ALL
+                .into_iter()
+                .find(|t| t.kind() == k)
+                .map(|t| t.build());
+            let Some(d) = d else { continue };
+            for f in TextExport::all(Some(k)) {
+                assert!(!f.render(&d).trim().is_empty(), "{k:?} {f:?}");
+            }
+        }
     }
 }

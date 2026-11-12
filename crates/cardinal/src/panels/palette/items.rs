@@ -125,7 +125,9 @@ impl Workspace {
             add(tr!("palette.export_svg"), "", Cmd::ExportSvg);
             add(tr!("palette.export_pdf"), "", Cmd::ExportPdf);
             add(tr!("palette.print"), "Ctrl P", Cmd::Print);
-            add(tr!("palette.normalize"), "", Cmd::Normalize);
+            if matches!(kind, Some(DiagramKind::Conceptual | DiagramKind::Logical)) {
+                add(tr!("palette.normalize"), "", Cmd::Normalize);
+            }
             if doc.is_some_and(|d| d.diagram.kind == DiagramKind::Logical) {
                 add(
                     tr!("palette.suggest_conceptual"),
