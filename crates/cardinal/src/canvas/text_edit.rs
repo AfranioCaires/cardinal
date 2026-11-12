@@ -1,0 +1,162 @@
+use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
+use cardinal_i18n::tr;
+use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, Styled, Window};
+use gpui_component::input::{Escape, Textarea};
+
+use crate::theme::Tokens;
+use crate::workspace::Workspace;
+
+/// Narrowest the editor gets on screen, in pixels, so there is room to start typing.
+const MIN_EDITOR_W: f32 = 180.0;
+
+/// Text being written on the canvas.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TextDraft {
+    /// Top left corner of the text, in diagram units.
+    pub at: Point,
+    /// The text element being rewritten, or `None` for new text, made when the draft is committed.
+    pub id: Option<ElementId>,
+    /// Width of the box being rewritten in diagram units, so the editor covers its old text.
+    pub width: f32,
+}
+
+impl Workspace {
+    /// Opens the canvas editor over `draft` holding `text`, and focuses it once the click that opened it is done.
+    fn open_text(&mut self, draft: TextDraft, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_text(cx);
+        self.panes.text_draft = Some(draft);
+        let text = text.to_string();
+        self.panes
+            .text_input
+            .update(cx, |s, cx| s.set_value(text, window, cx));
+        // Deferred: the click that opened the editor would hand focus back to the canvas.
+        cx.defer_in(window, |this, window, cx| {
+            this.panes.text_input.update(cx, |s, cx| s.focus(window, cx));
+        });
+        cx.notify();
+    }
+
+    /// Starts new bare text with its top left corner at `p`, as Excalidraw's text tool does.
+    pub(crate) fn write_text_at(&mut self, p: Point, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = TextDraft {
+            at: p,
+            id: None,
+            width: 0.0,
+        };
+        self.open_text(draft, "", window, cx);
+    }
+
+    /// Opens the canvas editor over text element `id`. Returns false, doing nothing, when `id` is not text.
+    pub(crate) fn edit_text_of(
+        &mut self,
+        id: ElementId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(e) = self
+            .doc()
+            .and_then(|d| d.diagram.get(id))
+            .filter(|e| matches!(e.kind, ElementKind::Text))
+        else {
+            return false;
+        };
+        let draft = TextDraft {
+            at: Point::new(e.bounds.x, e.bounds.y),
+            id: Some(id),
+            width: e.bounds.w,
+        };
+        let text = e.text.clone();
+        self.open_text(draft, &text, window, cx);
+        true
+    }
+
+    /// Closes the canvas editor and keeps what was written, as one undo step.
+    ///
+    /// New text becomes a bare text element sized to fit, unless nothing was written. Rewritten bare text is resized to
+    /// fit and removed when it was emptied; a note keeps its box.
+    pub(crate) fn commit_text(&mut self, cx: &mut Context<Self>) {
+        let Some(draft) = self.panes.text_draft.take() else {
+            return;
+        };
+        let text = self.panes.text_input.read(cx).value().trim_end().to_string();
+        let Some(doc) = self.doc_mut() else { return };
+        let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
+        let blank = text.trim().is_empty();
+        let fit = |e: &mut cardinal_core::Element| {
+            let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
+            let (w, h) = edit::text_size(&e.text, size);
+            e.bounds = Rect::new(e.bounds.x, e.bounds.y, w, h);
+        };
+        match draft.id {
+            None if blank => {}
+            None => {
+                let mut made = None;
+                doc.edit(tr!("canvas.edit.write_text"), |d| {
+                    let id = edit::create(d, ElementKind::Text, draft.at);
+                    if let Some(e) = d.get_mut(id) {
+                        e.text = text.clone();
+                        e.layer = layer;
+                        e.bounds.x = draft.at.x;
+                        e.bounds.y = draft.at.y;
+                        e.extra
+                            .insert(cardinal_core::extra::TEXT_KIND.into(), "0".into());
+                        fit(e);
+                    }
+                    made = Some(id);
+                });
+                doc.select(made.into_iter().collect());
+            }
+            Some(id) => {
+                let Some(e) = doc.diagram.get(id) else { return };
+                if e.text == text {
+                    cx.notify();
+                    return;
+                }
+                let bare = edit::bare_text(&doc.diagram, e);
+                doc.edit(tr!("canvas.edit.write_text"), |d| {
+                    if bare && blank {
+                        edit::delete(d, &[id]);
+                        return;
+                    }
+                    if let Some(e) = d.get_mut(id) {
+                        e.text = text.clone();
+                        if bare {
+                            fit(e);
+                        }
+                    }
+                });
+            }
+        }
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// The editor of the text being written, over the canvas where the text goes; Escape or a click elsewhere keeps it.
+    pub(crate) fn render_text_edit(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let draft = self.panes.text_draft?;
+        let doc = self.doc()?;
+        let z = doc.zoom;
+        let (x, y) = (doc.ox + draft.at.x * z, doc.oy + draft.at.y * z);
+        Some(
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px((draft.width * z).max(MIN_EDITOR_W)))
+                .rounded(px(3.0))
+                .bg(t.sheet)
+                .border_1()
+                .border_color(t.accent)
+                .text_color(t.ink)
+                .text_size(px(12.0 * z))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                    this.canvas_focus.focus(window, cx);
+                    this.commit_text(cx);
+                }))
+                .child(Textarea::new(&self.panes.text_input).appearance(false))
+                .into_any_element(),
+        )
+    }
+}

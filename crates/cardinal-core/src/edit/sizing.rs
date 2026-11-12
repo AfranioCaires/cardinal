@@ -54,3 +54,22 @@ pub fn rename_relationship(d: &mut Diagram, id: ElementId, name: String) {
     e.bounds.w = w;
     e.set_text(name);
 }
+
+/// Whether text element `e` of `d` is bare text, with no note box around it: its `text_kind` extra is `0`, or it has
+/// none on an Excalidraw board, where text is always bare.
+pub fn bare_text(d: &Diagram, e: &Element) -> bool {
+    e.extra
+        .get(crate::extra::TEXT_KIND)
+        .map_or(d.kind == DiagramKind::Excalidraw, |v| v == "0")
+}
+
+/// Size in diagram units of a bare text box holding `text` at font `size`, with the padding the renderer leaves.
+///
+/// Characters are estimated at 0.6 of the font size, as for other widths here.
+pub fn text_size(text: &str, size: f32) -> (f32, f32) {
+    let lines = text.lines().count().max(1) as f32;
+    let widest = text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
+    let w = (widest * size * 0.6 + 16.0).max(24.0).round();
+    let h = (lines * 16.0 * size / 12.0 + 12.0).round();
+    (w, h)
+}

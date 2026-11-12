@@ -179,6 +179,9 @@ impl Workspace {
                             cx.notify();
                             return;
                         }
+                        if ev.click_count >= 2 && self.edit_text_of(id, window, cx) {
+                            return;
+                        }
                         if ev.click_count >= 2 {
                             self.reveal_properties(cx);
                             self.inspector.focus_name_next(window, cx);
@@ -193,6 +196,10 @@ impl Workspace {
                         };
                     }
                     None => {
+                        if ev.click_count >= 2 && crate::canvas::draws_lines(doc.diagram.kind) {
+                            self.write_text_at(p, window, cx);
+                            return;
+                        }
                         if !(shift || ctrl) {
                             doc.select(Vec::new());
                             self.inspector.invalidate();
@@ -207,6 +214,14 @@ impl Workspace {
             }
             Tool::Comment => {
                 self.place_pin(p, window, cx);
+                return;
+            }
+            Tool::FreeText => {
+                self.write_text_at(p, window, cx);
+                if !ctrl {
+                    self.tool = Tool::Select;
+                    self.clear_hint();
+                }
                 return;
             }
             Tool::Pen => {

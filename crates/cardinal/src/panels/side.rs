@@ -340,6 +340,10 @@ pub struct Panes {
     pub show_resolved: bool,
     /// Inline editor of the comment pin being written on the canvas.
     pub pin_input: gpui::Entity<TextareaState>,
+    /// Editor of the text being written on the canvas.
+    pub text_input: gpui::Entity<TextareaState>,
+    /// The text being written on the canvas, while its editor is open.
+    pub text_draft: Option<crate::canvas::text_edit::TextDraft>,
     /// Search box of the icons panel.
     pub icon_search: gpui::Entity<gpui_component::input::InputState>,
     /// The set the icons panel shows: 0 for all, then AWS, Azure, Google Cloud and brands.
@@ -405,7 +409,13 @@ impl Panes {
                 cx.notify();
             }
         });
-        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub, icon_sub];
+        let text_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 40));
+        let text_sub = cx.subscribe(&text_input, |ws: &mut Workspace, _, ev: &InputEvent, cx| {
+            if let InputEvent::Blur = ev {
+                ws.commit_text(cx);
+            }
+        });
+        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub, icon_sub, text_sub];
         Self {
             dsl_input,
             dsl_highlight: None,
@@ -428,6 +438,8 @@ impl Panes {
             show_resolved: false,
             pin_input,
             icon_search,
+            text_input,
+            text_draft: None,
             icon_set: 0,
             _subs: subs,
         }

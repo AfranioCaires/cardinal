@@ -22,7 +22,10 @@ pub enum Tool {
     Specialization,
     Union,
     Link,
+    /// A note: text in a box.
     Text,
+    /// Bare text written where the user clicks, as Excalidraw's text tool.
+    FreeText,
     Table,
     /// A collection of a document diagram: a table with nested fields.
     Collection,
@@ -61,6 +64,7 @@ impl Tool {
                 Tool::Specialization,
                 Tool::Union,
                 Tool::Link,
+                Tool::FreeText,
                 Tool::Text,
                 Tool::Comment,
             ],
@@ -100,7 +104,8 @@ impl Tool {
                     .into_iter()
                     .chain(shapes)
                     .chain(links(k).iter().copied())
-                    .chain([Tool::Text])
+                    .chain([Tool::FreeText])
+                    .chain((k != DiagramKind::Excalidraw).then_some(Tool::Text))
                     .chain((k != DiagramKind::Excalidraw).then_some(Tool::Comment))
                     .chain(
                         matches!(
@@ -139,6 +144,7 @@ impl Tool {
             Tool::Union => "U",
             Tool::Link => "L",
             Tool::Text => "N",
+            Tool::FreeText => "T",
             Tool::Table | Tool::Collection => "T",
             Tool::Field => "F",
             Tool::KeyField => "K",
@@ -168,6 +174,7 @@ impl Tool {
             Tool::Union => tr!("tools.label.union"),
             Tool::Link => tr!("tools.label.link"),
             Tool::Text => tr!("tools.label.text"),
+            Tool::FreeText => tr!("tools.label.free_text"),
             Tool::Table => tr!("tools.label.table"),
             Tool::Collection => tr!("tools.label.collection"),
             Tool::Field => tr!("tools.label.field"),
@@ -197,6 +204,7 @@ impl Tool {
                 tr!("tools.hint.link")
             }
             Tool::Text => tr!("tools.hint.text"),
+            Tool::FreeText => tr!("tools.hint.free_text"),
             Tool::Table => tr!("tools.hint.table"),
             Tool::Collection => tr!("tools.hint.collection"),
             Tool::Field | Tool::KeyField => tr!("tools.hint.field"),
@@ -348,6 +356,11 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
             );
             stroke(&[(6.0, 7.0), (12.0, 7.0)], false, window);
             stroke(&[(6.0, 10.5), (10.0, 10.5)], false, window);
+        }
+        Tool::FreeText => {
+            stroke(&[(4.0, 4.0), (14.0, 4.0)], false, window);
+            stroke(&[(9.0, 4.0), (9.0, 15.0)], false, window);
+            stroke(&[(7.0, 15.0), (11.0, 15.0)], false, window);
         }
         Tool::Table | Tool::Collection => {
             stroke(

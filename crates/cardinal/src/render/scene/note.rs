@@ -6,7 +6,8 @@ use super::*;
 
 /// Draws a text element: an optional title, then one line of text per row, stopping at the bottom edge.
 ///
-/// The `text_kind` extra decides the frame: 0 is bare text, 3 has rounded corners, and anything else (the default) is a square-cornered note box.
+/// The `text_kind` extra decides the frame: 0 is bare text, 3 has rounded corners, and anything else (the default) is a
+/// square-cornered note box. On Excalidraw boards text without a `text_kind` is bare, as Excalidraw draws it.
 pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
     let Style { t, tc, b, .. } = *s;
     let text_kind = e
@@ -14,7 +15,7 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
         .get(cardinal_core::extra::TEXT_KIND)
         .and_then(|v| v.parse::<i32>().ok())
         .unwrap_or(1);
-    if text_kind != 0 {
+    if !cardinal_core::edit::bare_text(cx.d, e) {
         let f = e
             .style
             .fill

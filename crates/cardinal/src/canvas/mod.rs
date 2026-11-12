@@ -31,6 +31,8 @@ pub mod pins;
 pub(crate) use arrows::draws_lines;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;
+/// Writing text straight on the canvas.
+pub(crate) mod text_edit;
 
 use cardinal_i18n::tr;
 use std::collections::HashSet;
@@ -139,6 +141,7 @@ impl Workspace {
             .children(self.render_lint_badge(t, cx))
             .children(self.render_pins(t, cx))
             .children(self.render_format_bar(t, cx))
+            .children(self.render_text_edit(t, cx))
             .into_any_element()
     }
 
