@@ -183,7 +183,7 @@ impl Workspace {
         }
         match res {
             Ok(made) => {
-                doc.history.record(tr!("canvas.edit.link"), &doc.diagram);
+                doc.record(tr!("canvas.edit.link"));
                 doc.diagram = probe;
                 doc.touch();
                 let first = made

@@ -147,6 +147,11 @@ impl Workspace {
                 e.bounds = free_spot(&probe, from, src.bounds, (src.bounds.w, src.bounds.h), side);
                 e.locked = false;
                 e.container = false;
+                e.owner = None;
+                e.rich = None;
+                e.link.clear();
+                e.notes.clear();
+                e.dictionary.clear();
                 e.extra.retain(|k, _| k == cardinal_drawio::keys::STYLE);
                 if let ElementKind::Table(t) = &mut e.kind {
                     t.fields.clear();
@@ -170,7 +175,7 @@ impl Workspace {
         }
         cardinal_layout::keep_arranged(&mut probe);
         let doc = self.doc_mut().unwrap();
-        doc.history.record(tr!("canvas.edit.sprout"), &doc.diagram);
+        doc.record(tr!("canvas.edit.sprout"));
         doc.diagram = probe;
         doc.diagram.adopt(&[id]);
         doc.touch();

@@ -27,6 +27,13 @@ impl Workspace {
 
     /// Resets per-document UI state (tool, gesture, review) after the active document or model changes.
     pub fn after_switch(&mut self, cx: &mut Context<Self>) {
+        self.commit_text(cx);
+        self.sprout_menu = None;
+        self.format_pop = None;
+        self.export_dialog = None;
+        self.port_owner = None;
+        self.pins.open = None;
+        self.pins.hover = None;
         self.tool = Tool::Select;
         self.drag = Drag::None;
         self.review = None;

@@ -103,13 +103,12 @@ impl Workspace {
                 self.guides = shown;
                 let doc = self.doc_mut().unwrap();
                 if !recorded {
-                    doc.history.record(
+                    doc.record(
                         if ids.len() == 1 {
                             tr!("canvas.edit.move_element")
                         } else {
                             tr!("canvas.edit.move_elements")
-                        },
-                        &doc.diagram,
+                        }
                     );
                 }
                 layout::move_elements(&mut doc.diagram, &ids, dx, dy);
@@ -135,7 +134,7 @@ impl Workspace {
             } => {
                 let doc = self.doc_mut().unwrap();
                 if !recorded {
-                    doc.history.record(tr!("canvas.edit.resize"), &doc.diagram);
+                    doc.record(tr!("canvas.edit.resize"));
                 }
                 let (dx, dy) = (p.x - start.x, p.y - start.y);
                 let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());

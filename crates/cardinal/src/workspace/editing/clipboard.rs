@@ -28,6 +28,9 @@ impl Workspace {
         self.clipboard_cache = Some(payload);
         let n = els.len();
         if cut {
+            if let Some(doc) = self.doc_mut() {
+                doc.field = None;
+            }
             self.delete_selection(cx);
             self.say(tr_n!("workspace.cut_n", n), Tone::Info);
         } else {

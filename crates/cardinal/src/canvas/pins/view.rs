@@ -273,7 +273,7 @@ impl Workspace {
         ask_name: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        div()
+        crate::workspace::actions::shield_canvas_keys(div())
             .flex()
             .flex_col()
             .gap(px(6.0))

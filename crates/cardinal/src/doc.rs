@@ -296,6 +296,12 @@ impl Document {
         self.last_edit = None;
     }
 
+    /// Records an undo step named `label` for a change the caller is about to make itself, and ends any coalesced run.
+    pub fn record(&mut self, label: &str) {
+        self.history.record(label, &self.diagram);
+        self.last_edit = None;
+    }
+
     /// Like [`Document::edit`], but consecutive calls with the same `key` within two seconds share one undo step.
     ///
     /// Used for continuous input such as typing or dragging a slider, so one gesture undoes in one go.

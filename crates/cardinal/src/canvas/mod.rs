@@ -162,7 +162,9 @@ impl Workspace {
                 Some(cardinal_core::DiagramKind::Dfd) => tr!("canvas.hint_dfd"),
                 Some(cardinal_core::DiagramKind::EventStorming) => tr!("canvas.hint_event_storming"),
                 Some(cardinal_core::DiagramKind::Bpmn) => tr!("canvas.hint_bpmn"),
-                _ => tr!("canvas.hint_entity"),
+                Some(cardinal_core::DiagramKind::Conceptual) => tr!("canvas.hint_entity"),
+                Some(k) if crate::canvas::draws_lines(k) => tr!("canvas.hint_board"),
+                _ => tr!("canvas.hint_shapes"),
             };
             d.absolute()
                 .bottom(px(20.0))

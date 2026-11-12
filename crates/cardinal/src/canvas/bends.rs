@@ -106,7 +106,7 @@ impl Workspace {
     pub(crate) fn drag_bend(&mut self, id: ElementId, bend: Bend, recorded: bool, p: Point) {
         let Some(doc) = self.doc_mut() else { return };
         if !recorded {
-            doc.history.record(tr!("canvas.edit.bend"), &doc.diagram);
+            doc.record(tr!("canvas.edit.bend"));
         }
         let zoom = doc.zoom;
         let pts = doc

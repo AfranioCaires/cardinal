@@ -10,8 +10,14 @@ use crate::workspace::Workspace;
 const MIN_EDITOR_W: f32 = 180.0;
 
 /// Text being written on the canvas.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct TextDraft {
+    /// The document the text belongs to, so a switch of tab or model never moves it elsewhere.
+    pub doc: u64,
+    /// The model of `doc` the text belongs to.
+    pub model: cardinal_core::project::ModelId,
+    /// Font size of the text in diagram units, so the editor matches it.
+    pub size: f32,
     /// Top left corner of the text, in diagram units.
     pub at: Point,
     /// The text element being rewritten, or `None` for new text, made when the draft is committed.
@@ -46,7 +52,11 @@ impl Workspace {
 
     /// Starts new bare text with its top left corner at `p`, as Excalidraw's text tool does.
     pub(crate) fn write_text_at(&mut self, p: Point, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
         let draft = TextDraft {
+            doc: doc.id,
+            model: doc.active_model.clone(),
+            size: 12.0,
             at: p,
             id: None,
             width: 0.0,
@@ -61,14 +71,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(e) = self
-            .doc()
-            .and_then(|d| d.diagram.get(id))
+        let Some(doc) = self.doc() else { return false };
+        let Some(e) = doc
+            .diagram
+            .get(id)
             .filter(|e| matches!(e.kind, ElementKind::Text))
         else {
             return false;
         };
         let draft = TextDraft {
+            doc: doc.id,
+            model: doc.active_model.clone(),
+            size: e.style.font.as_ref().map_or(12.0, |f| f.size),
             at: Point::new(e.bounds.x, e.bounds.y),
             id: Some(id),
             width: e.bounds.w,
@@ -93,7 +107,13 @@ impl Workspace {
             .value()
             .trim_end()
             .to_string();
-        let Some(doc) = self.doc_mut() else { return };
+        let Some(doc) = self
+            .docs
+            .iter_mut()
+            .find(|d| d.id == draft.doc && d.active_model == draft.model)
+        else {
+            return;
+        };
         let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
         let blank = text.trim().is_empty();
         let fit = |e: &mut cardinal_core::Element| {
@@ -116,6 +136,7 @@ impl Workspace {
                             .insert(cardinal_core::extra::TEXT_KIND.into(), "0".into());
                         fit(e);
                     }
+                    d.adopt(&[id]);
                     made = Some(id);
                 });
                 doc.select(made.into_iter().collect());
@@ -133,7 +154,7 @@ impl Workspace {
                         return;
                     }
                     if let Some(e) = d.get_mut(id) {
-                        e.text = text.clone();
+                        e.set_text(text.clone());
                         if bare {
                             fit(e);
                         }
@@ -151,12 +172,14 @@ impl Workspace {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let draft = self.panes.text_draft?;
-        let doc = self.doc()?;
+        let draft = self.panes.text_draft.as_ref()?;
+        let doc = self
+            .doc()
+            .filter(|d| d.id == draft.doc && d.active_model == draft.model)?;
         let z = doc.zoom;
         let (x, y) = (doc.ox + draft.at.x * z, doc.oy + draft.at.y * z);
         Some(
-            div()
+            crate::workspace::actions::shield_canvas_keys(div())
                 .absolute()
                 .left(px(x))
                 .top(px(y))
@@ -166,7 +189,7 @@ impl Workspace {
                 .border_1()
                 .border_color(t.accent)
                 .text_color(t.ink)
-                .text_size(px(12.0 * z))
+                .text_size(px(draft.size * z))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .capture_action(cx.listener(|this, _: &Escape, window, cx| {

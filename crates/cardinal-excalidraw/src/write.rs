@@ -452,10 +452,9 @@ impl<'a> Writer<'a> {
             .map(|p| json!([p.x - first.x, p.y - first.y]))
             .collect();
         let binding = |id: Option<ElementId>| {
-            id.map_or(
-                Value::Null,
-                |id| json!({ "elementId": self.ids[&id], "focus": 0, "gap": 4 }),
-            )
+            id.and_then(|id| self.ids.get(&id)).map_or(Value::Null, |eid| {
+                json!({ "elementId": eid, "focus": 0, "gap": 4 })
+            })
         };
         let text_id = format!("{}-text", self.ids[&e.id]);
         let has_text = !e.text.trim().is_empty();

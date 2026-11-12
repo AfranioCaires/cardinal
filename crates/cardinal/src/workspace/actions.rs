@@ -121,6 +121,24 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
+/// Keeps the canvas shortcuts that text fields don't handle themselves from acting on the diagram while a text
+/// editor drawn over the canvas, `el`, has focus.
+pub fn shield_canvas_keys<E: InteractiveElement>(el: E) -> E {
+    el.on_action(|_: &Duplicate, _, _| {})
+        .on_action(|_: &GroupSel, _, _| {})
+        .on_action(|_: &UngroupSel, _, _| {})
+        .on_action(|_: &LockSel, _, _| {})
+        .on_action(|_: &CopyStyle, _, _| {})
+        .on_action(|_: &PasteStyle, _, _| {})
+        .on_action(|_: &FormatBold, _, _| {})
+        .on_action(|_: &FormatItalic, _, _| {})
+        .on_action(|_: &FormatUnderline, _, _| {})
+        .on_action(|_: &Rename, _, _| {})
+        .on_action(|_: &DeleteSel, _, _| {})
+        .on_action(|_: &EnterSel, _, _| {})
+        .on_action(|_: &TabSel, _, _| {})
+}
+
 /// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
 pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     el.on_action(

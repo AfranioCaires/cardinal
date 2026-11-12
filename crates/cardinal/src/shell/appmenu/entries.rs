@@ -344,7 +344,9 @@ impl Workspace {
                 Cmd::InsertAt(Tool::Field, x, y),
             ));
         }
-        v.push(Entry::item(tr!("menu.connect"), "", Cmd::Connect));
+        if one {
+            v.push(Entry::item(tr!("menu.connect"), "", Cmd::LinkFrom(picked[0].id)));
+        }
         v.push(Entry::Rule);
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
         v.push(Entry::item(tr!("menu.copy"), "Ctrl C", Cmd::Copy));

@@ -136,3 +136,34 @@ fn images_travel_with_their_files() {
     assert_eq!(img.bounds.w, 80.0);
     assert!(back.diagram.elements.iter().any(|e| e.text == "Logo"));
 }
+
+#[test]
+fn lines_bound_to_left_out_elements_lose_the_binding() {
+    let scene = r##"{
+  "type": "excalidraw",
+  "elements": [
+    { "id": "box", "type": "rectangle", "x": 0, "y": 0, "width": 50, "height": 50 },
+    { "id": "pic", "type": "image", "x": 200, "y": 0, "width": 50, "height": 50, "fileId": "missing" },
+    { "id": "arrow", "type": "arrow", "x": 50, "y": 25, "width": 150, "height": 0,
+      "points": [[0, 0], [150, 0]],
+      "startBinding": { "elementId": "box", "focus": 0, "gap": 4 },
+      "endBinding": { "elementId": "pic", "focus": 0, "gap": 4 } }
+  ],
+  "files": {}
+}"##;
+    let d = read(scene).unwrap().diagram;
+    let line = d.elements.iter().find_map(|e| e.line()).unwrap();
+    assert!(line.a.element.is_some());
+    assert_eq!(line.b.element, None);
+    write(&d);
+}
+
+#[test]
+fn writing_a_line_without_its_ends_does_not_bind_them() {
+    let mut d = read(SCENE).unwrap().diagram;
+    d.elements.retain(|e| e.line().is_some_and(|l| l.a.element.is_some()));
+    let out: Value = serde_json::from_str(&write(&d)).unwrap();
+    let arrow = &out["elements"][0];
+    assert!(arrow["startBinding"].is_null());
+    assert!(arrow["endBinding"].is_null());
+}

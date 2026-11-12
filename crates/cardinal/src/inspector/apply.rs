@@ -310,6 +310,12 @@ impl Workspace {
 
     /// Draws the active diagram hand-drawn at roughness `level`, from 0 to 2, or precisely again with `None`.
     pub(crate) fn set_sketch(&mut self, level: Option<u8>, cx: &mut Context<Self>) {
+        let now = self
+            .doc()
+            .map(|d| cardinal_core::extra::sketch_level(&d.diagram.extra));
+        if now == Some(level.map(|l| l.min(2))) {
+            return;
+        }
         self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| match level {
             Some(l) => {
                 d.extra

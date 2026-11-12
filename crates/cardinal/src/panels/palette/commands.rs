@@ -98,6 +98,8 @@ pub enum Cmd {
     Side(crate::panels::side::Side),
     Reveal(cardinal_core::ElementId),
     Connect,
+    /// Starts a link from an element; the next click on another shape ends it.
+    LinkFrom(cardinal_core::ElementId),
     SidePanel,
     NewView,
     View(Option<String>),
@@ -146,6 +148,7 @@ impl Workspace {
             }
             Cmd::Reveal(id) => self.reveal(id, cx),
             Cmd::Connect => self.open_connect(window, cx),
+            Cmd::LinkFrom(id) => self.link_from(id, cx),
             Cmd::SidePanel => self.toggle_side_panel(cx),
             Cmd::NewView => self.add_view_from_selection(cx),
             Cmd::View(id) => self.set_view(id, cx),

@@ -37,11 +37,12 @@ pub fn read(input: &str) -> Result<Scene, Error> {
         warnings: Vec::new(),
         files: root.get("files").cloned().unwrap_or(Value::Null),
     };
+    let mut next = 0u32;
     for v in &live {
         let bound = !text(v, "containerId").is_empty() && text(v, "type") == "text";
-        if !bound && converts(text(v, "type")) {
-            let id = ElementId(r.ids.len() as u32 + 1);
-            r.ids.insert(text(v, "id").to_string(), id);
+        if !bound && converts(text(v, "type")) && !r.ids.contains_key(text(v, "id")) {
+            next += 1;
+            r.ids.insert(text(v, "id").to_string(), ElementId(next));
         }
     }
     let mut skipped = BTreeMap::<&str, usize>::new();
@@ -58,6 +59,7 @@ pub fn read(input: &str) -> Result<Scene, Error> {
         turned |= num(v, "angle", 0.0).abs() > 0.001;
         r.d.elements.push(e);
     }
+    r.drop_dangling_ends();
     for v in live.iter().filter(|v| text(v, "type") == "text") {
         r.bind_text(v);
     }
@@ -268,6 +270,18 @@ impl Reader {
             e.extra.insert(extra::FREEHAND.into(), "1".into());
         }
         e
+    }
+
+    /// Unbinds line ends from elements that were left out, such as images whose file is missing.
+    fn drop_dangling_ends(&mut self) {
+        let made: std::collections::HashSet<ElementId> =
+            self.d.elements.iter().map(|e| e.id).collect();
+        for e in &mut self.d.elements {
+            if let cardinal_core::ElementKind::Line(l) = &mut e.kind {
+                l.a.element = l.a.element.filter(|id| made.contains(id));
+                l.b.element = l.b.element.filter(|id| made.contains(id));
+            }
+        }
     }
 
     /// Puts a text element bound to a container into the container's label.

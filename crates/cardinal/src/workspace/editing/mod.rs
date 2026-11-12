@@ -67,6 +67,22 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Arms a link from `id`: the next click on another shape joins the two.
+    pub fn link_from(&mut self, id: cardinal_core::ElementId, cx: &mut Context<Self>) {
+        let Some(e) = self.doc().and_then(|d| d.diagram.get(id)) else {
+            return;
+        };
+        let cur = layout::drawn_bounds(e).center();
+        self.drag = Drag::Link {
+            from: id,
+            cur,
+            left: false,
+            armed: true,
+        };
+        self.say(tr!("canvas.link_pick_target"), Tone::Info);
+        cx.notify();
+    }
+
     /// Undoes (or, with `redo`, redoes) one step and reports its label in the status bar.
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
@@ -124,6 +140,9 @@ impl Workspace {
 
     /// Copies the selection and pastes it 24 diagram units down and to the right.
     pub fn duplicate(&mut self, cx: &mut Context<Self>) {
+        if self.doc().is_none_or(|d| d.selection.is_empty()) {
+            return;
+        }
         self.copy(false, cx);
         if let Some(t) = self.clipboard_cache.clone() {
             self.paste_text(t, 24.0, cx);
