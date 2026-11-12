@@ -117,6 +117,9 @@ impl Workspace {
                 }
             }
         }
+        let room = m.view.1 - m.top - 8.0;
+        // Only a menu taller than the window scrolls: scrolling clips the colour bar's popovers.
+        let overflows = m.view.1 > 0.0 && entries.len() as f32 * ROW + 16.0 > room;
         let panel = |d: gpui::Div| {
             d.p(px(4.0))
                 .w(px(W))
@@ -146,11 +149,23 @@ impl Workspace {
                             this.run_menu(cmd.clone(), window, cx)
                         }))
                 });
+                let (vw, vh) = m.view;
+                let tall = items.len() as f32 * ROW + 8.0;
+                let left = if vw > 0.0 && m.left + 2.0 * W > vw {
+                    -W + 4.0
+                } else {
+                    W - 4.0
+                };
+                let top = if vh > 0.0 {
+                    (sub_top - 4.0).min(vh - m.top - tall - 8.0).max(8.0 - m.top)
+                } else {
+                    sub_top - 4.0
+                };
                 Some(
                     panel(div())
                         .absolute()
-                        .left(px(W - 4.0))
-                        .top(px(sub_top - 4.0))
+                        .left(px(left))
+                        .top(px(top))
                         .children(rows),
                 )
             }
@@ -186,7 +201,15 @@ impl Workspace {
                         .left(px(m.left))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_key_down(cx.listener(Self::menu_key))
-                        .child(panel(div()).children(quick.map(|q| q.0)).child(list))
+                        .child(
+                            panel(div())
+                                .id("app-menu-list")
+                                .when(overflows, |d| {
+                                    d.max_h(px(room)).overflow_y_scroll()
+                                })
+                                .children(quick.map(|q| q.0))
+                                .child(list),
+                        )
                         .children(submenu),
                 ),
         )

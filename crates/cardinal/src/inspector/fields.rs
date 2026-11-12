@@ -135,6 +135,8 @@ impl Workspace {
                     .child(
                         div()
                             .flex_none()
+                            .max_w(px(110.0))
+                            .truncate()
                             .font_family(MONO_FONT)
                             .text_size(px(11.0))
                             .text_color(t.text_muted)
@@ -215,21 +217,24 @@ impl Workspace {
             col = col.child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(px(6.0))
                     .pt(px(8.0))
                     .child(
-                        ui::button(t, "f-up", tr!("inspector.move_up"), Kind::Quiet)
-                            .when(i == 0, |d| d.opacity(0.5))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.move_field(table, i, true, cx)
-                            })),
+                        ui::button_if(t, "f-up", tr!("inspector.move_up"), Kind::Quiet, i > 0)
+                            .when(i > 0, |d| {
+                                d.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.move_field(table, i, true, cx)
+                                }))
+                            }),
                     )
                     .child(
-                        ui::button(t, "f-down", tr!("inspector.move_down"), Kind::Quiet)
-                            .when(i + 1 >= n, |d| d.opacity(0.5))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.move_field(table, i, false, cx)
-                            })),
+                        ui::button_if(t, "f-down", tr!("inspector.move_down"), Kind::Quiet, i + 1 < n)
+                            .when(i + 1 < n, |d| {
+                                d.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.move_field(table, i, false, cx)
+                                }))
+                            }),
                     )
                     .child(div().flex_1())
                     .child(

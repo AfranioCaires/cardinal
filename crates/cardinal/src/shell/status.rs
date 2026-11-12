@@ -21,12 +21,16 @@ impl Workspace {
         if let Some(d) = doc {
             left = left.child(
                 div()
+                    .flex_none()
+                    .whitespace_nowrap()
                     .text_color(t.text_muted)
                     .child(SharedString::from(d.diagram.kind.label().to_string())),
             );
             if let Some(l) = &d.legacy {
                 left = left.child(
                     div()
+                        .flex_none()
+                        .whitespace_nowrap()
                         .px(px(6.0))
                         .rounded(px(3.0))
                         .bg(t.accent_wash)
@@ -81,10 +85,9 @@ impl Workspace {
                 };
                 left = left.child(
                     div()
+                        .min_w(px(0.0))
                         .text_color(col)
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .text_ellipsis()
+                        .truncate()
                         .child(SharedString::from(msg.clone())),
                 );
             }

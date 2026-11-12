@@ -156,8 +156,7 @@ impl Workspace {
             let front = at + 1 == d.layers.len();
             actions = actions
                 .child(
-                    ui::icon_button(t, "layer-up", IconName::ArrowUp, false)
-                        .when(front, |b| b.opacity(0.4))
+                    ui::icon_button_if(t, "layer-up", IconName::ArrowUp, false, !front)
                         .tooltip(|w, cx| {
                             gpui_component::tooltip::Tooltip::new(tr!("side.layer_up")).build(w, cx)
                         })
@@ -168,8 +167,7 @@ impl Workspace {
                         })),
                 )
                 .child(
-                    ui::icon_button(t, "layer-down", IconName::ArrowDown, false)
-                        .when(at == 0, |b| b.opacity(0.4))
+                    ui::icon_button_if(t, "layer-down", IconName::ArrowDown, false, at > 0)
                         .tooltip(|w, cx| {
                             gpui_component::tooltip::Tooltip::new(tr!("side.layer_down"))
                                 .build(w, cx)

@@ -153,11 +153,13 @@ impl Workspace {
         let chip = |id: SharedString, label: String, on: bool| {
             div()
                 .id(id)
+                .flex_none()
+                .max_w(px(180.0))
                 .h(px(22.0))
                 .px(px(8.0))
                 .flex()
                 .items_center()
-                .rounded(px(11.0))
+                .rounded(px(4.0))
                 .text_size(px(11.5))
                 .whitespace_nowrap()
                 .cursor_pointer()
@@ -165,7 +167,7 @@ impl Workspace {
                 .when(!on, |d| {
                     d.text_color(t.text_muted).hover(move |s| s.bg(hov))
                 })
-                .child(SharedString::from(label))
+                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(label)))
         };
         let mut row = div()
             .flex()

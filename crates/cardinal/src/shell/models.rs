@@ -142,6 +142,8 @@ impl Workspace {
             bar = bar.child(
                 div()
                     .id(SharedString::from(format!("model-{}", id.0)))
+                    .flex_none()
+                    .max_w(px(200.0))
                     .h(px(24.0))
                     .px(px(8.0))
                     .flex()
@@ -167,8 +169,9 @@ impl Workspace {
                     )
                     .child(
                         div()
+                            .min_w(px(0.0))
                             .text_size(px(12.0))
-                            .whitespace_nowrap()
+                            .truncate()
                             .text_color(if is_active { t.text } else { t.text_muted })
                             .child(SharedString::from(name)),
                     )

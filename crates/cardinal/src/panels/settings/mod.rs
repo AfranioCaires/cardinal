@@ -126,6 +126,8 @@ impl Workspace {
             .track_focus(&self.confirm_focus)
             .w(px(820.0))
             .h(px(580.0))
+            .max_w_full()
+            .max_h_full()
             .flex()
             .bg(t.raised)
             .rounded(px(10.0))

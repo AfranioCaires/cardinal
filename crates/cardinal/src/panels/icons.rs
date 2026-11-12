@@ -6,6 +6,7 @@ use gpui::{
 };
 use gpui_component::input::Input;
 use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::Sizable as _;
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
@@ -129,7 +130,7 @@ impl Workspace {
             .pt(px(10.0))
             .pb(px(16.0))
             .overflow_y_scrollbar()
-            .child(Input::new(&self.panes.icon_search).prefix(ui::icon(
+            .child(Input::new(&self.panes.icon_search).small().prefix(ui::icon(
                 IconName::Search,
                 t.text_muted,
                 13.0,

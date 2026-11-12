@@ -46,8 +46,8 @@ impl Workspace {
                 .child(ty)
         });
         let nests = edit::nests(&f.data_type);
-        let small = |id: &'static str, label: &'static str| {
-            ui::button(t, id, label, Kind::Quiet)
+        let small = |id: &'static str, label: &'static str, enabled: bool| {
+            ui::button_if(t, id, label, Kind::Quiet, enabled)
                 .h(px(24.0))
                 .px(px(8.0))
                 .text_size(px(11.5))
@@ -58,25 +58,25 @@ impl Workspace {
             .gap(px(4.0))
             .pt(px(6.0))
             .child(
-                small("f-outdent", tr!("inspector.nested.outdent"))
-                    .when(f.depth == 0, |d| d.opacity(0.5))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                small("f-outdent", tr!("inspector.nested.outdent"), f.depth > 0).when(f.depth > 0, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
                             edit::indent_field(d, table, i, false)
                         })
-                    })),
+                    }))
+                }),
             )
             .child(
-                small("f-indent", tr!("inspector.nested.indent"))
-                    .when(i == 0, |d| d.opacity(0.5))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                small("f-indent", tr!("inspector.nested.indent"), i > 0).when(i > 0, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_doc(tr!("inspector.nested.indent"), cx, |d| {
                             edit::indent_field(d, table, i, true)
                         })
-                    })),
+                    }))
+                }),
             )
             .child(
-                small("f-child", tr!("inspector.nested.add_inside"))
+                small("f-child", tr!("inspector.nested.add_inside"), true)
                     .when(!nests, |d| d.opacity(0.7))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let mut made = None;

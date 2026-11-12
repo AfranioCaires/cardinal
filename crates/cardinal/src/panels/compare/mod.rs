@@ -248,14 +248,16 @@ impl Workspace {
                         )
                     })
                     .child(
-                        ui::button(
+                        ui::button_if(
                             t,
                             "cmp-revert",
                             tr!("compare.revert_picked", count = picked).to_string(),
                             Kind::Primary,
+                            picked > 0,
                         )
-                        .when(picked == 0, |b| b.opacity(0.45))
-                        .on_click(cx.listener(|this, _, _, cx| this.revert_picked(cx))),
+                        .when(picked > 0, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.revert_picked(cx)))
+                        }),
                     )
                     .child(
                         ui::button(t, "cmp-close", tr!("compare.close"), Kind::Quiet).on_click(cx.listener(
@@ -299,7 +301,7 @@ impl Workspace {
                     .border_color(t.hairline)
                     .text_size(px(12.0))
                     .text_color(t.text_muted)
-                    .child(SharedString::from(label)),
+                    .child(div().min_w(px(0.0)).truncate().child(SharedString::from(label))),
             )
             .child(
                 div()

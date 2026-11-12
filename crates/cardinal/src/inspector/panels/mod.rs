@@ -193,6 +193,7 @@ impl Workspace {
             div()
                 .id("inspector-back")
                 .h(px(24.0))
+                .max_w_full()
                 .px(px(6.0))
                 .ml(px(-6.0))
                 .flex()
@@ -208,7 +209,7 @@ impl Workspace {
                     t.accent_text,
                     13.0,
                 ))
-                .child(SharedString::from(name))
+                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(name)))
                 .tooltip(|w, cx| {
                     gpui_component::tooltip::Tooltip::new(tr!("inspector.back_tip")).build(w, cx)
                 })
@@ -255,6 +256,7 @@ impl Workspace {
                     div()
                         .pt(px(12.0))
                         .flex()
+                        .flex_wrap()
                         .gap(px(6.0))
                         .child(
                             ui::button(t, "sel-group", tr!("inspector.group"), Kind::Quiet)

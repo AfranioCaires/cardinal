@@ -70,6 +70,8 @@ pub struct AppMenu {
     pub sub: Option<(usize, usize)>,
     /// What the color bar of the canvas menu has open.
     pub quick: Option<quick::Quick>,
+    /// Window size in pixels when the menu opened, so the menu and its submenu stay inside it; zero when unknown.
+    pub view: (f32, f32),
 }
 
 impl Workspace {
@@ -107,6 +109,7 @@ impl Workspace {
             which: Which::Canvas,
             left,
             top,
+            view: (f32::from(size.width), f32::from(size.height)),
             ..Default::default()
         });
         let menu = self.app_menu_focus.clone();
@@ -186,6 +189,10 @@ impl Workspace {
                 which,
                 left,
                 top: 38.0,
+                view: {
+                    let s = window.viewport_size();
+                    (f32::from(s.width), f32::from(s.height))
+                },
                 ..Default::default()
             });
             self.app_menu_focus.focus(window, cx);

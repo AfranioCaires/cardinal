@@ -42,6 +42,9 @@ pub enum Kind {
     Danger,
 }
 
+/// Opacity of a control that can't be used right now.
+const DISABLED: f32 = 0.45;
+
 /// A text button. The caller attaches `on_click` to the returned element.
 pub fn button(
     t: &Tokens,
@@ -49,7 +52,22 @@ pub fn button(
     label: impl Into<SharedString>,
     kind: Kind,
 ) -> Stateful<Div> {
-    button_with(t, id, kind, |d| d.child(label.into()))
+    button_if(t, id, label, kind, true)
+}
+
+/// A text button that, unless `enabled`, is dimmed with no hover or pointer; the caller attaches `on_click` only
+/// when enabled.
+pub fn button_if(
+    t: &Tokens,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: Kind,
+    enabled: bool,
+) -> Stateful<Div> {
+    let label = label.into();
+    styled_button(t, id, kind, enabled, |d| {
+        d.child(div().min_w(px(0.0)).truncate().child(label))
+    })
 }
 
 /// A button whose content `content` adds to the styled base, for labels with a key cap or an icon.
@@ -59,41 +77,52 @@ pub fn button_with(
     kind: Kind,
     content: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
 ) -> Stateful<Div> {
+    styled_button(t, id, kind, true, content)
+}
+
+fn styled_button(
+    t: &Tokens,
+    id: impl Into<ElementId>,
+    kind: Kind,
+    enabled: bool,
+    content: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+) -> Stateful<Div> {
     let base = div()
         .id(id)
         .h(px(26.0))
         .px(px(10.0))
+        .max_w_full()
+        .overflow_hidden()
         .flex()
         .items_center()
         .gap(px(6.0))
         .rounded(px(5.0))
         .text_size(px(12.5))
         .whitespace_nowrap()
-        .cursor_pointer();
+        .when(enabled, |d| d.cursor_pointer())
+        .when(!enabled, |d| d.opacity(DISABLED));
     let base = content(base);
-    match kind {
-        Kind::Primary => {
-            let hov = t.accent_hover;
+    let (hov, base) = match kind {
+        Kind::Primary => (
+            t.accent_hover,
             base.bg(t.accent)
                 .text_color(t.on_accent)
-                .font_weight(FontWeight::MEDIUM)
-                .hover(move |s| s.bg(hov))
-        }
-        Kind::Quiet => {
-            let hov = t.hover;
+                .font_weight(FontWeight::MEDIUM),
+        ),
+        Kind::Quiet => (
+            t.hover,
             base.text_color(t.text)
                 .border_1()
-                .border_color(t.hairline_strong)
-                .hover(move |s| s.bg(hov))
-        }
-        Kind::Danger => {
-            let hov = t.danger_wash;
+                .border_color(t.hairline_strong),
+        ),
+        Kind::Danger => (
+            t.danger_wash,
             base.text_color(t.danger)
                 .border_1()
-                .border_color(t.hairline_strong)
-                .hover(move |s| s.bg(hov))
-        }
-    }
+                .border_color(t.hairline_strong),
+        ),
+    };
+    base.when(enabled, |d| d.hover(move |s| s.bg(hov)))
 }
 
 /// A square icon button, highlighted when `active` (for toggled tools and panels).
@@ -103,17 +132,29 @@ pub fn icon_button(
     name: IconName,
     active: bool,
 ) -> Stateful<Div> {
+    icon_button_if(t, id, name, active, true)
+}
+
+/// An [`icon_button`] that, unless `enabled`, is dimmed with no hover or pointer.
+pub fn icon_button_if(
+    t: &Tokens,
+    id: impl Into<ElementId>,
+    name: IconName,
+    active: bool,
+    enabled: bool,
+) -> Stateful<Div> {
     let hov = t.hover;
     div()
         .id(id)
         .size(px(28.0))
+        .flex_none()
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(5.0))
-        .cursor_pointer()
         .when(active, |d| d.bg(t.accent_wash))
-        .hover(move |s| s.bg(hov))
+        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hov)))
+        .when(!enabled, |d| d.opacity(DISABLED))
         .child(icon(
             name,
             if active { t.accent_text } else { t.text_muted },
@@ -153,14 +194,22 @@ pub fn toggle(
         .flex()
         .items_center()
         .justify_between()
+        .gap(px(8.0))
         .text_size(px(12.5))
         .text_color(if enabled { t.text } else { t.text_faint })
         .when(enabled, |d| {
             d.cursor_pointer().hover(move |s| s.bg(hov)).on_click(f)
         })
-        .child(SharedString::from(label.to_string()))
         .child(
             div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .child(SharedString::from(label.to_string())),
+        )
+        .child(
+            div()
+                .flex_none()
                 .w(px(26.0))
                 .h(px(15.0))
                 .rounded(px(8.0))
@@ -188,6 +237,9 @@ pub fn segmented(
 ) -> AnyElement {
     let on_pick = std::rc::Rc::new(on_pick);
     let hov = t.hover;
+    let symbolic = options
+        .iter()
+        .all(|o| !o.chars().any(char::is_alphabetic));
     div()
         .flex()
         .w_full()
@@ -204,19 +256,22 @@ pub fn segmented(
             div()
                 .id(SharedString::from(format!("{id}-{i}")))
                 .flex_1()
+                .min_w(px(0.0))
+                .px(px(4.0))
+                .overflow_hidden()
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(4.0))
                 .text_size(px(12.0))
-                .font_family(MONO_FONT)
+                .when(symbolic, |d| d.font_family(MONO_FONT))
                 .cursor_pointer()
                 .when(sel, |d| d.bg(t.raised).text_color(t.text).shadow_xs())
                 .when(!sel, |d| {
                     d.text_color(t.text_muted).hover(move |s| s.bg(hov))
                 })
                 .on_click(move |_, w, cx| f(i, w, cx))
-                .child(SharedString::from(o.to_string()))
+                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(o.to_string())))
         }))
         .into_any_element()
 }

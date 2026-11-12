@@ -153,8 +153,10 @@ impl Workspace {
                     )
                     .child(
                         div()
+                            .min_w(px(0.0))
+                            .max_w(px(320.0))
                             .text_size(px(13.0))
-                            .whitespace_nowrap()
+                            .truncate()
                             .child(SharedString::from(name)),
                     )
                     .child(
