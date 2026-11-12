@@ -333,6 +333,8 @@ pub struct Panes {
     pub author_input: gpui::Entity<gpui_component::input::InputState>,
     /// Search box of the language list in the settings dialog and the first-run setup.
     pub lang_search: gpui::Entity<gpui_component::input::InputState>,
+    /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
+    pub lang_scroll: gpui::ScrollHandle,
     /// Id of the comment being answered, or `None` for a new thread.
     pub reply_to: Option<u32>,
     pub show_resolved: bool,
@@ -421,6 +423,7 @@ impl Panes {
             comment_input,
             author_input,
             lang_search,
+            lang_scroll: gpui::ScrollHandle::new(),
             reply_to: None,
             show_resolved: false,
             pin_input,

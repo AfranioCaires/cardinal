@@ -1,18 +1,40 @@
 back = "Back"
-skip = "Skip"
 next = "Continue"
 done = "Start using Cardinal"
+step = "{n} of 3"
+ready = "All set. Change anything in Settings."
+
+[welcome]
+tagline = "Diagrams for data, systems and processes."
+start = "Get started"
+hint = "Takes less than a minute."
 
 [language]
-title = "Choose your language"
-subtitle = "Cardinal will use it in menus, panels and messages. You can change it later in Settings."
+title = "Which language?"
+subtitle = "Menus, panels and messages. We picked up your system's."
+switch = "switch"
 
 [look]
-title = "Pick a look"
-subtitle = "Light, dark, or following your system. Every choice applies right away."
+title = "How should Cardinal look?"
+subtitle = "Light, dark or following the system, and the color that marks selection and actions."
+mode = "Mode"
+accent = "Accent"
 
 [canvas]
-title = "Set up the canvas"
-subtitle = "The background behind your diagrams and how much the toolbar shows."
-rail = "TOOLBAR"
-rail_hint = "Switch at any time with Ctrl+Shift+B."
+title = "And the drawing area?"
+subtitle = "The background behind diagrams and how much the tool rail shows."
+background = "Background"
+rail = "Tool rail"
+rail_hint = "Switch any time with Ctrl+Shift+B."
+
+[preview]
+tab = "Online store"
+primary = "Convert to logical"
+customer = "Customer"
+order = "Order"
+places = "Places"
+name = "Name"
+saved = "Saved"
+navigate = "Navigate"
+elements = "Elements"
+connect = "Connect"

@@ -1,14 +1,44 @@
+use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, point, prelude::*, px, quad, rgb, Bounds, Div, IntoElement, PathBuilder, Pixels,
-    Rgba, Styled, Window,
+    canvas, div, point, prelude::*, px, quad, rgb, AnimationExt, Bounds, Div, FontWeight,
+    IntoElement, PathBuilder, Pixels, Point, Rgba, SpringAnimation, SpringConfig, Styled, Window,
 };
 
-use crate::io::Background;
-use crate::theme::Tokens;
+use crate::io::{Background, RailMode};
+use crate::theme::{Tokens, MONO_FONT};
+use crate::tools::Tool;
 
-/// Size of the preview drawn inside each choice card.
+/// Size of the background preview drawn inside each card of the settings dialog.
 pub(super) const W: f32 = 168.0;
 pub(super) const H: f32 = 104.0;
+
+/// Size of the live window on the right of the setup.
+const LIVE_W: f32 = 560.0;
+const LIVE_H: f32 = 400.0;
+
+/// Width of the live window's tool rail, compact and with names.
+const RAIL: [f32; 2] = [40.0, 140.0];
+
+/// The spring every moving part of the setup follows: critically damped, settled in about 300 ms.
+pub(super) const SPRING: SpringConfig = SpringConfig::new(400.0, 40.0, 1.0);
+
+/// The strokes of the mark on its 64 grid, in drawing order; the last is the accent bar.
+const STROKES: [((f32, f32), (f32, f32)); 5] = [
+    ((6.0, 32.0), (34.0, 32.0)),
+    ((34.0, 32.0), (58.0, 12.0)),
+    ((34.0, 32.0), (58.0, 32.0)),
+    ((34.0, 32.0), (58.0, 52.0)),
+    ((20.0, 22.0), (20.0, 42.0)),
+];
+
+fn stroke(window: &mut Window, from: Point<Pixels>, to: Point<Pixels>, width: Pixels, color: Rgba) {
+    let mut pb = PathBuilder::stroke(width);
+    pb.move_to(from);
+    pb.line_to(to);
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+}
 
 /// The Cardinal mark: a crow's-foot on a dark rounded square, drawn at `size` pixels.
 pub(super) fn logo(size: f32) -> impl IntoElement {
@@ -16,8 +46,6 @@ pub(super) fn logo(size: f32) -> impl IntoElement {
         |_, _, _| {},
         move |b, _, window, _| {
             let s = size / 64.0;
-            let x0 = f32::from(b.origin.x);
-            let y0 = f32::from(b.origin.y);
             window.paint_quad(quad(
                 b,
                 px(14.0 * s),
@@ -27,126 +55,95 @@ pub(super) fn logo(size: f32) -> impl IntoElement {
                 Default::default(),
             ));
             // The SVG source draws on a 64 grid translated by 10.88 and scaled by 0.66.
-            let p = |x: f32, y: f32| {
+            let at = |x: f32, y: f32| {
                 point(
-                    px(x0 + (10.88 + x * 0.66) * s),
-                    px(y0 + (10.88 + y * 0.66) * s),
+                    b.origin.x + px((10.88 + x * 0.66) * s),
+                    b.origin.y + px((10.88 + y * 0.66) * s),
                 )
             };
-            let line = |pts: &[(f32, f32)], color: Rgba, window: &mut Window| {
-                let mut pb = PathBuilder::stroke(px(6.0 * 0.66 * s));
-                pb.move_to(p(pts[0].0, pts[0].1));
-                for q in &pts[1..] {
-                    pb.line_to(p(q.0, q.1));
-                }
-                if let Ok(path) = pb.build() {
-                    window.paint_path(path, color);
-                }
-            };
-            let ink = rgb(0xE7E9ED);
-            line(&[(6.0, 32.0), (34.0, 32.0)], ink, window);
-            for y in [12.0, 32.0, 52.0] {
-                line(&[(34.0, 32.0), (58.0, y)], ink, window);
+            let width = px(6.0 * 0.66 * s);
+            for (i, (from, to)) in STROKES.iter().enumerate() {
+                let color = [rgb(0xE7E9ED), rgb(0x5B7CFF)][(i == STROKES.len() - 1) as usize];
+                stroke(window, at(from.0, from.1), at(to.0, to.1), width, color);
             }
-            line(&[(20.0, 22.0), (20.0, 42.0)], rgb(0x5B7CFF), window);
         },
     )
     .size(px(size))
     .flex_none()
 }
 
-/// A miniature Cardinal window in the colors of `n`, with `accent` on the active tool and the selection.
-pub(super) fn window(n: &Tokens, accent: Rgba) -> Div {
-    let shape = |x: f32, y: f32, w: f32, selected: bool| {
-        div()
-            .absolute()
-            .left(px(x))
-            .top(px(y))
-            .w(px(w))
-            .h(px(18.0))
-            .rounded(px(3.0))
-            .bg(n.shape_fill)
-            .border_1()
-            .border_color(if selected { accent } else { n.ink_muted })
-    };
-    let rail = div()
-        .w(px(14.0))
-        .h_full()
+/// The bare mark at `size` pixels in `ink` and `accent`, drawn up to `progress` from 0 to 1, one stroke after another.
+pub(super) fn mark(size: f32, ink: Rgba, accent: Rgba, progress: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let s = size / 64.0;
+            let at = |x: f32, y: f32| point(b.origin.x + px(x * s), b.origin.y + px(y * s));
+            let n = STROKES.len() as f32;
+            for (i, (from, to)) in STROKES.iter().enumerate() {
+                let done = (progress * n - i as f32).clamp(0.0, 1.0);
+                if done <= 0.0 {
+                    break;
+                }
+                let end = (
+                    from.0 + (to.0 - from.0) * done,
+                    from.1 + (to.1 - from.1) * done,
+                );
+                let color = [ink, accent][(i == STROKES.len() - 1) as usize];
+                stroke(
+                    window,
+                    at(from.0, from.1),
+                    at(end.0, end.1),
+                    px(5.0 * s),
+                    color,
+                );
+            }
+        },
+    )
+    .size(px(size))
+    .flex_none()
+}
+
+/// A tiny window in the colors of `n`, `w` pixels wide: a title strip over a sheet holding one shape.
+pub(super) fn mini(n: &Tokens, w: f32) -> Div {
+    div()
+        .w(px(w))
+        .h(px(54.0))
         .flex_none()
         .flex()
         .flex_col()
-        .items_center()
-        .gap(px(4.0))
-        .pt(px(6.0))
-        .bg(n.chrome)
-        .border_r_1()
-        .border_color(n.hairline)
-        .child(div().size(px(7.0)).rounded(px(2.0)).bg(accent))
-        .children((0..3).map(|_| div().size(px(7.0)).rounded(px(2.0)).bg(n.hairline_strong)));
-    let sheet = div()
-        .relative()
-        .flex_1()
-        .h_full()
-        .bg(n.sheet)
-        .child(shape(14.0, 14.0, 44.0, false))
-        .child(shape(80.0, 44.0, 52.0, true))
+        .child(div().h(px(9.0)).flex_none().bg(n.chrome))
         .child(
-            div()
-                .absolute()
-                .left(px(58.0))
-                .top(px(23.0))
-                .w(px(22.0))
-                .h(px(1.0))
-                .bg(n.ink_muted),
+            div().relative().flex_1().bg(n.sheet).child(
+                div()
+                    .absolute()
+                    .left(px(w * 0.3))
+                    .top(px(13.0))
+                    .w(px(w * 0.4))
+                    .h(px(14.0))
+                    .rounded(px(2.0))
+                    .border_1()
+                    .border_color(n.ink),
+            ),
         )
-        .child(
-            div()
-                .absolute()
-                .left(px(80.0))
-                .top(px(23.0))
-                .w(px(1.0))
-                .h(px(21.0))
-                .bg(n.ink_muted),
-        );
+}
+
+/// A swatch of the `background` pattern on the sheet, for the background choices of the setup.
+pub(super) fn swatch(t: &Tokens, background: Background) -> Div {
     div()
-        .w(px(W))
-        .h(px(H))
-        .flex()
-        .flex_col()
-        .bg(n.chrome)
-        .child(
-            div()
-                .h(px(12.0))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(3.0))
-                .px(px(5.0))
-                .border_b_1()
-                .border_color(n.hairline)
-                .child(
-                    div()
-                        .w(px(22.0))
-                        .h(px(5.0))
-                        .rounded(px(2.0))
-                        .bg(n.hairline_strong),
-                )
-                .child(div().w(px(16.0)).h(px(5.0)).rounded(px(2.0)).bg(n.hairline)),
-        )
-        .child(div().flex_1().flex().child(rail).child(sheet))
+        .w(px(84.0))
+        .h(px(54.0))
+        .relative()
+        .rounded(px(4.0))
+        .overflow_hidden()
+        .bg(t.sheet)
+        .border_1()
+        .border_color(t.hairline)
+        .child(pattern(t, background, 10.0))
 }
 
 /// The sheet with two shapes over the `background` pattern, in the colors of `t`.
 pub(super) fn sheet(t: &Tokens, background: Background) -> Div {
-    let grid = t.grid;
-    let pattern = canvas(
-        |_, _, _| {},
-        move |b, _, window, _| paint_pattern(background, b, grid, window),
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
     let shape = |x: f32, y: f32| {
         div()
             .absolute()
@@ -164,13 +161,31 @@ pub(super) fn sheet(t: &Tokens, background: Background) -> Div {
         .w(px(W))
         .h(px(H))
         .bg(t.sheet)
-        .child(pattern)
+        .child(pattern(t, background, 12.0))
         .child(shape(22.0, 22.0))
         .child(shape(96.0, 60.0))
 }
 
-fn paint_pattern(background: Background, b: Bounds<Pixels>, color: Rgba, window: &mut Window) {
-    let step = 12.0;
+/// The `background` pattern in the grid color of `t`, `step` pixels apart, filling its parent.
+pub(super) fn pattern(t: &Tokens, background: Background, step: f32) -> impl IntoElement {
+    let grid = t.grid;
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| paint_pattern(background, b, grid, step, window),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+fn paint_pattern(
+    background: Background,
+    b: Bounds<Pixels>,
+    color: Rgba,
+    step: f32,
+    window: &mut Window,
+) {
     let x0 = f32::from(b.origin.x);
     let y0 = f32::from(b.origin.y);
     let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
@@ -206,4 +221,335 @@ fn paint_pattern(background: Background, b: Bounds<Pixels>, color: Rgba, window:
         }
         Background::Plain => {}
     }
+}
+
+/// A rounded box of the title bar, in the panel color with a hairline.
+fn chip(t: &Tokens) -> Div {
+    div()
+        .h(px(22.0))
+        .px(px(8.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .rounded(px(5.0))
+        .bg(t.panel)
+        .border_1()
+        .border_color(t.hairline)
+        .whitespace_nowrap()
+}
+
+/// A Cardinal window drawn from the live tokens `t`, so it follows every choice of the setup as it is made: the
+/// language of its words, the mode and accent of its colors, the `background` of its sheet and the `rail` mode,
+/// whose width springs between compact and named.
+pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl IntoElement {
+    let bar = div()
+        .h(px(32.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(10.0))
+        .border_b_1()
+        .border_color(t.hairline)
+        .child(logo(16.0))
+        .child(
+            chip(t)
+                .gap(px(6.0))
+                .text_size(px(11.5))
+                .child(
+                    div()
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(t.accent_text)
+                        .child("CON"),
+                )
+                .child(tr!("onboarding.preview.tab")),
+        )
+        .child(div().flex_1())
+        .child(
+            chip(t)
+                .gap(px(12.0))
+                .text_size(px(11.0))
+                .text_color(t.text_muted)
+                .child(tr!("shell.commands"))
+                .child(div().text_color(t.text_faint).child("Ctrl K")),
+        )
+        .child(
+            div()
+                .h(px(22.0))
+                .px(px(9.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .rounded(px(5.0))
+                .bg(t.accent)
+                .text_color(t.on_accent)
+                .text_size(px(11.0))
+                .font_weight(FontWeight::MEDIUM)
+                .whitespace_nowrap()
+                .child(tr!("onboarding.preview.primary")),
+        );
+    let sheet = div()
+        .relative()
+        .flex_1()
+        .h_full()
+        .overflow_hidden()
+        .bg(t.sheet)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(pattern(t, background, 16.0))
+        .child(er(t));
+    let field = div()
+        .h(px(22.0))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(t.hairline_strong)
+        .bg(t.raised)
+        .child(tr!("onboarding.preview.customer"));
+    let inspector = div()
+        .w(px(132.0))
+        .flex_none()
+        .border_l_1()
+        .border_color(t.hairline)
+        .bg(t.panel)
+        .p(px(10.0))
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .text_size(px(11.0))
+        .child(
+            div()
+                .text_color(t.text_muted)
+                .child(tr!("tools.label.entity")),
+        )
+        .child(
+            div()
+                .text_color(t.text_muted)
+                .child(tr!("onboarding.preview.name")),
+        )
+        .child(field);
+    let status = div()
+        .h(px(22.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .px(px(10.0))
+        .border_t_1()
+        .border_color(t.hairline)
+        .text_size(px(10.5))
+        .text_color(t.text_muted)
+        .child(tr!("core.diagram_kind.conceptual"))
+        .child(tr!("onboarding.preview.saved"))
+        .child(div().flex_1())
+        .child(div().font_family(MONO_FONT).child("100%"));
+    div()
+        .w(px(LIVE_W))
+        .h(px(LIVE_H))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .rounded(px(9.0))
+        .border_1()
+        .border_color(t.hairline_strong)
+        .overflow_hidden()
+        .bg(t.chrome)
+        .text_color(t.text)
+        .shadow_lg()
+        .child(bar)
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.0))
+                .flex()
+                .child(tool_rail(t, rail))
+                .child(sheet)
+                .child(inspector),
+        )
+        .child(status)
+}
+
+/// A group heading of the live rail: its name when the rail is `wide`, a thin divider otherwise.
+fn rail_heading(t: &Tokens, wide: bool, text: &'static str) -> Div {
+    if wide {
+        return div()
+            .h(px(18.0))
+            .px(px(4.0))
+            .pt(px(6.0))
+            .text_size(px(9.5))
+            .text_color(t.text_faint)
+            .whitespace_nowrap()
+            .child(text);
+    }
+    div().h(px(1.0)).mx(px(6.0)).my(px(4.0)).bg(t.hairline)
+}
+
+/// The rail of the live window: tool glyphs in groups, with their names and keys when `rail` is wide.
+fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
+    let wide = rail == RailMode::Wide;
+    let tool = |tool: Tool| {
+        let on = tool == Tool::Entity;
+        let color = [t.text_muted, t.accent_text][on as usize];
+        div()
+            .h(px(26.0))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(5.0))
+            .rounded(px(5.0))
+            .text_size(px(11.5))
+            .text_color(color)
+            .whitespace_nowrap()
+            .when(on, |d| d.bg(t.accent_wash))
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |b, _, window, cx| crate::tools::paint_glyph(tool, b, color, window, cx),
+                )
+                .size(px(16.0))
+                .flex_none(),
+            )
+            .when(wide, |d| {
+                d.child(div().flex_1().child(tool.label())).child(
+                    div()
+                        .text_size(px(10.0))
+                        .text_color(t.text_faint)
+                        .child(tool.key()),
+                )
+            })
+    };
+    div()
+        .h_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(3.0))
+        .py(px(8.0))
+        .px(px(5.0))
+        .overflow_hidden()
+        .border_r_1()
+        .border_color(t.hairline)
+        .child(rail_heading(t, wide, tr!("onboarding.preview.navigate")))
+        .child(tool(Tool::Select))
+        .child(rail_heading(t, wide, tr!("onboarding.preview.elements")))
+        .child(tool(Tool::Entity))
+        .child(tool(Tool::Relationship))
+        .child(tool(Tool::Attribute))
+        .child(rail_heading(t, wide, tr!("onboarding.preview.connect")))
+        .child(tool(Tool::Link))
+        .with_spring(
+            "onboarding-rail",
+            SpringAnimation::new(SPRING).to(RAIL[wide as usize]),
+            |d, w| d.w(px(w)),
+        )
+}
+
+/// A small conceptual model on the live sheet: a customer places orders, the customer selected, with its key.
+fn er(t: &Tokens) -> Div {
+    let (ink, sheet, accent) = (t.ink, t.sheet, t.accent);
+    let drawing = canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let at = |x: f32, y: f32| point(b.origin.x + px(x), b.origin.y + px(y));
+            let rect =
+                |x: f32, y: f32, w: f32, h: f32| Bounds::new(at(x, y), gpui::size(px(w), px(h)));
+            let line = px(1.5);
+            let box_ = |r: Bounds<Pixels>, round: f32, fill: Rgba, width: f32, color: Rgba| {
+                quad(r, px(round), fill, px(width), color, Default::default())
+            };
+            for x in [12.0, 230.0] {
+                window.paint_quad(box_(rect(x, 70.0, 88.0, 40.0), 0.0, sheet, 1.5, ink));
+            }
+            let diamond = [
+                at(165.0, 64.0),
+                at(202.0, 90.0),
+                at(165.0, 116.0),
+                at(128.0, 90.0),
+            ];
+            let mut fill = PathBuilder::fill();
+            let mut edge = PathBuilder::stroke(line);
+            fill.move_to(diamond[0]);
+            edge.move_to(diamond[0]);
+            for p in diamond[1..].iter().chain([&diamond[0]]) {
+                fill.line_to(*p);
+                edge.line_to(*p);
+            }
+            if let Ok(path) = fill.build() {
+                window.paint_path(path, sheet);
+            }
+            if let Ok(path) = edge.build() {
+                window.paint_path(path, ink);
+            }
+            stroke(window, at(100.0, 90.0), at(128.0, 90.0), line, ink);
+            stroke(window, at(202.0, 90.0), at(230.0, 90.0), line, ink);
+            stroke(window, at(56.0, 45.0), at(56.0, 70.0), line, ink);
+            let clear: Rgba = gpui::transparent_black().into();
+            window.paint_quad(box_(rect(51.0, 35.0, 10.0, 10.0), 5.0, sheet, 1.25, accent));
+            window.paint_quad(box_(rect(7.0, 65.0, 98.0, 50.0), 2.0, clear, 1.25, accent));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full();
+    let word = |x: f32, y: f32, w: f32, h: f32, text: &'static str| {
+        div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(w))
+            .h(px(h))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(11.0))
+            .text_color(ink)
+            .whitespace_nowrap()
+            .child(text)
+    };
+    let small = |x: f32, y: f32, text: &'static str| {
+        div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .text_size(px(10.0))
+            .font_family(MONO_FONT)
+            .text_color(ink)
+            .child(text)
+    };
+    div()
+        .relative()
+        .w(px(330.0))
+        .h(px(170.0))
+        .flex_none()
+        .child(drawing)
+        .child(word(
+            12.0,
+            70.0,
+            88.0,
+            40.0,
+            tr!("onboarding.preview.customer"),
+        ))
+        .child(word(
+            128.0,
+            64.0,
+            74.0,
+            52.0,
+            tr!("onboarding.preview.places"),
+        ))
+        .child(word(
+            230.0,
+            70.0,
+            88.0,
+            40.0,
+            tr!("onboarding.preview.order"),
+        ))
+        .child(small(104.0, 71.0, "(0,n)"))
+        .child(small(200.0, 71.0, "(1,1)"))
+        .child(word(66.0, 28.0, 14.0, 12.0, "id"))
 }

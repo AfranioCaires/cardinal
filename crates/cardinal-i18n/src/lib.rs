@@ -27,6 +27,7 @@
 //! ```
 
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 mod catalog {
     include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
@@ -44,6 +45,38 @@ pub fn language_name(code: &str) -> &'static str {
     index_of(code)
         .and_then(|i| lookup(i, "_meta.name"))
         .unwrap_or("?")
+}
+
+/// Name of the language `code` in the active language, such as "Inglês" for `en` while Portuguese is active.
+///
+/// Read from the `languages.<code>` entry of the active catalog, then of English, then the native name.
+pub fn language_label(code: &str) -> &'static str {
+    let key = format!("languages.{code}");
+    lookup(CURRENT.load(Ordering::Relaxed), &key)
+        .or_else(|| lookup(0, &key))
+        .unwrap_or_else(|| language_name(code))
+}
+
+/// Name of the language `code` in English, so a search typed in English finds it whatever language is active.
+pub fn english_language_name(code: &str) -> &'static str {
+    lookup(0, &format!("languages.{code}")).unwrap_or_else(|| language_name(code))
+}
+
+/// Share of the English entries that the catalog of `code` translates, from 0 to 100; 0 for an unknown code.
+///
+/// Rounded down, so only a complete catalog reports 100.
+pub fn completeness(code: &str) -> u8 {
+    static SHARES: OnceLock<Vec<u8>> = OnceLock::new();
+    let shares = SHARES.get_or_init(|| {
+        let en = catalog::TABLES[0];
+        (0..catalog::CODES.len())
+            .map(|i| {
+                let have = en.iter().filter(|(k, _)| lookup(i, k).is_some()).count();
+                (have * 100 / en.len().max(1)) as u8
+            })
+            .collect()
+    });
+    index_of(code).map_or(0, |i| shares[i])
 }
 
 fn index_of(code: &str) -> Option<usize> {
@@ -203,6 +236,26 @@ mod tests {
                 .collect();
             assert!(missing.is_empty(), "{code} lacks {missing:?}");
         }
+    }
+
+    #[test]
+    fn every_language_is_named_in_every_catalog() {
+        for (i, _) in catalog::CODES.iter().enumerate() {
+            for code in catalog::CODES {
+                let key = format!("languages.{code}");
+                assert!(
+                    lookup(i, &key).is_some(),
+                    "{} lacks {key}",
+                    catalog::CODES[i]
+                );
+            }
+        }
+        assert_eq!(completeness("en"), 100);
+        assert_eq!(completeness("xx"), 0);
+        set_language("pt-BR");
+        assert_eq!(language_label("en"), "Inglês");
+        assert_eq!(english_language_name("pt-BR"), "Portuguese (Brazil)");
+        set_language("en");
     }
 
     #[test]

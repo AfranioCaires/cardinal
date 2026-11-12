@@ -1,28 +1,203 @@
+use cardinal_core::text::fold;
+use cardinal_i18n::{completeness, language, language_label, language_name, tr};
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+    div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Stateful,
+    Styled, Window,
 };
 use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
 
 use crate::panels::palette::Cmd;
-use crate::theme::Tokens;
+use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// True when `query` is empty or found, ignoring case, in the language's own name or its code.
+/// True when `query` is empty or found, ignoring case and accents, in the language's own name, its name in the
+/// active language, its English name or its code.
 fn matches(query: &str, code: &str) -> bool {
-    let q = query.trim().to_lowercase();
+    let q = fold(query.trim());
     q.is_empty()
-        || code.to_lowercase().contains(&q)
-        || cardinal_i18n::language_name(code)
-            .to_lowercase()
-            .contains(&q)
+        || [
+            code,
+            language_name(code),
+            language_label(code),
+            cardinal_i18n::english_language_name(code),
+        ]
+        .iter()
+        .any(|s| fold(s).contains(&q))
+}
+
+/// The languages listed for `query`: the system's on its own when it matches, then the others by their own names.
+fn listed(query: &str) -> (Option<&'static str>, Vec<&'static str>) {
+    let system = cardinal_i18n::system_language();
+    let mut rest: Vec<_> = cardinal_i18n::languages()
+        .iter()
+        .copied()
+        .filter(|c| *c != system && matches(query, c))
+        .collect();
+    rest.sort_by_cached_key(|c| fold(language_name(c)));
+    (Some(system).filter(|c| matches(query, c)), rest)
+}
+
+/// Position of the row of `code` among the list's children, counting the group headings.
+fn child_index(system: Option<&str>, rest: &[&str], code: &str) -> Option<usize> {
+    if system == Some(code) {
+        return Some(1);
+    }
+    let headings = 1 + 2 * system.is_some() as usize;
+    rest.iter().position(|c| *c == code).map(|i| i + headings)
+}
+
+/// The small heading over a group of the list, with how many languages it holds when `count` is given.
+fn group(t: &Tokens, text: &'static str, count: Option<usize>) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .justify_between()
+        .px(px(10.0))
+        .pt(px(10.0))
+        .pb(px(4.0))
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(t.text_faint)
+        .child(text)
+        .children(count.map(|n| div().font_family(MONO_FONT).child(n.to_string())))
 }
 
 impl Workspace {
-    /// A search box over every compiled-in language, each listed under its own name; picking one applies it at once.
+    /// The search query of the language list.
+    fn language_query(&self, cx: &gpui::App) -> String {
+        self.panes.lang_search.read(cx).value().to_string()
+    }
+
+    /// The languages the list shows now, in order.
+    fn languages_shown(&self, cx: &gpui::App) -> Vec<&'static str> {
+        let (system, rest) = listed(&self.language_query(cx));
+        system.into_iter().chain(rest).collect()
+    }
+
+    /// Whether the active language is among the ones the search leaves in the list.
+    pub(crate) fn language_listed(&self, cx: &gpui::App) -> bool {
+        self.languages_shown(cx).contains(&language())
+    }
+
+    /// Picks the language `delta` rows away from the active one in the list as the search leaves it, or the first
+    /// row when the active one is filtered out, applies it at once and scrolls it into view.
+    pub(crate) fn step_language(
+        &mut self,
+        delta: isize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let query = self.language_query(cx);
+        let (system, rest) = listed(&query);
+        let shown: Vec<_> = system.into_iter().chain(rest.iter().copied()).collect();
+        let Some(last) = shown.len().checked_sub(1) else {
+            return;
+        };
+        let code = match shown.iter().position(|c| *c == language()) {
+            Some(i) => shown[(i as isize + delta).clamp(0, last as isize) as usize],
+            None => shown[0],
+        };
+        if let Some(ix) = child_index(system, &rest, code) {
+            self.panes.lang_scroll.scroll_to_item(ix);
+        }
+        self.run_cmd(Cmd::Language(code), window, cx);
+    }
+
+    /// Empties the language search; false when it was already empty.
+    pub(crate) fn clear_language_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.language_query(cx).is_empty() {
+            return false;
+        }
+        self.panes
+            .lang_search
+            .update(cx, |s, cx| s.set_value("", window, cx));
+        cx.notify();
+        true
+    }
+
+    /// One language: a check when active, its own name with its name in the active language below, and how much
+    /// of the interface it translates when that is not all of it.
+    fn language_row(
+        &self,
+        t: &Tokens,
+        code: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = code == language();
+        let own = language_name(code);
+        let label = language_label(code);
+        let share = completeness(code);
+        let hov = t.hover;
+        div()
+            .id(SharedString::from(format!("lang-{code}")))
+            .h(px(if label == own { 34.0 } else { 44.0 }))
+            .flex_none()
+            .px(px(10.0))
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .rounded(px(6.0))
+            .cursor_pointer()
+            .when(on, |d| d.bg(t.accent_wash))
+            .when(!on, |d| d.hover(move |s| s.bg(hov)))
+            .on_click(
+                cx.listener(move |this, _, window, cx| {
+                    this.run_cmd(Cmd::Language(code), window, cx)
+                }),
+            )
+            .child(div().w(px(14.0)).flex_none().when(on, |d| {
+                d.child(ui::icon(IconName::Check, t.accent_text, 14.0))
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(if on { t.accent_text } else { t.text })
+                            .child(own),
+                    )
+                    .when(label != own, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(t.text_faint)
+                                .child(label),
+                        )
+                    }),
+            )
+            .when(share < 100, |d| {
+                let tip = SharedString::from(tr!("settings.language_partial", n = share));
+                d.child(
+                    div()
+                        .id(SharedString::from(format!("lang-{code}-share")))
+                        .text_size(px(11.0))
+                        .font_family(MONO_FONT)
+                        .text_color(t.text_faint)
+                        .tooltip(move |w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                        })
+                        .child(format!("{share}%")),
+                )
+            })
+    }
+
+    /// A search box over every compiled-in language, the system's pinned on top and the rest by their own names;
+    /// picking one applies it at once.
     ///
-    /// Used by the settings dialog and the first-run setup, so both offer the same list as languages are added.
+    /// The search finds a language by its own name, its name in the active language, its English name or its code,
+    /// without accents. Used by the settings dialog and the first-run setup, so both offer the same list as
+    /// languages are added.
     pub(crate) fn language_picker(
         &self,
         t: &Tokens,
@@ -30,70 +205,46 @@ impl Workspace {
         height: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let query = self.panes.lang_search.read(cx).value().to_string();
-        let current = cardinal_i18n::language();
-        let hov = t.hover;
-        let rows: Vec<_> = cardinal_i18n::languages()
-            .iter()
-            .copied()
-            .filter(|code| matches(&query, code))
-            .map(|code| {
-                let on = code == current;
-                div()
-                    .id(SharedString::from(format!("lang-{code}")))
-                    .h(px(38.0))
-                    .px(px(12.0))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(10.0))
-                    .cursor_pointer()
-                    .border_b_1()
-                    .border_color(t.hairline)
-                    .when(on, |d| d.bg(t.accent_wash))
-                    .when(!on, |d| d.hover(move |s| s.bg(hov)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.run_cmd(Cmd::Language(code), window, cx)
-                    }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.0))
-                            .when(on, |d| {
-                                d.text_color(t.accent_text)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                            })
-                            .child(cardinal_i18n::language_name(code)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(t.text_faint)
-                            .child(code),
-                    )
-                    .when(on, |d| {
-                        d.child(ui::icon(IconName::Check, t.accent_text, 15.0))
-                    })
-            })
-            .collect();
-        let empty = rows.is_empty();
+        let (system, rest) = listed(&self.language_query(cx));
+        let empty = system.is_none() && rest.is_empty();
+        let mut rows: Vec<AnyElement> = Vec::new();
+        if let Some(code) = system {
+            rows.push(group(t, tr!("settings.language_system"), None).into_any_element());
+            rows.push(self.language_row(t, code, cx).into_any_element());
+        }
+        if !rest.is_empty() {
+            rows.push(group(t, tr!("settings.language_all"), Some(rest.len())).into_any_element());
+            rows.extend(
+                rest.iter()
+                    .map(|c| self.language_row(t, c, cx).into_any_element()),
+            );
+        }
+        let total = cardinal_i18n::languages().len();
         div()
             .w(px(width))
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(Input::new(&self.panes.lang_search).prefix(ui::icon(
-                IconName::Search,
-                t.text_muted,
-                13.0,
-            )))
+            .child(
+                Input::new(&self.panes.lang_search)
+                    .prefix(ui::icon(IconName::Search, t.text_muted, 13.0))
+                    .suffix(
+                        div()
+                            .text_size(px(11.0))
+                            .font_family(MONO_FONT)
+                            .text_color(t.text_faint)
+                            .child(total.to_string()),
+                    ),
+            )
             .child(
                 div()
                     .id("lang-list")
+                    .track_scroll(&self.panes.lang_scroll)
                     .h(px(height))
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
+                    .p(px(4.0))
                     .rounded(px(8.0))
                     .border_1()
                     .border_color(t.hairline_strong)
@@ -104,7 +255,7 @@ impl Workspace {
                             div()
                                 .text_size(px(12.5))
                                 .text_color(t.text_muted)
-                                .child(cardinal_i18n::tr!("settings.language_none")),
+                                .child(tr!("settings.language_none")),
                         )
                     }),
             )
@@ -114,11 +265,27 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn search_finds_languages_by_name_or_code() {
-        assert!(super::matches("", "pt-BR"));
-        assert!(super::matches("PORT", "pt-BR"));
-        assert!(super::matches("br", "pt-BR"));
-        assert!(!super::matches("deutsch", "pt-BR"));
+    fn search_finds_languages_by_any_of_their_names() {
+        cardinal_i18n::set_language("en");
+        assert!(matches("", "pt-BR"));
+        assert!(matches("PORT", "pt-BR"));
+        assert!(matches("br", "pt-BR"));
+        assert!(matches("portugues", "pt-BR"));
+        assert!(matches("brazil", "pt-BR"));
+        assert!(!matches("deutsch", "pt-BR"));
+    }
+
+    #[test]
+    fn the_system_language_is_listed_once_and_first() {
+        let (system, rest) = listed("");
+        let system = system.unwrap();
+        assert!(!rest.contains(&system));
+        assert_eq!(rest.len() + 1, cardinal_i18n::languages().len());
+        assert_eq!(child_index(Some(system), &rest, system), Some(1));
+        assert_eq!(child_index(Some(system), &rest, rest[0]), Some(3));
+        assert_eq!(child_index(None, &rest, rest[0]), Some(1));
     }
 }

@@ -52,7 +52,8 @@ pub fn button(
     button_with(t, id, kind, |d| d.child(label.into()))
 }
 
-fn button_with(
+/// A button whose content `content` adds to the styled base, for labels with a key cap or an icon.
+pub fn button_with(
     t: &Tokens,
     id: impl Into<ElementId>,
     kind: Kind,
