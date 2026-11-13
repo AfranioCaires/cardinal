@@ -48,6 +48,8 @@ mod canvas;
 mod cli;
 mod cursor;
 mod doc;
+/// The file formats Cardinal opens and saves, each one registered through the plugin contract.
+mod formats;
 mod inspector;
 mod io;
 /// Pieces of diagram the user saved to reuse in any document.

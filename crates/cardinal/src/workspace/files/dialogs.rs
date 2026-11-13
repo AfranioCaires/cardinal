@@ -4,11 +4,6 @@ use cardinal_i18n::tr;
 
 use gpui::Context;
 
-/// Every extension the open dialog accepts: diagrams, schemas and legacy files.
-pub(crate) const SUPPORTED: &[&str] = &[
-    "cardinal", "brm4", "drawio", "excalidraw", "xml", "sql", "ddl", "mmd", "mermaid", "prisma", "brM3", "brm3",
-    "chc", "brMt", "png", "svg",
-];
 
 impl Workspace {
     // rfd's blocking dialogs pump a nested message loop on the main thread; a GPUI task firing inside it (the autosave timer) would re-enter the Workspace while it is borrowed and panic. The async dialog resumes with a fresh borrow.
@@ -71,21 +66,20 @@ impl Workspace {
             .and_then(|d| d.path.clone().or(d.source.clone()))
             .and_then(|p| p.parent().map(|p| p.to_path_buf()))
             .or_else(dirs::document_dir);
-        #[allow(unused_mut)]
         let mut dlg = rfd::AsyncFileDialog::new()
             .set_title(tr!("workspace.open_title"))
-            .add_filter(tr!("workspace.filter_supported"), SUPPORTED)
-            .add_filter("Cardinal", &["cardinal", "brm4"])
-            .add_filter("draw.io", &["drawio", "xml"])
-            .add_filter("Excalidraw", &["excalidraw"])
+            .add_filter(
+                tr!("workspace.filter_supported"),
+                &crate::formats::readable_extensions(),
+            );
+        for (name, exts) in crate::formats::dialog_filters() {
+            dlg = dlg.add_filter(name, &exts);
+        }
+        #[allow(unused_mut)]
+        let mut dlg = dlg
             .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
             .add_filter("Mermaid", &["mmd", "mermaid"])
-            .add_filter(tr!("workspace.filter_image"), &["png", "svg"])
             .add_filter("Prisma", &["prisma"])
-            .add_filter(
-                tr!("workspace.filter_brmodelo"),
-                &["brM3", "brm3", "xml", "chc", "brMt"],
-            )
             .add_filter(tr!("workspace.filter_all"), &["*"]);
         #[cfg(not(target_family = "wasm"))]
         if let Some(d) = dir {

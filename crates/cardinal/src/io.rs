@@ -14,11 +14,11 @@ use cardinal_i18n::tr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
-use cardinal_core::{format, Diagram};
+use cardinal_core::format;
 use serde::{Deserialize, Serialize};
 
 use crate::doc::{Document, LegacyOrigin};
-use crate::render::embed::{self, Embedded};
+use cardinal_plugin::Origin;
 use crate::store;
 
 /// Writes `bytes` to `path`, or triggers a browser download named after the file on the web build. Errors carry a localized message with the path.
@@ -258,106 +258,44 @@ pub fn open_bytes(
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    let mut mk = |diagram: Diagram| {
-        *next_id += 1;
-        Document::new(*next_id, diagram)
-    };
-    if embed::is_png(&bytes) || embed::is_svg(&bytes) {
-        let project = match embed::extract(&bytes) {
-            Some(Embedded::Native(text)) => format::read(&text).map_err(|e| anyhow!("{e}"))?,
-            Some(Embedded::Drawio(text)) => drawio_project(&text, &name)?,
-            None => return Err(anyhow!("{}", tr!("files.no_embedded"))),
-        };
-        *next_id += 1;
-        // `path` stays empty so that saving asks for a file instead of writing the diagram over the picture.
-        return Ok(vec![Document::from_project(*next_id, project)]);
-    }
-    if cardinal_excalidraw::looks_like_excalidraw(&bytes) {
-        let text = String::from_utf8_lossy(&bytes);
-        *next_id += 1;
-        let mut doc = Document::from_project(*next_id, excalidraw_project(&text, &name)?);
-        doc.path = path.map(Path::to_path_buf);
-        return Ok(vec![doc]);
-    }
-    if cardinal_drawio::looks_like_drawio(&bytes) {
-        let text = String::from_utf8_lossy(&bytes);
-        *next_id += 1;
-        let mut doc = Document::from_project(*next_id, drawio_project(&text, &name)?);
-        doc.path = path.map(Path::to_path_buf);
-        return Ok(vec![doc]);
-    }
-    if format::looks_native(&bytes) {
-        let text =
-            String::from_utf8(bytes).map_err(|_| anyhow!("{}", tr!("files.bad_encoding")))?;
-        let project = format::read(&text).map_err(|e| anyhow!("{e}"))?;
-        *next_id += 1;
-        let mut doc = Document::from_project(*next_id, project);
-        doc.path = path.map(Path::to_path_buf);
-        if path.is_none() && doc.diagram.name.trim().is_empty() {
-            doc.diagram.name = name;
-        }
-        return Ok(vec![doc]);
-    }
     let ext = named
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if ext == "chc" {
-        let all = cardinal_legacy::read_autosave(&bytes).map_err(|e| anyhow!("{e}"))?;
-        if all.is_empty() {
-            return Err(anyhow!("{}", tr!("files.nothing_recoverable")));
-        }
-        return Ok(all
-            .into_iter()
-            .map(|imp| {
-                let mut doc = mk(imp.diagram);
-                doc.legacy = Some(LegacyOrigin {
-                    label: tr!("files.legacy_recovered").into(),
-                    warnings: imp.warnings,
-                });
-                doc.dirty = true;
-                doc
-            })
-            .collect());
-    }
-    if ext == "brmt" {
-        let parts = cardinal_legacy::read_templates(&bytes).map_err(|e| anyhow!("{e}"))?;
-        return Ok(parts
-            .into_iter()
-            .map(|t| {
-                let mut doc = mk(t.diagram);
-                doc.diagram.name = t.title;
-                doc.legacy = Some(LegacyOrigin {
-                    label: tr!("files.legacy_template").into(),
-                    warnings: Vec::new(),
-                });
-                doc
-            })
-            .collect());
-    }
-    let imp = cardinal_legacy::open(&bytes, &name).map_err(|e| anyhow!("{e}"))?;
-    let label = legacy_label(imp.format, imp.version.as_deref());
-    let mut doc = mk(imp.diagram);
-    doc.source = path.map(Path::to_path_buf);
-    doc.legacy = Some(LegacyOrigin {
-        label,
-        warnings: imp.warnings,
-    });
-    Ok(vec![doc])
-}
-
-/// Localized origin label of a legacy import, naming the format and, for serialized files, the producing version.
-fn legacy_label(format: cardinal_legacy::LegacyFormat, version: Option<&str>) -> String {
-    match (format, version) {
-        (cardinal_legacy::LegacyFormat::Xml, _) => tr!("files.legacy_xml").into(),
-        (cardinal_legacy::LegacyFormat::Serialized, Some(v)) => {
-            tr!("files.legacy_serialized", version = v).into()
-        }
-        (cardinal_legacy::LegacyFormat::Serialized, None) => {
-            tr!("files.legacy_serialized_unknown").into()
-        }
-    }
+    let registry = crate::formats::registry();
+    // The legacy format takes every file, so a format is always found.
+    let format = registry
+        .detect(&bytes, &ext)
+        .expect("the legacy format takes every file");
+    let opened = format.read(&bytes, &name).map_err(|e| anyhow!("{e}"))?;
+    Ok(opened
+        .into_iter()
+        .map(|o| {
+            *next_id += 1;
+            let mut doc = Document::from_project(*next_id, o.project);
+            match o.origin {
+                Origin::Own => {
+                    doc.path = path.map(Path::to_path_buf);
+                    if path.is_none() && doc.diagram.name.trim().is_empty() {
+                        doc.diagram.name = name.clone();
+                    }
+                }
+                // Saving asks for a file instead of writing the diagram over the picture.
+                Origin::Picture => {}
+                Origin::Imported {
+                    label,
+                    warnings,
+                    unsaved,
+                } => {
+                    doc.source = path.filter(|_| !unsaved).map(Path::to_path_buf);
+                    doc.legacy = Some(LegacyOrigin { label, warnings });
+                    doc.dirty = unsaved;
+                }
+            }
+            doc
+        })
+        .collect())
 }
 
 /// Saves the document's whole project to `path` and marks it clean.
@@ -366,13 +304,20 @@ fn legacy_label(format: cardinal_legacy::LegacyFormat, version: Option<&str>) ->
 /// truncated file. Also deletes the document's autosave.
 /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
-    let text = if is_drawio_path(path) {
-        drawio_text(&doc.project())
-    } else if is_excalidraw_path(path) {
-        cardinal_excalidraw::write(&doc.diagram)
-    } else {
-        format::write(&doc.project()).map_err(|e| anyhow!("{e}"))?
-    };
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let project = doc.project();
+    let text = crate::formats::registry()
+        .writer(&ext)
+        .and_then(|f| f.write(&project, &doc.diagram))
+        .unwrap_or_else(|| {
+            format::write(&project)
+                .map(String::into_bytes)
+                .map_err(|e| e.to_string())
+        })
+        .map_err(|e| anyhow!("{e}"))?;
     // Written next to it, then renamed: a crash never leaves half a file.
     #[cfg(not(target_family = "wasm"))]
     {
@@ -387,7 +332,7 @@ pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
             })?;
     }
     #[cfg(target_family = "wasm")]
-    write_file(path, text.as_bytes())?;
+    write_file(path, &text)?;
     doc.path = Some(path.to_path_buf());
     doc.dirty = false;
     clear_autosave(doc.id);
@@ -597,57 +542,10 @@ pub fn reveal(path: &Path) {
     let _ = path;
 }
 
-/// True when `path` names a draw.io file, which is saved in draw.io's format instead of Cardinal's.
-pub fn is_drawio_path(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(DRAWIO_EXTENSION))
-}
-
 /// Extension of draw.io files.
 pub const DRAWIO_EXTENSION: &str = "drawio";
 
 /// Extension of Excalidraw scenes.
 pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
 
-/// True when `path` names an Excalidraw scene, which holds only the active model and is saved in Excalidraw's format.
-pub fn is_excalidraw_path(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(EXCALIDRAW_EXTENSION))
-}
-
-/// A project with the one model of the Excalidraw scene `text`, named `name`.
-pub fn excalidraw_project(text: &str, name: &str) -> Result<cardinal_core::project::Project> {
-    let scene = cardinal_excalidraw::read(text).map_err(|e| anyhow!("{e}"))?;
-    let mut d = scene.diagram;
-    if !name.trim().is_empty() {
-        d.name = name.to_string();
-    }
-    let mut project = cardinal_core::project::Project::new(name);
-    project.add_model(d);
-    Ok(project)
-}
-
-/// A project with one model per page of the draw.io content `text`, named `name`.
-pub fn drawio_project(text: &str, name: &str) -> Result<cardinal_core::project::Project> {
-    let pages = cardinal_drawio::read(text).map_err(|e| anyhow!("{e}"))?;
-    let mut project = cardinal_core::project::Project::new(name);
-    for p in pages {
-        let mut d = p.diagram;
-        if d.name.trim().is_empty() {
-            d.name = p.name;
-        }
-        project.add_model(d);
-    }
-    Ok(project)
-}
-
-/// Every model of `project` as one page of a draw.io file.
-pub fn drawio_text(project: &cardinal_core::project::Project) -> String {
-    let ready: Vec<Diagram> = project
-        .models
-        .iter()
-        .map(|m| crate::render::services::drawio_ready(&m.diagram))
-        .collect();
-    let pages: Vec<(&str, &Diagram)> = ready.iter().map(|d| (d.name.as_str(), d)).collect();
-    cardinal_drawio::write(&pages)
-}
+pub use crate::formats::{drawio_project, drawio_text, excalidraw_project};

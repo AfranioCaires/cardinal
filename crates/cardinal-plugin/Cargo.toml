@@ -1,0 +1,9 @@
+[package]
+name = "cardinal-plugin"
+description = "The contract between Cardinal and the file formats it opens and saves, built in or added by plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true

@@ -138,7 +138,7 @@ impl Workspace {
             .set_title(tr!("compare.pick_title"))
             .add_filter(
                 tr!("workspace.filter_supported"),
-                crate::workspace::files::dialogs::SUPPORTED,
+                &crate::formats::readable_extensions(),
             );
         cx.spawn(async move |this, cx| {
             let Some(f) = dlg.pick_file().await else {
