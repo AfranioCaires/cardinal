@@ -210,10 +210,20 @@ fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
         .get(cardinal_core::extra::ICON)
         .and_then(|id| crate::render::services::find(id));
     match (&e.picture, icon) {
-        (Some(pic), _) => cx.out.push(Prim::Picture {
-            r: b,
-            pic: pic.clone(),
-        }),
+        (Some(pic), _) => match e.crop {
+            Some(c) => cx.out.extend([
+                Prim::Clip(Some(b)),
+                Prim::Picture {
+                    r: c.whole(b),
+                    pic: pic.clone(),
+                },
+                Prim::Clip(None),
+            ]),
+            None => cx.out.push(Prim::Picture {
+                r: b,
+                pic: pic.clone(),
+            }),
+        },
         (None, Some(icon)) => cx.out.push(Prim::Image {
             r: b,
             icon: icon.id,

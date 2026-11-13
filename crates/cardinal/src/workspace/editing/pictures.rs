@@ -120,13 +120,17 @@ impl Workspace {
     /// Gives the selected image shapes the proportions of their images back, keeping their width.
     pub fn restore_picture_shape(&mut self, cx: &mut Context<Self>) {
         self.edit_pictures(tr!("workspace.edit.restore_picture"), cx, |e| {
-            let size = e
-                .picture
-                .as_ref()
-                .and_then(|p| p.bytes())
-                .and_then(|b| crate::render::picture::size_of(&b));
-            if let Some((w, h)) = size.filter(|(w, h)| *w > 0 && *h > 0) {
-                e.bounds.h = (e.bounds.w * h as f32 / w as f32).round().max(8.0);
+            let size = match e.crop {
+                Some(c) => Some((c.w, c.h)),
+                None => e
+                    .picture
+                    .as_ref()
+                    .and_then(|p| p.bytes())
+                    .and_then(|b| crate::render::picture::size_of(&b))
+                    .map(|(w, h)| (w as f32, h as f32)),
+            };
+            if let Some((w, h)) = size.filter(|(w, h)| *w > 0.0 && *h > 0.0) {
+                e.bounds.h = (e.bounds.w * h / w).round().max(8.0);
             }
         });
     }

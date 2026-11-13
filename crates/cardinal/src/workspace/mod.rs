@@ -153,6 +153,8 @@ pub struct Workspace {
     pub hover: Option<layout::Hit>,
     /// Index of the resize handle under the pointer.
     pub hover_handle: Option<usize>,
+    /// The image whose handles crop it instead of resizing it, while it stays selected.
+    pub cropping: Option<ElementId>,
     /// Element whose connection ports are currently shown.
     pub port_owner: Option<ElementId>,
     pub over_port: bool,
@@ -412,6 +414,7 @@ impl Workspace {
             tab_drag: None,
             hover: None,
             hover_handle: None,
+            cropping: None,
             port_owner: None,
             over_port: false,
             over_link: false,

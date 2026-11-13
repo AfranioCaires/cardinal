@@ -178,6 +178,14 @@ impl Reader {
                     .and_then(cardinal_core::Picture::from_url)?;
                 let mut e = Element::new(id, shape(cardinal_core::shapes::IMAGE), bounds(v), "");
                 e.picture = Some(pic);
+                e.crop = v.get("crop").filter(|c| c.is_object()).map(|c| cardinal_core::Crop {
+                    x: num(c, "x", 0.0),
+                    y: num(c, "y", 0.0),
+                    w: num(c, "width", 1.0),
+                    h: num(c, "height", 1.0),
+                    natural_w: num(c, "naturalWidth", 1.0),
+                    natural_h: num(c, "naturalHeight", 1.0),
+                });
                 e
             }
             _ => return None,

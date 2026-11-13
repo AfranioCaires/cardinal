@@ -125,6 +125,9 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                if self.crop_target().is_some() && self.handle_at(p).is_none() {
+                    self.stop_crop();
+                }
                 if let Some((id, crate::canvas::KNOB, orig)) = self.handle_at(p) {
                     self.drag = Drag::Rotate {
                         id,
@@ -195,6 +198,9 @@ impl Workspace {
                         }
                         let on_field = self.doc().is_some_and(|d| d.field.is_some());
                         if ev.click_count >= 2 && !on_field && self.edit_text_of(id, window, cx) {
+                            return;
+                        }
+                        if ev.click_count >= 2 && self.start_crop(id, cx) {
                             return;
                         }
                         if ev.click_count >= 2 {

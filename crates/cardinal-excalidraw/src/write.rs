@@ -325,6 +325,17 @@ impl<'a> Writer<'a> {
         m.insert("fileId".into(), json!(file));
         m.insert("status".into(), json!("saved"));
         m.insert("scale".into(), json!([1, 1]));
+        let crop = e.crop.map_or(Value::Null, |c| {
+            json!({
+                "x": c.x,
+                "y": c.y,
+                "width": c.w,
+                "height": c.h,
+                "naturalWidth": c.natural_w,
+                "naturalHeight": c.natural_h,
+            })
+        });
+        m.insert("crop".into(), crop);
         m.insert("boundElements".into(), self.bound(e.id, None));
         let custom = m.entry("customData").or_insert_with(|| json!({}));
         if let Some(c) = custom.as_object_mut() {

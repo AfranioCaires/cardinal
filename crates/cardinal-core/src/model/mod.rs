@@ -17,6 +17,9 @@ mod layering;
 mod logical;
 /// Images embedded in elements, kept as `data:` URLs shared between copies.
 pub mod picture;
+/// The part of an image an element shows.
+mod crop;
+pub use crop::Crop;
 /// Groups, containers and layers: which element holds which, and what is shown.
 mod owner;
 /// Styled stretches of element text and the edits that keep them in step with it.

@@ -345,6 +345,9 @@ impl Workspace {
         if !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None) {
             return;
         }
+        if self.stop_crop() {
+            return;
+        }
         if self.close_pins(cx) {
             self.canvas_focus.focus(window, cx);
             return;

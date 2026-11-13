@@ -94,6 +94,34 @@ pub(super) fn keep_ratio(
     }
 }
 
+/// The edges `(left, top, right, bottom)` of box `orig` once handle `handle` is dragged by `(dx, dy)`.
+pub(super) fn dragged_edges(orig: Rect, handle: usize, dx: f32, dy: f32) -> (f32, f32, f32, f32) {
+    let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());
+    match handle {
+        0 => {
+            l += dx;
+            t += dy
+        }
+        1 => t += dy,
+        2 => {
+            r += dx;
+            t += dy
+        }
+        3 => r += dx,
+        4 => {
+            r += dx;
+            b += dy
+        }
+        5 => b += dy,
+        6 => {
+            l += dx;
+            b += dy
+        }
+        _ => l += dx,
+    }
+    (l, t, r, b)
+}
+
 /// Radius of a link port, in pixels.
 pub(crate) const PORT_R: f32 = 4.5;
 const PORT_OUT: f32 = 14.0;

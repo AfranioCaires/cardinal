@@ -280,6 +280,9 @@ pub struct Element {
     /// drawn turned; the others keep the value so a file read with it writes it back.
     #[serde(default, skip_serializing_if = "is_upright")]
     pub rotation: f32,
+    /// The part of [`Element::picture`] shown, or `None` for all of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<super::Crop>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -315,6 +318,7 @@ impl Element {
             extra: BTreeMap::new(),
             picture: None,
             rotation: 0.0,
+            crop: None,
         }
     }
 

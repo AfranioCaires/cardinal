@@ -29,6 +29,8 @@ mod minimap;
 mod overlay;
 /// Freehand drawing with the pen tool.
 mod pen;
+/// Cropping images: the part of the image an image shape shows.
+mod crop;
 /// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
 mod trace;
 pub mod pins;

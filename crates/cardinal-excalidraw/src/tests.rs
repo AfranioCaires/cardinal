@@ -120,6 +120,15 @@ fn images_travel_with_their_files() {
         (80.0, 40.0),
     );
     d.get_mut(id).unwrap().text = "Logo".into();
+    let crop = cardinal_core::Crop {
+        x: 10.0,
+        y: 0.0,
+        w: 50.0,
+        h: 40.0,
+        natural_w: 120.0,
+        natural_h: 40.0,
+    };
+    d.get_mut(id).unwrap().crop = Some(crop);
     let text = write(&d);
     let json: Value = serde_json::from_str(&text).unwrap();
     let file = json["elements"][0]["fileId"].as_str().unwrap();
@@ -133,6 +142,7 @@ fn images_travel_with_their_files() {
         .find(|e| e.picture.is_some())
         .unwrap();
     assert_eq!(img.picture.as_ref(), Some(&pic));
+    assert_eq!(img.crop, Some(crop));
     assert_eq!(img.bounds.w, 80.0);
     assert!(back.diagram.elements.iter().any(|e| e.text == "Logo"));
 }

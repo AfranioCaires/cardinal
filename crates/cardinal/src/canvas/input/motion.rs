@@ -133,6 +133,21 @@ impl Workspace {
                 start,
                 recorded,
             } => {
+                if self.crop_target() == Some(id) {
+                    if !recorded {
+                        self.doc_mut().unwrap().record(tr!("canvas.edit.crop"));
+                    }
+                    self.drag_crop(id, handle, orig, start, p);
+                    self.drag = Drag::Resize {
+                        id,
+                        handle,
+                        orig,
+                        start,
+                        recorded: true,
+                    };
+                    cx.notify();
+                    return;
+                }
                 let doc = self.doc_mut().unwrap();
                 if !recorded {
                     doc.record(tr!("canvas.edit.resize"));
@@ -141,29 +156,8 @@ impl Workspace {
                 let c0 = orig.center();
                 let (here, from) = (layout::spin(p, c0, -angle), layout::spin(start, c0, -angle));
                 let (dx, dy) = (here.x - from.x, here.y - from.y);
-                let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());
-                match handle {
-                    0 => {
-                        l += dx;
-                        t += dy
-                    }
-                    1 => t += dy,
-                    2 => {
-                        r += dx;
-                        t += dy
-                    }
-                    3 => r += dx,
-                    4 => {
-                        r += dx;
-                        b += dy
-                    }
-                    5 => b += dy,
-                    6 => {
-                        l += dx;
-                        b += dy
-                    }
-                    _ => l += dx,
-                }
+                let (mut l, mut t, mut r, mut b) =
+                    super::super::geometry::dragged_edges(orig, handle, dx, dy);
                 let min = 14.0;
                 if r - l < min {
                     if matches!(handle, 0 | 6 | 7) {

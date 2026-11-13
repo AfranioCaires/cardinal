@@ -195,6 +195,7 @@ impl Workspace {
                 );
             }
         }
+        self.crop_prims(&mut over, t, zoom);
         if doc.selection.len() == 1 && self.tool == Tool::Select {
             if let Some(e) = doc
                 .diagram
