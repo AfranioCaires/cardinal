@@ -93,3 +93,50 @@ fn hand_drawn_and_conceptual_lines_are_left_alone() {
     d.kind = DiagramKind::Conceptual;
     assert!(lookup(&d, d.get(l).unwrap()).is_none());
 }
+
+fn boxed(d: &mut Diagram, x: f32, y: f32) -> ElementId {
+    d.add(
+        ElementKind::Shape {
+            shape: "rect".into(),
+        },
+        Rect::new(x, y, 100.0, 60.0),
+        "",
+    )
+}
+
+fn elbow(d: &mut Diagram, a: ElementId, b: ElementId) -> ElementId {
+    let id = link(d, a, b);
+    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
+        l.smart = true;
+        l.path = LinePath::Orthogonal;
+    }
+    id
+}
+
+#[test]
+fn elbow_lines_on_free_boards_go_around_a_shape_in_the_way() {
+    let mut d = Diagram::new(DiagramKind::Free, "t");
+    let a = boxed(&mut d, 0.0, 0.0);
+    let middle = boxed(&mut d, 250.0, 0.0);
+    let b = boxed(&mut d, 500.0, 0.0);
+    let line = elbow(&mut d, a, b);
+    let pts = lookup(&d, d.get(line).unwrap()).expect("blocked elbow lines are routed");
+    let wall = d.get(middle).unwrap().bounds;
+    assert!(pts.len() > 2);
+    assert_eq!(crossings(&pts, &[wall]), 0);
+}
+
+#[test]
+fn elbow_lines_with_a_clear_way_and_tree_kinds_are_left_alone() {
+    let mut d = Diagram::new(DiagramKind::Free, "t");
+    let a = boxed(&mut d, 0.0, 0.0);
+    let b = boxed(&mut d, 500.0, 0.0);
+    let line = elbow(&mut d, a, b);
+    assert!(lookup(&d, d.get(line).unwrap()).is_none());
+    let mut d = Diagram::new(DiagramKind::OrgChart, "t");
+    let a = boxed(&mut d, 0.0, 0.0);
+    boxed(&mut d, 250.0, 0.0);
+    let b = boxed(&mut d, 500.0, 0.0);
+    let line = elbow(&mut d, a, b);
+    assert!(lookup(&d, d.get(line).unwrap()).is_none());
+}

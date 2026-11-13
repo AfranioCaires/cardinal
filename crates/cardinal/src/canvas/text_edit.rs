@@ -26,8 +26,8 @@ pub(crate) struct TextDraft {
     pub width: f32,
 }
 
-/// Whether the label of `e` is written straight on the canvas by a double click: text, ER shapes, table names and
-/// free shapes. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
+/// Whether the label of `e` is written straight on the canvas by a double click: text, ER shapes, table names,
+/// free shapes and the label in the middle of a line. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
 pub(crate) fn editable_in_place(e: &cardinal_core::Element) -> bool {
     let kind = matches!(
         e.kind,
@@ -38,8 +38,24 @@ pub(crate) fn editable_in_place(e: &cardinal_core::Element) -> bool {
             | ElementKind::Attribute(_)
             | ElementKind::Table(_)
             | ElementKind::Shape { .. }
+            | ElementKind::Line(_)
     );
     kind && e.picture.is_none() && !cardinal_core::uml::is_class_box(e)
+}
+
+/// The point halfway along polyline `pts`, where a line's label is drawn.
+fn halfway(pts: &[Point]) -> Point {
+    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = total / 2.0;
+    for w in pts.windows(2) {
+        let len = w[0].distance(w[1]);
+        if left <= len && len > 0.0 {
+            let t = left / len;
+            return Point::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
+        }
+        left -= len;
+    }
+    pts.first().copied().unwrap_or_default()
 }
 
 impl Workspace {
@@ -94,18 +110,25 @@ impl Workspace {
         };
         let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
         let b = e.bounds;
-        let top = match e.kind {
-            ElementKind::Text => b.y,
-            ElementKind::Table(_) => b.y + 2.0,
-            _ => b.y + ((b.h - size * 1.5) / 2.0).max(0.0),
+        let (at, width, size) = match e.kind {
+            ElementKind::Text => (Point::new(b.x, b.y), b.w, size),
+            ElementKind::Table(_) => (Point::new(b.x, b.y + 2.0), b.w, size),
+            ElementKind::Line(_) => {
+                let mid = halfway(&cardinal_core::layout::drawn_route(&doc.diagram, e));
+                (Point::new(mid.x - 90.0, mid.y - 20.0), 180.0, 11.5)
+            }
+            _ => {
+                let top = b.y + ((b.h - size * 1.5) / 2.0).max(0.0);
+                (Point::new(b.x, top), b.w, size)
+            }
         };
         let draft = TextDraft {
             doc: doc.id,
             model: doc.active_model.clone(),
             size,
-            at: Point::new(b.x, top),
+            at,
             id: Some(id),
-            width: b.w,
+            width,
         };
         let text = e.text.clone();
         self.open_text(draft, &text, window, cx);

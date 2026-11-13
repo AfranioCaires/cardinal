@@ -116,6 +116,10 @@ impl Workspace {
                     return;
                 }
                 if let Some((id, bend)) = self.bend_at(p) {
+                    let split = matches!(bend, crate::canvas::bends::Bend::Split(_));
+                    if ev.click_count >= 2 && split && self.edit_text_of(id, window, cx) {
+                        return;
+                    }
                     self.press_bend(id, bend, ev.click_count >= 2);
                     self.inspector.invalidate();
                     cx.notify();

@@ -1,7 +1,8 @@
-//! Obstacle-aware orthogonal routing of foreign-key lines between logical tables.
+//! Obstacle-aware orthogonal routing of foreign-key lines between logical tables, and of elbow lines on free boards.
 //!
-//! Only logical diagrams use it, and only for smart lines (see [`crate::model::Line`])
-//! that have at most two stored points and connect two different tables. A line
+//! Logical diagrams use it for smart lines (see [`crate::model::Line`]) that have at most two
+//! stored points and connect two different tables. The kinds of [`avoids_shapes`] use it for
+//! smart elbow lines between two shapes, and only when their straight path is blocked. A line
 //! first tries a straight segment between the table centers. If it crosses another
 //! table, `candidates` generates Z-shaped and L-shaped paths through free corridors
 //! between shapes and the one with fewest crossings (then shortest, with each bend
@@ -77,7 +78,29 @@ fn ends(l: &Line) -> Option<(ElementId, ElementId)> {
     (l.smart && l.points.len() <= 2 && a != b).then_some((a, b))
 }
 
+/// The kinds whose elbow lines go around the shapes in their way. Tree-like kinds keep their own elbows.
+pub fn avoids_shapes(kind: DiagramKind) -> bool {
+    matches!(
+        kind,
+        DiagramKind::Free
+            | DiagramKind::Excalidraw
+            | DiagramKind::Flowchart
+            | DiagramKind::Activity
+            | DiagramKind::SystemDesign
+            | DiagramKind::Network
+            | DiagramKind::State
+            | DiagramKind::Class
+            | DiagramKind::Dfd
+    )
+}
+
+/// Whether diagrams of `kind` are routed here at all.
+fn routed(kind: DiagramKind) -> bool {
+    kind == DiagramKind::Logical || avoids_shapes(kind)
+}
+
 fn compute(d: &Diagram) -> HashMap<ElementId, Vec<Point>> {
+    let elbows = d.kind != DiagramKind::Logical;
     let shapes: Vec<(ElementId, Rect)> = d
         .elements
         .iter()
@@ -96,18 +119,29 @@ fn compute(d: &Diagram) -> HashMap<ElementId, Vec<Point>> {
         .elements
         .iter()
         .filter_map(|e| {
-            let (a, b) = ends(e.line()?)?;
-            if !tables.contains(&a) || !tables.contains(&b) {
+            let l = e.line()?;
+            let (a, b) = ends(l)?;
+            let fits = if elbows {
+                l.path == LinePath::Orthogonal
+            } else {
+                tables.contains(&a) && tables.contains(&b)
+            };
+            if !fits {
                 return None;
             }
             let (ra, rb) = (rect.get(&a)?, rect.get(&b)?);
             let area = ra.union(rb).inflate(REACH);
+            let around = |r: &Rect| elbows && (r.contains(ra.center()) || r.contains(rb.center()));
             let others: Vec<Rect> = shapes
                 .iter()
-                .filter(|(id, r)| *id != a && *id != b && r.intersects(&area))
+                .filter(|(id, r)| *id != a && *id != b && r.intersects(&area) && !around(r))
                 .map(|(_, r)| r.inflate(MARGIN))
                 .collect();
-            let mut r = plan(ra, rb, &others, &corr, &area);
+            let mut r = if elbows {
+                plan_elbow(ra, rb, &others, &corr, &area)?
+            } else {
+                plan(ra, rb, &others, &corr, &area)
+            };
             (r.line, r.a, r.b) = (e.id, a, b);
             Some(r)
         })
@@ -127,7 +161,7 @@ fn fingerprint(d: &Diagram) -> u64 {
             ElementKind::Line(l) => {
                 mix(l.a.element.map_or(u64::MAX, |x| x.0 as u64));
                 mix(l.b.element.map_or(u64::MAX, |x| x.0 as u64));
-                mix(l.points.len() as u64 * 2 + l.smart as u64);
+                mix(l.points.len() as u64 * 4 + l.smart as u64 * 2 + (l.path == LinePath::Orthogonal) as u64);
             }
             kind => {
                 let b = e.bounds;
@@ -148,7 +182,7 @@ fn fingerprint(d: &Diagram) -> u64 {
 
 /// The route the router chose for the line `le`, or `None` when the router leaves that line alone.
 pub fn lookup(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
-    if d.kind != DiagramKind::Logical {
+    if !routed(d.kind) {
         return None;
     }
     ends(le.line()?)?;
@@ -173,7 +207,7 @@ pub fn with_routes<R>(d: &Diagram, f: impl FnOnce() -> R) -> R {
         return f();
     }
     let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
-    let pin_before = (d.kind == DiagramKind::Logical)
+    let pin_before = routed(d.kind)
         .then(|| PINNED.with(|p| p.replace(Some((here, routes_for(d))))));
     let out = f();
     if let Some(before) = pin_before {

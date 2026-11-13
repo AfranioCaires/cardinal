@@ -56,6 +56,19 @@ pub(super) fn candidates(ra: &Rect, rb: &Rect, corr: &Corridors, area: &Rect) ->
     out
 }
 
+/// For an elbow line: the corridor route that crosses fewer shapes than the straight path, or `None` when the straight
+/// path crosses nothing, so a line with a clear way keeps its own elbow.
+pub(super) fn plan_elbow(
+    ra: &Rect,
+    rb: &Rect,
+    others: &[Rect],
+    corr: &Corridors,
+    area: &Rect,
+) -> Option<Route> {
+    let r = plan(ra, rb, others, corr, area);
+    (r.pts.len() > 2).then_some(r)
+}
+
 pub(super) fn plan(ra: &Rect, rb: &Rect, others: &[Rect], corr: &Corridors, area: &Rect) -> Route {
     let (ca, cb) = (ra.center(), rb.center());
     let straight = Route {

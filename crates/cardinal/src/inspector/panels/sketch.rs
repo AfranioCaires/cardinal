@@ -1,4 +1,4 @@
-use cardinal_core::{extra, Color, Element, ElementKind, Font};
+use cardinal_core::{extra, Bends, Color, Element, ElementKind, Font, LinePath};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
 
@@ -202,6 +202,36 @@ impl Workspace {
                         e.extra.insert(extra::EDGES.into(), "round".into());
                     } else {
                         e.extra.remove(extra::EDGES);
+                    }
+                },
+            ));
+        }
+        let freehand = e.extra.contains_key(extra::FREEHAND);
+        if let Some(l) = e.line().filter(|_| !freehand) {
+            let kind = if l.path == LinePath::Orthogonal {
+                2
+            } else {
+                (l.bends == Bends::Curved) as usize
+            };
+            out.push(self.sketch_pick(
+                t,
+                "sk-arrow",
+                tr!("inspector.sketch.arrow_type"),
+                &[
+                    tr!("inspector.sketch.arrow_sharp"),
+                    tr!("inspector.sketch.arrow_curved"),
+                    tr!("inspector.sketch.arrow_elbow"),
+                ],
+                kind,
+                cx,
+                |e, i| {
+                    if let Some(l) = e.line_mut() {
+                        l.path = [LinePath::Straight, LinePath::Straight, LinePath::Orthogonal][i];
+                        l.bends = [Bends::Sharp, Bends::Curved, Bends::Sharp][i];
+                        if i == 2 {
+                            l.points.truncate(2);
+                            l.smart = true;
+                        }
                     }
                 },
             ));
