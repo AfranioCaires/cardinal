@@ -180,7 +180,8 @@ impl Workspace {
                             cx.notify();
                             return;
                         }
-                        if ev.click_count >= 2 && self.edit_text_of(id, window, cx) {
+                        let on_field = self.doc().is_some_and(|d| d.field.is_some());
+                        if ev.click_count >= 2 && !on_field && self.edit_text_of(id, window, cx) {
                             return;
                         }
                         if ev.click_count >= 2 {

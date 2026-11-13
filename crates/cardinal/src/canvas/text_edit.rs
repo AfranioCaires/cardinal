@@ -26,6 +26,22 @@ pub(crate) struct TextDraft {
     pub width: f32,
 }
 
+/// Whether the label of `e` is written straight on the canvas by a double click: text, ER shapes, table names and
+/// free shapes. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
+pub(crate) fn editable_in_place(e: &cardinal_core::Element) -> bool {
+    let kind = matches!(
+        e.kind,
+        ElementKind::Text
+            | ElementKind::Entity
+            | ElementKind::AssociativeEntity
+            | ElementKind::Relationship
+            | ElementKind::Attribute(_)
+            | ElementKind::Table(_)
+            | ElementKind::Shape { .. }
+    );
+    kind && e.picture.is_none() && !cardinal_core::uml::is_class_box(e)
+}
+
 impl Workspace {
     /// Opens the canvas editor over `draft` holding `text`, and focuses it once the click that opened it is done.
     fn open_text(
@@ -64,7 +80,8 @@ impl Workspace {
         self.open_text(draft, "", window, cx);
     }
 
-    /// Opens the canvas editor over text element `id`. Returns false, doing nothing, when `id` is not text.
+    /// Opens the canvas editor over the label of element `id`. Returns false, doing nothing, when its text isn't
+    /// written on the canvas (see [`editable_in_place`]).
     pub(crate) fn edit_text_of(
         &mut self,
         id: ElementId,
@@ -72,20 +89,23 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(doc) = self.doc() else { return false };
-        let Some(e) = doc
-            .diagram
-            .get(id)
-            .filter(|e| matches!(e.kind, ElementKind::Text))
-        else {
+        let Some(e) = doc.diagram.get(id).filter(|e| editable_in_place(e) && !e.locked) else {
             return false;
+        };
+        let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
+        let b = e.bounds;
+        let top = match e.kind {
+            ElementKind::Text => b.y,
+            ElementKind::Table(_) => b.y + 2.0,
+            _ => b.y + ((b.h - size * 1.5) / 2.0).max(0.0),
         };
         let draft = TextDraft {
             doc: doc.id,
             model: doc.active_model.clone(),
-            size: e.style.font.as_ref().map_or(12.0, |f| f.size),
-            at: Point::new(e.bounds.x, e.bounds.y),
+            size,
+            at: Point::new(b.x, top),
             id: Some(id),
-            width: e.bounds.w,
+            width: b.w,
         };
         let text = e.text.clone();
         self.open_text(draft, &text, window, cx);

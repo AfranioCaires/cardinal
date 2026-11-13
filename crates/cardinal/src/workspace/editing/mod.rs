@@ -268,10 +268,17 @@ impl Workspace {
         }
     }
 
-    /// Starts renaming the selected element or field by focusing the matching inspector input; ignored for kinds without a name.
+    /// Starts renaming the selected element on the canvas when its label is written there, otherwise the element or
+    /// field in the inspector; ignored for kinds without a name.
     pub fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let field = doc.field.is_some();
+        if let [id] = doc.selection[..] {
+            if !field && self.edit_text_of(id, window, cx) {
+                return;
+            }
+        }
+        let Some(doc) = self.doc() else { return };
         let named = doc.selection.len() == 1
             && doc.diagram.get(doc.selection[0]).is_some_and(|e| {
                 matches!(
