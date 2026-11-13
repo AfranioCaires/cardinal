@@ -149,7 +149,8 @@ impl Workspace {
             .map_or(tr!("canvas.comment").to_string(), |n| {
                 tr!("canvas.on_element", name = n)
             });
-        let (left, top) = card_origin(x, y, w, h, 220.0);
+        let tall = 34.0 + (60.0 * (1 + replies.len()) as f32).min(260.0) + 107.0;
+        let (left, top) = card_origin(x, y, w, h, tall);
         let tool = |name: &str, icon: IconName, active: bool, tip: &'static str| {
             ui::icon_button(
                 t,
@@ -245,7 +246,8 @@ impl Workspace {
             .map_or(tr!("canvas.new_comment").to_string(), |n| {
                 tr!("canvas.comment_on", name = n)
             });
-        let (left, top) = card_origin(x, y, w, h, 150.0);
+        let tall = [150.0, 184.0][self.settings.author.is_empty() as usize];
+        let (left, top) = card_origin(x, y, w, h, tall);
         card_frame(t, left, top, cx)
             .child(
                 div()
@@ -418,6 +420,9 @@ pub(super) fn entry(t: &Tokens, c: &Comment) -> impl IntoElement {
         )
 }
 
+/// Tallest the hover preview gets; a long first comment is cut.
+const PREVIEW_H: f32 = 140.0;
+
 /// The compact card shown while hovering a pin: the first comment and the number of replies.
 pub(super) fn preview_card(
     t: &Tokens,
@@ -425,7 +430,7 @@ pub(super) fn preview_card(
     replies: usize,
     (x, y, w, h): (f32, f32, f32, f32),
 ) -> AnyElement {
-    let (left, top) = card_origin(x, y, w, h, 90.0);
+    let (left, top) = card_origin(x, y, w, h, PREVIEW_H);
     let more = match replies {
         0 => String::new(),
         n => tr_n!("canvas.replies", n),
@@ -435,6 +440,8 @@ pub(super) fn preview_card(
         .left(px(left))
         .top(px(top))
         .w(px(CARD_W - 40.0))
+        .max_h(px(PREVIEW_H))
+        .overflow_hidden()
         .p(px(10.0))
         .flex()
         .flex_col()

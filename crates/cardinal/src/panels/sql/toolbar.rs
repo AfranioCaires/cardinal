@@ -90,7 +90,7 @@ impl Workspace {
                     }))
             });
             gpui::deferred(
-                div()
+                ui::popover(t)
                     .absolute()
                     .top(px(34.0))
                     .left(px(10.0))
@@ -98,11 +98,6 @@ impl Workspace {
                     .p(px(4.0))
                     .flex()
                     .flex_col()
-                    .rounded(px(6.0))
-                    .bg(t.raised)
-                    .border_1()
-                    .border_color(t.hairline)
-                    .shadow_md()
                     .occlude()
                     .children(items),
             )

@@ -278,13 +278,13 @@ impl Workspace {
                     .justify_end()
                     .gap(px(6.0))
                     .child(
-                        ui::button(t, "connect-cancel", tr!("connect.cancel"), Kind::Quiet)
+                        ui::dialog_button(t, "connect-cancel", tr!("connect.cancel"), Kind::Quiet)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_connect(window, cx)),
                             ),
                     )
                     .child(
-                        ui::button(
+                        ui::dialog_button(
                             t,
                             "connect-go",
                             if busy {

@@ -125,11 +125,11 @@ impl Workspace {
                 .w(px(W))
                 .flex()
                 .flex_col()
-                .rounded(px(7.0))
+                .rounded(px(8.0))
                 .bg(t.raised)
                 .border_1()
-                .border_color(t.hairline)
-                .shadow_lg()
+                .border_color(t.hairline_strong)
+                .shadow_md()
                 .occlude()
         };
         let submenu = m.sub.and_then(|(s, k)| match &entries[s] {

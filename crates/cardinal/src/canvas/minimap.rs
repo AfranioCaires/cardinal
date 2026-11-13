@@ -181,16 +181,11 @@ impl Workspace {
         let v = map.to_map(view);
         let menu = self.minimap_menu.then(|| {
             let hov = t.hover;
-            div()
+            crate::ui::popover(t)
                 .absolute()
                 .right(px(MARGIN))
                 .bottom(px(MARGIN + H + 4.0))
                 .p(px(4.0))
-                .rounded(px(6.0))
-                .bg(t.raised)
-                .border_1()
-                .border_color(t.hairline)
-                .shadow_md()
                 .occlude()
                 .child(
                     div()

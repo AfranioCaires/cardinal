@@ -121,36 +121,17 @@ pub(crate) fn swatches(
     highlight: bool,
     cx: &Context<Workspace>,
 ) -> AnyElement {
-    let hov = t.hover;
-    let cell = |id: SharedString| {
-        div()
-            .id(id)
-            .size(px(20.0))
-            .flex_none()
-            .rounded(px(4.0))
-            .border_1()
-            .border_color(t.hairline_strong)
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .justify_center()
-    };
-    let theme = cell(SharedString::from(format!("{prefix}-none")))
-        .bg(t.sheet)
-        .hover(move |s| s.bg(hov))
-        .when(current.is_none(), |d| d.border_2().border_color(t.accent))
+    let swatch = crate::inspector::colors::swatch;
+    let theme = swatch(t, format!("{prefix}-none"), None, None, current.is_none(), 18.0, false)
         .tooltip(|w, cx| {
             gpui_component::tooltip::Tooltip::new(tr!("canvas.format.theme_color")).build(w, cx)
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.format_pop = None;
             this.format_color(None, highlight, cx)
-        }))
-        .child(ui::icon(IconName::X, t.text_muted, 11.0));
+        }));
     let picks = colors.iter().enumerate().map(|(i, &c)| {
-        cell(SharedString::from(format!("{prefix}-{i}")))
-            .bg(rgba(c))
-            .when(current == Some(c), |d| d.border_2().border_color(t.accent))
+        swatch(t, format!("{prefix}-{i}"), Some(c), None, current == Some(c), 18.0, false)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.format_pop = None;
                 this.format_color(Some(c), highlight, cx)
@@ -159,7 +140,7 @@ pub(crate) fn swatches(
     });
     div()
         .flex()
-        .gap(px(5.0))
+        .gap(px(2.0))
         .child(theme)
         .children(picks)
         .into_any_element()

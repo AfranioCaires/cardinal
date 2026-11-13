@@ -162,6 +162,26 @@ pub fn icon_button_if(
         ))
 }
 
+/// The surface of every floating menu and popover: raised, with a strong hairline and a soft shadow.
+pub fn popover(t: &Tokens) -> Div {
+    div()
+        .rounded(px(8.0))
+        .bg(t.raised)
+        .border_1()
+        .border_color(t.hairline_strong)
+        .shadow_md()
+}
+
+/// A text button sized for a dialog's footer, 30 pixels high.
+pub fn dialog_button(
+    t: &Tokens,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: Kind,
+) -> Stateful<Div> {
+    button(t, id, label, kind).h(px(30.0)).px(px(14.0))
+}
+
 /// A small heading that separates groups of fields in a panel.
 pub fn section_label(t: &Tokens, text: &str) -> impl IntoElement {
     div()

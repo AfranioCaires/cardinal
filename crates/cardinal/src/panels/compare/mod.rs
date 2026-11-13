@@ -147,17 +147,15 @@ impl Workspace {
             tr!("compare.migration_show"),
             tr!("compare.migration_hide"),
         ][c.migration as usize];
-        let mut menu = div()
+        let mut menu = ui::popover(t)
+            .id("cmp-sources")
             .absolute()
             .top(px(34.0))
             .left(px(0.0))
             .w(px(320.0))
+            .max_h(px(320.0))
+            .overflow_y_scroll()
             .py(px(4.0))
-            .bg(t.panel)
-            .border_1()
-            .border_color(t.hairline)
-            .rounded(px(6.0))
-            .shadow_lg()
             .flex()
             .flex_col();
         for (i, s) in c.sources.iter().enumerate() {
