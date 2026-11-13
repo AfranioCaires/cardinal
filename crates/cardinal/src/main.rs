@@ -48,7 +48,7 @@ mod canvas;
 mod cli;
 mod cursor;
 mod doc;
-/// The file formats Cardinal opens and saves, each one registered through the plugin contract.
+/// The file formats Cardinal opens and saves, tried in order through one registry.
 mod formats;
 mod inspector;
 mod io;

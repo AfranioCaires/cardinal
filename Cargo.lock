@@ -703,7 +703,6 @@ dependencies = [
  "cardinal-interop",
  "cardinal-layout",
  "cardinal-legacy",
- "cardinal-plugin",
  "cardinal-reverse",
  "cardinal-sql",
  "dirs 6.0.0",
@@ -810,13 +809,6 @@ dependencies = [
  "cardinal-i18n",
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "cardinal-plugin"
-version = "4.0.0-alpha.1"
-dependencies = [
- "cardinal-core",
 ]
 
 [[package]]

@@ -20,7 +20,6 @@ cardinal-analysis.workspace = true
 cardinal-i18n.workspace = true
 cardinal-drawio.workspace = true
 cardinal-excalidraw.workspace = true
-cardinal-plugin.workspace = true
 gpui = { package = "gpui-pre", version = "=0.3.11" }
 # Single-threaded: the multithreaded wasm build needs nightly Rust.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", default-features = false }

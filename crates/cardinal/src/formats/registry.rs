@@ -1,7 +1,7 @@
 use cardinal_core::project::Project;
 use cardinal_core::Diagram;
 
-/// A file format Cardinal opens, saves, or both: built in, or brought by a plugin.
+/// A file format Cardinal opens, saves, or both.
 ///
 /// Formats speak in [`Project`]s, the same model the editor and the native file use, so a format never touches the
 /// editor itself. Every method is called on the main thread and must not block for long.
@@ -101,14 +101,6 @@ impl Registry {
             .map(|f| f.as_ref())
     }
 
-    /// The format with id `id`.
-    pub fn get(&self, id: &str) -> Option<&dyn Format> {
-        self.formats
-            .iter()
-            .find(|f| f.id() == id)
-            .map(|f| f.as_ref())
-    }
-
     /// Every format, in the order they are tried.
     pub fn all(&self) -> impl Iterator<Item = &dyn Format> {
         self.formats.iter().map(|f| f.as_ref())
@@ -151,6 +143,6 @@ mod tests {
         assert_eq!(r.detect(b"", "x").map(|f| f.id()), Some("b"));
         assert_eq!(r.writer("y").map(|f| f.id()), Some("a"));
         let d = Diagram::new(DiagramKind::Free, "d");
-        assert!(r.get("a").unwrap().write(&Project::new("p"), &d).is_none());
+        assert!(r.writer("y").unwrap().write(&Project::new("p"), &d).is_none());
     }
 }

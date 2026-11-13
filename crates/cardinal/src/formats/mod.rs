@@ -3,9 +3,13 @@ use std::sync::OnceLock;
 use cardinal_core::project::Project;
 use cardinal_core::{format, Diagram};
 use cardinal_i18n::tr;
-use cardinal_plugin::{Format, Opened, Origin, Registry};
 
 use crate::render::embed::{self, Embedded};
+
+/// What every file format answers and the registry that tries them in order.
+mod registry;
+
+pub use registry::{Format, Opened, Origin, Registry};
 
 /// The formats of this session: the built-in ones, in the order files are recognized.
 pub fn registry() -> &'static Registry {
