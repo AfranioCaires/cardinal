@@ -1,0 +1,66 @@
+imported_model = "Modelo importado"
+
+[dialect]
+generic = "SQL genérico"
+
+[error]
+syntax = "Línea {line}: {message}"
+no_tables = "No se encontraron tablas."
+connect = "No se pudo conectar al servidor {host}:{port}. Revisa la dirección, el puerto y si el servidor está en marcha. ({detail})"
+auth = "Usuario o contraseña incorrectos para \"{user}\"."
+no_database = "La base de datos \"{name}\" no existe en el servidor."
+query = "Error al leer la estructura de la base de datos: {detail}"
+
+[live]
+native_only = "La conexión directa a la base de datos solo está disponible en la app instalada. En la versión web, importa el script SQL de la base de datos."
+sqlserver_unavailable = "La conexión directa a SQL Server aún no está disponible. Genera el script de la base de datos en SQL Server Management Studio (Generate Scripts) e impórtalo como SQL con el dialecto SQL Server."
+
+[ddl]
+unrecognized = "Línea {line}: sentencia \"{keyword}\" no reconocida ({msg}); se ignoró."
+alter_unknown_table = "Línea {line}: ALTER TABLE sobre \"{name}\", que no se creó en el script; se ignoró."
+alter_ignored = "Línea {line}: se ignoró el cambio \"{operation}\" sobre \"{name}\"."
+statement_ignored = "Línea {line}: se ignoró la sentencia \"{keyword}\" (solo se importan CREATE TABLE y ALTER TABLE)."
+duplicate_table = "Línea {line}: la tabla \"{name}\" ya se había creado antes; se ignoró la nueva definición."
+multiple_pk = "Línea {line}: la tabla \"{name}\" tiene más de una clave primaria; vale la última."
+
+[prisma]
+model_name = "Modelo Prisma"
+expected_block = "se esperaba \"model\", \"enum\", \"datasource\" o \"generator\", se encontró \"{found}\"."
+no_name = "\"{kw}\" sin nombre."
+expected_brace = "se esperaba \"{\" después de \"{kw} {name}\"."
+unclosed_block = "el bloque \"{kw} {name}\" no se cerró con \"}\"."
+field_no_type = "campo \"{field}\" sin tipo en el modelo \"{name}\"."
+view_as_table = "Línea {line}: \"view {name}\" se importó como tabla."
+composite_type_ignored = "Línea {line}: se ignoró el tipo compuesto \"{name}\" (MongoDB)."
+mongodb = "El proveedor es MongoDB, que no es relacional: las colecciones se importaron como tablas."
+unknown_type = "Línea {line}: tipo desconocido \"{ty}\" en el campo \"{model}.{field}\"; se mantuvo tal cual."
+scalar_list = "Línea {line}: la lista escalar \"{model}.{field}\" solo existe en PostgreSQL."
+enum_as_varchar = "El enum \"{name}\" pasó a VARCHAR con una restricción CHECK en las columnas que lo usan."
+implicit_needs_id = "La relación N:N implícita \"{name}\" necesita un campo @id simple en ambos modelos; se ignoró."
+implicit_join = "La relación N:N implícita entre \"{a}\" y \"{b}\" generó la tabla de unión \"{name}\" (columnas A y B), como hace Prisma."
+
+[schema]
+what_pk = "la clave primaria"
+what_unique = "una restricción UNIQUE"
+what_fk = "la clave foránea"
+what_fk_from = "la clave foránea de \"{table}\""
+missing_column = "Tabla \"{table}\": {what} hace referencia a la columna \"{column}\", que no existe; se ignoró la restricción."
+fk_unknown_table = "Tabla \"{table}\": la clave foránea referencia a \"{referenced}\", que no se encontró; se ignoró."
+fk_no_columns = "Tabla \"{table}\": la clave foránea a \"{referenced}\" no indica columnas y la tabla referenciada no tiene clave primaria; se ignoró."
+fk_column_count = "Tabla \"{table}\": la clave foránea a \"{referenced}\" tiene distinta cantidad de columnas; se ignoró."
+
+[suggest]
+conceptual_name = "{name} (conceptual)"
+self_relationship = "Autorrelación"
+entity = "La tabla \"{table}\" se convierte en la entidad \"{entity}\" con {count} atributo(s)"
+entity_no_pk = "; no tiene clave primaria, así que la entidad no tiene identificador."
+entity_weak = "; su clave primaria está formada solo por claves foráneas, así que se identifica por las relaciones (entidad débil)."
+entity_identifier = "; la clave primaria ({columns}) se convierte en el identificador."
+nn = "La tabla \"{table}\" tiene una clave primaria compuesta solo por las claves foráneas a \"{a}\" y \"{b}\": se convierte en la relación N:N \"{table}\"."
+nn_attributes = "La tabla \"{table}\" tiene una clave primaria compuesta solo por las claves foráneas a \"{a}\" y \"{b}\": se convierte en la relación N:N \"{table}\", y las columnas restantes ({columns}) pasan a ser atributos de la relación."
+nn_cardinality = "Las cardinalidades mínimas de una N:N no aparecen en el modelo lógico; se sugirió (0,n) en ambos lados."
+fk = "La clave foránea ({columns}) de \"{table}\" a \"{parent}\" se convierte en la relación {kind} \"{name}\": cada {table} se enlaza con a lo sumo un {parent}"
+fk_optional = "; como la columna acepta nulos, el lado de \"{parent}\" quedó en (0,1)."
+fk_required = "; como la columna es obligatoria, el lado de \"{parent}\" quedó en (1,1)."
+fk_one_one = " Las columnas también son una clave de \"{table}\", así que cada {parent} tiene a lo sumo un {table}."
+fk_in_pk = " La clave foránea forma parte de la clave primaria de \"{table}\": puede ser una relación 1:1 o \"{table}\" es una entidad débil, identificada por \"{parent}\"."

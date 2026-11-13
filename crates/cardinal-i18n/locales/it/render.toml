@@ -1,0 +1,7 @@
+image_too_big = "immagine troppo grande"
+notation.chen = "Chen (1:N)"
+notation.crows_foot = "Zampa di gallina"
+notation.min_max = "(min,max)"
+notation.uml = "UML (1..*)"
+pdf.author = "Autore: {name}"
+pdf.diagram = "Diagramma"

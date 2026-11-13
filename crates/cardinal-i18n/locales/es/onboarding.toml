@@ -1,0 +1,40 @@
+back = "Atrás"
+next = "Continuar"
+done = "Empezar a usar Cardinal"
+step = "{n} de 3"
+ready = "Todo listo. Cambia lo que quieras en Configuración."
+
+[welcome]
+tagline = "Diagramas para datos, sistemas y procesos."
+start = "Empezar"
+hint = "Toma menos de un minuto."
+
+[language]
+title = "¿Qué idioma?"
+subtitle = "Menús, paneles y mensajes. Tomamos el de tu sistema."
+switch = "cambiar"
+
+[look]
+title = "¿Cómo quieres que se vea Cardinal?"
+subtitle = "Claro, oscuro o según el sistema, y el color que marca la selección y las acciones."
+mode = "Modo"
+accent = "Acento"
+
+[canvas]
+title = "¿Y el área de dibujo?"
+subtitle = "El fondo detrás de los diagramas y cuánto muestra la barra de herramientas."
+background = "Fondo"
+rail = "Barra de herramientas"
+rail_hint = "Cámbiala cuando quieras con Ctrl+Shift+B."
+
+[preview]
+tab = "Tienda en línea"
+primary = "Convertir a lógico"
+customer = "Cliente"
+order = "Pedido"
+places = "Realiza"
+name = "Nombre"
+saved = "Guardado"
+navigate = "Navegar"
+elements = "Elementos"
+connect = "Conectar"

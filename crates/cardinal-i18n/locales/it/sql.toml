@@ -1,0 +1,60 @@
+fk_cycle = "C'è un ciclo di chiavi esterne; le istruzioni DROP TABLE potrebbero fallire senza CASCADE."
+
+[severity]
+info = "Informazione"
+warning = "Avviso"
+error = "Errore"
+
+[dialect]
+generic = "SQL generico"
+
+[type]
+unknown = "tipo \"{raw}\" non riconosciuto; mantenuto così com'è"
+varchar_no_size = "VARCHAR senza lunghezza; usato {used}"
+oracle_time = "Oracle non ha il tipo TIME; usato TIMESTAMP"
+
+[constraint]
+primary_key = "Chiave primaria"
+unique = "Vincolo UNIQUE"
+foreign_key = "Chiave esterna"
+
+[change]
+table_added = "Tabella \"{table}\" creata."
+table_removed = "Tabella \"{table}\" eliminata."
+table_renamed = "Tabella \"{from}\" rinominata in \"{to}\"."
+column_added = "Colonna \"{table}.{column}\" aggiunta."
+column_removed = "Colonna \"{table}.{column}\" eliminata."
+column_renamed = "Colonna \"{table}.{from}\" rinominata in \"{to}\"."
+column_type_changed = "Tipo di \"{table}.{column}\" cambiato da {from} a {to}."
+column_complement_changed = "Modificatori di \"{table}.{column}\" cambiati da \"{from}\" a \"{to}\"."
+constraint_added = "{kind} aggiunto a \"{table}\"."
+constraint_removed = "{kind} rimosso da \"{table}\"."
+
+[manual]
+auto_increment = "L'auto-incremento"
+complement_part = "Parte dei modificatori"
+default = "Il DEFAULT"
+
+[problem]
+table_dropped = "La tabella \"{table}\" verrà eliminata e i suoi dati andranno persi."
+column_dropped = "La colonna \"{table}.{column}\" verrà eliminata e i suoi dati andranno persi."
+column_narrowed = "La colonna \"{table}.{column}\" passa da {from} a {to}, il che può troncare o perdere dati."
+column_not_null = "La colonna \"{table}.{column}\" diventa NOT NULL; fallisce se ci sono valori nulli."
+unnamed_constraint = "Il vincolo senza nome di \"{table}\" ha un nome generato dal DBMS; controlla \"{name}\"."
+new_column_not_null = "La nuova colonna \"{table}.{column}\" è NOT NULL senza DEFAULT; fallisce se la tabella contiene righe."
+manual_change = "{what} di \"{table}.{column}\" non può essere modificato automaticamente; correggi lo script."
+sqlite_same_affinity = "In SQLite, il nuovo tipo di \"{table}.{column}\" ha la stessa affinità; niente da cambiare."
+sqlite_rebuild = "La tabella \"{table}\" verrà ricostruita: SQLite non può cambiarlo con ALTER TABLE."
+unknown_action = "Azione \"ON {which} {action}\" in \"{table}\" non riconosciuta; mantenuta così com'è."
+oracle_on_update = "Oracle non supporta ON UPDATE {action}; clausola omessa in \"{table}\"."
+oracle_set_default = "Oracle non supporta ON DELETE SET DEFAULT; clausola omessa in \"{table}\"."
+sqlserver_restrict = "SQL Server non ha RESTRICT; usato NO ACTION in \"{table}\"."
+mysql_set_default = "InnoDB (MySQL) rifiuta ON {which} SET DEFAULT in \"{table}\"."
+fk_no_table = "La chiave esterna in \"{table}\" non ha una tabella referenziata."
+fk_field_count = "La chiave esterna da \"{table}\" a \"{referenced}\" ha un numero di campi diverso."
+fk_type_mismatch = "\"{table}.{field}\" ({field_type}) e \"{ref_table}.{ref_field}\" ({ref_type}) hanno tipi diversi."
+field_no_type = "Il campo \"{table}.{field}\" non ha un tipo di dato."
+field_note = "Campo \"{table}.{field}\": {note}."
+sqlite_autoincrement = "In SQLite, l'auto-incremento è possibile solo su una chiave primaria a colonna singola; \"{table}.{field}\" è diventato INTEGER."
+table_no_fields = "La tabella \"{table}\" non ha campi."
+table_no_pk = "La tabella \"{table}\" non ha una chiave primaria."
