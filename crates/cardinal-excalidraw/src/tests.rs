@@ -181,3 +181,22 @@ fn shapes_keep_their_angle_both_ways() {
     let angle = out["elements"][0]["angle"].as_f64().unwrap();
     assert!((angle - std::f64::consts::FRAC_PI_2).abs() < 1e-4, "{angle}");
 }
+
+#[test]
+fn frames_hold_their_shapes_both_ways() {
+    let scene = r#"{"type": "excalidraw", "elements": [
+      { "id": "f", "type": "frame", "x": 0, "y": 0, "width": 300, "height": 200, "name": "Login" },
+      { "id": "r", "type": "rectangle", "x": 20, "y": 20, "width": 80, "height": 40, "frameId": "f" }
+    ]}"#;
+    let got = read(scene).unwrap();
+    let d = &got.diagram;
+    let frame = d.elements.iter().find(|e| cardinal_core::shapes::is_frame(e)).unwrap();
+    assert_eq!(frame.text, "Login");
+    let held = d.elements.iter().find(|e| !cardinal_core::shapes::is_frame(e)).unwrap();
+    assert_eq!(held.owner, Some(frame.id));
+    let out: Value = serde_json::from_str(&write(d)).unwrap();
+    let els = out["elements"].as_array().unwrap();
+    let f = els.iter().find(|v| v["type"] == "frame").unwrap();
+    assert_eq!(f["name"], "Login");
+    assert!(els.iter().any(|v| v["type"] == "rectangle" && v["frameId"] == f["id"]));
+}

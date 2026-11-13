@@ -154,6 +154,23 @@ pub enum Prim {
         r: Rect,
         pic: cardinal_core::Picture,
     },
+    /// With a rectangle, starts clipping what follows to it, inside any clip already started; with `None`, ends the
+    /// last clip started. The contents of an Excalidraw frame are drawn between the two.
+    Clip(Option<Rect>),
+}
+
+/// Index of the `Prim::Clip(None)` that ends the clip `prims` are drawn in, or the length of `prims` when none does.
+pub fn clip_end(prims: &[Prim]) -> usize {
+    let mut depth = 0usize;
+    for (i, p) in prims.iter().enumerate() {
+        match p {
+            Prim::Clip(Some(_)) => depth += 1,
+            Prim::Clip(None) if depth == 0 => return i,
+            Prim::Clip(None) => depth -= 1,
+            _ => {}
+        }
+    }
+    prims.len()
 }
 
 /// Options for [`build`].
@@ -499,12 +516,17 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
         pen(&mut cx[from..], e, excalidraw);
-        if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
+        let frame = cardinal_core::shapes::is_frame(e);
+        if sketchy && !frame && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
             sketch::roughen(cx, from, sketch::Look::of(e, rough));
         }
         let angle = layout::turn(e);
         if angle != 0.0 {
             turn::turn(&mut cx[from..], layout::drawn_bounds(e).center(), angle);
+        }
+        if let Some(f) = frame_of(d, e) {
+            cx.insert(from, Prim::Clip(Some(layout::drawn_bounds(f))));
+            cx.push(Prim::Clip(None));
         }
     };
     for layer in 0..d.layers.len().max(1) {
@@ -540,6 +562,13 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         }
     }
     cx.out
+}
+
+/// The Excalidraw frame holding `e`, whose bounds clip it.
+fn frame_of<'a>(d: &'a Diagram, e: &Element) -> Option<&'a Element> {
+    e.owner
+        .and_then(|o| d.get(o))
+        .filter(|f| cardinal_core::shapes::is_frame(f))
 }
 
 /// Whether `d` is drawn as a hand sketch.
@@ -629,7 +658,15 @@ pub fn key_tag(f: &cardinal_core::Field) -> &'static str {
 /// Besides the elements this covers what is drawn outside them, such as line labels and self-loops; text
 /// width is estimated at 0.56 em per character.
 pub fn bounds(d: &Diagram) -> Rect {
-    let Some(elements) = layout::extent(d) else {
+    let Some(elements) = cardinal_core::route::with_routes(d, || {
+        d.elements
+            .iter()
+            .filter_map(|e| {
+                let r = layout::element_rect(d, e);
+                frame_of(d, e).map_or(Some(r), |f| r.intersection(&layout::drawn_bounds(f)))
+            })
+            .reduce(|a, b| a.union(&b))
+    }) else {
         return Rect::new(0.0, 0.0, 400.0, 300.0);
     };
     let t = Tokens::light();
@@ -640,10 +677,26 @@ pub fn bounds(d: &Diagram) -> Rect {
         dim_others: false,
         keep_ink: false,
     };
-    build(d, &paint)
-        .iter()
-        .filter_map(drawn_extent)
-        .fold(elements, |acc, r| acc.union(&r))
+    let mut clips: Vec<Rect> = Vec::new();
+    let mut out = elements;
+    for p in &build(d, &paint) {
+        match p {
+            Prim::Clip(Some(r)) => clips.push(clips.last().and_then(|c| c.intersection(r)).unwrap_or(*r)),
+            Prim::Clip(None) => {
+                clips.pop();
+            }
+            _ => {
+                let seen = drawn_extent(p).and_then(|r| match clips.last() {
+                    Some(c) => r.intersection(c),
+                    None => Some(r),
+                });
+                if let Some(r) = seen {
+                    out = out.union(&r);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Area a primitive covers, or `None` for an empty path.
@@ -653,6 +706,7 @@ fn drawn_extent(p: &Prim) -> Option<Rect> {
         | Prim::Ellipse { r, .. }
         | Prim::Image { r, .. }
         | Prim::Picture { r, .. } => Some(*r),
+        Prim::Clip(_) => None,
         Prim::Path { pts, .. } => {
             let first = *pts.first()?;
             let start = Rect::new(first.x, first.y, 0.0, 0.0);
@@ -715,5 +769,29 @@ mod wrap_tests {
     fn breaks_between_words_and_keeps_newlines() {
         let lines = super::wrap("one two three\nfour", 0.56 * 10.0 * 9.0, 10.0);
         assert_eq!(lines, vec!["one two", "three", "four"]);
+    }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+
+    #[test]
+    fn a_clip_ends_at_its_own_closing_marker() {
+        let r = Some(Rect::new(0.0, 0.0, 1.0, 1.0));
+        let inner = [Prim::Clip(r), Prim::Clip(None), Prim::Clip(None), Prim::Clip(None)];
+        assert_eq!(clip_end(&inner), 2);
+        assert_eq!(clip_end(&inner[..1]), 1);
+    }
+
+    #[test]
+    fn a_frame_clips_what_it_holds_in_the_export_bounds() {
+        let mut d = Diagram::new(DiagramKind::Excalidraw, "t");
+        let shape = |s: &str| ElementKind::Shape { shape: s.into() };
+        let f = d.add(shape("sketch_frame"), Rect::new(0.0, 0.0, 100.0, 100.0), "F");
+        let big = d.add(shape("sketch_rectangle"), Rect::new(50.0, 50.0, 400.0, 400.0), "");
+        d.get_mut(big).unwrap().owner = Some(f);
+        let b = bounds(&d);
+        assert!(b.right() < 150.0 && b.bottom() < 150.0, "{b:?}");
     }
 }

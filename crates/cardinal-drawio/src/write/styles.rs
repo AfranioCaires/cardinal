@@ -28,6 +28,7 @@ fn glyph_style(g: Glyph) -> &'static str {
         Glyph::Bullseye => "ellipse;shape=endState;fillColor=#000000;html=1;",
         Glyph::Bar => "rounded=0;fillColor=#000000;strokeColor=none;html=1;",
         Glyph::Lane => "swimlane;startSize=24;whiteSpace=wrap;html=1;container=1;",
+        Glyph::Frame => "rounded=0;whiteSpace=wrap;html=1;fillColor=none;container=1;strokeColor=#bbbbbb;verticalLabelPosition=top;verticalAlign=bottom;align=left;",
         Glyph::Bare => "text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;",
         Glyph::Class => {
             "verticalAlign=top;align=left;overflow=fill;whiteSpace=wrap;html=1;spacingLeft=4;"

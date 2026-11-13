@@ -163,7 +163,8 @@ impl Reader {
             "ellipse" => Element::new(id, shape("sketch_ellipse"), bounds(v), ""),
             "diamond" => Element::new(id, shape("sketch_diamond"), bounds(v), ""),
             "frame" | "magicframe" => {
-                let mut f = Element::new(id, shape("free_container"), bounds(v), text(v, "name"));
+                let name = [text(v, "name"), "Frame"][text(v, "name").is_empty() as usize];
+                let mut f = Element::new(id, shape("sketch_frame"), bounds(v), name);
                 f.container = true;
                 f
             }

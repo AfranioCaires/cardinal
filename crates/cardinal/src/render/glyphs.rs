@@ -276,6 +276,7 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
     match g {
         Glyph::Sticky(_) => vec![part(rect(r), true, false)],
+        Glyph::Frame => vec![part(rect(r), false, false)],
         Glyph::Bpmn(b) => {
             use cardinal_core::shapes::Bpmn;
             let pts = match b {

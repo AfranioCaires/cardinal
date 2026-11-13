@@ -235,13 +235,11 @@ impl<'a> Writer<'a> {
         out
     }
 
-    /// The frame holding `e`: its owner when that is a free container.
+    /// The frame holding `e`: its owner when that is a frame or a free container.
     fn frame(&self, e: &Element) -> Value {
         e.owner
             .and_then(|o| self.d.get(o))
-            .filter(
-                |o| matches!(&o.kind, ElementKind::Shape { shape } if shape == "free_container"),
-            )
+            .filter(|o| writes_frame(o))
             .map_or(Value::Null, |o| json!(self.ids[&o.id]))
     }
 
@@ -259,7 +257,7 @@ impl<'a> Writer<'a> {
 
     fn shape(&self, e: &Element) -> Vec<Value> {
         let b = drawn_bounds(e);
-        let frame = matches!(&e.kind, ElementKind::Shape { shape } if shape == "free_container");
+        let frame = writes_frame(e);
         let (kind, round) = match &e.kind {
             ElementKind::Shape { .. } if frame => ("frame", false),
             ElementKind::Shape { shape } => match glyph(shape) {
@@ -510,4 +508,10 @@ impl<'a> Writer<'a> {
     fn bound_text(&self, has_text: bool, id: &str) -> Value {
         [Value::Null, json!([{ "id": id, "type": "text" }])][has_text as usize].clone()
     }
+}
+
+/// Whether `e` is written as an Excalidraw frame: a frame, or the free container frames were read as before.
+fn writes_frame(e: &Element) -> bool {
+    cardinal_core::shapes::is_frame(e)
+        || matches!(&e.kind, ElementKind::Shape { shape } if shape == "free_container")
 }

@@ -41,6 +41,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         service(cx, e, b, ink, tc);
         return;
     }
+    if g == Glyph::Frame {
+        frame(cx, e, s);
+        return;
+    }
     if e.extra.contains_key(cardinal_core::extra::COLLAPSED) {
         super::topic::folded(cx, e, s);
     }
@@ -144,6 +148,29 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         };
         stacked(cx, e, r, tc, bold, align);
     }
+}
+
+/// How far above its top edge an Excalidraw frame writes its name.
+const FRAME_NAME_GAP: f32 = 22.0;
+
+/// An Excalidraw frame: a thin gray outline, filled only when given a color, with its name above the top left corner.
+fn frame(cx: &mut Ctx, e: &Element, s: &Style) {
+    let t = cx.p.t;
+    let gray = mix(t.ink, t.sheet, 0.55);
+    let ink = cx.border_of(e, gray);
+    cx.out.push(Prim::Rect {
+        r: s.b,
+        fill: e.style.fill.map(|_| s.fill),
+        stroke: Some(Stroke {
+            color: ink,
+            width: 1.0,
+            dash: None,
+        }),
+        radius: 0.0,
+    });
+    let name = Rect::new(s.b.x, s.b.y - FRAME_NAME_GAP, s.b.w.max(40.0), 18.0);
+    let tc = cx.text_on(e, gray, t.sheet);
+    stacked(cx, e, name, tc, false, Align::Left);
 }
 
 /// Fills `b` and borders only the chosen sides of it.

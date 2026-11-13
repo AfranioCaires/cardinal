@@ -23,6 +23,8 @@ pub enum Glyph {
     Bullseye,
     Bar,
     Lane,
+    /// An Excalidraw frame: a named area, its name above the top edge, that clips what it holds.
+    Frame,
     /// Text only, with no outline.
     Bare,
     /// UML classifier box, split into compartments by [`crate::uml::compartments`].
@@ -277,6 +279,7 @@ impl Glyph {
         matches!(
             self,
             Glyph::Lane
+                | Glyph::Frame
                 | Glyph::Boundary
                 | Glyph::Package
                 | Glyph::Fragment
@@ -910,6 +913,16 @@ pub const SHAPES: &[ShapeDef] = &[
         120.0,
         80.0,
         "",
+    ),
+    s(
+        X,
+        "sketch_frame",
+        "",
+        "shapes.label.sketch_frame",
+        Frame,
+        360.0,
+        240.0,
+        "shapes.text.sketch_frame",
     ),
     s(
         Y,
@@ -1725,6 +1738,11 @@ pub fn legacy_class(id: &str) -> &str {
 }
 
 /// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
+/// Whether `e` is an Excalidraw frame.
+pub fn is_frame(e: &crate::Element) -> bool {
+    matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape) == Glyph::Frame)
+}
+
 pub fn is_container(e: &crate::Element) -> bool {
     matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape).is_container())
 }

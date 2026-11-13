@@ -74,6 +74,7 @@ pub fn monochrome(prims: &mut [Prim], k: &Tones) {
                 recolor_fill(fill, k);
                 recolor_stroke(stroke, k);
             }
+            Prim::Clip(_) => {}
             Prim::Text(t) => {
                 t.color = mark_tone(t.color).pick(k, t.color.a);
                 for run in t.runs.iter_mut() {

@@ -137,8 +137,20 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
             "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"#ffffff\"/>"
         );
     }
+    let mut clips = 0;
     for p in &prims {
         match p {
+            Prim::Clip(Some(r)) => {
+                clips += 1;
+                let _ = writeln!(
+                    s,
+                    "<clipPath id=\"clip{clips}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath><g clip-path=\"url(#clip{clips})\">",
+                    r.x, r.y, r.w, r.h
+                );
+            }
+            Prim::Clip(None) => {
+                let _ = writeln!(s, "</g>");
+            }
             Prim::Rect {
                 r,
                 fill,

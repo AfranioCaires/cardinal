@@ -163,6 +163,12 @@ pub fn pdf(d: &Diagram) -> Vec<u8> {
                 page.paint(fill, stroke, *closed);
             }
             Prim::Text(tp) => page.label(tp),
+            Prim::Clip(Some(r)) => {
+                page.op("q");
+                page.rect(r, 0.0);
+                page.op("W n");
+            }
+            Prim::Clip(None) => page.op("Q"),
             Prim::Image { r, icon } => page.image(r, images::Source::Icon(icon)),
             Prim::Picture { r, pic } => page.image(r, images::Source::Picture(pic.clone())),
         }

@@ -116,6 +116,7 @@ fn extent(p: &Prim) -> Rect {
         }
         Prim::Text(t) => t.rect.inflate(t.size * 2.0),
         Prim::Image { r, .. } | Prim::Picture { r, .. } => *r,
+        Prim::Clip(_) => Rect::default(),
     }
 }
 
@@ -126,6 +127,26 @@ const GREEK_BELOW_PX: f32 = 5.5;
 /// Strokes are at least 0.75 pixels wide so hairlines stay visible when zoomed out. Text under 5.5 pixels on
 /// screen is drawn as a faint placeholder bar instead of shaped text.
 pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
+    let mut rest = prims;
+    loop {
+        let at = rest
+            .iter()
+            .position(|p| matches!(p, Prim::Clip(Some(_))))
+            .unwrap_or(rest.len());
+        paint_unclipped(&rest[..at], v, window, cx);
+        let Some(Prim::Clip(Some(r))) = rest.get(at) else { return };
+        let inner = &rest[at + 1..];
+        let end = crate::render::scene::clip_end(inner);
+        let bounds = v.rect(*r);
+        window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+            paint(&inner[..end], v, window, cx)
+        });
+        rest = inner.get(end + 1..).unwrap_or_default();
+    }
+}
+
+/// Paints `prims`, which hold no clip.
+fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
     let mask = window.content_mask().bounds;
     let tl = v.to_diagram(mask.origin);
     let br = v.to_diagram(mask.bottom_right());
@@ -213,6 +234,7 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
                 }
             }
             Prim::Image { r, icon } => paint_icon(v, *r, icon, window),
+            Prim::Clip(_) => {}
             Prim::Picture { r, pic } => {
                 if let Some(image) = crate::render::picture::render_image(pic) {
                     let b = v.rect(*r);

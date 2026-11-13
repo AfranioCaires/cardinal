@@ -50,6 +50,13 @@ impl Rect {
         p.x >= self.x && p.x <= self.right() && p.y >= self.y && p.y <= self.bottom()
     }
     /// Whether the interiors overlap; rectangles that only touch do not intersect.
+    /// The area `self` and `o` share, or `None` when they don't overlap.
+    pub fn intersection(&self, o: &Rect) -> Option<Rect> {
+        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
+        let (r, b) = (self.right().min(o.right()), self.bottom().min(o.bottom()));
+        (r >= x && b >= y).then(|| Rect::new(x, y, r - x, b - y))
+    }
+
     pub fn intersects(&self, o: &Rect) -> bool {
         self.x < o.right() && o.x < self.right() && self.y < o.bottom() && o.y < self.bottom()
     }
