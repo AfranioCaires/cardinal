@@ -39,13 +39,23 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, _, cx| this.replace_picture(cx))),
             )
             .child(
-                ui::button(t, "picture-crop", tr!("inspector.picture_crop"), ui::Kind::Quiet)
-                    .on_click(cx.listener(|this, _, _, cx| this.crop_selected(cx))),
+                ui::button(
+                    t,
+                    "picture-crop",
+                    tr!("inspector.picture_crop"),
+                    ui::Kind::Quiet,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.crop_selected(cx))),
             )
             .when(e.crop.is_some(), |b| {
                 b.child(
-                    ui::button(t, "picture-uncrop", tr!("inspector.picture_uncrop"), ui::Kind::Quiet)
-                        .on_click(cx.listener(|this, _, _, cx| this.uncrop_selected(cx))),
+                    ui::button(
+                        t,
+                        "picture-uncrop",
+                        tr!("inspector.picture_uncrop"),
+                        ui::Kind::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.uncrop_selected(cx))),
                 )
             })
             .child(

@@ -134,7 +134,9 @@ pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
             .position(|p| matches!(p, Prim::Clip(Some(_))))
             .unwrap_or(rest.len());
         paint_unclipped(&rest[..at], v, window, cx);
-        let Some(Prim::Clip(Some(r))) = rest.get(at) else { return };
+        let Some(Prim::Clip(Some(r))) = rest.get(at) else {
+            return;
+        };
         let inner = &rest[at + 1..];
         let end = crate::render::scene::clip_end(inner);
         let bounds = v.rect(*r);

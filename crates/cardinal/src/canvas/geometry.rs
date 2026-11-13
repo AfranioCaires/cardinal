@@ -39,7 +39,10 @@ pub(crate) fn handle_points(e: &Element, zoom: f32) -> Vec<Point> {
     let r = layout::drawn_bounds(e);
     let mut out: Vec<Point> = handles(r).iter().map(|&p| layout::to_world(e, p)).collect();
     if layout::turns(e) {
-        out.push(layout::to_world(e, Point::new(r.x + r.w / 2.0, r.y - KNOB_OUT / zoom)));
+        out.push(layout::to_world(
+            e,
+            Point::new(r.x + r.w / 2.0, r.y - KNOB_OUT / zoom),
+        ));
     }
     out
 }

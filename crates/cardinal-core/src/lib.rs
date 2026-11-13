@@ -28,17 +28,13 @@
 //! Text shown to users goes through `cardinal_i18n`. Interchange formats (Mermaid, DBML,
 //! brModelo 3 and so on) live in the interop and legacy crates, which depend on this one.
 
-/// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
-pub mod c4;
 /// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
 pub mod bpmn;
+/// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
+pub mod c4;
+pub mod convert;
 /// Data flow diagrams: notation, process numbering and exploding a process into the level below.
 pub mod dfd;
-/// Event Storming sticky notes: their kinds and colors.
-pub mod storm;
-/// Copying the neighbors of an element into the diagram one level below it.
-pub mod zoom;
-pub mod convert;
 /// Differences between two versions of a diagram, and undoing chosen ones.
 pub mod diff;
 pub mod edit;
@@ -49,13 +45,15 @@ pub mod layout;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;
+pub(crate) mod names;
 /// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
 pub mod network;
-pub(crate) mod names;
 pub mod project;
 pub mod route;
 pub mod shapes;
 pub mod sql;
+/// Event Storming sticky notes: their kinds and colors.
+pub mod storm;
 pub mod sync;
 pub mod text;
 /// UML helpers on top of the shape catalogue: classifier compartments and relationship presets.
@@ -65,6 +63,8 @@ pub mod text;
 /// relationships are not a separate type: [`uml::Relation`] is a preset over the [`Line`] fields
 /// (dash, arrowheads and [`Marker`]s), so any line can be turned into any relationship and back.
 pub mod uml;
+/// Copying the neighbors of an element into the diagram one level below it.
+pub mod zoom;
 
 pub use geom::{Color, Point, Rect};
 pub use model::*;

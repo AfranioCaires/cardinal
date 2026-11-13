@@ -60,7 +60,11 @@ fn changed(a: &Pixmap, b: &Pixmap) -> Option<f32> {
         .data()
         .chunks_exact(4)
         .zip(b.data().chunks_exact(4))
-        .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > CHANNEL_SLACK))
+        .filter(|(p, q)| {
+            p.iter()
+                .zip(q.iter())
+                .any(|(x, y)| x.abs_diff(*y) > CHANNEL_SLACK)
+        })
         .count();
     Some(off as f32 / (a.width() * a.height()).max(1) as f32)
 }
@@ -91,5 +95,9 @@ fn templates_look_as_they_did() {
             }
         }
     }
-    assert!(failures.is_empty(), "pictures changed:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "pictures changed:\n{}",
+        failures.join("\n")
+    );
 }

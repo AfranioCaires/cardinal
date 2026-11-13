@@ -170,7 +170,9 @@ impl Workspace {
                     let r = map.to_map(*r);
                     let at = gpui::point(b.origin.x + px(r.x), b.origin.y + px(r.y));
                     let size = gpui::size(px(r.w.max(2.0)), px(r.h.max(2.0)));
-                    window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)));
+                    window.paint_quad(
+                        gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)),
+                    );
                 }
             },
         )

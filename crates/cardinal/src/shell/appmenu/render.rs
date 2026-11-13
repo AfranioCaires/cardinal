@@ -157,7 +157,9 @@ impl Workspace {
                     W - 4.0
                 };
                 let top = if vh > 0.0 {
-                    (sub_top - 4.0).min(vh - m.top - tall - 8.0).max(8.0 - m.top)
+                    (sub_top - 4.0)
+                        .min(vh - m.top - tall - 8.0)
+                        .max(8.0 - m.top)
                 } else {
                     sub_top - 4.0
                 };
@@ -204,9 +206,7 @@ impl Workspace {
                         .child(
                             panel(div())
                                 .id("app-menu-list")
-                                .when(overflows, |d| {
-                                    d.max_h(px(room)).overflow_y_scroll()
-                                })
+                                .when(overflows, |d| d.max_h(px(room)).overflow_y_scroll())
                                 .children(quick.map(|q| q.0))
                                 .child(list),
                         )

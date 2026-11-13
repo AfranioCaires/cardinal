@@ -229,12 +229,18 @@ impl Workspace {
                             }),
                     )
                     .child(
-                        ui::button_if(t, "f-down", tr!("inspector.move_down"), Kind::Quiet, i + 1 < n)
-                            .when(i + 1 < n, |d| {
-                                d.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.move_field(table, i, false, cx)
-                                }))
-                            }),
+                        ui::button_if(
+                            t,
+                            "f-down",
+                            tr!("inspector.move_down"),
+                            Kind::Quiet,
+                            i + 1 < n,
+                        )
+                        .when(i + 1 < n, |d| {
+                            d.on_click(cx.listener(move |this, _, _, cx| {
+                                this.move_field(table, i, false, cx)
+                            }))
+                        }),
                     )
                     .child(div().flex_1())
                     .child(

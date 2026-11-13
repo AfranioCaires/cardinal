@@ -58,13 +58,16 @@ impl Workspace {
             .gap(px(4.0))
             .pt(px(6.0))
             .child(
-                small("f-outdent", tr!("inspector.nested.outdent"), f.depth > 0).when(f.depth > 0, |d| {
-                    d.on_click(cx.listener(move |this, _, _, cx| {
-                        this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
-                            edit::indent_field(d, table, i, false)
-                        })
-                    }))
-                }),
+                small("f-outdent", tr!("inspector.nested.outdent"), f.depth > 0).when(
+                    f.depth > 0,
+                    |d| {
+                        d.on_click(cx.listener(move |this, _, _, cx| {
+                            this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
+                                edit::indent_field(d, table, i, false)
+                            })
+                        }))
+                    },
+                ),
             )
             .child(
                 small("f-indent", tr!("inspector.nested.indent"), i > 0).when(i > 0, |d| {

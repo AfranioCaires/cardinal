@@ -315,7 +315,11 @@ impl Workspace {
             ));
             v.push(Entry::item(tr!("menu.organize"), "Ctrl L", Cmd::Organize));
             v.push(Entry::item(tr!("menu.fit"), "Ctrl 0", Cmd::Fit));
-            v.push(Entry::item(tr!("menu.copy_image_all"), "Ctrl Alt C", Cmd::CopyImage));
+            v.push(Entry::item(
+                tr!("menu.copy_image_all"),
+                "Ctrl Alt C",
+                Cmd::CopyImage,
+            ));
             if doc.diagram.elements.iter().any(|e| e.locked) {
                 v.push(Entry::item(tr!("menu.unlock_all"), "", Cmd::Unlock(None)));
             }
@@ -346,7 +350,11 @@ impl Workspace {
             ));
         }
         if one {
-            v.push(Entry::item(tr!("menu.connect"), "", Cmd::LinkFrom(picked[0].id)));
+            v.push(Entry::item(
+                tr!("menu.connect"),
+                "",
+                Cmd::LinkFrom(picked[0].id),
+            ));
         }
         v.push(Entry::Rule);
         v.push(Entry::item(tr!("menu.cut"), "Ctrl X", Cmd::Cut));
@@ -357,7 +365,11 @@ impl Workspace {
             "",
             Cmd::CopyExcalidraw,
         ));
-        v.push(Entry::item(tr!("menu.copy_image"), "Ctrl Alt C", Cmd::CopyImage));
+        v.push(Entry::item(
+            tr!("menu.copy_image"),
+            "Ctrl Alt C",
+            Cmd::CopyImage,
+        ));
         v.push(Entry::item(
             tr!("menu.export_selection"),
             "Ctrl E",
@@ -368,9 +380,21 @@ impl Workspace {
             v.push(Entry::Sub {
                 label: tr!("menu.rotate"),
                 items: vec![
-                    (tr!("menu.rotate_right").to_string(), "Ctrl R", Cmd::Rotate(Some(90))),
-                    (tr!("menu.rotate_left").to_string(), "Ctrl Shift R", Cmd::Rotate(Some(-90))),
-                    (tr!("menu.rotate_half").to_string(), "", Cmd::Rotate(Some(180))),
+                    (
+                        tr!("menu.rotate_right").to_string(),
+                        "Ctrl R",
+                        Cmd::Rotate(Some(90)),
+                    ),
+                    (
+                        tr!("menu.rotate_left").to_string(),
+                        "Ctrl Shift R",
+                        Cmd::Rotate(Some(-90)),
+                    ),
+                    (
+                        tr!("menu.rotate_half").to_string(),
+                        "",
+                        Cmd::Rotate(Some(180)),
+                    ),
                     (tr!("menu.straighten").to_string(), "", Cmd::Rotate(None)),
                 ],
             });

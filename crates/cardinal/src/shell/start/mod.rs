@@ -15,12 +15,12 @@ use crate::workspace::Workspace;
 mod cards;
 /// Kind categories and what each kind is for.
 pub mod catalog;
+/// The gallery dialog, saving diagrams as templates and removing them.
+mod gallery;
 /// The recent files table.
 mod recent;
 /// The covers of the templates, drawn small and monochrome.
 mod starters;
-/// The gallery dialog, saving diagrams as templates and removing them.
-mod gallery;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
 /// Small sketches of each diagram kind for the template cards.

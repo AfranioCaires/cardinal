@@ -51,7 +51,10 @@ fn halfway(pts: &[Point]) -> Point {
         let len = w[0].distance(w[1]);
         if left <= len && len > 0.0 {
             let t = left / len;
-            return Point::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
+            return Point::new(
+                w[0].x + (w[1].x - w[0].x) * t,
+                w[0].y + (w[1].y - w[0].y) * t,
+            );
         }
         left -= len;
     }
@@ -105,7 +108,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(doc) = self.doc() else { return false };
-        let Some(e) = doc.diagram.get(id).filter(|e| editable_in_place(e) && !e.locked) else {
+        let Some(e) = doc
+            .diagram
+            .get(id)
+            .filter(|e| editable_in_place(e) && !e.locked)
+        else {
             return false;
         };
         let size = e.style.font.as_ref().map_or(12.0, |f| f.size);

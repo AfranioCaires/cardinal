@@ -4,30 +4,30 @@ use cardinal_i18n::tr;
 
 /// The system design architectures and the boards of cards on the free canvas.
 mod boards;
-/// Conceptual, logical and document database starters, written in the text format or as sample documents.
-mod data;
-/// Flowchart, state machine and work breakdown starters, two of each.
-mod flows;
-/// The org chart starters.
-mod org;
-/// The C4 context starters.
-mod c4;
-/// The data flow starters.
-mod dfd;
-/// The Event Storming starters.
-mod storm;
 /// The BPMN starters: order fulfillment and refund.
 mod bpmn;
+/// The C4 context starters.
+mod c4;
+/// Conceptual, logical and document database starters, written in the text format or as sample documents.
+mod data;
+/// The data flow starters.
+mod dfd;
+/// Flowchart, state machine and work breakdown starters, two of each.
+mod flows;
+/// Templates the user saved from their own diagrams.
+pub mod mine;
 /// The office and home network starters.
 mod network;
+/// The org chart starters.
+mod org;
 /// The wireframe starter.
 mod screens;
+/// The Event Storming starters.
+mod storm;
 /// The decision tree, feature tree and mind map starters.
 mod trees;
 /// Class, use case and sequence diagram starters.
 mod uml;
-/// Templates the user saved from their own diagrams.
-pub mod mine;
 
 /// A ready-made diagram offered on the start screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

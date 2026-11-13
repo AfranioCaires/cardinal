@@ -22,14 +22,14 @@ mod format;
 pub(crate) use format::TextLook;
 /// Locking elements so the canvas leaves them alone.
 mod lock;
-/// Turning shapes by quarter turns and straightening them.
-mod rotate;
 /// Mind map topics: adding them from the keyboard and folding branches.
 mod mind;
-/// Copying one element's look onto others.
-pub(crate) mod style_clip;
 /// Placing images from files, the clipboard and drops, and replacing them.
 mod pictures;
+/// Turning shapes by quarter turns and straightening them.
+mod rotate;
+/// Copying one element's look onto others.
+pub(crate) mod style_clip;
 pub(crate) use pictures::is_picture_path;
 
 /// Fits the whole diagram into a `w` by `h` pixel viewport by setting the document's zoom and offset.

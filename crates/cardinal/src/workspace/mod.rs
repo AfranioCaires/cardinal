@@ -106,7 +106,9 @@ pub enum Drag {
         recorded: bool,
     },
     /// Drawing a freehand stroke with the pen through `pts`.
-    Pen { pts: Vec<cardinal_core::Point> },
+    Pen {
+        pts: Vec<cardinal_core::Point>,
+    },
     /// Dragging the eraser through `pts`; `doomed` is what it passed over, removed on release.
     Erase {
         pts: Vec<cardinal_core::Point>,

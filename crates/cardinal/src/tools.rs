@@ -444,7 +444,11 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
                 false,
                 window,
             );
-            stroke(&[(6.0, 10.5), (5.0, 13.0), (7.0, 15.0), (6.0, 17.0)], false, window);
+            stroke(
+                &[(6.0, 10.5), (5.0, 13.0), (7.0, 15.0), (6.0, 17.0)],
+                false,
+                window,
+            );
         }
         Tool::KeyField => {
             circle(6.0, 9.0, 3.5, false, window);

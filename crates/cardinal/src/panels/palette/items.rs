@@ -124,7 +124,11 @@ impl Workspace {
             add(tr!("palette.export_png"), "Ctrl E", Cmd::ExportPng);
             add(tr!("palette.copy_image"), "Ctrl Alt C", Cmd::CopyImage);
             add(tr!("palette.rotate_right"), "Ctrl R", Cmd::Rotate(Some(90)));
-            add(tr!("palette.rotate_left"), "Ctrl Shift R", Cmd::Rotate(Some(-90)));
+            add(
+                tr!("palette.rotate_left"),
+                "Ctrl Shift R",
+                Cmd::Rotate(Some(-90)),
+            );
             add(tr!("palette.straighten"), "", Cmd::Rotate(None));
             add(tr!("palette.find"), "Ctrl F", Cmd::Find(false));
             add(tr!("palette.find_replace"), "Ctrl H", Cmd::Find(true));

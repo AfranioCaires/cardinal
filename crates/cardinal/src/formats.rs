@@ -328,8 +328,14 @@ mod tests {
         let scene = br#"{"type": "excalidraw", "elements": []}"#;
         assert_eq!(r.detect(scene, "").map(|f| f.id()), Some("excalidraw"));
         let native = format::write(&Project::new("p")).unwrap();
-        assert_eq!(r.detect(native.as_bytes(), "").map(|f| f.id()), Some("cardinal"));
-        assert_eq!(r.detect(b"??", "chc").map(|f| f.id()), Some("legacy-recovery"));
+        assert_eq!(
+            r.detect(native.as_bytes(), "").map(|f| f.id()),
+            Some("cardinal")
+        );
+        assert_eq!(
+            r.detect(b"??", "chc").map(|f| f.id()),
+            Some("legacy-recovery")
+        );
         assert_eq!(r.detect(b"??", "").map(|f| f.id()), Some("legacy"));
         assert_eq!(r.writer("drawio").map(|f| f.id()), Some("drawio"));
         assert!(r.writer("xml").is_none());

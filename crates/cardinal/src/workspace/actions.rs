@@ -196,9 +196,11 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
     .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_replace(window, cx)))
     .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
-    .on_action(cx.listener(|this, _: &FormatBold, _, cx| {
-        this.toggle_format(cardinal_core::Flag::Bold, cx)
-    }))
+    .on_action(
+        cx.listener(|this, _: &FormatBold, _, cx| {
+            this.toggle_format(cardinal_core::Flag::Bold, cx)
+        }),
+    )
     .on_action(cx.listener(|this, _: &FormatItalic, _, cx| {
         this.toggle_format(cardinal_core::Flag::Italic, cx)
     }))

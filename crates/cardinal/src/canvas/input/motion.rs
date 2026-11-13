@@ -104,13 +104,11 @@ impl Workspace {
                 self.guides = shown;
                 let doc = self.doc_mut().unwrap();
                 if !recorded {
-                    doc.record(
-                        if ids.len() == 1 {
-                            tr!("canvas.edit.move_element")
-                        } else {
-                            tr!("canvas.edit.move_elements")
-                        }
-                    );
+                    doc.record(if ids.len() == 1 {
+                        tr!("canvas.edit.move_element")
+                    } else {
+                        tr!("canvas.edit.move_elements")
+                    });
                 }
                 layout::move_elements(&mut doc.diagram, &ids, dx, dy);
                 doc.touch();
@@ -181,8 +179,13 @@ impl Workspace {
                 if angle != 0.0 {
                     // The handle across from the dragged one stays where it is on the page.
                     let opposite = (handle + 4) % 8;
-                    let was = layout::spin(super::super::geometry::handles(orig)[opposite], c0, angle);
-                    let now = layout::spin(super::super::geometry::handles(nb)[opposite], nb.center(), angle);
+                    let was =
+                        layout::spin(super::super::geometry::handles(orig)[opposite], c0, angle);
+                    let now = layout::spin(
+                        super::super::geometry::handles(nb)[opposite],
+                        nb.center(),
+                        angle,
+                    );
                     nb = Rect::new(nb.x + was.x - now.x, nb.y + was.y - now.y, nb.w, nb.h);
                 }
                 let nb = Rect::new(nb.x.round(), nb.y.round(), nb.w.round(), nb.h.round());

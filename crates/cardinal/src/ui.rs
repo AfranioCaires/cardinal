@@ -257,9 +257,7 @@ pub fn segmented(
 ) -> AnyElement {
     let on_pick = std::rc::Rc::new(on_pick);
     let hov = t.hover;
-    let symbolic = options
-        .iter()
-        .all(|o| !o.chars().any(char::is_alphabetic));
+    let symbolic = options.iter().all(|o| !o.chars().any(char::is_alphabetic));
     div()
         .flex()
         .w_full()
@@ -291,7 +289,12 @@ pub fn segmented(
                     d.text_color(t.text_muted).hover(move |s| s.bg(hov))
                 })
                 .on_click(move |_, w, cx| f(i, w, cx))
-                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(o.to_string())))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(SharedString::from(o.to_string())),
+                )
         }))
         .into_any_element()
 }

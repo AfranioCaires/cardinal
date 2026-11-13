@@ -64,7 +64,9 @@ impl Workspace {
 
     /// Replaces the search text in the match on screen, as one undo step, then shows the next match.
     pub(crate) fn replace_one(&mut self, cx: &mut Context<Self>) {
-        let Some((find, with)) = self.replace_terms(cx) else { return };
+        let Some((find, with)) = self.replace_terms(cx) else {
+            return;
+        };
         let hit = self.find.as_ref().and_then(|f| f.hits.get(f.at).cloned());
         let Some((model, id)) = hit else { return };
         let Some(doc) = self.doc_mut() else { return };
@@ -87,7 +89,9 @@ impl Workspace {
 
     /// Replaces the search text everywhere the bar searches, one undo step per model, and reports how many elements changed.
     pub(crate) fn replace_all(&mut self, cx: &mut Context<Self>) {
-        let Some((find, with)) = self.replace_terms(cx) else { return };
+        let Some((find, with)) = self.replace_terms(cx) else {
+            return;
+        };
         let all = self.find.as_ref().is_some_and(|f| f.all_models);
         let Some(doc) = self.doc_mut() else { return };
         let models: Vec<ModelId> = if all {
@@ -97,7 +101,9 @@ impl Workspace {
         };
         let mut total = 0;
         for m in models {
-            let Some(d) = doc.model_diagram(&m) else { continue };
+            let Some(d) = doc.model_diagram(&m) else {
+                continue;
+            };
             let n = count_in(d, &find);
             if n == 0 {
                 continue;
@@ -124,7 +130,11 @@ impl Workspace {
     }
 
     /// The row under the find bar with the replacement text and the two replace buttons.
-    pub(crate) fn render_replace_row(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    pub(crate) fn render_replace_row(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
         let f = self.find.as_ref().filter(|f| f.replacing)?;
         let ready = !f.input.read(cx).value().trim().is_empty();
         Some(
@@ -137,7 +147,11 @@ impl Workspace {
                 .gap(px(6.0))
                 .border_t_1()
                 .border_color(t.hairline)
-                .child(ui::icon(gpui_kit_assets::IconName::Replace, t.text_muted, 15.0))
+                .child(ui::icon(
+                    gpui_kit_assets::IconName::Replace,
+                    t.text_muted,
+                    15.0,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -151,10 +165,16 @@ impl Workspace {
                         }),
                 )
                 .child(
-                    ui::button_if(t, "replace-all", tr!("canvas.replace_all"), Kind::Quiet, ready)
-                        .when(ready, |b| {
-                            b.on_click(cx.listener(|this, _, _, cx| this.replace_all(cx)))
-                        }),
+                    ui::button_if(
+                        t,
+                        "replace-all",
+                        tr!("canvas.replace_all"),
+                        Kind::Quiet,
+                        ready,
+                    )
+                    .when(ready, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.replace_all(cx)))
+                    }),
                 ),
         )
     }
@@ -168,8 +188,16 @@ mod tests {
     #[test]
     fn rewriting_touches_labels_and_line_ends() {
         let mut d = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "Cliente");
-        let b = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "Pedido");
+        let a = d.add(
+            ElementKind::Entity,
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            "Cliente",
+        );
+        let b = d.add(
+            ElementKind::Entity,
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            "Pedido",
+        );
         assert!(rewrite(d.get_mut(a).unwrap(), "cliente", "Comprador"));
         assert_eq!(d.get(a).unwrap().text, "Comprador");
         assert!(!rewrite(d.get_mut(b).unwrap(), "cliente", "x"));

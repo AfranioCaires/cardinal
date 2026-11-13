@@ -13,27 +13,27 @@
 
 /// The arrow and line tools of free boards.
 mod arrows;
-/// Dragging the bends of the selected line.
-pub mod bends;
-/// The find bar: Ctrl F searches element text and steps through the matches.
-mod find;
-/// Replacing the searched text from the find bar, Ctrl H.
-mod replace;
-/// The quick formatting bar floating over the selection.
-pub(crate) mod format_bar;
 /// The color, look and line buttons of the format bar and the lists they open.
 mod bar_style;
+/// Dragging the bends of the selected line.
+pub mod bends;
+/// Cropping images: the part of the image an image shape shows.
+mod crop;
+/// The find bar: Ctrl F searches element text and steps through the matches.
+mod find;
+/// The quick formatting bar floating over the selection.
+pub(crate) mod format_bar;
 pub mod guides;
 pub mod input;
 mod minimap;
 mod overlay;
 /// Freehand drawing with the pen tool.
 mod pen;
-/// Cropping images: the part of the image an image shape shows.
-mod crop;
+pub mod pins;
+/// Replacing the searched text from the find bar, Ctrl H.
+mod replace;
 /// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
 mod trace;
-pub mod pins;
 pub(crate) use arrows::draws_lines;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;
@@ -166,7 +166,9 @@ impl Workspace {
                 Some(cardinal_core::DiagramKind::Network) => tr!("canvas.hint_network"),
                 Some(cardinal_core::DiagramKind::C4) => tr!("canvas.hint_c4"),
                 Some(cardinal_core::DiagramKind::Dfd) => tr!("canvas.hint_dfd"),
-                Some(cardinal_core::DiagramKind::EventStorming) => tr!("canvas.hint_event_storming"),
+                Some(cardinal_core::DiagramKind::EventStorming) => {
+                    tr!("canvas.hint_event_storming")
+                }
                 Some(cardinal_core::DiagramKind::Bpmn) => tr!("canvas.hint_bpmn"),
                 Some(cardinal_core::DiagramKind::Conceptual) => tr!("canvas.hint_entity"),
                 Some(k) if crate::canvas::draws_lines(k) => tr!("canvas.hint_board"),

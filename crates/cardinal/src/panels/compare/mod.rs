@@ -6,7 +6,8 @@ use cardinal_core::diff::Change;
 use cardinal_core::{layout, Diagram, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, SharedString, Window,
+    canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, SharedString,
+    Window,
 };
 use gpui_component::scroll::ScrollableElement as _;
 
@@ -32,7 +33,12 @@ pub use model::Compare;
 
 impl Workspace {
     /// Renders the comparison screen: the older version, the change list and the diagram as it is now.
-    pub fn render_compare(&mut self, t: &Tokens, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_compare(
+        &mut self,
+        t: &Tokens,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let now = self
             .docs
             .iter()
@@ -63,12 +69,18 @@ impl Workspace {
                 .iter()
                 .filter(|ch| keep(ch))
                 .filter_map(|ch| {
-                    let e = d.get(ch.id()).filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))?;
+                    let e = d
+                        .get(ch.id())
+                        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))?;
                     let (_, color) = list::tone(t, ch);
                     Some(Prim::Rect {
                         r: layout::drawn_bounds(e).inflate(5.0),
                         fill: None,
-                        stroke: Some(Stroke { color, width: 2.0, dash: None}),
+                        stroke: Some(Stroke {
+                            color,
+                            width: 2.0,
+                            dash: None,
+                        }),
                         radius: 4.0,
                     })
                 })
@@ -143,10 +155,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let picked = c.picked.len();
-        let script_label = [
-            tr!("compare.migration_show"),
-            tr!("compare.migration_hide"),
-        ][c.migration as usize];
+        let script_label =
+            [tr!("compare.migration_show"), tr!("compare.migration_hide")][c.migration as usize];
         let mut menu = ui::popover(t)
             .id("cmp-sources")
             .absolute()
@@ -171,7 +181,11 @@ impl Workspace {
                     .when(*s == c.source, |d| d.font_weight(FontWeight::SEMIBOLD))
                     .child(SharedString::from(s.label(project)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let sources = this.compare.as_ref().map(|c| c.sources.clone()).unwrap_or_default();
+                        let sources = this
+                            .compare
+                            .as_ref()
+                            .map(|c| c.sources.clone())
+                            .unwrap_or_default();
                         this.compare_with(s2.clone(), sources, cx);
                     })),
             );
@@ -195,14 +209,14 @@ impl Workspace {
         let chooser = div()
             .relative()
             .child(
-                ui::button(t, "cmp-source", format!("{source}  ▾"), Kind::Quiet).on_click(cx.listener(
-                    |this, _, _, cx| {
+                ui::button(t, "cmp-source", format!("{source}  ▾"), Kind::Quiet).on_click(
+                    cx.listener(|this, _, _, cx| {
                         if let Some(c) = &mut this.compare {
                             c.menu_open = !c.menu_open;
                         }
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             )
             .when(c.menu_open, |d| d.child(menu));
         div()
@@ -226,7 +240,12 @@ impl Workspace {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("compare.title")),
                     )
-                    .child(div().text_size(px(12.0)).text_color(t.text_muted).child(tr!("compare.with")))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(t.text_muted)
+                            .child(tr!("compare.with")),
+                    )
                     .child(chooser),
             )
             .child(
@@ -258,12 +277,12 @@ impl Workspace {
                         }),
                     )
                     .child(
-                        ui::button(t, "cmp-close", tr!("compare.close"), Kind::Quiet).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        ui::button(t, "cmp-close", tr!("compare.close"), Kind::Quiet).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.compare = None;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
     }
@@ -299,7 +318,12 @@ impl Workspace {
                     .border_color(t.hairline)
                     .text_size(px(12.0))
                     .text_color(t.text_muted)
-                    .child(div().min_w(px(0.0)).truncate().child(SharedString::from(label))),
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(label)),
+                    ),
             )
             .child(
                 div()
@@ -310,7 +334,8 @@ impl Workspace {
                     .overflow_hidden()
                     .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                         let Some(v) = cell2.get() else { return };
-                        let hit = layout::hit(&d2, v.to_diagram(ev.position), 5.0 / v.zoom).map(|h| h.id());
+                        let hit = layout::hit(&d2, v.to_diagram(ev.position), 5.0 / v.zoom)
+                            .map(|h| h.id());
                         let Some(c) = &mut this.compare else { return };
                         if c.hover != hit {
                             c.hover = hit;
@@ -323,9 +348,10 @@ impl Workspace {
                             move |b, _, window, cx| {
                                 let v = crate::panels::review::fit_view(&d, b);
                                 cell.set(Some(v));
-                                window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
-                                    paint::paint(&prims, &v, window, cx)
-                                });
+                                window.with_content_mask(
+                                    Some(gpui::ContentMask { bounds: b }),
+                                    |window| paint::paint(&prims, &v, window, cx),
+                                );
                             },
                         )
                         .size_full(),

@@ -12,7 +12,11 @@ impl Workspace {
             .selection
             .iter()
             .copied()
-            .filter(|id| doc.diagram.get(*id).is_some_and(|e| layout::turns(e) && !e.locked))
+            .filter(|id| {
+                doc.diagram
+                    .get(*id)
+                    .is_some_and(|e| layout::turns(e) && !e.locked)
+            })
             .collect();
         if ids.is_empty() {
             self.say(tr!("workspace.rotate_none"), Tone::Info);

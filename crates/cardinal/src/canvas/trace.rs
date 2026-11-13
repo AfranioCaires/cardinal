@@ -38,7 +38,10 @@ impl Workspace {
             let samples = (step / ERASE_REACH_PX).ceil().max(1.0) as usize;
             for i in 1..=samples {
                 let t = i as f32 / samples as f32;
-                self.catch_at(Point::new(last.x + (p.x - last.x) * t, last.y + (p.y - last.y) * t));
+                self.catch_at(Point::new(
+                    last.x + (p.x - last.x) * t,
+                    last.y + (p.y - last.y) * t,
+                ));
             }
         }
         cx.notify();

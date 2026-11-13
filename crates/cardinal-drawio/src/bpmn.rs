@@ -79,14 +79,25 @@ mod tests {
         d.get_mut(bank).unwrap().bounds = Rect::new(0.0, 300.0, 900.0, 240.0);
         d.get_mut(bank).unwrap().container = true;
         let start = add(&mut d, "bpmn_start", 100.0, 120.0, "Order received");
-        d.get_mut(start).unwrap().extra.insert(BPMN_TRIGGER.into(), "message".into());
+        d.get_mut(start)
+            .unwrap()
+            .extra
+            .insert(BPMN_TRIGGER.into(), "message".into());
         let task = add(&mut d, "bpmn_task", 300.0, 120.0, "Check order");
-        d.get_mut(task).unwrap().extra.insert(BPMN_TASK.into(), "user".into());
+        d.get_mut(task)
+            .unwrap()
+            .extra
+            .insert(BPMN_TASK.into(), "user".into());
         let gate = add(&mut d, "bpmn_gateway", 500.0, 120.0, "Paid?");
         let order = add(&mut d, "bpmn_data_object", 300.0, 200.0, "Order");
         let charge = add(&mut d, "bpmn_task", 300.0, 420.0, "Charge");
         d.adopt(&[start, task, gate, order, charge]);
-        for (a, b, text) in [(start, task, ""), (task, gate, "checked"), (task, order, ""), (task, charge, "charge")] {
+        for (a, b, text) in [
+            (start, task, ""),
+            (task, gate, "checked"),
+            (task, order, ""),
+            (task, charge, "charge"),
+        ] {
             let l = connect_shapes(&mut d, a, b).unwrap()[0];
             d.get_mut(l).unwrap().text = text.into();
         }
@@ -106,14 +117,32 @@ mod tests {
 
         let back = read_bpmn(&xml, "Orders").unwrap();
         assert_eq!(back.kind, DiagramKind::Bpmn);
-        let count = |k: Bpmn| back.elements.iter().filter(|e| part_of(e) == Some(k)).count();
+        let count = |k: Bpmn| {
+            back.elements
+                .iter()
+                .filter(|e| part_of(e) == Some(k))
+                .count()
+        };
         assert_eq!(count(Bpmn::Pool), 2);
         assert_eq!(count(Bpmn::Task), 2);
-        let task = back.elements.iter().find(|e| e.text == "Check order").unwrap();
+        let task = back
+            .elements
+            .iter()
+            .find(|e| e.text == "Check order")
+            .unwrap();
         assert_eq!(task_type(task), TaskType::User);
-        let start = back.elements.iter().find(|e| part_of(e) == Some(Bpmn::Start)).unwrap();
+        let start = back
+            .elements
+            .iter()
+            .find(|e| part_of(e) == Some(Bpmn::Start))
+            .unwrap();
         assert_eq!(trigger(start), Trigger::Message);
-        let flows: Vec<Flow> = back.elements.iter().filter_map(|e| e.line()).map(|l| flow_of(&back, l)).collect();
+        let flows: Vec<Flow> = back
+            .elements
+            .iter()
+            .filter_map(|e| e.line())
+            .map(|l| flow_of(&back, l))
+            .collect();
         assert_eq!(flows.len(), 4);
         assert!(flows.contains(&Flow::Message));
         assert!(flows.contains(&Flow::Data));

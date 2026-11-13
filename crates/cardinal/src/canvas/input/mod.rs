@@ -163,9 +163,7 @@ impl Workspace {
         let mut probe = doc.diagram.clone();
         let res = match doc.diagram.kind {
             cardinal_core::DiagramKind::Logical => edit::connect_tables(&mut probe, from, to),
-            cardinal_core::DiagramKind::Document => {
-                edit::connect_collections(&mut probe, from, to)
-            }
+            cardinal_core::DiagramKind::Document => edit::connect_collections(&mut probe, from, to),
             cardinal_core::DiagramKind::Conceptual => {
                 edit::connect_conceptual(&mut probe, from, to)
             }

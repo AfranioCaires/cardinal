@@ -55,7 +55,11 @@ pub(crate) fn memo(d: &Diagram, le: &Element, compute: impl FnOnce() -> Vec<Poin
     if !pinned {
         return compute();
     }
-    if let Some(hit) = MEMO.with(|m| m.borrow().as_ref().and_then(|(_, r)| r.get(&le.id).cloned())) {
+    if let Some(hit) = MEMO.with(|m| {
+        m.borrow()
+            .as_ref()
+            .and_then(|(_, r)| r.get(&le.id).cloned())
+    }) {
         return hit;
     }
     let pts = compute();
@@ -161,7 +165,9 @@ fn fingerprint(d: &Diagram) -> u64 {
             ElementKind::Line(l) => {
                 mix(l.a.element.map_or(u64::MAX, |x| x.0 as u64));
                 mix(l.b.element.map_or(u64::MAX, |x| x.0 as u64));
-                mix(l.points.len() as u64 * 4 + l.smart as u64 * 2 + (l.path == LinePath::Orthogonal) as u64);
+                mix(l.points.len() as u64 * 4
+                    + l.smart as u64 * 2
+                    + (l.path == LinePath::Orthogonal) as u64);
             }
             kind => {
                 let b = e.bounds;
@@ -207,8 +213,8 @@ pub fn with_routes<R>(d: &Diagram, f: impl FnOnce() -> R) -> R {
         return f();
     }
     let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
-    let pin_before = routed(d.kind)
-        .then(|| PINNED.with(|p| p.replace(Some((here, routes_for(d))))));
+    let pin_before =
+        routed(d.kind).then(|| PINNED.with(|p| p.replace(Some((here, routes_for(d))))));
     let out = f();
     if let Some(before) = pin_before {
         PINNED.with(|p| *p.borrow_mut() = before);

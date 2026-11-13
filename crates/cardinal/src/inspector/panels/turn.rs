@@ -35,21 +35,39 @@ impl Workspace {
                     .min_w(px(48.0))
                     .text_size(px(13.0))
                     .text_color(t.text)
-                    .child(SharedString::from(format!("{}°", e.rotation.round() as i32))),
+                    .child(SharedString::from(format!(
+                        "{}°",
+                        e.rotation.round() as i32
+                    ))),
             )
             .child(
-                tool("turn-left", IconName::RotateCcw, tr!("inspector.rotation_tip_left"), true)
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_selection(Some(-90.0), cx))),
+                tool(
+                    "turn-left",
+                    IconName::RotateCcw,
+                    tr!("inspector.rotation_tip_left"),
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.rotate_selection(Some(-90.0), cx))),
             )
             .child(
-                tool("turn-right", IconName::RotateCw, tr!("inspector.rotation_tip_right"), true)
-                    .on_click(cx.listener(|this, _, _, cx| this.rotate_selection(Some(90.0), cx))),
+                tool(
+                    "turn-right",
+                    IconName::RotateCw,
+                    tr!("inspector.rotation_tip_right"),
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.rotate_selection(Some(90.0), cx))),
             )
             .child(
-                tool("turn-reset", IconName::RotateCcwSquare, tr!("inspector.rotation_reset"), !upright)
-                    .when(!upright, |b| {
-                        b.on_click(cx.listener(|this, _, _, cx| this.rotate_selection(None, cx)))
-                    }),
+                tool(
+                    "turn-reset",
+                    IconName::RotateCcwSquare,
+                    tr!("inspector.rotation_reset"),
+                    !upright,
+                )
+                .when(!upright, |b| {
+                    b.on_click(cx.listener(|this, _, _, cx| this.rotate_selection(None, cx)))
+                }),
             );
         vec![row(t, tr!("inspector.rotation"), controls)]
     }

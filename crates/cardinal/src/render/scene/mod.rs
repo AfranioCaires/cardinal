@@ -148,7 +148,10 @@ pub enum Prim {
     },
     Text(TextPrim),
     /// A bundled service icon ([`crate::render::services`]) fitted into `r`, keeping its proportions.
-    Image { r: Rect, icon: &'static str },
+    Image {
+        r: Rect,
+        icon: &'static str,
+    },
     /// An image embedded in the diagram, stretched over `r`.
     Picture {
         r: Rect,
@@ -223,31 +226,31 @@ mod shape;
 /// Hand-drawn look of diagrams marked as sketches.
 mod sketch;
 pub use sketch::HAND_FONT;
-mod table;
-/// Drawing of wireframe widgets and their text.
-mod widget;
-/// Drawing of org chart cards.
-mod person;
-/// Drawing of feature tree nodes.
-mod feature;
-/// Fold buttons of mind map topics.
-mod topic;
-/// Network devices with their address, and network zones.
-mod device;
-/// C4 people, systems, containers, components and boundaries.
-mod c4;
-/// Data flow entities, processes and stores in either notation.
-mod dfd;
-/// Event Storming sticky notes.
-mod sticky;
 /// BPMN events, gateways, tasks, data, pools and lanes.
 mod bpmn;
+/// C4 people, systems, containers, components and boundaries.
+mod c4;
 /// Drawing of a document database collection, with its nested fields.
 mod collection;
+/// Network devices with their address, and network zones.
+mod device;
+/// Data flow entities, processes and stores in either notation.
+mod dfd;
+/// Drawing of feature tree nodes.
+mod feature;
 /// Covers drawn in one ink and two paper tones.
 pub mod mono;
+/// Drawing of org chart cards.
+mod person;
+/// Event Storming sticky notes.
+mod sticky;
+mod table;
+/// Fold buttons of mind map topics.
+mod topic;
 /// Shapes drawn turned about their center.
 mod turn;
+/// Drawing of wireframe widgets and their text.
+mod widget;
 
 pub(crate) use shape::label_is_bold;
 
@@ -589,7 +592,11 @@ fn pen(out: &mut [Prim], e: &Element, excalidraw: bool) {
         .get(cardinal_core::extra::STROKE_WIDTH)
         .and_then(|w| w.parse::<f32>().ok())
         .or(excalidraw.then_some(1.0));
-    let dash = match e.extra.get(cardinal_core::extra::STROKE_STYLE).map(String::as_str) {
+    let dash = match e
+        .extra
+        .get(cardinal_core::extra::STROKE_STYLE)
+        .map(String::as_str)
+    {
         Some("dashed") => Some(DASH),
         Some("dotted") => Some(DOT),
         _ => None,
@@ -620,7 +627,11 @@ fn pen(out: &mut [Prim], e: &Element, excalidraw: bool) {
 
 /// The dash of line `e`: dotted when its [`cardinal_core::extra::STROKE_STYLE`] says so, else dashed when `dashed`.
 pub(super) fn line_dash(e: &Element, dashed: bool) -> Option<[f32; 2]> {
-    match e.extra.get(cardinal_core::extra::STROKE_STYLE).map(String::as_str) {
+    match e
+        .extra
+        .get(cardinal_core::extra::STROKE_STYLE)
+        .map(String::as_str)
+    {
         Some("dotted") => Some(DOT),
         _ => dashed.then_some(DASH),
     }
@@ -681,7 +692,9 @@ pub fn bounds(d: &Diagram) -> Rect {
     let mut out = elements;
     for p in &build(d, &paint) {
         match p {
-            Prim::Clip(Some(r)) => clips.push(clips.last().and_then(|c| c.intersection(r)).unwrap_or(*r)),
+            Prim::Clip(Some(r)) => {
+                clips.push(clips.last().and_then(|c| c.intersection(r)).unwrap_or(*r))
+            }
             Prim::Clip(None) => {
                 clips.pop();
             }
@@ -779,7 +792,12 @@ mod clip_tests {
     #[test]
     fn a_clip_ends_at_its_own_closing_marker() {
         let r = Some(Rect::new(0.0, 0.0, 1.0, 1.0));
-        let inner = [Prim::Clip(r), Prim::Clip(None), Prim::Clip(None), Prim::Clip(None)];
+        let inner = [
+            Prim::Clip(r),
+            Prim::Clip(None),
+            Prim::Clip(None),
+            Prim::Clip(None),
+        ];
         assert_eq!(clip_end(&inner), 2);
         assert_eq!(clip_end(&inner[..1]), 1);
     }
@@ -788,8 +806,16 @@ mod clip_tests {
     fn a_frame_clips_what_it_holds_in_the_export_bounds() {
         let mut d = Diagram::new(DiagramKind::Excalidraw, "t");
         let shape = |s: &str| ElementKind::Shape { shape: s.into() };
-        let f = d.add(shape("sketch_frame"), Rect::new(0.0, 0.0, 100.0, 100.0), "F");
-        let big = d.add(shape("sketch_rectangle"), Rect::new(50.0, 50.0, 400.0, 400.0), "");
+        let f = d.add(
+            shape("sketch_frame"),
+            Rect::new(0.0, 0.0, 100.0, 100.0),
+            "F",
+        );
+        let big = d.add(
+            shape("sketch_rectangle"),
+            Rect::new(50.0, 50.0, 400.0, 400.0),
+            "",
+        );
         d.get_mut(big).unwrap().owner = Some(f);
         let b = bounds(&d);
         assert!(b.right() < 150.0 && b.bottom() < 150.0, "{b:?}");

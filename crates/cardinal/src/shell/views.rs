@@ -167,7 +167,12 @@ impl Workspace {
                 .when(!on, |d| {
                     d.text_color(t.text_muted).hover(move |s| s.bg(hov))
                 })
-                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(label)))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(SharedString::from(label)),
+                )
         };
         let mut row = div()
             .flex()

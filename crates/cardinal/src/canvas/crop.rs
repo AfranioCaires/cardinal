@@ -22,12 +22,15 @@ impl Workspace {
     pub(crate) fn crop_target(&self) -> Option<ElementId> {
         let id = self.cropping?;
         let d = self.doc()?;
-        (d.selection == [id] && d.diagram.get(id).is_some_and(|e| e.picture.is_some())).then_some(id)
+        (d.selection == [id] && d.diagram.get(id).is_some_and(|e| e.picture.is_some()))
+            .then_some(id)
     }
 
     /// Starts cropping image `id`: its handles then move the edges of the part shown. Returns whether it started.
     pub(crate) fn start_crop(&mut self, id: ElementId, cx: &mut Context<Self>) -> bool {
-        let Some(doc) = self.doc_mut() else { return false };
+        let Some(doc) = self.doc_mut() else {
+            return false;
+        };
         let ok = doc
             .diagram
             .get(id)
@@ -74,7 +77,14 @@ impl Workspace {
 
     /// Moves the edge or corner `handle` of the part of image `id` shown, from `orig` by the pointer's travel from
     /// `start` to `p`, keeping it inside the whole image.
-    pub(crate) fn drag_crop(&mut self, id: ElementId, handle: usize, orig: Rect, start: Point, p: Point) {
+    pub(crate) fn drag_crop(
+        &mut self,
+        id: ElementId,
+        handle: usize,
+        orig: Rect,
+        start: Point,
+        p: Point,
+    ) {
         let Some(doc) = self.doc_mut() else { return };
         let Some(e) = doc.diagram.get(id) else { return };
         let Some(crop) = crop_of(e) else { return };
@@ -94,8 +104,12 @@ impl Workspace {
     /// While cropping: the whole image under a veil outside the part shown, and its outline.
     pub(super) fn crop_prims(&self, over: &mut Vec<Prim>, t: &Tokens, zoom: f32) {
         let Some(id) = self.crop_target() else { return };
-        let Some(e) = self.doc().and_then(|d| d.diagram.get(id)) else { return };
-        let (Some(pic), Some(crop)) = (&e.picture, crop_of(e)) else { return };
+        let Some(e) = self.doc().and_then(|d| d.diagram.get(id)) else {
+            return;
+        };
+        let (Some(pic), Some(crop)) = (&e.picture, crop_of(e)) else {
+            return;
+        };
         let (w, v) = (crop.whole(e.bounds), e.bounds);
         over.push(Prim::Picture {
             r: w,

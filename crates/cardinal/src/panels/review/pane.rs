@@ -33,7 +33,12 @@ impl Workspace {
                     .border_color(t.hairline)
                     .text_size(px(12.0))
                     .text_color(t.text_muted)
-                    .child(div().min_w(px(0.0)).truncate().child(SharedString::from(label))),
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(label)),
+                    ),
             )
             .child(
                 div()

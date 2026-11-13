@@ -101,7 +101,13 @@ pub fn svg_with(d: &Diagram, o: &ImageOptions) -> String {
 
 /// The SVG of all of `d`, with `content` added to the root's attributes and `metadata` as its first child.
 fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> String {
-    svg_in(d, &Tokens::light(), [None, Some("#ffffff")][!transparent as usize], content, metadata)
+    svg_in(
+        d,
+        &Tokens::light(),
+        [None, Some("#ffffff")][!transparent as usize],
+        content,
+        metadata,
+    )
 }
 
 /// Like [`svg_doc`], drawn in the colors of `t` over the page color `paper`, or see-through without one.

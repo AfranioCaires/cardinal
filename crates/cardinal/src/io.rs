@@ -18,8 +18,8 @@ use cardinal_core::format;
 use serde::{Deserialize, Serialize};
 
 use crate::doc::{Document, LegacyOrigin};
-use cardinal_plugin::Origin;
 use crate::store;
+use cardinal_plugin::Origin;
 
 /// Writes `bytes` to `path`, or triggers a browser download named after the file on the web build. Errors carry a localized message with the path.
 pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {

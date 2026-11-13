@@ -4,7 +4,6 @@ use cardinal_i18n::tr;
 
 use gpui::Context;
 
-
 impl Workspace {
     // rfd's blocking dialogs pump a nested message loop on the main thread; a GPUI task firing inside it (the autosave timer) would re-enter the Workspace while it is borrowed and panic. The async dialog resumes with a fresh borrow.
     /// Asks where to save and calls `then` with the chosen path; cancelling calls nothing.

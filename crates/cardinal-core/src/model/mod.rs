@@ -8,17 +8,17 @@
 //! and routing are in [`crate::layout`], edits in [`crate::edit`].
 
 mod conceptual;
+/// The part of an image an element shows.
+mod crop;
 mod diagram;
 mod element;
-pub(crate) mod index;
 pub mod extra;
+pub(crate) mod index;
 /// Adding, removing and reordering layers.
 mod layering;
 mod logical;
 /// Images embedded in elements, kept as `data:` URLs shared between copies.
 pub mod picture;
-/// The part of an image an element shows.
-mod crop;
 pub use crop::Crop;
 /// Groups, containers and layers: which element holds which, and what is shown.
 mod owner;
