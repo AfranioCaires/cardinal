@@ -10,6 +10,7 @@
 mod conceptual;
 mod diagram;
 mod element;
+pub(crate) mod index;
 pub mod extra;
 /// Adding, removing and reordering layers.
 mod layering;

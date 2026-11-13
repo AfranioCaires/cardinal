@@ -2,7 +2,7 @@
 //!
 //! Every drawing in Cardinal, whatever its [`DiagramKind`], is a flat `Vec<Element>`;
 //! relations between elements (line ends, parents, cardinality labels) are stored as
-//! [`ElementId`] references and resolved by linear search. List order is paint order.
+//! [`ElementId`] references, resolved through a self-checking id index. List order is paint order.
 //! Methods here are the graph queries and structural edits that need no geometry; the
 //! routed geometry lives in [`crate::layout`].
 
@@ -35,6 +35,8 @@ pub struct Diagram {
         deserialize_with = "super::extra::deserialize"
     )]
     pub extra: BTreeMap<String, String>,
+    #[serde(skip)]
+    index: super::index::IdIndex,
 }
 
 impl Diagram {
@@ -48,6 +50,7 @@ impl Diagram {
             elements: Vec::new(),
             layers: Vec::new(),
             extra: BTreeMap::new(),
+            index: Default::default(),
         }
     }
 
@@ -56,12 +59,16 @@ impl Diagram {
         ElementId(self.elements.iter().map(|e| e.id.0).max().unwrap_or(0) + 1)
     }
 
-    /// Looks an element up by id in linear time.
+    /// Looks an element up by id, in constant time while the list keeps its order.
     pub fn get(&self, id: ElementId) -> Option<&Element> {
-        self.elements.iter().find(|e| e.id == id)
+        let i = self.index.find(&self.elements, id)?;
+        self.elements.get(i)
     }
+
+    /// Like [`Diagram::get`], for changing the element.
     pub fn get_mut(&mut self, id: ElementId) -> Option<&mut Element> {
-        self.elements.iter_mut().find(|e| e.id == id)
+        let i = self.index.find(&self.elements, id)?;
+        self.elements.get_mut(i)
     }
 
     /// Appends a new element on top of the paint order and returns its fresh id.
