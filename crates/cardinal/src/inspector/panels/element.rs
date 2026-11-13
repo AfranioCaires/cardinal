@@ -46,6 +46,7 @@ impl Workspace {
         out.extend(self.section_bpmn(t, e, cx));
         if d.kind == cardinal_core::DiagramKind::Excalidraw {
             out.extend(self.section_sketch(t, e, cx));
+            out.extend(self.section_rotation(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {
                 out.extend(self.section_line(t, d, e.id, l, cx));
             }
@@ -53,6 +54,7 @@ impl Workspace {
             return out;
         }
         out.extend(self.section_format(t, cx));
+        out.extend(self.section_rotation(t, e, cx));
         match &e.kind {
             ElementKind::AssociativeEntity => {
                 out.push(row(

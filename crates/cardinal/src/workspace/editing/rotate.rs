@@ -1,0 +1,31 @@
+use super::*;
+use cardinal_i18n::tr;
+
+use cardinal_core::layout;
+use gpui::Context;
+
+impl Workspace {
+    /// Turns the selected shapes that can turn by `degrees` clockwise, or straightens them with `None`, as one undo step.
+    pub fn rotate_selection(&mut self, degrees: Option<f32>, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids: Vec<_> = doc
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| doc.diagram.get(*id).is_some_and(|e| layout::turns(e) && !e.locked))
+            .collect();
+        if ids.is_empty() {
+            self.say(tr!("workspace.rotate_none"), Tone::Info);
+            return;
+        }
+        doc.edit(tr!("canvas.edit.rotate"), |d| {
+            for id in &ids {
+                if let Some(e) = d.get_mut(*id) {
+                    e.rotation = degrees.map_or(0.0, |by| (e.rotation + by).rem_euclid(360.0));
+                }
+            }
+        });
+        self.inspector.invalidate();
+        cx.notify();
+    }
+}

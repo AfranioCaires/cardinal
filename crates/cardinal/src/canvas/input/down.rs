@@ -125,6 +125,15 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                if let Some((id, crate::canvas::KNOB, orig)) = self.handle_at(p) {
+                    self.drag = Drag::Rotate {
+                        id,
+                        center: orig.center(),
+                        recorded: false,
+                    };
+                    cx.notify();
+                    return;
+                }
                 if let Some((id, handle, orig)) = self.handle_at(p) {
                     self.drag = Drag::Resize {
                         id,

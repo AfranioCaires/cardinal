@@ -153,6 +153,11 @@ pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
     } else {
         s.remove("locked");
     }
+    if e.rotation != 0.0 {
+        s.set("rotation", format!("{}", e.rotation));
+    } else {
+        s.remove("rotation");
+    }
     if e.rich
         .as_ref()
         .is_some_and(|r| !r.spans_for(&e.text).is_empty())

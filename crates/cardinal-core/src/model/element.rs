@@ -276,10 +276,18 @@ pub struct Element {
     /// The image the element shows, for the image shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<super::Picture>,
+    /// Clockwise turn about the center of the bounds, in degrees. Only the kinds of [`crate::layout::turns`] are
+    /// drawn turned; the others keep the value so a file read with it writes it back.
+    #[serde(default, skip_serializing_if = "is_upright")]
+    pub rotation: f32,
 }
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+fn is_upright(r: &f32) -> bool {
+    *r == 0.0
 }
 
 fn is_default_style(s: &Style) -> bool {
@@ -306,6 +314,7 @@ impl Element {
             link: String::new(),
             extra: BTreeMap::new(),
             picture: None,
+            rotation: 0.0,
         }
     }
 

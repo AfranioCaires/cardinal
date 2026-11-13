@@ -9,7 +9,7 @@ use cardinal_core::layout::{self, Hit};
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
-use super::{handles, ports, push_outline, resizable, resize_cursor, HANDLE, PORT_R};
+use super::{handle_cursor, handle_points, ports, push_outline, resizable, HANDLE, KNOB, PORT_R};
 use crate::doc::Document;
 use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
 use crate::theme::Tokens;
@@ -104,8 +104,8 @@ impl Workspace {
             let s = PORT_R * 1.5 / zoom;
             let out = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
             for (q, (ux, uy)) in ports(layout::drawn_bounds(e), zoom).into_iter().zip(out) {
-                let p = cardinal_core::Point::new;
-                let base = p(q.x - ux * s * 0.6, q.y - uy * s * 0.6);
+                let p = |x, y| layout::to_world(e, cardinal_core::Point::new(x, y));
+                let base = cardinal_core::Point::new(q.x - ux * s * 0.6, q.y - uy * s * 0.6);
                 over.push(Prim::Path {
                     pts: vec![
                         p(q.x + ux * s, q.y + uy * s),
@@ -201,9 +201,34 @@ impl Workspace {
                 .get(doc.selection[0])
                 .filter(|e| resizable(&e.kind))
             {
-                let r = layout::drawn_bounds(e);
                 let s = HANDLE / zoom;
-                for h in handles(r) {
+                let pts = handle_points(e, zoom);
+                if let Some(&k) = pts.get(KNOB) {
+                    let top = layout::to_world(e, {
+                        let r = layout::drawn_bounds(e).inflate(3.0);
+                        cardinal_core::Point::new(r.x + r.w / 2.0, r.y)
+                    });
+                    over.push(Prim::Path {
+                        pts: vec![top, k],
+                        closed: false,
+                        fill: None,
+                        stroke: Some(Stroke {
+                            color: t.selection,
+                            width: 1.0 / zoom,
+                            dash: None,
+                        }),
+                    });
+                    over.push(Prim::Ellipse {
+                        r: Rect::new(k.x - s * 0.7, k.y - s * 0.7, s * 1.4, s * 1.4),
+                        fill: Some(t.sheet),
+                        stroke: Some(Stroke {
+                            color: t.selection,
+                            width: 1.25 / zoom,
+                            dash: None,
+                        }),
+                    });
+                }
+                for &h in pts.iter().take(8) {
                     over.push(Prim::Rect {
                         r: Rect::new(h.x - s / 2.0, h.y - s / 2.0, s, s),
                         fill: Some(t.sheet),
@@ -298,11 +323,17 @@ impl Workspace {
             && self.over_port;
         let resizing = match &self.drag {
             Drag::Resize { handle, .. } => Some(*handle),
+            Drag::Rotate { .. } => Some(KNOB),
             Drag::None => self.hover_handle,
             _ => None,
         };
+        let degrees = self
+            .doc()
+            .and_then(|d| d.selection.first().and_then(|id| d.diagram.get(*id)))
+            .filter(|e| layout::turns(e))
+            .map_or(0.0, |e| e.rotation);
         match (resizing, &self.drag, self.tool) {
-            (Some(h), _, _) => resize_cursor(h),
+            (Some(h), _, _) => handle_cursor(h, degrees),
             (_, Drag::Link { .. }, _) => CursorStyle::Crosshair,
             _ if on_port => CursorStyle::Crosshair,
             (_, Drag::None, Tool::Select) if self.over_link => CursorStyle::PointingHand,

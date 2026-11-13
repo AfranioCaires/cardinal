@@ -58,10 +58,10 @@ pub fn orthogonal_route_along(
     }
     let last = pts.len() - 1;
     if let Some(e) = ea {
-        pts[0] = clip(&outline(e), pts[0], pts[1]);
+        pts[0] = clip_on(e, pts[0], pts[1]);
     }
     if let Some(e) = eb {
-        pts[last] = clip(&outline(e), pts[last], pts[last - 1]);
+        pts[last] = clip_on(e, pts[last], pts[last - 1]);
     }
     pts
 }

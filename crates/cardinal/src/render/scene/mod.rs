@@ -229,6 +229,8 @@ mod bpmn;
 mod collection;
 /// Covers drawn in one ink and two paper tones.
 pub mod mono;
+/// Shapes drawn turned about their center.
+mod turn;
 
 pub(crate) use shape::label_is_bold;
 
@@ -499,6 +501,10 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         pen(&mut cx[from..], e, excalidraw);
         if sketchy && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
             sketch::roughen(cx, from, sketch::Look::of(e, rough));
+        }
+        let angle = layout::turn(e);
+        if angle != 0.0 {
+            turn::turn(&mut cx[from..], layout::drawn_bounds(e).center(), angle);
         }
     };
     for layer in 0..d.layers.len().max(1) {

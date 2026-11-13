@@ -109,8 +109,12 @@ pub fn outline(e: &Element) -> Outline {
     }
 }
 
-/// Point a line aims at: the center, or the centroid for triangles.
+/// Point a line aims at: the center, or the centroid for triangles, turned with the element.
 pub fn anchor(e: &Element) -> Point {
+    super::to_world(e, upright_anchor(e))
+}
+
+fn upright_anchor(e: &Element) -> Point {
     match outline(e) {
         Outline::Ellipse(r) | Outline::Rect(r) | Outline::Diamond(r) => r.center(),
         Outline::Triangle(t) => Point::new(

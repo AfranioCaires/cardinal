@@ -136,7 +136,10 @@ impl Workspace {
                 if !recorded {
                     doc.record(tr!("canvas.edit.resize"));
                 }
-                let (dx, dy) = (p.x - start.x, p.y - start.y);
+                let angle = doc.diagram.get(id).map_or(0.0, layout::turn);
+                let c0 = orig.center();
+                let (here, from) = (layout::spin(p, c0, -angle), layout::spin(start, c0, -angle));
+                let (dx, dy) = (here.x - from.x, here.y - from.y);
                 let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());
                 match handle {
                     0 => {
@@ -179,7 +182,15 @@ impl Workspace {
                 if picture && !ev.modifiers.shift {
                     (l, t, r, b) = super::super::geometry::keep_ratio(orig, handle, (l, t, r, b));
                 }
-                let nb = Rect::new(l.round(), t.round(), (r - l).round(), (b - t).round());
+                let mut nb = Rect::new(l, t, r - l, b - t);
+                if angle != 0.0 {
+                    // The handle across from the dragged one stays where it is on the page.
+                    let opposite = (handle + 4) % 8;
+                    let was = layout::spin(super::super::geometry::handles(orig)[opposite], c0, angle);
+                    let now = layout::spin(super::super::geometry::handles(nb)[opposite], nb.center(), angle);
+                    nb = Rect::new(nb.x + was.x - now.x, nb.y + was.y - now.y, nb.w, nb.h);
+                }
+                let nb = Rect::new(nb.x.round(), nb.y.round(), nb.w.round(), nb.h.round());
                 if let Some(e) = doc.diagram.get_mut(id) {
                     e.bounds = nb;
                 }
@@ -189,6 +200,29 @@ impl Workspace {
                     handle,
                     orig,
                     start,
+                    recorded: true,
+                };
+                cx.notify();
+            }
+            Drag::Rotate {
+                id,
+                center,
+                recorded,
+            } => {
+                let doc = self.doc_mut().unwrap();
+                if !recorded {
+                    doc.record(tr!("canvas.edit.rotate"));
+                }
+                let raw = (p.y - center.y).atan2(p.x - center.x).to_degrees() + 90.0;
+                let step = [1.0, 15.0][ev.modifiers.shift as usize];
+                let degrees = ((raw / step).round() * step).rem_euclid(360.0);
+                if let Some(e) = doc.diagram.get_mut(id) {
+                    e.rotation = degrees;
+                }
+                doc.touch();
+                self.drag = Drag::Rotate {
+                    id,
+                    center,
                     recorded: true,
                 };
                 cx.notify();

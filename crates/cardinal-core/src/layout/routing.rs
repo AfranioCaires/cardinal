@@ -44,7 +44,7 @@ fn end_point(
             return triangle(end_el.bounds, s.direction)[0];
         }
     }
-    clip(&outline(end_el), from, toward)
+    clip_on(end_el, from, toward)
 }
 
 fn square_attribute(
@@ -199,8 +199,9 @@ fn route_now(d: &Diagram, le: &Element) -> Vec<Point> {
                 continue;
             }
         }
-        if dist_rect(&b.inflate(-1.0), pts[end]) > 10.0 || b.inflate(-3.0).contains(pts[end]) {
-            pts[end] = clip(&outline(e), anchor(e), pts[near]);
+        let here = to_local(e, pts[end]);
+        if dist_rect(&b.inflate(-1.0), here) > 10.0 || b.inflate(-3.0).contains(here) {
+            pts[end] = clip_on(e, anchor(e), pts[near]);
         }
     }
     pts

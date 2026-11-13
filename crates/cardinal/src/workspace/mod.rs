@@ -86,6 +86,12 @@ pub enum Drag {
         start: cardinal_core::Point,
         recorded: bool,
     },
+    /// Turning shape `id` about `center` with the knob above it; `recorded` tells whether the undo entry was already taken.
+    Rotate {
+        id: ElementId,
+        center: cardinal_core::Point,
+        recorded: bool,
+    },
     /// Drawing a connection out of `from`. `left` is set once the pointer has left the source element; `armed` is set when the button was released on the source without leaving it, so the next click picks the target.
     Link {
         from: ElementId,

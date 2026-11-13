@@ -253,6 +253,7 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
     e.style = shape::element_style(&s, r, rounded);
     e.picture = picture;
     e.locked = s.flag("locked");
+    e.rotation = s.num("rotation").unwrap_or(0.0).rem_euclid(360.0);
     if let Some(icon) = s.get(keys::ICON) {
         e.extra
             .insert(cardinal_core::extra::ICON.into(), icon.to_string());

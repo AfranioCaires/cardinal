@@ -160,6 +160,7 @@ impl<'a> Writer<'a> {
         for (k, v) in defaults.as_object().into_iter().flatten() {
             m.entry(k.clone()).or_insert_with(|| v.clone());
         }
+        m.insert("angle".into(), json!(e.rotation.to_radians()));
         if let Some(r) = e
             .extra
             .get(extra::ROUGHNESS)
@@ -378,7 +379,7 @@ impl<'a> Writer<'a> {
             "y": at.y - h / 2.0,
             "width": w,
             "height": h,
-            "angle": 0,
+            "angle": e.rotation.to_radians(),
             "strokeColor": ink,
             "backgroundColor": "transparent",
             "fillStyle": "solid",

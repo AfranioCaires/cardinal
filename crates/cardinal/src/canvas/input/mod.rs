@@ -60,9 +60,8 @@ impl Workspace {
         if !resizable(&e.kind) {
             return None;
         }
-        let r = layout::drawn_bounds(e);
         let tol = (HANDLE / d.zoom).max(4.0);
-        handles(r)
+        handle_points(e, d.zoom)
             .iter()
             .position(|h| (h.x - p.x).abs() <= tol && (h.y - p.y).abs() <= tol)
             .map(|i| (e.id, i, e.bounds))
@@ -233,6 +232,7 @@ impl Workspace {
         let tol = (crate::canvas::PORT_R + 2.0) / d.zoom;
         crate::canvas::ports(layout::drawn_bounds(e), d.zoom)
             .iter()
+            .map(|&q| layout::to_world(e, q))
             .any(|q| (q.x - p.x).abs() <= tol && (q.y - p.y).abs() <= tol)
             .then_some(id)
     }

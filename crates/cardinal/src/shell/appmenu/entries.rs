@@ -364,6 +364,17 @@ impl Workspace {
             Cmd::ExportPng,
         ));
         v.push(Entry::item(tr!("menu.duplicate"), "Ctrl D", Cmd::Duplicate));
+        if picked.iter().any(|e| cardinal_core::layout::turns(e)) {
+            v.push(Entry::Sub {
+                label: tr!("menu.rotate"),
+                items: vec![
+                    (tr!("menu.rotate_right").to_string(), "Ctrl R", Cmd::Rotate(Some(90))),
+                    (tr!("menu.rotate_left").to_string(), "Ctrl Shift R", Cmd::Rotate(Some(-90))),
+                    (tr!("menu.rotate_half").to_string(), "", Cmd::Rotate(Some(180))),
+                    (tr!("menu.straighten").to_string(), "", Cmd::Rotate(None)),
+                ],
+            });
+        }
         v.push(Entry::Rule);
         v.push(Entry::item(
             tr!("menu.copy_style"),

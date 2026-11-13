@@ -56,7 +56,7 @@ pub fn read(input: &str) -> Result<Scene, Error> {
             *skipped.entry(kind).or_default() += 1;
             continue;
         };
-        turned |= num(v, "angle", 0.0).abs() > 0.001;
+        turned |= num(v, "angle", 0.0).abs() > 0.001 && !cardinal_core::layout::turns(&e);
         r.d.elements.push(e);
     }
     r.drop_dangling_ends();
@@ -72,7 +72,7 @@ pub fn read(input: &str) -> Result<Scene, Error> {
     }
     if turned {
         r.warnings
-            .push("rotated elements were imported upright".into());
+            .push("rotated lines, texts and images were imported upright".into());
     }
     Ok(Scene {
         diagram: r.d,
@@ -181,6 +181,9 @@ impl Reader {
             }
             _ => return None,
         };
+        if e.line().is_none() {
+            e.rotation = num(v, "angle", 0.0).to_degrees().rem_euclid(360.0);
+        }
         let icon = v
             .get("customData")
             .and_then(|c| c.get(keys::ICON))

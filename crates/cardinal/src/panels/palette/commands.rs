@@ -42,6 +42,8 @@ pub enum Cmd {
     CopyExcalidraw,
     /// Copies the selection, or the whole diagram, to the clipboard as an image.
     CopyImage,
+    /// Turns the selected shapes by this many degrees clockwise, or straightens them with `None`.
+    Rotate(Option<i16>),
     /// Opens the find bar, with the replace row when set.
     Find(bool),
     Normalize,
@@ -165,6 +167,7 @@ impl Workspace {
             Cmd::ExportExcalidraw => self.export_excalidraw(cx),
             Cmd::CopyExcalidraw => self.copy_excalidraw(cx),
             Cmd::CopyImage => self.copy_image(cx),
+            Cmd::Rotate(by) => self.rotate_selection(by.map(f32::from), cx),
             Cmd::Find(replace) => {
                 if replace {
                     self.open_replace(window, cx)

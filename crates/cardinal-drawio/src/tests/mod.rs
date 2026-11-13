@@ -385,3 +385,18 @@ fn embedded_images_are_read_and_written() {
     let made = pages[1].diagram.elements.iter().find_map(|e| e.picture.clone()).unwrap();
     assert_eq!(made.bytes(), svg.bytes());
 }
+
+#[test]
+fn rotation_comes_in_and_goes_back_out() {
+    let cells = r#"<mxCell id="t" value="" style="rounded=0;rotation=30;" vertex="1" parent="1">
+  <mxGeometry x="0" y="0" width="80" height="40" as="geometry" />
+</mxCell>"#;
+    let page = one_page(&file(cells));
+    assert_eq!(by_id(&page.diagram, "t").rotation, 30.0);
+    let mut d = page.diagram.clone();
+    d.elements[0].rotation = 0.0;
+    let back = one_page(&write(&[("Page", &d)]));
+    assert_eq!(back.diagram.elements[0].rotation, 0.0);
+    let again = one_page(&write(&[("Page", &page.diagram)]));
+    assert_eq!(again.diagram.elements[0].rotation, 30.0);
+}

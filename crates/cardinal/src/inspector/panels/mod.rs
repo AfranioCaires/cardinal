@@ -55,6 +55,8 @@ mod storm;
 mod bpmn;
 /// Replacing the image of image shapes.
 mod picture;
+/// The angle of shapes that turn.
+mod turn;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {

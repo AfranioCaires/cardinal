@@ -14,12 +14,15 @@ mod hit;
 mod path;
 mod routing;
 mod transform;
+/// Shapes turned about their center: which ones turn, and the geometry seen in their upright frame.
+mod turn;
 
 pub use geometry::*;
 pub use hit::*;
 pub use path::*;
 pub use routing::*;
 pub use transform::*;
+pub use turn::*;
 
 /// Height of one field row in a logical table, in diagram units.
 pub const ROW_H: f32 = crate::convert::ROW_H;

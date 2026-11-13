@@ -167,3 +167,17 @@ fn writing_a_line_without_its_ends_does_not_bind_them() {
     assert!(arrow["startBinding"].is_null());
     assert!(arrow["endBinding"].is_null());
 }
+
+#[test]
+fn shapes_keep_their_angle_both_ways() {
+    let scene = r#"{"type": "excalidraw", "elements": [
+      { "id": "r", "type": "rectangle", "x": 0, "y": 0, "width": 80, "height": 40, "angle": 1.5707963 }
+    ]}"#;
+    let got = read(scene).unwrap();
+    let e = &got.diagram.elements[0];
+    assert!((e.rotation - 90.0).abs() < 0.01, "{}", e.rotation);
+    assert!(got.warnings.is_empty(), "{:?}", got.warnings);
+    let out: Value = serde_json::from_str(&write(&got.diagram)).unwrap();
+    let angle = out["elements"][0]["angle"].as_f64().unwrap();
+    assert!((angle - std::f64::consts::FRAC_PI_2).abs() < 1e-4, "{angle}");
+}

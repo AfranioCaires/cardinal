@@ -4,7 +4,7 @@
 //! used, so they keep the same on-screen size at every zoom level.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{ElementKind, Point, Rect};
+use cardinal_core::{Element, ElementKind, Point, Rect};
 use gpui::CursorStyle;
 
 use crate::render::scene::{Prim, Stroke};
@@ -28,8 +28,33 @@ pub(crate) fn handles(r: Rect) -> [Point; 8] {
     ]
 }
 
+/// Index of the rotation knob among the handles [`handle_points`] gives, after the eight resize handles.
+pub(crate) const KNOB: usize = 8;
+/// How far above the top edge the rotation knob sits, in pixels.
+const KNOB_OUT: f32 = 22.0;
+
+/// The eight resize handles of `e` turned with it, as [`handles`] orders them, then for shapes that turn the
+/// rotation knob above the middle of the top edge.
+pub(crate) fn handle_points(e: &Element, zoom: f32) -> Vec<Point> {
+    let r = layout::drawn_bounds(e);
+    let mut out: Vec<Point> = handles(r).iter().map(|&p| layout::to_world(e, p)).collect();
+    if layout::turns(e) {
+        out.push(layout::to_world(e, Point::new(r.x + r.w / 2.0, r.y - KNOB_OUT / zoom)));
+    }
+    out
+}
+
+/// Mouse cursor for the handle at `handle`, an index into [`handle_points`], on a shape turned `degrees` clockwise.
+pub(super) fn handle_cursor(handle: usize, degrees: f32) -> CursorStyle {
+    if handle == KNOB {
+        return CursorStyle::PointingHand;
+    }
+    let steps = (degrees / 45.0).round().rem_euclid(8.0) as usize;
+    resize_cursor((handle + steps) % 8)
+}
+
 /// Mouse cursor for the handle at `handle`, an index into [`handles`].
-pub(super) fn resize_cursor(handle: usize) -> CursorStyle {
+fn resize_cursor(handle: usize) -> CursorStyle {
     match handle {
         0 | 4 => CursorStyle::ResizeUpLeftDownRight,
         2 | 6 => CursorStyle::ResizeUpRightDownLeft,
@@ -127,6 +152,15 @@ pub(crate) fn push_outline(
                     width: s.width * 2.4,
                     ..s
                 }),
+            });
+        }
+        _ if layout::turn(e) != 0.0 => {
+            let pts = layout::turned_corners(e, layout::drawn_bounds(e).inflate(3.0)).to_vec();
+            over.push(Prim::Path {
+                pts,
+                closed: true,
+                fill: None,
+                stroke: Some(s),
             });
         }
         _ => {

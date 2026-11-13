@@ -19,7 +19,7 @@ pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
                 })
         }
         ElementKind::Cardinality(_) => card_rect(d, e),
-        _ => drawn_bounds(e),
+        _ => turned_box(drawn_bounds(e), turn(e)),
     }
 }
 
@@ -128,7 +128,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
                 if crate::shapes::is_container(e) {
                     continue;
                 }
-                if contains(&outline(e), p)
+                if contains_on(e, p)
                     || (matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
                         && e.bounds.contains(p))
                 {
@@ -141,7 +141,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
         .iter()
         .rev()
         .filter(|e| crate::shapes::is_container(e))
-        .find(|e| contains(&outline(e), p))
+        .find(|e| contains_on(e, p))
         .map(|e| Hit::Element(e.id))
 }
 
