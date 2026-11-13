@@ -149,6 +149,9 @@ pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
         s.set("verticalLabelPosition", "bottom");
         s.set("verticalAlign", "top");
     }
+    if let Some(icon) = e.extra.get(cardinal_core::extra::ICON) {
+        s.set(crate::keys::ICON, icon.as_str());
+    }
     if e.locked {
         s.set("locked", "1");
     } else {

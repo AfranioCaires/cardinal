@@ -27,7 +27,31 @@ pub fn find(id: &str) -> Option<&'static ServiceIcon> {
     ICONS.iter().find(|i| i.id == id)
 }
 
+/// The service `e` is bound to: the icon it shows, when bundled.
+pub fn bound(e: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
+    e.extra
+        .get(cardinal_core::extra::ICON)
+        .and_then(|id| find(id))
+}
+
 impl ServiceIcon {
+    /// The system design shape that plays the part of this service, such as the bucket for object storage; the bare
+    /// icon when no shape does.
+    pub fn role(&self) -> &'static str {
+        match self.category {
+            "storage" => "sys_bucket",
+            "database" => "sys_database",
+            "cache" => "sys_cache",
+            "messaging" => "sys_queue",
+            "cdn" => "sys_cdn",
+            "api" => "sys_gateway",
+            "identity" | "security" => "sys_auth",
+            "compute" | "containers" | "serverless" => "sys_service",
+            "client" => "sys_client",
+            _ => "sys_icon",
+        }
+    }
+
     /// The SVG text, with a monochrome glyph filled in its brand color.
     pub fn source(&self) -> Cow<'static, str> {
         let text = std::str::from_utf8(self.svg).unwrap_or_default();
@@ -60,11 +84,9 @@ pub fn drawio_ready(d: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;
     let mut out = d.clone();
     for e in &mut out.elements {
-        let Some(icon) = e
-            .extra
-            .get(cardinal_core::extra::ICON)
-            .and_then(|id| find(id))
-        else {
+        let bare =
+            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_icon");
+        let Some(icon) = bound(e).filter(|_| bare) else {
             continue;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(icon.source().as_bytes());
@@ -121,5 +143,27 @@ mod tests {
             e.extra.get(extra::ICON).map(String::as_str),
             Some("aws/ec2")
         );
+    }
+
+    #[test]
+    fn a_bound_shape_keeps_its_shape_and_service_through_draw_io() {
+        use cardinal_core::{edit, extra, shapes, Diagram, DiagramKind, Point};
+        let mut d = Diagram::new(DiagramKind::SystemDesign, "bound");
+        let id = edit::create_shape(
+            &mut d,
+            shapes::def("sys_bucket").unwrap(),
+            Point::new(0.0, 0.0),
+        );
+        d.get_mut(id)
+            .unwrap()
+            .extra
+            .insert(extra::ICON.into(), "aws/s3".into());
+        let xml = cardinal_drawio::write(&[("bound", &drawio_ready(&d))]);
+        let back = cardinal_drawio::read(&xml).unwrap();
+        let e = &back[0].diagram.elements[0];
+        assert!(
+            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_bucket")
+        );
+        assert_eq!(bound(e).map(|i| i.id), Some("aws/s3"));
     }
 }

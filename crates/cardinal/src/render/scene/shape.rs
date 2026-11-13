@@ -118,6 +118,7 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         _ => None,
     };
     let parts = if whole.is_some() { Vec::new() } else { parts };
+    let (parts, emblem) = service_emblem(e, g, b, parts);
     cx.out.extend(whole);
     for part in parts {
         let solid = part.solid;
@@ -140,6 +141,7 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
             },
         });
     }
+    cx.out.extend(emblem);
     if let Some(r) = label {
         let (bold, align) = match g {
             Glyph::Lane | Glyph::Package | Glyph::Fragment => (true, Align::Left),
@@ -148,6 +150,41 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         };
         stacked(cx, e, r, tc, bold, align);
     }
+}
+
+/// Side of the badge a service shows on a shape that is not a tile, in diagram units.
+const BADGE: f32 = 24.0;
+
+/// The parts to draw for `e` and the picture of the service it stands for, if it is bound to one.
+///
+/// A tile shows the service in place of its own icon; any other shape keeps its drawing and wears the service as a
+/// badge on its lower right corner.
+fn service_emblem(
+    e: &Element,
+    g: Glyph,
+    b: Rect,
+    parts: Vec<crate::render::glyphs::Part>,
+) -> (Vec<crate::render::glyphs::Part>, Option<Prim>) {
+    let Some(icon) = crate::render::services::bound(e) else {
+        return (parts, None);
+    };
+    let (parts, r) = match g {
+        Glyph::Tile(_) if b.w <= crate::render::glyphs::BARE_TILE => (Vec::new(), b),
+        Glyph::Tile(_) => (
+            parts.into_iter().take(1).collect(),
+            crate::render::glyphs::tile_icon(b),
+        ),
+        _ => (
+            parts,
+            Rect::new(
+                b.right() - BADGE * 0.65,
+                b.bottom() - BADGE * 0.65,
+                BADGE,
+                BADGE,
+            ),
+        ),
+    };
+    (parts, Some(Prim::Image { r, icon: icon.id }))
 }
 
 /// How far above its top edge an Excalidraw frame writes its name.

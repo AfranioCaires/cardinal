@@ -24,10 +24,16 @@ use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
 mod attribute;
+/// Event triggers, gateway kinds and task types of BPMN diagrams.
+mod bpmn;
+/// Technology and zooming in of C4 elements.
+mod c4;
 /// Fill, border and text colors of the selection.
 mod colors;
 /// Path, bends and jumps of a line.
 mod connector;
+/// Numbers, notation and exploding of data flow diagrams.
+mod dfd;
 mod diagram;
 mod element;
 /// Bold, italic, colors, size and alignment of the element's text.
@@ -36,27 +42,23 @@ mod format;
 mod holder;
 /// Where an element links to.
 mod link;
-mod relationship;
-/// The table text and icon picker of wireframe widgets.
-mod widget;
-/// The area of org chart people and the direction of the tree.
-mod tree;
-/// Excalidraw's properties on an Excalidraw board.
-mod sketch;
 /// Device addresses, zone blocks and cables of network diagrams.
 mod network;
-/// Technology and zooming in of C4 elements.
-mod c4;
-/// Numbers, notation and exploding of data flow diagrams.
-mod dfd;
-/// The kind of Event Storming sticky notes.
-mod storm;
-/// Event triggers, gateway kinds and task types of BPMN diagrams.
-mod bpmn;
 /// Replacing the image of image shapes.
 mod picture;
+mod relationship;
+/// The cloud service a system design shape stands for.
+mod service;
+/// Excalidraw's properties on an Excalidraw board.
+mod sketch;
+/// The kind of Event Storming sticky notes.
+mod storm;
+/// The area of org chart people and the direction of the tree.
+mod tree;
 /// The angle of shapes that turn.
 mod turn;
+/// The table text and icon picker of wireframe widgets.
+mod widget;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {
@@ -211,7 +213,12 @@ impl Workspace {
                     t.accent_text,
                     13.0,
                 ))
-                .child(div().min_w(px(0.0)).truncate().child(SharedString::from(name)))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(SharedString::from(name)),
+                )
                 .tooltip(|w, cx| {
                     gpui_component::tooltip::Tooltip::new(tr!("inspector.back_tip")).build(w, cx)
                 })
@@ -289,12 +296,17 @@ impl Workspace {
         div()
             .id("inspector-scroll")
             .key_context("Inspector")
-            .capture_action(cx.listener(|this, _: &gpui_component::input::IndentInline, window, cx| {
-                let name = gpui::Focusable::focus_handle(this.inspector.inputs[&Key::Name].read(cx), cx);
-                if name.is_focused(window) && this.add_mind_topic(false, window, cx) {
-                    cx.stop_propagation();
-                }
-            }))
+            .capture_action(cx.listener(
+                |this, _: &gpui_component::input::IndentInline, window, cx| {
+                    let name = gpui::Focusable::focus_handle(
+                        this.inspector.inputs[&Key::Name].read(cx),
+                        cx,
+                    );
+                    if name.is_focused(window) && this.add_mind_topic(false, window, cx) {
+                        cx.stop_propagation();
+                    }
+                },
+            ))
             .flex_1()
             .min_h(px(0.0))
             .overflow_y_scrollbar()

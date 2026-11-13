@@ -49,8 +49,18 @@ impl Workspace {
     }
 
     /// Adds `icon` to the middle of the canvas on the current layer, labelled with its product name, and selects it.
+    ///
+    /// In system design the service comes as the shape that plays its part, such as a bucket for S3, bound to it;
+    /// elsewhere as its bare icon. While the panel picks a service for a shape, the click binds that shape instead.
     pub fn insert_icon(&mut self, icon: &'static ServiceIcon, cx: &mut Context<Self>) {
-        let Some(def) = shapes::def("sys_icon") else {
+        if let Some(id) = self.panes.icon_target.take() {
+            self.bind_service(id, icon, cx);
+            return;
+        }
+        let system = self
+            .doc()
+            .is_some_and(|d| d.diagram.kind == cardinal_core::DiagramKind::SystemDesign);
+        let Some(def) = shapes::def(["sys_icon", icon.role()][system as usize]) else {
             return;
         };
         let mid = self.to_diagram(self.canvas_bounds.get().center());
@@ -69,6 +79,47 @@ impl Workspace {
         doc.select(made.into_iter().collect());
         self.inspector.invalidate();
         cx.notify();
+    }
+
+    /// The note on top of the grid while the panel picks the service of a shape, naming it, with a way out.
+    fn picking_banner(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let id = self.panes.icon_target?;
+        let name = self
+            .doc()?
+            .diagram
+            .get(id)?
+            .text
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_string();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(8.0))
+                .py(px(6.0))
+                .rounded(px(6.0))
+                .bg(t.accent_wash)
+                .text_size(px(12.0))
+                .text_color(t.text)
+                .child(
+                    div()
+                        .flex_1()
+                        .child(tr!("side.icons_pick_for", name = name)),
+                )
+                .child(
+                    ui::button(
+                        t,
+                        "icon-pick-cancel",
+                        tr!("workspace.cancel"),
+                        ui::Kind::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_pick_service(cx))),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The icons panel: a search box, the set filter and a grid of the matching icons; a click inserts one.
@@ -136,6 +187,7 @@ impl Workspace {
                 13.0,
             )))
             .child(filter)
+            .children(self.picking_banner(t, cx))
             .child(grid)
             .when(empty, |d| {
                 d.child(

@@ -1737,12 +1737,17 @@ pub fn legacy_class(id: &str) -> &str {
     })
 }
 
-/// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
+/// Whether the shape `id` can stand for a cloud service and show its icon: the system design shapes, but the zone.
+pub fn takes_service(id: &str) -> bool {
+    id.starts_with("sys_") && id != "sys_zone"
+}
+
 /// Whether `e` is an Excalidraw frame.
 pub fn is_frame(e: &crate::Element) -> bool {
     matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape) == Glyph::Frame)
 }
 
+/// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
 pub fn is_container(e: &crate::Element) -> bool {
     matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape).is_container())
 }

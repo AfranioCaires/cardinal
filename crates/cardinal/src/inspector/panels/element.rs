@@ -36,6 +36,7 @@ impl Workspace {
             }
             return out;
         }
+        out.extend(self.section_service(t, d.kind, e, cx));
         out.extend(self.section_ui_icon(t, e, cx));
         out.extend(self.section_area(t, e));
         out.extend(self.section_status(t, e, cx));

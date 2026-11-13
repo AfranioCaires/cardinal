@@ -348,6 +348,8 @@ pub struct Panes {
     pub icon_search: gpui::Entity<gpui_component::input::InputState>,
     /// The set the icons panel shows: 0 for all, then AWS, Azure, Google Cloud and brands.
     pub icon_set: usize,
+    /// The shape the icons panel picks a service for, instead of inserting a new one.
+    pub icon_target: Option<cardinal_core::ElementId>,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -441,6 +443,7 @@ impl Panes {
             text_input,
             text_draft: None,
             icon_set: 0,
+            icon_target: None,
             _subs: subs,
         }
     }
