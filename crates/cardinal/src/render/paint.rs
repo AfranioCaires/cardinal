@@ -237,10 +237,16 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
             }
             Prim::Image { r, icon } => paint_icon(v, *r, icon, window),
             Prim::Clip(_) => {}
-            Prim::Picture { r, pic } => {
+            Prim::Picture {
+                r,
+                pic,
+                frame,
+                radius,
+            } => {
                 if let Some(image) = crate::render::picture::render_image(pic) {
-                    let b = v.rect(*r);
-                    let _ = window.paint_image(b, b, Corners::default(), image, 0, false);
+                    let corners = Corners::all(px(radius * v.zoom));
+                    let _ =
+                        window.paint_image(v.rect(*frame), v.rect(*r), corners, image, 0, false);
                 }
             }
             Prim::Text(t) => {

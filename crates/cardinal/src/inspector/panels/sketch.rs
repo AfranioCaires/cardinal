@@ -13,7 +13,7 @@ const fn hex(v: u32) -> Color {
 }
 
 /// Excalidraw's quick stroke colors; the first is its default ink, stored as the theme's own.
-const STROKES: [Color; 5] = [
+pub(super) const STROKES: [Color; 5] = [
     hex(0x1e1e1e),
     hex(0xe03131),
     hex(0x2f9e44),
@@ -32,18 +32,18 @@ const BACKGROUNDS: [Color; 5] = [
 
 const FILLS: [&str; 3] = ["hachure", "cross-hatch", "solid"];
 /// Thin, bold and extra bold, in diagram units; Excalidraw's 1, 2 and 4 pixel pens.
-const WIDTHS: [f32; 3] = [0.5, 1.0, 2.0];
-const DASHES: [&str; 3] = ["solid", "dashed", "dotted"];
+pub(super) const WIDTHS: [f32; 3] = [0.5, 1.0, 2.0];
+pub(super) const DASHES: [&str; 3] = ["solid", "dashed", "dotted"];
 const SIZES: [f32; 4] = [16.0, 20.0, 28.0, 36.0];
 const FAMILIES: [&str; 3] = [Font::HAND_FAMILY, Font::SANS_FAMILY, Font::CODE_FAMILY];
 
 /// The position of `v` in `options`, or `fallback` when it is not there.
-fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> usize {
+pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> usize {
     options.iter().position(|o| o == v).unwrap_or(fallback)
 }
 
 /// The width of the outline of `e`, in diagram units.
-fn width_of(e: &Element) -> f32 {
+pub(super) fn width_of(e: &Element) -> f32 {
     match e.line() {
         Some(l) => l.width,
         None => e
@@ -55,7 +55,7 @@ fn width_of(e: &Element) -> f32 {
 }
 
 /// `solid`, `dashed` or `dotted`.
-fn dash_of(e: &Element) -> &str {
+pub(super) fn dash_of(e: &Element) -> &str {
     match e.extra.get(extra::STROKE_STYLE).map(String::as_str) {
         Some(s @ ("dashed" | "dotted")) => s,
         _ if e.line().is_some_and(|l| l.dashed) => "dashed",
@@ -64,7 +64,7 @@ fn dash_of(e: &Element) -> &str {
 }
 
 /// Sets the outline dash of `e`, keeping a line's own dashed flag in step.
-fn set_dash(e: &mut Element, dash: &str) {
+pub(super) fn set_dash(e: &mut Element, dash: &str) {
     if dash == "solid" {
         e.extra.remove(extra::STROKE_STYLE);
     } else {
@@ -76,7 +76,7 @@ fn set_dash(e: &mut Element, dash: &str) {
 }
 
 /// Sets the outline width of `e`.
-fn set_width(e: &mut Element, w: f32) {
+pub(super) fn set_width(e: &mut Element, w: f32) {
     match e.line_mut() {
         Some(l) => l.width = w,
         None => {
@@ -266,7 +266,7 @@ impl Workspace {
 
     /// A captioned segmented control whose pick `apply` writes onto every selected element as one edit.
     #[allow(clippy::too_many_arguments)]
-    fn sketch_pick(
+    pub(super) fn sketch_pick(
         &self,
         t: &Tokens,
         id: &str,
@@ -334,7 +334,11 @@ impl Workspace {
     }
 
     /// Runs `f` on every selected element as one undoable edit.
-    fn restyle_each(&mut self, cx: &mut Context<Self>, f: impl Fn(&mut Element) + 'static) {
+    pub(super) fn restyle_each(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl Fn(&mut Element) + 'static,
+    ) {
         let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
             return;
         };

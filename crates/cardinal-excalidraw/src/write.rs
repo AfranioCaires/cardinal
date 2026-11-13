@@ -321,7 +321,13 @@ impl<'a> Writer<'a> {
     fn image(&self, e: &Element, file: &str) -> Vec<Value> {
         let b = e.bounds;
         let mut m = self.base(e, "image", b.x, b.y, b.w, b.h);
-        m.insert("strokeColor".into(), json!("transparent"));
+        let stroke = e.style.border.map_or_else(|| "transparent".into(), hex);
+        m.insert("strokeColor".into(), json!(stroke));
+        let edges = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
+        m.insert(
+            "roundness".into(),
+            [Value::Null, json!({ "type": 3 })][edges as usize].clone(),
+        );
         m.insert("fileId".into(), json!(file));
         m.insert("status".into(), json!("saved"));
         m.insert("scale".into(), json!([1, 1]));
@@ -462,9 +468,10 @@ impl<'a> Writer<'a> {
             .map(|p| json!([p.x - first.x, p.y - first.y]))
             .collect();
         let binding = |id: Option<ElementId>| {
-            id.and_then(|id| self.ids.get(&id)).map_or(Value::Null, |eid| {
-                json!({ "elementId": eid, "focus": 0, "gap": 4 })
-            })
+            id.and_then(|id| self.ids.get(&id)).map_or(
+                Value::Null,
+                |eid| json!({ "elementId": eid, "focus": 0, "gap": 4 }),
+            )
         };
         let text_id = format!("{}-text", self.ids[&e.id]);
         let has_text = !e.text.trim().is_empty();

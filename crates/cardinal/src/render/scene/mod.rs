@@ -152,10 +152,13 @@ pub enum Prim {
         r: Rect,
         icon: &'static str,
     },
-    /// An image embedded in the diagram, stretched over `r`.
+    /// An image embedded in the diagram, stretched over `r` and shown inside `frame`, whose corners are rounded by
+    /// `radius`; `frame` is `r` unless the image is cropped.
     Picture {
         r: Rect,
         pic: cardinal_core::Picture,
+        frame: Rect,
+        radius: f32,
     },
     /// With a rectangle, starts clipping what follows to it, inside any clip already started; with `None`, ends the
     /// last clip started. The contents of an Excalidraw frame are drawn between the two.

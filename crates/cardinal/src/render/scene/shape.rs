@@ -152,6 +152,18 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
     }
 }
 
+/// How round the corners of the image of `e` filling `b` are: its own radius, or the usual rounding when its edges
+/// are round.
+fn picture_radius(e: &Element, b: Rect) -> f32 {
+    let round = e
+        .extra
+        .get(cardinal_core::extra::EDGES)
+        .is_some_and(|v| v == "round");
+    e.style
+        .corner_radius
+        .unwrap_or([0.0, crate::render::glyphs::rounded_radius(b)][round as usize])
+}
+
 /// Side of the badge a service shows on a shape that is not a tile, in diagram units.
 const BADGE: f32 = 24.0;
 
@@ -247,20 +259,30 @@ fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
         .get(cardinal_core::extra::ICON)
         .and_then(|id| crate::render::services::find(id));
     match (&e.picture, icon) {
-        (Some(pic), _) => match e.crop {
-            Some(c) => cx.out.extend([
-                Prim::Clip(Some(b)),
-                Prim::Picture {
-                    r: c.whole(b),
-                    pic: pic.clone(),
-                },
-                Prim::Clip(None),
-            ]),
-            None => cx.out.push(Prim::Picture {
-                r: b,
+        (Some(pic), _) => {
+            let radius = picture_radius(e, b);
+            let shown = Prim::Picture {
+                r: e.crop.map_or(b, |c| c.whole(b)),
                 pic: pic.clone(),
-            }),
-        },
+                frame: b,
+                radius,
+            };
+            match e.crop {
+                Some(_) => cx
+                    .out
+                    .extend([Prim::Clip(Some(b)), shown, Prim::Clip(None)]),
+                None => cx.out.push(shown),
+            }
+            if e.style.border.is_some() {
+                let color = cx.border_of(e, ink);
+                cx.out.push(Prim::Rect {
+                    r: b,
+                    fill: None,
+                    stroke: cx.stroke(color),
+                    radius,
+                });
+            }
+        }
         (None, Some(icon)) => cx.out.push(Prim::Image {
             r: b,
             icon: icon.id,

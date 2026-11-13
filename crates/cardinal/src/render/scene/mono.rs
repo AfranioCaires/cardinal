@@ -96,16 +96,16 @@ pub fn monochrome(prims: &mut [Prim], k: &Tones) {
                     radius: s * 0.2,
                 };
             }
-            Prim::Picture { r, .. } => {
+            Prim::Picture { frame, .. } => {
                 *p = Prim::Rect {
-                    r: *r,
+                    r: *frame,
                     fill: Some(k.tint),
                     stroke: Some(Stroke {
                         color: k.ink,
                         width: 1.2,
                         dash: None,
                     }),
-                    radius: r.w.min(r.h) * 0.06,
+                    radius: frame.w.min(frame.h) * 0.06,
                 };
             }
         }

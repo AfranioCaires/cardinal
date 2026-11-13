@@ -38,6 +38,8 @@ mod diagram;
 mod element;
 /// Bold, italic, colors, size and alignment of the element's text.
 mod format;
+/// The border and corners of images.
+mod frame;
 /// Groups and containers.
 mod holder;
 /// Where an element links to.

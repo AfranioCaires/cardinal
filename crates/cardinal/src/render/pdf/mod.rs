@@ -170,7 +170,23 @@ pub fn pdf(d: &Diagram) -> Vec<u8> {
             }
             Prim::Clip(None) => page.op("Q"),
             Prim::Image { r, icon } => page.image(r, images::Source::Icon(icon)),
-            Prim::Picture { r, pic } => page.image(r, images::Source::Picture(pic.clone())),
+            Prim::Picture {
+                r,
+                pic,
+                frame,
+                radius,
+            } => {
+                let round = *radius > 0.5;
+                if round {
+                    page.op("q");
+                    page.rect(frame, *radius);
+                    page.op("W n");
+                }
+                page.image(r, images::Source::Picture(pic.clone()));
+                if round {
+                    page.op("Q");
+                }
+            }
         }
     }
     page.op("Q");

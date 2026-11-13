@@ -31,6 +31,7 @@ impl Workspace {
         let mut out = self.section_name(t, d, e);
         out.extend(self.section_picture(t, e, cx));
         if e.picture.is_some() {
+            out.extend(self.section_frame(t, e, cx));
             if d.kind == cardinal_core::DiagramKind::Excalidraw {
                 out.extend(self.section_link(t, doc, e, cx));
             }

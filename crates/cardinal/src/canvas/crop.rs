@@ -114,6 +114,8 @@ impl Workspace {
         over.push(Prim::Picture {
             r: w,
             pic: pic.clone(),
+            frame: w,
+            radius: 0.0,
         });
         let mut veil = t.sheet;
         veil.a = 0.65;

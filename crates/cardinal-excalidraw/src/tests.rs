@@ -129,6 +129,12 @@ fn images_travel_with_their_files() {
         natural_h: 40.0,
     };
     d.get_mut(id).unwrap().crop = Some(crop);
+    let red = cardinal_core::Color(224, 49, 49, 255);
+    d.get_mut(id).unwrap().style.border = Some(red);
+    d.get_mut(id)
+        .unwrap()
+        .extra
+        .insert(cardinal_core::extra::EDGES.into(), "round".into());
     let text = write(&d);
     let json: Value = serde_json::from_str(&text).unwrap();
     let file = json["elements"][0]["fileId"].as_str().unwrap();
@@ -143,6 +149,13 @@ fn images_travel_with_their_files() {
         .unwrap();
     assert_eq!(img.picture.as_ref(), Some(&pic));
     assert_eq!(img.crop, Some(crop));
+    assert_eq!(img.style.border, Some(red));
+    assert_eq!(
+        img.extra
+            .get(cardinal_core::extra::EDGES)
+            .map(String::as_str),
+        Some("round")
+    );
     assert_eq!(img.bounds.w, 80.0);
     assert!(back.diagram.elements.iter().any(|e| e.text == "Logo"));
 }
@@ -171,7 +184,8 @@ fn lines_bound_to_left_out_elements_lose_the_binding() {
 #[test]
 fn writing_a_line_without_its_ends_does_not_bind_them() {
     let mut d = read(SCENE).unwrap().diagram;
-    d.elements.retain(|e| e.line().is_some_and(|l| l.a.element.is_some()));
+    d.elements
+        .retain(|e| e.line().is_some_and(|l| l.a.element.is_some()));
     let out: Value = serde_json::from_str(&write(&d)).unwrap();
     let arrow = &out["elements"][0];
     assert!(arrow["startBinding"].is_null());
@@ -189,7 +203,10 @@ fn shapes_keep_their_angle_both_ways() {
     assert!(got.warnings.is_empty(), "{:?}", got.warnings);
     let out: Value = serde_json::from_str(&write(&got.diagram)).unwrap();
     let angle = out["elements"][0]["angle"].as_f64().unwrap();
-    assert!((angle - std::f64::consts::FRAC_PI_2).abs() < 1e-4, "{angle}");
+    assert!(
+        (angle - std::f64::consts::FRAC_PI_2).abs() < 1e-4,
+        "{angle}"
+    );
 }
 
 #[test]
@@ -200,13 +217,23 @@ fn frames_hold_their_shapes_both_ways() {
     ]}"#;
     let got = read(scene).unwrap();
     let d = &got.diagram;
-    let frame = d.elements.iter().find(|e| cardinal_core::shapes::is_frame(e)).unwrap();
+    let frame = d
+        .elements
+        .iter()
+        .find(|e| cardinal_core::shapes::is_frame(e))
+        .unwrap();
     assert_eq!(frame.text, "Login");
-    let held = d.elements.iter().find(|e| !cardinal_core::shapes::is_frame(e)).unwrap();
+    let held = d
+        .elements
+        .iter()
+        .find(|e| !cardinal_core::shapes::is_frame(e))
+        .unwrap();
     assert_eq!(held.owner, Some(frame.id));
     let out: Value = serde_json::from_str(&write(d)).unwrap();
     let els = out["elements"].as_array().unwrap();
     let f = els.iter().find(|v| v["type"] == "frame").unwrap();
     assert_eq!(f["name"], "Login");
-    assert!(els.iter().any(|v| v["type"] == "rectangle" && v["frameId"] == f["id"]));
+    assert!(els
+        .iter()
+        .any(|v| v["type"] == "rectangle" && v["frameId"] == f["id"]));
 }

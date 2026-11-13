@@ -232,7 +232,21 @@ pub(crate) fn svg_in(
                     r.x, r.y, r.w, r.h
                 );
             }
-            Prim::Picture { r, pic } => {
+            Prim::Picture {
+                r,
+                pic,
+                frame,
+                radius,
+            } => {
+                let round = *radius > 0.5;
+                if round {
+                    clips += 1;
+                    let _ = writeln!(
+                        s,
+                        "<clipPath id=\"clip{clips}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{radius}\"/></clipPath><g clip-path=\"url(#clip{clips})\">",
+                        frame.x, frame.y, frame.w, frame.h
+                    );
+                }
                 let _ = writeln!(
                     s,
                     "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"/>",
@@ -242,6 +256,9 @@ pub(crate) fn svg_in(
                     r.h,
                     pic.url().replace('"', "%22")
                 );
+                if round {
+                    let _ = writeln!(s, "</g>");
+                }
             }
             Prim::Text(tp) => {
                 let (x, anchor) = match tp.align {
