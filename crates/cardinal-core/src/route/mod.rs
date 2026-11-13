@@ -12,7 +12,8 @@
 //! a thread-local cache keyed by a fingerprint of everything that influences routes
 //! (ids, bounds, line ends and table field names), which makes unchanged frames free.
 //! [`with_routes`] pins one result for the duration of a closure so a multi-line
-//! operation does not recompute it per line.
+//! operation does not recompute it per line. For every diagram kind it also remembers
+//! each line's route while the closure runs, since the diagram can't change meanwhile.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -40,6 +41,29 @@ pub(super) type Routes = Rc<HashMap<ElementId, Vec<Point>>>;
 thread_local! {
     static CACHE: RefCell<Vec<(u64, Routes)>> = const { RefCell::new(Vec::new()) };
     static PINNED: RefCell<Option<(usize, Routes)>> = const { RefCell::new(None) };
+    static MEMO: RefCell<Option<(usize, HashMap<ElementId, Vec<Point>>)>> = const { RefCell::new(None) };
+}
+
+/// The route of `le` remembered by the [`with_routes`] call running on `d`, or else `compute`'s, remembered.
+///
+/// Only elements of `d` itself are remembered, so a preview line that borrows an id is never mixed up with it.
+pub(crate) fn memo(d: &Diagram, le: &Element, compute: impl FnOnce() -> Vec<Point>) -> Vec<Point> {
+    let here = d as *const Diagram as usize;
+    let own = d.get(le.id).is_some_and(|e| std::ptr::eq(e, le));
+    let pinned = own && MEMO.with(|m| m.borrow().as_ref().is_some_and(|(at, _)| *at == here));
+    if !pinned {
+        return compute();
+    }
+    if let Some(hit) = MEMO.with(|m| m.borrow().as_ref().and_then(|(_, r)| r.get(&le.id).cloned())) {
+        return hit;
+    }
+    let pts = compute();
+    MEMO.with(|m| {
+        if let Some((_, r)) = m.borrow_mut().as_mut() {
+            r.insert(le.id, pts.clone());
+        }
+    });
+    pts
 }
 fn shape(e: &Element) -> bool {
     !matches!(
@@ -141,16 +165,21 @@ pub fn lookup(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
 /// Runs `f` with the routes of `d` computed once and shared by every [`crate::layout::route`] call inside.
 ///
 /// Call sites that route many lines in a row (hit testing, painting) should wrap
-/// the loop. Nesting is allowed and the previous pin is restored afterwards. Non-logical
-/// diagrams just run `f`.
+/// the loop. Nesting is allowed and the previous pin is restored afterwards.
 pub fn with_routes<R>(d: &Diagram, f: impl FnOnce() -> R) -> R {
-    if d.kind != DiagramKind::Logical {
+    let here = d as *const Diagram as usize;
+    let nested = MEMO.with(|m| m.borrow().as_ref().is_some_and(|(at, _)| *at == here));
+    if nested {
         return f();
     }
-    let entry = (d as *const Diagram as usize, routes_for(d));
-    let before = PINNED.with(|p| p.replace(Some(entry)));
+    let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
+    let pin_before = (d.kind == DiagramKind::Logical)
+        .then(|| PINNED.with(|p| p.replace(Some((here, routes_for(d))))));
     let out = f();
-    PINNED.with(|p| *p.borrow_mut() = before);
+    if let Some(before) = pin_before {
+        PINNED.with(|p| *p.borrow_mut() = before);
+    }
+    MEMO.with(|m| *m.borrow_mut() = memo_before);
     out
 }
 

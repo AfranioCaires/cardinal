@@ -25,9 +25,11 @@ pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
 
 /// Union of [`element_rect`] over the whole diagram, or `None` when empty. Used for fit-to-screen and export bounds.
 pub fn extent(d: &Diagram) -> Option<Rect> {
-    let mut it = d.elements.iter().map(|e| element_rect(d, e));
-    let first = it.next()?;
-    Some(it.fold(first, |a, b| a.union(&b)))
+    crate::route::with_routes(d, || {
+        let mut it = d.elements.iter().map(|e| element_rect(d, e));
+        let first = it.next()?;
+        Some(it.fold(first, |a, b| a.union(&b)))
+    })
 }
 
 /// Result of `hit`.

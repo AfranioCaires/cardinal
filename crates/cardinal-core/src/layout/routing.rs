@@ -140,6 +140,10 @@ fn tree_axis(d: &Diagram) -> Option<bool> {
 /// Messages in sequence diagrams follow [`crate::uml::message_route`] instead, and UML
 /// self-links [`crate::uml::self_loop_route`].
 pub fn route(d: &Diagram, le: &Element) -> Vec<Point> {
+    crate::route::memo(d, le, || route_now(d, le))
+}
+
+fn route_now(d: &Diagram, le: &Element) -> Vec<Point> {
     let Some(l) = le.line() else {
         return Vec::new();
     };
