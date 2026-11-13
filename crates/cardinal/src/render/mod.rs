@@ -25,6 +25,12 @@ pub mod paint;
 pub mod pdf;
 /// Decoding the images embedded in diagrams, for the canvas and the exports.
 pub mod picture;
+/// Picture regression tests: every template drawn in the light and the dark theme, compared with the reference
+/// images in `tests/golden`. Only the bundled fonts are used, so the pictures don't depend on the machine. A missing
+/// reference is written and passes; `CARDINAL_UPDATE_GOLDEN=1` writes them all again after an intended change, and
+/// a picture that differs is saved next to its reference as `*.actual.png`.
+#[cfg(test)]
+mod golden;
 pub mod scene;
 /// The bundled AWS, Azure, Google Cloud and brand icons.
 pub mod services;

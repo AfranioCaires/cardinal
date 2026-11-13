@@ -16,7 +16,7 @@ use crate::render::embed::{self, Payload};
 use crate::render::scene::{self, Align, Paint, Prim, Stroke};
 use crate::theme::{Tokens, MONO_FONT, UI_FONT};
 
-fn col(c: Rgba) -> String {
+pub(crate) fn col(c: Rgba) -> String {
     format!(
         "#{:02x}{:02x}{:02x}",
         (c.r * 255.0).round() as u8,
@@ -101,12 +101,22 @@ pub fn svg_with(d: &Diagram, o: &ImageOptions) -> String {
 
 /// The SVG of all of `d`, with `content` added to the root's attributes and `metadata` as its first child.
 fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> String {
-    let t = Tokens::light();
+    svg_in(d, &Tokens::light(), [None, Some("#ffffff")][!transparent as usize], content, metadata)
+}
+
+/// Like [`svg_doc`], drawn in the colors of `t` over the page color `paper`, or see-through without one.
+pub(crate) fn svg_in(
+    d: &Diagram,
+    t: &Tokens,
+    paper: Option<&str>,
+    content: &str,
+    metadata: &str,
+) -> String {
     let none = HashSet::new();
     let prims = scene::build(
         d,
         &Paint {
-            t: &t,
+            t,
             highlight: &none,
             dim_others: false,
             keep_ink: false,
@@ -131,10 +141,10 @@ fn svg_doc(d: &Diagram, transparent: bool, content: &str, metadata: &str) -> Str
             scene::HAND_FONT
         );
     }
-    if !transparent {
+    if let Some(paper) = paper {
         let _ = writeln!(
             s,
-            "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"#ffffff\"/>"
+            "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{paper}\"/>"
         );
     }
     let mut clips = 0;
