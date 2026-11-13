@@ -122,6 +122,7 @@ impl Workspace {
             add(tr!("palette.save"), "Ctrl S", Cmd::Save);
             add(tr!("palette.save_as"), "Ctrl Shift S", Cmd::SaveAs);
             add(tr!("palette.export_png"), "Ctrl E", Cmd::ExportPng);
+            add(tr!("palette.copy_image"), "Ctrl Alt C", Cmd::CopyImage);
             add(tr!("palette.export_svg"), "", Cmd::ExportSvg);
             add(tr!("palette.export_pdf"), "", Cmd::ExportPdf);
             add(tr!("palette.print"), "Ctrl P", Cmd::Print);

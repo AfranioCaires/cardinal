@@ -164,11 +164,27 @@ impl Workspace {
     ///
     /// It goes as a PNG, which keeps transparency, and on Windows also as a bitmap for programs that read only that.
     fn copy_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
         let o = self.export_options();
-        let res = export::pixmap_with(&doc.diagram, &o, self.export_prefs.scale as f32)
-            .and_then(|pix| Ok((pix.encode_png()?, pix)));
         self.close_export(window, cx);
+        self.copy_image_with(&o, cx);
+    }
+
+    /// Puts the selection, or the whole diagram when nothing is selected, on the clipboard as an image, skipping the
+    /// export dialog. Uses the scale and background last chosen there.
+    pub fn copy_image(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let o = ImageOptions {
+            only: doc.selection.clone(),
+            transparent: self.export_prefs.transparent,
+            embed: false,
+        };
+        self.copy_image_with(&o, cx);
+    }
+
+    fn copy_image_with(&mut self, o: &ImageOptions, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let res = export::pixmap_with(&doc.diagram, o, self.export_prefs.scale as f32)
+            .and_then(|pix| Ok((pix.encode_png()?, pix)));
         match res {
             Ok((bytes, _pix)) => {
                 let image = Image::from_bytes(ImageFormat::Png, bytes);

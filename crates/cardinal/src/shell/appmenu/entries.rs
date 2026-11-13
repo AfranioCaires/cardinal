@@ -315,6 +315,7 @@ impl Workspace {
             ));
             v.push(Entry::item(tr!("menu.organize"), "Ctrl L", Cmd::Organize));
             v.push(Entry::item(tr!("menu.fit"), "Ctrl 0", Cmd::Fit));
+            v.push(Entry::item(tr!("menu.copy_image_all"), "Ctrl Alt C", Cmd::CopyImage));
             if doc.diagram.elements.iter().any(|e| e.locked) {
                 v.push(Entry::item(tr!("menu.unlock_all"), "", Cmd::Unlock(None)));
             }
@@ -356,6 +357,7 @@ impl Workspace {
             "",
             Cmd::CopyExcalidraw,
         ));
+        v.push(Entry::item(tr!("menu.copy_image"), "Ctrl Alt C", Cmd::CopyImage));
         v.push(Entry::item(
             tr!("menu.export_selection"),
             "Ctrl E",

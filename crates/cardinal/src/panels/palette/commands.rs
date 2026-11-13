@@ -40,6 +40,8 @@ pub enum Cmd {
     ExportExcalidraw,
     /// Copies the selection as Excalidraw clipboard JSON, ready to paste into Excalidraw.
     CopyExcalidraw,
+    /// Copies the selection, or the whole diagram, to the clipboard as an image.
+    CopyImage,
     Normalize,
     Print,
     Fit,
@@ -160,6 +162,7 @@ impl Workspace {
             Cmd::CopyDrawio => self.copy_drawio(cx),
             Cmd::ExportExcalidraw => self.export_excalidraw(cx),
             Cmd::CopyExcalidraw => self.copy_excalidraw(cx),
+            Cmd::CopyImage => self.copy_image(cx),
             Cmd::Print => self.print(cx),
             Cmd::Normalize => {
                 self.side = crate::panels::side::Side::Check;

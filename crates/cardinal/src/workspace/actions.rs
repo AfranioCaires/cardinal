@@ -36,6 +36,7 @@ actions!(
         ToggleTheme,
         PrimaryAction,
         ExportPng,
+        CopyImage,
         ExportSvg,
         Print,
         NextTab,
@@ -109,6 +110,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-b", ToggleToolNames, w),
         KeyBinding::new("ctrl-enter", PrimaryAction, w),
         KeyBinding::new("ctrl-e", ExportPng, w),
+        KeyBinding::new("ctrl-alt-c", CopyImage, c),
         KeyBinding::new("ctrl-p", Print, w),
         KeyBinding::new("ctrl-tab", NextTab, w),
         KeyBinding::new("ctrl-shift-tab", PrevTab, w),
@@ -137,6 +139,7 @@ pub fn shield_canvas_keys<E: InteractiveElement>(el: E) -> E {
         .on_action(|_: &DeleteSel, _, _| {})
         .on_action(|_: &EnterSel, _, _| {})
         .on_action(|_: &TabSel, _, _| {})
+        .on_action(|_: &CopyImage, _, _| {})
 }
 
 /// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
@@ -203,6 +206,7 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
         }
     }))
     .on_action(cx.listener(|this, _: &ExportPng, _, cx| this.open_export(true, cx)))
+    .on_action(cx.listener(|this, _: &CopyImage, _, cx| this.copy_image(cx)))
     .on_action(cx.listener(|this, _: &ExportSvg, _, cx| this.open_export(false, cx)))
     .on_action(cx.listener(|this, _: &Print, _, cx| this.print(cx)))
     .on_action(cx.listener(|this, _: &NextTab, _, cx| this.switch_tab(1, cx)))
