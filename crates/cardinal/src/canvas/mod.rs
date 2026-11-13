@@ -26,6 +26,8 @@ pub(crate) mod format_bar;
 pub mod guides;
 pub mod input;
 mod minimap;
+/// What the quick actions offer for each kind of element.
+pub(crate) mod offer;
 mod overlay;
 /// Freehand drawing with the pen tool.
 mod pen;

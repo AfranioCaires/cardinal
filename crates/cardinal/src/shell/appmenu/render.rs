@@ -40,18 +40,9 @@ impl Workspace {
                 .text_color(t.text_faint)
                 .child(k)
         };
-        let quick = (m.which == Which::Canvas)
-            .then(|| self.quick_style())
-            .flatten()
-            .map(|style| {
-                (
-                    self.render_quick(t, &m, &style, cx),
-                    super::quick::height(m.quick.is_some()),
-                )
-            });
         let mut list = div().flex().flex_col();
         let mut sub_top = 0.0;
-        let mut y = 4.0 + quick.as_ref().map_or(0.0, |q| q.1);
+        let mut y = 4.0;
         for (i, e) in entries.iter().enumerate() {
             let on = m.sel == i && m.sub.is_none_or(|(s, _)| s == i);
             match e {
@@ -207,7 +198,6 @@ impl Workspace {
                             panel(div())
                                 .id("app-menu-list")
                                 .when(overflows, |d| d.max_h(px(room)).overflow_y_scroll())
-                                .children(quick.map(|q| q.0))
                                 .child(list),
                         )
                         .children(submenu),

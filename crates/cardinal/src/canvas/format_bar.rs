@@ -250,16 +250,23 @@ pub(crate) fn clear_button(t: &Tokens, prefix: &str, cx: &Context<Workspace>) ->
 impl Workspace {
     /// The quick formatting bar floating over the selection, with the list under it when one is open.
     ///
-    /// It shows for any selection while nothing is being dragged, above the selection or below it when there is
-    /// no room above: colors and looks first, then the text controls when the selection has text to format.
+    /// It shows while nothing is being dragged, above the selection or below it when there is no room above: what
+    /// every selected element takes first (see [`super::offer::Offer`]), then the text controls when the selection
+    /// has text to format. A selection with neither gets no bar.
     pub(crate) fn render_format_bar(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if !matches!(self.drag, Drag::None) {
             return Vec::new();
         }
-        let Some((style, line)) = self.selection_style() else {
+        let Some((style, _)) = self.selection_style() else {
+            return Vec::new();
+        };
+        let Some(offer) = self.quick_offer() else {
             return Vec::new();
         };
         let look = self.text_look(cx);
+        if !offer.any() && look.is_none() {
+            return Vec::new();
+        }
         let Some(doc) = self.doc() else {
             return Vec::new();
         };
@@ -285,7 +292,7 @@ impl Workspace {
         let text_w = look
             .as_ref()
             .map_or(0.0, |l| [330.0, 425.0][l.alignable as usize]);
-        let width = super::bar_style::group_width(line) + text_w;
+        let width = super::bar_style::group_width(&offer) + text_w;
         let x = ((x0 + x1) / 2.0 - width / 2.0).clamp(8.0, (cw - width - 8.0).max(8.0));
         let above = y0 - BAR_GAP - BAR_H;
         let y = if above >= 8.0 {
@@ -294,9 +301,11 @@ impl Workspace {
             (y1 + BAR_GAP).min(ch - BAR_H - 8.0)
         };
         let pop = self.format_pop;
-        let mut row = self.style_buttons(t, &style, line, cx);
+        let mut row = self.style_buttons(t, &style, &offer, cx);
         if let Some(look) = &look {
-            row.push(divider(t));
+            if !row.is_empty() {
+                row.push(divider(t));
+            }
             row.extend(flag_buttons(t, "fmt", look, cx));
             let tint = look.color.map(rgba).unwrap_or(t.text);
             row.push(divider(t));

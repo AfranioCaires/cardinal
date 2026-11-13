@@ -5,6 +5,7 @@ use gpui_component::tooltip::Tooltip;
 use gpui_kit_assets::IconName;
 
 use super::format_bar::ColorPop;
+use super::offer::Offer;
 use crate::inspector::colors::{rgba, swatch, Slot, LOOKS};
 use crate::theme::Tokens;
 use crate::ui;
@@ -13,9 +14,56 @@ use crate::workspace::Workspace;
 /// Line widths offered, in diagram units.
 const WIDTHS: [f32; 4] = [1.0, 1.5, 2.5, 4.0];
 
-/// Rough width of the style group of a shape (fill, border, looks) and of a line (color, look).
-pub(super) const fn group_width(line: bool) -> f32 {
-    [150.0, 90.0][line as usize]
+/// Rough width of one button of the style group.
+const BUTTON_W: f32 = 42.0;
+/// Rough width of the looks button, which shows its name.
+const LOOKS_W: f32 = 70.0;
+
+/// Rough width of the style group offering `o`.
+pub(super) fn group_width(o: &Offer) -> f32 {
+    let buttons = [
+        o.fill,
+        o.border,
+        o.line,
+        o.corners.is_some(),
+        o.service.is_some(),
+    ];
+    buttons.iter().filter(|b| **b).count() as f32 * BUTTON_W + [0.0, LOOKS_W][o.looks as usize]
+}
+
+/// A plain bar button showing `face`, running `act` on click.
+fn act_button(
+    t: &Tokens,
+    id: &'static str,
+    tip: &'static str,
+    face: AnyElement,
+    cx: &Context<Workspace>,
+    act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
+) -> AnyElement {
+    let hov = t.hover;
+    div()
+        .id(id)
+        .h(px(28.0))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .rounded(px(5.0))
+        .cursor_pointer()
+        .hover(move |s| s.bg(hov))
+        .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
+        .on_click(cx.listener(move |this, _, _, cx| act(this, cx)))
+        .child(face)
+        .into_any_element()
+}
+
+/// A square with sharp or `round` corners, the face of the corners button.
+fn corner(t: &Tokens, round: bool) -> AnyElement {
+    div()
+        .size(px(14.0))
+        .border_2()
+        .border_color(t.text)
+        .rounded(px([1.0, 5.0][round as usize]))
+        .into_any_element()
 }
 
 /// A bar button opening the list `which` under the bar, showing `face` and a caret.
@@ -112,61 +160,103 @@ fn options(
 }
 
 impl Workspace {
-    /// The buttons that open the colors and looks of the selection: fill, border and looks for shapes; color and
-    /// width, dash and arrow for lines.
+    /// The buttons of what the selection takes, as `o` says: fill, border or line color, the pen of lines, looks,
+    /// the corners of images and the service of a system design shape.
     pub(super) fn style_buttons(
         &self,
         t: &Tokens,
         style: &Style,
-        line: bool,
+        o: &Offer,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let open = self.format_pop;
         let border = style.border.map_or(t.ink, rgba);
-        if line {
-            return vec![
-                pop_button(
-                    t,
-                    ColorPop::Border,
-                    open,
-                    Slot::Border.label(true),
-                    ring(border),
-                    cx,
-                ),
-                pop_button(
-                    t,
-                    ColorPop::Line,
-                    open,
-                    tr!("canvas.format.line"),
-                    weights(t),
-                    cx,
-                ),
-            ];
-        }
-        let looks = div()
-            .text_size(px(12.0))
-            .text_color(t.text_muted)
-            .child(tr!("menu.looks"))
-            .into_any_element();
-        vec![
-            pop_button(
+        let mut out = Vec::new();
+        if o.fill {
+            out.push(pop_button(
                 t,
                 ColorPop::Fill,
                 open,
                 Slot::Fill.label(false),
                 dot(t, style.fill.map_or(t.shape_fill, rgba)),
                 cx,
-            ),
-            pop_button(
+            ));
+        }
+        if o.border {
+            out.push(pop_button(
                 t,
                 ColorPop::Border,
                 open,
-                Slot::Border.label(false),
+                Slot::Border.label(o.line),
                 ring(border),
                 cx,
-            ),
-            pop_button(t, ColorPop::Looks, open, tr!("menu.looks"), looks, cx),
-        ]
+            ));
+        }
+        if o.line {
+            out.push(pop_button(
+                t,
+                ColorPop::Line,
+                open,
+                tr!("canvas.format.line"),
+                weights(t),
+                cx,
+            ));
+        }
+        if o.looks {
+            let looks = div()
+                .text_size(px(12.0))
+                .text_color(t.text_muted)
+                .child(tr!("menu.looks"))
+                .into_any_element();
+            out.push(pop_button(
+                t,
+                ColorPop::Looks,
+                open,
+                tr!("menu.looks"),
+                looks,
+                cx,
+            ));
+        }
+        if let Some(round) = o.corners {
+            out.push(act_button(
+                t,
+                "fmt-corners",
+                tr!("canvas.format.corners"),
+                corner(t, round),
+                cx,
+                move |this, cx| this.round_corners(!round, cx),
+            ));
+        }
+        if let Some(id) = o.service {
+            out.push(act_button(
+                t,
+                "fmt-service",
+                tr!("inspector.service_pick"),
+                ui::icon(IconName::Server, t.text, 15.0).into_any_element(),
+                cx,
+                move |this, cx| this.pick_service(id, cx),
+            ));
+        }
+        out
+    }
+
+    /// Rounds the corners of every selected image when `round`, else makes them sharp, as one undoable edit.
+    pub(crate) fn round_corners(&mut self, round: bool, cx: &mut Context<Self>) {
+        let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
+            return;
+        };
+        self.edit_doc(tr!("inspector.edit.look"), cx, move |d| {
+            for id in &ids {
+                let Some(e) = d.get_mut(*id) else { continue };
+                e.style.corner_radius = None;
+                if round {
+                    e.extra
+                        .insert(cardinal_core::extra::EDGES.into(), "round".into());
+                } else {
+                    e.extra.remove(cardinal_core::extra::EDGES);
+                }
+            }
+        });
     }
 
     /// The list `which` opens under the bar for the selection styled `style`, or `None` when it is a text list.

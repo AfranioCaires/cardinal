@@ -333,6 +333,15 @@ impl Workspace {
             );
         if one {
             v.push(Entry::item(tr!("menu.rename"), "F2", Cmd::Rename));
+        }
+        if self.quick_offer().is_some_and(|o| o.any()) {
+            v.push(Entry::item(
+                tr!("menu.quick_actions"),
+                "",
+                Cmd::QuickActions,
+            ));
+        }
+        if one {
             v.push(Entry::item(tr!("menu.properties"), "", Cmd::Properties));
         }
         if owner {

@@ -159,15 +159,9 @@ pub(crate) fn swatch(
 
 impl Workspace {
     /// The style of the first selected element and whether it is a line, or `None` without a selection.
-    ///
-    /// Images take no colors, so they are skipped, and a selection of only images has no style.
     pub(crate) fn selection_style(&self) -> Option<(Style, bool)> {
         let doc = self.doc()?;
-        let e = doc
-            .selection
-            .iter()
-            .filter_map(|id| doc.diagram.get(*id))
-            .find(|e| e.picture.is_none())?;
+        let e = doc.selection.iter().find_map(|id| doc.diagram.get(*id))?;
         Some((e.style.clone(), e.line().is_some()))
     }
 
@@ -178,7 +172,7 @@ impl Workspace {
         };
         self.edit_doc(cardinal_i18n::tr!("inspector.edit.colors"), cx, move |d| {
             for id in &ids {
-                if let Some(e) = d.get_mut(*id).filter(|e| e.picture.is_none()) {
+                if let Some(e) = d.get_mut(*id) {
                     f(&mut e.style);
                 }
             }

@@ -57,6 +57,8 @@ pub enum Cmd {
     InsertAt(Tool, f32, f32),
     Rename,
     Properties,
+    /// Opens the first list of the quick actions bar over the selection.
+    QuickActions,
     Copy,
     Cut,
     Paste,
@@ -214,6 +216,7 @@ impl Workspace {
             Cmd::Properties => {
                 self.reveal_properties(cx);
             }
+            Cmd::QuickActions => self.open_quick_actions(cx),
             Cmd::Copy => self.copy(false, cx),
             Cmd::Cut => self.copy(true, cx),
             Cmd::Paste => self.paste(16.0, cx),
