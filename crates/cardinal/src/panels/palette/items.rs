@@ -191,7 +191,7 @@ impl Workspace {
                 } else {
                     tr!("palette.hide_side_panel")
                 },
-                "Ctrl B",
+                "Ctrl \\",
                 Cmd::SidePanel,
             );
             add(tr!("palette.close_tab"), "Ctrl W", Cmd::Close);

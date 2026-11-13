@@ -105,7 +105,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f10", AppMenu, w),
         KeyBinding::new("ctrl-shift-p", Palette, w),
         KeyBinding::new("ctrl-f", Find, w),
-        KeyBinding::new("ctrl-b", ToggleSidePanel, w),
+        KeyBinding::new("ctrl-\\", ToggleSidePanel, w),
         KeyBinding::new("ctrl-shift-b", ToggleToolNames, w),
         KeyBinding::new("ctrl-enter", PrimaryAction, w),
         KeyBinding::new("ctrl-e", ExportPng, w),
@@ -184,13 +184,8 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &AppMenu, window, cx| this.toggle_app_menu(window, cx)))
     .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
     .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
-    // Ctrl+B formats text where there is some to format and keeps toggling the side panel elsewhere.
     .on_action(cx.listener(|this, _: &FormatBold, _, cx| {
-        if this.text_look(cx).is_some() {
-            this.toggle_format(cardinal_core::Flag::Bold, cx)
-        } else {
-            this.toggle_side_panel(cx)
-        }
+        this.toggle_format(cardinal_core::Flag::Bold, cx)
     }))
     .on_action(cx.listener(|this, _: &FormatItalic, _, cx| {
         this.toggle_format(cardinal_core::Flag::Italic, cx)
