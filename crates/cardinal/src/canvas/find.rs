@@ -26,7 +26,11 @@ pub struct FindState {
     pub at: usize,
     /// Searches every model of the project instead of only the active one.
     pub all_models: bool,
-    _sub: Subscription,
+    /// The replacement text.
+    pub with: Entity<InputState>,
+    /// Shows the replace row under the search.
+    pub replacing: bool,
+    _subs: [Subscription; 2],
 }
 
 /// The text of `e` a search looks at: its label, plus both end labels for a line.
@@ -113,13 +117,26 @@ impl Workspace {
                 _ => {}
             },
         );
+        let with =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("canvas.replace_placeholder")));
+        let with_sub = cx.subscribe_in(
+            &with,
+            window,
+            |this: &mut Workspace, _, ev: &InputEvent, _, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.replace_one(cx)
+                }
+            },
+        );
         input.update(cx, |s, cx| s.focus(window, cx));
         self.find = Some(FindState {
             input,
             hits: Vec::new(),
             at: 0,
             all_models: false,
-            _sub: sub,
+            with,
+            replacing: false,
+            _subs: [sub, with_sub],
         });
         cx.notify();
     }
@@ -133,6 +150,11 @@ impl Workspace {
 
     /// Searches again for the current query and shows the first match.
     fn refresh_find(&mut self, cx: &mut Context<Self>) {
+        self.refresh_find_keeping(0, cx);
+    }
+
+    /// Searches again for the current query and shows match `at`, or the last one when there are fewer.
+    pub(super) fn refresh_find_keeping(&mut self, at: usize, cx: &mut Context<Self>) {
         let Some(f) = &self.find else { return };
         let query = f.input.read(cx).value().to_string();
         let all = f.all_models;
@@ -141,14 +163,14 @@ impl Workspace {
             .map(|doc| hits(doc, &query, all))
             .unwrap_or_default();
         if let Some(f) = &mut self.find {
+            f.at = at.min(found.len().saturating_sub(1));
             f.hits = found;
-            f.at = 0;
         }
         self.show_hit(cx);
     }
 
     /// Moves `delta` matches forward, wrapping around at both ends.
-    fn step_find(&mut self, delta: isize, cx: &mut Context<Self>) {
+    pub(super) fn step_find(&mut self, delta: isize, cx: &mut Context<Self>) {
         let Some(f) = &mut self.find else { return };
         let n = f.hits.len() as isize;
         if n == 0 {
@@ -215,16 +237,21 @@ impl Workspace {
                 .size(px(26.0))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
         };
-        let bar = div()
-            .id("find-bar")
-            .occlude()
-            .w(px(400.0))
+        let replace_row = self.render_replace_row(t, cx);
+        let row = div()
             .h(px(40.0))
             .pl(px(10.0))
             .pr(px(4.0))
             .flex()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(4.0));
+        let bar = div()
+            .id("find-bar")
+            .occlude()
+            .w(px(460.0))
+            .max_w_full()
+            .flex()
+            .flex_col()
             .bg(t.raised)
             .border_1()
             .border_color(t.hairline_strong)
@@ -235,7 +262,8 @@ impl Workspace {
                 blur_radius: px(18.0),
                 spread_radius: px(0.0),
                 inset: false,
-            }])
+            }]);
+        let row = row
             .child(ui::icon(IconName::Search, t.text_muted, 15.0))
             .child(
                 div()
@@ -278,9 +306,19 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, _, cx| this.step_find(1, cx))),
             )
             .child(
+                tool(
+                    "replace",
+                    IconName::Replace,
+                    f.replacing,
+                    tr!("canvas.replace_toggle"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_replace(cx))),
+            )
+            .child(
                 tool("close", IconName::X, false, tr!("canvas.close_tip"))
                     .on_click(cx.listener(|this, _, window, cx| this.close_find(window, cx))),
             );
+        let bar = bar.child(row).children(replace_row);
         Some(
             div()
                 .absolute()

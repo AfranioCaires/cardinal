@@ -42,6 +42,8 @@ pub enum Cmd {
     CopyExcalidraw,
     /// Copies the selection, or the whole diagram, to the clipboard as an image.
     CopyImage,
+    /// Opens the find bar, with the replace row when set.
+    Find(bool),
     Normalize,
     Print,
     Fit,
@@ -163,6 +165,13 @@ impl Workspace {
             Cmd::ExportExcalidraw => self.export_excalidraw(cx),
             Cmd::CopyExcalidraw => self.copy_excalidraw(cx),
             Cmd::CopyImage => self.copy_image(cx),
+            Cmd::Find(replace) => {
+                if replace {
+                    self.open_replace(window, cx)
+                } else {
+                    self.open_find(window, cx)
+                }
+            }
             Cmd::Print => self.print(cx),
             Cmd::Normalize => {
                 self.side = crate::panels::side::Side::Check;

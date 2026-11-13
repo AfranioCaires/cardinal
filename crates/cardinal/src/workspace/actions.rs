@@ -31,6 +31,7 @@ actions!(
         OpenSettings,
         AppMenu,
         Find,
+        Replace,
         ToggleSidePanel,
         ToggleToolNames,
         ToggleTheme,
@@ -106,6 +107,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f10", AppMenu, w),
         KeyBinding::new("ctrl-shift-p", Palette, w),
         KeyBinding::new("ctrl-f", Find, w),
+        KeyBinding::new("ctrl-h", Replace, w),
         KeyBinding::new("ctrl-\\", ToggleSidePanel, w),
         KeyBinding::new("ctrl-shift-b", ToggleToolNames, w),
         KeyBinding::new("ctrl-enter", PrimaryAction, w),
@@ -186,6 +188,7 @@ pub fn wire<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
     .on_action(cx.listener(|this, _: &Palette, window, cx| this.open_palette(window, cx)))
     .on_action(cx.listener(|this, _: &AppMenu, window, cx| this.toggle_app_menu(window, cx)))
     .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
+    .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_replace(window, cx)))
     .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
     .on_action(cx.listener(|this, _: &FormatBold, _, cx| {
         this.toggle_format(cardinal_core::Flag::Bold, cx)

@@ -17,6 +17,8 @@ mod arrows;
 pub mod bends;
 /// The find bar: Ctrl F searches element text and steps through the matches.
 mod find;
+/// Replacing the searched text from the find bar, Ctrl H.
+mod replace;
 /// The quick formatting bar floating over the selection.
 pub(crate) mod format_bar;
 /// The color, look and line buttons of the format bar and the lists they open.
