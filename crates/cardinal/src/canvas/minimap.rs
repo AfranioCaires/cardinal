@@ -5,13 +5,18 @@
 //! union of the diagram extent and the viewport, so the viewport rectangle never leaves the box.
 //! Left click or drag recenters the view; right click opens a menu to hide it, and the choice
 //! is stored in `Settings::hide_minimap`.
+//!
+//! The extent and the shape rectangles are computed once per document revision and painted in one pass.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use cardinal_core::layout;
 use cardinal_core::{ElementKind, Rect};
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    Point, Styled,
+    canvas, div, prelude::*, px, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, Point, Styled,
 };
 
 use crate::theme::Tokens;
@@ -23,6 +28,7 @@ const MARGIN: f32 = 12.0;
 const PAD: f32 = 5.0;
 
 /// Mapping between diagram coordinates and minimap pixels for one frame: uniform scale, centered in the box with padding.
+#[derive(Clone, Copy)]
 struct Map {
     world: Rect,
     scale: f32,
@@ -58,6 +64,48 @@ impl Map {
     }
 }
 
+/// What the minimap knows about a diagram revision: its extent and the bounds of the shapes it draws.
+struct Outline {
+    key: (u64, u64, String),
+    extent: Option<Rect>,
+    shapes: Rc<Vec<Rect>>,
+}
+
+thread_local! {
+    static OUTLINE: RefCell<Option<Outline>> = const { RefCell::new(None) };
+}
+
+/// The outline of the active diagram, computed again only when the document, its revision or its model changed.
+fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
+    let key = (doc.id, doc.rev, doc.active_model.0.clone());
+    OUTLINE.with(|o| {
+        let mut o = o.borrow_mut();
+        if let Some(hit) = o.as_ref().filter(|h| h.key == key) {
+            return (hit.extent, hit.shapes.clone());
+        }
+        let d = &doc.diagram;
+        let shapes: Vec<Rect> = d
+            .elements
+            .iter()
+            .filter(|e| {
+                !matches!(
+                    e.kind,
+                    ElementKind::Line(_) | ElementKind::Attribute(_) | ElementKind::Cardinality(_)
+                )
+            })
+            .map(layout::drawn_bounds)
+            .collect();
+        let made = Outline {
+            key,
+            extent: layout::extent(d),
+            shapes: Rc::new(shapes),
+        };
+        let out = (made.extent, made.shapes.clone());
+        *o = Some(made);
+        out
+    })
+}
+
 impl Workspace {
     fn viewport(&self) -> Option<Rect> {
         let doc = self.doc()?;
@@ -75,7 +123,7 @@ impl Workspace {
         if self.settings.hide_minimap {
             return None;
         }
-        let extent = layout::extent(&self.doc()?.diagram)?;
+        let extent = outline(self.doc()?).0?;
         let view = self.viewport()?;
         Some(Map::new(extent.union(&view)))
     }
@@ -114,27 +162,22 @@ impl Workspace {
         shape.a *= 0.55;
         let mut wash = t.accent;
         wash.a = 0.1;
-        let shapes = doc
-            .diagram
-            .elements
-            .iter()
-            .filter(|e| {
-                !matches!(
-                    e.kind,
-                    ElementKind::Line(_) | ElementKind::Attribute(_) | ElementKind::Cardinality(_)
-                )
-            })
-            .map(|e| {
-                let r = map.to_map(layout::drawn_bounds(e));
-                div()
-                    .absolute()
-                    .left(px(r.x))
-                    .top(px(r.y))
-                    .w(px(r.w.max(2.0)))
-                    .h(px(r.h.max(2.0)))
-                    .rounded(px(1.0))
-                    .bg(shape)
-            });
+        let rects = outline(doc).1;
+        let shapes = canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                for r in rects.iter() {
+                    let r = map.to_map(*r);
+                    let at = gpui::point(b.origin.x + px(r.x), b.origin.y + px(r.y));
+                    let size = gpui::size(px(r.w.max(2.0)), px(r.h.max(2.0)));
+                    window.paint_quad(gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)));
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         let v = map.to_map(view);
         let menu = self.minimap_menu.then(|| {
             let hov = t.hover;
@@ -199,7 +242,7 @@ impl Workspace {
                     this.minimap_jump(ev.position, cx)
                 }
             }))
-            .children(shapes)
+            .child(shapes)
             .child(
                 div()
                     .absolute()

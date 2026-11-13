@@ -38,7 +38,7 @@ impl Workspace {
             .map(|s| s.label.clone())
             .filter(|_| target != Target::Prisma);
         let migration = self.sql_migration && snapshot.is_some();
-        let ddl = script(doc, migration);
+        let ddl = cached_script(doc, migration);
         let fixable = doc.diagram.kind == DiagramKind::Logical;
 
         let toolbar = self.sql_toolbar(t, doc, &ddl, target, snapshot, migration, cx);

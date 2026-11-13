@@ -131,6 +131,32 @@ pub(super) fn last_snapshot(doc: &Document) -> Option<&Snapshot> {
         .find(|s| s.model == doc.active_model)
 }
 
+thread_local! {
+    static SCRIPT: std::cell::RefCell<Option<(u64, std::rc::Rc<cardinal_sql::Ddl>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// [`script`], generated again only when the model, the project settings, the snapshots or `migration` changed.
+pub(super) fn cached_script(doc: &Document, migration: bool) -> std::rc::Rc<cardinal_sql::Ddl> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (doc.id, doc.rev, &doc.active_model, migration).hash(&mut h);
+    let p = doc.project_ref();
+    format!("{:?}", p.settings).hash(&mut h);
+    p.snapshots.len().hash(&mut h);
+    let key = h.finish();
+    SCRIPT.with(|c| {
+        if let Some((k, ddl)) = c.borrow().as_ref() {
+            if *k == key {
+                return ddl.clone();
+            }
+        }
+        let ddl = std::rc::Rc::new(script(doc, migration));
+        *c.borrow_mut() = Some((key, ddl.clone()));
+        ddl
+    })
+}
+
 /// Generates the text for the active target.
 /// With `migration` set and a snapshot of the active model available, returns the migration from that snapshot to the current model; otherwise the full script.
 /// Prisma output has no migration form and never reports problems.
