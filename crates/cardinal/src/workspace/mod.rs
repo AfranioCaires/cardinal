@@ -107,6 +107,16 @@ pub enum Drag {
     },
     /// Drawing a freehand stroke with the pen through `pts`.
     Pen { pts: Vec<cardinal_core::Point> },
+    /// Dragging the eraser through `pts`; `doomed` is what it passed over, removed on release.
+    Erase {
+        pts: Vec<cardinal_core::Point>,
+        doomed: Vec<ElementId>,
+    },
+    /// Drawing a lasso through `pts` that selects what it surrounds; `add` keeps the existing selection.
+    Lasso {
+        pts: Vec<cardinal_core::Point>,
+        add: bool,
+    },
     /// Drawing a line with the arrow or line tool from `from`, glued to `start`, to `cur`.
     Draw {
         from: cardinal_core::Point,

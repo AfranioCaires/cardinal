@@ -28,6 +28,7 @@ impl Workspace {
         let p = self.to_diagram(ev.position);
         match self.drag.clone() {
             Drag::Pen { .. } => self.extend_stroke(p, cx),
+            Drag::Erase { .. } | Drag::Lasso { .. } => self.extend_trace(p, cx),
             Drag::Draw {
                 from, start, arrow, ..
             } => {
@@ -276,6 +277,8 @@ impl Workspace {
                 pts.push(p);
                 self.finish_stroke(pts, cx);
             }
+            Drag::Erase { doomed, .. } => self.finish_erase(doomed, cx),
+            Drag::Lasso { pts, add } => self.finish_lasso(pts, add, cx),
             Drag::Draw {
                 from, start, arrow, ..
             } => self.finish_draw(from, start, p, arrow, ev.modifiers.control, cx),

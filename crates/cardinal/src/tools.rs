@@ -34,6 +34,10 @@ pub enum Tool {
     Comment,
     /// Draws freehand strokes.
     Pen,
+    /// Removes what it is dragged over.
+    Eraser,
+    /// Selects what a freehand loop surrounds.
+    Lasso,
     /// Drags an arrow from anywhere to anywhere, glued to the shapes under its ends.
     Arrow,
     /// Like [`Tool::Arrow`], without the arrowhead.
@@ -100,20 +104,20 @@ impl Tool {
                                 )
                     })
                     .map(|(i, _)| Tool::Shape(i as u8));
+                let sketching = matches!(
+                    k,
+                    DiagramKind::Free | DiagramKind::SystemDesign | DiagramKind::Excalidraw
+                );
                 [Tool::Select, Tool::Hand]
                     .into_iter()
+                    .chain(sketching.then_some(Tool::Lasso))
                     .chain(shapes)
                     .chain(links(k).iter().copied())
                     .chain([Tool::FreeText])
                     .chain((k != DiagramKind::Excalidraw).then_some(Tool::Text))
                     .chain((k != DiagramKind::Excalidraw).then_some(Tool::Comment))
-                    .chain(
-                        matches!(
-                            k,
-                            DiagramKind::Free | DiagramKind::SystemDesign | DiagramKind::Excalidraw
-                        )
-                        .then_some(Tool::Pen),
-                    )
+                    .chain(sketching.then_some(Tool::Pen))
+                    .chain(sketching.then_some(Tool::Eraser))
                     .collect()
             }
         }
@@ -150,6 +154,8 @@ impl Tool {
             Tool::KeyField => "K",
             Tool::Comment => "C",
             Tool::Pen => "P",
+            Tool::Eraser => "E",
+            Tool::Lasso => "Q",
             Tool::Arrow => "A",
             Tool::Line => "L",
             Tool::Shape(_) => self
@@ -181,6 +187,8 @@ impl Tool {
             Tool::KeyField => tr!("tools.label.key_field"),
             Tool::Comment => tr!("tools.label.comment"),
             Tool::Pen => tr!("tools.label.pen"),
+            Tool::Eraser => tr!("tools.label.eraser"),
+            Tool::Lasso => tr!("tools.label.lasso"),
             Tool::Arrow => tr!("tools.label.arrow"),
             Tool::Line => tr!("tools.label.line"),
             Tool::Shape(_) => self.shape().map_or(tr!("tools.label.shape"), |d| d.label()),
@@ -211,6 +219,8 @@ impl Tool {
             Tool::Shape(_) => tr!("tools.hint.shape"),
             Tool::Comment => tr!("tools.hint.comment"),
             Tool::Pen => tr!("tools.hint.pen"),
+            Tool::Eraser => tr!("tools.hint.eraser"),
+            Tool::Lasso => tr!("tools.hint.lasso"),
             Tool::Arrow => tr!("tools.hint.arrow"),
             Tool::Line => tr!("tools.hint.line"),
         }
@@ -401,6 +411,40 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
                 window,
             );
             stroke(&[(10.5, 4.5), (13.5, 7.5)], false, window);
+        }
+        Tool::Eraser => {
+            stroke(
+                &[
+                    (10.0, 2.5),
+                    (15.5, 8.0),
+                    (8.5, 15.0),
+                    (5.0, 15.0),
+                    (2.5, 12.5),
+                    (10.0, 2.5),
+                ],
+                false,
+                window,
+            );
+            stroke(&[(6.0, 7.0), (11.5, 12.5)], false, window);
+            stroke(&[(8.5, 15.5), (16.0, 15.5)], false, window);
+        }
+        Tool::Lasso => {
+            stroke(
+                &[
+                    (9.0, 3.0),
+                    (14.0, 4.0),
+                    (16.0, 7.0),
+                    (14.0, 10.0),
+                    (9.0, 11.0),
+                    (4.0, 10.0),
+                    (2.0, 7.0),
+                    (4.0, 4.0),
+                    (9.0, 3.0),
+                ],
+                false,
+                window,
+            );
+            stroke(&[(6.0, 10.5), (5.0, 13.0), (7.0, 15.0), (6.0, 17.0)], false, window);
         }
         Tool::KeyField => {
             circle(6.0, 9.0, 3.5, false, window);

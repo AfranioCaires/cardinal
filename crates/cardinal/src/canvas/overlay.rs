@@ -242,6 +242,7 @@ impl Workspace {
                 }
             }
         }
+        self.trace_prims(&mut over, t, zoom);
         match &self.drag {
             Drag::Pen { pts } => {
                 over.push(Prim::Path {

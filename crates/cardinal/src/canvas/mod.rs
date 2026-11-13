@@ -29,6 +29,8 @@ mod minimap;
 mod overlay;
 /// Freehand drawing with the pen tool.
 mod pen;
+/// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
+mod trace;
 pub mod pins;
 pub(crate) use arrows::draws_lines;
 /// Clicking a port to add a linked copy of the shape on that side.

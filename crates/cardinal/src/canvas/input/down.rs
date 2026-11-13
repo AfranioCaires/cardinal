@@ -242,6 +242,13 @@ impl Workspace {
             Tool::Pen => {
                 self.drag = Drag::Pen { pts: vec![p] };
             }
+            Tool::Eraser => self.begin_erase(p),
+            Tool::Lasso => {
+                self.drag = Drag::Lasso {
+                    pts: vec![p],
+                    add: shift || ctrl,
+                };
+            }
             Tool::Arrow | Tool::Line => {
                 self.drag = Drag::Draw {
                     from: p,
