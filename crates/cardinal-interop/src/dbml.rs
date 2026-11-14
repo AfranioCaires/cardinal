@@ -2,7 +2,7 @@
 //!
 //! [`dbml`] writes one `Table` block per logical table and `Ref` lines for foreign keys.
 //! Names and types that are not plain identifiers are quoted. Defaults, increment, unique and
-//! not-null are recovered from each field's free-text complement, which is how legacy
+//! not-null are recovered from each field's free-text complement, which is how brModelo
 //! files stored them. Composite keys and named constraints become an `indexes` block.
 
 use cardinal_core::*;

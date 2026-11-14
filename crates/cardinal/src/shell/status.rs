@@ -1,4 +1,4 @@
-//! The status bar: diagram kind, legacy-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`.
+//! The status bar: diagram kind, imported-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`.
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
@@ -25,7 +25,7 @@ impl Workspace {
                     .text_color(t.text_muted)
                     .child(SharedString::from(d.diagram.kind.label().to_string())),
             );
-            if let Some(l) = &d.legacy {
+            if let Some(l) = &d.imported {
                 left = left.child(
                     div()
                         .flex_none()

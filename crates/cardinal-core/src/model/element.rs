@@ -177,7 +177,7 @@ pub enum ElementKind {
     Group,
     /// A named glyph from the [`crate::shapes`] catalogue, used by flowchart, activity, WBS and free diagrams.
     Shape {
-        /// Catalogue id. Legacy ids are normalized by [`crate::shapes::deserialize_id`] on load.
+        /// Catalogue id. brModelo 3 class names are normalized by [`crate::shapes::deserialize_id`] on load.
         #[serde(deserialize_with = "crate::shapes::deserialize_id")]
         shape: String,
     },

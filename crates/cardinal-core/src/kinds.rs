@@ -68,7 +68,7 @@ pub struct KindSpec {
     /// Localized display name.
     pub label: fn() -> &'static str,
     /// Name of the kind in brModelo 3 files. brModelo has no other kinds, so the rest are saved as free-form.
-    pub legacy: &'static str,
+    pub brmodelo: &'static str,
     /// UML relationship presets offered for lines, the first being what a new line gets.
     pub relations: &'static [Relation],
     pub new_line: NewLine,
@@ -88,7 +88,7 @@ pub struct KindSpec {
 const SHAPES: KindSpec = KindSpec {
     family: Family::Shapes,
     label: || "",
-    legacy: "tpLivre",
+    brmodelo: "tpLivre",
     relations: &[],
     new_line: NewLine::Arrow,
     routing: Routing::None,
@@ -107,7 +107,7 @@ impl DiagramKind {
             K::Conceptual => KindSpec {
                 family: Family::Data,
                 label: || tr!("core.diagram_kind.conceptual"),
-                legacy: "tpConceitual",
+                brmodelo: "tpConceitual",
                 layout: Layout::OnRequest,
                 connect: edit::connect_conceptual,
                 ..SHAPES
@@ -115,7 +115,7 @@ impl DiagramKind {
             K::Logical => KindSpec {
                 family: Family::Data,
                 label: || tr!("core.diagram_kind.logical"),
-                legacy: "tpLogico",
+                brmodelo: "tpLogico",
                 routing: Routing::Tables,
                 layout: Layout::OnRequest,
                 connect: edit::connect_tables,
@@ -124,26 +124,26 @@ impl DiagramKind {
             K::Document => KindSpec {
                 family: Family::Data,
                 label: || tr!("core.diagram_kind.document"),
-                legacy: "tpLogico",
+                brmodelo: "tpLogico",
                 layout: Layout::OnRequest,
                 connect: edit::connect_collections,
                 ..SHAPES
             },
             K::Flowchart => KindSpec {
                 label: || tr!("core.diagram_kind.flowchart"),
-                legacy: "tpFluxo",
+                brmodelo: "tpFluxo",
                 routing: Routing::AroundShapes,
                 ..SHAPES
             },
             K::Activity => KindSpec {
                 label: || tr!("core.diagram_kind.activity"),
-                legacy: "tpAtividade",
+                brmodelo: "tpAtividade",
                 routing: Routing::AroundShapes,
                 ..SHAPES
             },
             K::Wbs => KindSpec {
                 label: || tr!("core.diagram_kind.wbs"),
-                legacy: "tpEap",
+                brmodelo: "tpEap",
                 new_line: NewLine::Plain,
                 connect: edit::connect_wbs,
                 ..SHAPES
@@ -292,16 +292,16 @@ impl DiagramKind {
     }
 
     /// Name of the kind in brModelo 3 files, such as `tpConceitual`.
-    pub fn legacy_name(self) -> &'static str {
-        self.spec().legacy
+    pub fn brmodelo_name(self) -> &'static str {
+        self.spec().brmodelo
     }
 
     /// Parses a brModelo 3 kind name, ignoring ASCII case. Names several kinds share read as the first of them
     /// in [`DiagramKind::ALL`]: `tpLogico` as logical, `tpLivre` as free-form.
-    pub fn from_legacy(s: &str) -> Option<Self> {
+    pub fn from_brmodelo(s: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|k| k.legacy_name().eq_ignore_ascii_case(s))
+            .find(|k| k.brmodelo_name().eq_ignore_ascii_case(s))
     }
 }
 
@@ -310,12 +310,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shared_legacy_names_read_as_the_kind_brmodelo_meant() {
+    fn shared_brmodelo_names_read_as_the_kind_brmodelo_meant() {
         assert_eq!(
-            DiagramKind::from_legacy("tplogico"),
+            DiagramKind::from_brmodelo("tplogico"),
             Some(DiagramKind::Logical)
         );
-        assert_eq!(DiagramKind::from_legacy("tpLivre"), Some(DiagramKind::Free));
+        assert_eq!(
+            DiagramKind::from_brmodelo("tpLivre"),
+            Some(DiagramKind::Free)
+        );
     }
 
     #[test]

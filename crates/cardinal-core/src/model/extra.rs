@@ -236,12 +236,12 @@ impl TextBox {
     }
 
     /// brModelo 3's number for the box.
-    pub fn legacy(self) -> i32 {
+    pub fn brmodelo(self) -> i32 {
         [0, 1, 3][self as usize]
     }
 
     pub fn store(self, extra: &mut Extra) {
-        extra.insert(TEXT_KIND.into(), self.legacy().to_string());
+        extra.insert(TEXT_KIND.into(), self.brmodelo().to_string());
     }
 }
 
@@ -424,7 +424,11 @@ const RENAMED: &[(&str, &str)] = &[
     ("prefixo_sql", SCHEMA_PREFIX),
     ("notacao", NOTATION),
     ("dependencias", FUNCTIONAL_DEPENDENCIES),
+    ("legacy_class", BRMODELO_CLASS),
 ];
+
+/// Element extra: the brModelo 3 class name an imported element had (`Entidade`, `Ligacao`...).
+pub const BRMODELO_CLASS: &str = "brmodelo_class";
 
 /// Maps a legacy Portuguese key to its current name; any other key is returned unchanged.
 pub fn current_key(key: &str) -> &str {

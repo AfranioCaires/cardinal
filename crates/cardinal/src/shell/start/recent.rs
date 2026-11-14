@@ -27,8 +27,8 @@ fn tag(r: &Recent) -> String {
     if let Some(tool) = crate::formats::tool_for_extension(&ext) {
         return tool;
     }
-    if ext == "brm3" || r.legacy {
-        return tr!("start.legacy").into();
+    if ext == "brm3" || r.imported {
+        return tr!("start.brmodelo").into();
     }
     r.kind.map(|k| k.label().to_string()).unwrap_or_default()
 }
@@ -108,7 +108,7 @@ impl Workspace {
                 .parent()
                 .map(|p| p.display().to_string())
                 .unwrap_or_default();
-            let foreign = r.legacy || r.path.extension().is_some_and(|e| e != "cardinal");
+            let foreign = r.imported || r.path.extension().is_some_and(|e| e != "cardinal");
             table = table.child(
                 div()
                     .id(SharedString::from(format!("recent-{i}")))

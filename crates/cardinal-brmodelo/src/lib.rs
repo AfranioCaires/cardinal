@@ -10,13 +10,13 @@
 //! * [`javaser`] decodes the serialization stream into a generic object graph.
 //! * [`from_serialized`] reads that graph and [`xml`] plus [`from_xml`] read the XML; both
 //!   expose the same [`item::Props`] view of an element's properties.
-//! * [`to_xml`] writes a [`Diagram`] back as XML that the legacy app can load.
+//! * [`to_xml`] writes a [`Diagram`] back as XML that brModelo 3 can load.
 //!
 //! Entry points are [`open`], [`open_xml`], [`read_templates`] (the bundled
 //! template library) and [`read_autosave`] (the crash-recovery file). Problems that do not
 //! stop the import, such as a line with fewer than two vertices, are returned in
 //! [`Imported::warnings`] instead of failing. The field-by-field format is documented in
-//! `docs/legacy-inventory.md`.
+//! `docs/brmodelo-inventory.md`.
 
 mod from_serialized;
 mod from_xml;
@@ -25,14 +25,13 @@ pub mod to_xml;
 
 use cardinal_core::{Diagram, DiagramKind};
 
-/// The `Element::extra` key holding the legacy class name an imported element had (`Entidade`, `Ligacao`...).
-pub const LEGACY_CLASS: &str = "legacy_class";
+pub use cardinal_core::extra::BRMODELO_CLASS;
 use cardinal_i18n::tr;
 use cardinal_readers::{javaser, text, xml};
 
-/// Why a legacy file could not be imported.
+/// Why a brModelo file could not be imported.
 #[derive(Debug)]
-pub enum LegacyError {
+pub enum Error {
     /// The Java serialization stream is truncated or malformed.
     Stream(javaser::SerError),
     /// The XML text is not well formed.
@@ -41,64 +40,64 @@ pub enum LegacyError {
     NotADiagram(String),
 }
 
-impl std::fmt::Display for LegacyError {
+impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LegacyError::Stream(e) => f.write_str(&tr!("legacy.error.corrupt", detail = e)),
-            LegacyError::Xml(e) => std::fmt::Display::fmt(e, f),
-            LegacyError::NotADiagram(why) => {
-                f.write_str(&tr!("legacy.error.not_a_diagram", why = why))
+            Error::Stream(e) => f.write_str(&tr!("brmodelo.error.corrupt", detail = e)),
+            Error::Xml(e) => std::fmt::Display::fmt(e, f),
+            Error::NotADiagram(why) => {
+                f.write_str(&tr!("brmodelo.error.not_a_diagram", why = why))
             }
         }
     }
 }
 
-impl std::error::Error for LegacyError {
+impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            LegacyError::Stream(e) => Some(e),
-            LegacyError::Xml(e) => Some(e),
-            LegacyError::NotADiagram(_) => None,
+            Error::Stream(e) => Some(e),
+            Error::Xml(e) => Some(e),
+            Error::NotADiagram(_) => None,
         }
     }
 }
 
-impl From<javaser::SerError> for LegacyError {
+impl From<javaser::SerError> for Error {
     fn from(e: javaser::SerError) -> Self {
-        LegacyError::Stream(e)
+        Error::Stream(e)
     }
 }
 
-impl From<xml::XmlError> for LegacyError {
+impl From<xml::XmlError> for Error {
     fn from(e: xml::XmlError) -> Self {
-        LegacyError::Xml(e)
+        Error::Xml(e)
     }
 }
 
-/// Which on-disk shape a legacy diagram was read from.
+/// Which on-disk shape a brModelo diagram was read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LegacyFormat {
+pub enum FileFormat {
     /// .brM3 Java serialization stream.
     Serialized,
     /// Exported `<DIAGRAMA>` XML document.
     Xml,
 }
 
-/// A diagram read from a legacy file, with import metadata.
+/// A diagram read from a brModelo file, with import metadata.
 #[derive(Debug)]
 pub struct Imported {
     pub diagram: Diagram,
-    pub format: LegacyFormat,
+    pub format: FileFormat,
     /// Value of `versaoDiagrama` in the `.brM3` wrapper. `None` for XML and for bare inner streams.
     pub version: Option<String>,
     /// Localized messages for content that was dropped or repaired during import.
     pub warnings: Vec<String>,
 }
 
-/// Imports a legacy file, choosing the reader from the first bytes: a Java stream goes to [`open_brm3`], anything else is decoded with [`text::decode_text`] and passed to [`open_xml`].
+/// Imports a brModelo file, choosing the reader from the first bytes: a Java stream goes to [`open_brm3`], anything else is decoded with [`text::decode_text`] and passed to [`open_xml`].
 ///
 /// `name` becomes the diagram's name, since neither format stores one.
-pub fn open(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
+pub fn open(bytes: &[u8], name: &str) -> Result<Imported, Error> {
     if javaser::is_stream(bytes) {
         open_brm3(bytes, name)
     } else {
@@ -108,21 +107,21 @@ pub fn open(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
 
 /// Imports a `.brM3` file.
 ///
-/// Accepts the usual `GuardaPadraoBrM` wrapper (whose payload is a second stream) and a bare `Diagrama` stream. A missing diagram type defaults to a conceptual model. Fails with [`LegacyError::NotADiagram`] when the root object is neither class.
-pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
+/// Accepts the usual `GuardaPadraoBrM` wrapper (whose payload is a second stream) and a bare `Diagrama` stream. A missing diagram type defaults to a conceptual model. Fails with [`Error::NotADiagram`] when the root object is neither class.
+pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, Error> {
     let outer = javaser::parse(bytes)?;
     let root = outer
         .root()
-        .ok_or_else(|| LegacyError::NotADiagram("empty".into()))?;
+        .ok_or_else(|| Error::NotADiagram("empty".into()))?;
     let wrapped = root.is_a("GuardaPadraoBrM");
     if !wrapped && !root.is_a("Diagrama") {
-        return Err(LegacyError::NotADiagram(root.class_name().to_string()));
+        return Err(Error::NotADiagram(root.class_name().to_string()));
     }
     let (inner_bytes, version) = if wrapped {
         let b = root
             .obj_field("diagrama")
             .and_then(|o| o.bytes())
-            .ok_or_else(|| LegacyError::NotADiagram(tr!("legacy.error.no_diagram").into()))?;
+            .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.no_diagram").into()))?;
         (b, root.str_field("versaoDiagrama").map(str::to_string))
     } else {
         (bytes.to_vec(), None)
@@ -131,7 +130,7 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyErro
     let d = inner
         .root()
         .filter(|d| d.is_a("Diagrama"))
-        .ok_or_else(|| LegacyError::NotADiagram(tr!("legacy.error.unexpected_object").into()))?;
+        .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.unexpected_object").into()))?;
     let (meta, items) = from_serialized::read_root(d);
     let kind = meta.kind.unwrap_or(DiagramKind::Conceptual);
     let (elements, warnings) = item::Mapper::new().map_all(items);
@@ -142,7 +141,7 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyErro
     sql_options(&mut diagram, meta.sql_separator, meta.sql_prefix);
     Ok(Imported {
         diagram,
-        format: LegacyFormat::Serialized,
+        format: FileFormat::Serialized,
         version,
         warnings,
     })
@@ -151,15 +150,15 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyErro
 /// Imports an XML export from `text`, which must already be decoded.
 ///
 /// Unlike [`open_brm3`], an unknown or missing `TIPO` attribute is an error, because the XML gives no other hint of the diagram kind.
-pub fn open_xml(text: &str, name: &str) -> Result<Imported, LegacyError> {
+pub fn open_xml(text: &str, name: &str) -> Result<Imported, Error> {
     let doc = xml::parse(text)?;
     let root = doc
         .child("DIAGRAMA")
-        .ok_or_else(|| LegacyError::NotADiagram(tr!("legacy.error.no_diagram_tag").into()))?;
+        .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.no_diagram_tag").into()))?;
     let (meta, items) = from_xml::read_root(root);
     let kind = meta
         .kind
-        .ok_or_else(|| LegacyError::NotADiagram(tr!("legacy.error.unknown_kind").into()))?;
+        .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.unknown_kind").into()))?;
     let (elements, warnings) = item::Mapper::new().map_all(items);
     let mut diagram = Diagram::new(kind, name);
     diagram.author = meta.author;
@@ -168,7 +167,7 @@ pub fn open_xml(text: &str, name: &str) -> Result<Imported, LegacyError> {
     sql_options(&mut diagram, meta.sql_separator, meta.sql_prefix);
     Ok(Imported {
         diagram,
-        format: LegacyFormat::Xml,
+        format: FileFormat::Xml,
         version: None,
         warnings,
     })
@@ -189,7 +188,7 @@ fn sql_options(d: &mut Diagram, sep: Option<String>, prefix: Option<String>) {
     }
 }
 
-/// An entry of the legacy template library, as read by [`read_templates`].
+/// An entry of the brModelo template library, as read by [`read_templates`].
 #[derive(Debug)]
 pub struct Template {
     pub title: String,
@@ -207,17 +206,17 @@ pub struct Templates {
     pub warnings: Vec<String>,
 }
 
-/// Reads the legacy template library, a serialized list whose entries carry a title, a preview image and the diagram as XML.
+/// Reads the brModelo template library, a serialized list whose entries carry a title, a preview image and the diagram as XML.
 ///
 /// Entries whose XML cannot be imported are left out and named in [`Templates::warnings`].
-pub fn read_templates(bytes: &[u8]) -> Result<Templates, LegacyError> {
+pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
     let s = javaser::parse(bytes)?;
     let root = s
         .root()
-        .ok_or_else(|| LegacyError::NotADiagram("empty".into()))?;
+        .ok_or_else(|| Error::NotADiagram("empty".into()))?;
     let list = root
         .obj_field("lista")
-        .ok_or_else(|| LegacyError::NotADiagram(root.class_name().into()))?;
+        .ok_or_else(|| Error::NotADiagram(root.class_name().into()))?;
     let mut out = Vec::new();
     let mut warnings = Vec::new();
     for v in list.list() {
@@ -228,7 +227,7 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, LegacyError> {
         let imp = match open_xml(xml, &title) {
             Ok(imp) => imp,
             Err(e) => {
-                warnings.push(tr!("legacy.template_skipped", title = title, error = e));
+                warnings.push(tr!("brmodelo.template_skipped", title = title, error = e));
                 continue;
             }
         };
@@ -237,7 +236,7 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, LegacyError> {
             kind: part
                 .field("tipoDeDiagrama")
                 .and_then(|v| s.str(v))
-                .and_then(DiagramKind::from_legacy),
+                .and_then(DiagramKind::from_brmodelo),
             thumbnail: part
                 .obj_field("byteImage")
                 .and_then(|b| b.bytes())
@@ -258,11 +257,11 @@ pub struct Recovered {
     pub warnings: Vec<String>,
 }
 
-/// Reads the legacy autosave file: a list of `.brM3` payloads, one per open diagram.
+/// Reads the brModelo autosave file: a list of `.brM3` payloads, one per open diagram.
 ///
 /// Each diagram is named after its `Tag` field. Payloads that fail to import are left out and counted in
 /// [`Recovered::warnings`]; an empty stream yields nothing.
-pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, LegacyError> {
+pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, Error> {
     let s = javaser::parse(bytes)?;
     let Some(root) = s.root() else {
         return Ok(Recovered::default());
@@ -283,7 +282,7 @@ pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, LegacyError> {
             Ok(imp) => out.diagrams.push(imp),
             Err(e) => out
                 .warnings
-                .push(tr!("legacy.autosave_skipped", name = tag, error = e)),
+                .push(tr!("brmodelo.autosave_skipped", name = tag, error = e)),
         }
     }
     Ok(out)

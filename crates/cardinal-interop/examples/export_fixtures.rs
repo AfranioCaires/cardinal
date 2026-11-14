@@ -1,7 +1,7 @@
-//! Exports every legacy fixture in every interop format, for manual inspection.
+//! Exports every brModelo fixture in every interop format, for manual inspection.
 //!
 //! Usage: `cargo run -p cardinal-interop --example export_fixtures -- <output dir>`. Each file in
-//! `cardinal-legacy/fixtures` is opened; conceptual diagrams with entities are also converted to a logical
+//! `cardinal-brmodelo/fixtures` is opened; conceptual diagrams with entities are also converted to a logical
 //! model, and each resulting diagram is written once per format.
 
 use cardinal_core::convert::{convert, Options};
@@ -10,7 +10,8 @@ use cardinal_core::*;
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("output directory"));
     std::fs::create_dir_all(&out).unwrap();
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-legacy/fixtures");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-brmodelo/fixtures");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -19,7 +20,7 @@ fn main() {
     files.sort();
     for p in files {
         let stem = p.file_name().unwrap().to_string_lossy().replace('.', "_");
-        let d = cardinal_legacy::open(&std::fs::read(&p).unwrap(), &stem)
+        let d = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &stem)
             .unwrap()
             .diagram;
         let mut all = vec![(stem.clone(), d.clone())];
@@ -42,7 +43,7 @@ fn main() {
             w("dic.md", cardinal_interop::dictionary_markdown(&d));
             w("dic.html", cardinal_interop::dictionary_html(&d));
             w("model.txt", cardinal_interop::dsl::print(&d));
-            w("xml", cardinal_legacy::to_xml::to_xml(&d));
+            w("xml", cardinal_brmodelo::to_xml::to_xml(&d));
             if d.kind == DiagramKind::Logical {
                 w("dbml", cardinal_interop::dbml(&d));
                 w("puml", cardinal_interop::plantuml(&d));

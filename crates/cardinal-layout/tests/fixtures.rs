@@ -3,7 +3,8 @@ use cardinal_core::*;
 use cardinal_layout::{arrange, tidy, LayoutOptions};
 
 fn fixtures() -> Vec<(String, Diagram)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-legacy/fixtures");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-brmodelo/fixtures");
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -16,7 +17,7 @@ fn fixtures() -> Vec<(String, Diagram)> {
         .filter_map(|p| {
             let bytes = std::fs::read(&p).ok()?;
             let name = p.file_stem()?.to_string_lossy().to_string();
-            let d = cardinal_legacy::open(&bytes, &name).ok()?.diagram;
+            let d = cardinal_brmodelo::open(&bytes, &name).ok()?.diagram;
             Some((name, d))
         })
         .collect()

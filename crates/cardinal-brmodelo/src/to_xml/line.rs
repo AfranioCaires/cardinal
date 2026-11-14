@@ -1,13 +1,13 @@
 //! XML for connections and their cardinality labels.
 //!
-//! [`line_el`] picks the legacy class from the diagram kind, remaps line ends through [`end_id`] and writes the vertices. In logical diagrams the loader needs exactly two cardinality labels in a fixed order (end A, then end B), so missing ones are synthesized; conceptual lines carry at most one.
+//! [`line_el`] picks the brModelo class from the diagram kind, remaps line ends through [`end_id`] and writes the vertices. In logical diagrams the loader needs exactly two cardinality labels in a fixed order (end A, then end B), so missing ones are synthesized; conceptual lines carry at most one.
 
 use cardinal_core::*;
 
 use super::writer::{int, W};
 use super::{shape_content, Ctx, HANDLE_HALF, NESTED_TEXTS};
 
-/// Writes one cardinality label element with the legacy tag for the diagram kind.
+/// Writes one cardinality label element with the brModelo tag for the diagram kind.
 pub(super) fn card_el(w: &mut W, e: &Element, c: &CardLabel, logical: bool, id: u32) {
     let tag = if logical {
         "LogicoCardinalidade"
@@ -26,7 +26,7 @@ pub(super) fn card_el(w: &mut W, e: &Element, c: &CardLabel, logical: bool, id: 
     w.text("Dicionario", &e.dictionary);
     w.element_font(e);
     if let Some(col) = e.style.text_color {
-        w.val("ForeColor", col.to_legacy());
+        w.val("ForeColor", col.to_brmodelo());
     }
     w.val("Ancorado", false);
     w.val("TamanhoAutmatico", true);
@@ -45,7 +45,7 @@ pub(super) fn is_entity(d: &Diagram, id: Option<ElementId>) -> bool {
         .is_some_and(|e| e.kind.is_entity())
 }
 
-/// Legacy id for the `this` end of a line, or -1 when detached or dangling.
+/// brModelo id for the `this` end of a line, or -1 when detached or dangling.
 ///
 /// A line to an associative entity attaches to its hidden relationship when the other end is an entity. Between two associative entities the `b` end is the one redirected.
 pub(super) fn end_id(cx: &Ctx, l: &Line, this: Option<ElementId>, other: Option<ElementId>) -> i64 {
@@ -68,7 +68,7 @@ pub(super) fn end_id(cx: &Ctx, l: &Line, this: Option<ElementId>, other: Option<
 pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
     let d = cx.d;
     let logical = d.kind == DiagramKind::Logical;
-    let tag = match e.extra.get(crate::LEGACY_CLASS).map(String::as_str) {
+    let tag = match e.extra.get(crate::BRMODELO_CLASS).map(String::as_str) {
         Some(c)
             if !matches!(c, "Ligacao" | "LogicoLinha")
                 && d.kind != DiagramKind::Conceptual
@@ -92,7 +92,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
                 && t.parent == Some(e.id)
                 && !t
                     .extra
-                    .get(crate::LEGACY_CLASS)
+                    .get(crate::BRMODELO_CLASS)
                     .is_some_and(|c| NESTED_TEXTS.contains(&c.as_str()))
         })
         .map(|t| t.id.0 as i64)
@@ -110,7 +110,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
         w.val("SetaAutomatica", true);
     }
     if let Some(c) = e.style.text_color.or(e.style.border) {
-        w.val("ForeColor", c.to_legacy());
+        w.val("ForeColor", c.to_brmodelo());
     }
     w.val("Largura", int(l.width).max(1));
     w.empty(
@@ -194,7 +194,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
     {
         if let Some(c) = t
             .extra
-            .get(crate::LEGACY_CLASS)
+            .get(crate::BRMODELO_CLASS)
             .filter(|c| NESTED_TEXTS.contains(&c.as_str()))
         {
             w.open(c, &[("ID", t.id.0.to_string())]);

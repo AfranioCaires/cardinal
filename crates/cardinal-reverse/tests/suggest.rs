@@ -38,8 +38,8 @@ fn entities(d: &Diagram) -> BTreeSet<String> {
 #[test]
 fn rich_round_trip() {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures/rich.brM3");
-    let src = cardinal_legacy::open(&std::fs::read(p).unwrap(), "Shop")
+        .join("../cardinal-brmodelo/fixtures/rich.brM3");
+    let src = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Shop")
         .unwrap()
         .diagram;
     let first = convert(&src, &Options::default());

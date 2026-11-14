@@ -1,13 +1,13 @@
 //! XML for logical tables, fields and constraints.
 //!
-//! Foreign keys are the delicate part: the legacy format stores them as `ConstraintOrigem` with source and destination field index lists and a `table,constraint` code that names the referenced key. [`table_el`] reconstructs that code by looking for a non-FK constraint of the parent table with the same field set, falling back to its primary key.
+//! Foreign keys are the delicate part: the brModelo format stores them as `ConstraintOrigem` with source and destination field index lists and a `table,constraint` code that names the referenced key. [`table_el`] reconstructs that code by looking for a non-FK constraint of the parent table with the same field set, falling back to its primary key.
 
 use cardinal_core::*;
 
 use super::shape_content;
 use super::writer::{esc_attr, W};
 
-/// Formats field indexes as the legacy list syntax, for example `[0, 1]`.
+/// Formats field indexes as the brModelo list syntax, for example `[0, 1]`.
 pub(super) fn idx_list(v: &[i64]) -> String {
     format!(
         "[{}]",
@@ -64,7 +64,7 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
         w.open("Constraint", &[]);
         w.val("Nome", &c.name);
         w.val("Nomeada", !c.name.is_empty());
-        w.val("Tipo", c.kind.legacy());
+        w.val("Tipo", c.kind.brmodelo());
         w.text("Dicionario", "");
         w.text("Observacao", "");
         w.text("DdlOnUpdate", &c.on_update);

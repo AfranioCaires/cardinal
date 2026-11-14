@@ -16,8 +16,8 @@ fn widths_follow_helvetica() {
 
 #[test]
 fn writes_a_valid_skeleton() {
-    let bytes = include_bytes!("../../../../cardinal-legacy/fixtures/rich.brM3");
-    let d = cardinal_legacy::open(bytes, "rich")
+    let bytes = include_bytes!("../../../../cardinal-brmodelo/fixtures/rich.brM3");
+    let d = cardinal_brmodelo::open(bytes, "rich")
         .expect("fixture")
         .diagram;
     let bytes = pdf(&d);

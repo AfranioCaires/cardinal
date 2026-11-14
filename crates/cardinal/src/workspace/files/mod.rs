@@ -155,16 +155,16 @@ impl Workspace {
         match res {
             Ok(docs) => {
                 let n = docs.len();
-                let first = docs.first().map(|d| (d.legacy.clone(), d.diagram.kind));
+                let first = docs.first().map(|d| (d.imported.clone(), d.diagram.kind));
                 for d in docs {
                     self.docs.push(d);
                 }
                 self.activate(Some(self.docs.len() - n), cx);
-                if let Some((legacy, kind)) = first {
+                if let Some((imported, kind)) = first {
                     if let Some(path) = path {
-                        self.settings.push_recent(path, legacy.is_some(), kind);
+                        self.settings.push_recent(path, imported.is_some(), kind);
                     }
-                    match legacy {
+                    match imported {
                         Some(l) if !l.warnings.is_empty() => self.say(
                             tr_n!("workspace.imported_with_warnings", l.warnings.len())
                                 .replace("{label}", &l.label),

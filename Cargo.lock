@@ -697,13 +697,13 @@ dependencies = [
  "base64 0.22.1",
  "cardinal-analysis",
  "cardinal-astah",
+ "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-drawio",
  "cardinal-excalidraw",
  "cardinal-i18n",
  "cardinal-interop",
  "cardinal-layout",
- "cardinal-legacy",
  "cardinal-reverse",
  "cardinal-sql",
  "cardinal-uml",
@@ -733,9 +733,9 @@ dependencies = [
 name = "cardinal-analysis"
 version = "0.1.0"
 dependencies = [
+ "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-i18n",
- "cardinal-legacy",
  "cardinal-sql",
  "serde",
  "serde_json",
@@ -751,6 +751,15 @@ dependencies = [
  "cardinal-readers",
  "cardinal-uml",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "cardinal-brmodelo"
+version = "0.1.0"
+dependencies = [
+ "cardinal-core",
+ "cardinal-i18n",
+ "cardinal-readers",
 ]
 
 [[package]]
@@ -802,10 +811,10 @@ dependencies = [
 name = "cardinal-interop"
 version = "0.1.0"
 dependencies = [
+ "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-i18n",
  "cardinal-layout",
- "cardinal-legacy",
  "serde",
  "serde_json",
 ]
@@ -814,17 +823,8 @@ dependencies = [
 name = "cardinal-layout"
 version = "0.1.0"
 dependencies = [
+ "cardinal-brmodelo",
  "cardinal-core",
- "cardinal-legacy",
-]
-
-[[package]]
-name = "cardinal-legacy"
-version = "0.1.0"
-dependencies = [
- "cardinal-core",
- "cardinal-i18n",
- "cardinal-readers",
 ]
 
 [[package]]
@@ -840,10 +840,10 @@ dependencies = [
 name = "cardinal-reverse"
 version = "0.1.0"
 dependencies = [
+ "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-i18n",
  "cardinal-layout",
- "cardinal-legacy",
  "cardinal-sql",
  "mysql",
  "postgres",
@@ -854,9 +854,9 @@ dependencies = [
 name = "cardinal-sql"
 version = "0.1.0"
 dependencies = [
+ "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-i18n",
- "cardinal-legacy",
  "serde",
  "serde_json",
 ]

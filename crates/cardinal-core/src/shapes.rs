@@ -3,7 +3,7 @@
 //! [`SHAPES`] lists every [`ShapeDef`]. A shape element stores only its `id`; size,
 //! drawing style and default text come from here. Each definition also remembers the
 //! class name brModelo 3 used, so [`def`] and [`current_id`] accept both and old files load.
-//! UML shapes have no brModelo 3 counterpart and no legacy class.
+//! UML shapes have no brModelo 3 counterpart and no brModelo class.
 
 use crate::model::DiagramKind;
 
@@ -255,7 +255,7 @@ pub struct ShapeDef {
     // Persisted in saved files as `ElementKind::Shape::shape`; renaming one breaks round-trips.
     pub id: &'static str,
     /// Class name in brModelo 3 files, accepted when reading, or `None` for shapes brModelo 3 lacks.
-    pub legacy_class: Option<&'static str>,
+    pub brmodelo_class: Option<&'static str>,
     /// Translation key of the name shown in palettes and the inspector.
     pub label_key: &'static str,
     pub glyph: Glyph,
@@ -314,7 +314,7 @@ impl ShapeDef {
 const fn s(
     kind: DiagramKind,
     id: &'static str,
-    legacy_class: &'static str,
+    brmodelo_class: &'static str,
     label_key: &'static str,
     glyph: Glyph,
     w: f32,
@@ -323,10 +323,10 @@ const fn s(
 ) -> ShapeDef {
     ShapeDef {
         id,
-        legacy_class: if legacy_class.is_empty() {
+        brmodelo_class: if brmodelo_class.is_empty() {
             None
         } else {
-            Some(legacy_class)
+            Some(brmodelo_class)
         },
         label_key,
         glyph,
@@ -1691,14 +1691,14 @@ pub const SHAPES: &[ShapeDef] = &[
     ),
 ];
 
-/// Finds a shape by current id or legacy class name.
+/// Finds a shape by current id or brModelo 3 class name.
 pub fn def(id: &str) -> Option<&'static ShapeDef> {
     SHAPES
         .iter()
-        .find(|d| d.id == id || d.legacy_class == Some(id))
+        .find(|d| d.id == id || d.brmodelo_class == Some(id))
 }
 
-/// Normalizes a shape id: legacy class names map to the current id, unknown strings pass through.
+/// Normalizes a shape id: brModelo 3 class names map to the current id, unknown strings pass through.
 ///
 /// # Examples
 ///
@@ -1732,12 +1732,12 @@ pub fn for_kind(kind: DiagramKind) -> impl Iterator<Item = &'static ShapeDef> {
 ///
 /// Shapes brModelo 3 lacks are written as the free-form shape with the same glyph, or as a free rectangle;
 /// unknown ids pass through unchanged.
-pub fn legacy_class(id: &str) -> &str {
+pub fn brmodelo_class(id: &str) -> &str {
     let Some(d) = def(id) else { return id };
-    d.legacy_class.unwrap_or_else(|| {
+    d.brmodelo_class.unwrap_or_else(|| {
         for_kind(DiagramKind::Free)
             .find(|f| f.glyph == d.glyph)
-            .and_then(|f| f.legacy_class)
+            .and_then(|f| f.brmodelo_class)
             .unwrap_or("LivreRetangulo")
     })
 }
@@ -1775,18 +1775,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ids_are_unique_and_every_legacy_kind_has_symbols() {
+    fn ids_are_unique_and_every_brmodelo_kind_has_symbols() {
         let mut seen = std::collections::HashSet::new();
         assert!(SHAPES
             .iter()
-            .all(|d| seen.insert(d.id) && d.legacy_class.is_none_or(|c| seen.insert(c))));
+            .all(|d| seen.insert(d.id) && d.brmodelo_class.is_none_or(|c| seen.insert(c))));
         for k in DiagramKind::shape_kinds() {
             assert!(for_kind(k).count() >= 2, "{k:?}");
         }
     }
 
     #[test]
-    fn legacy_class_names_resolve_to_english_ids() {
+    fn brmodelo_class_names_resolve_to_english_ids() {
         assert_eq!(current_id("FluxDecisao"), "flow_decision");
         assert_eq!(current_id("flow_decision"), "flow_decision");
         assert_eq!(current_id("Unknown"), "Unknown");

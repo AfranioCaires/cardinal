@@ -1,4 +1,4 @@
-# brModelo 3.x – Legacy inventory (Java/Swing → Rust/GPUI port)
+# brModelo 3.x – inventory (Java/Swing → Rust/GPUI port)
 
 Scope: everything under `src/` (about 55k lines of Java 8). The Java sources were only read, never modified. References use `path:line` relative to `src/` (e.g. `controlador/Diagrama.java:501`). Line numbers come from the current `master` (3.31) and may be approximate (±a few lines) in long methods.
 

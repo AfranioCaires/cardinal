@@ -1,6 +1,6 @@
 //! Low-level XML text builder used by [`super::to_xml`].
 //!
-//! [`W`] appends indented tags to a string. Attribute and text escaping keeps newlines and tabs, which the legacy loader preserves in notes, and drops other control characters, which XML 1.0 forbids.
+//! [`W`] appends indented tags to a string. Attribute and text escaping keeps newlines and tabs, which brModelo 3's loader preserves in notes, and drops other control characters, which XML 1.0 forbids.
 
 use cardinal_core::*;
 
@@ -99,7 +99,7 @@ impl W {
     pub(super) fn val(&mut self, tag: &str, v: impl ToString) {
         self.empty(tag, &[("Valor", v.to_string())]);
     }
-    /// Writes the `Height`, `Left`, `Top` and `Width` attributes the legacy loader expects.
+    /// Writes the `Height`, `Left`, `Top` and `Width` attributes brModelo 3's loader expects.
     pub(super) fn rect(&mut self, tag: &str, r: Rect) {
         self.empty(
             tag,
@@ -116,7 +116,7 @@ impl W {
         self.empty(
             "Fonte",
             &[
-                ("Estilo", f.legacy_style().to_string()),
+                ("Estilo", f.brmodelo_style().to_string()),
                 ("Nome", f.family.clone()),
                 ("Tamanho", int(f.size).max(1).to_string()),
             ],

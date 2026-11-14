@@ -1,4 +1,4 @@
-//! Reads legacy XML elements into [`Item`](crate::item::Item)s.
+//! Reads brModelo XML elements into [`Item`](crate::item::Item)s.
 //!
 //! Properties live in child nodes of the form `<Name Valor="..."/>`, which [`XmlProps`] exposes through [`Props`]. [`item_of`] adds the structure that is not a plain property: line ends and vertices, table fields and constraints, legend entries and nested labels. [`read_root`] splits the `<DIAGRAMA>` node into metadata and items.
 
@@ -36,7 +36,7 @@ impl Props for XmlProps<'_> {
         num(self.0.child(name)?.attr("Valor")?)
     }
     fn color(&self, name: &str) -> Option<Color> {
-        Color::parse_legacy(self.0.child(name)?.attr("Valor")?)
+        Color::parse_brmodelo(self.0.child(name)?.attr("Valor")?)
     }
     fn font(&self) -> Option<(String, i32, f32)> {
         let f = self.0.child("Fonte")?;
@@ -69,7 +69,7 @@ fn index_list(s: Option<&str>) -> Vec<i64> {
 
 /// Builds the [`Item`] for one XML element and, recursively, its nested labels.
 ///
-/// Line vertices are stored by the legacy app as the top-left corner of a 6 px handle, so the center is returned. A `Tag/@LinhaMestre` on a `Texto` binds the text to a line.
+/// Line vertices are stored by brModelo 3 as the top-left corner of a 6 px handle, so the center is returned. A `Tag/@LinhaMestre` on a `Texto` binds the text to a line.
 pub fn item_of(n: &XmlNode) -> Item<'_> {
     let id = n.attr("ID").and_then(num).unwrap_or(-1);
     let mut it = Item::new(n.name.clone(), id, Box::new(XmlProps(n)));
@@ -192,7 +192,7 @@ pub fn item_of(n: &XmlNode) -> Item<'_> {
                 .children_named("ItemLegenda")
                 .map(|i| LegendItem {
                     text: i.attr("Texto").unwrap_or("").to_string(),
-                    color: i.attr("Cor").and_then(Color::parse_legacy),
+                    color: i.attr("Cor").and_then(Color::parse_brmodelo),
                 })
                 .collect();
         }
@@ -214,7 +214,7 @@ pub struct XmlDiagram {
 
 /// Splits a `<DIAGRAMA>` node into its metadata and its elements. `InfoDiagrama` is metadata, every other child is an item.
 pub fn read_root(root: &XmlNode) -> (XmlDiagram, Vec<Item<'_>>) {
-    let kind = root.attr("TIPO").and_then(DiagramKind::from_legacy);
+    let kind = root.attr("TIPO").and_then(DiagramKind::from_brmodelo);
     let mut info = XmlDiagram {
         kind,
         author: String::new(),

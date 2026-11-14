@@ -46,7 +46,7 @@ Put an empty file named `portable` next to the executable. Settings and autosave
 | Crate | Role |
 |---|---|
 | `cardinal-core` | Diagram model, native `.cardinal` format, editing, conversion and sync |
-| `cardinal-legacy` | Reader for brModelo 3 files |
+| `cardinal-brmodelo` | Reader for brModelo 3 files |
 | `cardinal-sql` | SQL generation and migrations |
 | `cardinal-reverse` | Reverse engineering (DDL, live databases) |
 | `cardinal-interop` | Mermaid, DBML, PlantUML, Prisma, TikZ and the [text format](docs/text-format.md) |

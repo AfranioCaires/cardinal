@@ -1,22 +1,22 @@
-//! Format-independent description of a legacy element and its mapping to [`cardinal_core::Element`].
+//! Format-independent description of a brModelo element and its mapping to [`cardinal_core::Element`].
 //!
 //! Both readers ([`crate::from_xml`], [`crate::from_serialized`]) flatten their input into
-//! [`Item`] trees. An item carries the legacy class name, the legacy numeric id, a [`Props`]
+//! [`Item`] trees. An item carries the brModelo class name, the brModelo numeric id, a [`Props`]
 //! accessor for scalar properties, and pre-extracted structure (line ends and vertices,
 //! table fields and constraints, legend entries). [`Mapper`] then converts the trees into
 //! elements in two passes: the first reserves ids and records aliases, the second builds the
 //! elements, so references to elements that appear later in the file resolve.
 //!
-//! Legacy class names (`Entidade`, `Ligacao`, ...) are kept in `Element::extra[LEGACY_CLASS]`
+//! brModelo class names (`Entidade`, `Ligacao`, ...) are kept in `Element::extra[BRMODELO_CLASS]`
 //! so [`crate::to_xml`] can write the same class back.
 
 use std::collections::{BTreeMap, HashMap};
 
 use cardinal_core::*;
 
-/// Scalar property access over one legacy element, hiding whether it came from XML or from a serialized object.
+/// Scalar property access over one brModelo element, hiding whether it came from XML or from a serialized object.
 ///
-/// Names are the legacy XML property names; the `.brM3` reader translates them to Java field names. Every getter returns `None` when the property is absent, so callers choose the default.
+/// Names are the brModelo XML property names; the `.brM3` reader translates them to Java field names. Every getter returns `None` when the property is absent, so callers choose the default.
 pub trait Props {
     /// String value; numeric fields are rendered as text.
     fn str(&self, name: &str) -> Option<String>;
@@ -24,7 +24,7 @@ pub trait Props {
     fn int(&self, name: &str) -> Option<i64>;
     /// Color of the property `name`, or `None` when absent or unparsable.
     fn color(&self, name: &str) -> Option<Color>;
-    /// Font as `(family, legacy style bits, point size)`.
+    /// Font as `(family, brModelo style bits, point size)`.
     fn font(&self) -> Option<(String, i32, f32)>;
     /// Element rectangle in diagram units.
     fn bounds(&self) -> Option<Rect>;
@@ -32,44 +32,44 @@ pub trait Props {
     fn card(&self) -> Option<i64>;
 }
 
-/// A table constraint as stored by the legacy app, before field indexes and element ids are resolved by [`Mapper`].
+/// A table constraint as stored by brModelo 3, before field indexes and element ids are resolved by [`Mapper`].
 pub struct RawConstraint {
-    /// Legacy `TiposConstraint` ordinal, converted with `ConstraintKind::from_legacy`.
+    /// brModelo `TiposConstraint` ordinal, converted with `ConstraintKind::from_brmodelo`.
     pub kind: i64,
     pub name: String,
     /// Whether the user typed a name. When false the stored `name` is auto-generated and is dropped.
     pub named: bool,
     /// Indexes into the owning table's field list. Entries below zero mark fields that could not be found.
     pub local_fields: Vec<i64>,
-    /// Legacy id of the referenced table. Only set for foreign keys.
+    /// brModelo id of the referenced table. Only set for foreign keys.
     pub ref_table: Option<i64>,
     /// Indexes into the referenced table's field list. Only set for foreign keys.
     pub ref_fields: Vec<i64>,
-    /// Legacy id of the relationship line this foreign key was derived from.
+    /// brModelo id of the relationship line this foreign key was derived from.
     pub line: Option<i64>,
     pub on_update: String,
     pub on_delete: String,
 }
 
-/// One legacy element plus the structure its readers extracted, ready for [`Mapper::map_all`].
+/// One brModelo element plus the structure its readers extracted, ready for [`Mapper::map_all`].
 pub struct Item<'a> {
-    /// Legacy simple class name, such as `Entidade` or `LogicoLinha`.
+    /// brModelo simple class name, such as `Entidade` or `LogicoLinha`.
     pub class: String,
-    /// Legacy element id. Zero or negative when the file has none.
+    /// brModelo element id. Zero or negative when the file has none.
     pub id: i64,
     pub props: Box<dyn Props + 'a>,
     /// Nested elements owned by this one: cardinality labels and text of lines, or the hidden relationship inside an associative entity.
     pub children: Vec<Item<'a>>,
-    /// Legacy ids of the elements at the first and last vertex of a line. Negative when unattached.
+    /// brModelo ids of the elements at the first and last vertex of a line. Negative when unattached.
     pub ends: Option<(i64, i64)>,
     /// Line vertices in diagram units, already converted to the vertex center.
     pub points: Vec<Point>,
     pub fields: Vec<Field>,
     pub constraints: Vec<RawConstraint>,
     pub legend: Vec<LegendItem>,
-    /// Legacy id of the line a text label is attached to.
+    /// brModelo id of the line a text label is attached to.
     pub bound_line: Option<i64>,
-    /// Legacy id of the general entity of a specialization or union.
+    /// brModelo id of the general entity of a specialization or union.
     pub apex: Option<i64>,
 }
 
@@ -91,7 +91,7 @@ impl<'a> Item<'a> {
     }
 }
 
-/// Maps a `TiposCard` ordinal to a [`Card`]. Out-of-range values become 0:N, the legacy default.
+/// Maps a `TiposCard` ordinal to a [`Card`]. Out-of-range values become 0:N, the brModelo default.
 pub fn card_from_ordinal(v: i64) -> Card {
     match v {
         0 => Card::OneOne,
@@ -123,7 +123,7 @@ const LINE_CLASSES: &[&str] = &[
     "LivreLigacaoSimples",
 ];
 
-/// True for the legacy classes that connect two elements.
+/// True for the brModelo classes that connect two elements.
 pub fn is_line_class(c: &str) -> bool {
     LINE_CLASSES.contains(&c)
 }
@@ -140,9 +140,9 @@ pub fn is_nested_class(c: &str) -> bool {
     )
 }
 
-/// Converts legacy [`Item`]s into elements, assigning ids and collecting warnings.
+/// Converts brModelo [`Item`]s into elements, assigning ids and collecting warnings.
 ///
-/// Legacy ids are kept when they are unique and positive. Items without a usable id get fresh ones above the highest legacy id. Use [`Mapper::map_all`], which consumes the mapper.
+/// brModelo ids are kept when they are unique and positive. Items without a usable id get fresh ones above the highest brModelo id. Use [`Mapper::map_all`], which consumes the mapper.
 #[derive(Default)]
 pub struct Mapper {
     /// Mapped elements, in file order with children following their parent.
@@ -170,33 +170,33 @@ impl Mapper {
         self.next_free = self.used.iter().max().copied().unwrap_or(0) + 1;
     }
 
-    fn id_for(&mut self, legacy: i64) -> ElementId {
-        if let Some(id) = self.alias.get(&legacy) {
+    fn id_for(&mut self, old: i64) -> ElementId {
+        if let Some(id) = self.alias.get(&old) {
             return *id;
         }
-        let id = if legacy > 0 && !self.alias.values().any(|v| v.0 == legacy as u32) {
-            ElementId(legacy as u32)
+        let id = if old > 0 && !self.alias.values().any(|v| v.0 == old as u32) {
+            ElementId(old as u32)
         } else {
             let id = ElementId(self.next_free);
             self.next_free += 1;
             id
         };
-        if legacy > 0 {
-            self.alias.insert(legacy, id);
+        if old > 0 {
+            self.alias.insert(old, id);
         }
         id
     }
 
-    fn resolve(&self, legacy: i64) -> Option<ElementId> {
-        if legacy <= 0 {
+    fn resolve(&self, old: i64) -> Option<ElementId> {
+        if old <= 0 {
             return None;
         }
-        self.alias.get(&legacy).copied()
+        self.alias.get(&old).copied()
     }
 
     /// Maps every item and its children, returning the elements and the warnings.
     ///
-    /// An associative entity is one element here but two in the legacy file (the entity and a hidden relationship). The hidden relationship is not emitted, and lines that point at it are re-pointed at the entity. Lines with fewer than two vertices are dropped with a warning.
+    /// An associative entity is one element here but two in the brModelo file (the entity and a hidden relationship). The hidden relationship is not emitted, and lines that point at it are re-pointed at the entity. Lines with fewer than two vertices are dropped with a warning.
     pub fn map_all(mut self, items: Vec<Item>) -> (Vec<Element>, Vec<String>) {
         self.reserve(&items);
         for it in &items {
@@ -231,7 +231,7 @@ impl Mapper {
         e.dictionary = p.str("Dicionario").unwrap_or_default();
         e.style = style_of(p.as_ref());
         let mut extra = BTreeMap::new();
-        extra.insert(crate::LEGACY_CLASS.to_string(), it.class.clone());
+        extra.insert(crate::BRMODELO_CLASS.to_string(), it.class.clone());
         e.extra = extra;
         e
     }
@@ -311,7 +311,7 @@ impl Mapper {
             e.bounds = Rect::default();
             if line.points.len() < 2 {
                 self.warnings
-                    .push(cardinal_i18n::tr!("legacy.line_too_short", id = it.id));
+                    .push(cardinal_i18n::tr!("brmodelo.line_too_short", id = it.id));
                 return;
             }
         }
@@ -355,7 +355,7 @@ impl Mapper {
                 .constraints
                 .iter()
                 .map(|rc| {
-                    let kind = ConstraintKind::from_legacy(rc.kind);
+                    let kind = ConstraintKind::from_brmodelo(rc.kind);
                     let idx = |v: &Vec<i64>| {
                         v.iter()
                             .filter(|&&i| i >= 0)
@@ -416,11 +416,11 @@ fn put(e: &mut Element, k: &str, v: Option<String>) {
     }
 }
 
-/// Reads font and text color. Legacy defaults are left unset so old diagrams follow the current theme.
+/// Reads font and text color. brModelo defaults are left unset so old diagrams follow the current theme.
 fn style_of(p: &dyn Props) -> Style {
     let mut s = Style::default();
     if let Some((family, style, size)) = p.font() {
-        let f = Font::from_legacy(&family, size, style);
+        let f = Font::from_brmodelo(&family, size, style);
         if f != Font::default() {
             s.font = Some(f);
         }

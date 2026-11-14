@@ -1,4 +1,4 @@
-//! Text exports of the active diagram: SQL dialects, Prisma, DBML, Mermaid, PlantUML, TikZ, data dictionaries and the legacy brModelo XML.
+//! Text exports of the active diagram: SQL dialects, Prisma, DBML, Mermaid, PlantUML, TikZ, data dictionaries and the brModelo 3 XML.
 //!
 //! Formats that need tables (SQL, Prisma, DBML, PlantUML) convert a conceptual diagram to logical first, using default options.
 use cardinal_core::{Diagram, DiagramKind};
@@ -21,7 +21,7 @@ pub enum TextExport {
     Tikz,
     DictionaryMd,
     DictionaryHtml,
-    LegacyXml,
+    BrModeloXml,
     /// A JSON Schema of the collections of a document diagram.
     JsonSchema,
     /// A `mongosh` script creating the collections of a document diagram with validators.
@@ -58,7 +58,7 @@ impl TextExport {
                 T::Tikz,
                 T::DictionaryMd,
                 T::DictionaryHtml,
-                T::LegacyXml,
+                T::BrModeloXml,
             ],
             K::Document => &[
                 T::JsonSchema,
@@ -66,7 +66,7 @@ impl TextExport {
                 T::DictionaryMd,
                 T::DictionaryHtml,
             ],
-            K::Flowchart | K::Activity | K::Wbs | K::Free => &[T::Mermaid, T::Tikz, T::LegacyXml],
+            K::Flowchart | K::Activity | K::Wbs | K::Free => &[T::Mermaid, T::Tikz, T::BrModeloXml],
             K::SystemDesign | K::Excalidraw => &[T::Mermaid],
             K::Class | K::Sequence | K::State => &[T::Mermaid, T::PlantUml],
             K::UseCase => &[T::PlantUml],
@@ -90,7 +90,7 @@ impl TextExport {
             TextExport::Tikz => tr!("workspace.export_tikz").into(),
             TextExport::DictionaryMd => tr!("workspace.export_dict_md").into(),
             TextExport::DictionaryHtml => tr!("workspace.export_dict_html").into(),
-            TextExport::LegacyXml => tr!("workspace.export_legacy").into(),
+            TextExport::BrModeloXml => tr!("workspace.export_brmodelo").into(),
             TextExport::JsonSchema => tr!("workspace.export_json_schema").into(),
             TextExport::MongoValidator => tr!("workspace.export_mongo").into(),
             TextExport::Outline => tr!("workspace.export_outline").into(),
@@ -110,7 +110,7 @@ impl TextExport {
             TextExport::Tikz => "tex",
             TextExport::DictionaryMd => "md",
             TextExport::DictionaryHtml => "html",
-            TextExport::LegacyXml => "xml",
+            TextExport::BrModeloXml => "xml",
             TextExport::JsonSchema => "json",
             TextExport::MongoValidator => "js",
             TextExport::Outline => "md",
@@ -147,7 +147,7 @@ impl TextExport {
             TextExport::Tikz => cardinal_interop::tikz_standalone(d),
             TextExport::DictionaryMd => cardinal_interop::dictionary_markdown(d),
             TextExport::DictionaryHtml => cardinal_interop::dictionary_html(d),
-            TextExport::LegacyXml => cardinal_legacy::to_xml::to_xml(d),
+            TextExport::BrModeloXml => cardinal_brmodelo::to_xml::to_xml(d),
             TextExport::JsonSchema => cardinal_interop::nosql::json_schema(d),
             TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(d),
             TextExport::Outline => cardinal_interop::outline::markdown_from_mind(d),

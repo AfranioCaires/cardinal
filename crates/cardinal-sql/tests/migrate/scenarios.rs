@@ -155,8 +155,8 @@ fn quoting_and_schema_in_migrations() {
 fn migration_between_two_conversions_of_a_real_fixture() {
     use cardinal_core::convert::{convert, DecisionKey, Options as ConvOptions};
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures/rich.brM3");
-    let src = cardinal_legacy::open(&std::fs::read(p).unwrap(), "Shop")
+        .join("../cardinal-brmodelo/fixtures/rich.brM3");
+    let src = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Shop")
         .unwrap()
         .diagram;
     let first = convert(&src, &ConvOptions::default());

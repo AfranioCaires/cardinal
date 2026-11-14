@@ -3,7 +3,7 @@ use cardinal_core::*;
 
 fn rich() -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/rich.brM3");
-    cardinal_legacy::open(&std::fs::read(p).unwrap(), "Loja")
+    cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Loja")
         .unwrap()
         .diagram
 }
@@ -111,10 +111,10 @@ fn flipping_a_decision_changes_the_result() {
 }
 
 #[test]
-fn legacy_logical_file_keeps_keys_and_foreign_keys() {
+fn brmodelo_logical_file_keeps_keys_and_foreign_keys() {
     let p =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/logico_funcionario.brM3");
-    let d = cardinal_legacy::open(&std::fs::read(p).unwrap(), "Empresa")
+    let d = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Empresa")
         .unwrap()
         .diagram;
     let employee = table(&d, "Funcionário");

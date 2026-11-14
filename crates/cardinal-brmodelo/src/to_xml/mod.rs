@@ -1,6 +1,6 @@
 //! Writes a [`Diagram`] as brModelo 3 XML.
 //!
-//! [`to_xml`] emits a `<DIAGRAMA>` document the legacy app can open and [`crate::open_xml`] can read back. The legacy loader reads integers with `Integer.valueOf` and fails on some missing nodes, so every element is written with the full property set the Java writer produces, using integral coordinates. `writer` holds the escaping and indentation helpers, `line` writes connections with their cardinality labels, and `table` writes logical tables and constraints.
+//! [`to_xml`] emits a `<DIAGRAMA>` document brModelo 3 can open and [`crate::open_xml`] can read back. brModelo 3's loader reads integers with `Integer.valueOf` and fails on some missing nodes, so every element is written with the full property set the Java writer produces, using integral coordinates. `writer` holds the escaping and indentation helpers, `line` writes connections with their cardinality labels, and `table` writes logical tables and constraints.
 //!
 //! Two structures differ between the formats. An associative entity here is one element but two in XML, so a hidden relationship id is allocated for it and line ends that should attach to it are redirected. Cardinality labels are not top-level elements in XML; they are written inside the line they belong to.
 
@@ -49,7 +49,7 @@ fn shape_content(w: &mut W, e: &Element, bounds: bool, dictionary: bool) {
     }
     w.element_font(e);
     if let Some(c) = e.style.text_color {
-        w.val("ForeColor", c.to_legacy());
+        w.val("ForeColor", c.to_brmodelo());
     }
     w.val("Ancorado", false);
 }
@@ -84,7 +84,7 @@ fn text_el(w: &mut W, e: &Element) {
     );
     w.val(
         "BackColor",
-        e.style.fill.unwrap_or(Color(255, 255, 204, 255)).to_legacy(),
+        e.style.fill.unwrap_or(Color(255, 255, 204, 255)).to_brmodelo(),
     );
     w.val("Sombra", false);
     w.val("CorSombra", "128,128,128,255");
@@ -188,7 +188,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
                 .parent
                 .is_some_and(|p| d.get(p).is_some_and(|x| x.line().is_some()))
                 && e.extra
-                    .get(crate::LEGACY_CLASS)
+                    .get(crate::BRMODELO_CLASS)
                     .is_some_and(|c| NESTED_TEXTS.contains(&c.as_str()));
             if !nested {
                 text_el(w, e);
@@ -204,7 +204,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
                 w.empty(
                     "ItemLegenda",
                     &[
-                        ("Cor", it.color.unwrap_or(Color::BLACK).to_legacy()),
+                        ("Cor", it.color.unwrap_or(Color::BLACK).to_brmodelo()),
                         ("Tag", "0".into()),
                         ("Texto", it.text.clone()),
                     ],
@@ -214,7 +214,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
             w.close("Legenda");
         }
         ElementKind::Shape { shape } => {
-            let class = cardinal_core::shapes::legacy_class(shape);
+            let class = cardinal_core::shapes::brmodelo_class(shape);
             let tag: String = class
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric())
@@ -226,13 +226,13 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
             shape_content(w, e, true, true);
             w.close(&tag);
         }
-        // The legacy format has no groups; their members are written on their own.
+        // The brModelo format has no groups; their members are written on their own.
         ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }
 
 fn hex_id(s: &str) -> String {
-    // Deterministic stand-in for the legacy random UniversalUnicID, which the old app regenerates on load.
+    // Deterministic stand-in for the brModelo random UniversalUnicID, which the old app regenerates on load.
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {
         h ^= b as u64;
@@ -251,7 +251,7 @@ fn hex_id(s: &str) -> String {
     )
 }
 
-/// Serializes `d` to XML text. Duplicate element ids are written once, and shapes without a legacy class are skipped.
+/// Serializes `d` to XML text. Duplicate element ids are written once, and shapes without a brModelo class are skipped.
 pub fn to_xml(d: &Diagram) -> String {
     let mut cx = Ctx {
         d,
@@ -273,7 +273,7 @@ pub fn to_xml(d: &Diagram) -> String {
     };
     w.s.push_str(&format!(
         "<DIAGRAMA ID=\"{info}\" TIPO=\"{}\" UniversalUnicID=\"{}\">",
-        d.kind.legacy_name(),
+        d.kind.brmodelo_name(),
         hex_id(&d.name)
     ));
     w.depth = 1;

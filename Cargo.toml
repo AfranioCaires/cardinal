@@ -11,7 +11,7 @@ repository = "https://github.com/AfranioCaires/cardinal"
 
 [workspace.dependencies]
 cardinal-core = { path = "crates/cardinal-core" }
-cardinal-legacy = { path = "crates/cardinal-legacy" }
+cardinal-brmodelo = { path = "crates/cardinal-brmodelo" }
 cardinal-readers = { path = "crates/cardinal-readers" }
 cardinal-layout = { path = "crates/cardinal-layout" }
 cardinal-interop = { path = "crates/cardinal-interop" }

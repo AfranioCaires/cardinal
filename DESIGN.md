@@ -188,7 +188,7 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.mono}"
     rounded: "{rounded.row}"
-  chip-legacy:
+  chip-brmodelo:
     backgroundColor: "{colors.cobalt-wash}"
     textColor: "{colors.cobalt-text}"
     typography: "{typography.type-chip}"
@@ -233,7 +233,7 @@ The start screen has no cards and no hero. It is a 560 px column of keyboard-lab
 Cool, low-chroma neutrals carry the shell. A single saturated accent (deep cobalt in the default family) does the work of selection and action.
 
 ### Primary
-- **Deep Cobalt** (`cobalt`, `cobalt-dark`): the primary button fill, the active rail tool and icon button (on `cobalt-wash`), the toggle track when on, the input ring and caret, and the canvas selection stroke. `cobalt-text` is the readable variant for accent-coloured text and glyphs on panels and washes. `on-cobalt` is the text on a cobalt fill. `cobalt-wash` is the tinted ground for the active state, the legacy chip and the recovery banner.
+- **Deep Cobalt** (`cobalt`, `cobalt-dark`): the primary button fill, the active rail tool and icon button (on `cobalt-wash`), the toggle track when on, the input ring and caret, and the canvas selection stroke. `cobalt-text` is the readable variant for accent-coloured text and glyphs on panels and washes. `on-cobalt` is the text on a cobalt fill. `cobalt-wash` is the tinted ground for the active state, the brModelo chip and the recovery banner.
 
 ### Neutral
 - **Chrome** (`chrome`): the title bar, tool rail, status bar and segmented track.
@@ -356,11 +356,11 @@ A 26 px track in `chrome` with a `hairline` border, 2 px padding and a 6 px radi
 A 28 px row in label-and-switch form. The track is 26 × 15 px: `cobalt` when on and `hairline-strong` when off. The knob is 11 px: `on-cobalt` when on and `raised` when off. A disabled toggle shows `text-faint` text and a track at 0.5 opacity.
 
 ### Chips
-- **Legacy chip:** "brModelo 3" in the start list and the imported-file label in the status bar. It is `cobalt-text` on `cobalt-wash`, 3 px radius, 10.5 to 11 px. It names the legacy file format, so it stays when the product is renamed.
+- **brModelo chip:** "brModelo 3" in the start list and the imported-file label in the status bar. It is `cobalt-text` on `cobalt-wash`, 3 px radius, 10.5 to 11 px. It names the legacy file format, so it stays when the product is renamed.
 - **Type chip:** the bare 10.5 px semibold code in tabs. It has no fill.
 
 ### Status Bar
-24 px on `chrome` with a top hairline and 10 px padding. Text is 11.5 px with 12 px gaps. The left side shows the diagram type, the legacy chip, the selection count and the transient status message, which stays for 8 s (errors persist). The right side shows autosave state, the element count and the zoom in mono, which is clickable to fit.
+24 px on `chrome` with a top hairline and 10 px padding. Text is 11.5 px with 12 px gaps. The left side shows the diagram type, the brModelo chip, the selection count and the transient status message, which stays for 8 s (errors persist). The right side shows autosave state, the element count and the zoom in mono, which is clickable to fit.
 
 ### Command Palette
 560 px wide and at most 480 px tall, 10 px radius, `raised` with a `hairline-strong` border and the overlay shadow. It opens from Ctrl K or from the title-bar "Comandos" field, which is 26 px, `panel`-filled and bordered with a search icon and a kbd hint.

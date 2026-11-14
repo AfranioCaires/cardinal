@@ -11,5 +11,5 @@ cardinal-i18n.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-cardinal-legacy.workspace = true
+cardinal-brmodelo.workspace = true
 serde_json.workspace = true

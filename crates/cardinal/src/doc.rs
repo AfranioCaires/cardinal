@@ -21,9 +21,9 @@ use cardinal_core::{Diagram, DiagramKind, ElementId};
 /// How many steps each model can undo.
 const UNDO_DEPTH: usize = 200;
 
-/// Where a document imported from a legacy format came from.
+/// Where a document imported from another tool's format came from.
 #[derive(Clone, Debug)]
-pub struct LegacyOrigin {
+pub struct ImportOrigin {
     /// Human-readable origin such as `brModelo 3 · .brM3`, shown next to the title.
     pub label: String,
     /// Problems the importer found and worked around, shown to the user after opening.
@@ -50,9 +50,9 @@ pub struct Document {
     pub diagram: Diagram,
     /// Native file this document is saved to, or `None` before the first save.
     pub path: Option<PathBuf>,
-    /// Legacy or imported file the content came from. Saving never writes back to it.
+    /// Imported file the content came from. Saving never writes back to it.
     pub source: Option<PathBuf>,
-    pub legacy: Option<LegacyOrigin>,
+    pub imported: Option<ImportOrigin>,
     /// True when there are changes not yet saved to `path`.
     pub dirty: bool,
     pub history: History,
@@ -101,7 +101,7 @@ impl Document {
             diagram,
             path: None,
             source: None,
-            legacy: None,
+            imported: None,
             dirty: false,
             history: History::new(UNDO_DEPTH),
             selection: Vec::new(),

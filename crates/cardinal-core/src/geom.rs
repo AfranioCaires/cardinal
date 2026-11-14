@@ -133,7 +133,7 @@ impl Color {
     pub const WHITE: Color = Color(255, 255, 255, 255);
 
     /// Parses brModelo 3 `"r,g,b[,a]"` text. Channels are clamped to 0..=255 and a missing alpha is opaque; `None` if r, g or b is not a number.
-    pub fn parse_legacy(s: &str) -> Option<Color> {
+    pub fn parse_brmodelo(s: &str) -> Option<Color> {
         let mut it = s.split(',').map(|p| p.trim().parse::<i32>().ok());
         let r = it.next()??;
         let g = it.next()??;
@@ -143,8 +143,8 @@ impl Color {
         Some(Color(c(r), c(g), c(b), c(a)))
     }
 
-    /// Formats as brModelo 3 `"r,g,b,a"` text, the inverse of [`Color::parse_legacy`].
-    pub fn to_legacy(self) -> String {
+    /// Formats as brModelo 3 `"r,g,b,a"` text, the inverse of [`Color::parse_brmodelo`].
+    pub fn to_brmodelo(self) -> String {
         format!("{},{},{},{}", self.0, self.1, self.2, self.3)
     }
 

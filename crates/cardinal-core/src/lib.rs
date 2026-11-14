@@ -25,7 +25,7 @@
 //! - [`history`] and [`text`]: undo stack and accent-insensitive text folding.
 //!
 //! Text shown to users goes through `cardinal_i18n`. Interchange formats (Mermaid, DBML,
-//! brModelo 3 and so on) live in the interop and legacy crates, which depend on this one.
+//! brModelo 3 and so on) live in the interop and brmodelo crates, which depend on this one.
 
 /// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
 pub mod bpmn;

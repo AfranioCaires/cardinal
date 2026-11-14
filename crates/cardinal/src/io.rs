@@ -1,7 +1,7 @@
 //! Reading and writing documents and user settings.
 //!
 //! [`open_bytes`] reads the content with the first format of [`crate::formats::registry`]
-//! that recognizes it. Imports keep their origin in [`Document::legacy`] and are never
+//! that recognizes it. Imports keep their origin in [`Document::imported`] and are never
 //! saved back over the original.
 //!
 //! [`Settings`] persists through [`store`] as `settings.json`. Autosave also goes
@@ -15,7 +15,7 @@ use anyhow::{anyhow, Result};
 use cardinal_core::format;
 use serde::{Deserialize, Serialize};
 
-use crate::doc::{Document, LegacyOrigin};
+use crate::doc::{Document, ImportOrigin};
 use crate::formats::Origin;
 use crate::store;
 
@@ -44,9 +44,9 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Recent {
     pub path: PathBuf,
-    /// True when the file is a brModelo 3 import, so the start screen can mark it.
-    #[serde(default)]
-    pub legacy: bool,
+    /// True when the file was imported from another tool, so the start screen can mark it.
+    #[serde(default, alias = "legacy")]
+    pub imported: bool,
     /// Diagram kind shown beside the entry. Settings written before it was stored as a kind held its name in the
     /// language of the time, read as unknown.
     #[serde(default, deserialize_with = "lenient_kind")]
@@ -220,7 +220,7 @@ impl Settings {
         }
     }
     /// Moves `path` to the front of the recent list (at most 12 entries) and saves. Does nothing on the web, where there are no paths to reopen.
-    pub fn push_recent(&mut self, path: &Path, legacy: bool, kind: cardinal_core::DiagramKind) {
+    pub fn push_recent(&mut self, path: &Path, imported: bool, kind: cardinal_core::DiagramKind) {
         if cfg!(target_family = "wasm") {
             return;
         }
@@ -229,7 +229,7 @@ impl Settings {
             0,
             Recent {
                 path: path.to_path_buf(),
-                legacy,
+                imported,
                 kind: Some(kind),
             },
         );
@@ -286,7 +286,7 @@ pub fn open_bytes(
     let registry = crate::formats::registry();
     let format = registry
         .detect(&bytes, &ext)
-        .expect("the legacy format takes every file");
+        .expect("the brModelo format takes every file");
     let opened = format.read(&bytes, &name).map_err(|e| anyhow!("{e}"))?;
     Ok(opened
         .into_iter()
@@ -308,7 +308,7 @@ pub fn open_bytes(
                     unsaved,
                 } => {
                     doc.source = path.filter(|_| !unsaved).map(Path::to_path_buf);
-                    doc.legacy = Some(LegacyOrigin { label, warnings });
+                    doc.imported = Some(ImportOrigin { label, warnings });
                     doc.dirty = unsaved;
                 }
             }
@@ -524,7 +524,7 @@ mod tests {
         let docs = open_bytes(mdj.as_bytes().to_vec(), "loja.mdj", None, &mut next).unwrap();
         assert_eq!(docs.len(), 1);
         assert!(docs[0].path.is_none());
-        assert!(docs[0].legacy.is_some());
+        assert!(docs[0].imported.is_some());
         assert!(docs[0].diagram.elements[0].text.starts_with("Pedido"));
     }
 
@@ -535,7 +535,7 @@ mod tests {
         let mut next = 0;
         let docs = open_bytes(src.as_bytes().to_vec(), "loja.puml", None, &mut next).unwrap();
         assert_eq!(docs.len(), 1);
-        assert!(docs[0].legacy.is_some());
+        assert!(docs[0].imported.is_some());
         assert_eq!(docs[0].diagram.kind, cardinal_core::DiagramKind::Class);
     }
 

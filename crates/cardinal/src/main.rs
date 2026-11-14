@@ -5,7 +5,7 @@
 //! session and every piece of user interface, and delegates the model and its
 //! algorithms to the library crates: `cardinal_core` (diagram data, history, the
 //! native file format), `cardinal_layout` (automatic arrangement), `cardinal_interop`
-//! (Mermaid, DBML, PlantUML, Prisma and TikZ), `cardinal_legacy` (brModelo 3 files)
+//! (Mermaid, DBML, PlantUML, Prisma and TikZ), `cardinal_brmodelo` (brModelo 3 files)
 //! and `cardinal_i18n` (the `tr!` macro).
 //!
 //! # Entry points

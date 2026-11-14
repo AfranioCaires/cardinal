@@ -54,10 +54,10 @@ fn check(xml: &str, binary: &str) -> Diagram {
 }
 
 fn check_with(xml: &str, binary: &str, with_points: bool) -> Diagram {
-    let a = cardinal_legacy::open(&fixture(xml), "x").unwrap();
-    let b = cardinal_legacy::open(&fixture(binary), "x").unwrap();
-    assert_eq!(a.format, cardinal_legacy::LegacyFormat::Xml);
-    assert_eq!(b.format, cardinal_legacy::LegacyFormat::Serialized);
+    let a = cardinal_brmodelo::open(&fixture(xml), "x").unwrap();
+    let b = cardinal_brmodelo::open(&fixture(binary), "x").unwrap();
+    assert_eq!(a.format, cardinal_brmodelo::FileFormat::Xml);
+    assert_eq!(b.format, cardinal_brmodelo::FileFormat::Serialized);
     assert_eq!(a.diagram.kind, b.diagram.kind);
     let (sa, sb) = (
         signature(&a.diagram, with_points),
@@ -139,7 +139,7 @@ fn templates_load() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/app/Template.brMt"),
     )
     .unwrap();
-    let pack = cardinal_legacy::read_templates(&bytes).unwrap();
+    let pack = cardinal_brmodelo::read_templates(&bytes).unwrap();
     assert!(pack.warnings.is_empty(), "{:?}", pack.warnings);
     let t = pack.templates;
     assert_eq!(t.len(), 4);
@@ -150,7 +150,7 @@ fn templates_load() {
 
 #[test]
 fn native_roundtrip() {
-    let d = cardinal_legacy::open(&fixture("conceitual_relacionamento.brM3"), "rel")
+    let d = cardinal_brmodelo::open(&fixture("conceitual_relacionamento.brM3"), "rel")
         .unwrap()
         .diagram;
     let s = cardinal_core::format::to_string(&d).unwrap();

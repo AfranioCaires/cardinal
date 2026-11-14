@@ -233,7 +233,7 @@ fn faded(c: Rgba, sheet: Rgba) -> Rgba {
     mix(c, sheet, 0.72)
 }
 
-/// Font families that stand for "the default sans-serif" in imported files (legacy Java, draw.io), drawn in the UI font.
+/// Font families that stand for "the default sans-serif" in imported files (brModelo 3, draw.io), drawn in the UI font.
 const DEFAULT_FAMILIES: [&str; 3] = ["Arial", "Dialog", "Helvetica"];
 
 /// Default line width of element outlines, in diagram units.

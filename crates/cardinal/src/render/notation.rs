@@ -138,8 +138,8 @@ mod tests {
 
     #[test]
     fn chen_keeps_each_maximum_on_its_own_side() {
-        let d = cardinal_legacy::open(
-            include_bytes!("../../../cardinal-legacy/fixtures/rich.brM3"),
+        let d = cardinal_brmodelo::open(
+            include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")

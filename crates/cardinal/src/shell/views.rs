@@ -223,8 +223,8 @@ mod tests {
 
     #[test]
     fn a_view_keeps_attributes_and_inner_lines() {
-        let d = cardinal_legacy::open(
-            include_bytes!("../../../cardinal-legacy/fixtures/rich.brM3"),
+        let d = cardinal_brmodelo::open(
+            include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")

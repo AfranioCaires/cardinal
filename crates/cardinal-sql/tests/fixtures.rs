@@ -6,16 +6,17 @@ use cardinal_sql::{generate, Dialect, Options, Severity};
 
 fn fixture(name: &str) -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures")
+        .join("../cardinal-brmodelo/fixtures")
         .join(name);
     let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    cardinal_legacy::open(&bytes, name)
+    cardinal_brmodelo::open(&bytes, name)
         .unwrap_or_else(|e| panic!("{name}: {e:?}"))
         .diagram
 }
 
 fn logical_fixtures() -> Vec<(String, Diagram)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-legacy/fixtures");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-brmodelo/fixtures");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -128,7 +129,7 @@ fn rich_fixture_in_postgres_and_sqlite() {
 }
 
 #[test]
-fn legacy_logical_fixture_per_dialect() {
+fn brmodelo_logical_fixture_per_dialect() {
     let d = fixture("logico_funcionario.brM3");
     let ms = generate(&d, Dialect::SqlServer, &Options::default()).text;
     assert!(ms.contains("CREATE TABLE Funcionário ("));

@@ -12,7 +12,7 @@
 //! run: they are collected in [`Conversion::errors`] and a best-effort diagram is still
 //! returned.
 //!
-//! The rules compare cardinalities with [`card_ordinal`] and keep legacy brModelo 3
+//! The rules compare cardinalities with [`card_ordinal`] and keep brModelo 3
 //! behavior (naming, `FK_` prefixes, referential actions), so changing one alters generated
 //! SQL for existing users.
 

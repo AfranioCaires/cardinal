@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn sanitizes_like_legacy() {
+fn sanitizes_like_brmodelo() {
     assert_eq!(sanitize("Customer Addréss"), "Customer_Address");
     assert_eq!(sanitize("Price (USD)"), "Price_USD_");
     assert_eq!(sanitize("Attention!"), "Attention");

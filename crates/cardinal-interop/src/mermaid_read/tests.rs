@@ -60,8 +60,8 @@ fn our_own_export_reads_back() {
 
 #[test]
 fn rich_fixture_survives_a_mermaid_round_trip() {
-    let src = cardinal_legacy::open(
-        include_bytes!("../../../cardinal-legacy/fixtures/rich.brM3"),
+    let src = cardinal_brmodelo::open(
+        include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
         "rich",
     )
     .expect("fixture")

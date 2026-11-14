@@ -27,7 +27,7 @@ pub fn registry() -> &'static Registry {
         for f in UML {
             r.register(Box::new(f));
         }
-        r.register(Box::new(Legacy));
+        r.register(Box::new(BrModelo));
         r
     })
 }
@@ -161,7 +161,7 @@ struct Recovery;
 
 impl Format for Recovery {
     fn id(&self) -> &str {
-        "legacy-recovery"
+        "brmodelo-recovery"
     }
     fn name(&self) -> String {
         tr!("workspace.filter_brmodelo").into()
@@ -173,7 +173,7 @@ impl Format for Recovery {
         ext == "chc"
     }
     fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
-        let all = cardinal_legacy::read_autosave(bytes).map_err(|e| e.to_string())?;
+        let all = cardinal_brmodelo::read_autosave(bytes).map_err(|e| e.to_string())?;
         if all.diagrams.is_empty() {
             return Err(all
                 .warnings
@@ -190,7 +190,7 @@ impl Format for Recovery {
                 warnings.extend(skipped.take().unwrap_or_default());
                 imported(
                     imp.diagram,
-                    tr!("files.legacy_recovered").into(),
+                    tr!("files.brmodelo_recovered").into(),
                     warnings,
                     true,
                 )
@@ -204,7 +204,7 @@ struct TemplatePack;
 
 impl Format for TemplatePack {
     fn id(&self) -> &str {
-        "legacy-templates"
+        "brmodelo-templates"
     }
     fn name(&self) -> String {
         tr!("workspace.filter_brmodelo").into()
@@ -216,7 +216,7 @@ impl Format for TemplatePack {
         ext == "brmt"
     }
     fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
-        let pack = cardinal_legacy::read_templates(bytes).map_err(|e| e.to_string())?;
+        let pack = cardinal_brmodelo::read_templates(bytes).map_err(|e| e.to_string())?;
         let mut skipped = Some(pack.warnings);
         Ok(pack
             .templates
@@ -225,7 +225,7 @@ impl Format for TemplatePack {
                 let mut d = t.diagram;
                 d.name = t.title;
                 let warnings = skipped.take().unwrap_or_default();
-                imported(d, tr!("files.legacy_template").into(), warnings, false)
+                imported(d, tr!("files.brmodelo_template").into(), warnings, false)
             })
             .collect())
     }
@@ -389,11 +389,11 @@ impl Format for Uml {
 }
 
 /// Diagrams of the old Java app, serialized or in its XML. Tried last: it takes whatever no other format did.
-struct Legacy;
+struct BrModelo;
 
-impl Format for Legacy {
+impl Format for BrModelo {
     fn id(&self) -> &str {
-        "legacy"
+        "brmodelo"
     }
     fn name(&self) -> String {
         tr!("workspace.filter_brmodelo").into()
@@ -405,21 +405,21 @@ impl Format for Legacy {
         true
     }
     fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
-        let imp = cardinal_legacy::open(bytes, name).map_err(|e| e.to_string())?;
-        let label = legacy_label(imp.format, imp.version.as_deref());
+        let imp = cardinal_brmodelo::open(bytes, name).map_err(|e| e.to_string())?;
+        let label = brmodelo_label(imp.format, imp.version.as_deref());
         Ok(vec![imported(imp.diagram, label, imp.warnings, false)])
     }
 }
 
-/// Localized origin label of a legacy import, naming the format and, for serialized files, the producing version.
-fn legacy_label(format: cardinal_legacy::LegacyFormat, version: Option<&str>) -> String {
+/// Localized origin label of a brModelo 3 import, naming the format and, for serialized files, the producing version.
+fn brmodelo_label(format: cardinal_brmodelo::FileFormat, version: Option<&str>) -> String {
     match (format, version) {
-        (cardinal_legacy::LegacyFormat::Xml, _) => tr!("files.legacy_xml").into(),
-        (cardinal_legacy::LegacyFormat::Serialized, Some(v)) => {
-            tr!("files.legacy_serialized", version = v).into()
+        (cardinal_brmodelo::FileFormat::Xml, _) => tr!("files.brmodelo_xml").into(),
+        (cardinal_brmodelo::FileFormat::Serialized, Some(v)) => {
+            tr!("files.brmodelo_serialized", version = v).into()
         }
-        (cardinal_legacy::LegacyFormat::Serialized, None) => {
-            tr!("files.legacy_serialized_unknown").into()
+        (cardinal_brmodelo::FileFormat::Serialized, None) => {
+            tr!("files.brmodelo_serialized_unknown").into()
         }
     }
 }
@@ -486,7 +486,7 @@ pub fn readable_extensions() -> Vec<String> {
 pub fn tool_for_extension(ext: &str) -> Option<String> {
     let mut names = registry()
         .all()
-        .filter(|f| !matches!(f.id(), "cardinal" | "picture") && !f.id().starts_with("legacy"))
+        .filter(|f| !matches!(f.id(), "cardinal" | "picture") && !f.id().starts_with("brmodelo"))
         .filter(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(ext)))
         .map(|f| f.name());
     let first = names.next()?;
@@ -528,9 +528,9 @@ mod tests {
         );
         assert_eq!(
             r.detect(b"??", "chc").map(|f| f.id()),
-            Some("legacy-recovery")
+            Some("brmodelo-recovery")
         );
-        assert_eq!(r.detect(b"??", "").map(|f| f.id()), Some("legacy"));
+        assert_eq!(r.detect(b"??", "").map(|f| f.id()), Some("brmodelo"));
         assert_eq!(r.writer("drawio").map(|f| f.id()), Some("drawio"));
         assert!(r.writer("xml").is_none());
     }

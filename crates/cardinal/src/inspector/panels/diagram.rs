@@ -142,7 +142,7 @@ impl Workspace {
             ));
         }
         out.push(row(t, tr!("inspector.notes"), self.area(Area::Notes)));
-        if let Some(l) = &doc.legacy {
+        if let Some(l) = &doc.imported {
             out.push(ui::section_label(t, tr!("inspector.origin")).into_any_element());
             out.push(muted(t, tr!("inspector.imported_from", label = l.label)).into_any_element());
             for w in l.warnings.iter().take(8) {

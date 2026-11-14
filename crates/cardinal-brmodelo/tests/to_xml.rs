@@ -12,7 +12,7 @@ fn fixtures() -> Vec<(String, Diagram)> {
     let mut out = Vec::new();
     for p in names {
         let n = p.file_name().unwrap().to_string_lossy().to_string();
-        let d = cardinal_legacy::open(&std::fs::read(&p).unwrap(), &n)
+        let d = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &n)
             .unwrap()
             .diagram;
         if d.kind == DiagramKind::Conceptual
@@ -38,7 +38,7 @@ fn signature(d: &Diagram) -> Vec<String> {
     signature_with(d, false)
 }
 
-fn as_legacy_loads(d: &Diagram) -> Diagram {
+fn as_brmodelo_loads(d: &Diagram) -> Diagram {
     let mut d = d.clone();
     let many = |c: Card| matches!(c, Card::ZeroMany | Card::OneMany);
     let card = |d: &Diagram, line: ElementId, at_b: bool| {
@@ -135,7 +135,7 @@ fn signature_with(d: &Diagram, loose: bool) -> Vec<String> {
                 .extra
                 .iter()
                 .filter(|(k, _)| {
-                    k.as_str() != cardinal_legacy::LEGACY_CLASS
+                    k.as_str() != cardinal_brmodelo::BRMODELO_CLASS
                         && k.as_str() != cardinal_core::extra::ORIGIN
                 })
                 .collect();
@@ -157,8 +157,8 @@ fn signature_with(d: &Diagram, loose: bool) -> Vec<String> {
 fn xml_round_trip_on_every_fixture() {
     let mut bad = 0;
     for (n, d) in fixtures() {
-        let x = cardinal_legacy::to_xml::to_xml(&d);
-        let back = cardinal_legacy::open_xml(&x, &n)
+        let x = cardinal_brmodelo::to_xml::to_xml(&d);
+        let back = cardinal_brmodelo::open_xml(&x, &n)
             .unwrap_or_else(|e| panic!("{n}: {e}"))
             .diagram;
         assert_eq!(back.kind, d.kind, "{n}");
@@ -183,12 +183,12 @@ fn xml_round_trip_on_every_fixture() {
     assert_eq!(bad, 0);
 }
 
-/// Compares each fixture with the copy the legacy app saved after loading Cardinal's output, from the
-/// folder named by `CARDINAL_LEGACY_SAVED`. Run with `cargo test -p cardinal-legacy -- --ignored`.
+/// Compares each fixture with the copy brModelo 3 saved after loading Cardinal's output, from the
+/// folder named by `CARDINAL_BRMODELO_SAVED`. Run with `cargo test -p cardinal-brmodelo -- --ignored`.
 #[test]
-#[ignore = "needs CARDINAL_LEGACY_SAVED pointing at files saved by the legacy app"]
-fn legacy_app_saves_what_it_loaded() {
-    let dir = std::env::var("CARDINAL_LEGACY_SAVED").expect("CARDINAL_LEGACY_SAVED is not set");
+#[ignore = "needs CARDINAL_BRMODELO_SAVED pointing at files saved by brModelo 3"]
+fn brmodelo_saves_what_it_loaded() {
+    let dir = std::env::var("CARDINAL_BRMODELO_SAVED").expect("CARDINAL_BRMODELO_SAVED is not set");
     let mut bad = 0;
     let mut checked = 0;
     for (n, d) in fixtures() {
@@ -200,10 +200,10 @@ fn legacy_app_saves_what_it_loaded() {
         let Ok(bytes) = std::fs::read(&p) else {
             continue;
         };
-        let back = cardinal_legacy::open(&bytes, &n).unwrap().diagram;
+        let back = cardinal_brmodelo::open(&bytes, &n).unwrap().diagram;
         checked += 1;
         let (a, b) = (
-            signature_with(&as_legacy_loads(&d), true),
+            signature_with(&as_brmodelo_loads(&d), true),
             signature_with(&back, true),
         );
         if a != b {
@@ -212,11 +212,11 @@ fn legacy_app_saves_what_it_loaded() {
                 eprintln!("{n} original : {l}");
             }
             for l in b.iter().filter(|l| !a.contains(l)) {
-                eprintln!("{n} legacy    : {l}");
+                eprintln!("{n} brModelo  : {l}");
             }
         }
     }
-    eprintln!("{checked} files saved by the legacy app checked");
+    eprintln!("{checked} files saved by brModelo 3 checked");
     assert!(checked > 0, "no saved copies found in {dir}");
     assert_eq!(bad, 0);
 }

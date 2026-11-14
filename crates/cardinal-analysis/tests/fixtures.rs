@@ -3,10 +3,10 @@ use cardinal_core::Diagram;
 
 fn open(name: &str) -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures")
+        .join("../cardinal-brmodelo/fixtures")
         .join(name);
     let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
-    cardinal_legacy::open(&bytes, name)
+    cardinal_brmodelo::open(&bytes, name)
         .unwrap_or_else(|e| panic!("{name}: {e}"))
         .diagram
 }

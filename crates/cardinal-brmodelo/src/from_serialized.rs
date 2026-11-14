@@ -1,6 +1,6 @@
 //! Reads `.brM3` object graphs into [`Item`](crate::item::Item)s.
 //!
-//! The Java classes of brModelo 3 are walked through [`cardinal_readers::javaser::Obj`]. [`ObjProps`] implements [`Props`] by translating the legacy XML property names to Java field names, so [`crate::item`] never needs to know which format it came from. Enum-valued fields are stored by constant name in a stream and by ordinal in XML; the `ENUMS` table converts between them.
+//! The Java classes of brModelo 3 are walked through [`cardinal_readers::javaser::Obj`]. [`ObjProps`] implements [`Props`] by translating the brModelo XML property names to Java field names, so [`crate::item`] never needs to know which format it came from. Enum-valued fields are stored by constant name in a stream and by ordinal in XML; the `ENUMS` table converts between them.
 //!
 //! Constraint fields refer to `Campo` objects by identity, so [`Ctx`] first indexes every table's fields to turn those references into `(table id, position)` pairs.
 
@@ -337,7 +337,7 @@ pub fn read_root<'s>(d: Obj<'s>) -> (Brm3Diagram, Vec<Item<'s>>) {
     let kind = d
         .field("tipo")
         .and_then(|v| d.stream.str(v))
-        .and_then(DiagramKind::from_legacy);
+        .and_then(DiagramKind::from_brmodelo);
     let info = d.obj_field("infoDiagrama");
     let meta = Brm3Diagram {
         kind,

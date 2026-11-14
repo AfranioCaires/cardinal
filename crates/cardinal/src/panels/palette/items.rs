@@ -307,7 +307,7 @@ impl Workspace {
                 .unwrap_or_default();
             add_noted(
                 &tr!("palette.open_recent", name = name),
-                if r.legacy { "brModelo 3" } else { "" },
+                if r.imported { "brModelo 3" } else { "" },
                 Cmd::OpenRecent(r.path.clone()),
             );
         }

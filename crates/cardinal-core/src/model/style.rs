@@ -1,7 +1,7 @@
 //! Per-element visual overrides.
 //!
 //! Every [`Style`] field is optional: `None` means "use the theme default", so a
-//! default style serializes to nothing. The legacy converters map brModelo 3 fonts
+//! default style serializes to nothing. The brModelo converters map brModelo 3 fonts
 //! and colors onto these types.
 
 use serde::{Deserialize, Serialize};
@@ -38,7 +38,7 @@ impl Font {
     pub const CODE_FAMILY: &'static str = "Fira Mono";
 
     /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask (1 bold, 2 italic).
-    pub fn from_legacy(family: &str, size: f32, style: i32) -> Self {
+    pub fn from_brmodelo(family: &str, size: f32, style: i32) -> Self {
         Self {
             family: family.to_string(),
             size,
@@ -46,8 +46,8 @@ impl Font {
             italic: style & 2 != 0,
         }
     }
-    /// Inverse of [`Font::from_legacy`] for the style bitmask.
-    pub fn legacy_style(&self) -> i32 {
+    /// Inverse of [`Font::from_brmodelo`] for the style bitmask.
+    pub fn brmodelo_style(&self) -> i32 {
         (self.bold as i32) | ((self.italic as i32) << 1)
     }
 }

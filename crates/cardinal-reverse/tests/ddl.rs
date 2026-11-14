@@ -366,11 +366,11 @@ fn errors() {
     assert!(e.to_string().starts_with("Line 3:"), "{e}");
 }
 
-fn legacy(name: &str) -> Diagram {
+fn brmodelo(name: &str) -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures")
+        .join("../cardinal-brmodelo/fixtures")
         .join(name);
-    cardinal_legacy::open(&std::fs::read(p).unwrap(), name)
+    cardinal_brmodelo::open(&std::fs::read(p).unwrap(), name)
         .unwrap()
         .diagram
 }
@@ -434,13 +434,13 @@ fn round_trip_converted_fixtures() {
         "conceitual_relacionamento.brM3",
         "template3.xml",
     ] {
-        let src = legacy(f);
+        let src = brmodelo(f);
         let logical = convert::convert(&src, &Default::default()).logical;
         round_trip(&logical);
     }
 }
 
 #[test]
-fn round_trip_legacy_logical() {
-    round_trip(&legacy("logico_funcionario.brM3"));
+fn round_trip_brmodelo_logical() {
+    round_trip(&brmodelo("logico_funcionario.brM3"));
 }

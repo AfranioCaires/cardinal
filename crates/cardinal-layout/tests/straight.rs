@@ -4,10 +4,10 @@ use cardinal_layout::{arrange, LayoutOptions};
 
 fn open(name: &str) -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../cardinal-legacy/fixtures")
+        .join("../cardinal-brmodelo/fixtures")
         .join(name);
     let bytes = std::fs::read(&p).unwrap();
-    cardinal_legacy::open(&bytes, name).unwrap().diagram
+    cardinal_brmodelo::open(&bytes, name).unwrap().diagram
 }
 
 pub fn crooked(d: &Diagram) -> (usize, usize) {

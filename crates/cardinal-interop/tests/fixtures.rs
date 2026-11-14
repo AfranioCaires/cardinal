@@ -3,7 +3,8 @@ use cardinal_core::*;
 use cardinal_interop::dsl;
 
 fn fixtures() -> Vec<(String, Diagram)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-legacy/fixtures");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-brmodelo/fixtures");
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -13,7 +14,7 @@ fn fixtures() -> Vec<(String, Diagram)> {
     let mut out = Vec::new();
     for p in names {
         let n = p.file_name().unwrap().to_string_lossy().to_string();
-        let d = cardinal_legacy::open(&std::fs::read(&p).unwrap(), &n)
+        let d = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &n)
             .unwrap()
             .diagram;
         if d.kind == DiagramKind::Conceptual

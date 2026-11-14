@@ -80,15 +80,15 @@ pub enum ConstraintKind {
 
 impl ConstraintKind {
     /// Decodes the brModelo 3 numeric code (`0` primary key, `1` unique, `2` foreign key); unknown codes read as primary key.
-    pub fn from_legacy(v: i64) -> Self {
+    pub fn from_brmodelo(v: i64) -> Self {
         match v {
             1 => ConstraintKind::Unique,
             2 => ConstraintKind::ForeignKey,
             _ => ConstraintKind::PrimaryKey,
         }
     }
-    /// Encodes to the brModelo 3 numeric code; inverse of [`ConstraintKind::from_legacy`].
-    pub fn legacy(self) -> i64 {
+    /// Encodes to the brModelo 3 numeric code; inverse of [`ConstraintKind::from_brmodelo`].
+    pub fn brmodelo(self) -> i64 {
         match self {
             ConstraintKind::PrimaryKey => 0,
             ConstraintKind::Unique => 1,
