@@ -3,7 +3,7 @@
 # Usage: scripts/package-windows.sh <target-triple>
 set -euo pipefail
 target="$1"
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+version="${CARDINAL_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 exe="target/$target/release/cardinal.exe"
 arch="${target%%-*}"
 case "$arch" in

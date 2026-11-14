@@ -117,7 +117,6 @@ pub fn set_language(code: &str) {
     CURRENT.store(index_of(resolve(code)).unwrap_or(0), Ordering::Relaxed);
 }
 
-/// Code of the active language.
 pub fn language() -> &'static str {
     catalog::CODES[CURRENT.load(Ordering::Relaxed)]
 }

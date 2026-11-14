@@ -13,30 +13,39 @@
 //! problem points at the offending element and may carry a [`Fix`] that the editor
 //! can apply.
 //!
-//! Field types are free text in the model. [`SqlType`] parses that text into a
-//! neutral type that each [`Dialect`] renders in its own spelling, and
-//! [`Complement`] parses the field's extra clauses (`NOT NULL`, `DEFAULT`,
-//! auto-increment). [`Dialect::Generic`] is the exception: it prints types and
-//! names exactly as typed, with no quoting or type mapping.
+//! Field types are free text in the model. The crate parses that text into a neutral
+//! type that each [`Dialect`] spells its own way; [`fk_types_match`] is the type rule
+//! foreign keys follow. [`Dialect::Generic`] is the exception: it prints types and names
+//! exactly as typed, with no quoting or type mapping. The crate also owns the identifier
+//! rules ([`Dialect::is_reserved`], [`reserved_everywhere`], [`is_portable`]) and the
+//! names PostgreSQL gives unnamed keys ([`postgres_key_name`]), which the validation
+//! rules and the importers share.
 //!
 //! The crate depends only on `cardinal-core` (the model) and `cardinal-i18n`
 //! (translated messages). The reverse direction, SQL to diagram, lives in
 //! `cardinal-reverse`.
 
-use cardinal_core::model::ElementId;
+use cardinal_core::model::{ElementId, Field};
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
+pub mod checks;
 mod dialect;
 mod generate;
 mod migrate;
 mod render;
 mod types;
 
-pub use dialect::Dialect;
+pub use dialect::{is_portable, postgres_key_name, reserved_everywhere, reserved_widely, Dialect};
 pub use generate::generate;
 pub use migrate::{diff, migration_script, Change, TablePair};
-pub use types::{Complement, SqlType};
+
+/// Whether a foreign key column `from` may reference column `to`: their types are the same once parsed, so
+/// `INT4` matches `INTEGER` and an auto-incrementing key matches its plain integer. Types that cannot be parsed
+/// match when their text is equal ignoring case.
+pub fn fk_types_match(from: &Field, to: &Field) -> bool {
+    types::SqlType::of(from).fk_compatible(&types::SqlType::of(to))
+}
 
 /// How serious a [`Problem`] is. Ordered from least to most serious, so `Error` compares greatest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -95,18 +104,12 @@ pub struct Ddl {
     pub problems: Vec<Problem>,
 }
 
-/// Switches that shape the generated script.
+/// Optional parts of the generated script.
 ///
-/// Unset text options fall back to the diagram's own `extra` entries
-/// (`cardinal_core::extra`) and then to the defaults below.
+/// The schema or name prefix and the statement terminator are settings of the diagram itself
+/// ([`cardinal_core::extra::SCHEMA_PREFIX`] and [`cardinal_core::extra::STATEMENT_SEPARATOR`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Options {
-    /// Text put before every table and constraint name. A prefix ending in a single `.` (such as `app.`) is treated as a schema name and quoted separately from the table. Defaults to empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_prefix: Option<String>,
-    /// Terminator written after each statement. Defaults to `;`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub statement_separator: Option<String>,
     /// Emits `DROP TABLE` statements (in reverse dependency order) before the `CREATE`s.
     #[serde(default)]
     pub include_drop: bool,

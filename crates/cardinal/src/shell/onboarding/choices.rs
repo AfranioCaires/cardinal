@@ -6,7 +6,7 @@ use gpui::{
 
 use super::preview;
 use crate::io::{Background, RailMode};
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::theme::Tokens;
 use crate::themes::Mode;
 use crate::workspace::Workspace;

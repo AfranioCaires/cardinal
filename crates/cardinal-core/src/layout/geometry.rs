@@ -132,25 +132,9 @@ fn polygon(o: &Outline) -> Vec<Point> {
             Point::new(r.right(), r.bottom()),
             Point::new(r.x, r.bottom()),
         ],
-        Outline::Diamond(r) => {
-            let c = r.center();
-            vec![
-                Point::new(c.x, r.y),
-                Point::new(r.right(), c.y),
-                Point::new(c.x, r.bottom()),
-                Point::new(r.x, c.y),
-            ]
-        }
+        Outline::Diamond(r) => r.diamond().to_vec(),
         Outline::Triangle(t) => t.to_vec(),
-        Outline::Ellipse(r) => (0..32)
-            .map(|i| {
-                let a = i as f32 / 32.0 * std::f32::consts::TAU;
-                Point::new(
-                    r.center().x + r.w / 2.0 * a.cos(),
-                    r.center().y + r.h / 2.0 * a.sin(),
-                )
-            })
-            .collect(),
+        Outline::Ellipse(r) => r.ellipse_points(32),
     }
 }
 

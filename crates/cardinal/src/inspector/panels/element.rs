@@ -32,7 +32,7 @@ impl Workspace {
         out.extend(self.section_picture(t, e, cx));
         if e.picture.is_some() {
             out.extend(self.section_frame(t, e, cx));
-            if d.kind == cardinal_core::DiagramKind::Excalidraw {
+            if d.kind.spec().whiteboard {
                 out.extend(self.section_link(t, doc, e, cx));
             }
             return out;
@@ -46,7 +46,7 @@ impl Workspace {
         out.extend(self.section_dfd(t, e, cx));
         out.extend(self.section_sticky(t, e, cx));
         out.extend(self.section_bpmn(t, e, cx));
-        if d.kind == cardinal_core::DiagramKind::Excalidraw {
+        if d.kind.spec().whiteboard {
             out.extend(self.section_sketch(t, e, cx));
             out.extend(self.section_rotation(t, e, cx));
             if let ElementKind::Line(l) = &e.kind {
@@ -81,10 +81,10 @@ impl Workspace {
             }
             _ => {}
         }
-        if owns_attributes(&e.kind) {
+        if e.kind.takes_attributes() {
             out.extend(self.section_attributes(t, d, e, cx));
         }
-        if matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity) {
+        if e.kind.is_entity() {
             out.push(ui::section_label(t, tr!("inspector.hidden_attributes")).into_any_element());
             out.push(row(
                 t,
@@ -93,7 +93,7 @@ impl Workspace {
             ));
         }
         let editing_field = matches!(e.kind, ElementKind::Table(_)) && doc.field.is_some();
-        if !matches!(e.kind, ElementKind::Line(_) | ElementKind::Text) && !editing_field {
+        if !e.kind.is_line() && e.kind != ElementKind::Text && !editing_field {
             out.push(ui::section_label(t, tr!("inspector.data_dictionary")).into_any_element());
             out.push(self.area(Area::Dict).into_any_element());
             out.push(
@@ -103,7 +103,7 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        if !matches!(e.kind, ElementKind::Line(_)) {
+        if !e.kind.is_line() {
             out.extend(self.section_links(t, d, e, cx));
         }
         out.extend(self.section_container(t, d, e, cx));
@@ -131,10 +131,10 @@ impl Workspace {
                     .into_any_element(),
             ];
         }
-        if matches!(e.kind, ElementKind::Line(_)) && d.kind.is_uml() {
+        if e.kind.is_line() && d.kind.is_uml() {
             return vec![row(t, tr!("inspector.line_label"), self.input(Key::Name))];
         }
-        if matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
+        if e.kind.is_connector() {
             return Vec::new();
         }
         let label = if matches!(e.kind, ElementKind::Text) {

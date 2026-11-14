@@ -58,19 +58,4 @@ impl History {
         self.undo.push((label.clone(), now));
         Some(label)
     }
-
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
-    }
-    /// Label of the step [`History::undo`] would revert, for menu text.
-    pub fn undo_label(&self) -> Option<&str> {
-        self.undo.last().map(|(l, _)| l.as_str())
-    }
-    /// Label of the step [`History::redo`] would re-apply.
-    pub fn redo_label(&self) -> Option<&str> {
-        self.redo.last().map(|(l, _)| l.as_str())
-    }
 }

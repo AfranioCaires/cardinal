@@ -34,14 +34,12 @@ pub(crate) use badge::LintCache;
 pub use report::*;
 use view::*;
 
-const DISABLED_KEY: &str = "disabled_rules";
-const LEGACY_DISABLED_KEY: &str = "regras_desligadas";
+pub(crate) const DISABLED_KEY: &str = "disabled_rules";
 
-const FDS_KEY: &str = "functional_dependencies";
-const LEGACY_FDS_KEY: &str = "dependencias";
+const FDS_KEY: &str = cardinal_core::extra::FUNCTIONAL_DEPENDENCIES;
 
 fn saved_fds(extra: &std::collections::BTreeMap<String, String>) -> Option<&String> {
-    extra.get(FDS_KEY).or_else(|| extra.get(LEGACY_FDS_KEY))
+    extra.get(FDS_KEY)
 }
 
 fn config_of(doc: &Document) -> Config {
@@ -51,7 +49,6 @@ fn config_of(doc: &Document) -> Config {
 fn config_from(settings: &std::collections::BTreeMap<String, serde_json::Value>) -> Config {
     let from_settings = settings
         .get(DISABLED_KEY)
-        .or_else(|| settings.get(LEGACY_DISABLED_KEY))
         .and_then(|v| v.as_array())
         .into_iter()
         .flatten()

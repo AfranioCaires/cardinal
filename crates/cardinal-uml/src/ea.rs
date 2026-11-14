@@ -8,11 +8,12 @@
 use std::collections::{HashMap, HashSet};
 
 use cardinal_core::{DiagramKind, Point, Rect};
-use cardinal_legacy::sqlite::{Rows, Value};
-use cardinal_legacy::{jet, sqlite};
+use cardinal_i18n::tr;
+use cardinal_readers::table::{Rows, Value};
+use cardinal_readers::{jet, sqlite, xml};
 
-use crate::model::{draw, EdgeView, El, End, Feature, Model, NodeView, Param};
-use crate::{Error, Import, Page};
+use crate::model::{self, draw, EdgeView, El, End, Feature, Model, NodeView, Param};
+use crate::{build, Error, Import, Page};
 
 /// Whether `bytes` is an Enterprise Architect project.
 pub fn looks_like(bytes: &[u8]) -> bool {
@@ -31,21 +32,24 @@ pub fn looks_like(bytes: &[u8]) -> bool {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    if let Some(db) = jet::Db::open(bytes) {
+    if jet::is_jet(bytes) {
+        let db = jet::Db::open(bytes).ok_or(Error::Unreadable)?;
         return read_tables(&|t| db.rows(t));
     }
-    if let Some(db) = sqlite::Db::open(bytes) {
-        return read_tables(&|t| db.rows(t));
-    }
-    Err(Error::Empty)
+    let db = sqlite::Db::open(bytes).ok_or(Error::Unreadable)?;
+    read_tables(&|t| db.rows(t))
 }
 
 /// One table with name-based access to its cells.
 struct T(Rows);
 
 impl T {
-    fn load(get: &dyn Fn(&str) -> Option<Rows>, name: &str) -> T {
-        T(get(name).unwrap_or_default())
+    /// Table `name`, or no rows and a warning when the project lacks it.
+    fn load(get: &dyn Fn(&str) -> Option<Rows>, name: &str, warnings: &mut Vec<String>) -> T {
+        T(get(name).unwrap_or_else(|| {
+            warnings.push(tr!("uml.warn.missing_table", table = name));
+            Rows::default()
+        }))
     }
 
     fn rows(&self) -> impl Iterator<Item = R<'_>> {
@@ -89,28 +93,7 @@ fn plain(s: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&amp;", "&")
-        .replace('\r', "")
-        .trim()
-        .to_string()
-}
-
-fn visibility(scope: &str) -> String {
-    scope.to_ascii_lowercase()
-}
-
-fn multiplicity(lower: &str, upper: &str) -> String {
-    match (lower, upper) {
-        ("", "") | ("1", "1") => String::new(),
-        (l, u) if l == u => l.to_string(),
-        ("", u) => u.to_string(),
-        (l, "") => l.to_string(),
-        ("0", "*") => "*".into(),
-        (l, u) => format!("{l}..{u}"),
-    }
+    xml::unescape(&out).replace('\r', "").trim().to_string()
 }
 
 /// The value of `key` in EA's `key=value;` style strings.
@@ -119,26 +102,18 @@ fn style<'a>(s: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|p| p.trim().strip_prefix(key)?.strip_prefix('='))
 }
 
-fn object_kind(ty: &str, ntype: i64) -> (&'static str, &'static str) {
+/// The UML metaclass and pseudostate kind of an EA object type, or `None` for types Cardinal does not draw.
+/// Types named after their UML metaclass keep their name.
+fn object_kind(ty: &str, ntype: i64) -> Option<(&str, &'static str)> {
     let k = match ty {
-        "Class" => "Class",
-        "Interface" => "Interface",
-        "Enumeration" => "Enumeration",
-        "DataType" | "PrimitiveType" => "DataType",
-        "Package" => "Package",
-        "Actor" => "Actor",
-        "UseCase" => "UseCase",
-        "Component" => "Component",
-        "Node" | "Device" | "ExecutionEnvironment" => "Node",
-        "Artifact" => "Artifact",
+        "PrimitiveType" => "DataType",
+        "Device" | "ExecutionEnvironment" => "Node",
         "Note" | "Constraint" => "Comment",
         "Object" => "InstanceSpecification",
         "Sequence" => "Lifeline",
-        "Signal" => "Signal",
         "Requirement" => "Requirement",
-        "State" => "State",
         "StateNode" => {
-            return match ntype {
+            return Some(match ntype {
                 4 => ("FinalState", ""),
                 100 => ("InitialNode", ""),
                 101 => ("ActivityFinalNode", ""),
@@ -147,38 +122,40 @@ fn object_kind(ty: &str, ntype: i64) -> (&'static str, &'static str) {
                 10 => ("Pseudostate", "junction"),
                 11 => ("Pseudostate", "choice"),
                 _ => ("Pseudostate", "initial"),
-            }
+            })
         }
+        // EA's activity is an action; its behavior is a diagram.
         "Action" | "Activity" => "OpaqueAction",
         "Decision" => "DecisionNode",
-        "MergeNode" => "MergeNode",
         "Synchronization" => "ForkNode",
-        "ActivityPartition" => "ActivityPartition",
         "InteractionFragment" => "CombinedFragment",
-        _ => "",
+        "Class" | "Interface" | "Enumeration" | "DataType" | "Package" | "Actor" | "UseCase"
+        | "Component" | "Node" | "Artifact" | "Signal" | "State" | "MergeNode"
+        | "ActivityPartition" => ty,
+        _ => return None,
     };
-    (k, "")
+    Some((k, ""))
 }
 
 fn read_model(
     get: &dyn Fn(&str) -> Option<Rows>,
-) -> (Model, HashMap<String, (String, i64, String)>) {
+    objects: &T,
+    warnings: &mut Vec<String>,
+) -> (Model, HashMap<String, (String, String)>) {
     let mut m = Model::default();
-    // Object id → (EA type, NType, note text), for what the model kinds don't keep.
+    // Object id → (EA type, note text), for what the model kinds don't keep.
     let mut raw = HashMap::new();
-    let objects = T::load(get, "t_object");
     for o in objects.rows() {
         let id = o.id("Object_ID");
         let ty = o.s("Object_Type");
         let note = plain(&o.s("Note"));
-        raw.insert(id.clone(), (ty.clone(), o.i("NType"), note.clone()));
-        let (kind, sort) = object_kind(&ty, o.i("NType"));
-        if kind.is_empty() {
+        let Some((kind, sort)) = object_kind(&ty, o.i("NType")) else {
+            raw.insert(id, (ty, note));
             continue;
-        }
+        };
+        let kind = kind.to_string();
         let mut e = El {
             id: id.clone(),
-            kind: kind.into(),
             sort: sort.into(),
             name: o.s("Name"),
             is_abstract: o.i("Abstract") == 1,
@@ -194,9 +171,11 @@ fn read_model(
         e.doc = if ty == "Constraint" && !note.is_empty() {
             format!("{{{note}}}")
         } else {
-            note
+            note.clone()
         };
+        e.kind = kind;
         m.add(e);
+        raw.insert(id, (ty, note));
     }
     // An instance of an actor (EA drops these on use case diagrams) is drawn as the actor.
     let actors: Vec<(String, String)> = m
@@ -217,14 +196,14 @@ fn read_model(
         }
     }
     let mut attrs: Vec<(i64, String, Feature, bool)> = Vec::new();
-    for a in T::load(get, "t_attribute").rows() {
+    for a in T::load(get, "t_attribute", warnings).rows() {
         let f = Feature {
             id: format!("a{}", a.id("ID")),
-            visibility: visibility(&a.s("Scope")),
+            visibility: a.s("Scope"),
             name: a.s("Name"),
             type_ref: Some(a.id("Classifier")).filter(|c| !c.is_empty()),
             type_name: a.s("Type"),
-            multiplicity: multiplicity(&a.s("LowerBound"), &a.s("UpperBound")),
+            multiplicity: build::multiplicity(Some(&a.s("LowerBound")), Some(&a.s("UpperBound"))),
             default: a.s("Default"),
             is_static: a.i("IsStatic") == 1,
             ..Feature::default()
@@ -247,7 +226,7 @@ fn read_model(
         }
     }
     let mut params: HashMap<String, Vec<(i64, Param)>> = HashMap::new();
-    for p in T::load(get, "t_operationparams").rows() {
+    for p in T::load(get, "t_operationparams", warnings).rows() {
         let kind = p.s("Kind").to_ascii_lowercase();
         params.entry(p.id("OperationID")).or_default().push((
             p.i("Pos"),
@@ -260,7 +239,7 @@ fn read_model(
         ));
     }
     let mut ops: Vec<(i64, String, Feature)> = Vec::new();
-    for o in T::load(get, "t_operation").rows() {
+    for o in T::load(get, "t_operation", warnings).rows() {
         let op_id = o.id("OperationID");
         let mut ps = params.remove(&op_id).unwrap_or_default();
         ps.sort_by_key(|p| p.0);
@@ -279,7 +258,7 @@ fn read_model(
             o.id("Object_ID"),
             Feature {
                 id: format!("o{op_id}"),
-                visibility: visibility(&o.s("Scope")),
+                visibility: o.s("Scope"),
                 name: o.s("Name"),
                 is_static: o.i("IsStatic") == 1,
                 is_abstract: o.i("Abstract") == 1,
@@ -294,7 +273,7 @@ fn read_model(
             e.operations.push(f);
         }
     }
-    for c in T::load(get, "t_connector").rows() {
+    for c in T::load(get, "t_connector", warnings).rows() {
         let ty = c.s("Connector_Type");
         let st = c.s("Stereotype");
         let (start, end) = (c.id("Start_Object_ID"), c.id("End_Object_ID"));
@@ -407,16 +386,6 @@ fn read_model(
     (m, raw)
 }
 
-fn diagram_kind(t: &str) -> DiagramKind {
-    match t {
-        "Use Case" | "UseCase" => DiagramKind::UseCase,
-        "Sequence" => DiagramKind::Sequence,
-        "Statechart" | "StateMachine" => DiagramKind::State,
-        "Activity" => DiagramKind::Activity,
-        _ => DiagramKind::Class,
-    }
-}
-
 /// EA stores a colour as a BGR integer; -1 and 0 with no other hint mean the default.
 fn bgr(n: i64) -> Option<cardinal_core::Color> {
     (n > 0 && n != 0xffffff).then(|| {
@@ -430,12 +399,13 @@ fn bgr(n: i64) -> Option<cardinal_core::Color> {
 }
 
 fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
-    let (m, raw) = read_model(get);
-    let diagrams = T::load(get, "t_diagram");
-    let placed = T::load(get, "t_diagramobjects");
-    let links = T::load(get, "t_diagramlinks");
-    let connectors = T::load(get, "t_connector");
-    let objects = T::load(get, "t_object");
+    let objects = T(get("t_object").ok_or_else(|| Error::Missing("t_object".into()))?);
+    let mut warnings = Vec::new();
+    let (m, raw) = read_model(get, &objects, &mut warnings);
+    let diagrams = T::load(get, "t_diagram", &mut warnings);
+    let placed = T::load(get, "t_diagramobjects", &mut warnings);
+    let links = T::load(get, "t_diagramlinks", &mut warnings);
+    let connectors = T(get("t_connector").unwrap_or_default());
     let colors: HashMap<String, (i64, i64, i64)> = objects
         .rows()
         .map(|o| {
@@ -445,7 +415,6 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
             )
         })
         .collect();
-    let mut warnings = Vec::new();
     let mut pages = Vec::new();
     let mut by_diagram: HashMap<String, Vec<R>> = HashMap::new();
     for p in placed.rows() {
@@ -474,7 +443,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
     for d in ds {
         let did = d.id("Diagram_ID");
         let name = d.s("Name");
-        let kind = diagram_kind(&d.s("Diagram_Type"));
+        let kind = build::kind_from_name(&d.s("Diagram_Type")).unwrap_or(DiagramKind::Class);
         let mut list = by_diagram.remove(&did).unwrap_or_default();
         list.sort_by_key(|p| p.i("Sequence"));
         // EA lists back to front with the highest sequence at the back.
@@ -494,7 +463,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 (right - left).abs().max(10.0),
                 (bottom - top).abs().max(10.0),
             );
-            let (ty, _, note) = raw.get(&oid).cloned().unwrap_or_default();
+            let (ty, note) = raw.get(&oid).cloned().unwrap_or_default();
             let mut v = NodeView {
                 model: m.get(&oid).map(|_| oid.clone()),
                 rect,
@@ -612,13 +581,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
             diagram: draw(&m, kind, &name, &nodes, &edges, &mut warnings),
         });
     }
-    if pages.is_empty() {
-        pages = crate::model::auto_pages(&m);
-    }
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    model::finish(&m, pages, warnings)
 }
 
 #[cfg(test)]
@@ -628,9 +591,6 @@ mod tests {
     #[test]
     fn helpers() {
         assert_eq!(plain("<b>Hi</b> &amp; bye\r\n"), "Hi & bye");
-        assert_eq!(multiplicity("0", "*"), "*");
-        assert_eq!(multiplicity("1", "1"), "");
-        assert_eq!(multiplicity("1", "*"), "1..*");
         assert_eq!(style("DUID=1;BCol=255;", "BCol"), Some("255"));
         assert_eq!(bgr(-1), None);
         assert_eq!(bgr(0x0000ff), Some(cardinal_core::Color(255, 0, 0, 255)));

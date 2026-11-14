@@ -1,4 +1,3 @@
-use cardinal_core::DiagramKind;
 
 use std::rc::Rc;
 
@@ -40,10 +39,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let doc = self.doc()?;
-        let data = matches!(
-            doc.diagram.kind,
-            DiagramKind::Conceptual | DiagramKind::Logical
-        );
+        let data = doc.diagram.kind.is_relational();
         let checking = self.side == Side::Check && !self.settings.side_hidden;
         if !data || checking {
             return None;

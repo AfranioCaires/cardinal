@@ -1,4 +1,4 @@
-use cardinal_core::Color;
+use cardinal_core::{Color, Marker};
 use serde_json::Value;
 
 /// The stroke color Excalidraw starts with; read as the theme's own ink so dark themes keep it legible.
@@ -26,30 +26,16 @@ pub(crate) fn num(v: &Value, k: &str, default: f64) -> f32 {
     v.get(k).and_then(Value::as_f64).unwrap_or(default) as f32
 }
 
+/// Excalidraw's word for a fully see-through color.
+const TRANSPARENT: &str = "transparent";
+
 /// A color written as `#rgb`, `#rrggbb` or `#rrggbbaa`; `transparent` is a fully see-through color.
 pub(crate) fn color(s: &str) -> Option<Color> {
     let s = s.trim();
-    if s.eq_ignore_ascii_case("transparent") {
+    if s.eq_ignore_ascii_case(TRANSPARENT) {
         return Some(Color(0, 0, 0, 0));
     }
-    let hex = s.strip_prefix('#')?;
-    let digit = |i: usize, n: usize| u8::from_str_radix(hex.get(i..i + n)?, 16).ok();
-    match hex.len() {
-        3 => Some(Color(
-            digit(0, 1)? * 17,
-            digit(1, 1)? * 17,
-            digit(2, 1)? * 17,
-            255,
-        )),
-        6 => Some(Color(digit(0, 2)?, digit(2, 2)?, digit(4, 2)?, 255)),
-        8 => Some(Color(
-            digit(0, 2)?,
-            digit(2, 2)?,
-            digit(4, 2)?,
-            digit(6, 2)?,
-        )),
-        _ => None,
-    }
+    s.strip_prefix('#').and_then(Color::from_hex)
 }
 
 /// A stroke color, or `None` for Excalidraw's default ink and black, which follow the theme instead.
@@ -59,12 +45,76 @@ pub(crate) fn stroke(s: &str) -> Option<Color> {
     (!ink).then_some(c)
 }
 
-/// `c` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb`.
+/// `c` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb` in lower case, as its
+/// palette does.
 pub(crate) fn hex(c: Color) -> String {
     if c.3 == 0 {
-        return "transparent".into();
+        return TRANSPARENT.into();
     }
-    format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)
+    c.to_hex().to_ascii_lowercase()
+}
+
+/// A fill color, see-through when there is none.
+pub(crate) fn fill(c: Option<Color>) -> String {
+    c.map_or_else(|| TRANSPARENT.into(), hex)
+}
+
+/// Excalidraw's `strokeWidth` when an element has none.
+pub(crate) const DEFAULT_STROKE_WIDTH: f32 = 2.0;
+
+/// Excalidraw strokes are twice as wide as Cardinal lines of the same look.
+const STROKE_SCALE: f32 = 2.0;
+
+/// The Excalidraw `strokeWidth` of a Cardinal line `width`.
+pub(crate) fn stroke_width(width: f32) -> f32 {
+    width * STROKE_SCALE
+}
+
+/// The Cardinal line width of an Excalidraw `strokeWidth`.
+pub(crate) fn line_width(stroke: f32) -> f32 {
+    stroke / STROKE_SCALE
+}
+
+/// Excalidraw arrowheads that stand for Cardinal markers. Reading takes the first marker of a row, writing finds
+/// the row listing the marker.
+const MARKER_HEADS: &[(&str, &[Marker])] = &[
+    ("triangle_outline", &[Marker::Triangle]),
+    ("diamond_outline", &[Marker::Diamond]),
+    ("diamond", &[Marker::FilledDiamond]),
+    (
+        "crowfoot_one",
+        &[Marker::One, Marker::MandatoryOne, Marker::ZeroOrOne],
+    ),
+    ("crowfoot_many", &[Marker::Many, Marker::ZeroOrMany]),
+    ("crowfoot_one_or_many", &[Marker::OneOrMany]),
+];
+
+/// The arrowheads written for a plain arrow, filled and open. Any other unknown head reads as an open arrow.
+const FILLED_HEAD: &str = "triangle";
+const OPEN_HEAD: &str = "arrow";
+
+/// One end of a line as an Excalidraw arrowhead: `(arrow, marker, filled)`.
+pub(crate) fn read_head(head: Option<&str>) -> (bool, Marker, bool) {
+    match head {
+        None => (false, Marker::None, false),
+        Some(FILLED_HEAD) => (true, Marker::None, true),
+        Some(h) => MARKER_HEADS
+            .iter()
+            .find(|(name, _)| *name == h)
+            .map_or((true, Marker::None, false), |(_, m)| (false, m[0], false)),
+    }
+}
+
+/// The Excalidraw arrowhead of one line end, `None` for a bare end.
+pub(crate) fn write_head(arrow: bool, marker: Marker, open: bool) -> Option<&'static str> {
+    match marker {
+        Marker::None if arrow => Some([FILLED_HEAD, OPEN_HEAD][open as usize]),
+        Marker::None => None,
+        m => MARKER_HEADS
+            .iter()
+            .find(|(_, ms)| ms.contains(&m))
+            .map(|(name, _)| *name),
+    }
 }
 
 /// The Cardinal font family for an Excalidraw family id: Excalifont for the hand-drawn families, the shipped
@@ -85,16 +135,11 @@ pub(crate) fn family_id(name: &str, sketch: bool) -> u64 {
     if lower.contains("mono") || lower.contains("cascadia") || lower.contains("consol") {
         return family::CASCADIA;
     }
-    if lower == "excalifont" || lower == "virgil" {
+    if lower == cardinal_core::Font::HAND_FAMILY.to_ascii_lowercase() || lower == "virgil" {
         return family::EXCALIFONT;
     }
     let default = lower.is_empty() || ["arial", "dialog", "helvetica"].contains(&lower.as_str());
     [family::HELVETICA, family::EXCALIFONT][(sketch && default) as usize]
-}
-
-/// A stable pseudo-random number for `id`, used as the element seed so strokes look the same on every export.
-pub(crate) fn seed(id: u32) -> u64 {
-    cardinal_core::extra::default_seed(id) as u64
 }
 
 /// Rough width and height of `text` at `size`, for the boxes of text elements that Excalidraw measures itself.

@@ -1,15 +1,15 @@
 name: Build
 
+# Every push and pull request runs the tests; only what lands on main is built for every platform and released.
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels the run of an older one, except on main, where every commit gets its release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -41,9 +41,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p cardinal --target wasm32-unknown-unknown --locked
 
+  # The version of this release: the workspace's major and minor, with the run number as the patch.
+  version:
+    name: Version
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, web]
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.v.outputs.number }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          base=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2 | cut -d. -f1,2)
+          echo "number=${base}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }}
+    needs: [version]
     runs-on: ${{ matrix.os }}
+    env:
+      CARDINAL_VERSION: ${{ needs.version.outputs.number }}
     # 32-bit and ARM Windows are untested GPUI targets: their failure must not block a release.
     continue-on-error: ${{ matrix.experimental }}
     strategy:
@@ -120,6 +138,16 @@ jobs:
         shell: bash
         run: ./scripts/package-${{ matrix.package }}.sh ${{ matrix.target }}
 
+      # The bare executable and its checksum, under the name the in-app updater looks for.
+      - name: Update asset
+        shell: bash
+        run: |
+          arch=${{ matrix.target }}; arch=${arch%%-*}; [ "$arch" = i686 ] && arch=x86
+          ext=; [ "${{ matrix.package }}" = windows ] && ext=.exe
+          name="cardinal-${{ matrix.package }}-$arch$ext"
+          cp "target/${{ matrix.target }}/release/cardinal$ext" "dist/$name"
+          cd dist && { sha256sum "$name" 2>/dev/null || shasum -a 256 "$name"; } > "$name.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: cardinal-${{ matrix.target }}
@@ -128,8 +156,7 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build]
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -138,8 +165,11 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Creates the tag on the commit. The in-app updater reads the latest release, so this is not a prerelease.
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ needs.version.outputs.number }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
-          draft: true
+          make_latest: true
           generate_release_notes: true

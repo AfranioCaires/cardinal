@@ -7,19 +7,19 @@
 //! (`...UMLPrimitiveTypes.library.uml#String`). Applied stereotypes are separate elements, outside the UML
 //! namespace, that point at their element with `base_Class="id"`.
 //!
-//! Diagram geometry is read from UML DI (`umldi:UMLShape` with `dc:Bounds`) and from Enterprise Architect's
-//! `xmi:Extension` (`geometry="Left=..;Top=..;Right=..;Bottom=.."`). Other tools keep their layout in files of
-//! their own; their models are laid out automatically.
+//! Diagram geometry is read from UML DI (`umldi:UMLShape` with `dc:Bounds`); Enterprise Architect's own
+//! diagrams are read by [`crate::ea_xmi`]. Other tools keep their layout in files of their own; their models are
+//! laid out automatically.
 
 use std::collections::HashMap;
 
 use cardinal_core::{DiagramKind, Point, Rect};
-use cardinal_legacy::xml::XmlNode;
+use cardinal_readers::xml::XmlNode;
 
 use crate::model::{draw, EdgeView, El, End, Feature, Model, NodeView, Param};
-use crate::Page;
+use crate::{build, ea_xmi, Page};
 
-fn id(n: &XmlNode) -> Option<&str> {
+pub(crate) fn id(n: &XmlNode) -> Option<&str> {
     n.attr("xmi:id")
         .or_else(|| n.attr("xmi.id"))
         .or_else(|| n.attr("id"))
@@ -85,32 +85,13 @@ fn value(n: &XmlNode, key: &str) -> Option<String> {
         .or(Some(String::new()))
 }
 
+/// A value specification without a value is the literal's default, 0.
 fn multiplicity(n: &XmlNode) -> String {
-    let lo = value(n, "lowerValue").map(|v| if v.is_empty() { "0".into() } else { v });
-    let hi = value(n, "upperValue").map(|v| match v.as_str() {
-        "" => "0".to_string(),
-        "-1" => "*".to_string(),
-        _ => v,
-    });
-    match (lo, hi) {
-        (None, None) => String::new(),
-        (Some(l), Some(h)) if l == h => h,
-        (Some(l), Some(h)) => format!("{l}..{h}"),
-        (None, Some(h)) => {
-            if h == "1" {
-                String::new()
-            } else {
-                format!("1..{h}")
-            }
-        }
-        (Some(l), None) => {
-            if l == "1" {
-                String::new()
-            } else {
-                format!("{l}..1")
-            }
-        }
-    }
+    let bound = |key: &str| value(n, key).map(|v| if v.is_empty() { "0".into() } else { v });
+    build::multiplicity(
+        bound("lowerValue").as_deref(),
+        bound("upperValue").as_deref(),
+    )
 }
 
 /// A type reference: an id in the model, or the name at the end of a library `href`.
@@ -126,7 +107,7 @@ fn type_of(n: &XmlNode) -> (Option<String>, String) {
 #[derive(Default)]
 struct Pass {
     /// Property id → (participant type, name, multiplicity, aggregation, owned by a classifier).
-    props: HashMap<String, (Option<String>, String, String, String, bool, String)>,
+    props: HashMap<String, (Option<String>, String, String, String, bool)>,
     /// Occurrence id → covered lifeline.
     covered: HashMap<String, String>,
     /// Navigable owned ends listed by associations.
@@ -175,13 +156,12 @@ pub fn read_model(doc: &XmlNode) -> Model {
             e.ends = member
                 .iter()
                 .map(|p| match props.get(p) {
-                    Some((t, name, mult, agg, owned_by_class, vis)) => End {
+                    Some((t, name, mult, agg, owned_by_class)) => End {
                         participant: t.clone(),
                         name: name.clone(),
                         multiplicity: mult.clone(),
                         aggregation: agg.clone(),
                         navigable: Some(*owned_by_class || navigable.contains(p)),
-                        visibility: vis.clone(),
                     },
                     None => End::default(),
                 })
@@ -206,12 +186,7 @@ pub fn read_model(doc: &XmlNode) -> Model {
         let fix = |r: &mut Option<String>, name: &mut String| {
             if let Some(t) = r.as_ref() {
                 if !type_names.contains_key(t) && name.is_empty() {
-                    *name = t
-                        .trim_start_matches("EAJava_")
-                        .trim_start_matches("EAnone_")
-                        .trim_start_matches("EAC++_")
-                        .trim_start_matches("EAC#_")
-                        .to_string();
+                    *name = ea_xmi::library_type(t).to_string();
                     if name.len() > 30 || name.starts_with('_') {
                         name.clear();
                     }
@@ -262,7 +237,6 @@ fn walk(n: &XmlNode, owner: Option<&str>, m: &mut Model, pass: &mut Pass) {
                         multiplicity(n),
                         n.attr("aggregation").unwrap_or("none").to_string(),
                         owned_by_class && n.attr("association").is_some(),
-                        n.attr("visibility").unwrap_or("").to_string(),
                     ),
                 );
             }
@@ -492,7 +466,7 @@ fn element(n: &XmlNode, i: &str, kind: &str, owner: Option<&str>) -> Option<El> 
     Some(e)
 }
 
-/// The diagrams stored in the document, from UML DI or Enterprise Architect's extension.
+/// The UML DI diagrams stored in the document.
 pub fn diagram_pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
     let mut pages = Vec::new();
     let mut di = Vec::new();
@@ -508,40 +482,20 @@ pub fn diagram_pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Ve
     for dg in di {
         pages.push(di_page(dg, m, warnings));
     }
-    let mut ea = Vec::new();
-    find_tags(
-        doc,
-        &|n| n.name == "diagram" && n.child("elements").is_some(),
-        &mut ea,
-    );
-    for dg in ea {
-        pages.push(ea_page(dg, m, warnings));
-    }
     pages
 }
 
-fn find_tags<'a>(n: &'a XmlNode, pred: &dyn Fn(&XmlNode) -> bool, out: &mut Vec<&'a XmlNode>) {
+pub(crate) fn find_tags<'a>(
+    n: &'a XmlNode,
+    pred: &dyn Fn(&XmlNode) -> bool,
+    out: &mut Vec<&'a XmlNode>,
+) {
     for c in &n.children {
         if pred(c) {
             out.push(c);
         } else {
             find_tags(c, pred, out);
         }
-    }
-}
-
-fn kind_named(t: &str) -> DiagramKind {
-    let t = t.to_ascii_lowercase();
-    if t.contains("use") && t.contains("case") {
-        DiagramKind::UseCase
-    } else if t.contains("sequence") {
-        DiagramKind::Sequence
-    } else if t.contains("state") {
-        DiagramKind::State
-    } else if t.contains("activity") {
-        DiagramKind::Activity
-    } else {
-        DiagramKind::Class
     }
 }
 
@@ -553,7 +507,8 @@ fn num(n: &XmlNode, k: &str) -> f32 {
 /// element.
 fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let name = dg.attr("name").unwrap_or("").to_string();
-    let kind = kind_named(dg.attr("xmi:type").unwrap_or(&dg.name));
+    let kind = build::kind_from_name(dg.attr("xmi:type").unwrap_or(&dg.name))
+        .unwrap_or(DiagramKind::Class);
     let mut nodes = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut edges_raw = Vec::new();
@@ -606,86 +561,5 @@ fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     Page {
         name: name.clone(),
         diagram: draw(m, kind, &name, &nodes, &edges, warnings),
-    }
-}
-
-/// `Left=10;Top=20;...` as a map.
-fn geometry(g: &str) -> HashMap<&str, f32> {
-    g.split(';')
-        .filter_map(|kv| {
-            let (k, v) = kv.split_once('=')?;
-            Some((k.trim(), v.trim().parse().ok()?))
-        })
-        .collect()
-}
-
-/// An Enterprise Architect diagram: elements with `geometry` and the `subject` they show. Connectors are drawn
-/// between the elements their relations join.
-fn ea_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
-    let props = dg.child("properties");
-    let name = props.and_then(|p| p.attr("name")).unwrap_or("").to_string();
-    let kind = kind_named(props.and_then(|p| p.attr("type")).unwrap_or(""));
-    let mut nodes = Vec::new();
-    let mut by_model: HashMap<String, usize> = HashMap::new();
-    let mut edge_ids = Vec::new();
-    for el in dg
-        .child("elements")
-        .map(|e| e.children.as_slice())
-        .unwrap_or(&[])
-    {
-        let Some(subject) = el.attr("subject") else {
-            continue;
-        };
-        let g = geometry(el.attr("geometry").unwrap_or(""));
-        if let (Some(l), Some(t), Some(r), Some(b)) =
-            (g.get("Left"), g.get("Top"), g.get("Right"), g.get("Bottom"))
-        {
-            if m.get(subject).is_some() {
-                by_model.insert(subject.to_string(), nodes.len());
-                nodes.push(NodeView {
-                    model: Some(subject.to_string()),
-                    rect: Rect::new(*l, t.abs().min(b.abs()), r - l, (b.abs() - t.abs()).abs()),
-                    ..NodeView::default()
-                });
-            }
-        } else if m.get(subject).is_some() {
-            edge_ids.push(subject.to_string());
-        }
-    }
-    // EA lists only some connectors; draw every relation between two elements on the diagram.
-    for e in m.order.iter().filter_map(|i| m.get(i)) {
-        if crate::model::is_relation(&e.kind) && !edge_ids.contains(&e.id) {
-            let (a, b) = ends_of(e);
-            if a.is_some_and(|a| by_model.contains_key(&a))
-                && b.is_some_and(|b| by_model.contains_key(&b))
-            {
-                edge_ids.push(e.id.clone());
-            }
-        }
-    }
-    let edges = edge_ids
-        .iter()
-        .filter_map(|i| m.get(i))
-        .map(|e| {
-            let (a, b) = ends_of(e);
-            EdgeView {
-                model: Some(e.id.clone()),
-                from: a.and_then(|a| by_model.get(&a).copied()),
-                to: b.and_then(|b| by_model.get(&b).copied()),
-                ..EdgeView::default()
-            }
-        })
-        .collect::<Vec<_>>();
-    Page {
-        name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
-    }
-}
-
-fn ends_of(e: &El) -> (Option<String>, Option<String>) {
-    if e.ends.len() >= 2 {
-        (e.ends[0].participant.clone(), e.ends[1].participant.clone())
-    } else {
-        (e.source.clone(), e.target.clone())
     }
 }

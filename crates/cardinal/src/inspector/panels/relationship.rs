@@ -340,7 +340,7 @@ impl Workspace {
             .neighbors(e.id)
             .into_iter()
             .filter_map(|n| d.get(n))
-            .filter(|x| !(owns_attributes(&e.kind) && matches!(x.kind, ElementKind::Attribute(_))))
+            .filter(|x| !(e.kind.takes_attributes() && matches!(x.kind, ElementKind::Attribute(_))))
             .map(|x| {
                 let name = display_name(x).replace('\n', " ");
                 (x.id, format!("{} · {}", x.kind.label(), name))

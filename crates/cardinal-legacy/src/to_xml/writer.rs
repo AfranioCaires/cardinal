@@ -49,11 +49,6 @@ pub(super) fn int(v: f32) -> i64 {
     }
 }
 
-/// Formats a color as the legacy `r,g,b,a` string, each channel 0 to 255.
-pub(super) fn color(c: Color) -> String {
-    format!("{},{},{},{}", c.0, c.1, c.2, c.3)
-}
-
 /// Indenting XML writer. `s` is the output and `depth` the current nesting level.
 pub(super) struct W {
     pub(super) s: String,
@@ -116,8 +111,8 @@ impl W {
             ],
         );
     }
-    pub(super) fn font(&mut self, e: &Element) {
-        let f = e.style.font.clone().unwrap_or_default();
+    /// Writes the `Fonte` element of font `f`.
+    pub(super) fn font(&mut self, f: &Font) {
         self.empty(
             "Fonte",
             &[
@@ -126,5 +121,9 @@ impl W {
                 ("Tamanho", int(f.size).max(1).to_string()),
             ],
         );
+    }
+    /// Writes the `Fonte` of element `e`, the default font when it has none.
+    pub(super) fn element_font(&mut self, e: &Element) {
+        self.font(&e.style.font.clone().unwrap_or_default());
     }
 }

@@ -1,9 +1,7 @@
 //! Reading and writing documents and user settings.
 //!
-//! [`open_bytes`] sniffs the content: native Cardinal text is read through
-//! `cardinal_core::format`, `.chc` is a brModelo autosave, `.brmt` a template pack,
-//! and anything else is treated as a brModelo 3 file (serialized or XML) by
-//! `cardinal_legacy`. Legacy imports keep their origin in [`Document::legacy`] and are never
+//! [`open_bytes`] reads the content with the first format of [`crate::formats::registry`]
+//! that recognizes it. Imports keep their origin in [`Document::legacy`] and are never
 //! saved back over the original.
 //!
 //! [`Settings`] persists through [`store`] as `settings.json`. Autosave also goes
@@ -18,8 +16,8 @@ use cardinal_core::format;
 use serde::{Deserialize, Serialize};
 
 use crate::doc::{Document, LegacyOrigin};
-use crate::store;
 use crate::formats::Origin;
+use crate::store;
 
 /// Writes `bytes` to `path`, or triggers a browser download named after the file on the web build. Errors carry a localized message with the path.
 pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -49,9 +47,17 @@ pub struct Recent {
     /// True when the file is a brModelo 3 import, so the start screen can mark it.
     #[serde(default)]
     pub legacy: bool,
-    /// Diagram kind label shown beside the entry; empty for entries saved before it was recorded.
-    #[serde(default)]
-    pub kind: String,
+    /// Diagram kind shown beside the entry. Settings written before it was stored as a kind held its name in the
+    /// language of the time, read as unknown.
+    #[serde(default, deserialize_with = "lenient_kind")]
+    pub kind: Option<cardinal_core::DiagramKind>,
+}
+
+fn lenient_kind<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<cardinal_core::DiagramKind>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).ok())
 }
 
 /// Canvas background pattern.
@@ -196,17 +202,25 @@ pub struct SavedConnection {
 impl Settings {
     /// Reads `settings.json`, falling back to defaults when it is missing or malformed.
     pub fn load() -> Self {
-        store::read("settings.json")
+        let mut s: Self = store::read("settings.json")
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Saved under its Portuguese name before the English rename.
+        if let Some(w) = s.side_widths.remove("painel") {
+            s.side_widths
+                .entry(crate::panels::side::WIDTH_KEY.into())
+                .or_insert(w);
+        }
+        s
     }
+    /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
     pub fn save(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) {
             store::write("settings.json", &s);
         }
     }
     /// Moves `path` to the front of the recent list (at most 12 entries) and saves. Does nothing on the web, where there are no paths to reopen.
-    pub fn push_recent(&mut self, path: &Path, legacy: bool, kind: &str) {
+    pub fn push_recent(&mut self, path: &Path, legacy: bool, kind: cardinal_core::DiagramKind) {
         if cfg!(target_family = "wasm") {
             return;
         }
@@ -216,7 +230,7 @@ impl Settings {
             Recent {
                 path: path.to_path_buf(),
                 legacy,
-                kind: kind.to_string(),
+                kind: Some(kind),
             },
         );
         self.recent.truncate(12);
@@ -250,10 +264,9 @@ pub fn open(path: &Path, next_id: &mut u64) -> Result<Vec<Document>> {
 /// Imports file content into documents, assigning ids from `next_id`.
 ///
 /// Returns more than one document for `.chc` autosave bundles and `.brmt` template
-/// packs. `file` selects the format by extension and names untitled documents; `path`, when
-/// given, becomes `Document::path` for native files and `Document::source` for legacy ones.
-/// Fails when the content is not valid UTF-8 (native format), when a recovery file
-/// holds nothing, or with the importer's error.
+/// packs. `file` helps tell the format by its extension and names untitled documents; `path`, when
+/// given, becomes `Document::path` for native files and `Document::source` for imported ones.
+/// Fails with the reading format's error.
 pub fn open_bytes(
     bytes: Vec<u8>,
     file: &str,
@@ -271,7 +284,6 @@ pub fn open_bytes(
         .unwrap_or("")
         .to_ascii_lowercase();
     let registry = crate::formats::registry();
-    // The legacy format takes every file, so a format is always found.
     let format = registry
         .detect(&bytes, &ext)
         .expect("the legacy format takes every file");
@@ -309,7 +321,6 @@ pub fn open_bytes(
 ///
 /// The file is written to a temporary sibling and renamed, so a crash cannot leave a
 /// truncated file. Also deletes the document's autosave.
-/// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
     let ext = path
         .extension()
@@ -325,7 +336,6 @@ pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
                 .map_err(|e| e.to_string())
         })
         .map_err(|e| anyhow!("{e}"))?;
-    // Written next to it, then renamed: a crash never leaves half a file.
     #[cfg(not(target_family = "wasm"))]
     {
         let tmp = path.with_extension(format!("{}.tmp", format::EXTENSION));
@@ -464,7 +474,6 @@ pub fn discard_recoverable() {
 }
 
 impl Settings {
-    /// The effective background, honoring the obsolete `show_grid = false` as a plain canvas.
     /// Time between autosaves.
     pub fn autosave_interval(&self) -> u32 {
         match self.autosave_secs {
@@ -473,6 +482,7 @@ impl Settings {
         }
     }
 
+    /// The effective background, honoring the obsolete `show_grid = false` as a plain canvas.
     pub fn background(&self) -> Background {
         if self.show_grid == Some(false) {
             Background::Plain
@@ -520,7 +530,8 @@ mod tests {
 
     #[test]
     fn plantuml_text_opens_as_an_import() {
-        let src = "@startuml\nclass Pedido\nclass Cliente\nCliente \"1\" -- \"*\" Pedido\n@enduml\n";
+        let src =
+            "@startuml\nclass Pedido\nclass Cliente\nCliente \"1\" -- \"*\" Pedido\n@enduml\n";
         let mut next = 0;
         let docs = open_bytes(src.as_bytes().to_vec(), "loja.puml", None, &mut next).unwrap();
         assert_eq!(docs.len(), 1);

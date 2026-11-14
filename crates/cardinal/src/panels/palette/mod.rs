@@ -16,9 +16,8 @@ use gpui::{
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 
-mod commands;
 mod items;
-pub use commands::*;
+use crate::commands::Cmd;
 
 /// State of the open palette.
 pub struct PaletteState {

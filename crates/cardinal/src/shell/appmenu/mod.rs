@@ -1,11 +1,11 @@
 //! The application menu, the new-tab menu and the canvas context menu, all drawn by one popup.
 //!
 //! [`AppMenu`] records which menu is open, where, and the keyboard selection. `entries.rs` builds the rows for each [`Which`] and `render.rs` draws them.
-//! Rows run a [`crate::panels::palette::Cmd`] and the popup closes first, so a command that opens a dialog can take focus.
+//! Rows run a [`crate::commands::Cmd`] and the popup closes first, so a command that opens a dialog can take focus.
 //! The popup owns keyboard focus while open: arrows move, Right or Enter opens a submenu, Left or Escape goes back.
 use gpui::{px, Context, KeyDownEvent, MouseButton, Window};
 
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::tools::Tool;
 use crate::workspace::Workspace;
 
@@ -19,21 +19,19 @@ const ROW: f32 = 28.0;
 enum Entry {
     Item {
         label: String,
-        keys: &'static str,
         cmd: Cmd,
     },
     Sub {
         label: &'static str,
-        items: Vec<(String, &'static str, Cmd)>,
+        items: Vec<(String, Cmd)>,
     },
     Rule,
 }
 
 impl Entry {
-    fn item(label: &str, keys: &'static str, cmd: Cmd) -> Entry {
+    fn item(label: &str, cmd: Cmd) -> Entry {
         Entry::Item {
             label: label.to_string(),
-            keys,
             cmd,
         }
     }
@@ -240,7 +238,7 @@ impl Workspace {
             ("right", None) if sub_len(m.sel) > 0 => m.sub = Some((m.sel, 0)),
             ("enter", Some((s, k))) => {
                 if let Entry::Sub { items, .. } = &entries[s] {
-                    if let Some((_, _, cmd)) = items.get(k).cloned() {
+                    if let Some((_, cmd)) = items.get(k).cloned() {
                         self.run_menu(cmd, window, cx);
                         return;
                     }

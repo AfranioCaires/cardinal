@@ -20,7 +20,7 @@ pub fn add_field(d: &mut Diagram, table: ElementId, pk: bool, fk: bool) -> Optio
     let field = tr!("core.new_name.field");
     let base = [[field, field], ["id", "_id"]][pk as usize][document as usize];
     let types = [["VARCHAR(100)", "INTEGER"], ["String", super::OBJECT_ID]];
-    let name = crate::names::unique_suffixed(base, "", |c| {
+    let name = crate::codec::unique_name(base, "", |c| {
         t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
     });
     t.fields.push(Field {
@@ -155,15 +155,27 @@ fn remove_one_field(d: &mut Diagram, table: ElementId, field: usize) {
     }
 }
 
-/// Swaps a field with its neighbor above or below, updating constraints and foreign keys that refer to either position. Does nothing at the ends.
-pub fn move_field(d: &mut Diagram, table: ElementId, field: usize, up: bool) {
-    let Some(t) = table_mut(d, table) else { return };
+/// Moves field `i` of `table` one place up or down the way the diagram's kind orders fields: a document's field
+/// moves with the fields nested under it ([`move_field_block`]), any other table's swaps with its neighbor
+/// ([`move_field`]). Returns the field's new index, or `None` at either end.
+pub fn reorder_field(d: &mut Diagram, table: ElementId, i: usize, up: bool) -> Option<usize> {
+    if d.kind == DiagramKind::Document {
+        move_field_block(d, table, i, up)
+    } else {
+        move_field(d, table, i, up)
+    }
+}
+
+/// Swaps a field with its neighbor above or below, updating constraints and foreign keys that refer to either
+/// position. Returns the field's new index, or `None` at the ends, where nothing changes.
+pub fn move_field(d: &mut Diagram, table: ElementId, field: usize, up: bool) -> Option<usize> {
+    let t = table_mut(d, table)?;
     let other = if up {
         field.checked_sub(1)
     } else {
         Some(field + 1).filter(|&o| o < t.fields.len())
     };
-    let Some(o) = other else { return };
+    let o = other?;
     t.fields.swap(field, o);
     let sw = |x: &mut usize| match *x {
         i if i == field => *x = o,
@@ -184,6 +196,7 @@ pub fn move_field(d: &mut Diagram, table: ElementId, field: usize, up: bool) {
             }
         }
     }
+    Some(o)
 }
 
 /// Creates a foreign key from `child` to `parent`.
@@ -209,44 +222,72 @@ pub fn connect_tables(
     }
     let pname = pe.text.clone();
     let keys: Vec<(usize, Field)> = pt
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| f.primary_key)
-        .map(|(i, f)| (i, f.clone()))
+        .primary_key()
+        .into_iter()
+        .map(|i| (i, pt.fields[i].clone()))
         .collect();
-    let line = add_line(d, child, parent, true);
-    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
-        l.b.arrow = true;
+    if keys.is_empty() {
+        return Ok(add_link(d, child, parent, Card::ZeroMany, Card::OneOne).to_vec());
     }
-    let c1 = add_card(d, line, Card::ZeroMany, false);
-    let c2 = add_card(d, line, Card::OneOne, true);
     let t = table_mut(d, child).unwrap();
     let mut local = Vec::new();
     for (_, f) in &keys {
         let base = format!("fk_{}_{}", pname, f.name);
-        let name = crate::names::unique_suffixed(&base, "_", |c| {
+        let name = crate::codec::unique_name(&base, "_", |c| {
             t.fields.iter().any(|x| x.name.eq_ignore_ascii_case(c))
         });
         t.fields.push(Field {
             name,
-            data_type: f.data_type.clone(),
+            data_type: crate::model::referencing_type(&f.data_type),
             foreign_key: true,
             ..Field::default()
         });
         local.push(t.fields.len() - 1);
     }
-    if !keys.is_empty() {
+    let fk = Constraint {
+        fields: local,
+        referenced_fields: keys.iter().map(|k| k.0).collect(),
+        ..Default::default()
+    };
+    let ids = add_foreign_key(d, child, parent, fk, Some((Card::ZeroMany, Card::OneOne)));
+    Ok(ids.map_or_else(Vec::new, |i| i.to_vec()))
+}
+
+/// Adds the foreign key `fk` from `child` to `parent` the way the editor would, with its line and cardinality labels.
+///
+/// `fk.fields` are field indices in `child` and `fk.referenced_fields` in `parent`; its kind, target and line are
+/// filled in here and the local fields get their foreign-key flag. The line runs from child to parent with its
+/// arrow at the parent, labelled `cards` (child end, parent end), or [`Table::foreign_key_cards`] of the local
+/// fields when `None`. A self reference gets the constraint but no line. Returns the line and its two labels.
+pub fn add_foreign_key(
+    d: &mut Diagram,
+    child: ElementId,
+    parent: ElementId,
+    fk: Constraint,
+    cards: Option<(Card, Card)>,
+) -> Option<[ElementId; 3]> {
+    let (child_card, parent_card) = cards.unwrap_or_else(|| {
+        d.get(child)
+            .and_then(|e| e.table())
+            .map_or((Card::ZeroMany, Card::OneOne), |t| {
+                t.foreign_key_cards(&fk.fields)
+            })
+    });
+    let ids = (child != parent).then(|| add_link(d, child, parent, child_card, parent_card));
+    if let Some(t) = table_mut(d, child) {
+        for &i in &fk.fields {
+            if let Some(f) = t.fields.get_mut(i) {
+                f.foreign_key = true;
+            }
+        }
         t.constraints.push(Constraint {
             kind: ConstraintKind::ForeignKey,
-            fields: local,
             references: Some(parent),
-            referenced_fields: keys.iter().map(|k| k.0).collect(),
-            line: Some(line),
-            ..Default::default()
+            line: ids.map(|i| i[0]),
+            ..fk
         });
     }
-    Ok(vec![line, c1, c2])
+    ids
 }
 
 /// Deletes elements the way the editor must in any diagram kind.

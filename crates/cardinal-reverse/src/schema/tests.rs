@@ -56,7 +56,8 @@ fn builds_tables_keys_and_lines() {
             },
         ],
     };
-    let imp = schema_to_imported(&s);
+    let mut imp = schema_to_imported(&s);
+    cardinal_layout::arrange(&mut imp.diagram, &cardinal_layout::LayoutOptions::default());
     let d = &imp.diagram;
     assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
     let ord = d.elements.iter().find(|e| e.text == "order").unwrap();

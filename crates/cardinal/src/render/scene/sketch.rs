@@ -27,15 +27,11 @@ impl Look {
     /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does, with `rough` for an
     /// element that has no roughness of its own.
     pub(super) fn of(e: &Element, rough: f32) -> Self {
-        let roughness = e
-            .extra
-            .get(extra::ROUGHNESS)
-            .and_then(|r| r.parse::<f32>().ok())
-            .unwrap_or(rough);
-        let fill = match e.extra.get(extra::FILL_STYLE).map(String::as_str) {
-            Some("hachure") => FillStyle::Hachure,
-            Some("cross-hatch") => FillStyle::CrossHatch,
-            _ => FillStyle::Solid,
+        let roughness = extra::roughness(&e.extra).map_or(rough, f32::from);
+        let fill = match extra::FillStyle::of(&e.extra) {
+            extra::FillStyle::Hachure => FillStyle::Hachure,
+            extra::FillStyle::CrossHatch => FillStyle::CrossHatch,
+            extra::FillStyle::Solid => FillStyle::Solid,
         };
         Look {
             seed: extra::seed(e.id.0, &e.extra),
@@ -113,12 +109,7 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
 }
 
 fn extent(pts: &[Point]) -> (f32, f32) {
-    let (mut lo, mut hi) = (pts[0], pts[0]);
-    for p in pts {
-        lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
-        hi = Point::new(hi.x.max(p.x), hi.y.max(p.y));
-    }
-    (hi.x - lo.x, hi.y - lo.y)
+    cardinal_core::Rect::around(pts).map_or((0.0, 0.0), |r| (r.w, r.h))
 }
 
 /// The rough.js options Excalidraw passes for an element drawn with `look`, `stroke` and `fill`, `w` by `h` large.

@@ -108,7 +108,7 @@ impl Workspace {
         let ent = cx.entity().downgrade();
         // Clean lines or Excalidraw's hand-drawn look; how rough each stroke is stays a per-element choice.
         let labels = [tr!("inspector.stroke_precise"), "Excalidraw"];
-        let always_hand = d.kind == DiagramKind::Excalidraw;
+        let always_hand = d.kind.spec().whiteboard;
         out.extend((!always_hand).then(|| {
             row(
                 t,

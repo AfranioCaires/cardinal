@@ -224,15 +224,9 @@ impl Workspace {
             .unwrap_or(tools.len());
         let split = link_at.min(2);
         let nav: Vec<Entry> = tools[..split].iter().map(|t| Entry::Tool(*t)).collect();
-        // Only these kinds have a real automatic layout; elsewhere arranging is a matter of taste.
-        let diagram: &[Entry] = match kind {
-            DiagramKind::Conceptual
-            | DiagramKind::Logical
-            | DiagramKind::Document
-            | DiagramKind::OrgChart
-            | DiagramKind::Tree
-            | DiagramKind::MindMap => &[Entry::Organize],
-            _ => &[],
+        let diagram: &[Entry] = match kind.spec().layout {
+            cardinal_core::kinds::Layout::ByHand => &[],
+            _ => &[Entry::Organize],
         };
         let elements: Vec<Entry> = tools[split..link_at]
             .iter()

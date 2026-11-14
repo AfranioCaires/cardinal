@@ -1,4 +1,4 @@
-use cardinal_core::{Diagram, ElementKind, LayerId};
+use cardinal_core::{Diagram, LayerId};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, IntoElement, ParentElement,
@@ -30,12 +30,7 @@ fn active(d: &Diagram, chosen: Option<LayerId>) -> Option<LayerId> {
 fn count(d: &Diagram, index: usize) -> usize {
     d.elements
         .iter()
-        .filter(|e| {
-            !matches!(
-                e.kind,
-                ElementKind::Group | ElementKind::Cardinality(_) | ElementKind::Line(_)
-            )
-        })
+        .filter(|e| e.kind.is_box())
         .filter(|e| d.layer_index(e) == index)
         .count()
 }

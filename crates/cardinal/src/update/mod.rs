@@ -56,7 +56,7 @@ pub enum State {
 /// The running version.
 #[cfg(not(target_family = "wasm"))]
 fn current() -> Version {
-    Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0))
+    Version::parse(crate::panels::about::VERSION).unwrap_or_else(|_| Version::new(0, 0, 0))
 }
 
 impl Workspace {

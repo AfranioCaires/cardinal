@@ -146,7 +146,12 @@ impl Workspace {
         form.busy = true;
         form.error = None;
         cx.notify();
-        let task = cx.background_spawn(async move { cardinal_reverse::live::import_live(&params) });
+        let task = cx.background_spawn(async move {
+            cardinal_reverse::live::import_live(&params).map(|mut imp| {
+                cardinal_layout::arrange(&mut imp.diagram, &Default::default());
+                imp
+            })
+        });
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {

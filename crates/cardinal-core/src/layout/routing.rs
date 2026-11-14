@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::geom::{Point, Rect};
+use crate::kinds::TreeAxis;
 use crate::model::*;
 
 fn parallel_offset(d: &Diagram, le: &Element, l: &Line) -> f32 {
@@ -116,18 +117,14 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
     centre
 }
 
-/// The axis the branches of `d` run along when it is a tree laid out automatically: horizontal (`true`) unless
-/// an org chart grows top to bottom; mind maps always branch sideways, and network cables leave devices by their
-/// sides, keeping clear of the names drawn below them.
+/// The axis the branches of `d` leave their nodes along when it is a tree laid out automatically: horizontal
+/// (`true`) unless the tree grows top to bottom.
 fn tree_axis(d: &Diagram) -> Option<bool> {
-    let down = d
-        .extra
-        .get(crate::extra::TREE_DIRECTION)
-        .is_some_and(|v| v == "down");
-    match d.kind {
-        DiagramKind::OrgChart => Some(!down),
-        DiagramKind::MindMap | DiagramKind::Network => Some(true),
-        _ => None,
+    let down = || crate::extra::tree_down(&d.extra);
+    match d.kind.spec().tree_axis {
+        TreeAxis::None => None,
+        TreeAxis::Sideways => Some(true),
+        TreeAxis::ByDirection => Some(!down()),
     }
 }
 
@@ -230,7 +227,7 @@ pub fn card_end(d: &Diagram, c: &CardLabel) -> Option<(Vec<Point>, bool)> {
     }
     let is_entity = |id: Option<ElementId>| {
         id.and_then(|i| d.get(i))
-            .is_some_and(|e| matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity))
+            .is_some_and(|e| e.kind.is_entity())
     };
     let at_b = if d.kind == DiagramKind::Logical {
         c.at_b

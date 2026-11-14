@@ -2,7 +2,7 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::{layout, ElementKind};
+use cardinal_core::layout;
 use gpui::Context;
 
 impl Workspace {
@@ -15,7 +15,7 @@ impl Workspace {
             .filter(|id| {
                 doc.diagram
                     .get(**id)
-                    .is_some_and(crate::canvas::guides::is_shape)
+                    .is_some_and(cardinal_core::Element::is_top_box)
             })
             .count();
         if picked >= 2 {
@@ -31,7 +31,7 @@ impl Workspace {
         let opts = cardinal_layout::LayoutOptions::default();
         doc.edit(tr!("workspace.edit.arrange"), |d| {
             // Organizing hands the positions back to the layout.
-            d.extra.remove(cardinal_core::extra::MANUAL_LAYOUT);
+            cardinal_core::extra::set_manual_layout(&mut d.extra, false);
             cardinal_layout::arrange(d, &opts)
         });
         self.inspector.invalidate();
@@ -47,7 +47,7 @@ impl Workspace {
             .diagram
             .elements
             .iter()
-            .filter(|e| guides::is_shape(e) && doc.selection.contains(&e.id))
+            .filter(|e| e.is_top_box() && doc.selection.contains(&e.id))
             .map(|e| (e.id, layout::drawn_bounds(e)))
             .collect();
         if shapes.len() < how.needs() {
@@ -82,16 +82,13 @@ impl Workspace {
 /// Lays out the elements in the closure of `sel` as a separate diagram and moves the result back to where the group was, then untangles the whole diagram.
 pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core::ElementId]) {
     let keep = crate::shell::views::expand(d, sel);
-    let is_shape = |e: &cardinal_core::Element| {
-        !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-    };
     let inside = |e: &cardinal_core::Element| {
         keep.contains(&e.id) || e.parent.is_some_and(|p| keep.contains(&p))
     };
     let bounds = |d: &cardinal_core::Diagram| {
         d.elements
             .iter()
-            .filter(|e| inside(e) && is_shape(e) && e.parent.is_none())
+            .filter(|e| inside(e) && cardinal_layout::is_node(e))
             .map(layout::drawn_bounds)
             .reduce(|a, b| a.union(&b))
     };
@@ -103,7 +100,7 @@ pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core
     let ids: Vec<cardinal_core::ElementId> = part
         .elements
         .iter()
-        .filter(|e| is_shape(e) && e.parent.is_none())
+        .filter(|e| cardinal_layout::is_node(e))
         .map(|e| e.id)
         .collect();
     layout::move_elements(&mut part, &ids, before.x - after.x, before.y - after.y);

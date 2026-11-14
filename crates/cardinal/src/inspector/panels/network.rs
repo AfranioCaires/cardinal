@@ -3,8 +3,8 @@ use cardinal_i18n::tr;
 
 use cardinal_core::extra::CIDR;
 use cardinal_core::network::{address_problem, parse_cidr, AddressProblem};
-use cardinal_core::shapes::{self, Glyph};
-use cardinal_core::{Color, Diagram, Element, ElementKind};
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{Color, Diagram, Element};
 use gpui::{AnyElement, Context, IntoElement};
 
 use crate::theme::Tokens;
@@ -16,14 +16,6 @@ const CABLES: [&str; 3] = ["copper", "fiber", "wireless"];
 const FIBER: Color = Color(0xe8, 0x89, 0x0c, 255);
 /// Speeds offered as one-click labels for a cable.
 const SPEEDS: [&str; 4] = ["100 Mb", "1 Gb", "10 Gb", "40 Gb"];
-
-/// The glyph of `e` when it is a registered shape.
-fn glyph_of(e: &Element) -> Option<Glyph> {
-    match &e.kind {
-        ElementKind::Shape { shape } => Some(shapes::glyph(shape)),
-        _ => None,
-    }
-}
 
 /// Which of [`CABLES`] line `e` is drawn as.
 fn cable_of(e: &Element) -> usize {
@@ -37,7 +29,7 @@ impl Workspace {
     /// address cannot be read or a device's falls outside its zone; empty for anything else.
     pub(super) fn section_address(&self, t: &Tokens, d: &Diagram, e: &Element) -> Vec<AnyElement> {
         let mut out = Vec::new();
-        match glyph_of(e) {
+        match e.glyph() {
             Some(Glyph::Device(_)) => {
                 out.push(row(t, tr!("inspector.ip"), self.mono_input(Key::Ip)));
                 let warning = address_problem(d, e).map(|p| match p {

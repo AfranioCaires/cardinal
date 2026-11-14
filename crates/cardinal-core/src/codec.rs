@@ -1,0 +1,133 @@
+//! Small value codecs shared by the import and export crates: escaping, number formatting, unique naming,
+//! the keys Cardinal leaves in foreign files and the flat text of elements with structured content.
+//!
+//! Colors are parsed and written by [`crate::Color::from_hex`], [`crate::Color::to_hex`] and
+//! [`crate::Color::to_hex_alpha`].
+
+use crate::model::{Element, ElementKind};
+
+/// Key Cardinal adds to the shapes it writes into foreign files (a draw.io style, an Excalidraw `customData`),
+/// naming the catalogue shape so it reads back exactly.
+pub const SHAPE_KEY: &str = "cardinalShape";
+
+/// Key next to [`SHAPE_KEY`] naming the bundled service icon a shape shows.
+pub const ICON_KEY: &str = "cardinalIcon";
+
+/// The entity XML and HTML need for `c` in text or in a double-quoted attribute: `&`, `<`, `>` and `"`.
+pub fn xml_entity(c: char) -> Option<&'static str> {
+    match c {
+        '&' => Some("&amp;"),
+        '<' => Some("&lt;"),
+        '>' => Some("&gt;"),
+        '"' => Some("&quot;"),
+        _ => None,
+    }
+}
+
+/// `s` safe in HTML text and in attributes quoted either way: [`xml_entity`] plus `'` as `&#39;`.
+pub fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match (c, xml_entity(c)) {
+            (_, Some(e)) => out.push_str(e),
+            ('\'', None) => out.push_str("&#39;"),
+            (c, None) => out.push(c),
+        }
+    }
+    out
+}
+
+/// `v` rounded to `decimals` places, without a trailing `.0` and never as `-0`.
+///
+/// ```
+/// use cardinal_core::codec::number;
+///
+/// assert_eq!(number(12.0, 3), "12");
+/// assert_eq!(number(0.12345, 3), "0.123");
+/// assert_eq!(number(-0.01, 1), "0");
+/// ```
+pub fn number(v: f32, decimals: i32) -> String {
+    let scale = 10f32.powi(decimals);
+    let r = (v * scale).round() / scale;
+    if r == 0.0 {
+        return "0".into();
+    }
+    format!("{r}")
+}
+
+/// `text` on a single line: runs of white space, line breaks included, made one space, and the ends trimmed.
+pub fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `base` when `taken` says it is free, else `base{sep}2`, `base{sep}3`... the first free one.
+pub fn unique_name(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = base.to_string();
+    let mut n = 1;
+    while taken(&name) {
+        n += 1;
+        name = format!("{base}{sep}{n}");
+    }
+    name
+}
+
+/// The text `e` shows when its content is more than [`Element::text`]: a table's name, then the `rule` line when
+/// given, then one `name: type` line per field; a legend's title then its items. Other elements give their text.
+pub fn flat_text(e: &Element, rule: Option<&str>) -> String {
+    match &e.kind {
+        ElementKind::Table(t) => {
+            let fields: Vec<String> = t
+                .fields
+                .iter()
+                .map(|f| match f.data_type.as_str() {
+                    "" => f.name.clone(),
+                    ty => format!("{}: {ty}", f.name),
+                })
+                .collect();
+            let head = match rule {
+                Some(r) => format!("{}\n{r}", e.text),
+                None => e.text.clone(),
+            };
+            format!("{head}\n{}", fields.join("\n"))
+        }
+        ElementKind::Legend { items } => std::iter::once(e.text.as_str())
+            .chain(items.iter().map(|i| i.text.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => e.text.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_read_back_what_they_write() {
+        let c = crate::Color(0x12, 0xab, 0xef, 0x80);
+        assert_eq!(c.to_hex(), "#12ABEF");
+        assert_eq!(c.to_hex_alpha(), "#12ABEF80");
+        assert_eq!(crate::Color::from_hex(&c.to_hex_alpha()), Some(c));
+        assert_eq!(crate::Color::from_hex("#12abe"), None);
+    }
+
+    #[test]
+    fn escaping_covers_markup_and_both_quotes() {
+        assert_eq!(
+            escape_html("a<b & \"c\" 'd'"),
+            "a&lt;b &amp; &quot;c&quot; &#39;d&#39;"
+        );
+    }
+
+    #[test]
+    fn one_line_collapses_white_space() {
+        assert_eq!(one_line("  a \n\t b  c "), "a b c");
+    }
+
+    #[test]
+    fn unique_names_count_up_from_two() {
+        let used = ["a", "a-2"];
+        assert_eq!(unique_name("a", "-", |n| used.contains(&n)), "a-3");
+        assert_eq!(unique_name("b", "-", |n| used.contains(&n)), "b");
+    }
+}

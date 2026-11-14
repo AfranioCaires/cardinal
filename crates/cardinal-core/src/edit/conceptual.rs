@@ -45,7 +45,7 @@ pub fn connect_conceptual(
         return Err(tr!("core.link.no_links").into());
     }
     match (&ka, &kb) {
-        (x, y) if is_entity(x) && is_entity(y) => {
+        (x, y) if x.is_entity() && y.is_entity() => {
             if a == b {
                 return Ok(self_relationship(d, a));
             }
@@ -61,8 +61,8 @@ pub fn connect_conceptual(
             let c2 = add_card(d, l2, Card::ZeroMany, false);
             Ok(vec![r, l1, c1, l2, c2])
         }
-        (x, K::Relationship) | (K::Relationship, x) if is_entity(x) => {
-            let (e, r) = if is_entity(&ka) { (a, b) } else { (b, a) };
+        (x, K::Relationship) | (K::Relationship, x) if x.is_entity() => {
+            let (e, r) = if ka.is_entity() { (a, b) } else { (b, a) };
             let already = d
                 .lines_of(r)
                 .filter(|l| {
@@ -73,7 +73,7 @@ pub fn connect_conceptual(
             let others = d
                 .neighbors(r)
                 .into_iter()
-                .filter(|n| *n != e && d.get(*n).is_some_and(|x| is_entity(&x.kind)))
+                .filter(|n| *n != e && d.get(*n).is_some_and(|x| x.kind.is_entity()))
                 .count();
             if already >= 2 || (already == 1 && others > 0) {
                 return Err(tr!("core.link.already_in_relationship").into());
@@ -175,13 +175,7 @@ pub fn attach_attribute(
         return vec![id];
     };
     let (oid, ob, okind) = o;
-    if !matches!(
-        okind,
-        ElementKind::Entity
-            | ElementKind::AssociativeEntity
-            | ElementKind::Relationship
-            | ElementKind::Attribute(_)
-    ) {
+    if !okind.takes_attributes() {
         return vec![create(d, attr, at)];
     }
     let left = at.x < ob.center().x;
@@ -223,18 +217,10 @@ pub fn add_attribute(d: &mut Diagram, owner: ElementId, text: &str) -> Vec<Eleme
         Some((n, ty)) => (n.trim(), ty.trim()),
         None => (text, ""),
     };
-    let Some((ob, ok)) = d.get(owner).map(|o| {
-        (
-            layout::drawn_bounds(o),
-            matches!(
-                o.kind,
-                ElementKind::Entity
-                    | ElementKind::AssociativeEntity
-                    | ElementKind::Relationship
-                    | ElementKind::Attribute(_)
-            ),
-        )
-    }) else {
+    let Some((ob, ok)) = d
+        .get(owner)
+        .map(|o| (layout::drawn_bounds(o), o.kind.takes_attributes()))
+    else {
         return Vec::new();
     };
     if !ok || name.is_empty() {
@@ -276,9 +262,9 @@ fn place_attribute(
 ) -> Vec<ElementId> {
     let w = attribute_width(name);
     let (x, dir) = if left {
-        (ob.x - 28.0 - w, 1u8)
+        (ob.x - ATTRIBUTE_GAP - w, 1u8)
     } else {
-        (ob.right() + 28.0, 0u8)
+        (ob.right() + ATTRIBUTE_GAP, 0u8)
     };
     let taken = |y: f32| {
         d.elements.iter().any(|e| {
@@ -293,7 +279,7 @@ fn place_attribute(
         if !taken(y) {
             break;
         }
-        y += 20.0;
+        y += ATTRIBUTE_ROW;
     }
     let a = Attribute {
         identifier,
@@ -302,7 +288,7 @@ fn place_attribute(
     };
     let id = d.add(
         ElementKind::Attribute(a),
-        Rect::new(x.round(), y.round(), w, 14.0),
+        Rect::new(x.round(), y.round(), w, ATTRIBUTE_H),
         name,
     );
     let l = add_line(d, owner, id, true);

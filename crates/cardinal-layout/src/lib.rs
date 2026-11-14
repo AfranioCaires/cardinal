@@ -4,77 +4,87 @@
 //! everything else untouched. It sits above `cardinal-core` and below the editor, which
 //! calls it from the "arrange" commands.
 //!
-//! * [`layout_conceptual`] lays out an entity-relationship diagram. Each entity or
-//!   relationship becomes a block together with its attributes, and the blocks are
-//!   arranged with [`sugiyama`].
-//! * [`layout_logical`] does the same for tables, using foreign keys as edges.
-//! * [`tidy`] and [`tidy_with`] only resolve overlaps for any diagram kind, moving as
-//!   little as possible.
-//! * [`sugiyama`] is the layered graph drawing engine shared by the first two. It works on
-//!   plain sizes and edge index pairs and knows nothing about diagrams.
+//! [`arrange`] picks the engine for the diagram kind:
 //!
-//! All entry points take a [`LayoutOptions`]. After placing nodes, the layout functions
-//! reset every line to a straight center-to-center segment so routing is recomputed when
-//! drawing. Results are deterministic: ties are broken by element id.
+//! * entity-relationship diagrams: each entity or relationship becomes a block together with its attributes, and
+//!   the blocks are arranged with [`sugiyama`];
+//! * logical models: the same for tables, using foreign keys as edges;
+//! * org charts and trees: tidy trees; mind maps: branches grown sideways from their central topics;
+//! * every other kind: only overlap removal ([`tidy`]), which also serves to tidy a selection.
+//!
+//! [`sugiyama`] is the layered graph drawing engine shared by the first two. It works on plain sizes and edge
+//! index pairs and knows nothing about diagrams. After placing nodes, the layouts reset every line to a straight
+//! center-to-center segment so routing is recomputed when drawing. Results are deterministic: ties are broken by
+//! element id.
 
 mod common;
 mod conceptual;
 mod logical;
-/// Mind maps grown sideways from their central topics.
 mod mind;
 pub mod sugiyama;
 mod tidy;
-/// Tidy trees for org charts and other hierarchies.
 mod tree;
 
-pub use common::LayoutOptions;
-pub use conceptual::layout_conceptual;
-pub use logical::layout_logical;
-pub use mind::layout_mind;
-pub use tidy::{tidy, tidy_with};
-pub use tree::layout_tree;
+pub use common::{is_node, LayoutOptions};
+pub use tidy::tidy;
 
-/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, and only
-/// overlap removal ([`tidy_with`]) for every other kind, whose drawings are left in the shape they were made.
+use conceptual::layout_conceptual;
+use logical::layout_logical;
+use mind::layout_mind;
+use tree::layout_tree;
+
+/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, tidy trees
+/// and mind maps for theirs, and only overlap removal ([`tidy`]) for every other kind, whose drawings are left in
+/// the shape they were made.
 pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
-    match d.kind {
-        cardinal_core::DiagramKind::Logical | cardinal_core::DiagramKind::Document => {
-            layout_logical(d, opts)
-        }
-        cardinal_core::DiagramKind::Conceptual => layout_conceptual(d, opts),
-        cardinal_core::DiagramKind::OrgChart | cardinal_core::DiagramKind::Tree => {
-            let down = d
-                .extra
-                .get(cardinal_core::extra::TREE_DIRECTION)
-                .is_some_and(|v| v == "down");
-            layout_tree(d, opts, !down)
-        }
-        cardinal_core::DiagramKind::MindMap => layout_mind(d, opts),
-        _ => tidy_with(d, &[], opts),
+    match engine(d.kind) {
+        Engine::Logical => layout_logical(d, opts),
+        Engine::Conceptual => layout_conceptual(d, opts),
+        Engine::Tree => layout_tree(d),
+        Engine::Mind => layout_mind(d),
+        Engine::Tidy => tidy(d, &[]),
+    }
+}
+
+/// The layout [`arrange`] runs on a diagram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Engine {
+    Logical,
+    Conceptual,
+    Tree,
+    Mind,
+    /// Only overlap removal, for kinds laid out by hand.
+    Tidy,
+}
+
+/// The engine for diagrams of `kind`. Every kind whose [`cardinal_core::kinds::KindSpec::layout`] is not
+/// [`ByHand`](cardinal_core::kinds::Layout::ByHand) needs one other than [`Engine::Tidy`]; a test checks it.
+fn engine(kind: cardinal_core::DiagramKind) -> Engine {
+    use cardinal_core::DiagramKind as K;
+    match kind {
+        K::Logical | K::Document => Engine::Logical,
+        K::Conceptual => Engine::Conceptual,
+        K::OrgChart | K::Tree => Engine::Tree,
+        K::MindMap => Engine::Mind,
+        _ => Engine::Tidy,
     }
 }
 
 /// Whether diagrams of `kind` are always laid out automatically, so every edit that adds or links nodes runs
 /// [`arrange`] again.
-pub fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
-    matches!(
-        kind,
-        cardinal_core::DiagramKind::OrgChart
-            | cardinal_core::DiagramKind::Tree
-            | cardinal_core::DiagramKind::MindMap
-    )
+fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
+    kind.spec().layout == cardinal_core::kinds::Layout::Itself
 }
 
-/// Whether `d` lays itself out right now: it is [`self_arranging`] and nobody placed its nodes by hand.
+/// Whether `d` lays itself out right now: its kind lays itself out and nobody placed its nodes by hand.
 pub fn arranges_itself(d: &cardinal_core::Diagram) -> bool {
-    self_arranging(d.kind) && !d.extra.contains_key(cardinal_core::extra::MANUAL_LAYOUT)
+    self_arranging(d.kind) && !cardinal_core::extra::manual_layout(&d.extra)
 }
 
 /// Records that the user placed nodes of `d` by hand, so [`keep_arranged`] stops moving them.
 pub fn placed_by_hand(d: &mut cardinal_core::Diagram) {
     if self_arranging(d.kind) {
-        d.extra
-            .insert(cardinal_core::extra::MANUAL_LAYOUT.into(), "true".into());
+        cardinal_core::extra::set_manual_layout(&mut d.extra, true);
     }
 }
 

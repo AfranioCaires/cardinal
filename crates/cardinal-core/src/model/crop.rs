@@ -59,7 +59,6 @@ impl Crop {
         }
     }
 
-    /// Whether it shows the whole image.
     pub fn is_whole(&self) -> bool {
         self.x <= 0.5
             && self.y <= 0.5

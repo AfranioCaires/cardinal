@@ -129,10 +129,10 @@ impl TextExport {
 
     /// Produces the export text for `d`.
     pub fn render(self, d: &Diagram) -> String {
-        let converted;
-        let d = if self.wants_tables() && d.kind == DiagramKind::Conceptual {
-            converted = cardinal_core::convert::convert(d, &Default::default()).logical;
-            &converted
+        let logical;
+        let d = if self.wants_tables() {
+            logical = crate::panels::sql::as_logical(d);
+            &*logical
         } else {
             d
         };
@@ -196,7 +196,7 @@ mod tests {
         assert!(has_sql(DiagramKind::Conceptual));
         assert!(has_sql(DiagramKind::Logical));
         for k in DiagramKind::ALL {
-            let data = matches!(k, DiagramKind::Conceptual | DiagramKind::Logical);
+            let data = k.is_relational();
             assert_eq!(has_sql(k), data, "{k:?}");
         }
         assert!(TextExport::all(Some(DiagramKind::OrgChart)).is_empty());
@@ -212,7 +212,7 @@ mod tests {
         for k in DiagramKind::ALL {
             let d = crate::templates::Template::ALL
                 .into_iter()
-                .find(|t| t.kind() == k)
+                .find(|t| t.kind == k)
                 .map(|t| t.build());
             let Some(d) = d else { continue };
             for f in TextExport::all(Some(k)) {

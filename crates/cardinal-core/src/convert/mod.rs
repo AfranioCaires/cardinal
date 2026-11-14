@@ -113,7 +113,6 @@ use specializations::*;
 
 /// Rank of a cardinality in brModelo 3's `TiposCard` order, `(1,1)` < `(0,1)` < `(1,n)` < `(0,n)`, which the relationship rules use to pick which end is the "one" side.
 pub fn card_ordinal(c: Card) -> u8 {
-    // Legacy TiposCard order; the conversion rules compare these ordinals.
     match c {
         Card::OneOne => 0,
         Card::ZeroOne => 1,
@@ -196,7 +195,7 @@ pub fn convert(src: &Diagram, opts: &Options) -> Conversion {
     );
     cx.rename = naming == 0;
 
-    let entities: Vec<&Element> = src.elements.iter().filter(|e| is_entity(&e.kind)).collect();
+    let entities: Vec<&Element> = src.elements.iter().filter(|e| e.kind.is_entity()).collect();
     for e in &entities {
         let t = cx.new_table(
             cx.name(&e.text),

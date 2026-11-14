@@ -1,0 +1,22 @@
+[error]
+json = "invalid JSON: {detail}"
+unreadable = "the file could not be read"
+missing = "the file has no {part}"
+empty = "the file holds no diagram"
+
+[warn]
+laid_out = "the file holds no diagram layout; the model was laid out automatically"
+vs_layouts = "Visual Studio keeps diagram layouts in separate files"
+loose_lines = "{diagram}: {count} line(s) with an end Cardinal could not attach"
+loose_line = "{diagram}: a line has an end Cardinal could not attach"
+loose_relations = "{count} relation(s) have an end that touches no element; it was kept where UMLet drew it"
+unreadable_part = "{part} could not be read: {error}"
+table_views = "{count} table or matrix view(s) were not imported; their elements are in the model"
+missing_table = "the project has no {table} table; what it holds was left out"
+unparsed_definitions = "{count} definition(s) could not be read and were skipped"
+invalid_utf8 = "the file is not valid UTF-8; unreadable characters were replaced"
+custom_element = "{name}: custom element drawn as a box with its text"
+plots = "{count} chart(s) (PlotGrid) were not imported"
+unsupported_block = "@start{what} diagrams are not supported; that block was skipped"
+c4_empty = "a C4 block had no elements Cardinal could draw"
+nothing_drawn = "a diagram had nothing Cardinal could draw"

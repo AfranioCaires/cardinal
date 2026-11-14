@@ -7,7 +7,7 @@
 //! and in UML diagrams their text is drawn beside the middle of the route.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Diagram, DiagramKind, Element, ElementKind, LineEnd, Marker, Point, Rect};
+use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect};
 use gpui::Rgba;
 
 use super::*;
@@ -46,7 +46,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     if pts.len() < 2 {
         return;
     }
-    if d.kind == DiagramKind::Excalidraw {
+    if d.kind.spec().whiteboard {
         if l.a.element.is_some() {
             trim_start(&mut pts);
         }
@@ -69,7 +69,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         .map(|c| cx.adapt(rgba(c)))
         .filter(|_| !cx.p.highlight.contains(&e.id))
         .unwrap_or(ink);
-    let width = if d.kind == DiagramKind::Excalidraw {
+    let width = if d.kind.spec().whiteboard {
         l.width
     } else {
         (l.width * 1.2).clamp(1.0, 6.0)
@@ -90,7 +90,7 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
     }
     let (_, tc) = cx.state(e.id);
     let tc = cx.text_color(e, tc);
-    let board = (d.kind == DiagramKind::Excalidraw).then_some(width);
+    let board = (d.kind.spec().whiteboard).then_some(width);
     let reach = [0.0, 30.0][(l.bends == cardinal_core::Bends::Curved) as usize];
     let ends = [
         (&l.a, pts[0], back_along(pts.iter(), reach)),

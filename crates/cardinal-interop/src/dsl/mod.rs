@@ -21,8 +21,8 @@ use cardinal_core::Diagram;
 
 pub use build::place_new;
 pub use keywords::keyword;
-// print(parse(print(d))) must equal print(d).
 pub use print::print;
+pub(crate) use print::quote;
 
 /// A syntax or semantic error in DSL text, with its 1-based position.
 ///

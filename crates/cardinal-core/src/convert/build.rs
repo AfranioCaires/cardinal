@@ -83,51 +83,10 @@ pub(super) fn build(
         if a == b {
             continue;
         }
-        let ra = d.get(a).unwrap().bounds;
-        let rb = d.get(b).unwrap().bounds;
-        let line_id = ElementId(next);
-        next += 1;
-        let line = Line {
-            a: LineEnd {
-                element: Some(a),
-                arrow: false,
-                ..Default::default()
-            },
-            b: LineEnd {
-                element: Some(b),
-                arrow: true,
-                ..Default::default()
-            },
-            points: vec![ra.center(), rb.center()],
-            ..Line::default()
-        };
-        d.elements.push(Element::new(
-            line_id,
-            ElementKind::Line(line),
-            Rect::default(),
-            "",
-        ));
-        for (card, at_b, anchor) in [
-            (l.card_a, false, ra.center()),
-            (l.card_b, true, rb.center()),
-        ] {
-            let cid = ElementId(next);
-            next += 1;
-            d.elements.push(Element::new(
-                cid,
-                ElementKind::Cardinality(CardLabel {
-                    card,
-                    role: String::new(),
-                    line: Some(line_id),
-                    manual: false,
-                    at_b,
-                }),
-                Rect::new(anchor.x, anchor.y, 35.0, 15.0),
-                "",
-            ));
-        }
+        let [line_id, ..] = crate::edit::add_link(&mut d, a, b, l.card_a, l.card_b);
         link_line.insert(li, line_id);
     }
+    next = d.next_id().0;
 
     for (ti, t) in cx.tables.iter().enumerate().filter(|(_, t)| t.alive) {
         let mut cons = Vec::new();

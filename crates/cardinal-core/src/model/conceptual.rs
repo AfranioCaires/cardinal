@@ -101,17 +101,23 @@ impl SqlHints {
     ///
     /// The order is `NOT NULL`, `DEFAULT`, `AUTO_INCREMENT`; the result is empty when nothing is set.
     pub fn complement(&self) -> String {
-        let default =
-            (!self.default.trim().is_empty()).then(|| format!("DEFAULT {}", self.default.trim()));
-        [
-            self.not_null.then(|| "NOT NULL".to_string()),
-            default,
-            self.auto_increment.then(|| "AUTO_INCREMENT".to_string()),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ")
+        super::Complement {
+            not_null: self.not_null.then_some(true),
+            default: Some(self.default.clone()),
+            auto_increment: self.auto_increment,
+            rest: Vec::new(),
+        }
+        .write()
+    }
+}
+
+impl Attribute {
+    /// Whether the attribute holds several values: flagged multivalued, with a maximum of `n` or above one. A
+    /// maximum that is not a number counts as one. Such attributes become a table of their own.
+    pub fn is_multivalued(&self) -> bool {
+        let max = self.card_max.trim();
+        self.multivalued
+            && (max.eq_ignore_ascii_case("n") || max.parse::<usize>().is_ok_and(|k| k > 1))
     }
 }
 

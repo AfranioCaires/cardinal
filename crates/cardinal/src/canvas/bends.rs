@@ -33,7 +33,7 @@ fn control(d: &Diagram, e: &Element) -> Vec<Point> {
 /// Excalidraw boards, the handles that add a bend sit on the curve halfway between two bends.
 pub fn handles(d: &Diagram, e: &Element) -> Vec<(Point, Bend)> {
     let pts = control(d, e);
-    let through = d.kind == cardinal_core::DiagramKind::Excalidraw
+    let through = d.kind.spec().whiteboard
         && e.line()
             .is_some_and(|l| l.bends == cardinal_core::Bends::Curved);
     let mut out = Vec::new();
@@ -58,7 +58,7 @@ impl Workspace {
         let e = doc.diagram.get(doc.selection[0])?;
         let routed = cardinal_core::route::lookup(&doc.diagram, e).is_some()
             || cardinal_core::uml::message_route(&doc.diagram, e).is_some();
-        let freehand = e.extra.contains_key(cardinal_core::extra::FREEHAND);
+        let freehand = cardinal_core::extra::freehand(&e.extra);
         (e.line().is_some() && !routed && !freehand && doc.diagram.pickable(e))
             .then_some((&doc.diagram, e))
     }
@@ -70,7 +70,7 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    /// The bend handle under `p`, within 5 pixels.
+    /// The bend handle under `p`, within 6 pixels.
     pub(crate) fn bend_at(&self, p: Point) -> Option<(ElementId, Bend)> {
         let (d, e) = self.bendable()?;
         let zoom = self.doc()?.zoom;

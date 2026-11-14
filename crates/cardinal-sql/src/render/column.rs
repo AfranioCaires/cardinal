@@ -8,8 +8,41 @@ use cardinal_core::model::*;
 use cardinal_i18n::tr;
 
 use super::{problem, problem_fix, Ctx};
-use crate::types::{Complement, SqlType};
+use crate::types::SqlType;
 use crate::{Dialect, Fix, Problem, Severity};
+
+/// Whether a key is written inline on its column, and under which name.
+#[derive(Clone, Copy)]
+pub(crate) enum Inline<'a> {
+    No,
+    Unnamed,
+    Named(&'a str),
+}
+
+impl<'a> Inline<'a> {
+    /// [`Inline::Unnamed`] when `yes`, otherwise [`Inline::No`].
+    pub fn unnamed_if(yes: bool) -> Self {
+        Self::named_if(yes, None)
+    }
+
+    /// [`Inline::No`] unless `yes`; then named when `name` is.
+    pub fn named_if(yes: bool, name: Option<&'a str>) -> Self {
+        match (yes, name) {
+            (false, _) => Inline::No,
+            (true, None) => Inline::Unnamed,
+            (true, Some(n)) => Inline::Named(n),
+        }
+    }
+
+    /// ` [CONSTRAINT name] kw`, or nothing for [`Inline::No`].
+    fn clause(self, kw: &str) -> String {
+        match self {
+            Inline::No => String::new(),
+            Inline::Unnamed => format!(" {kw}"),
+            Inline::Named(n) => format!(" CONSTRAINT {n} {kw}"),
+        }
+    }
+}
 
 impl Ctx<'_> {
     /// Resolves the type of `f` for the target dialect.
@@ -18,49 +51,31 @@ impl Ctx<'_> {
     /// clauses removed (the type carries that information, for example `SERIAL`). In
     /// `Generic` the user's text is returned as typed.
     pub fn field_type(&self, f: &Field) -> (SqlType, String, String) {
-        let t = SqlType::parse(&f.data_type);
         if self.generic() {
             return (
-                t,
+                SqlType::parse(&f.data_type),
                 f.data_type.trim().to_string(),
                 f.complement.trim().to_string(),
             );
         }
-        let comp = Complement::parse(&f.complement);
-        let t = if comp.auto_increment {
-            t.with_auto()
-        } else {
-            t
-        };
+        let t = SqlType::of(f);
         let text = t.render(self.d);
         (t, text, Complement::strip_auto(&f.complement))
     }
 
-    /// Dialect-independent type of `f`, with auto-increment folded into the type.
-    pub fn canonical(f: &Field) -> SqlType {
-        let t = SqlType::parse(&f.data_type);
-        if Complement::parse(&f.complement).auto_increment {
-            t.with_auto()
-        } else {
-            t
-        }
-    }
-
     /// Renders one column: `name type complement [CONSTRAINT n] PRIMARY KEY [CONSTRAINT n] UNIQUE`.
     ///
-    /// `pk` and `unique` are `None` when the column does not carry that inline constraint,
-    /// and `Some(name)` when it does (with `Some(None)` meaning unnamed). Reports a missing
-    /// type as an error with a [`Fix::SetType`], dialect notes on the type, and SQLite
+    /// Reports a missing type as an error with a [`Fix::SetType`], dialect notes on the type, and SQLite
     /// auto-increment columns that are not the primary key, which SQLite cannot honour.
     pub fn column_def(
         &self,
         e: &Element,
         f: &Field,
-        pk: Option<Option<&str>>,
-        unique: Option<Option<&str>>,
+        pk: Inline,
+        unique: Inline,
         problems: &mut Vec<Problem>,
     ) -> String {
-        if f.data_type.trim().is_empty() {
+        if crate::checks::untyped(f) {
             problem_fix(
                 problems,
                 e.id,
@@ -98,19 +113,9 @@ impl Ctx<'_> {
                 l.push_str(part);
             }
         }
-        let named = |kw: &str, n: Option<&str>| match n {
-            Some(n) => format!(" CONSTRAINT {n} {kw}"),
-            None => format!(" {kw}"),
-        };
         let sqlite_auto = self.d == Dialect::Sqlite && ty.is_auto();
         match pk {
-            Some(n) => {
-                l.push_str(&named("PRIMARY KEY", n));
-                if sqlite_auto {
-                    l.push_str(" AUTOINCREMENT");
-                }
-            }
-            None if sqlite_auto => problem(
+            Inline::No if sqlite_auto => problem(
                 problems,
                 e.id,
                 Severity::Warning,
@@ -120,11 +125,15 @@ impl Ctx<'_> {
                     field = f.name
                 ),
             ),
-            None => {}
+            Inline::No => {}
+            _ => {
+                l.push_str(&pk.clause("PRIMARY KEY"));
+                if sqlite_auto {
+                    l.push_str(" AUTOINCREMENT");
+                }
+            }
         }
-        if let Some(n) = unique {
-            l.push_str(&named("UNIQUE", n));
-        }
+        l.push_str(&unique.clause("UNIQUE"));
         if self.d == Dialect::MySql && self.opts.include_comments && !f.dictionary.trim().is_empty()
         {
             l.push_str(&format!(" COMMENT {}", self.literal(&f.dictionary)));

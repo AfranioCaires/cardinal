@@ -3,7 +3,7 @@
 # Usage: scripts/package-macos.sh <target-triple>
 set -euo pipefail
 target="$1"
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+version="${CARDINAL_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 arch="${target%%-*}"
 [ "$arch" = "x86_64" ] && arch=x64
 logo=crates/cardinal/assets/logo

@@ -9,7 +9,7 @@ use gpui::{
 use gpui_component::input::{Enter, Escape, MoveDown, MoveUp};
 
 use crate::io::Background;
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};

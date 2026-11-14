@@ -1,16 +1,16 @@
-use cardinal_core::extra::STATUS;
-use cardinal_core::shapes::{Glyph, STATUSES};
+use cardinal_core::extra::Status;
+use cardinal_core::shapes::Glyph;
 use cardinal_core::Element;
 
 use super::*;
 use crate::render::glyphs;
 
 /// The dot color of feature status `status`: grey until started, amber while in progress, green when done.
-fn status_color(s: &Style, status: &str) -> Rgba {
+fn status_color(s: &Style, status: Status) -> Rgba {
     match status {
-        "doing" => gpui::rgb(0xe8890c),
-        "done" => gpui::rgb(0x2f9e44),
-        _ => s.t.ink_muted,
+        Status::Planned => s.t.ink_muted,
+        Status::Doing => gpui::rgb(0xe8890c),
+        Status::Done => gpui::rgb(0x2f9e44),
     }
 }
 
@@ -19,7 +19,7 @@ pub(super) fn feature(cx: &mut Ctx, e: &Element, s: &Style) {
     let Style {
         ink, tc, fill, b, ..
     } = *s;
-    let status = e.extra.get(STATUS).map_or(STATUSES[0], String::as_str);
+    let status = Status::of(&e.extra);
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(fill),

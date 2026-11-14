@@ -1,0 +1,6 @@
+approximated = "{what} ({cells})"
+cells.one = "{n} célula"
+cells.other = "{n} células"
+linked_image = "imagem vinculada desenhada como retângulo"
+shape_as = "forma \"{name}\" desenhada como {shape}"
+arrow_as = "seta \"{name}\" aproximada"

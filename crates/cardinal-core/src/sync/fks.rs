@@ -129,27 +129,14 @@ pub(super) fn reconcile_fks(
                 )
             })
             .unwrap_or((Card::ZeroMany, Card::OneOne));
-        let line = edit::add_line(result, child, parent, true);
-        if let Some(l) = result.get_mut(line).and_then(|e| e.line_mut()) {
-            l.b.arrow = true;
-        }
-        edit::add_card(result, line, ca, false);
-        edit::add_card(result, line, cb, true);
-        if let Some(ElementKind::Table(t)) = result.get_mut(child).map(|e| &mut e.kind) {
-            for &i in &local {
-                t.fields[i].foreign_key = true;
-            }
-            t.constraints.push(Constraint {
-                kind: ConstraintKind::ForeignKey,
-                fields: local,
-                references: Some(parent),
-                referenced_fields: remote,
-                line: Some(line),
-                on_update: tc.on_update.clone(),
-                on_delete: tc.on_delete.clone(),
-                name: String::new(),
-            });
-        }
+        let fk = Constraint {
+            fields: local,
+            referenced_fields: remote,
+            on_update: tc.on_update.clone(),
+            on_delete: tc.on_delete.clone(),
+            ..Default::default()
+        };
+        edit::add_foreign_key(result, child, parent, fk, Some((ca, cb)));
         let name = result
             .get(child)
             .map(|e| e.text.clone())

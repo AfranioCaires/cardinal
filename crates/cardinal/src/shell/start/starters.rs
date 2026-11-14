@@ -1,8 +1,7 @@
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::rc::Rc;
 
-use cardinal_core::Diagram;
+use cardinal_core::{Diagram, Rect};
 use gpui::{canvas, div, prelude::*, AnyElement, Bounds, Pixels};
 
 use crate::render::paint::{self, View};
@@ -34,9 +33,8 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
     })
 }
 
-/// Scales and centers diagram `d` inside `b`, never past its real size.
-fn fit(d: &Diagram, b: Bounds<Pixels>) -> View {
-    let r = scene::bounds(d);
+/// Scales and centers drawing area `r` inside `b`, never past its real size.
+fn fit(r: Rect, b: Bounds<Pixels>) -> View {
     let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
     let pad = 10.0;
     let z = ((w - pad * 2.0) / r.w.max(1.0))
@@ -60,24 +58,15 @@ pub(super) fn cover(s: Template, t: &Tokens) -> AnyElement {
 
 /// Diagram `d` drawn small in the three tones of theme `t`, whatever its own colors.
 pub(super) fn picture(d: &Diagram, t: &Tokens) -> AnyElement {
-    let none = HashSet::new();
     let light = Tokens::light();
-    let mut prims = scene::build(
-        d,
-        &Paint {
-            t: &light,
-            highlight: &none,
-            dim_others: false,
-            keep_ink: false,
-        },
-    );
+    let mut prims = scene::build(d, &Paint::plain(&light));
+    let r = scene::bounds_of(d, &prims);
     mono::monochrome(&mut prims, &mono::Tones::of(t));
     let prims = Rc::new(prims);
-    let d = d.clone();
     canvas(
         |_, _, _| {},
         move |b, _, window, cx| {
-            let v = fit(&d, b);
+            let v = fit(r, b);
             window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
                 paint::paint(&prims, &v, window, cx)
             });

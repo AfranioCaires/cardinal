@@ -4,20 +4,17 @@ use std::collections::HashSet;
 
 use crate::model::*;
 
-/// Moves `ids` by `(dx, dy)`, with their children and everything they hold.
+/// Moves `ids` by `(dx, dy)`, with everything they hold and the [descendants](Diagram::descendants) of all of those.
 ///
 /// A line moves wholesale when it is selected or both of its ends are. A line with
 /// one moved end follows only that end and drags the adjacent bend along so an
 /// orthogonal segment stays orthogonal. Cardinality labels move only when manually
 /// placed, because the others follow their line.
 pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
-    let mut set: HashSet<ElementId> = ids.iter().copied().collect();
-    set.extend(d.held_by(ids));
-    for e in &d.elements {
-        if e.parent.is_some_and(|p| set.contains(&p)) {
-            set.insert(e.id);
-        }
-    }
+    let mut moved: Vec<ElementId> = ids.to_vec();
+    moved.extend(d.held_by(ids));
+    let mut set: HashSet<ElementId> = moved.iter().copied().collect();
+    set.extend(d.descendants(&moved));
     let lines_whole: HashSet<ElementId> = d
         .elements
         .iter()
@@ -81,13 +78,10 @@ pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
 /// Adds children, held elements, lines whose both ends are inside, then the cardinality labels of
 /// those lines. The result is in diagram paint order.
 pub fn closure(d: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
-    let mut set: HashSet<ElementId> = ids.iter().copied().collect();
-    set.extend(d.held_by(ids));
-    for e in &d.elements {
-        if e.parent.is_some_and(|p| set.contains(&p)) {
-            set.insert(e.id);
-        }
-    }
+    let mut moved: Vec<ElementId> = ids.to_vec();
+    moved.extend(d.held_by(ids));
+    let mut set: HashSet<ElementId> = moved.iter().copied().collect();
+    set.extend(d.descendants(&moved));
     for e in &d.elements {
         if let Some(l) = e.line() {
             if [l.a.element, l.b.element]

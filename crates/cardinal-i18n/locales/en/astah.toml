@@ -1,0 +1,9 @@
+[error]
+no_model = "the archive has no Astah model (EntityStore)"
+corrupt = "cannot decode the Astah model: {detail}"
+not_astah = "not an Astah project"
+
+[warn]
+table_view = "{diagram}: {kind} is a table view, which Cardinal does not draw; its model elements are kept in the other diagrams"
+loose_line = "{diagram}: line {line} has an end Cardinal could not attach"
+plain_shape = "{diagram}: {count} × {presentation} drawn as a plain shape"

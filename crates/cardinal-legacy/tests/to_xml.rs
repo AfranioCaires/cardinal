@@ -122,7 +122,7 @@ fn signature_with(d: &Diagram, loose: bool) -> Vec<String> {
                 }
                 _ => {}
             }
-            if !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
+            if !e.kind.is_connector() {
                 s += &format!(
                     " bounds=({},{},{},{})",
                     r(e.bounds.x),
@@ -135,7 +135,8 @@ fn signature_with(d: &Diagram, loose: bool) -> Vec<String> {
                 .extra
                 .iter()
                 .filter(|(k, _)| {
-                    k.as_str() != "legacy_class" && k.as_str() != cardinal_core::extra::ORIGIN
+                    k.as_str() != cardinal_legacy::LEGACY_CLASS
+                        && k.as_str() != cardinal_core::extra::ORIGIN
                 })
                 .collect();
             extra.sort();
@@ -182,11 +183,12 @@ fn xml_round_trip_on_every_fixture() {
     assert_eq!(bad, 0);
 }
 
+/// Compares each fixture with the copy the legacy app saved after loading Cardinal's output, from the
+/// folder named by `CARDINAL_LEGACY_SAVED`. Run with `cargo test -p cardinal-legacy -- --ignored`.
 #[test]
+#[ignore = "needs CARDINAL_LEGACY_SAVED pointing at files saved by the legacy app"]
 fn legacy_app_saves_what_it_loaded() {
-    let Ok(dir) = std::env::var("CARDINAL_LEGACY_SAVED") else {
-        return;
-    };
+    let dir = std::env::var("CARDINAL_LEGACY_SAVED").expect("CARDINAL_LEGACY_SAVED is not set");
     let mut bad = 0;
     let mut checked = 0;
     for (n, d) in fixtures() {
@@ -215,5 +217,6 @@ fn legacy_app_saves_what_it_loaded() {
         }
     }
     eprintln!("{checked} files saved by the legacy app checked");
+    assert!(checked > 0, "no saved copies found in {dir}");
     assert_eq!(bad, 0);
 }

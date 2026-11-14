@@ -21,7 +21,6 @@ impl Node {
         }
     }
 
-    /// Value of attribute `key`.
     pub fn attr(&self, key: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -49,7 +48,6 @@ impl Node {
         self
     }
 
-    /// Removes attribute `key`.
     pub fn unset(&mut self, key: &str) {
         self.attrs.retain(|(k, _)| k != key);
     }
@@ -103,14 +101,13 @@ impl Node {
 pub(crate) fn escape_into(out: &mut String, s: &str) {
     for ch in s.chars() {
         match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
             '\n' => out.push_str("&#xa;"),
             '\t' => out.push_str("&#9;"),
             '\r' => {}
-            c => out.push(c),
+            c => match cardinal_core::codec::xml_entity(c) {
+                Some(e) => out.push_str(e),
+                None => out.push(c),
+            },
         }
     }
 }
@@ -145,9 +142,9 @@ pub(crate) fn parse(xml: &str) -> Result<Node, Error> {
                 .push_str(&c.xml_content(XmlVersion::Implicit1_0)),
             Event::GeneralRef(r) => {
                 let name = r.into_inner();
-                let resolved = resolve_entity(&name)
+                let resolved = cardinal_readers::xml::entity(&name)
                     .ok_or_else(|| Error::Xml(format!("unknown entity &{name};")))?;
-                top(&mut stack).text.push_str(&resolved);
+                top(&mut stack).text.push(resolved);
             }
             Event::Eof => break,
             _ => {}
@@ -180,25 +177,4 @@ fn start(s: &BytesStart<'_>) -> Result<Node, Error> {
             .push((a.key.as_ref().to_string(), value.into_owned()));
     }
     Ok(node)
-}
-
-/// Resolves a predefined XML entity or a numeric character reference given without `&` and `;`.
-pub(crate) fn resolve_entity(name: &str) -> Option<String> {
-    let named = match name {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        _ => None,
-    };
-    if let Some(c) = named {
-        return Some(c.to_string());
-    }
-    let num = name.strip_prefix('#')?;
-    let code = match num.strip_prefix(['x', 'X']) {
-        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-        None => num.parse().ok()?,
-    };
-    char::from_u32(code).map(String::from)
 }

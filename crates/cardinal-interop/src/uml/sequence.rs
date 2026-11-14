@@ -26,7 +26,7 @@ enum Step {
 /// horizontally. Messages with a free end are left out. A fragment opens before a message at the same height
 /// and closes after it.
 fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
-    let mut lifelines: Vec<&Element> = shapes(d, &["uml_lifeline"]).collect();
+    let mut lifelines: Vec<&Element> = shapes_drawn(d, |g| g == Glyph::Lifeline).collect();
     lifelines.sort_by(|a, b| a.bounds.x.total_cmp(&b.bounds.x));
     let ids = idents(lifelines.iter().copied(), |e| {
         e.text.trim().trim_start_matches(':')
@@ -43,13 +43,13 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
             .map(|l| ids[&l.id].clone())
     };
     let mut steps: Vec<(f32, u8, Step)> = Vec::new();
-    for f in shapes(d, &["uml_fragment"]) {
+    for f in shapes_drawn(d, |g| g == Glyph::Fragment) {
         let first = f.text.lines().next().unwrap_or("").trim();
         let (op, guard) = first.split_once(' ').unwrap_or((first, ""));
         steps.push((
             f.bounds.y,
             0,
-            Step::Open(op.to_lowercase(), one_line(guard)),
+            Step::Open(op.to_lowercase(), safe_line(guard)),
         ));
         steps.push((f.bounds.bottom(), 2, Step::Close));
     }
@@ -74,7 +74,7 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
     steps.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let participants = lifelines
         .iter()
-        .map(|l| (ids[&l.id].clone(), one_line(&l.text)))
+        .map(|l| (ids[&l.id].clone(), safe_line(&l.text)))
         .collect();
     (participants, steps.into_iter().map(|(_, _, s)| s).collect())
 }

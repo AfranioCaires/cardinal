@@ -3,8 +3,7 @@
 use cardinal_core::model::*;
 use cardinal_i18n::tr;
 
-use crate::render::{problem, Ctx, TableDdl};
-use crate::types::Complement;
+use crate::render::{problem, Ctx, Inline, TableDdl};
 use crate::{Dialect, Problem, Severity};
 
 /// Renders the `CREATE TABLE` for a table added by the migration.
@@ -52,19 +51,14 @@ pub(super) fn pg_default_key_name(ctx: &Ctx, tname: &str, t: &Table, c: &Constra
             s.to_lowercase()
         }
     };
-    let mut parts = vec![fold(&ctx.raw_table(tname))];
-    if c.kind == ConstraintKind::PrimaryKey {
-        parts.push("pkey".into());
-    } else {
-        parts.extend(
-            c.fields
-                .iter()
-                .filter_map(|&i| t.fields.get(i))
-                .map(|f| fold(&f.name)),
-        );
-        parts.push("key".into());
-    }
-    let n = parts.join("_");
+    let cols: Vec<String> = c
+        .fields
+        .iter()
+        .filter_map(|&i| t.fields.get(i))
+        .map(|f| fold(&f.name))
+        .collect();
+    let cols: Vec<&str> = cols.iter().map(String::as_str).collect();
+    let n = crate::postgres_key_name(&fold(&ctx.raw_table(tname)), c.kind, &cols);
     if n != n.to_lowercase() || ctx.d.needs_quote(&n) {
         ctx.d.quote(&n)
     } else {
@@ -160,13 +154,9 @@ pub(super) fn add_fk(
     c: &Constraint,
     problems: &mut Vec<Problem>,
 ) -> Option<String> {
-    let p = ctx.fk_parts(e, t, ci, c, problems)?;
-    Some(format!(
-        "ALTER TABLE {} ADD CONSTRAINT {} {}",
-        ctx.table(&e.text),
-        p.name,
-        p.body(" ")
-    ))
+    ctx.fk_parts(e, t, ci, c, problems)
+        .filter(|p| !p.dangling)
+        .map(|p| p.alter(&ctx.table(&e.text), " "))
 }
 
 /// Statement that renames table `from` (as named in the old diagram, via `co`) to `to` (new diagram, via `cn`).
@@ -210,7 +200,7 @@ pub(super) fn rename_column(cn: &Ctx, table: &str, from: &str, to: &str) -> Stri
 ///
 /// Warns when the column is `NOT NULL` without a default, which fails on tables that have rows.
 pub(super) fn add_column(cn: &Ctx, e: &Element, f: &Field, problems: &mut Vec<Problem>) -> String {
-    let def = cn.column_def(e, f, None, None, problems);
+    let def = cn.column_def(e, f, Inline::No, Inline::No, problems);
     let c = Complement::parse(&f.complement);
     if c.not_null == Some(true) && c.default.is_none() {
         problem(

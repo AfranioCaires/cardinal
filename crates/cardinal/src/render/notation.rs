@@ -2,15 +2,14 @@
 //!
 //! The notation is a per-diagram setting stored in `Diagram::extra` under [`KEY`], not part of the element data, so the
 //! same model can be shown in any notation that suits its kind. Diagrams written
-//! in earlier versions used Portuguese keys and values (`notacao`, `pe_de_galinha`); they are still read, and rewritten in the
+//! in earlier versions used Portuguese values (`pe_de_galinha`); they are still read, and rewritten in the
 //! new spelling the next time the notation is set.
 
 use cardinal_core::{Card, CardLabel, Diagram, DiagramKind};
 use cardinal_i18n::tr;
 
 /// Name of the `Diagram::extra` entry that holds the notation.
-pub const KEY: &str = "notation";
-const LEGACY_KEY: &str = "notacao";
+pub const KEY: &str = cardinal_core::extra::NOTATION;
 
 /// How cardinalities and relationships are drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,7 +78,6 @@ impl Notation {
     pub fn of(d: &Diagram) -> Notation {
         d.extra
             .get(KEY)
-            .or_else(|| d.extra.get(LEGACY_KEY))
             .and_then(|v| {
                 Notation::ALL
                     .into_iter()
@@ -92,14 +90,8 @@ impl Notation {
     /// Stores this notation in `d`. `MinMax`, the default, is stored as the absence of the entry so untouched diagrams stay unchanged.
     pub fn set(self, d: &mut Diagram) {
         match self {
-            Notation::MinMax => {
-                d.extra.remove(LEGACY_KEY);
-                d.extra.remove(KEY)
-            }
-            n => {
-                d.extra.remove(LEGACY_KEY);
-                d.extra.insert(KEY.into(), n.name().into())
-            }
+            Notation::MinMax => d.extra.remove(KEY),
+            n => d.extra.insert(KEY.into(), n.name().into()),
         };
     }
 }
@@ -180,18 +172,21 @@ mod tests {
         assert!(d.extra.is_empty());
     }
 
+    /// A diagram saved with the old Portuguese key and value.
+    fn loaded(kind: DiagramKind, value: &str) -> Diagram {
+        let mut json = serde_json::to_value(Diagram::new(kind, "x")).unwrap();
+        json["extra"] = serde_json::json!({ "notacao": value });
+        serde_json::from_value(json).unwrap()
+    }
+
     #[test]
     fn old_notation_key_still_loads() {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "x");
-        d.extra.insert("notacao".into(), "chen".into());
+        let mut d = loaded(DiagramKind::Conceptual, "chen");
         assert_eq!(Notation::of(&d), Notation::Chen);
         Notation::MinMax.set(&mut d);
         assert!(d.extra.is_empty());
 
-        let mut logical = Diagram::new(DiagramKind::Logical, "y");
-        logical
-            .extra
-            .insert("notacao".into(), "pe_de_galinha".into());
+        let logical = loaded(DiagramKind::Logical, "pe_de_galinha");
         assert_eq!(Notation::of(&logical), Notation::CrowsFoot);
     }
 }

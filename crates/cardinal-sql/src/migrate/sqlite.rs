@@ -18,7 +18,7 @@ use super::grouping::group;
 use super::script::Out;
 use super::statements::*;
 use crate::render::{problem, Ctx};
-use crate::types::Complement;
+use crate::types::SqlType;
 use crate::{Dialect, Severity};
 
 /// Appends the SQLite statements for `changes` to `out`.
@@ -59,8 +59,8 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
             *comp
                 || (*ty
                     && of.is_none_or(|of| {
-                        Ctx::canonical(of).render(Dialect::Sqlite)
-                            != Ctx::canonical(nf).render(Dialect::Sqlite)
+                        SqlType::of(of).render(Dialect::Sqlite)
+                            != SqlType::of(nf).render(Dialect::Sqlite)
                     }))
         });
         let needs = alter_needs_rebuild
@@ -85,33 +85,33 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
         }
     }
     if !rebuild.is_empty() {
-        out.push("PRAGMA foreign_keys = OFF".into());
-        out.push("BEGIN TRANSACTION".into());
+        out.stmts.push("PRAGMA foreign_keys = OFF".into());
+        out.stmts.push("BEGIN TRANSACTION".into());
     }
     for id in &removed {
         if let Some(e) = old.get(*id) {
-            out.push(format!("DROP TABLE {}", co.table(&e.text)));
+            out.stmts.push(format!("DROP TABLE {}", co.table(&e.text)));
         }
     }
     for (p, from, to) in &renamed {
         if !rebuild.contains(p) {
-            out.push(rename_table(co, cn, from, to));
+            out.stmts.push(rename_table(co, cn, from, to));
         }
     }
     let table_of = |p: &TablePair| new.get(p.new).and_then(|e| e.table().map(|t| (e, t)));
     for (p, cc) in per.iter().filter(|(p, _)| !rebuild.contains(p)) {
         let Some((e, t)) = table_of(p) else { continue };
         for (from, to) in &cc.renames {
-            out.push(rename_column(cn, &e.text, from, to));
+            out.stmts.push(rename_column(cn, &e.text, from, to));
         }
         for name in &cc.adds {
             if let Some((_, f)) = field_named(t, name) {
                 let s = add_column(cn, e, f, &mut out.problems);
-                out.push(s);
+                out.stmts.push(s);
             }
         }
         for name in &cc.drops {
-            out.push(format!(
+            out.stmts.push(format!(
                 "ALTER TABLE {} DROP COLUMN {}",
                 cn.table(&e.text),
                 cn.col(name)
@@ -130,7 +130,6 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
             );
         }
     }
-    // https://www.sqlite.org/lang_altertable.html#otheralter
     for p in &rebuild {
         let (Some((e, t)), Some(oe)) = (table_of(p), old.get(p.old)) else {
             continue;
@@ -147,7 +146,7 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
             None => cn.d.ident(&tmp_raw),
         };
         let td = cn.table_ddl_as(e, t, &tmp, &mut out.problems);
-        out.push(td.create);
+        out.stmts.push(td.create);
         let pair = a.pair_by_old(p.old);
         let copied: Vec<(String, String)> = t
             .fields
@@ -161,28 +160,31 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
             .collect();
         if !copied.is_empty() {
             let (n, o): (Vec<String>, Vec<String>) = copied.into_iter().unzip();
-            out.push(format!(
+            out.stmts.push(format!(
                 "INSERT INTO {tmp} ({}) SELECT {} FROM {}",
                 n.join(", "),
                 o.join(", "),
                 co.table(&oe.text)
             ));
         }
-        out.push(format!("DROP TABLE {}", co.table(&oe.text)));
-        out.push(format!(
+        out.stmts.push(format!("DROP TABLE {}", co.table(&oe.text)));
+        out.stmts.push(format!(
             "ALTER TABLE {tmp} RENAME TO {}",
             cn.bare_table(&e.text)
         ));
+        out.stmts.extend(cn.fk_indexes(e, t));
     }
     for id in &added {
         let Some(e) = new.get(*id) else { continue };
         let Some(t) = e.table() else { continue };
-        let (create, _) = create_added_table(cn, e, t, &mut out.problems);
-        out.push(create);
+        let (create, td) = create_added_table(cn, e, t, &mut out.problems);
+        out.stmts.push(create);
+        out.stmts.extend(td.after);
+        out.stmts.extend(td.indexes);
     }
     if !rebuild.is_empty() {
-        out.push("PRAGMA foreign_key_check".into());
-        out.push("COMMIT".into());
-        out.push("PRAGMA foreign_keys = ON".into());
+        out.stmts.push("PRAGMA foreign_key_check".into());
+        out.stmts.push("COMMIT".into());
+        out.stmts.push("PRAGMA foreign_keys = ON".into());
     }
 }

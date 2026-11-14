@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use cardinal_core::{Point, Rect};
 
+use crate::codec;
 use crate::style::StyleMap;
 use crate::xml::Node;
 
@@ -33,31 +34,18 @@ pub(crate) struct Cell {
 impl Cell {
     /// Reads a child of `<root>`: an `mxCell` or a wrapper holding one. `None` for anything else.
     pub fn from_node(node: &Node) -> Option<Cell> {
-        let (cell, wrapper) = match node.name.as_str() {
-            "mxCell" => (node, None),
-            _ => {
-                let inner = node.child("mxCell")?;
-                let mut w = node.clone();
-                w.children.clear();
-                (inner, Some(w))
-            }
-        };
-        let id = wrapper
-            .as_ref()
-            .and_then(|w| w.attr("id"))
-            .or_else(|| cell.attr("id"))
-            .unwrap_or_default()
-            .to_string();
-        let value = match &wrapper {
-            Some(w) => w.attr("label"),
-            None => cell.attr("value"),
-        }
-        .unwrap_or_default()
-        .to_string();
+        let (cell, wrapper) = codec::unwrap(node)?;
+        let wrapper = wrapper.map(|w| Node {
+            children: Vec::new(),
+            ..w.clone()
+        });
         let owned = |k: &str| cell.attr(k).map(str::to_string);
         Some(Cell {
-            id,
-            value,
+            id: codec::cell_id(node).to_string(),
+            value: node
+                .attr(codec::value_key(node))
+                .unwrap_or_default()
+                .to_string(),
             style: cell.attr("style").unwrap_or_default().to_string(),
             vertex: cell.attr("vertex") == Some("1"),
             edge: cell.attr("edge") == Some("1"),
@@ -76,7 +64,6 @@ impl Cell {
         })
     }
 
-    /// The parsed style.
     pub fn style_map(&self) -> StyleMap {
         StyleMap::parse(&self.style)
     }
@@ -185,12 +172,10 @@ impl Cells {
         Role::Vertex
     }
 
-    /// The cell with this id.
     pub fn get(&self, id: &str) -> Option<&Cell> {
         self.index.get(id).map(|&i| &self.list[i])
     }
 
-    /// Role of the cell with this id.
     pub fn role(&self, id: &str) -> Option<Role> {
         self.index.get(id).map(|&i| self.roles[i])
     }

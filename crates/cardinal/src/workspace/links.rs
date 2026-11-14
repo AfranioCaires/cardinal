@@ -1,15 +1,12 @@
+use cardinal_core::extra::{linked_page, page_link, PAGE_ID};
 use cardinal_core::layout::drawn_bounds;
 use cardinal_core::project::ModelId;
 use cardinal_core::{DiagramKind, ElementId, ElementKind, Point, Rect};
-use cardinal_drawio::keys::PAGE_ID;
 use cardinal_i18n::tr;
 use gpui::Context;
 
 use super::{Tone, Workspace};
 use crate::doc::Document;
-
-/// How draw.io spells a link to another page of the same file.
-const PAGE_LINK: &str = "data:page/id,";
 
 /// The link badge of an element whose drawn box is `b`: a square of 14 pixels inside its bottom-right corner.
 pub fn badge_rect(b: Rect, zoom: f32) -> Rect {
@@ -25,12 +22,34 @@ fn page_of(doc: &Document, id: &ModelId) -> String {
         .unwrap_or_else(|| id.0.clone())
 }
 
-/// The model a `data:page/id,` link leads to.
+/// The model a page link leads to.
 fn model_for(doc: &Document, page: &str) -> Option<ModelId> {
     doc.models()
         .into_iter()
         .map(|(id, _, _)| id)
         .find(|id| page_of(doc, id) == page)
+}
+
+/// The page id of model `id`, given to it now if it has none, so links to it survive a draw.io round trip.
+fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
+    let page = page_of(doc, id);
+    if *id == doc.active_model {
+        doc.diagram
+            .extra
+            .entry(PAGE_ID.into())
+            .or_insert(page.clone());
+    } else if doc
+        .model_diagram(id)
+        .is_some_and(|d| !d.extra.contains_key(PAGE_ID))
+    {
+        let wanted = page.clone();
+        doc.edit_project(|p| {
+            if let Some(m) = p.model_mut(id) {
+                m.diagram.extra.insert(PAGE_ID.into(), wanted);
+            }
+        });
+    }
+    page
 }
 
 impl Workspace {
@@ -59,7 +78,7 @@ impl Workspace {
         if link.is_empty() {
             return;
         }
-        if let Some(page) = link.strip_prefix(PAGE_LINK) {
+        if let Some(page) = linked_page(&link) {
             match model_for(doc, page) {
                 Some(model) => self.switch_model(&model, cx),
                 None => self.say(tr!("canvas.link_missing_diagram"), Tone::Error),
@@ -79,23 +98,10 @@ impl Workspace {
     pub fn link_to_model(&mut self, target: ModelId, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         let [id] = doc.selection[..] else { return };
-        let page = page_of(doc, &target);
-        if target == doc.active_model {
-            doc.diagram
-                .extra
-                .entry(PAGE_ID.into())
-                .or_insert(page.clone());
-        } else {
-            let wanted = page.clone();
-            doc.edit_project(|p| {
-                if let Some(m) = p.model_mut(&target) {
-                    m.diagram.extra.entry(PAGE_ID.into()).or_insert(wanted);
-                }
-            });
-        }
+        let page = ensure_page(doc, &target);
         doc.edit(tr!("inspector.link"), |d| {
             if let Some(e) = d.get_mut(id) {
-                e.link = format!("{PAGE_LINK}{page}");
+                e.link = page_link(&page);
             }
         });
         self.inspector.invalidate();
@@ -124,13 +130,9 @@ impl Workspace {
         };
         let doc = self.doc_mut().unwrap();
         let parent = doc.active_model.clone();
-        let parent_page = page_of(doc, &parent);
-        doc.diagram
-            .extra
-            .entry(PAGE_ID.into())
-            .or_insert(parent_page.clone());
+        let parent_page = ensure_page(doc, &parent);
         if let Some(b) = back.and_then(|b| below.get_mut(b)) {
-            b.link = format!("{PAGE_LINK}{parent_page}");
+            b.link = page_link(&parent_page);
         }
         let mut target = None;
         doc.edit_project(|p| target = Some(p.add_model(below)));

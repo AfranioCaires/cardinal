@@ -337,10 +337,7 @@ impl Inspector {
                 );
                 self.set(
                     Key::SqlPrefix,
-                    d.extra
-                        .get(cardinal_core::extra::SCHEMA_PREFIX)
-                        .map(String::as_str)
-                        .unwrap_or(""),
+                    cardinal_core::extra::schema_prefix(&d.extra),
                     window,
                     cx,
                 );

@@ -334,7 +334,7 @@ impl Workspace {
                     .overflow_hidden()
                     .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                         let Some(v) = cell2.get() else { return };
-                        let hit = layout::hit(&d2, v.to_diagram(ev.position), 5.0 / v.zoom)
+                        let hit = layout::hit(&d2, v.to_diagram(ev.position), crate::canvas::HIT_PX / v.zoom)
                             .map(|h| h.id());
                         let Some(c) = &mut this.compare else { return };
                         if c.hover != hit {

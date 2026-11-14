@@ -3,14 +3,8 @@ use cardinal_core::{Diagram, Element};
 
 use super::*;
 
-const CLASSES: &[&str] = &[
-    "uml_class",
-    "uml_interface",
-    "uml_abstract_class",
-    "uml_enumeration",
-];
-
-/// What kind of classifier a box is, from its stereotype or, failing that, the shape it was made from.
+/// What kind of classifier a box is, from its stereotype or, failing that, the shape it was made from; the four
+/// classifier shapes share one glyph, so only their ids tell them apart.
 #[derive(Clone, Copy, PartialEq)]
 enum Classifier {
     Class,
@@ -94,7 +88,9 @@ impl<'a> Class<'a> {
 }
 
 fn classes(d: &Diagram) -> Vec<Class<'_>> {
-    super::shapes(d, CLASSES).map(Class::parse).collect()
+    shapes_drawn(d, |g| g == Glyph::Class)
+        .map(Class::parse)
+        .collect()
 }
 
 /// Mermaid `classDiagram`: each class declared with its label, annotations and members as `Id : member`
@@ -113,7 +109,7 @@ pub(super) fn mermaid(d: &Diagram) -> String {
         if id.as_str() == c.name {
             out.push_str(&format!("    class {id}\n"));
         } else {
-            out.push_str(&format!("    class {id}[\"{}\"]\n", one_line(c.name)));
+            out.push_str(&format!("    class {id}[\"{}\"]\n", safe_line(c.name)));
         }
         let annotation = match c.classifier {
             Classifier::Interface => Some("interface"),
@@ -125,7 +121,7 @@ pub(super) fn mermaid(d: &Diagram) -> String {
             out.push_str(&format!("    <<{a}>> {id}\n"));
         }
         for m in c.members.iter().flatten() {
-            out.push_str(&format!("    {id} : {}\n", one_line(m)));
+            out.push_str(&format!("    {id} : {}\n", safe_line(m)));
         }
     }
     out.push_str(&relations(d, &ids));
@@ -153,7 +149,7 @@ pub(super) fn plantuml(d: &Diagram) -> String {
         let stereotypes: String = c.stereotypes.iter().map(|s| format!(" <<{s}>>")).collect();
         out.push_str(&format!(
             "{keyword} \"{}\" as {}{stereotypes} {{\n",
-            one_line(c.name),
+            safe_line(c.name),
             ids[&c.e.id]
         ));
         for (i, compartment) in c.members.iter().enumerate() {

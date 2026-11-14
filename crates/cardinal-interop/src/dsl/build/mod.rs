@@ -36,7 +36,6 @@ struct B {
 }
 
 impl B {
-    /// Records an error at `pos`.
     fn err(&mut self, pos: Pos, msg: impl Into<String>) {
         self.errs.push(ParseError::new(pos.line, pos.col, msg));
     }

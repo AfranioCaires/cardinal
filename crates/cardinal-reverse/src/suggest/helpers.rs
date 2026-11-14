@@ -6,8 +6,6 @@ use cardinal_core::edit;
 use cardinal_core::geom::Point;
 use cardinal_core::model::*;
 
-use crate::schema::is_nullable;
-
 /// A logical table with the key information the suggestion needs.
 pub(super) struct Tab<'a> {
     pub(super) el: &'a Element,
@@ -25,20 +23,6 @@ impl Tab<'_> {
             .iter()
             .flat_map(|c| c.fields.iter().copied())
             .collect()
-    }
-    /// Whether field `i` accepts `NULL`: not a primary key and not marked `NOT NULL`.
-    pub(super) fn nullable(&self, i: usize) -> bool {
-        self.t.fields.get(i).is_some_and(is_nullable)
-    }
-    /// Whether `cols` is exactly the primary key or a unique key, so the relation can be 1:1.
-    pub(super) fn is_key(&self, cols: &[usize]) -> bool {
-        let set: BTreeSet<usize> = cols.iter().copied().collect();
-        (set == self.pk && !set.is_empty())
-            || self.t.constraints.iter().any(|c| {
-                c.kind == ConstraintKind::Unique
-                    && c.fields.iter().copied().collect::<BTreeSet<_>>() == set
-            })
-            || (cols.len() == 1 && self.t.fields.get(cols[0]).is_some_and(|f| f.unique))
     }
 }
 

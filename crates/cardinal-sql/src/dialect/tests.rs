@@ -14,7 +14,6 @@ fn names_and_labels() {
         serde_json::from_str::<Dialect>("\"postgresql\"").unwrap(),
         Dialect::PostgreSql
     );
-    assert_eq!(Dialect::Generic.label(), "Generic SQL");
 }
 
 #[test]
@@ -38,4 +37,13 @@ fn literals() {
     assert_eq!(Dialect::PostgreSql.string_literal("o'brien"), "'o''brien'");
     assert_eq!(Dialect::MySql.string_literal("a\\b"), "'a\\\\b'");
     assert_eq!(Dialect::SqlServer.string_literal("x"), "N'x'");
+}
+
+#[test]
+fn widely_reserved_list_is_sorted() {
+    let mut v = super::reserved::WIDELY.to_vec();
+    v.sort_unstable();
+    assert_eq!(v, super::reserved::WIDELY);
+    assert!(crate::reserved_widely("TIMESTAMP"));
+    assert!(crate::reserved_widely("select"));
 }

@@ -4,7 +4,8 @@
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
-use cardinal_reverse::{Imported, SqlDialect};
+use cardinal_reverse::Imported;
+use cardinal_sql::Dialect as SqlDialect;
 use gpui::Context;
 
 use super::{Tone, Workspace};
@@ -22,6 +23,98 @@ pub enum ImportKind {
     Outline,
     /// A BPMN 2.0 XML process, read into a BPMN diagram.
     Bpmn,
+}
+
+/// How one [`ImportKind`] is offered and recognized.
+pub struct ImportSpec {
+    /// The command's name in menus and the palette.
+    pub label: fn() -> &'static str,
+    title: fn() -> &'static str,
+    filter: fn() -> &'static str,
+    /// The extensions the file dialog shows.
+    dialog: &'static [&'static str],
+    /// The extensions that say a file holds this kind, so opening it imports it.
+    pub files: &'static [&'static str],
+}
+
+impl ImportKind {
+    pub const ALL: [ImportKind; 6] = [
+        ImportKind::Sql,
+        ImportKind::Prisma,
+        ImportKind::Mermaid,
+        ImportKind::Json,
+        ImportKind::Outline,
+        ImportKind::Bpmn,
+    ];
+
+    pub fn spec(self) -> ImportSpec {
+        match self {
+            ImportKind::Sql => ImportSpec {
+                label: || tr!("palette.import_sql"),
+                title: || tr!("workspace.import_sql_title"),
+                filter: || tr!("workspace.filter_sql"),
+                dialog: &["sql", "ddl", "txt"],
+                files: &["sql", "ddl"],
+            },
+            ImportKind::Prisma => ImportSpec {
+                label: || tr!("palette.import_prisma"),
+                title: || tr!("workspace.import_prisma_title"),
+                filter: || "Prisma",
+                dialog: &["prisma"],
+                files: &["prisma"],
+            },
+            ImportKind::Mermaid => ImportSpec {
+                label: || tr!("palette.import_mermaid"),
+                title: || tr!("workspace.import_mermaid_title"),
+                filter: || "Mermaid",
+                dialog: &["mmd", "mermaid", "md", "txt"],
+                files: &["mmd", "mermaid"],
+            },
+            ImportKind::Json => ImportSpec {
+                label: || tr!("palette.import_json"),
+                title: || tr!("workspace.import_json_title"),
+                filter: || "JSON",
+                dialog: &["json", "ndjson", "jsonl", "txt"],
+                files: &[],
+            },
+            ImportKind::Outline => ImportSpec {
+                label: || tr!("palette.import_outline"),
+                title: || tr!("workspace.import_outline_title"),
+                filter: || "Markdown",
+                dialog: &["md", "markdown", "txt"],
+                files: &["md", "markdown"],
+            },
+            ImportKind::Bpmn => ImportSpec {
+                label: || tr!("palette.import_bpmn"),
+                title: || tr!("workspace.import_bpmn_title"),
+                filter: || "BPMN",
+                dialog: &["bpmn", "xml"],
+                files: &["bpmn"],
+            },
+        }
+    }
+}
+
+/// Every import the menus and the palette offer: the schema languages, then the other tools whose files Cardinal
+/// reads (draw.io, Excalidraw, Astah, StarUML, Enterprise Architect...).
+pub(crate) fn import_commands() -> Vec<(String, crate::commands::Cmd)> {
+    use crate::commands::Cmd;
+    let schemas = ImportKind::ALL
+        .into_iter()
+        .map(|k| ((k.spec().label)().to_string(), Cmd::Import(k)));
+    let tools = crate::formats::dialog_filters()
+        .into_iter()
+        .filter(|(n, _)| n != crate::formats::CARDINAL_NAME)
+        .map(|(n, exts)| {
+            let mut shown: Vec<String> = Vec::new();
+            for e in exts.iter().map(|e| e.to_lowercase()) {
+                if !shown.contains(&e) {
+                    shown.push(e);
+                }
+            }
+            (format!("{n} (.{})", shown.join(", .")), Cmd::OpenFormat(n))
+        });
+    schemas.chain(tools).collect()
 }
 
 const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
@@ -58,14 +151,9 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
     let ext = std::path::Path::new(file)
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())?;
-    match ext.as_str() {
-        "sql" | "ddl" => Some(ImportKind::Sql),
-        "prisma" => Some(ImportKind::Prisma),
-        "mmd" | "mermaid" => Some(ImportKind::Mermaid),
-        "md" | "markdown" => Some(ImportKind::Outline),
-        "bpmn" => Some(ImportKind::Bpmn),
-        _ => None,
-    }
+    ImportKind::ALL
+        .into_iter()
+        .find(|k| k.spec().files.contains(&ext.as_str()))
 }
 
 /// Whether `bytes` is Mermaid text, for files whose extension does not say so (`.uml` is shared with XMI and
@@ -92,6 +180,12 @@ pub(crate) fn is_mermaid(bytes: &[u8]) -> bool {
     .any(|k| first.starts_with(k))
 }
 
+/// `imp` with its diagram laid out; importers leave that to the caller.
+fn arranged(mut imp: Imported) -> Imported {
+    cardinal_layout::arrange(&mut imp.diagram, &Default::default());
+    imp
+}
+
 fn sniff_dialect(text: &str) -> SqlDialect {
     let up = text.to_uppercase();
     DIALECT_HINTS
@@ -103,27 +197,10 @@ fn sniff_dialect(text: &str) -> SqlDialect {
 impl Workspace {
     /// Asks for a file of `kind` and imports it.
     pub fn import_dialog(&mut self, kind: ImportKind, cx: &mut Context<Self>) {
-        let dlg = rfd::AsyncFileDialog::new();
-        let dlg = match kind {
-            ImportKind::Sql => dlg
-                .set_title(tr!("workspace.import_sql_title"))
-                .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl", "txt"]),
-            ImportKind::Prisma => dlg
-                .set_title(tr!("workspace.import_prisma_title"))
-                .add_filter("Prisma", &["prisma"]),
-            ImportKind::Mermaid => dlg
-                .set_title(tr!("workspace.import_mermaid_title"))
-                .add_filter("Mermaid", &["mmd", "mermaid", "md", "txt"]),
-            ImportKind::Json => dlg
-                .set_title(tr!("workspace.import_json_title"))
-                .add_filter("JSON", &["json", "ndjson", "jsonl", "txt"]),
-            ImportKind::Outline => dlg
-                .set_title(tr!("workspace.import_outline_title"))
-                .add_filter("Markdown", &["md", "markdown", "txt"]),
-            ImportKind::Bpmn => dlg
-                .set_title(tr!("workspace.import_bpmn_title"))
-                .add_filter("BPMN", &["bpmn", "xml"]),
-        };
+        let spec = kind.spec();
+        let dlg = rfd::AsyncFileDialog::new()
+            .set_title((spec.title)())
+            .add_filter((spec.filter)(), spec.dialog);
         cx.spawn(async move |this, cx| {
             let Some(f) = dlg.pick_file().await else {
                 return;
@@ -185,8 +262,10 @@ impl Workspace {
                     }
                 })
                 .map_err(cardinal_reverse::ReverseError::Unsupported),
-            ImportKind::Sql => cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
-            ImportKind::Prisma => cardinal_reverse::import_prisma(&text),
+            ImportKind::Sql => {
+                cardinal_reverse::import_sql(&text, sniff_dialect(&text)).map(arranged)
+            }
+            ImportKind::Prisma => cardinal_reverse::import_prisma(&text).map(arranged),
             // Class, sequence and state diagrams go through the UML reader; ER and flowcharts stay here.
             ImportKind::Mermaid if cardinal_uml::mermaid::kind(&text).is_some() => {
                 let unsupported = |e: cardinal_uml::Error| {
@@ -194,7 +273,11 @@ impl Workspace {
                 };
                 cardinal_uml::mermaid::read(&text)
                     .and_then(|imp| {
-                        let page = imp.pages.into_iter().next().ok_or(cardinal_uml::Error::Empty)?;
+                        let page = imp
+                            .pages
+                            .into_iter()
+                            .next()
+                            .ok_or(cardinal_uml::Error::Empty)?;
                         Ok(Imported {
                             diagram: page.diagram,
                             warnings: imp.warnings,
@@ -247,8 +330,8 @@ impl Workspace {
             .iter()
             .filter(|e| e.table().is_some() || matches!(e.kind, cardinal_core::ElementKind::Entity))
             .count();
-        self.next_id += 1;
-        let mut doc = Document::new(self.next_id, diagram);
+        let id = self.new_doc_id();
+        let mut doc = Document::new(id, diagram);
         doc.needs_fit = true;
         doc.dirty = true;
         self.add_doc(doc, cx);
@@ -278,6 +361,7 @@ impl Workspace {
         }
         let s = cardinal_reverse::suggest_conceptual(&doc.diagram);
         let mut d = s.diagram;
+        cardinal_layout::arrange(&mut d, &Default::default());
         if !s.notes.is_empty() {
             d.notes = tr!("workspace.deduced_note", list = s.notes.join("\n- "));
         }

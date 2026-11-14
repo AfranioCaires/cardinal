@@ -6,37 +6,7 @@
 
 use std::collections::HashSet;
 
-/// A column value.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Value {
-    Null,
-    Int(i64),
-    Real(f64),
-    Text(String),
-    Blob(Vec<u8>),
-}
-
-impl Value {
-    /// The value as text: text as is, blobs decoded as UTF-8, numbers formatted; `None` for null.
-    pub fn text(&self) -> Option<String> {
-        match self {
-            Value::Null => None,
-            Value::Int(i) => Some(i.to_string()),
-            Value::Real(r) => Some(r.to_string()),
-            Value::Text(t) => Some(t.clone()),
-            Value::Blob(b) => Some(String::from_utf8_lossy(b).into_owned()),
-        }
-    }
-
-    pub fn int(&self) -> Option<i64> {
-        match self {
-            Value::Int(i) => Some(*i),
-            Value::Real(r) => Some(*r as i64),
-            Value::Text(t) => t.trim().parse().ok(),
-            _ => None,
-        }
-    }
-}
+use crate::table::{Rows, Value};
 
 /// A table: its name, root page and column names (from its `CREATE TABLE` statement).
 #[derive(Clone, Debug)]
@@ -44,29 +14,6 @@ pub struct Table {
     pub name: String,
     pub root: u32,
     pub columns: Vec<String>,
-}
-
-/// The rows of a table with its column names.
-#[derive(Clone, Debug, Default)]
-pub struct Rows {
-    pub columns: Vec<String>,
-    pub rows: Vec<Vec<Value>>,
-}
-
-impl Rows {
-    /// The index of column `name`, ignoring case.
-    pub fn col(&self, name: &str) -> Option<usize> {
-        self.columns
-            .iter()
-            .position(|c| c.eq_ignore_ascii_case(name))
-    }
-
-    /// Column `name` of row `row`.
-    pub fn get<'a>(&self, row: &'a [Value], name: &str) -> &'a Value {
-        self.col(name)
-            .and_then(|i| row.get(i))
-            .unwrap_or(&Value::Null)
-    }
 }
 
 /// An open database file.

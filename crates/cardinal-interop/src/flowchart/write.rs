@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use cardinal_core::{Diagram, Element, ElementId, Rect};
 
 use super::{edges, emitted, form_of, holder_of, holders, mermaid_ids, FORMS};
-use crate::util::plain_quote;
+use crate::util::mermaid_title;
 
 /// Edge operators by `[dashed][heads]`, where `heads` counts the arrowheads (0, 1 or 2).
 const OPS: [[&str; 3]; 2] = [["---", "-->", "<-->"], ["-.-", "-.->", "<-.->"]];
@@ -18,10 +18,7 @@ const OPS: [[&str; 3]; 2] = [["---", "-->", "<-->"], ["-.-", "-.->", "<-.->"]];
 pub fn flowchart(d: &Diagram) -> String {
     let ids: HashMap<ElementId, String> = mermaid_ids(d).into_iter().collect();
     let holders = holders(d);
-    let mut out = String::new();
-    if !d.name.trim().is_empty() {
-        out.push_str(&format!("---\ntitle: \"{}\"\n---\n", plain_quote(&d.name)));
-    }
+    let mut out = mermaid_title(&d.name);
     let nodes: Vec<&Element> = d.elements.iter().filter(|e| emitted(e)).collect();
     let tall = nodes
         .iter()

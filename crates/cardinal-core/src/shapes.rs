@@ -219,9 +219,6 @@ pub enum Widget {
     Icon,
 }
 
-/// The statuses of a feature tree node, from not started to finished; the first is the default.
-pub const STATUSES: [&str; 3] = ["planned", "doing", "done"];
-
 /// The symbols a wireframe icon can show, in picker order; the first is the default.
 pub const UI_ICONS: [&str; 8] = [
     "search", "menu", "user", "home", "settings", "close", "plus", "heart",
@@ -271,6 +268,14 @@ pub struct ShapeDef {
 }
 
 impl Glyph {
+    /// Whether the glyph's label is a bold title: the name of a lane, package, fragment, boundary or class.
+    pub fn bold_label(self) -> bool {
+        matches!(
+            self,
+            Glyph::Lane | Glyph::Package | Glyph::Fragment | Glyph::Boundary | Glyph::Class
+        )
+    }
+
     /// Whether the glyph frames other shapes: swimlanes, system boundaries, packages and combined fragments.
     ///
     /// Containers are painted behind lines and hit only where no other element is, so the shapes and links
@@ -1737,19 +1742,27 @@ pub fn legacy_class(id: &str) -> &str {
     })
 }
 
+/// Id of the bare service icon: a service drawn in its own colors, with no shape around it.
+pub const ICON_SHAPE: &str = "sys_icon";
+
 /// Whether the shape `id` can stand for a cloud service and show its icon: the system design shapes, but the zone.
 pub fn takes_service(id: &str) -> bool {
-    id.starts_with("sys_") && id != "sys_zone"
+    def(id).is_some_and(|d| d.kind == DiagramKind::SystemDesign && d.id != "sys_zone")
 }
 
 /// Whether `e` is an Excalidraw frame.
 pub fn is_frame(e: &crate::Element) -> bool {
-    matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape) == Glyph::Frame)
+    e.glyph() == Some(Glyph::Frame)
 }
 
 /// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
 pub fn is_container(e: &crate::Element) -> bool {
-    matches!(&e.kind, crate::ElementKind::Shape { shape } if glyph(shape).is_container())
+    e.glyph().is_some_and(Glyph::is_container)
+}
+
+/// Whether `e` holds the elements placed on it: marked as a container, or drawn as one.
+pub fn holds_others(e: &crate::Element) -> bool {
+    e.container || is_container(e)
 }
 
 /// Glyph of the shape with this id, defaulting to a plain rectangle for unknown ids.
@@ -1767,7 +1780,7 @@ mod tests {
         assert!(SHAPES
             .iter()
             .all(|d| seen.insert(d.id) && d.legacy_class.is_none_or(|c| seen.insert(c))));
-        for k in DiagramKind::SHAPE_KINDS {
+        for k in DiagramKind::shape_kinds() {
             assert!(for_kind(k).count() >= 2, "{k:?}");
         }
     }

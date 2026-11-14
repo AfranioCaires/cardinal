@@ -75,11 +75,8 @@ pub fn read(text: &str) -> Result<Import, Error> {
     let name = title.unwrap_or_default();
     let mut pages = Vec::new();
     let mut warnings = Vec::new();
-    plantuml::read_lines(Some(k), &name, &lines, &mut pages, &mut warnings);
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    plantuml::read_lines(k, &name, &lines, &mut pages, &mut warnings);
+    Import::of(pages, warnings)
 }
 
 fn is_style(l: &str) -> bool {

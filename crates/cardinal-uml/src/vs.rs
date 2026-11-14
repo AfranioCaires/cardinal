@@ -9,25 +9,28 @@
 
 use std::collections::HashMap;
 
-use cardinal_legacy::xml::{self, XmlNode};
+use cardinal_readers::text::decode_text;
+use cardinal_readers::xml::{self, XmlNode};
 
-use crate::model::{auto_pages, El, End, Feature, Model, Param};
-use crate::{Error, Import};
+use cardinal_i18n::tr;
+
+use crate::model::{self, El, End, Feature, Model, Param};
+use crate::{build, Error, Import};
 
 /// Whether `bytes` is a Visual Studio model file.
 pub fn looks_like(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(3000)]);
+    let head = cardinal_readers::text::head(bytes, 3000);
     head.contains("schemas.microsoft.com/dsltools/ModelStore")
 }
 
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    let text = xml::decode_text(bytes);
-    let doc = xml::parse(&text).map_err(|e| Error::Xml(e.to_string()))?;
+    let text = decode_text(bytes);
+    let doc = xml::parse(&text)?;
     let mut m = Model::default();
-    let mut monikers = HashMap::new();
+    let mut monikers = Vec::new();
     walk(&doc, None, &mut m, &mut monikers);
-    // Classes of other files of the project, known here only by name.
-    for (id, (kind, name)) in monikers {
+    // Classes of other files of the project, known here only by name, in file order.
+    for (id, kind, name) in monikers {
         if m.get(&id).is_none()
             && matches!(
                 kind.as_str(),
@@ -61,18 +64,10 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             }
         }
     }
-    let pages = auto_pages(&m);
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import {
-        pages,
-        warnings: vec![
-            "Visual Studio keeps diagram layouts in separate files; the model was laid out automatically".into(),
-        ],
-    })
+    model::finish(&m, Vec::new(), vec![tr!("uml.warn.vs_layouts").to_string()])
 }
 
+/// The UML metaclass of a model store element, whose tag is the metaclass in camel case.
 fn kind_of(tag: &str) -> Option<&'static str> {
     Some(match tag {
         "class" => "Class",
@@ -111,7 +106,7 @@ fn moniker(n: &XmlNode) -> Option<(String, String)> {
     None
 }
 
-fn record_monikers(n: &XmlNode, out: &mut HashMap<String, (String, String)>) {
+fn record_monikers(n: &XmlNode, out: &mut Vec<(String, String, String)>) {
     for c in &n.children {
         if let (Some(id), Some(name)) = (c.attr("Id"), c.attr("LastKnownName")) {
             let kind = match c.name.as_str() {
@@ -123,17 +118,16 @@ fn record_monikers(n: &XmlNode, out: &mut HashMap<String, (String, String)>) {
                 "componentMoniker" => "Component",
                 _ => "Type",
             };
-            out.entry(id.to_string())
-                .or_insert((kind.to_string(), name.to_string()));
+            if !out.iter().any(|(known, _, _)| known == id) {
+                out.push((id.to_string(), kind.to_string(), name.to_string()));
+            }
         }
         record_monikers(c, out);
     }
 }
 
 fn vis(n: &XmlNode) -> String {
-    n.attr("visibility")
-        .unwrap_or("Public")
-        .to_ascii_lowercase()
+    n.attr("visibility").unwrap_or("Public").to_string()
 }
 
 /// `lower..upper` from `lowerValueInternal`/`upperValueInternal`.
@@ -142,15 +136,8 @@ fn multiplicity(n: &XmlNode) -> String {
         n.child(k)
             .and_then(|c| c.children.first())
             .and_then(|l| l.attr("value"))
-            .map(str::to_string)
     };
-    match (v("lowerValueInternal"), v("upperValueInternal")) {
-        (Some(l), Some(u)) if l == u => u,
-        (Some(l), Some(u)) => format!("{l}..{u}"),
-        (None, Some(u)) => u,
-        (Some(l), None) => l,
-        _ => String::new(),
-    }
+    build::multiplicity(v("lowerValueInternal"), v("upperValueInternal"))
 }
 
 fn type_of(n: &XmlNode) -> (Option<String>, String) {
@@ -175,7 +162,7 @@ fn walk(
     n: &XmlNode,
     owner: Option<&str>,
     m: &mut Model,
-    monikers: &mut HashMap<String, (String, String)>,
+    monikers: &mut Vec<(String, String, String)>,
 ) {
     record_monikers(n, monikers);
     walk_inner(n, owner, m);
@@ -270,7 +257,6 @@ fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
                         multiplicity: multiplicity(x),
                         aggregation: x.attr("aggregation").unwrap_or("None").to_ascii_lowercase(),
                         navigable: Some(x.attr("isNavigableOwned") != Some("false")),
-                        visibility: String::new(),
                     })
                     .collect();
             }

@@ -6,7 +6,7 @@
 //! geometry of what is drawn and point to their model element through `model`.
 
 use cardinal_core::Point;
-use cardinal_legacy::javaser::{Obj, Value};
+use cardinal_readers::javaser::{Obj, Value};
 
 /// Text held in a `UName`, `UUninterpreted` or `UExpression` style wrapper: the wrapper's `body` string.
 pub fn body(o: Obj<'_>) -> Option<&str> {
@@ -21,7 +21,6 @@ pub fn text<'s>(o: Obj<'s>, field: &str) -> &'s str {
     o.obj_field(field).and_then(body).unwrap_or("")
 }
 
-/// Name of a model element.
 pub fn name<'s>(o: Obj<'s>) -> &'s str {
     text(o, "name")
 }
@@ -58,13 +57,7 @@ pub fn kind<'s>(o: Obj<'s>, field: &str) -> &'s str {
 
 /// The UML visibility symbol of an element: `+`, `-`, `#`, `~`, or an empty string when unknown.
 pub fn visibility(o: Obj) -> &'static str {
-    match kind(o, "visibility") {
-        "public" => "+",
-        "private" => "-",
-        "protected" => "#",
-        "package" => "~",
-        _ => "",
-    }
+    cardinal_uml::build::visibility(kind(o, "visibility"))
 }
 
 /// Names of the stereotypes applied to `o`, in order, skipping empty ones.
@@ -104,20 +97,11 @@ pub fn multiplicity(o: Obj) -> String {
     let Some(m) = o.obj_field("multiplicity") else {
         return String::new();
     };
-    list(m, "multiplicityRange")
-        .into_iter()
-        .filter_map(|r| {
-            let lo = bound(r, "lowerValue", "lower");
-            let hi = bound(r, "upperValue", "upper");
-            match (lo, hi) {
-                (Some(l), Some(h)) if l == h => Some(l),
-                (Some(l), Some(h)) => Some(format!("{l}..{h}")),
-                (Some(x), None) | (None, Some(x)) => Some(x),
-                (None, None) => None,
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(",")
+    cardinal_uml::build::multiplicity_ranges(list(m, "multiplicityRange").into_iter().map(|r| {
+        let lo = bound(r, "lowerValue", "lower");
+        let hi = bound(r, "upperValue", "upper");
+        cardinal_uml::build::multiplicity(lo.as_deref(), hi.as_deref())
+    }))
 }
 
 /// Name of the type an attribute, parameter or association end refers to, or an empty string.

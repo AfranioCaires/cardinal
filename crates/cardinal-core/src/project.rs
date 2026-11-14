@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::convert::DecisionKey;
 use crate::geom::Rect;
-use crate::model::{Diagram, DiagramKind, ElementId};
+use crate::model::{Diagram, ElementId};
 
 /// Identifier of a model inside a project, generated as `m1`, `m2`, ...
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -181,10 +181,6 @@ impl Project {
         self.snapshots.retain(|s| &s.model != id);
     }
 
-    /// The link that generated the logical model `logical`, if any.
-    pub fn link_to(&self, logical: &ModelId) -> Option<&ModelLink> {
-        self.links.iter().find(|l| &l.to == logical)
-    }
     pub fn link_to_mut(&mut self, logical: &ModelId) -> Option<&mut ModelLink> {
         self.links.iter_mut().find(|l| &l.to == logical)
     }
@@ -195,11 +191,6 @@ impl Project {
         conceptual: &'a ModelId,
     ) -> impl Iterator<Item = &'a ModelLink> + 'a {
         self.links.iter().filter(move |l| &l.from == conceptual)
-    }
-
-    /// First model of the given diagram kind, in project order.
-    pub fn first_of_kind(&self, kind: DiagramKind) -> Option<&Model> {
-        self.models.iter().find(|m| m.diagram.kind == kind)
     }
 
     /// One above the highest comment id in use, starting at 1.

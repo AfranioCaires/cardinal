@@ -9,10 +9,11 @@
 use std::collections::HashMap;
 
 use cardinal_core::{DiagramKind, Rect};
-use cardinal_legacy::sqlite::{self, Db};
+use cardinal_i18n::tr;
+use cardinal_readers::sqlite::{self, Db};
 
-use crate::model::{draw, EdgeView, El, End, Feature, Model, NodeView, Param};
-use crate::{Error, Import, Page};
+use crate::model::{self, draw, EdgeView, El, End, Feature, Model, NodeView, Param};
+use crate::{build, Error, Import, Page};
 
 /// Whether `bytes` is a Visual Paradigm project.
 pub fn looks_like(bytes: &[u8]) -> bool {
@@ -313,52 +314,64 @@ fn type_of(o: &Obj, field: &str, names: &HashMap<String, String>) -> (Option<Str
     )
 }
 
-fn kind_of(model_type: &str) -> Option<&'static str> {
+/// The UML metaclass of a VP model type, or `None` for types Cardinal does not draw.
+fn kind_of(model_type: &str) -> Option<&str> {
     Some(match model_type {
-        "Class" => "Class",
-        "Interface" => "Interface",
-        "Enumeration" => "Enumeration",
-        "DataType" => "DataType",
-        "Package" | "Model" => "Package",
-        "Actor" => "Actor",
-        "UseCase" => "UseCase",
-        "Component" => "Component",
-        "Node" => "Node",
-        "Artifact" => "Artifact",
+        "Model" => "Package",
         "NOTE" | "Note" => "Comment",
-        "InstanceSpecification" => "InstanceSpecification",
-        "Association" => "Association",
-        "Generalization" => "Generalization",
-        "Realization" | "InterfaceRealization" => "InterfaceRealization",
-        "Dependency" | "Usage" | "Abstraction" => "Dependency",
-        "Include" => "Include",
-        "Extend" => "Extend",
-        "State" | "State2" => "State",
+        "Realization" => "InterfaceRealization",
+        "Usage" | "Abstraction" => "Dependency",
+        "State2" => "State",
         "InitialPseudoState" => "Pseudostate",
-        "FinalState" => "FinalState",
-        "Transition" | "Transition2" => "Transition",
-        "Activity" => "Activity",
+        "Transition2" => "Transition",
         "ActivityAction" | "Action" => "OpaqueAction",
-        "ActivityInitialNode" | "InitialNode" => "InitialNode",
-        "ActivityFinalNode" => "ActivityFinalNode",
-        "DecisionNode" => "DecisionNode",
-        "MergeNode" => "MergeNode",
-        "ForkNode" => "ForkNode",
-        "JoinNode" => "JoinNode",
-        "ControlFlow" => "ControlFlow",
-        "ObjectFlow" => "ObjectFlow",
+        "ActivityInitialNode" => "InitialNode",
         "InteractionLifeLine" | "LifeLine" => "Lifeline",
-        "Message" => "Message",
+        "Class"
+        | "Interface"
+        | "Enumeration"
+        | "DataType"
+        | "Package"
+        | "Actor"
+        | "UseCase"
+        | "Component"
+        | "Node"
+        | "Artifact"
+        | "InstanceSpecification"
+        | "Association"
+        | "Generalization"
+        | "InterfaceRealization"
+        | "Dependency"
+        | "Include"
+        | "Extend"
+        | "State"
+        | "FinalState"
+        | "Transition"
+        | "Activity"
+        | "InitialNode"
+        | "ActivityFinalNode"
+        | "DecisionNode"
+        | "MergeNode"
+        | "ForkNode"
+        | "JoinNode"
+        | "ControlFlow"
+        | "ObjectFlow"
+        | "Message" => model_type,
         _ => return None,
     })
 }
 
-fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<String, String>) {
+fn read_model(
+    db: &Db,
+    names: &mut HashMap<String, String>,
+    warnings: &mut Vec<String>,
+) -> Result<Model, Error> {
     let mut m = Model::default();
     let mut stereotypes = HashMap::new();
-    let Some(rows) = db.rows("MODEL_ELEMENT") else {
-        return (m, stereotypes);
-    };
+    let rows = db
+        .rows("MODEL_ELEMENT")
+        .ok_or_else(|| Error::Missing("MODEL_ELEMENT".into()))?;
+    let mut unparsed = 0;
     let mut parsed = Vec::new();
     for r in &rows.rows {
         let id = rows.get(r, "ID").text().unwrap_or_default();
@@ -368,8 +381,11 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
         if ty == "Stereotype" {
             stereotypes.insert(id.clone(), name.clone());
         }
-        let Some(kind) = kind_of(&ty) else { continue };
+        let Some(kind) = kind_of(&ty).map(str::to_string) else {
+            continue;
+        };
         let Some(def) = rows.get(r, "DEFINITION").text().and_then(|d| parse(&d)) else {
+            unparsed += 1;
             continue;
         };
         for c in def.children() {
@@ -381,7 +397,7 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
     for (id, kind, ty, name, owner, def) in parsed {
         let mut e = El {
             id: id.clone(),
-            kind: kind.into(),
+            kind: kind.clone(),
             name,
             owner,
             ..El::default()
@@ -394,7 +410,7 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
                 _ => None,
             })
             // VP's own profiles tag elements with their type (`«UseCase»` on a use case); that says nothing.
-            .filter(|s: &String| !s.eq_ignore_ascii_case(&ty) && !s.eq_ignore_ascii_case(kind))
+            .filter(|s: &String| !s.eq_ignore_ascii_case(&ty) && !s.eq_ignore_ascii_case(&kind))
             .collect();
         e.is_abstract = def.str("abstract") == Some("T");
         if let Some(d) = def
@@ -455,7 +471,7 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
                 _ => {}
             }
         }
-        match kind {
+        match kind.as_str() {
             "Association" => {
                 let end = |k: &str| -> End {
                     let Some(o) = def.object(k) else {
@@ -478,7 +494,6 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
                             Some(1) => Some(false),
                             _ => None,
                         },
-                        visibility: String::new(),
                     }
                 };
                 // VP draws the diamond at the whole; in UML the aggregation is on the end at the whole too.
@@ -489,7 +504,7 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
                 e.source = def.reference("toModel");
                 e.target = def.reference("fromModel");
             }
-            k if crate::model::is_relation(k) => {
+            k if model::is_relation(k) => {
                 e.source = def.reference("fromModel").or_else(|| def.reference("from"));
                 e.target = def.reference("toModel").or_else(|| def.reference("to"));
                 if k == "Transition" || k == "ControlFlow" {
@@ -507,26 +522,27 @@ fn read_model(db: &Db, names: &mut HashMap<String, String>) -> (Model, HashMap<S
         }
         m.add(e);
     }
-    (m, stereotypes)
+    if unparsed > 0 {
+        warnings.push(tr!("uml.warn.unparsed_definitions", count = unparsed));
+    }
+    Ok(m)
 }
 
 fn diagram_kind(t: &str) -> DiagramKind {
     match t {
-        "UseCaseDiagram" => DiagramKind::UseCase,
-        "InteractionDiagram" | "SequenceDiagram" => DiagramKind::Sequence,
-        "StateDiagram" | "StateMachineDiagram" => DiagramKind::State,
-        "ActivityDiagram" => DiagramKind::Activity,
-        _ => DiagramKind::Class,
+        "InteractionDiagram" => DiagramKind::Sequence,
+        t => build::kind_from_name(t).unwrap_or(DiagramKind::Class),
     }
 }
 
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    let db = Db::open(bytes).ok_or(Error::Empty)?;
-    let mut names = HashMap::new();
-    let (m, _) = read_model(&db, &mut names);
-    let diagrams = db.rows("DIAGRAM").ok_or(Error::Empty)?;
-    let shapes = db.rows("DIAGRAM_ELEMENT").ok_or(Error::Empty)?;
+    let db = Db::open(bytes).ok_or(Error::Unreadable)?;
+    let table = |name: &str| db.rows(name).ok_or_else(|| Error::Missing(name.into()));
     let mut warnings = Vec::new();
+    let mut names = HashMap::new();
+    let m = read_model(&db, &mut names, &mut warnings)?;
+    let diagrams = table("DIAGRAM")?;
+    let shapes = table("DIAGRAM_ELEMENT")?;
     let mut pages = Vec::new();
     for d in &diagrams.rows {
         let id = diagrams.get(d, "ID").text().unwrap_or_default();
@@ -535,12 +551,14 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         let mut nodes = Vec::new();
         let mut index = HashMap::new();
         let mut connectors = Vec::new();
+        let mut unparsed = 0;
         for s in shapes
             .rows
             .iter()
             .filter(|s| shapes.get(s, "DIAGRAM_ID").text().as_deref() == Some(&id))
         {
             let Some(def) = shapes.get(s, "DEFINITION").text().and_then(|x| parse(&x)) else {
+                unparsed += 1;
                 continue;
             };
             let model = shapes
@@ -574,7 +592,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
                     })
                     .unwrap_or_default();
                 v.shape = Some(match shape_type.as_str() {
-                    "NOTE" | "Note" => crate::build::note_shape(kind),
+                    "NOTE" | "Note" => build::note_shape(kind),
                     "SystemBoundary" | "Package" => "uml_system",
                     // Free text the author placed on the diagram.
                     "SEText" | "Text" | "FreeText" | "TextBox" => "free_text",
@@ -583,6 +601,9 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             }
             index.insert(def.id.clone(), nodes.len());
             nodes.push(v);
+        }
+        if unparsed > 0 {
+            warnings.push(tr!("uml.warn.unparsed_definitions", count = unparsed));
         }
         let edges: Vec<EdgeView> = connectors
             .iter()
@@ -602,13 +623,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             diagram: draw(&m, kind, &name, &nodes, &edges, &mut warnings),
         });
     }
-    if pages.is_empty() {
-        pages = crate::model::auto_pages(&m);
-    }
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    model::finish(&m, pages, warnings)
 }
 
 #[cfg(test)]

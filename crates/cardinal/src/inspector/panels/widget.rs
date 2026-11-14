@@ -2,8 +2,8 @@ use super::*;
 use cardinal_i18n::tr;
 
 use cardinal_core::extra::UI_ICON;
-use cardinal_core::shapes::{self, Glyph, Widget, UI_ICONS};
-use cardinal_core::{Element, ElementKind};
+use cardinal_core::shapes::{Glyph, Widget, UI_ICONS};
+use cardinal_core::Element;
 use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, SharedString, Styled};
 
 use crate::theme::Tokens;
@@ -11,11 +11,8 @@ use crate::workspace::Workspace;
 
 /// The wireframe widget element `e` draws, if it is one.
 pub(super) fn widget_of(e: &Element) -> Option<Widget> {
-    match &e.kind {
-        ElementKind::Shape { shape } => match shapes::glyph(shape) {
-            Glyph::Ui(w) => Some(w),
-            _ => None,
-        },
+    match e.glyph()? {
+        Glyph::Ui(w) => Some(w),
         _ => None,
     }
 }
@@ -56,7 +53,7 @@ impl Workspace {
         if widget_of(e) != Some(Widget::Icon) {
             return Vec::new();
         }
-        let current = e.extra.get(UI_ICON).map_or(UI_ICONS[0], String::as_str);
+        let current = cardinal_core::extra::ui_icon(&e.extra);
         let hov = t.hover;
         let chips = UI_ICONS.into_iter().map(|name| {
             let on = name == current;

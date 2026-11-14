@@ -13,42 +13,92 @@ pub use write::write_bpmn;
 /// Namespace of the BPMN 2.0 model elements.
 const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 
-/// The BPMN 2.0 tag of flow node `e` of kind `k`, without a namespace prefix; `None` for pools and lanes, which
-/// are written apart.
-fn tag(e: &Element, k: Bpmn) -> Option<&'static str> {
-    Some(match k {
-        Bpmn::Start => "startEvent",
-        Bpmn::End => "endEvent",
-        Bpmn::Intermediate if trigger(e) == Trigger::None => "intermediateThrowEvent",
-        Bpmn::Intermediate => "intermediateCatchEvent",
-        Bpmn::Task => match task_type(e) {
-            TaskType::None => "task",
-            TaskType::User => "userTask",
-            TaskType::Service => "serviceTask",
-            TaskType::Manual => "manualTask",
-            TaskType::Script => "scriptTask",
-            TaskType::Send => "sendTask",
-            TaskType::Receive => "receiveTask",
-        },
-        Bpmn::Subprocess => "subProcess",
-        Bpmn::Gateway => match gateway(e) {
-            Gateway::Exclusive => "exclusiveGateway",
-            Gateway::Parallel => "parallelGateway",
-            Gateway::Inclusive => "inclusiveGateway",
-        },
-        Bpmn::DataObject => "dataObjectReference",
-        Bpmn::Pool | Bpmn::Lane => return None,
-    })
+/// BPMN 2.0 tags (without namespace prefix) of the kinds that have no variant. The first tag of each kind is
+/// written; the others are read as the nearest kind. Intermediate events that catch a trigger are written with
+/// the second tag.
+const NODES: &[(Bpmn, &[&str])] = &[
+    (Bpmn::Pool, &["participant"]),
+    (Bpmn::Lane, &["lane"]),
+    (Bpmn::Start, &["startEvent"]),
+    (Bpmn::End, &["endEvent"]),
+    (
+        Bpmn::Intermediate,
+        &[
+            "intermediateThrowEvent",
+            "intermediateCatchEvent",
+            "boundaryEvent",
+        ],
+    ),
+    (
+        Bpmn::Subprocess,
+        &[
+            "subProcess",
+            "callActivity",
+            "transaction",
+            "adHocSubProcess",
+        ],
+    ),
+    (
+        Bpmn::DataObject,
+        &["dataObjectReference", "dataStoreReference"],
+    ),
+];
+
+/// Task tags by task type, read and written like [`NODES`].
+const TASKS: &[(TaskType, &[&str])] = &[
+    (TaskType::None, &["task"]),
+    (TaskType::User, &["userTask"]),
+    (TaskType::Service, &["serviceTask", "businessRuleTask"]),
+    (TaskType::Manual, &["manualTask"]),
+    (TaskType::Script, &["scriptTask"]),
+    (TaskType::Send, &["sendTask"]),
+    (TaskType::Receive, &["receiveTask"]),
+];
+
+/// Gateway tags by gateway kind, read and written like [`NODES`].
+const GATEWAYS: &[(Gateway, &[&str])] = &[
+    (
+        Gateway::Exclusive,
+        &["exclusiveGateway", "eventBasedGateway", "complexGateway"],
+    ),
+    (Gateway::Parallel, &["parallelGateway"]),
+    (Gateway::Inclusive, &["inclusiveGateway"]),
+];
+
+/// The event definition tag of each trigger; a plain event has none.
+const TRIGGERS: &[(Trigger, &str)] = &[
+    (Trigger::Message, "messageEventDefinition"),
+    (Trigger::Timer, "timerEventDefinition"),
+    (Trigger::Error, "errorEventDefinition"),
+];
+
+/// The tags of `v` in `table`.
+fn tags_of<T: PartialEq>(table: &[(T, &'static [&'static str])], v: T) -> &'static [&'static str] {
+    table
+        .iter()
+        .find(|(t, _)| *t == v)
+        .map_or(&[], |(_, tags)| tags)
+}
+
+/// The BPMN 2.0 tag written for element `e` of kind `k`.
+fn tag(e: &Element, k: Bpmn) -> &'static str {
+    let tags = match k {
+        Bpmn::Task => tags_of(TASKS, task_type(e)),
+        Bpmn::Gateway => tags_of(GATEWAYS, gateway(e)),
+        Bpmn::Intermediate if trigger(e) != Trigger::None => &tags_of(NODES, k)[1..],
+        k => tags_of(NODES, k),
+    };
+    tags[0]
+}
+
+/// The tag of a flow node: `None` for pools and lanes, which are written apart.
+fn flow_tag(e: &Element, k: Bpmn) -> Option<&'static str> {
+    (!matches!(k, Bpmn::Pool | Bpmn::Lane)).then(|| tag(e, k))
 }
 
 /// The event definition tag of trigger `t`, if it has one.
 fn definition(t: Trigger) -> Option<&'static str> {
-    match t {
-        Trigger::None => None,
-        Trigger::Message => Some("messageEventDefinition"),
-        Trigger::Timer => Some("timerEventDefinition"),
-        Trigger::Error => Some("errorEventDefinition"),
-    }
+    TRIGGERS.iter().find(|(x, _)| *x == t).map(|(_, tag)| *tag)
 }
 
 /// `name` without its namespace prefix, such as `task` for `bpmn:task`.

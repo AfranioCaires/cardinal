@@ -8,11 +8,8 @@ use crate::shapes::{self, Dfd, Glyph, ShapeDef};
 
 /// The data flow element `e` is, when it is one.
 pub fn part_of(e: &Element) -> Option<Dfd> {
-    match &e.kind {
-        ElementKind::Shape { shape } => match shapes::glyph(shape) {
-            Glyph::Dfd(k) => Some(k),
-            _ => None,
-        },
+    match e.glyph()? {
+        Glyph::Dfd(k) => Some(k),
         _ => None,
     }
 }

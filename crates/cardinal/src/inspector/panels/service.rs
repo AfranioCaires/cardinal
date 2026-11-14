@@ -4,7 +4,7 @@ use cardinal_i18n::tr;
 use cardinal_core::{DiagramKind, Element};
 use gpui::{AnyElement, Context, IntoElement};
 
-use crate::panels::service::service_shape;
+use crate::panels::service::bindable_shape;
 use crate::render::services;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -19,20 +19,19 @@ impl Workspace {
         e: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(shape) = service_shape(e) else {
+        let Some(shape) = bindable_shape(e, kind) else {
             return Vec::new();
         };
         let icon = services::bound(e);
-        if kind != DiagramKind::SystemDesign && icon.is_none() {
-            return Vec::new();
-        }
         let id = e.id;
-        let bare = shape == "sys_icon";
+        let bare = shape == cardinal_core::shapes::ICON_SHAPE;
         let name = icon.map_or_else(
             || tr!("inspector.service_none").to_string(),
             |i| i.label.to_string(),
         );
-        let card = icon.filter(|i| bare && i.role() != "sys_icon").is_some();
+        let card = icon
+            .filter(|i| bare && i.role() != cardinal_core::shapes::ICON_SHAPE)
+            .is_some();
         let buttons = div()
             .flex()
             .flex_wrap()

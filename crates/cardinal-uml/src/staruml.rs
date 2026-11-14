@@ -17,6 +17,7 @@ use cardinal_core::{
     Constraint, ConstraintKind, Diagram, DiagramKind, Element, ElementId, ElementKind, Field, Line,
     Marker, Point, Rect, Table,
 };
+use cardinal_i18n::tr;
 use serde_json::Value;
 
 use crate::build::{self, class_text, crow, visibility, with_stereotype};
@@ -24,24 +25,24 @@ use crate::{keys, Error, Import, Page};
 
 /// Whether `bytes` is a StarUML project: JSON whose root is a `Project`.
 pub fn looks_like(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(400)]);
+    let head = cardinal_readers::text::head(bytes, 400);
     let t = head.trim_start_matches('\u{feff}').trim_start();
     t.starts_with('{') && head.contains("\"_type\"") && head.contains("\"Project\"")
 }
 
 /// Reads a StarUML project: one page per diagram.
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
+    let mut warnings = Vec::new();
     let text = String::from_utf8_lossy(bytes);
+    if matches!(text, std::borrow::Cow::Owned(_)) {
+        warnings.push(tr!("uml.warn.invalid_utf8").to_string());
+    }
     let root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
     let mut doc = Doc {
         by_id: HashMap::new(),
     };
     let mut diagrams = Vec::new();
     index(&root, &mut doc.by_id, &mut diagrams);
-    if diagrams.is_empty() {
-        return Err(Error::Empty);
-    }
-    let mut warnings = Vec::new();
     let pages = diagrams
         .into_iter()
         .map(|dg| {
@@ -52,7 +53,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             }
         })
         .collect();
-    Ok(Import { pages, warnings })
+    Import::of(pages, warnings)
 }
 
 struct Doc<'a> {
@@ -130,16 +131,13 @@ fn named(doc: &Doc, o: &Value, k: &str) -> String {
 }
 
 fn kind_of(diagram_type: &str) -> DiagramKind {
-    match diagram_type {
-        "UMLUseCaseDiagram" => DiagramKind::UseCase,
-        "UMLSequenceDiagram" => DiagramKind::Sequence,
-        "UMLStatechartDiagram" => DiagramKind::State,
-        "UMLActivityDiagram" => DiagramKind::Activity,
-        "ERDDiagram" => DiagramKind::Logical,
-        "DFDDiagram" => DiagramKind::Dfd,
-        "FCFlowchartDiagram" => DiagramKind::Flowchart,
-        t if t.starts_with("UML") => DiagramKind::Class,
-        _ => DiagramKind::Free,
+    if ["UML", "ERD", "DFD", "FC"]
+        .iter()
+        .any(|p| diagram_type.starts_with(p))
+    {
+        build::kind_from_name(diagram_type).unwrap_or(DiagramKind::Class)
+    } else {
+        DiagramKind::Free
     }
 }
 
@@ -196,14 +194,7 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
     let activity = kind == DiagramKind::Activity;
     let pick = |a: &'static str, s: &'static str| Node::Shape(if activity { a } else { s });
     match (vt, mt) {
-        ("UMLNoteView", _) => Node::Shape(match kind {
-            DiagramKind::Class => "uml_class_note",
-            DiagramKind::UseCase => "uml_use_case_note",
-            DiagramKind::Sequence => "uml_sequence_note",
-            DiagramKind::State => "uml_state_note",
-            DiagramKind::Activity | DiagramKind::Flowchart => "flow_note",
-            _ => "free_note",
-        }),
+        ("UMLNoteView", _) => Node::Shape(build::note_shape(kind)),
         ("UMLTextView", _) | ("UMLTextBoxView", _) => Node::Text,
         ("UMLInterfaceView", _) => {
             let display = s(view, "stereotypeDisplay");
@@ -300,106 +291,65 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
     }
 }
 
-/// `+ name: Type [0..*] = default {readOnly}` for an attribute.
-fn attribute(doc: &Doc, a: &Value, show_visibility: bool) -> String {
-    let mut out = String::new();
-    let st = named(doc, a, "stereotype");
-    if !st.is_empty() {
-        out += &format!("«{st}» ");
-    }
-    if show_visibility {
-        let v = visibility(
-            a.get("visibility")
+/// The visibility symbol of a feature, which StarUML leaves out when public.
+fn feature_visibility(f: &Value, shown: bool) -> &'static str {
+    if shown {
+        visibility(
+            f.get("visibility")
                 .and_then(Value::as_str)
                 .unwrap_or("public"),
-        );
-        if !v.is_empty() {
-            out += v;
-            out.push(' ');
-        }
+        )
+    } else {
+        ""
     }
-    if flag(a, "isDerived") == Some(true) {
-        out.push('/');
-    }
-    out += s(a, "name");
-    let t = named(doc, a, "type");
-    if !t.is_empty() {
-        out += &format!(": {t}");
-    }
-    let m = s(a, "multiplicity");
-    if !m.is_empty() && m != "1" {
-        out += &format!(" [{m}]");
-    }
-    let d = s(a, "defaultValue");
-    if !d.is_empty() {
-        out += &format!(" = {d}");
-    }
-    if flag(a, "isStatic") == Some(true) {
-        out += " {static}";
-    }
-    if flag(a, "isReadOnly") == Some(true) {
-        out += " {readOnly}";
-    }
-    out
 }
 
-/// `+ name(in p: T): R` for an operation.
+fn attribute(doc: &Doc, a: &Value, show_visibility: bool) -> String {
+    build::attribute_text(&build::Attribute {
+        stereotypes: &named(doc, a, "stereotype"),
+        visibility: feature_visibility(a, show_visibility),
+        derived: flag(a, "isDerived") == Some(true),
+        name: s(a, "name"),
+        type_name: &named(doc, a, "type"),
+        multiplicity: s(a, "multiplicity"),
+        default: s(a, "defaultValue"),
+        is_static: flag(a, "isStatic") == Some(true),
+        read_only: flag(a, "isReadOnly") == Some(true),
+    })
+}
+
+/// An operation line; without `signature`, just `name()`.
 fn operation(doc: &Doc, o: &Value, show_visibility: bool, signature: bool) -> String {
-    let mut out = String::new();
-    let st = named(doc, o, "stereotype");
-    if !st.is_empty() {
-        out += &format!("«{st}» ");
-    }
-    if show_visibility {
-        let v = visibility(
-            o.get("visibility")
-                .and_then(Value::as_str)
-                .unwrap_or("public"),
-        );
-        if !v.is_empty() {
-            out += v;
-            out.push(' ');
-        }
-    }
-    out += s(o, "name");
-    let params = doc.list(o, "parameters");
-    let (ret, args): (Vec<&Value>, Vec<&Value>) = params
+    let (ret, args): (Vec<&Value>, Vec<&Value>) = doc
+        .list(o, "parameters")
         .into_iter()
         .partition(|p| s(p, "direction") == "return");
-    if signature {
-        let args: Vec<String> = args
-            .iter()
-            .map(|p| {
-                let dir = match s(p, "direction") {
-                    "out" => "out ",
-                    "inout" => "inout ",
-                    _ => "",
-                };
-                let t = named(doc, p, "type");
-                if t.is_empty() {
-                    format!("{dir}{}", s(p, "name"))
-                } else {
-                    format!("{dir}{}: {t}", s(p, "name"))
-                }
+    let types: Vec<String> = args.iter().map(|p| named(doc, p, "type")).collect();
+    let return_type = match ret.first() {
+        Some(r) if signature => named(doc, r, "type"),
+        _ => String::new(),
+    };
+    let parameters = if signature {
+        args.iter()
+            .zip(&types)
+            .map(|(p, t)| build::Parameter {
+                direction: s(p, "direction"),
+                name: s(p, "name"),
+                type_name: t,
             })
-            .collect();
-        out += &format!("({})", args.join(", "));
-        if let Some(r) = ret.first() {
-            let t = named(doc, r, "type");
-            if !t.is_empty() {
-                out += &format!(": {t}");
-            }
-        }
+            .collect()
     } else {
-        out += "()";
-    }
-    if flag(o, "isAbstract") == Some(true) {
-        out += " {abstract}";
-    }
-    if flag(o, "isStatic") == Some(true) {
-        out += " {static}";
-    }
-    out
+        Vec::new()
+    };
+    build::operation_text(&build::Operation {
+        stereotypes: &named(doc, o, "stereotype"),
+        visibility: feature_visibility(o, show_visibility),
+        name: s(o, "name"),
+        parameters,
+        return_type: &return_type,
+        is_abstract: flag(o, "isAbstract") == Some(true),
+        is_static: flag(o, "isStatic") == Some(true),
+    })
 }
 
 /// The text of a class-like view: stereotype, name, then attributes (or literals) and operations, each
@@ -546,36 +496,23 @@ fn message_text(m: &Value) -> String {
     t
 }
 
-/// `event [guard] / effect` for a transition or flow.
+/// `event [guard] / effect` for a transition or flow; the name stands in for missing triggers.
 fn transition_text(doc: &Doc, m: &Value) -> String {
-    let triggers: Vec<String> = doc
-        .list(m, "triggers")
-        .iter()
-        .map(|t| s(t, "name").to_string())
-        .filter(|n| !n.is_empty())
-        .collect();
-    let mut t = if triggers.is_empty() {
-        s(m, "name").to_string()
-    } else {
-        triggers.join(", ")
+    let names = |k: &str| -> String {
+        doc.list(m, k)
+            .iter()
+            .map(|t| s(t, "name"))
+            .filter(|n| !n.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
     };
-    let guard = s(m, "guard");
-    if !guard.is_empty() {
-        if !t.is_empty() {
-            t.push(' ');
-        }
-        t += &format!("[{}]", guard.trim_matches(['[', ']']));
-    }
-    let effects: Vec<String> = doc
-        .list(m, "effects")
-        .iter()
-        .map(|e| s(e, "name").to_string())
-        .filter(|n| !n.is_empty())
-        .collect();
-    if !effects.is_empty() {
-        t += &format!(" / {}", effects.join(", "));
-    }
-    t
+    let triggers = names("triggers");
+    let event = if triggers.is_empty() {
+        s(m, "name")
+    } else {
+        &triggers
+    };
+    build::transition_text(event, s(m, "guard"), &names("effects"))
 }
 
 fn relation_of(model_type: &str, m: &Value) -> Option<Relation> {
@@ -605,35 +542,20 @@ fn relation_of(model_type: &str, m: &Value) -> Option<Relation> {
 
 /// Arrowhead and marker at association end `end`, the other being `other`.
 fn end_look(end: &Value, other: &Value) -> (bool, Marker) {
-    let marker = match s(end, "aggregation") {
-        "shared" => Marker::Diamond,
-        "composite" => Marker::FilledDiamond,
-        _ => Marker::None,
-    };
     let nav = |e: &Value| match e.get("navigable") {
         Some(Value::String(v)) => v == "navigable",
         Some(Value::Bool(b)) => *b,
         _ => false,
     };
-    (nav(end) && !nav(other) && marker == Marker::None, marker)
+    build::end_look(s(end, "aggregation"), nav(end), nav(other))
 }
 
 fn end_label(end: &Value) -> String {
-    let mut parts = Vec::new();
-    let n = s(end, "name");
-    if !n.is_empty() {
-        let v = visibility(s(end, "visibility"));
-        parts.push(if v.is_empty() || v == "+" {
-            n.to_string()
-        } else {
-            format!("{v} {n}")
-        });
-    }
-    let m = s(end, "multiplicity");
-    if !m.is_empty() {
-        parts.push(m.to_string());
-    }
-    parts.join(" ")
+    build::end_label(
+        visibility(s(end, "visibility")),
+        s(end, "name"),
+        s(end, "multiplicity"),
+    )
 }
 
 fn style(e: &mut Element, view: &Value) {
@@ -679,7 +601,7 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
     let mut ids: HashMap<&str, ElementId> = HashMap::new();
     let mut tables: HashMap<&str, ElementId> = HashMap::new();
     let mut grown = 1.0f32;
-    let container = |n: Node| matches!(n, Node::Shape(s) if cardinal_core::shapes::def(s).is_some_and(|d| d.glyph.is_container()));
+    let container = |n: Node| matches!(n, Node::Shape(s) if build::is_container(s));
 
     // Activations hang under the messages that start them.
     let mut nodes: Vec<&Value> = views
@@ -887,10 +809,7 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
             },
         }
         if line.a.element.is_none() || line.b.element.is_none() {
-            warnings.push(format!(
-                "{}: a line has an end Cardinal could not attach",
-                s(dg, "name")
-            ));
+            warnings.push(tr!("uml.warn.loose_line", diagram = s(dg, "name")));
         }
         e.kind = ElementKind::Line(line);
         e.text = text;

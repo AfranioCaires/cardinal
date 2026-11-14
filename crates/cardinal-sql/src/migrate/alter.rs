@@ -82,13 +82,13 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
     for (p, cc) in &per {
         for &oi in &cc.removed_cons {
             if let Some((e, _, c)) = old_cons(p, oi).filter(|x| is_fk(x.2)) {
-                out.push(drop_fk(co, e, oi, c));
+                out.stmts.push(drop_fk(co, e, oi, c));
             }
         }
     }
     for (p, oi, _) in &temp {
         if let Some((e, _, c)) = old_cons(p, *oi).filter(|x| is_fk(x.2)) {
-            out.push(drop_fk(co, e, *oi, c));
+            out.stmts.push(drop_fk(co, e, *oi, c));
         }
     }
     let mut key_drops: Vec<(TablePair, usize)> = per
@@ -99,22 +99,22 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
     for (p, oi) in key_drops {
         if let Some((e, Some(t), c)) = old_cons(&p, oi).filter(|x| !is_fk(x.2)) {
             let s = drop_key(co, e, t, c, &mut out.problems);
-            out.push(s);
+            out.stmts.push(s);
         }
     }
     for id in &removed {
         if let Some(e) = old.get(*id) {
-            out.push(format!("DROP TABLE {}", co.table(&e.text)));
+            out.stmts.push(format!("DROP TABLE {}", co.table(&e.text)));
         }
     }
     for (_, from, to) in &renamed {
-        out.push(rename_table(co, cn, from, to));
+        out.stmts.push(rename_table(co, cn, from, to));
     }
     let table_of = |p: &TablePair| new.get(p.new).and_then(|e| e.table().map(|t| (e, t)));
     for (p, cc) in &per {
         let Some((e, _)) = table_of(p) else { continue };
         for (from, to) in &cc.renames {
-            out.push(rename_column(cn, &e.text, from, to));
+            out.stmts.push(rename_column(cn, &e.text, from, to));
         }
     }
     for (p, cc) in &per {
@@ -122,7 +122,7 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
         for name in &cc.adds {
             if let Some((_, f)) = field_named(t, name) {
                 let s = add_column(cn, e, f, &mut out.problems);
-                out.push(s);
+                out.stmts.push(s);
             }
         }
     }
@@ -143,7 +143,7 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
     for (p, cc) in &per {
         let Some((e, _)) = table_of(p) else { continue };
         for name in &cc.drops {
-            out.push(format!(
+            out.stmts.push(format!(
                 "ALTER TABLE {} DROP COLUMN {}",
                 cn.table(&e.text),
                 cn.col(name)
@@ -155,13 +155,16 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
         let Some(e) = new.get(*id) else { continue };
         let Some(t) = e.table() else { continue };
         let (create, td) = create_added_table(cn, e, t, &mut out.problems);
-        out.push(create);
-        for s in td.after {
-            out.push(s);
-        }
-        for (ci, c) in t.constraints.iter().enumerate().filter(|(_, c)| is_fk(c)) {
-            new_fks.extend(add_fk(cn, e, t, ci, c, &mut Vec::new()));
-        }
+        out.stmts.push(create);
+        out.stmts.extend(td.after);
+        out.stmts.extend(td.indexes);
+        let tref = cn.table(&e.text);
+        new_fks.extend(
+            td.fks
+                .iter()
+                .filter(|f| !f.dangling)
+                .map(|f| f.alter(&tref, " ")),
+        );
     }
     let mut key_adds: Vec<(TablePair, usize)> = per
         .iter()
@@ -170,7 +173,7 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
     key_adds.extend(temp.iter().map(|(p, _, ni)| (*p, *ni)));
     for (p, ni) in &key_adds {
         if let Some((e, Some(t), c)) = new_cons(p, *ni).filter(|x| !is_fk(x.2)) {
-            out.push(add_key(cn, e, t, c));
+            out.stmts.push(add_key(cn, e, t, c));
         }
     }
     for (p, ni) in &key_adds {

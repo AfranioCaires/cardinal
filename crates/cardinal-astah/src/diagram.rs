@@ -12,49 +12,18 @@ use std::collections::HashMap;
 
 use cardinal_core::uml::{self, Relation};
 use cardinal_core::{
-    Color, Diagram, DiagramKind, Element, ElementId, ElementKind, Line, LineEnd, Marker, Point,
-    Rect,
+    Diagram, DiagramKind, Element, ElementId, ElementKind, Line, LineEnd, Marker, Point, Rect,
 };
-use cardinal_legacy::javaser::{Handle, Obj};
+use cardinal_i18n::tr;
+use cardinal_readers::javaser::{Handle, Obj};
+use cardinal_uml::build::{self, is_unlabelled};
 
 use crate::keys;
 use crate::model::{self, definition, kind, list, multiplicity, name, stereotypes, text};
 
 /// The Cardinal kind for an Astah diagram type such as `Class Diagram` or `Statechart Diagram`.
-pub fn kind_of(astah_type: &str) -> DiagramKind {
-    let t = astah_type.to_ascii_lowercase().replace([' ', '_', '-'], "");
-    let has = |s: &str| t.contains(s);
-    if has("usecase") {
-        DiagramKind::UseCase
-    } else if has("sequence") {
-        DiagramKind::Sequence
-    } else if has("statechart") || has("statemachine") || has("state") {
-        DiagramKind::State
-    } else if has("activity") {
-        DiagramKind::Activity
-    } else if has("flowchart") {
-        DiagramKind::Flowchart
-    } else if has("mindmap") {
-        DiagramKind::MindMap
-    } else if has("dataflow") || has("dfd") {
-        DiagramKind::Dfd
-    } else if t == "erdiagram" || t.starts_with("er") && has("diagram") {
-        DiagramKind::Logical
-    } else if has("class")
-        || has("object")
-        || has("component")
-        || has("deployment")
-        || has("composite")
-        || has("communication")
-        || has("collaboration")
-        || has("package")
-        || has("profile")
-        || has("requirementdiagram")
-    {
-        DiagramKind::Class
-    } else {
-        DiagramKind::Free
-    }
+fn kind_of(astah_type: &str) -> DiagramKind {
+    build::kind_from_name(astah_type).unwrap_or(DiagramKind::Free)
 }
 
 /// Simple class name without the `Imp` suffix Astah's implementation classes carry, such as `UClassifier`.
@@ -132,20 +101,9 @@ fn is_icon(p: Obj, m: Option<Obj>) -> bool {
 
 /// The name under an icon, as Astah writes it.
 fn icon_label(d: &mut Diagram, icon: ElementId, m: Option<Obj>) {
-    let Some(m) = m else { return };
-    let n = name(m);
-    let Some(r) = d.get(icon).map(|e| e.bounds) else {
+    let Some(t) = m.and_then(|m| build::icon_label(d, icon, name(m))) else {
         return;
     };
-    if n.is_empty() {
-        return;
-    }
-    let w = n.chars().count() as f32 * 7.5 + 12.0;
-    let t = d.add(
-        ElementKind::Text,
-        Rect::new(r.center().x - w / 2.0, r.bottom() + 2.0, w, 22.0),
-        n,
-    );
     if let Some(e) = d.get_mut(t) {
         e.extra
             .insert(keys::PRESENTATION.into(), "IconLabel".into());
@@ -178,18 +136,6 @@ fn is_drawing(p: Obj) -> bool {
     ["Rect", "Ellipse", "Oval", "Polygon"]
         .iter()
         .any(|k| n.contains(k))
-}
-
-/// Shapes that show no name even when their model has one (Astah names pseudostates `InitialPseudostate0`).
-fn is_unlabelled(shape: &str) -> bool {
-    shape.ends_with("_initial")
-        || shape.ends_with("_initial_state")
-        || shape.ends_with("_final")
-        || shape.ends_with("_final_state")
-        || shape.ends_with("fork_join")
-        || shape == "uml_choice"
-        || shape == "activity_decision"
-        || shape == "uml_activation"
 }
 
 /// What node presentation `p` is drawn as in a diagram of kind `kind`.
@@ -245,14 +191,7 @@ fn node_for(kind: DiagramKind, p: Obj, m: Option<Obj>) -> Node {
 
 /// The shape a node presentation is drawn as from its model, or `None` for plain text.
 fn shape_for(kind: DiagramKind, p: Obj, m: Option<Obj>) -> Option<&'static str> {
-    let note = || match kind {
-        DiagramKind::Class => "uml_class_note",
-        DiagramKind::UseCase => "uml_use_case_note",
-        DiagramKind::Sequence => "uml_sequence_note",
-        DiagramKind::State => "uml_state_note",
-        DiagramKind::Activity | DiagramKind::Flowchart => "flow_note",
-        _ => "free_note",
-    };
+    let note = || build::note_shape(kind);
     let pres = p.simple_name().to_ascii_lowercase();
     if pres.contains("note") || m.is_some_and(|m| meta_has(m, "UComment")) {
         return Some(note());
@@ -404,10 +343,7 @@ fn base_name(m: Obj<'_>) -> &str {
 
 /// `name : Type`, `name` or `: Type`, as UML writes instances and roles.
 fn instance_text(m: Obj) -> String {
-    match (name(m), base_name(m)) {
-        (n, "") => n.to_string(),
-        (n, b) => format!("{n} : {b}"),
-    }
+    build::instance_text(name(m), base_name(m))
 }
 
 /// Whether `m` is an instance (an object, a node or component instance) rather than a classifier.
@@ -513,15 +449,7 @@ fn node_text(node: Node, p: Obj, m: Option<Obj>, diagram: Obj) -> String {
                 n.to_string()
             }
         }
-        Some(s)
-            if (s.starts_with("uml_class")
-                || s == "uml_interface"
-                || s == "uml_abstract_class"
-                || s == "uml_enumeration")
-                && !is_instance(m) =>
-        {
-            crate::class::text(m, p, diagram)
-        }
+        Some(s) if build::is_class_shape(s) && !is_instance(m) => crate::class::text(m, p, diagram),
         Some("uml_lifeline") => instance_text(m),
         Some("uml_class") if is_instance(m) => object_text(m),
         Some("uml_actor") => {
@@ -572,33 +500,13 @@ fn node_text(node: Node, p: Obj, m: Option<Obj>, diagram: Obj) -> String {
     }
 }
 
-/// An Astah color such as `#FFFFCC`, or `None` when unset or malformed.
-fn color(s: &str) -> Option<Color> {
-    let h = s.trim().trim_start_matches('#');
-    if h.len() != 6 {
-        return None;
-    }
-    let v = u32::from_str_radix(h, 16).ok()?;
-    Some(Color((v >> 16) as u8, (v >> 8) as u8, v as u8, 255))
-}
-
-/// Astah's own fills for new shapes. Shapes left at them take the Cardinal theme instead, so the import does
-/// not paint every box light yellow.
-const DEFAULT_FILLS: [&str; 2] = ["#FFFFCC", "#FFFFFF"];
-
 /// Copies explicitly chosen colors from the presentation's `styleMap`.
 fn apply_style(e: &mut Element, p: Obj) {
-    if let Some(f) = model::style(p, "fill.color")
-        .filter(|c| !DEFAULT_FILLS.iter().any(|d| c.eq_ignore_ascii_case(d)))
-    {
-        e.style.fill = color(f);
-    }
-    if let Some(c) = model::style(p, "font.color").filter(|c| !c.eq_ignore_ascii_case("#000000")) {
-        e.style.text_color = color(c);
-    }
-    if let Some(c) = model::style(p, "line.color").filter(|c| !c.eq_ignore_ascii_case("#000000")) {
-        e.style.border = color(c);
-    }
+    let style =
+        |key: &str, defaults: &[&str]| model::style(p, key).and_then(|c| build::color(c, defaults));
+    e.style.fill = style("fill.color", &build::ASTAH_DEFAULT_FILLS);
+    e.style.text_color = style("font.color", &["#000000"]);
+    e.style.border = style("line.color", &["#000000"]);
 }
 
 /// Records where an element came from and what the model says beyond its text.
@@ -666,16 +574,7 @@ fn transition_label(m: Obj) -> String {
             (!t.is_empty()).then(|| t.to_string())
         })
         .unwrap_or_default();
-    let mut s = event;
-    if !guard.trim().is_empty() {
-        if !s.is_empty() {
-            s.push(' ');
-        }
-        s += &format!("[{}]", guard.trim());
-    }
-    if !effect.is_empty() {
-        s += &format!(" / {effect}");
-    }
+    let s = build::transition_text(&event, guard.trim(), &effect);
     if s.is_empty() {
         name(m).to_string()
     } else {
@@ -764,40 +663,26 @@ fn kind_label_has(m: Obj, part: &str) -> bool {
 /// UML puts the aggregation diamond at the whole, which is the end whose `aggregation` is set, and the
 /// navigability arrow at the end the association can be navigated to.
 fn end_look(end: Obj, other: Obj) -> (bool, Marker) {
-    let marker = match kind(end, "aggregation") {
-        "aggregate" | "shared" => Marker::Diamond,
-        "composite" => Marker::FilledDiamond,
-        _ => Marker::None,
-    };
     let nav = |e: Obj| match e.str_field("navigableType") {
         Some(t) => t == "navigable",
         None => e.bool_field("navigable") == Some(true),
     };
-    (nav(end) && !nav(other) && marker == Marker::None, marker)
+    build::end_look(kind(end, "aggregation"), nav(end), nav(other))
 }
 
 /// The label drawn at an association end: the role name, then the multiplicity.
 fn end_label(end: Obj, p: Obj, show_role: &str, show_mult: &str) -> String {
-    let mut parts = Vec::new();
-    if p.bool_field(show_role) != Some(false) {
-        let n = name(end);
-        if !n.is_empty() {
-            let v = model::visibility(end);
-            let v = if v == "+" || v.is_empty() {
-                String::new()
-            } else {
-                format!("{v} ")
-            };
-            parts.push(format!("{v}{n}"));
-        }
-    }
-    if p.bool_field(show_mult) != Some(false) {
-        let m = multiplicity(end);
-        if !m.is_empty() {
-            parts.push(m);
-        }
-    }
-    parts.join(" ")
+    let role = p.bool_field(show_role) != Some(false);
+    let mult = p.bool_field(show_mult) != Some(false);
+    build::end_label(
+        model::visibility(end),
+        if role { name(end) } else { "" },
+        &if mult {
+            multiplicity(end)
+        } else {
+            String::new()
+        },
+    )
 }
 
 /// The presentations a line joins: its `servers`, or for a mind map branch the parent topic and the topic
@@ -830,9 +715,10 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
     let pres = list(dg, "presentation");
     let t = astah_type.to_ascii_lowercase();
     if t.contains("matrix") || t.contains("table") {
-        warnings.push(format!(
-            "{}: {astah_type} is a table view, which Cardinal does not draw; its model elements are kept in the other diagrams",
-            name(dg)
+        warnings.push(tr!(
+            "astah.warn.table_view",
+            diagram = name(dg),
+            kind = astah_type
         ));
     }
     let mut ids: HashMap<Handle, ElementId> = HashMap::new();
@@ -855,11 +741,7 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
         .filter(|p| p.simple_name() != "MessageCLPresentation")
         .filter_map(|p| Some((p, area(p)?)))
         .collect();
-    let is_container = |n: Node| {
-        n.shape()
-            .and_then(cardinal_core::shapes::def)
-            .is_some_and(|d| d.glyph.is_container())
-    };
+    let is_container = |n: Node| n.shape().is_some_and(build::is_container);
     // A rectangle or ellipse drawn around other nodes (a hand-drawn system boundary or group) goes behind them.
     let encloses = |r: Rect| {
         nodes.iter().any(|(_, o)| {
@@ -933,7 +815,7 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             e.bounds.h = e.bounds.h.max(h);
         }
         if node == Node::Text {
-            fit_text(e);
+            build::fit_text(e);
         }
         if is_container(node) {
             e.container = true;
@@ -1053,8 +935,8 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
                         .find(|c| c.obj_field("type").map(|t| t.handle) == Some(entity))
                 };
                 if let (Some(ea), Some(eb)) = (end_of(sa), end_of(sb)) {
-                    line.a.marker = crate::er::marker(&crate::er::end_multiplicity(ea));
-                    line.b.marker = crate::er::marker(&crate::er::end_multiplicity(eb));
+                    line.a.marker = build::crow(&multiplicity(ea));
+                    line.b.marker = build::crow(&multiplicity(eb));
                 }
                 line.dashed = m.bool_field("isIdentifying") == Some(false);
                 text = name(m).to_string();
@@ -1116,19 +998,17 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
         }
         let free = sa.is_none() && sb.is_none();
         if !free && (line.a.element.is_none() || line.b.element.is_none()) {
-            warnings.push(format!(
-                "{}: line {} has an end Cardinal could not attach",
-                name(dg),
-                p.str_field("id").unwrap_or("?")
+            warnings.push(tr!(
+                "astah.warn.loose_line",
+                diagram = name(dg),
+                line = p.str_field("id").unwrap_or("?")
             ));
         }
         e.kind = ElementKind::Line(line);
         e.text = text;
         annotate(&mut e, p, m);
-        if let Some(c) =
-            model::style(p, "line.color").filter(|c| !c.eq_ignore_ascii_case("#000000"))
-        {
-            e.style.border = color(c);
+        if let Some(c) = model::style(p, "line.color").and_then(|c| build::color(c, &["#000000"])) {
+            e.style.border = Some(c);
         }
         if kind == DiagramKind::Sequence {
             if let Some(y) = pts.first().map(|p| p.y) {
@@ -1139,7 +1019,7 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
     }
 
     for (rel, line) in relationships {
-        if let Some((child, c, _)) = crate::er::foreign_key(rel, &tables, Some(line)) {
+        if let Some((child, c)) = crate::er::foreign_key(rel, &tables, Some(line)) {
             let Some(id) = tables.get(&child) else {
                 continue;
             };
@@ -1160,7 +1040,12 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
         cardinal_core::mind::set_collapsed(&mut d, id, true);
     }
     for (n, c) in unknown {
-        warnings.push(format!("{}: {c} × {n} drawn as a plain shape", name(dg)));
+        warnings.push(tr!(
+            "astah.warn.plain_shape",
+            diagram = name(dg),
+            count = c,
+            presentation = n
+        ));
     }
     (d, warnings)
 }
@@ -1232,20 +1117,11 @@ fn communication_message(d: &mut Diagram, p: Obj) -> Option<ElementId> {
         ));
     let t = d.add(ElementKind::Text, lr, label);
     if let Some(e) = d.get_mut(t) {
-        fit_text(e);
+        build::fit_text(e);
         annotate(e, p, m);
         e.extra.remove(keys::ID);
     }
     Some(t)
-}
-
-/// Grows a text element to the size Cardinal's font needs: Astah sizes text boxes to its own, smaller font, and
-/// a box shorter than a line hides its text.
-fn fit_text(e: &mut Element) {
-    let lines = e.text.lines().count().max(1) as f32;
-    let widest = e.text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-    e.bounds.w = e.bounds.w.max(widest * 7.5 + 12.0);
-    e.bounds.h = e.bounds.h.max(lines * 20.0 + 6.0);
 }
 
 /// Whether `p` is a label owned by another presentation (a role name, a multiplicity), which Cardinal draws itself.
@@ -1271,11 +1147,5 @@ mod tests {
         assert_eq!(kind_of("Requirement Diagram"), DiagramKind::Class);
         assert_eq!(kind_of("Requirement Table"), DiagramKind::Free);
         assert_eq!(kind_of("Matrix"), DiagramKind::Free);
-    }
-
-    #[test]
-    fn colors_parse_as_hex() {
-        assert_eq!(color("#FF8000"), Some(Color(255, 128, 0, 255)));
-        assert_eq!(color("red"), None);
     }
 }

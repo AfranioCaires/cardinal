@@ -395,20 +395,21 @@ fn named_and_composite_keys() {
 #[test]
 fn schema_and_name_prefix() {
     let d = order_customer();
-    let schema = Options {
-        schema_prefix: Some("shop.".into()),
-        ..Default::default()
+    let with = |prefix: &str, separator: Option<&str>| {
+        let mut d = d.clone();
+        d.extra
+            .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), prefix.into());
+        if let Some(s) = separator {
+            d.extra
+                .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), s.into());
+        }
+        d
     };
-    let pg = generate(&d, Dialect::PostgreSql, &schema).text;
+    let pg = gen(&with("shop.", None), Dialect::PostgreSql).text;
     assert!(pg.contains("CREATE TABLE shop.Customer ("));
     assert!(pg.contains("ALTER TABLE shop.Purchase ADD CONSTRAINT FK_Purchase_2"));
     assert!(pg.contains("REFERENCES shop.Customer (code)"));
-    let name = Options {
-        schema_prefix: Some("tb_".into()),
-        statement_separator: Some("\nGO".into()),
-        ..Default::default()
-    };
-    let ms = generate(&d, Dialect::SqlServer, &name).text;
+    let ms = gen(&with("tb_", Some("\nGO")), Dialect::SqlServer).text;
     assert!(
         ms.contains(
             "CREATE TABLE tb_Customer (\n    code INT CONSTRAINT tb_PK_Customer PRIMARY KEY,"
@@ -417,12 +418,6 @@ fn schema_and_name_prefix() {
     );
     assert!(ms.contains("ALTER TABLE tb_Purchase ADD CONSTRAINT tb_FK_Purchase_2"));
     assert!(ms.contains(")\nGO\n"));
-    let mut d2 = d.clone();
-    d2.extra
-        .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), "x_".into());
-    assert!(gen(&d2, Dialect::MySql)
-        .text
-        .contains("CREATE TABLE x_Customer ("));
 }
 
 #[test]

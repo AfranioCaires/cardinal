@@ -41,7 +41,7 @@ impl Workspace {
         e: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if !e.kind.can_contain() || e.parent.is_some() {
+        if !e.kind.is_box() || e.parent.is_some() {
             return Vec::new();
         }
         let on = e.container;

@@ -1,6 +1,6 @@
 //! Navigation over a decoded [`Stream`]: [`Obj`] is a cheap copyable view of one object node.
 //!
-//! Field lookups search the most derived class first, matching Java field hiding. Class names match either fully qualified or by simple name, because brModelo's classes are in packages the importer does not care about. The `java.util` helpers ([`Obj::list`], [`Obj::map_entries`]) re-read the private serialized form of the JDK classes, so they cover only the types brModelo files contain.
+//! Field lookups search the most derived class first, matching Java field hiding. Class names match either fully qualified or by simple name, because the importers do not care about the packages of the application classes. The `java.util` helpers ([`Obj::list`], [`Obj::map_entries`]) re-read the private serialized form of the JDK classes, so they cover only the collection types those files contain.
 
 use super::*;
 
@@ -17,7 +17,6 @@ impl Stream {
         &self.nodes[h.0]
     }
 
-    /// Wraps the node at `h` as an [`Obj`].
     pub fn obj(&self, h: Handle) -> Obj<'_> {
         Obj {
             stream: self,
@@ -88,8 +87,6 @@ impl<'s> Obj<'s> {
     }
 
     /// Value of the field `name`, taking the most derived class that declares it.
-    ///
-    /// Most-derived class first (Java field hiding semantics).
     pub fn field(&self, name: &str) -> Option<&'s Value> {
         self.class_data()
             .iter()

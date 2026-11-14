@@ -91,7 +91,7 @@ fn rows(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
     let Style { t, tc, b, .. } = *s;
     let muted = muted(cx, e, s);
     for (i, f) in tb.fields.iter().enumerate() {
-        let y = b.y + HEADER_H + 4.0 + i as f32 * ROW_H;
+        let y = cardinal_core::layout::row_top(b, i);
         let row = Rect::new(b.x + 8.0, y, b.w - 16.0, ROW_H);
         if f.separator {
             cx.out.push(Prim::Path {

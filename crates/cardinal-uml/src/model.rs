@@ -9,11 +9,13 @@ use std::collections::HashMap;
 
 use cardinal_core::uml::{self, Relation};
 use cardinal_core::{
-    Color, Diagram, DiagramKind, Element, ElementId, ElementKind, Line, Marker, Point, Rect,
+    Color, Diagram, DiagramKind, Element, ElementId, ElementKind, Line, Point, Rect,
 };
+use cardinal_i18n::tr;
 
 use crate::build::{self, class_text, visibility};
-use crate::{keys, Page};
+use crate::metaclass::{self, Group};
+use crate::{keys, Error, Import, Page};
 
 /// A model element. `kind` is the UML metaclass without namespace (`Class`, `Association`, `Pseudostate`...).
 #[derive(Clone, Debug, Default)]
@@ -82,7 +84,6 @@ pub struct End {
     /// `none`, `shared` or `composite`.
     pub aggregation: String,
     pub navigable: Option<bool>,
-    pub visibility: String,
 }
 
 /// The elements of a model by id, in file order.
@@ -113,95 +114,69 @@ impl Model {
     }
 
     fn attribute(&self, a: &Feature) -> String {
-        let mut out = String::new();
-        let v = visibility(&a.visibility);
-        if !v.is_empty() {
-            out += v;
-            out.push(' ');
-        }
-        out += &a.name;
         let t = self.type_text(a.type_ref.as_ref(), &a.type_name);
-        if !t.is_empty() {
-            out += &format!(": {t}");
-        }
-        if !a.multiplicity.is_empty() && a.multiplicity != "1" && a.multiplicity != "1..1" {
-            out += &format!(" [{}]", a.multiplicity);
-        }
-        if !a.default.is_empty() {
-            out += &format!(" = {}", a.default);
-        }
-        if a.is_static {
-            out += " {static}";
-        }
-        out
+        build::attribute_text(&build::Attribute {
+            visibility: visibility(&a.visibility),
+            name: &a.name,
+            type_name: &t,
+            multiplicity: &a.multiplicity,
+            default: &a.default,
+            is_static: a.is_static,
+            ..build::Attribute::default()
+        })
     }
 
     fn operation(&self, o: &Feature) -> String {
-        let mut out = String::new();
-        let v = visibility(&o.visibility);
-        if !v.is_empty() {
-            out += v;
-            out.push(' ');
-        }
-        out += &o.name;
-        let args: Vec<String> = o
+        let types: Vec<String> = o
             .params
             .iter()
-            .filter(|p| p.direction != "return")
-            .map(|p| {
-                let dir = match p.direction.as_str() {
-                    "out" | "inout" => format!("{} ", p.direction),
-                    _ => String::new(),
-                };
-                let t = self.type_text(p.type_ref.as_ref(), &p.type_name);
-                if t.is_empty() {
-                    format!("{dir}{}", p.name)
-                } else {
-                    format!("{dir}{}: {t}", p.name)
-                }
+            .map(|p| self.type_text(p.type_ref.as_ref(), &p.type_name))
+            .collect();
+        let parameters = o
+            .params
+            .iter()
+            .zip(&types)
+            .filter(|(p, _)| p.direction != "return")
+            .map(|(p, t)| build::Parameter {
+                direction: &p.direction,
+                name: &p.name,
+                type_name: t,
             })
             .collect();
-        out += &format!("({})", args.join(", "));
-        if let Some(r) = o.params.iter().find(|p| p.direction == "return") {
-            let t = self.type_text(r.type_ref.as_ref(), &r.type_name);
-            if !t.is_empty() {
-                out += &format!(": {t}");
-            }
-        }
-        if o.is_abstract {
-            out += " {abstract}";
-        }
-        if o.is_static {
-            out += " {static}";
-        }
-        out
+        let return_type = o
+            .params
+            .iter()
+            .zip(&types)
+            .find(|(p, _)| p.direction == "return")
+            .map_or("", |(_, t)| t.as_str());
+        build::operation_text(&build::Operation {
+            visibility: visibility(&o.visibility),
+            name: &o.name,
+            parameters,
+            return_type,
+            is_abstract: o.is_abstract,
+            is_static: o.is_static,
+            ..build::Operation::default()
+        })
     }
 
     /// The class box text of a classifier.
     pub fn classifier_text(&self, e: &El) -> String {
+        let meta = metaclass::of(&e.kind);
         let mut stereos: Vec<&str> = Vec::new();
-        let implied = match e.kind.as_str() {
-            "Interface" => Some("interface"),
-            "Enumeration" => Some("enumeration"),
-            "DataType" => Some("dataType"),
-            "PrimitiveType" => Some("primitive"),
-            "Signal" => Some("signal"),
-            "Artifact" => Some("artifact"),
-            _ => None,
-        };
-        stereos.extend(implied);
+        stereos.extend(meta.stereotype);
         for s in &e.stereotypes {
             if !stereos.iter().any(|x| x.eq_ignore_ascii_case(s)) {
                 stereos.push(s);
             }
         }
-        let name = if is_instance(&e.kind) {
-            instance_name(self, e)
+        let name = if meta.instance {
+            self.instance_text(e)
         } else {
             e.name.clone()
         };
         let mut comps = Vec::new();
-        if is_instance(&e.kind) {
+        if meta.instance {
             if !e.slots.is_empty() {
                 comps.push(Some(e.slots.clone()));
             }
@@ -231,106 +206,33 @@ impl Model {
                 e.doc.clone()
             };
         }
-        if uml_class_like(shape) {
+        if build::is_class_shape(shape) {
             return self.classifier_text(e);
         }
         if shape == "uml_lifeline" {
-            return instance_name(self, e);
+            return self.instance_text(e);
         }
         let st = e.stereotypes.join(", ");
         build::with_stereotype(&st, &e.name)
     }
-}
 
-fn uml_class_like(shape: &str) -> bool {
-    shape.starts_with("uml_class") && !shape.ends_with("_note")
-        || matches!(
-            shape,
-            "uml_interface" | "uml_abstract_class" | "uml_enumeration"
-        )
-}
-
-fn is_instance(kind: &str) -> bool {
-    matches!(
-        kind,
-        "Object" | "InstanceSpecification" | "Instance" | "ClassifierRole" | "Lifeline"
-    )
-}
-
-/// `name : Type` of an instance or lifeline.
-fn instance_name(m: &Model, e: &El) -> String {
-    let t = e
-        .classifier
-        .as_ref()
-        .and_then(|c| m.get(c))
-        .map(|c| c.name.clone())
-        .unwrap_or_default();
-    match (e.name.is_empty(), t.is_empty()) {
-        (_, true) => e.name.clone(),
-        (true, false) => format!(": {t}"),
-        (false, false) => format!("{} : {t}", e.name),
+    /// `name : Type` of an instance or lifeline.
+    fn instance_text(&self, e: &El) -> String {
+        let t = e
+            .classifier
+            .as_ref()
+            .and_then(|c| self.get(c))
+            .map(|c| c.name.as_str())
+            .unwrap_or_default();
+        build::instance_text(&e.name, t)
     }
 }
 
 /// The Cardinal shape for model element `e` on a diagram of kind `kind`.
 pub fn shape_for(kind: DiagramKind, e: &El) -> &'static str {
-    let activity = kind == DiagramKind::Activity;
-    let pick = |a: &'static str, s: &'static str| if activity { a } else { s };
-    match e.kind.as_str() {
-        "Class"
-        | "AssociationClass"
-        | "Signal"
-        | "DataType"
-        | "PrimitiveType"
-        | "Artifact"
-        | "Object"
-        | "InstanceSpecification"
-        | "Instance"
-        | "Entity" => {
-            if e.is_abstract {
-                "uml_abstract_class"
-            } else {
-                "uml_class"
-            }
-        }
-        "ClassifierRole" if kind == DiagramKind::Sequence => "uml_lifeline",
-        "ClassifierRole" => "uml_class",
-        "Interface" => "uml_interface",
-        "Enumeration" => "uml_enumeration",
-        "Package" | "Model" | "Subsystem" | "Profile" => "uml_package",
-        "Component" => "free_component",
-        "Node" | "Device" | "ExecutionEnvironment" | "NodeInstance" => "free_cube",
-        "Actor" => "uml_actor",
-        "UseCase" => "uml_use_case",
-        "Lifeline" => "uml_lifeline",
-        "Comment" => build::note_shape(kind),
-        "CombinedFragment" | "InteractionUse" | "Interaction" => "uml_fragment",
-        "State" | "SimpleState" | "CompositeState" | "SubmachineState" => {
-            pick("activity_action", "uml_state")
-        }
-        "FinalState" => pick("activity_final", "uml_final_state"),
-        "Pseudostate" => match e.sort.as_str() {
-            "" | "initial" | "junction" => pick("activity_initial", "uml_initial_state"),
-            "fork" | "join" => pick("activity_fork_join", "uml_fork_join"),
-            "choice" | "branch" => pick("activity_decision", "uml_choice"),
-            _ => "free_circle",
-        },
-        "InitialNode" => "activity_initial",
-        "ActivityFinalNode" | "FlowFinalNode" => "activity_final",
-        "DecisionNode" | "MergeNode" => "activity_decision",
-        "ForkNode" | "JoinNode" => "activity_fork_join",
-        "ActivityPartition" | "Partition" => "activity_lane",
-        k if k.ends_with("Action")
-            || k == "ActionState"
-            || k == "CallState"
-            || k == "SubactivityState" =>
-        {
-            "activity_action"
-        }
-        k if k.ends_with("Pin") || k.ends_with("ObjectNode") || k == "ObjectFlowState" => {
-            "free_rectangle"
-        }
-        _ => match kind {
+    match metaclass::of(&e.kind).node {
+        Some(n) => n.shape(kind, e.is_abstract, &e.sort),
+        None => match kind {
             DiagramKind::UseCase => "uml_use_case",
             DiagramKind::State => "uml_state",
             DiagramKind::Activity => "activity_action",
@@ -341,59 +243,16 @@ pub fn shape_for(kind: DiagramKind, e: &El) -> &'static str {
 
 /// The UML relation drawn for a relationship element.
 fn relation_of(e: &El) -> Option<Relation> {
-    Some(match e.kind.as_str() {
-        "Generalization" => Relation::Generalization,
-        "InterfaceRealization" | "Realization" | "ComponentRealization" | "Substitution" => {
-            Relation::Realization
-        }
-        "Abstraction"
-            if e.stereotypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("realize")) =>
-        {
-            Relation::Realization
-        }
-        "Dependency" | "Usage" | "Abstraction" | "Permission" => Relation::Dependency,
-        "Include" => Relation::Include,
-        "Extend" => Relation::Extend,
-        "Transition" | "ControlFlow" | "ObjectFlow" | "InformationFlow" => Relation::Transition,
-        "Message" => match e.sort.as_str() {
-            "reply" => Relation::Reply,
-            "asynchCall" | "asynchSignal" | "async" => Relation::AsyncMessage,
-            _ => Relation::SyncMessage,
-        },
-        "Association" | "AssociationClass" | "Link" | "Connector" | "AssociationRole"
-        | "CommunicationPath" => Relation::Association,
-        _ => return None,
-    })
+    let realize = e
+        .stereotypes
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case("realize"));
+    Some(metaclass::of(&e.kind).line?.relation(realize, &e.sort))
 }
 
 /// Whether model elements of this kind are drawn as lines.
 pub fn is_relation(kind: &str) -> bool {
-    matches!(
-        kind,
-        "Generalization"
-            | "InterfaceRealization"
-            | "Realization"
-            | "ComponentRealization"
-            | "Substitution"
-            | "Abstraction"
-            | "Dependency"
-            | "Usage"
-            | "Permission"
-            | "Include"
-            | "Extend"
-            | "Transition"
-            | "ControlFlow"
-            | "ObjectFlow"
-            | "InformationFlow"
-            | "Message"
-            | "Association"
-            | "Link"
-            | "Connector"
-            | "AssociationRole"
-            | "CommunicationPath"
-    )
+    metaclass::of(kind).is_line()
 }
 
 /// Where a tool drew an element.
@@ -428,44 +287,19 @@ pub struct EdgeView {
 }
 
 /// Arrowhead and marker at association end `end`, the other end being `other`.
-fn end_look(end: &End, other: &End) -> (bool, Marker) {
-    let marker = match end.aggregation.as_str() {
-        "shared" | "aggregate" => Marker::Diamond,
-        "composite" => Marker::FilledDiamond,
-        _ => Marker::None,
-    };
+fn end_look(end: &End, other: &End) -> (bool, cardinal_core::Marker) {
     let nav = |e: &End| e.navigable == Some(true);
-    (nav(end) && !nav(other) && marker == Marker::None, marker)
+    build::end_look(&end.aggregation, nav(end), nav(other))
 }
 
-fn end_label(end: &End) -> String {
-    let mut parts = Vec::new();
-    if !end.name.is_empty() {
-        parts.push(end.name.clone());
-    }
-    if !end.multiplicity.is_empty() {
-        parts.push(end.multiplicity.clone());
-    }
-    parts.join(" ")
-}
-
-/// Transition text: `trigger [guard] / effect`.
+/// Transition text: `trigger [guard] / effect`, with the name standing for a missing trigger.
 fn transition_text(e: &El) -> String {
-    let mut t = if e.trigger.is_empty() {
-        e.name.clone()
+    let event = if e.trigger.is_empty() {
+        &e.name
     } else {
-        e.trigger.clone()
+        &e.trigger
     };
-    if !e.guard.is_empty() {
-        if !t.is_empty() {
-            t.push(' ');
-        }
-        t += &format!("[{}]", e.guard.trim_matches(['[', ']']));
-    }
-    if !e.effect.is_empty() {
-        t += &format!(" / {}", e.effect);
-    }
-    t
+    build::transition_text(event, &e.guard, &e.effect)
 }
 
 /// Draws a diagram from the views a tool stored for it.
@@ -526,7 +360,7 @@ pub fn draw(
         let e = d.get_mut(id).expect("just added");
         let before = e.bounds.h;
         build::fit(e);
-        if uml_class_like(shape) && before > 0.0 {
+        if build::is_class_shape(shape) && before > 0.0 {
             grown = grown.max((e.bounds.h / before).min(2.0));
         }
         if build::is_container(shape) {
@@ -601,8 +435,8 @@ pub fn draw(
                 line.b.marker = bm;
                 line.dashed = false;
                 line.open_arrow = true;
-                line.a.label = end_label(&ea);
-                line.b.label = end_label(&eb);
+                line.a.label = build::end_label("", &ea.name, &ea.multiplicity);
+                line.b.label = build::end_label("", &eb.name, &eb.multiplicity);
                 text = el.name.clone();
             }
             Some(el) => {
@@ -664,12 +498,21 @@ pub fn draw(
         *d.get_mut(lid).expect("just added") = e;
     }
     if loose > 0 {
-        warnings.push(format!(
-            "{name}: {loose} line(s) with an end Cardinal could not attach"
-        ));
+        warnings.push(tr!("uml.warn.loose_lines", diagram = name, count = loose));
     }
     build::spread(&mut d, grown);
     d
+}
+
+/// The import of a model: `pages`, or when the file stored no diagram, the model laid out by [`auto_pages`].
+pub fn finish(m: &Model, mut pages: Vec<Page>, mut warnings: Vec<String>) -> Result<Import, Error> {
+    if pages.is_empty() {
+        pages = auto_pages(m);
+        if !pages.is_empty() {
+            warnings.push(tr!("uml.warn.laid_out").into());
+        }
+    }
+    Import::of(pages, warnings)
 }
 
 /// Pages for a model with no stored diagrams: its classes, its use cases, and each interaction, state machine
@@ -683,25 +526,15 @@ pub fn auto_pages(m: &Model) -> Vec<Page> {
             .filter(|e| pred(e))
             .collect()
     };
+    let group = |e: &El| metaclass::of(&e.kind).group;
+    // Data types are drawn when they have attributes; the others are library types such as `String`.
     let classes = by_kind(&|e| {
-        matches!(
-            e.kind.as_str(),
-            "Class"
-                | "Interface"
-                | "Enumeration"
-                | "AssociationClass"
-                | "Signal"
-                | "Component"
-                | "Node"
-                | "Artifact"
-                | "InstanceSpecification"
-                | "Object"
-        ) || (e.kind == "DataType" && !e.attributes.is_empty())
+        group(e) == Some(Group::Classes) && (e.kind != "DataType" || !e.attributes.is_empty())
     });
     if !classes.is_empty() {
         pages.push(laid_out(m, DiagramKind::Class, "Classes", &classes));
     }
-    let use_cases = by_kind(&|e| matches!(e.kind.as_str(), "Actor" | "UseCase"));
+    let use_cases = by_kind(&|e| group(e) == Some(Group::UseCases));
     if !use_cases.is_empty() {
         pages.push(laid_out(m, DiagramKind::UseCase, "Use cases", &use_cases));
     }
@@ -709,19 +542,11 @@ pub fn auto_pages(m: &Model) -> Vec<Page> {
         let (kind, members): (DiagramKind, Vec<&El>) = match owner.kind.as_str() {
             "StateMachine" => (
                 DiagramKind::State,
-                by_kind(&|e| {
-                    matches!(
-                        e.kind.as_str(),
-                        "State" | "SimpleState" | "CompositeState" | "FinalState" | "Pseudostate"
-                    ) && owned_by(m, e, &owner.id)
-                }),
+                by_kind(&|e| group(e) == Some(Group::State) && owned_by(m, e, &owner.id)),
             ),
             "Activity" => (
                 DiagramKind::Activity,
-                by_kind(&|e| {
-                    (e.kind.ends_with("Node") || e.kind.ends_with("Action"))
-                        && owned_by(m, e, &owner.id)
-                }),
+                by_kind(&|e| group(e) == Some(Group::Activity) && owned_by(m, e, &owner.id)),
             ),
             "Interaction" => {
                 pages.push(sequence_page(m, owner));
@@ -744,11 +569,10 @@ pub fn single_page(m: &Model, kind: DiagramKind, name: &str) -> Option<Page> {
         .iter()
         .filter_map(|id| m.get(id))
         .filter(|e| {
-            !is_relation(&e.kind)
-                && !matches!(
-                    e.kind.as_str(),
-                    "Comment" | "Interaction" | "StateMachine" | "Activity"
-                )
+            let meta = metaclass::of(&e.kind);
+            !meta.is_line()
+                && meta.group != Some(Group::Behavior)
+                && meta.node != Some(metaclass::Node::Note)
         })
         .collect();
     (!members.is_empty()).then(|| laid_out(m, kind, name, &members))
@@ -780,7 +604,7 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
             let shape = shape_for(kind, e);
             let text = m.node_text(e, shape);
             let (w, h) = match shape {
-                s if uml_class_like(s) => {
+                s if build::is_class_shape(s) => {
                     let (w, h) = uml::class_size(&text);
                     (w.max(120.0), h)
                 }
@@ -823,8 +647,8 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
         };
         // Parents above children: generalizations and realizations point up.
         let up = matches!(
-            e.kind.as_str(),
-            "Generalization" | "InterfaceRealization" | "Realization"
+            metaclass::of(&e.kind).line,
+            Some(metaclass::Line::Generalization | metaclass::Line::Realization)
         );
         graph.push(if up { (b, a) } else { (a, b) });
         edges.push(EdgeView {
@@ -865,7 +689,9 @@ fn sequence_page(m: &Model, inter: &El) -> Page {
         .iter()
         .filter_map(|id| m.get(id))
         .filter(|e| {
-            matches!(e.kind.as_str(), "Lifeline" | "ClassifierRole")
+            metaclass::of(&e.kind)
+                .node
+                .is_some_and(|n| matches!(n, metaclass::Node::Lifeline | metaclass::Node::Role))
                 && e.owner.as_deref() == Some(&inter.id)
         })
         .collect();

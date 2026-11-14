@@ -4,7 +4,7 @@ use cardinal_core::bpmn::{flow_of, part_of, pool_of, trigger, Flow};
 use cardinal_core::shapes::Bpmn;
 use cardinal_core::{Diagram, Element, ElementId, Rect};
 
-use super::{definition, tag, MODEL};
+use super::{definition, flow_tag, tag, MODEL};
 use crate::xml::Node;
 
 /// A flow of the diagram: its XML id, its ends' XML ids, its text, what it stands for and its waypoints.
@@ -28,8 +28,7 @@ pub fn write_bpmn(d: &Diagram) -> String {
         .collect();
     let mut ids: HashMap<ElementId, String> = HashMap::new();
     for (i, (e, k)) in parts.iter().enumerate() {
-        let word = tag(e, *k).unwrap_or(["Participant", "Lane"][(*k == Bpmn::Lane) as usize]);
-        let mut word = word.to_string();
+        let mut word = tag(e, *k).to_string();
         word[..1].make_ascii_uppercase();
         ids.insert(e.id, format!("{word}_{}", i + 1));
     }
@@ -100,7 +99,7 @@ pub fn write_bpmn(d: &Diagram) -> String {
                     .with("id", ids[&lane.id].clone())
                     .with("name", name(lane));
                 for (e, _) in parts.iter().filter(|(e, k)| {
-                    tag(e, *k).is_some()
+                    flow_tag(e, *k).is_some()
                         && *k != Bpmn::DataObject
                         && d.owner_path(e.id).contains(&lane.id)
                 }) {
@@ -113,7 +112,7 @@ pub fn write_bpmn(d: &Diagram) -> String {
             process.children.push(set);
         }
         for (e, k) in parts.iter().filter(|(e, _)| process_of(e.id) == i) {
-            let Some(t) = tag(e, *k) else { continue };
+            let Some(t) = flow_tag(e, *k) else { continue };
             let id = ids[&e.id].clone();
             let mut node = Node::new(&format!("bpmn:{t}"))
                 .with("id", id.clone())
@@ -226,5 +225,5 @@ fn bounds(r: Rect) -> Node {
 
 /// `v` rounded to whole units.
 fn num(v: f32) -> String {
-    format!("{}", v.round() as i64)
+    cardinal_core::codec::number(v, 0)
 }

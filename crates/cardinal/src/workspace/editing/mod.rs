@@ -9,6 +9,7 @@ use cardinal_core::{edit, layout, DiagramKind, ElementKind};
 use gpui::{Context, Pixels, Window};
 
 use crate::doc::Document;
+use crate::kinds::Primary;
 use crate::tools::Tool;
 
 mod appearance;
@@ -156,9 +157,7 @@ impl Workspace {
         if let Some(doc) = self.doc_mut() {
             let d = &doc.diagram;
             let mut ids: Vec<ElementId> = Vec::new();
-            let pickable = d.elements.iter().filter(|e| {
-                !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group) && d.pickable(e)
-            });
+            let pickable = d.elements.iter().filter(|e| d.selectable(e));
             for e in pickable {
                 let top = d.pick_target(e.id, &[]);
                 if !ids.contains(&top) {
@@ -259,16 +258,24 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The Ctrl+Enter action: review the conversion for a conceptual diagram, toggle the SQL panel for a logical one.
+    /// Runs the main action of the active diagram's kind, the Ctrl+Enter one.
     pub fn primary_action(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        match doc.diagram.kind {
-            DiagramKind::Conceptual => self.open_review(cx),
-            DiagramKind::Logical => {
-                self.toggle_side(crate::panels::side::Side::Sql, cx);
-            }
-            _ => {}
+        match crate::kinds::ui(doc.diagram.kind).primary {
+            Some(Primary::ToLogical) => self.open_review(cx),
+            Some(Primary::Sql) => self.toggle_side(crate::panels::side::Side::Sql, cx),
+            None => {}
         }
+    }
+
+    /// The name of the main action of the active diagram, as the title bar's button shows it.
+    pub fn primary_label(&self) -> Option<&'static str> {
+        let doc = self.doc()?;
+        Some(match crate::kinds::ui(doc.diagram.kind).primary? {
+            Primary::ToLogical => tr!("shell.convert_logical"),
+            Primary::Sql if self.side == crate::panels::side::Side::Sql => tr!("shell.close_sql"),
+            Primary::Sql => tr!("shell.generate_sql"),
+        })
     }
 
     /// Starts renaming the selected element on the canvas when its label is written there, otherwise the element or
@@ -363,7 +370,7 @@ impl Workspace {
                 return;
             }
             let up = match doc.selection[..] {
-                [id] => crate::inspector::panels::attribute_owner(&doc.diagram, id),
+                [id] => doc.diagram.attribute_owner(id),
                 _ => None,
             };
             if let Some(owner) = up {
@@ -388,7 +395,6 @@ impl Workspace {
         }
         let n = self.docs.len() as isize;
         let i = self.active.unwrap_or(0) as isize;
-        self.active = Some(((i + delta).rem_euclid(n)) as usize);
-        self.after_switch(cx);
+        self.activate(Some(((i + delta).rem_euclid(n)) as usize), cx);
     }
 }

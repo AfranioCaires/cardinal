@@ -32,13 +32,16 @@ impl Workspace {
                 .when(on, |d| d.bg(hov))
                 .hover(move |s| s.bg(hov))
         };
-        let keys = |k: &'static str| {
+        let keys = |cmd: &Cmd| {
             div()
                 .flex_none()
                 .text_size(px(11.0))
                 .font_family(crate::theme::MONO_FONT)
                 .text_color(t.text_faint)
-                .child(k)
+                .child(match cmd {
+                    Cmd::Language(code) if *code == cardinal_i18n::language() => "✓".to_string(),
+                    cmd => crate::workspace::actions::hint(cmd),
+                })
         };
         let mut list = div().flex().flex_col();
         let mut sub_top = 0.0;
@@ -50,16 +53,13 @@ impl Workspace {
                     list = list.child(div().h(px(1.0)).my(px(4.0)).flex_none().bg(t.hairline));
                     y += 9.0;
                 }
-                Entry::Item {
-                    label,
-                    keys: k,
-                    cmd,
-                } => {
+                Entry::Item { label, cmd } => {
+                    let keys = keys(cmd);
                     let cmd = cmd.clone();
                     list = list.child(
                         row(SharedString::from(format!("menu-{i}")), on)
                             .child(div().flex_1().child(SharedString::from(label.clone())))
-                            .child(keys(k))
+                            .child(keys)
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
                                 if let Some(m) = this.app_menu.as_mut() {
                                     if m.sel != i || m.sub.is_some() {
@@ -125,7 +125,8 @@ impl Workspace {
         };
         let submenu = m.sub.and_then(|(s, k)| match &entries[s] {
             Entry::Sub { items, .. } => {
-                let rows = items.iter().enumerate().map(|(j, (label, k2, cmd))| {
+                let rows = items.iter().enumerate().map(|(j, (label, cmd))| {
+                    let keys = keys(cmd);
                     let cmd = cmd.clone();
                     row(SharedString::from(format!("menu-{s}-{j}")), j == k)
                         .child(
@@ -135,7 +136,7 @@ impl Workspace {
                                 .truncate()
                                 .child(SharedString::from(label.clone())),
                         )
-                        .child(keys(k2))
+                        .child(keys)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.run_menu(cmd.clone(), window, cx)
                         }))

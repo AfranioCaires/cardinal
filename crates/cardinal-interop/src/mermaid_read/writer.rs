@@ -8,10 +8,7 @@ use std::collections::HashMap;
 
 use super::model::{Attr, Model, Rel};
 
-/// Quotes `s` as a DSL string literal, escaping backslashes and double quotes.
-pub(super) fn q(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
-}
+pub(super) use crate::dsl::quote as q;
 
 /// Splits `name (role / role)` into the name and its roles. Without a trailing parenthesis, the roles are empty.
 fn split_roles(label: &str) -> (&str, Vec<&str>) {
@@ -49,7 +46,6 @@ fn attr_block(attrs: &[&Attr], out: &mut String) {
 }
 
 /// Inverse of `crate::mermaid`, which flattens a composite attribute into `Address.Street`.
-// Inverse of `crate::mermaid`, which flattens a composite attribute into `Address.Street`.
 fn attr_lines(attrs: &[(Vec<&str>, &Attr)], depth: usize, out: &mut String) {
     let pad = "  ".repeat(depth);
     let mut i = 0;

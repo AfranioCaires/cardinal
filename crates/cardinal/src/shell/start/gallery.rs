@@ -41,8 +41,8 @@ impl Workspace {
             return;
         };
         self.gallery_open = false;
-        self.next_id += 1;
-        let doc = Document::new(self.next_id, m.diagram);
+        let id = self.new_doc_id();
+        let doc = Document::new(id, m.diagram);
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_from_template", name = m.name),

@@ -12,18 +12,8 @@ const DESCRIPTION_LINE: f32 = 14.0;
 /// frame for boundaries, greyed for external systems), then its name, type line and description.
 pub(super) fn c4(cx: &mut Ctx, e: &Element, k: C4, s: &Style) {
     let fill = [s.fill, s.t.header_fill][(k == C4::External) as usize];
-    let stroke = cx.stroke(s.ink);
-    for part in glyphs::parts(Glyph::C4(k), s.b) {
-        cx.out.push(Prim::Path {
-            pts: part.pts,
-            closed: part.closed,
-            fill: part.closed.then_some(fill).filter(|_| k != C4::Boundary),
-            stroke: stroke.map(|st| Stroke {
-                dash: part.dashed.then_some(DASH),
-                ..st
-            }),
-        });
-    }
+    let fill = Some(fill).filter(|_| k != C4::Boundary);
+    cx.parts(glyphs::parts(Glyph::C4(k), s.b), fill, s.ink, true);
     let Some(r) = glyphs::label_rect(Glyph::C4(k), s.b) else {
         return;
     };

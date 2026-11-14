@@ -6,10 +6,8 @@
 //! ([`Schema::find`], [`SchemaTable::column`]). `convert` builds the diagram from it.
 
 mod convert;
-mod foreign_key;
-pub(crate) use foreign_key::is_nullable;
 
-pub use convert::{schema_to_diagram, schema_to_imported};
+pub use convert::schema_to_imported;
 
 /// A set of tables read from some source.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -362,8 +362,7 @@ pub(super) fn rename_fks(cx: &mut Ctx) {
                 }
                 None => f.name.clone(),
             };
-            let name =
-                crate::names::unique_suffixed(&new, "_", |c| used.contains(&c.to_lowercase()));
+            let name = crate::codec::unique_name(&new, "_", |c| used.contains(&c.to_lowercase()));
             used.insert(name.to_lowercase());
             cx.tables[ti].fields[fi].name = name;
         }

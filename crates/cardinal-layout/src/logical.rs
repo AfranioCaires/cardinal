@@ -13,8 +13,7 @@ use cardinal_core::model::*;
 use crate::*;
 
 /// Arranges every table and other node of a logical diagram into layers following foreign keys, then resets all lines.
-pub fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
-    let old_mid = line_mids(d);
+pub(crate) fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
     let nodes: Vec<ElementId> = d
         .elements
         .iter()
@@ -28,7 +27,7 @@ pub fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
         .map(|id| d.get(*id).map(node_size).unwrap_or((1.0, 1.0)))
         .collect();
     let mut edges: Vec<(usize, usize)> = Vec::new();
-    let mut covered: HashSet<(usize, usize)> = HashSet::new();
+    let mut covered: HashSet<(ElementId, ElementId)> = HashSet::new();
     for e in &d.elements {
         let Some(t) = e.table() else { continue };
         let Some(&ci) = index.get(&e.id) else {
@@ -39,51 +38,28 @@ pub fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            if let Some(&pi) = c.references.and_then(|r| index.get(&r)) {
+            if let Some((r, &pi)) = c.references.and_then(|r| index.get(&r).map(|i| (r, i))) {
                 edges.push((pi, ci));
-                covered.insert((pi, ci));
-                covered.insert((ci, pi));
+                covered.insert((r, e.id));
+                covered.insert((e.id, r));
             }
         }
     }
-    for e in &d.elements {
-        let Some(l) = e.line() else { continue };
-        if let (Some(&a), Some(&b)) = (
-            l.a.element.and_then(|x| index.get(&x)),
-            l.b.element.and_then(|x| index.get(&x)),
-        ) {
-            if !covered.contains(&(a, b)) {
-                edges.push((a, b));
-                covered.insert((a, b));
-                covered.insert((b, a));
-            }
-        }
-    }
-    let p = sugiyama::Params {
-        h_gap: opts.h_gap,
-        v_gap: opts.v_gap,
-        comp_gap: opts.h_gap * 2.0,
-        align_top: true,
-        horizontal: opts.horizontal,
-    };
+    line_edges(d, &index, &mut covered, &mut edges);
+    let p = layered(true, opts.horizontal);
     let pts = side_by_side(&sizes, &edges, opts, |s, a, e| {
-        fit_screen(sugiyama::layout_anchored(s, a, e, &p), s, opts)
+        fit_screen(sugiyama::layout_anchored(s, a, e, &p), s)
     });
     for (i, id) in nodes.iter().enumerate() {
         let w = sizes[i].0;
         let at = Point::new(
-            snap(pts[i].x + opts.margin + w / 2.0, opts.grid) - w / 2.0,
-            snap(pts[i].y + opts.margin + sizes[i].1 / 2.0, opts.grid) - sizes[i].1 / 2.0,
+            snap(pts[i].x + MARGIN + w / 2.0, GRID) - w / 2.0,
+            snap(pts[i].y + MARGIN + sizes[i].1 / 2.0, GRID) - sizes[i].1 / 2.0,
         );
         place(d, *id, at);
-        if let Some(e) = d.get_mut(*id) {
-            if e.table().is_some() {
-                e.bounds.w = sizes[i].0;
-                e.bounds.h = sizes[i].1;
-            }
-        }
+        keep_table_size(d, *id, sizes[i]);
     }
-    reset_lines(d, opts, &old_mid);
+    reset_lines(d);
 }
 
 fn side_by_side(
@@ -137,7 +113,7 @@ fn side_by_side(
         let anchors: Vec<f32> = sizes.iter().map(|s| s.0 / 2.0).collect();
         return layout(finals, &anchors, edges);
     }
-    let gap = opts.h_gap.max(CORRIDOR) + 20.0;
+    let gap = H_GAP.max(CORRIDOR) + 20.0;
     let keep: Vec<usize> = (0..n).filter(|&v| !is_side[v]).collect();
     let mut index = vec![usize::MAX; n];
     for (i, &v) in keep.iter().enumerate() {
@@ -186,17 +162,12 @@ fn side_by_side(
     out.into_iter().map(tp).collect()
 }
 
-const SCREEN_ASPECT: f32 = 1.6;
 const CORRIDOR: f32 = 100.0;
 
 /// Repacks `pts` into rows when the layout's overall aspect ratio is far from a screen's, using `sizes` as node dimensions.
 ///
 /// Layouts with fewer than 12 nodes, or an aspect ratio already between 0.53 and 4, are returned unchanged. Repacking keeps the vertical reading order of the input.
-pub(crate) fn fit_screen(
-    pts: Vec<Point>,
-    sizes: &[(f32, f32)],
-    opts: &LayoutOptions,
-) -> Vec<Point> {
+pub(crate) fn fit_screen(pts: Vec<Point>, sizes: &[(f32, f32)]) -> Vec<Point> {
     if pts.len() < 12 {
         return pts;
     }
@@ -220,30 +191,9 @@ pub(crate) fn fit_screen(
             .partial_cmp(&(pts[b].y, pts[b].x))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    shelf_pack(
-        sizes,
-        &order,
-        opts.h_gap.max(CORRIDOR),
-        opts.v_gap.max(CORRIDOR),
-    )
-}
-
-fn shelf_pack(sizes: &[(f32, f32)], order: &[usize], gap_x: f32, gap_y: f32) -> Vec<Point> {
+    let (gap_x, gap_y) = (H_GAP.max(CORRIDOR), V_GAP.max(CORRIDOR));
     let area: f32 = sizes.iter().map(|(w, h)| (w + gap_x) * (h + gap_y)).sum();
     let widest = sizes.iter().map(|s| s.0).fold(0.0, f32::max);
     let row_w = (area * SCREEN_ASPECT).sqrt().max(widest);
-    let mut out = vec![Point::new(0.0, 0.0); sizes.len()];
-    let (mut x, mut y, mut row_h) = (0.0_f32, 0.0_f32, 0.0_f32);
-    for &i in order {
-        let (w, h) = sizes[i];
-        if x > 0.0 && x + w > row_w {
-            x = 0.0;
-            y += row_h + gap_y;
-            row_h = 0.0;
-        }
-        out[i] = Point::new(x, y);
-        x += w + gap_x;
-        row_h = row_h.max(h);
-    }
-    out
+    pack_rows(sizes, order, row_w, gap_x, gap_y)
 }

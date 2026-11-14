@@ -32,9 +32,11 @@ fn index_col(c: &IndexColumn) -> String {
     }
 }
 
-/// Text of a referential action, or an empty string when none was given.
+/// Text of a referential action, empty when none was given or it is the default `NO ACTION`.
 fn action(a: &Option<ReferentialAction>) -> String {
-    a.as_ref().map(|a| a.to_string()).unwrap_or_default()
+    a.as_ref()
+        .map(|a| cardinal_core::model::referential_action(&a.to_string()))
+        .unwrap_or_default()
 }
 
 /// Applies one statement to `schema`, adding to `warnings` when it is unknown, refers to a missing table, or is only partly supported. `line` is where the statement starts.

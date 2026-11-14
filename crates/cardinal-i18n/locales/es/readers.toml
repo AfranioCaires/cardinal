@@ -1,0 +1,8 @@
+[xml]
+invalid = "XML no válido cerca de la posición {pos}: {msg}"
+close_without_open = "etiqueta de cierre sin etiqueta de apertura"
+unexpected_end = "fin inesperado"
+unquoted_attribute = "valor de atributo sin comillas"
+unclosed_block = "bloque sin cerrar"
+unexpected_char = "carácter inesperado"
+name_expected = "se esperaba un nombre"

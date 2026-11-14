@@ -129,10 +129,9 @@ fn quoting_and_schema_in_migrations() {
         ms,
         "EXEC sp_rename N'[Order].[User]', N'Account', N'COLUMN';\n"
     );
-    let opts = Options {
-        schema_prefix: Some("shop.".into()),
-        ..Default::default()
-    };
+    new.extra
+        .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), "shop.".into());
+    let opts = Options::default();
     let pg = migration_script(&ch, &old, &new, Dialect::PostgreSql, &opts).text;
     assert_eq!(
         pg,

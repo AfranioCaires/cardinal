@@ -23,10 +23,7 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
     let mut occupied: Vec<Rect> = d
         .elements
         .iter()
-        .filter(|e| {
-            !new.contains(&e.id)
-                && !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-        })
+        .filter(|e| !new.contains(&e.id) && !e.kind.is_connector())
         .map(|e| layout::drawn_bounds(e))
         .collect();
     let origin = occupied

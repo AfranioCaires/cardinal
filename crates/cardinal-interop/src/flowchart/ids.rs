@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use cardinal_core::codec::unique_name;
 use cardinal_core::{Diagram, ElementId};
 
 use super::emitted;
@@ -35,12 +36,7 @@ pub fn mermaid_ids(d: &Diagram) -> Vec<(ElementId, String)> {
         .filter(|e| emitted(e))
         .map(|e| {
             let base = slug(&e.text).unwrap_or_else(|| format!("n{}", e.id.0));
-            let mut id = base.clone();
-            let mut n = 1;
-            while used.contains(&id) {
-                n += 1;
-                id = format!("{base}_{n}");
-            }
+            let id = unique_name(&base, "_", |n| used.contains(n));
             used.insert(id.clone());
             (e.id, id)
         })

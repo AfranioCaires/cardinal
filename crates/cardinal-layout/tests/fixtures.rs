@@ -1,6 +1,6 @@
 use cardinal_core::layout::drawn_bounds;
 use cardinal_core::*;
-use cardinal_layout::{layout_conceptual, layout_logical, tidy, LayoutOptions};
+use cardinal_layout::{arrange, tidy, LayoutOptions};
 
 fn fixtures() -> Vec<(String, Diagram)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-legacy/fixtures");
@@ -26,10 +26,7 @@ fn overlaps(d: &Diagram) -> Vec<String> {
     let rects: Vec<(&Element, Rect)> = d
         .elements
         .iter()
-        .filter(|e| {
-            !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-                && e.parent.is_none()
-        })
+        .filter(|e| !e.kind.is_connector() && e.parent.is_none())
         .map(|e| (e, drawn_bounds(e)))
         .collect();
     let mut out = Vec::new();
@@ -52,10 +49,7 @@ fn overlaps(d: &Diagram) -> Vec<String> {
 }
 
 fn auto(d: &mut Diagram) {
-    match d.kind {
-        DiagramKind::Logical => layout_logical(d, &LayoutOptions::default()),
-        _ => layout_conceptual(d, &LayoutOptions::default()),
-    }
+    arrange(d, &LayoutOptions::default());
 }
 
 fn dump(name: &str, d: &Diagram) {
@@ -103,7 +97,7 @@ fn converted_logical_models_lay_out_without_overlaps() {
         .filter(|(_, d)| d.kind == DiagramKind::Conceptual)
     {
         let mut l = convert::convert(&src, &Default::default()).logical;
-        layout_logical(&mut l, &LayoutOptions::default());
+        arrange(&mut l, &LayoutOptions::default());
         let o = overlaps(&l);
         assert!(o.is_empty(), "{name} (logical): {o:#?}");
         dump(&format!("{name}_logical"), &l);

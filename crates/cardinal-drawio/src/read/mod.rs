@@ -1,18 +1,17 @@
 use std::collections::{BTreeMap, HashMap};
 
 use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind, Layer, LayerId, Rect};
+use cardinal_i18n::{tr, tr_n};
 
+use crate::codec::shape::{self, Approx};
+use crate::codec::{edge as edge_codec, label};
 use crate::xml::{self, Node};
 use crate::{decode, keys, Error, Page};
 
 /// Cell collection, classification and absolute geometry.
 mod cells;
-/// Edges into lines: ends, waypoints, arrows and folded labels.
-pub(crate) mod edge;
-/// HTML labels into plain text and back.
-pub(crate) mod label;
-/// Vertex styles into catalogue shapes and Cardinal styles.
-pub(crate) mod shape;
+/// Edges into lines: ends, waypoints and folded labels.
+mod edge;
 /// Partial borders and the row and column rules of draw.io tables.
 mod sides;
 
@@ -109,7 +108,11 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
             Role::EdgeLabel => {}
             Role::Vertex => {
                 let mut e = vertex(c, ids[&c.id], bounds[&c.id], &mut approx);
-                e.style.sides = sides::sides(&cells, c);
+                let own = match &e.kind {
+                    ElementKind::Shape { shape } => shape::own_sides(shape),
+                    _ => None,
+                };
+                e.style.sides = sides::sides(&cells, c).filter(|s| Some(*s) != own);
                 d.elements.push(e);
             }
             Role::Edge => {
@@ -141,7 +144,13 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
     }
     let warnings = approx
         .into_iter()
-        .map(|(what, n)| format!("{what} ({n} cell{})", if n == 1 { "" } else { "s" }))
+        .map(|(what, n)| {
+            tr!(
+                "drawio.approximated",
+                what = what,
+                cells = tr_n!("drawio.cells", n)
+            )
+        })
         .collect();
     Page {
         name: name.to_string(),
@@ -171,8 +180,7 @@ fn hold(cells: &Cells, ids: &HashMap<String, ElementId>, d: &mut Diagram) {
             .get(keys::STYLE)
             .map(|s| crate::style::StyleMap::parse(s))
             .is_some_and(|s| s.flag("container") || s.has("swimlane"));
-        let vertex = !matches!(e.kind, ElementKind::Group | ElementKind::Line(_));
-        e.container = vertex && (styled || holders.contains(&e.id));
+        e.container = e.kind.is_box() && (styled || holders.contains(&e.id));
     }
 }
 
@@ -224,24 +232,24 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
     let s = c.style_map();
     // Service icons are written with their picture too, for draw.io to show, but come back as icons.
     let ours = s
-        .get(shape::CARDINAL_SHAPE)
+        .get(cardinal_core::codec::SHAPE_KEY)
         .is_none_or(|v| v == cardinal_core::shapes::IMAGE);
     let picture = s
         .get("image")
-        .filter(|_| ours && s.get(keys::ICON).is_none())
+        .filter(|_| ours && s.get(cardinal_core::codec::ICON_KEY).is_none())
         .and_then(shape::picture);
     let (shape, note) = match picture {
         Some(_) => (cardinal_core::shapes::IMAGE, None),
         None => shape::shape_for(&s),
     };
     if let Some(note) = note {
-        let what = match note.as_str() {
-            "image" => "linked image drawn as a rectangle".to_string(),
-            n => format!("shape \"{n}\" drawn as {shape}"),
+        let what = match note {
+            Approx::Image => tr!("drawio.linked_image").to_string(),
+            Approx::Shape(n) => tr!("drawio.shape_as", name = n, shape = shape),
         };
         *approx.entry(what).or_default() += 1;
     }
-    let rounded = cardinal_core::shapes::glyph(shape) == cardinal_core::shapes::Glyph::Rounded;
+    let rounded = shape::rounded_glyph(shape);
     let mut e = Element::new(
         id,
         ElementKind::Shape {
@@ -254,7 +262,7 @@ fn vertex(c: &Cell, id: ElementId, r: Rect, approx: &mut BTreeMap<String, usize>
     e.picture = picture;
     e.locked = s.flag("locked");
     e.rotation = s.num("rotation").unwrap_or(0.0).rem_euclid(360.0);
-    if let Some(icon) = s.get(keys::ICON) {
+    if let Some(icon) = s.get(cardinal_core::codec::ICON_KEY) {
         e.extra
             .insert(cardinal_core::extra::ICON.into(), icon.to_string());
     }
@@ -283,10 +291,10 @@ fn edge_element(
     let mut e = Element::new(ids[&c.id], ElementKind::Text, Rect::default(), "");
     preserve(c, &mut e.extra);
     let mut line = edge::line(cells, c, ids, bounds, &mut e.extra);
-    let (_, unknown) = edge::decor(&s);
+    let (_, unknown) = edge_codec::decor(&s);
     for name in unknown {
         *approx
-            .entry(format!("arrow \"{name}\" approximated"))
+            .entry(tr!("drawio.arrow_as", name = name))
             .or_default() += 1;
     }
     set_label(c, &mut e);

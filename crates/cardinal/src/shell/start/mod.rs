@@ -23,7 +23,7 @@ mod recent;
 mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
-/// Small sketches of each diagram kind for the template cards.
+/// Small sketches of each diagram kind for the blank tiles.
 mod thumb;
 
 pub use catalog::{Category, StartTab};

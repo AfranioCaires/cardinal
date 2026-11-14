@@ -14,19 +14,22 @@ enum Node {
 /// declared with their label, choice and fork pseudo-states with their stereotype, and one
 /// `from --> to : text` line per transition, with `[*]` for the initial and final states.
 pub(super) fn write(d: &Diagram, dialect: Dialect) -> String {
-    let named: Vec<&Element> = shapes(d, &["uml_state", "uml_choice", "uml_fork_join"]).collect();
-    let ids = idents(named.iter().copied(), |e| match shape_id(e) {
-        Some("uml_choice") => "choice",
-        Some("uml_fork_join") => "fork",
+    let named: Vec<&Element> = shapes_drawn(d, |g| {
+        matches!(g, Glyph::Rounded | Glyph::Diamond | Glyph::Bar)
+    })
+    .collect();
+    let ids = idents(named.iter().copied(), |e| match glyph_in(d, e) {
+        Some(Glyph::Diamond) => "choice",
+        Some(Glyph::Bar) => "fork",
         _ => e.text.trim(),
     });
     let mut out = dialect.header(d, "stateDiagram-v2");
     for e in &named {
         let id = &ids[&e.id];
-        match shape_id(e) {
-            Some("uml_choice") => out.push_str(&format!("    state {id} <<choice>>\n")),
-            Some("uml_fork_join") => out.push_str(&format!("    state {id} <<fork>>\n")),
-            _ => out.push_str(&format!("    state \"{}\" as {id}\n", one_line(&e.text))),
+        match glyph_in(d, e) {
+            Some(Glyph::Diamond) => out.push_str(&format!("    state {id} <<choice>>\n")),
+            Some(Glyph::Bar) => out.push_str(&format!("    state {id} <<fork>>\n")),
+            _ => out.push_str(&format!("    state \"{}\" as {id}\n", safe_line(&e.text))),
         }
     }
     let node = |id: ElementId| -> Option<Node> {
@@ -34,8 +37,8 @@ pub(super) fn write(d: &Diagram, dialect: Dialect) -> String {
             return Some(Node::Named(name.clone()));
         }
         d.get(id)
-            .and_then(shape_id)
-            .filter(|s| matches!(*s, "uml_initial_state" | "uml_final_state"))
+            .and_then(|e| glyph_in(d, e))
+            .filter(|g| matches!(g, Glyph::Dot | Glyph::Bullseye))
             .map(|_| Node::Terminal)
     };
     let text = |n: Node| match n {

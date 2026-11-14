@@ -226,12 +226,7 @@ fn accessories(o: &mut String, d: &Diagram) {
                 for it in items {
                     o.push_str(&format!("  {}", quote(&it.text)));
                     if let Some(c) = it.color {
-                        let hex = if c.3 == 255 {
-                            format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2)
-                        } else {
-                            format!("#{:02X}{:02X}{:02X}{:02X}", c.0, c.1, c.2, c.3)
-                        };
-                        o.push_str(&format!(" color {}", quote(&hex)));
+                        o.push_str(&format!(" color {}", quote(&c.to_hex_alpha())));
                     }
                     o.push_str(";\n");
                 }

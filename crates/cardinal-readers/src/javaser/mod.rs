@@ -1,4 +1,4 @@
-//! Reader for Java Object Serialization streams, enough to open brModelo 3 files.
+//! Reader for Java Object Serialization streams, enough to open brModelo 3 and Astah files.
 //!
 //! [`parse`] decodes the whole stream eagerly into a [`Stream`]: an arena of [`Node`]s indexed by [`Handle`], plus the top-level [`Content`]. Nothing is interpreted at this level. The `nav` module adds [`Obj`], a cursor over the arena with typed field accessors and helpers for `java.util` collections, and `annotation` adds [`AnnotationReader`] for classes that write custom data (`writeObject`), such as `ArrayList` and `HashMap`.
 //!
@@ -19,6 +19,11 @@ mod tests;
 pub use annotation::AnnotationReader;
 pub use nav::Obj;
 pub use parser::parse;
+
+/// Whether `bytes` begin with the stream magic and version 5 (`AC ED 00 05`).
+pub fn is_stream(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xAC, 0xED, 0x00, 0x05])
+}
 
 /// Why a stream could not be decoded.
 #[derive(Debug, Error)]

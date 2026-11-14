@@ -57,10 +57,10 @@ impl Workspace {
             self.bind_service(id, icon, cx);
             return;
         }
-        let system = self
-            .doc()
-            .is_some_and(|d| d.diagram.kind == cardinal_core::DiagramKind::SystemDesign);
-        let Some(def) = shapes::def(["sys_icon", icon.role()][system as usize]) else {
+        let system = self.doc().is_some_and(|d| {
+            crate::kinds::ui(d.diagram.kind).services == crate::kinds::Services::Shapes
+        });
+        let Some(def) = shapes::def(icon.shape(system)) else {
             return;
         };
         let mid = self.to_diagram(self.canvas_bounds.get().center());

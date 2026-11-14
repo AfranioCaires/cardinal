@@ -93,7 +93,6 @@ pub enum Marker {
 }
 
 impl Marker {
-    /// Whether this is [`Marker::None`].
     pub fn is_none(&self) -> bool {
         *self == Marker::None
     }
@@ -194,16 +193,25 @@ pub struct LegendItem {
 }
 
 impl ElementKind {
-    /// Whether this is [`ElementKind::Line`].
     pub fn is_line(&self) -> bool {
         matches!(self, ElementKind::Line(_))
     }
-    /// Whether an element of this kind can be made a container: anything drawn as a box, not lines, cardinality labels or groups.
-    pub fn can_contain(&self) -> bool {
-        !matches!(
-            self,
-            ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
-        )
+    /// Whether this is a plain or associative entity, the two kinds that own attributes and join relationships.
+    pub fn is_entity(&self) -> bool {
+        matches!(self, ElementKind::Entity | ElementKind::AssociativeEntity)
+    }
+    /// Whether attributes can hang on an element of this kind: entities, relationships and (composite) attributes.
+    pub fn takes_attributes(&self) -> bool {
+        self.is_entity() || matches!(self, ElementKind::Relationship | ElementKind::Attribute(_))
+    }
+    /// Whether this is a line or a cardinality label riding on one, whose place comes from what the line joins.
+    pub fn is_connector(&self) -> bool {
+        matches!(self, ElementKind::Line(_) | ElementKind::Cardinality(_))
+    }
+    /// Whether this is drawn as a box of its own: not a connector and not a group. Only boxes are resized,
+    /// snapped to and made containers.
+    pub fn is_box(&self) -> bool {
+        !self.is_connector() && !matches!(self, ElementKind::Group)
     }
     /// Localized display name of the kind, or the shape's own label for [`ElementKind::Shape`].
     pub fn label(&self) -> &str {
@@ -298,6 +306,10 @@ fn is_default_style(s: &Style) -> bool {
 }
 
 impl Element {
+    /// Whether this is a box at the top level, not inside another element: what snapping and routing steer around.
+    pub fn is_top_box(&self) -> bool {
+        self.kind.is_box() && self.parent.is_none()
+    }
     /// Creates an element with default style, no parent and empty notes.
     pub fn new(id: ElementId, kind: ElementKind, bounds: Rect, text: impl Into<String>) -> Self {
         Self {
@@ -322,7 +334,6 @@ impl Element {
         }
     }
 
-    /// The [`Line`] payload when this is a line.
     pub fn line(&self) -> Option<&Line> {
         match &self.kind {
             ElementKind::Line(l) => Some(l),
@@ -335,7 +346,21 @@ impl Element {
             _ => None,
         }
     }
-    /// The table data when this element is a table, or `None` for any other kind.
+    /// The catalogue entry of a shape, or `None` for other elements and unknown shape ids.
+    pub fn shape_def(&self) -> Option<&'static crate::shapes::ShapeDef> {
+        match &self.kind {
+            ElementKind::Shape { shape } => crate::shapes::def(shape),
+            _ => None,
+        }
+    }
+    /// The glyph a shape is drawn with ([`crate::shapes::glyph`], a rectangle for unknown ids), or `None` when this is
+    /// not a shape.
+    pub fn glyph(&self) -> Option<crate::shapes::Glyph> {
+        match &self.kind {
+            ElementKind::Shape { shape } => Some(crate::shapes::glyph(shape)),
+            _ => None,
+        }
+    }
     pub fn table(&self) -> Option<&Table> {
         match &self.kind {
             ElementKind::Table(t) => Some(t),

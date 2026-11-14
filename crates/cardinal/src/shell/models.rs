@@ -14,34 +14,6 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
-/// Short localized tag shown on tabs and the model bar for a diagram kind.
-pub fn kind_chip(k: DiagramKind) -> &'static str {
-    match k {
-        DiagramKind::Conceptual => tr!("shell.chip.conceptual"),
-        DiagramKind::Logical => tr!("shell.chip.logical"),
-        DiagramKind::Document => tr!("shell.chip.document"),
-        DiagramKind::Wireframe => tr!("shell.chip.wireframe"),
-        DiagramKind::OrgChart => tr!("shell.chip.org_chart"),
-        DiagramKind::Tree => tr!("shell.chip.tree"),
-        DiagramKind::MindMap => tr!("shell.chip.mind_map"),
-        DiagramKind::Network => tr!("shell.chip.network"),
-        DiagramKind::C4 => tr!("shell.chip.c4"),
-        DiagramKind::Dfd => tr!("shell.chip.dfd"),
-        DiagramKind::EventStorming => tr!("shell.chip.event_storming"),
-        DiagramKind::Bpmn => tr!("shell.chip.bpmn"),
-        DiagramKind::Flowchart => tr!("shell.chip.flowchart"),
-        DiagramKind::Activity => tr!("shell.chip.activity"),
-        DiagramKind::Wbs => tr!("shell.chip.wbs"),
-        DiagramKind::Free => tr!("shell.chip.free"),
-        DiagramKind::Class => tr!("shell.chip.class"),
-        DiagramKind::UseCase => tr!("shell.chip.use_case"),
-        DiagramKind::Sequence => tr!("shell.chip.sequence"),
-        DiagramKind::State => tr!("shell.chip.state"),
-        DiagramKind::SystemDesign => tr!("shell.chip.system_design"),
-        DiagramKind::Excalidraw => tr!("shell.chip.excalidraw"),
-    }
-}
-
 impl Workspace {
     /// Makes `id` the active model; does nothing if it is already active or unknown.
     pub fn switch_model(&mut self, id: &ModelId, cx: &mut Context<Self>) {
@@ -165,7 +137,7 @@ impl Workspace {
                             } else {
                                 t.text_faint
                             })
-                            .child(kind_chip(kind)),
+                            .child((crate::kinds::ui(kind).chip)()),
                     )
                     .child(
                         div()

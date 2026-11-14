@@ -21,10 +21,12 @@ pub use document::*;
 pub use logical::*;
 pub use sizing::*;
 
-use crate::model::ElementKind;
+use crate::model::{Diagram, ElementId};
 
-fn is_entity(k: &ElementKind) -> bool {
-    matches!(k, ElementKind::Entity | ElementKind::AssociativeEntity)
+/// Links element `a` to `b` the way diagrams of their kind link things, returning the ids it created, or why the two
+/// can't be linked.
+pub fn connect(d: &mut Diagram, a: ElementId, b: ElementId) -> Result<Vec<ElementId>, String> {
+    (d.kind.spec().connect)(d, a, b)
 }
 
 #[cfg(test)]

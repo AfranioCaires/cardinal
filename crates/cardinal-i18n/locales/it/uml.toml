@@ -1,0 +1,22 @@
+[error]
+json = "JSON non valido: {detail}"
+unreadable = "impossibile leggere il file"
+missing = "il file non contiene {part}"
+empty = "il file non contiene alcun diagramma"
+
+[warn]
+laid_out = "il file non contiene la disposizione dei diagrammi; il modello è stato disposto automaticamente"
+vs_layouts = "Visual Studio salva la disposizione dei diagrammi in file separati"
+loose_lines = "{diagram}: {count} linea/e con un estremo che Cardinal non ha potuto collegare"
+loose_line = "{diagram}: una linea ha un estremo che Cardinal non ha potuto collegare"
+loose_relations = "{count} relazione/i hanno un estremo che non tocca alcun elemento; è rimasto dove UMLet lo ha disegnato"
+unreadable_part = "impossibile leggere {part}: {error}"
+table_views = "{count} vista/e di tabella o matrice non sono state importate; i loro elementi sono nel modello"
+missing_table = "il progetto non ha la tabella {table}; il suo contenuto è stato tralasciato"
+unparsed_definitions = "{count} definizione/i non sono state lette e sono state saltate"
+invalid_utf8 = "il file non è UTF-8 valido; i caratteri illeggibili sono stati sostituiti"
+custom_element = "{name}: elemento personalizzato disegnato come un riquadro con il suo testo"
+plots = "{count} grafico/i (PlotGrid) non sono stati importati"
+unsupported_block = "i diagrammi @start{what} non sono supportati; quel blocco è stato saltato"
+c4_empty = "un blocco C4 non aveva elementi che Cardinal potesse disegnare"
+nothing_drawn = "un diagramma non conteneva nulla che Cardinal potesse disegnare"

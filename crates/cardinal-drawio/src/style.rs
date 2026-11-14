@@ -47,7 +47,6 @@ impl StyleMap {
             .map(|(k, _)| k.as_str())
     }
 
-    /// `key` parsed as a number.
     pub fn num(&self, key: &str) -> Option<f32> {
         self.get(key)?.parse().ok()
     }
@@ -127,7 +126,7 @@ pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
         return parse_paint(inner.split(',').next()?);
     }
     if let Some(hex) = v.strip_prefix('#') {
-        return hex_color(hex).map(Paint::Color);
+        return Color::from_hex(hex).map(Paint::Color);
     }
     if let Some(inner) = v
         .strip_prefix("rgb(")
@@ -151,26 +150,6 @@ pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
         .map(|(_, c)| Paint::Color(*c))
 }
 
-fn hex_color(hex: &str) -> Option<Color> {
-    let digit = |i: usize, len: usize| u8::from_str_radix(hex.get(i..i + len)?, 16).ok();
-    match hex.len() {
-        3 => Some(Color(
-            digit(0, 1)? * 17,
-            digit(1, 1)? * 17,
-            digit(2, 1)? * 17,
-            255,
-        )),
-        6 => Some(Color(digit(0, 2)?, digit(2, 2)?, digit(4, 2)?, 255)),
-        8 => Some(Color(
-            digit(0, 2)?,
-            digit(2, 2)?,
-            digit(4, 2)?,
-            digit(6, 2)?,
-        )),
-        _ => None,
-    }
-}
-
 /// Converts a paint into the color Cardinal stores, with `none` as fully transparent.
 pub(crate) fn paint_color(p: Paint) -> Color {
     match p {
@@ -183,16 +162,11 @@ pub(crate) fn paint_color(p: Paint) -> Color {
 pub(crate) fn format_color(c: Color) -> String {
     match c.3 {
         0 => "none".to_string(),
-        _ => format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2),
+        _ => c.to_hex(),
     }
 }
 
 /// Formats a number the way draw.io writes it: no trailing `.0` and at most three decimals.
 pub(crate) fn num(v: f32) -> String {
-    let r = (v * 1000.0).round() / 1000.0;
-    if r == 0.0 {
-        // Avoids printing `-0`.
-        return "0".to_string();
-    }
-    format!("{r}")
+    cardinal_core::codec::number(v, 3)
 }

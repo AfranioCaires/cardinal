@@ -34,9 +34,8 @@ fn class_sequence_and_state_diagrams_survive_both_text_formats() {
         assert_eq!(counts(&back), want, "Mermaid round trip of\n{mmd}");
 
         let puml = cardinal_interop::plantuml(&d);
-        let (imp, label) =
-            cardinal_uml::read(puml.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{puml}"));
-        assert_eq!(label, "PlantUML");
+        let imp =
+            cardinal_uml::plantuml::read(puml.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{puml}"));
         assert_eq!(counts(&first(imp)), want, "PlantUML round trip of\n{puml}");
     }
 }
@@ -44,14 +43,12 @@ fn class_sequence_and_state_diagrams_survive_both_text_formats() {
 #[test]
 fn use_case_diagrams_survive_plantuml() {
     let src = "@startuml\nactor Customer\nusecase (Checkout) as C\n(Pay)\nCustomer --> C\nC .> (Pay) : <<include>>\n@enduml\n";
-    let d = first(cardinal_uml::read(src.as_bytes()).expect("reads").0);
+    let d = first(cardinal_uml::plantuml::read(src.as_bytes()).expect("reads"));
     assert_eq!(d.kind, cardinal_core::DiagramKind::UseCase);
     let want = counts(&d);
     let puml = cardinal_interop::plantuml(&d);
     let back = first(
-        cardinal_uml::read(puml.as_bytes())
-            .unwrap_or_else(|e| panic!("{e}\n{puml}"))
-            .0,
+        cardinal_uml::plantuml::read(puml.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{puml}")),
     );
     assert_eq!(counts(&back), want, "PlantUML round trip of\n{puml}");
 }
@@ -62,7 +59,7 @@ fn c4_plantuml_reads_into_a_c4_diagram() {
                System_Boundary(shop, \"Shop\") {\n  Container(web, \"Web app\", \"React\", \"The store front\")\n  \
                ContainerDb(db, \"Database\", \"PostgreSQL\")\n}\nSystem_Ext(pay, \"Payments\")\n\
                Rel(user, web, \"Uses\", \"HTTPS\")\nRel(web, db, \"Reads\")\nRel_Back(pay, web, \"Calls\")\n@enduml\n";
-    let d = first(cardinal_uml::read(src.as_bytes()).expect("reads").0);
+    let d = first(cardinal_uml::plantuml::read(src.as_bytes()).expect("reads"));
     assert_eq!(d.kind, cardinal_core::DiagramKind::C4);
     assert_eq!(counts(&d), (5, 3));
     let shape = |text: &str| {

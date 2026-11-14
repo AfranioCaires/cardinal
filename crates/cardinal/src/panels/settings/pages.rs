@@ -2,7 +2,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
 
 use super::Runner;
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::theme::Tokens;
 use crate::themes::{Mode, FAMILIES};
 use crate::ui::{self, Kind};

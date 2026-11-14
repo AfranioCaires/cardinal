@@ -1,5 +1,5 @@
 use cardinal_core::layout::drawn_bounds;
-use cardinal_core::{edit, Diagram, DiagramKind, ElementId, ElementKind, Point, Rect};
+use cardinal_core::{edit, Diagram, DiagramKind, ElementId, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::{Context, Window};
 
@@ -61,10 +61,7 @@ fn free_spot(d: &Diagram, from: ElementId, r: Rect, size: (f32, f32), side: usiz
         d.elements.iter().any(|e| {
             e.id != from
                 && e.parent.is_none()
-                && !matches!(
-                    e.kind,
-                    ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
-                )
+                && e.kind.is_box()
                 && !e.container
                 && d.shown(e)
                 && drawn_bounds(e).intersects(&at.inflate(8.0))
@@ -122,7 +119,6 @@ impl Workspace {
             self.grow_topic(from, window, cx);
             return;
         }
-        let Some(doc) = self.doc_mut() else { return };
         let Some(src) = doc.diagram.get(from).cloned() else {
             return;
         };
@@ -137,38 +133,25 @@ impl Workspace {
                     e.bounds = spot;
                     e.layer = src.layer;
                 }
+                if probe.kind == DiagramKind::Document {
+                    edit::add_field(&mut probe, id, true, false);
+                }
                 id
             }
             None => {
-                let id = probe.next_id();
-                let mut e = src.clone();
-                e.id = id;
-                e.text.clear();
-                e.bounds = free_spot(&probe, from, src.bounds, (src.bounds.w, src.bounds.h), side);
-                e.locked = false;
-                e.container = false;
-                e.owner = None;
-                e.rich = None;
-                e.link.clear();
-                e.notes.clear();
-                e.dictionary.clear();
-                e.extra.retain(|k, _| k == cardinal_drawio::keys::STYLE);
-                if let ElementKind::Table(t) = &mut e.kind {
-                    t.fields.clear();
+                let spot = free_spot(&probe, from, src.bounds, (src.bounds.w, src.bounds.h), side);
+                let Some(id) = edit::blank_copy(&mut probe, from, spot) else {
+                    return;
+                };
+                // A shape drawn in draw.io keeps its look, which lives in the cell's style.
+                let style = cardinal_drawio::keys::STYLE;
+                if let (Some(s), Some(e)) = (src.extra.get(style), probe.get_mut(id)) {
+                    e.extra.insert(style.into(), s.clone());
                 }
-                probe.elements.push(e);
                 id
             }
         };
-        if probe.kind == DiagramKind::Document {
-            edit::add_field(&mut probe, id, true, false);
-        }
-        let linked = match probe.kind {
-            DiagramKind::Logical => edit::connect_tables(&mut probe, from, id),
-            DiagramKind::Document => edit::connect_collections(&mut probe, from, id),
-            DiagramKind::Conceptual => edit::connect_conceptual(&mut probe, from, id),
-            _ => edit::connect_shapes(&mut probe, from, id),
-        };
+        let linked = edit::connect(&mut probe, from, id);
         if let Err(msg) = &linked {
             self.say(msg.clone(), Tone::Error);
             return;

@@ -5,7 +5,7 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;

@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 
 [workspace.package]
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/AfranioCaires/cardinal"
@@ -12,6 +12,7 @@ repository = "https://github.com/AfranioCaires/cardinal"
 [workspace.dependencies]
 cardinal-core = { path = "crates/cardinal-core" }
 cardinal-legacy = { path = "crates/cardinal-legacy" }
+cardinal-readers = { path = "crates/cardinal-readers" }
 cardinal-layout = { path = "crates/cardinal-layout" }
 cardinal-interop = { path = "crates/cardinal-interop" }
 cardinal-sql = { path = "crates/cardinal-sql" }

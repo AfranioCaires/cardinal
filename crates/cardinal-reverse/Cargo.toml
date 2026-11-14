@@ -12,11 +12,11 @@ native = ["dep:postgres", "dep:mysql"]
 [dependencies]
 cardinal-core.workspace = true
 cardinal-i18n.workspace = true
-cardinal-layout = { path = "../cardinal-layout" }
-thiserror.workspace = true
+cardinal-sql.workspace = true
 sqlparser = { version = "0.63.0", default-features = false, features = ["std"] }
 postgres = { version = "0.19.14", optional = true }
 mysql = { version = "28.0.4", optional = true, default-features = false, features = ["minimal-rust", "rustls-tls-ring"] }
 
 [dev-dependencies]
+cardinal-layout.workspace = true
 cardinal-legacy.workspace = true

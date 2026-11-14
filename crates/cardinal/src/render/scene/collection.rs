@@ -1,5 +1,5 @@
 use cardinal_core::edit::is_embedded;
-use cardinal_core::layout::{DISCLOSURE_W, HEADER_H, NEST_INDENT, ROW_H};
+use cardinal_core::layout::{DISCLOSURE_W, NEST_INDENT, ROW_H};
 use cardinal_core::{has_children, ConstraintKind, Element, Point, Rect, Table};
 
 use super::table::{frame, muted};
@@ -14,7 +14,7 @@ pub(super) fn collection(cx: &mut Ctx, e: &Element, tb: &Table, s: &Style) {
     let muted = muted(cx, e, s);
     for (r, i) in tb.rows().into_iter().enumerate() {
         let f = &tb.fields[i];
-        let y = b.y + HEADER_H + 4.0 + r as f32 * ROW_H;
+        let y = cardinal_core::layout::row_top(b, r);
         let x = b.x + 8.0 + f.depth as f32 * NEST_INDENT;
         if has_children(&tb.fields, i) {
             disclosure(

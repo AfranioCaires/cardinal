@@ -68,7 +68,7 @@ pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
         }
         for f in &td.fks {
             fks.push_str(if generic { " \n" } else { "\n" });
-            fks.push_str(f);
+            fks.push_str(&f.alter(&ctx.table(&e.text), "\n    "));
             fks.push_str(&sep);
             fks.push('\n');
         }

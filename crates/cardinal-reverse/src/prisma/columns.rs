@@ -12,6 +12,7 @@ use super::parse::Parsed;
 use super::syntax::{unquote, PField, PModel};
 use crate::schema::{KeyDef, SchemaColumn, SchemaTable};
 use cardinal_i18n::tr;
+use cardinal_sql::Dialect;
 
 /// Appends a column to `t` for every non-relation field of `m`, and sets the field's `@id` and `@unique` keys.
 ///
@@ -23,10 +24,7 @@ pub(super) fn add_columns<'a>(
     used_enums: &mut Vec<&'a str>,
     warnings: &mut Vec<String>,
 ) {
-    let pg = matches!(
-        p.provider.as_str(),
-        "postgresql" | "postgres" | "cockroachdb"
-    );
+    let pg = p.dialect() == Dialect::PostgreSql;
     let model = |name: &str| p.models.iter().find(|m| m.name == name);
     let enum_of = |name: &str| p.enums.iter().find(|e| e.name == name);
     for f in &m.fields {
@@ -48,9 +46,9 @@ pub(super) fn add_columns<'a>(
                         "SERIAL".into()
                     };
                 }
-                "autoincrement()" => match p.provider.as_str() {
-                    "mysql" => extra.push("AUTO_INCREMENT".into()),
-                    "sqlserver" => extra.push("IDENTITY(1,1)".into()),
+                "autoincrement()" => match p.dialect() {
+                    Dialect::MySql => extra.push("AUTO_INCREMENT".into()),
+                    Dialect::SqlServer => extra.push("IDENTITY(1,1)".into()),
                     _ => {}
                 },
                 "now()" => default = Some("CURRENT_TIMESTAMP".to_string()),
@@ -156,7 +154,7 @@ fn field_type<'a>(
         return format!("VARCHAR({n})");
     }
     if SCALARS.contains(&f.ty.as_str()) {
-        return scalar_type(&f.ty, &p.provider);
+        return scalar_type(&f.ty, p.dialect());
     }
     if let Some(inner) =
         f.ty.strip_prefix("Unsupported(")

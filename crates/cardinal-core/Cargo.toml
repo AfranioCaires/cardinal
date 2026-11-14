@@ -1,6 +1,6 @@
 [package]
 name = "cardinal-core"
-description = "brModelo document model, native file format, conversion and SQL generation"
+description = "brModelo document model, native file format and conceptual-to-logical conversion"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

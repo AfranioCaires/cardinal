@@ -1,32 +1,28 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::extra::{MANUAL_LAYOUT, MIND_LAYOUT, STATUS, TREE_DIRECTION};
-use cardinal_core::shapes::{self, Glyph, STATUSES};
-use cardinal_core::{Diagram, DiagramKind, Element, ElementKind};
+use cardinal_core::extra;
+use cardinal_core::extra::Status;
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{Diagram, DiagramKind, Element};
 use gpui::{AnyElement, Context, IntoElement};
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// Whether `e` is a shape drawn with glyph `g`.
-fn drawn_as(e: &Element, g: Glyph) -> bool {
-    matches!(&e.kind, ElementKind::Shape { shape } if shapes::glyph(shape) == g)
-}
-
 /// The name of feature status `status`.
-fn status_name(status: &str) -> &'static str {
+fn status_name(status: Status) -> &'static str {
     match status {
-        "doing" => tr!("inspector.status_doing"),
-        "done" => tr!("inspector.status_done"),
-        _ => tr!("inspector.status_planned"),
+        Status::Planned => tr!("inspector.status_planned"),
+        Status::Doing => tr!("inspector.status_doing"),
+        Status::Done => tr!("inspector.status_done"),
     }
 }
 
 impl Workspace {
     /// The area box of an org chart person, which picks the color of the avatar; empty for anything else.
     pub(super) fn section_area(&self, t: &Tokens, e: &Element) -> Vec<AnyElement> {
-        if !drawn_as(e, Glyph::Person) {
+        if e.glyph() != Some(Glyph::Person) {
             return Vec::new();
         }
         vec![row(t, tr!("inspector.area"), self.input(Key::Area))]
@@ -39,12 +35,12 @@ impl Workspace {
         e: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if !drawn_as(e, Glyph::Feature) {
+        if e.glyph() != Some(Glyph::Feature) {
             return Vec::new();
         }
-        let current = e.extra.get(STATUS).map_or(STATUSES[0], String::as_str);
-        let at = STATUSES.iter().position(|s| *s == current).unwrap_or(0);
-        let names: Vec<&'static str> = STATUSES.iter().map(|s| status_name(s)).collect();
+        let current = Status::of(&e.extra);
+        let at = Status::ALL.iter().position(|s| *s == current).unwrap_or(0);
+        let names: Vec<&'static str> = Status::ALL.into_iter().map(status_name).collect();
         let ent = cx.entity().downgrade();
         vec![row(
             t,
@@ -53,7 +49,7 @@ impl Workspace {
                 let _ = ent.update(cx, |this, cx| {
                     this.edit_one(tr!("inspector.status"), cx, |d, id| {
                         if let Some(e) = d.get_mut(id) {
-                            e.extra.insert(STATUS.into(), STATUSES[i].into());
+                            Status::ALL[i].store(&mut e.extra);
                         }
                     })
                 });
@@ -72,10 +68,10 @@ impl Workspace {
         if d.kind == DiagramKind::MindMap {
             return self.section_mind_layout(t, d, cx);
         }
-        if !cardinal_layout::self_arranging(d.kind) {
+        if d.kind.spec().layout != cardinal_core::kinds::Layout::Itself {
             return Vec::new();
         }
-        let down = d.extra.get(TREE_DIRECTION).is_some_and(|v| v == "down");
+        let down = extra::tree_down(&d.extra);
         let ent = cx.entity().downgrade();
         vec![
             row(
@@ -89,13 +85,9 @@ impl Workspace {
                     move |i, _, cx| {
                         let _ = ent.update(cx, |this, cx| {
                             this.edit_doc(tr!("inspector.tree_direction"), cx, |d| {
-                                if i == 1 {
-                                    d.extra.insert(TREE_DIRECTION.into(), "down".into());
-                                } else {
-                                    d.extra.remove(TREE_DIRECTION);
-                                }
+                                extra::set_tree_down(&mut d.extra, i == 1);
                                 // Picking a direction lays the diagram out again, even after nodes were moved by hand.
-                                d.extra.remove(MANUAL_LAYOUT);
+                                extra::set_manual_layout(&mut d.extra, false);
                                 cardinal_layout::keep_arranged(d);
                             })
                         });
@@ -122,10 +114,8 @@ impl Workspace {
                 move |i, _, cx| {
                     let _ = ent.update(cx, |this, cx| {
                         this.edit_doc(tr!("inspector.layout_mode"), cx, |d| {
-                            if i == 1 {
-                                d.extra.insert(MANUAL_LAYOUT.into(), "true".into());
-                            } else {
-                                d.extra.remove(MANUAL_LAYOUT);
+                            extra::set_manual_layout(&mut d.extra, i == 1);
+                            if i != 1 {
                                 cardinal_layout::keep_arranged(d);
                             }
                         })
@@ -143,7 +133,7 @@ impl Workspace {
         d: &Diagram,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let right = d.extra.get(MIND_LAYOUT).is_some_and(|v| v == "right");
+        let right = extra::mind_right(&d.extra);
         let ent = cx.entity().downgrade();
         vec![
             row(
@@ -157,13 +147,9 @@ impl Workspace {
                     move |i, _, cx| {
                         let _ = ent.update(cx, |this, cx| {
                             this.edit_doc(tr!("inspector.mind_layout"), cx, |d| {
-                                if i == 1 {
-                                    d.extra.insert(MIND_LAYOUT.into(), "right".into());
-                                } else {
-                                    d.extra.remove(MIND_LAYOUT);
-                                }
+                                extra::set_mind_right(&mut d.extra, i == 1);
                                 // Picking a direction lays the diagram out again, even after nodes were moved by hand.
-                                d.extra.remove(MANUAL_LAYOUT);
+                                extra::set_manual_layout(&mut d.extra, false);
                                 cardinal_layout::keep_arranged(d);
                             })
                         });

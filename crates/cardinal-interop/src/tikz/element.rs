@@ -1,11 +1,11 @@
-//! Per-kind TikZ drawing for [`super::tikz_with`].
+//! Per-kind TikZ drawing for [`super::tikz`].
 
 use cardinal_core::layout::{self, HEADER_H, ROW_H};
 
 use super::*;
 
 /// Emits the TikZ commands for one non-line, non-cardinality element, laid out from its drawn bounds.
-pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
+pub(super) fn element(out: &mut Out, e: &Element) {
     let b = layout::drawn_bounds(e);
     match &e.kind {
         ElementKind::Entity => {
@@ -20,7 +20,7 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
         ElementKind::AssociativeEntity => {
             out.rect("diagshape", b);
             let inner = b.inflate(-6.0);
-            out.poly("diagline", &diamond(inner), true);
+            out.poly("diagline", &inner.diamond(), true);
             let rel = e
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
@@ -47,7 +47,7 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
             }
         }
         ElementKind::Relationship => {
-            out.poly("diagshape", &diamond(b), true);
+            out.poly("diagshape", &b.diamond(), true);
             out.text(
                 &format!("diaglabel{}", font_style(e, false)),
                 b.center(),
@@ -134,7 +134,7 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
             );
             let both = t.fields.iter().any(|f| f.primary_key && f.foreign_key);
             for (i, f) in t.fields.iter().enumerate() {
-                let y = b.y + HEADER_H + 4.0 + i as f32 * ROW_H + ROW_H / 2.0;
+                let y = layout::row_top(b, i) + ROW_H / 2.0;
                 if f.separator {
                     out.poly(
                         "diagline, dashed, black!50",
@@ -178,15 +178,16 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
             }
         }
         ElementKind::Text => {
-            let text_kind = e
-                .extra
-                .get(cardinal_core::extra::TEXT_KIND)
-                .and_then(|v| v.parse::<i32>().ok())
-                .unwrap_or(1);
-            if text_kind != 0 {
+            use cardinal_core::extra::TextBox;
+            let text_box = TextBox::of(&e.extra).unwrap_or(TextBox::Rectangle);
+            if text_box != TextBox::None {
                 out.line(&format!(
                     "\\draw[black!40, fill=black!4, rounded corners={}] {} rectangle {};",
-                    if text_kind == 3 { "6pt" } else { "1pt" },
+                    if text_box == TextBox::Rounded {
+                        "6pt"
+                    } else {
+                        "1pt"
+                    },
                     p(Point::new(b.x, b.y)),
                     p(Point::new(b.right(), b.bottom()))
                 ));
@@ -259,7 +260,7 @@ pub(super) fn element(out: &mut Out, _d: &Diagram, e: &Element) {
                     out.pt(r.w / 2.0),
                     out.pt(r.h / 2.0)
                 )),
-                layout::Outline::Diamond(r) => out.poly("diagshape", &diamond(r), true),
+                layout::Outline::Diamond(r) => out.poly("diagshape", &r.diamond(), true),
                 layout::Outline::Triangle(t) => out.poly("diagshape", &t, true),
                 layout::Outline::Rect(r) => out.rect("diagshape", r),
             }

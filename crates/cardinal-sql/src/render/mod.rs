@@ -14,6 +14,7 @@ mod names;
 mod order;
 mod table;
 
+pub(crate) use column::Inline;
 pub(crate) use fk::FkParts;
 pub(crate) use order::table_order;
 
@@ -26,7 +27,7 @@ pub(crate) struct Ctx<'a> {
     /// Target dialect (named `d` because it is used everywhere).
     pub d: Dialect,
     pub diagram: &'a Diagram,
-    /// Resolved schema/name prefix: [`Options::schema_prefix`], else the diagram's own, else empty.
+    /// Schema or name prefix from the diagram's settings, empty when unset.
     pub pre: String,
     /// Resolved statement terminator.
     pub sep: String,
@@ -42,11 +43,12 @@ pub(crate) struct TableDdl {
     pub create: String,
     /// Statements that must follow the `CREATE`, such as `COMMENT ON` or SQL Server extended properties.
     pub after: Vec<String>,
-    /// Foreign keys as `ALTER TABLE ... ADD CONSTRAINT`, emitted after all tables exist. Empty for SQLite, which declares them inline.
-    pub fks: Vec<String>,
+    /// Foreign keys to add with `ALTER TABLE` once all tables exist. Empty for SQLite, which declares them inline.
+    pub fks: Vec<FkParts>,
     /// `CREATE INDEX` statements for the foreign keys no key covers, when the diagram asks for them.
     pub indexes: Vec<String>,
 }
+
 /// Records a problem without a suggested repair.
 pub(crate) fn problem(
     problems: &mut Vec<Problem>,
@@ -78,28 +80,13 @@ pub(crate) fn problem_fix(
     });
 }
 
-/// Reads a string entry from the diagram's free-form `extra` map.
-fn extra(diagram: &Diagram, key: &str) -> Option<String> {
-    diagram.extra.get(key).cloned()
-}
+use cardinal_core::codec::one_line;
 
-/// Collapses all whitespace runs, newlines included, to single spaces so text fits in a one-line comment or literal.
-fn one_line(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 impl<'a> Ctx<'a> {
-    /// Resolves the prefix and separator: explicit option first, then the diagram's own `extra` entry, then the default (empty prefix and `;`).
+    /// Reads the prefix and separator from the diagram's settings, defaulting to no prefix and `;`.
     pub fn new(diagram: &'a Diagram, d: Dialect, opts: &'a Options) -> Self {
-        let pre = opts
-            .schema_prefix
-            .clone()
-            .or_else(|| extra(diagram, cardinal_core::extra::SCHEMA_PREFIX))
-            .unwrap_or_default();
-        let sep = opts
-            .statement_separator
-            .clone()
-            .or_else(|| extra(diagram, cardinal_core::extra::STATEMENT_SEPARATOR))
-            .unwrap_or_else(|| ";".into());
+        let pre = cardinal_core::extra::schema_prefix(&diagram.extra).to_string();
+        let sep = cardinal_core::extra::statement_separator(&diagram.extra).to_string();
         Self {
             d,
             diagram,
@@ -109,7 +96,6 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Whether the target is [`Dialect::Generic`].
     pub fn generic(&self) -> bool {
         self.d == Dialect::Generic
     }

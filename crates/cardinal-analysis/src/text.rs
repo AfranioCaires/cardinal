@@ -93,165 +93,13 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
-/// SQL reserved words and common type names that make poor identifiers, uppercase.
-///
-/// The list must stay sorted: [`is_reserved`] uses binary search, and a test enforces the order.
-pub const RESERVED: &[&str] = &[
-    "ADD",
-    "ALL",
-    "ALTER",
-    "AND",
-    "ANY",
-    "AS",
-    "ASC",
-    "BEGIN",
-    "BETWEEN",
-    "BIGINT",
-    "BOOLEAN",
-    "BOTH",
-    "BY",
-    "CASCADE",
-    "CASE",
-    "CAST",
-    "CHAR",
-    "CHARACTER",
-    "CHECK",
-    "COLUMN",
-    "COMMENT",
-    "COMMIT",
-    "CONSTRAINT",
-    "CREATE",
-    "CROSS",
-    "CURRENT",
-    "CURRENT_DATE",
-    "CURRENT_TIME",
-    "CURRENT_TIMESTAMP",
-    "CURRENT_USER",
-    "DATABASE",
-    "DATE",
-    "DAY",
-    "DECIMAL",
-    "DECLARE",
-    "DEFAULT",
-    "DELETE",
-    "DESC",
-    "DISTINCT",
-    "DOUBLE",
-    "DROP",
-    "ELSE",
-    "END",
-    "EXCEPT",
-    "EXISTS",
-    "FALSE",
-    "FETCH",
-    "FILE",
-    "FLOAT",
-    "FOR",
-    "FOREIGN",
-    "FROM",
-    "FULL",
-    "FUNCTION",
-    "GRANT",
-    "GROUP",
-    "HAVING",
-    "HOUR",
-    "IN",
-    "INDEX",
-    "INNER",
-    "INSERT",
-    "INT",
-    "INTEGER",
-    "INTERSECT",
-    "INTERVAL",
-    "INTO",
-    "IS",
-    "JOIN",
-    "KEY",
-    "LEADING",
-    "LEFT",
-    "LEVEL",
-    "LIKE",
-    "LIMIT",
-    "LOCK",
-    "MINUTE",
-    "MODE",
-    "MONTH",
-    "NATURAL",
-    "NOT",
-    "NULL",
-    "NUMBER",
-    "NUMERIC",
-    "OF",
-    "OFFSET",
-    "ON",
-    "OPTION",
-    "OR",
-    "ORDER",
-    "OUTER",
-    "PARTITION",
-    "PRIMARY",
-    "PROCEDURE",
-    "RANGE",
-    "REAL",
-    "REFERENCES",
-    "RENAME",
-    "REVOKE",
-    "RIGHT",
-    "ROLLBACK",
-    "ROW",
-    "ROWS",
-    "SCHEMA",
-    "SECOND",
-    "SELECT",
-    "SESSION",
-    "SET",
-    "SIZE",
-    "SMALLINT",
-    "TABLE",
-    "THEN",
-    "TIME",
-    "TIMESTAMP",
-    "TO",
-    "TRAILING",
-    "TRIGGER",
-    "TRUE",
-    "UNION",
-    "UNIQUE",
-    "UPDATE",
-    "USER",
-    "USING",
-    "VALUE",
-    "VALUES",
-    "VARCHAR",
-    "VIEW",
-    "WHEN",
-    "WHERE",
-    "WITH",
-    "YEAR",
-];
-
-/// True when `name`, sanitized the way the SQL generator does and uppercased, is in [`RESERVED`].
+/// True when `name`, sanitized the way the SQL generator does, is a word that makes a poor identifier in some dialect.
 pub fn is_reserved(name: &str) -> bool {
     let n = cardinal_core::convert::sanitize(name).to_uppercase();
-    !n.is_empty() && RESERVED.binary_search(&n.as_str()).is_ok()
+    !n.is_empty() && cardinal_sql::reserved_widely(&n)
 }
 
-/// True when `name` is a plain identifier every SQL dialect accepts without quoting: ASCII letters, digits and `_`, not starting with a digit.
-///
-/// # Examples
-///
-/// ```
-/// use cardinal_analysis::text::is_portable;
-///
-/// assert!(is_portable("birth_date"));
-/// assert!(!is_portable("birth date"));
-/// ```
-pub fn is_portable(name: &str) -> bool {
-    let n = name.trim();
-    !n.is_empty()
-        && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && !n.starts_with(|c: char| c.is_ascii_digit())
-}
+pub use cardinal_sql::is_portable;
 
 /// `s` trimmed and wrapped in double quotes for use in a message, or the localized word for "unnamed" when it is blank.
 pub fn quoted(s: &str) -> String {
@@ -268,10 +116,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reserved_list_is_sorted() {
-        let mut v = RESERVED.to_vec();
-        v.sort_unstable();
-        assert_eq!(v, RESERVED);
+    fn reserved_names() {
         assert!(is_reserved("Order"));
         assert!(is_reserved("usér"));
         assert!(!is_reserved("Customer"));

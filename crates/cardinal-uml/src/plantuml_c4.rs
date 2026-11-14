@@ -4,7 +4,9 @@
 //! Positions are not in the text, so each boundary's content is laid out on its own and the boundary is sized
 //! around it; the boundaries are then laid out with their neighbors one level up.
 
-use cardinal_core::extra::{BOUNDARY_OF, TECH};
+use cardinal_core::c4::{from_macro, shape_id};
+use cardinal_core::extra::{set_container_boundary, TECH};
+use cardinal_core::shapes::C4;
 use cardinal_core::{Diagram, DiagramKind, ElementId, ElementKind, Line, Rect};
 
 /// Whether the lines use the C4-PlantUML macros.
@@ -29,39 +31,35 @@ fn macro_name(l: &str) -> &str {
     }
 }
 
-/// The shape a C4 macro draws, and for boundaries what they stand for.
-fn kind_of(name: &str) -> Option<(&'static str, Option<&'static str>)> {
+/// The element kind a C4 macro draws, and for a boundary whether it frames a container. Besides the macros
+/// [`MACROS`](cardinal_core::c4::MACROS) lists, it reads their variants: `_Ext` and `Db` ones, deployment nodes.
+fn kind_of(name: &str) -> Option<(C4, bool)> {
+    if let Some(k) = from_macro(name) {
+        return Some(k);
+    }
     let ext = name.contains("_Ext");
     let db = name.contains("Db");
-    Some(
+    let kind =
         if name.ends_with("Boundary") || name.starts_with("Deployment_Node") || name == "Node" {
-            let of = if name.starts_with("Container") {
-                "container"
-            } else {
-                "system"
-            };
-            ("c4_boundary", Some(of))
+            return Some((C4::Boundary, name.starts_with("Container")));
         } else if name.starts_with("Person") {
-            ("c4_person", None)
+            C4::Person
         } else if name.starts_with("System") {
-            (
-                if db {
-                    "c4_database"
-                } else if ext {
-                    "c4_external"
-                } else {
-                    "c4_system"
-                },
-                None,
-            )
+            if db {
+                C4::Database
+            } else if ext {
+                C4::External
+            } else {
+                C4::System
+            }
         } else if name.starts_with("Container") {
-            (if db { "c4_database" } else { "c4_container" }, None)
+            [C4::Container, C4::Database][db as usize]
         } else if name.starts_with("Component") {
-            (if db { "c4_database" } else { "c4_component" }, None)
+            [C4::Component, C4::Database][db as usize]
         } else {
             return None;
-        },
-    )
+        };
+    Some((kind, false))
 }
 
 /// The arguments of a macro call: split at top-level commas, unquoted, without the `$name=` ones.
@@ -99,10 +97,11 @@ fn args(l: &str) -> Vec<String> {
 
 struct Node {
     alias: String,
-    shape: &'static str,
+    kind: C4,
+    /// Whether a boundary frames a container rather than a system.
+    container: bool,
     text: String,
     tech: String,
-    of: Option<&'static str>,
     parent: Option<usize>,
     /// Laid out position, relative to the parent's content, then absolute.
     rect: Rect,
@@ -147,7 +146,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             }
             continue;
         }
-        let Some((shape, of)) = kind_of(m) else {
+        let Some((kind, container)) = kind_of(m) else {
             continue;
         };
         let a = args(l);
@@ -156,14 +155,14 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         };
         let label = a.get(1).cloned().unwrap_or_else(|| alias.clone());
         // Containers and components take a technology before the description.
-        let with_tech = matches!(shape, "c4_container" | "c4_component" | "c4_database")
+        let with_tech = matches!(kind, C4::Container | C4::Component | C4::Database)
             && !m.starts_with("System");
         let (tech, desc) = if with_tech {
             (
                 a.get(2).cloned().unwrap_or_default(),
                 a.get(3).cloned().unwrap_or_default(),
             )
-        } else if shape == "c4_boundary" {
+        } else if kind == C4::Boundary {
             (String::new(), String::new())
         } else {
             (String::new(), a.get(2).cloned().unwrap_or_default())
@@ -175,10 +174,10 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         };
         nodes.push(Node {
             alias,
-            shape,
+            kind,
+            container,
             text,
             tech,
-            of,
             parent: stack.last().copied(),
             rect: Rect::default(),
         });
@@ -203,8 +202,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             })
         })
         .collect();
-    for (i, n) in nodes.iter_mut().enumerate() {
-        let _ = i;
+    for n in nodes.iter_mut() {
         let longest = n.text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
         let rows = n.text.lines().count().max(1) as f32;
         let w = (longest * 7.0 + 40.0).clamp(160.0, 300.0);
@@ -212,7 +210,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         let h = 70.0
             + rows * 18.0
             + wraps.floor() * 18.0
-            + if n.shape == "c4_person" { 40.0 } else { 0.0 };
+            + if n.kind == C4::Person { 40.0 } else { 0.0 };
         n.rect = Rect::new(0.0, 0.0, w, h);
     }
     layout(&mut nodes, &lines, None);
@@ -231,22 +229,20 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         n
     };
     let mut order: Vec<usize> = (0..nodes.len()).collect();
-    order.sort_by_key(|&i| (nodes[i].shape != "c4_boundary", depth(i)));
+    order.sort_by_key(|&i| (nodes[i].kind != C4::Boundary, depth(i)));
     for i in order {
         let n = &nodes[i];
         let id = d.add(
             ElementKind::Shape {
-                shape: n.shape.into(),
+                shape: shape_id(n.kind).into(),
             },
             n.rect,
             n.text.clone(),
         );
         let e = d.get_mut(id).expect("just added");
-        if n.shape == "c4_boundary" {
+        if n.kind == C4::Boundary {
             e.container = true;
-            if let Some(of) = n.of {
-                e.extra.insert(BOUNDARY_OF.into(), of.into());
-            }
+            set_container_boundary(&mut e.extra, n.container);
         }
         if !n.tech.is_empty() {
             e.extra.insert(TECH.into(), n.tech.clone());
@@ -283,7 +279,7 @@ fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
         .filter(|&i| nodes[i].parent == parent)
         .collect();
     for &k in &kids {
-        if nodes[k].shape == "c4_boundary" {
+        if nodes[k].kind == C4::Boundary {
             layout(nodes, lines, Some(k));
         }
     }
@@ -340,7 +336,7 @@ fn place(nodes: &mut [Node], parent: Option<usize>, x: f32, y: f32) {
     for k in kids {
         nodes[k].rect.x += x;
         nodes[k].rect.y += y;
-        if nodes[k].shape == "c4_boundary" {
+        if nodes[k].kind == C4::Boundary {
             let (bx, by) = (nodes[k].rect.x + PAD, nodes[k].rect.y + PAD);
             place(nodes, Some(k), bx, by);
         }

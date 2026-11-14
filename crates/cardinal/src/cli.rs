@@ -2,7 +2,7 @@
 //!
 //! `cardinal --png|--svg|--pdf <input> <output> [--arrange]` renders the first
 //! diagram of a file without opening a window. The input is any file [`io::open`]
-//! reads (native, brModelo 3) or a Mermaid `.mmd` file. `--arrange` (also spelled
+//! reads or a Mermaid `.mmd` file. `--arrange` (also spelled
 //! `--organizar`) runs the automatic layout first.
 
 use std::path::Path;

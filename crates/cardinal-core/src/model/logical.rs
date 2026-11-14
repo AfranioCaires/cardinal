@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::ElementId;
+use super::{Card, Complement, ElementId};
 
 /// A table column.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -39,6 +39,13 @@ pub struct Field {
 
 fn is_zero(n: &u8) -> bool {
     *n == 0
+}
+
+impl Field {
+    /// Whether the column rejects `NULL`: it is flagged as primary key or its complement says `NOT NULL`.
+    pub fn not_null(&self) -> bool {
+        self.primary_key || Complement::parse(&self.complement).not_null == Some(true)
+    }
 }
 
 /// The indexes of the fields drawn as rows: every field except those nested under a collapsed one.
@@ -106,12 +113,37 @@ pub struct Constraint {
     /// Foreign keys only: the line drawn between the two tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<ElementId>,
-    /// Referential action for `ON UPDATE`, such as `CASCADE`. Empty means the database default.
+    /// Referential action for `ON UPDATE`, such as `CASCADE`. Empty means the database default; importers store
+    /// it as [`referential_action`] spells it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub on_update: String,
     /// Referential action for `ON DELETE`. Empty means the database default.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub on_delete: String,
+}
+
+/// Spells a referential action the way the model stores it: upper case with single spaces, and empty for
+/// `NO ACTION`, which is what every supported database does when no action is given.
+///
+/// # Examples
+///
+/// ```
+/// use cardinal_core::model::referential_action;
+///
+/// assert_eq!(referential_action(" set  null "), "SET NULL");
+/// assert_eq!(referential_action("No Action"), "");
+/// ```
+pub fn referential_action(s: &str) -> String {
+    let a = s
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase();
+    if a == "NO ACTION" {
+        String::new()
+    } else {
+        a
+    }
 }
 
 /// Columns and constraints of a logical table. The table name is the element's `text`.
@@ -128,6 +160,70 @@ impl Table {
     /// The indexes of the fields drawn as rows, see [`visible_rows`].
     pub fn rows(&self) -> Vec<usize> {
         visible_rows(&self.fields)
+    }
+
+    /// The fields that are columns, skipping separator rows, with their indexes.
+    pub fn columns(&self) -> impl Iterator<Item = (usize, &Field)> {
+        self.fields.iter().enumerate().filter(|(_, f)| !f.separator)
+    }
+
+    /// The indexes of the primary key: the columns flagged as key plus the fields of every primary key
+    /// constraint that exist.
+    pub fn primary_key(&self) -> BTreeSet<usize> {
+        let mut key: BTreeSet<usize> = self
+            .columns()
+            .filter(|(_, f)| f.primary_key)
+            .map(|(i, _)| i)
+            .collect();
+        for c in self
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::PrimaryKey)
+        {
+            key.extend(c.fields.iter().copied().filter(|&i| i < self.fields.len()));
+        }
+        key
+    }
+
+    /// The first primary key constraint that has fields: the one whose name and column order SQL uses.
+    pub fn primary_key_constraint(&self) -> Option<&Constraint> {
+        self.constraints
+            .iter()
+            .find(|c| c.kind == ConstraintKind::PrimaryKey && !c.fields.is_empty())
+    }
+
+    /// Whether `cols`, in any order, are exactly the primary key or a unique key of the table.
+    pub fn is_key(&self, cols: &[usize]) -> bool {
+        let set: BTreeSet<usize> = cols.iter().copied().collect();
+        (!set.is_empty() && set == self.primary_key())
+            || self.constraints.iter().any(|c| {
+                c.kind == ConstraintKind::Unique
+                    && c.fields.iter().copied().collect::<BTreeSet<_>>() == set
+            })
+            || (cols.len() == 1 && self.fields.get(cols[0]).is_some_and(|f| f.unique))
+    }
+
+    /// The cardinalities a foreign key over `cols` puts on its line, as `(referencing end, referenced end)`.
+    ///
+    /// The referencing table's end is `0..1` when the columns are a key, which makes the relationship 1:1, and
+    /// `0..N` otherwise. The referenced table's end is `0..1` when any of the columns accepts `NULL` and `1..1`
+    /// when all are required.
+    pub fn foreign_key_cards(&self, cols: &[usize]) -> (Card, Card) {
+        let optional = cols
+            .iter()
+            .any(|&i| self.fields.get(i).is_some_and(|f| !f.not_null()));
+        (
+            if self.is_key(cols) {
+                Card::ZeroOne
+            } else {
+                Card::ZeroMany
+            },
+            if optional {
+                Card::ZeroOne
+            } else {
+                Card::OneOne
+            },
+        )
     }
 
     /// Whether a primary or unique key of the table starts with exactly `fields`, in any order, so the index the

@@ -6,7 +6,6 @@
 //! missing on the machine fall back and glyph metrics can differ slightly from the canvas.
 
 use cardinal_i18n::tr;
-use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use cardinal_core::{layout, Diagram, ElementId};
@@ -118,17 +117,8 @@ pub(crate) fn svg_in(
     content: &str,
     metadata: &str,
 ) -> String {
-    let none = HashSet::new();
-    let prims = scene::build(
-        d,
-        &Paint {
-            t,
-            highlight: &none,
-            dim_others: false,
-            keep_ink: false,
-        },
-    );
-    let b = scene::bounds(d).inflate(24.0);
+    let prims = scene::build(d, &Paint::plain(t));
+    let b = scene::bounds_of(d, &prims).inflate(24.0);
     let (x, y, w, h) = (b.x.floor(), b.y.floor(), b.w.ceil(), b.h.ceil());
     let mut s = String::new();
     let _ = write!(

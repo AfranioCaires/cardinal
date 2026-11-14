@@ -119,7 +119,6 @@ impl Palette {
         ])
     }
 
-    /// The style used for `k`.
     pub fn of(&self, k: Kind) -> HighlightStyle {
         self.0[k as usize]
     }

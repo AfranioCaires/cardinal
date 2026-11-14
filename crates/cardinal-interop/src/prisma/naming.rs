@@ -90,10 +90,8 @@ pub(super) const RESERVED_MODELS: &[&str] = &[
     "Model",
 ];
 
-/// Quotes `s` as a Prisma string literal.
-pub(super) fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
-}
+/// Quotes `s` as a Prisma string literal, which escapes like a DSL string.
+pub(super) use crate::dsl::quote;
 
 /// Writes each non-blank line of `text` as a `///` documentation comment at `indent`.
 pub(super) fn doc_lines(out: &mut String, indent: &str, text: &str) {

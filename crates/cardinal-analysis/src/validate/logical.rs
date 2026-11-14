@@ -1,65 +1,9 @@
 //! Logical rules: table and field structure, foreign key consistency, duplicate and non-portable names, and cycles of mandatory foreign keys.
 //!
-//! Foreign keys are checked by comparing the normalized type names of each referencing field with its referenced field (`INTEGER` equals `INT4`, `VARCHAR2` equals `VARCHAR`, spaces ignored). A field is considered NOT NULL when it is part of the primary key or its complement text contains `NOT NULL`.
+//! Foreign key columns must have the types `cardinal_sql` accepts as compatible (`INTEGER` matches `INT4` and `SERIAL`), and a field counts as NOT NULL as [`cardinal_core::Field::not_null`] decides.
 
 use super::helpers::*;
 use super::*;
-
-fn columns(t: &Table) -> impl Iterator<Item = (usize, &Field)> {
-    t.fields.iter().enumerate().filter(|(_, f)| !f.separator)
-}
-
-/// The field indexes of the primary key: fields flagged as key plus the fields of any primary key constraint. Out-of-range indexes are dropped.
-pub fn primary_key(t: &Table) -> BTreeSet<usize> {
-    let mut s: BTreeSet<usize> = columns(t)
-        .filter(|(_, f)| f.primary_key)
-        .map(|(i, _)| i)
-        .collect();
-    for c in t
-        .constraints
-        .iter()
-        .filter(|c| c.kind == ConstraintKind::PrimaryKey)
-    {
-        s.extend(c.fields.iter().copied().filter(|&i| i < t.fields.len()));
-    }
-    s
-}
-
-fn not_null(f: &Field) -> bool {
-    f.primary_key
-        || f.complement
-            .to_uppercase()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .windows(2)
-            .any(|w| w == ["NOT", "NULL"])
-}
-
-fn norm_type(t: &str) -> String {
-    let u: String = t
-        .to_uppercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let u = u
-        .replace("CHARACTER VARYING", "VARCHAR")
-        .replace("VARCHAR2", "VARCHAR");
-    let u: String = u.chars().filter(|c| !c.is_whitespace()).collect();
-    let (base, rest) = match u.find('(') {
-        Some(i) => (&u[..i], &u[i..]),
-        None => (u.as_str(), ""),
-    };
-    let base = match base {
-        "INTEGER" | "INT4" => "INT",
-        "INT8" => "BIGINT",
-        "INT2" => "SMALLINT",
-        "BOOL" => "BOOLEAN",
-        "DEC" => "DECIMAL",
-        "CHARACTER" => "CHAR",
-        b => b,
-    };
-    format!("{base}{rest}")
-}
 
 fn field_name(t: &Table, i: usize) -> String {
     t.fields
@@ -100,7 +44,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                 tr!("analysis.findings.non_portable_table", name = name),
             );
         }
-        if columns(t).next().is_none() {
+        if cardinal_sql::checks::has_no_columns(t) {
             cx.push_fix(
                 RuleId::TableWithoutFields,
                 vec![e.id],
@@ -109,7 +53,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
             continue;
         }
-        if primary_key(t).is_empty() {
+        if t.primary_key().is_empty() {
             cx.push_fix(
                 RuleId::TableWithoutPrimaryKey,
                 vec![e.id],
@@ -118,7 +62,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         let mut unnamed = 0;
-        for (fi, f) in columns(t) {
+        for (fi, f) in t.columns() {
             let fname = quoted(&f.name);
             let blank = f.name.trim().is_empty();
             let reserved = !blank && text::is_reserved(&f.name);
@@ -147,7 +91,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                     ),
                 );
             }
-            if f.data_type.trim().is_empty() {
+            if cardinal_sql::checks::untyped(f) {
                 cx.push_fix(
                     RuleId::FieldWithoutType,
                     vec![e.id],
@@ -172,7 +116,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, f) in columns(t) {
+        for (i, f) in t.columns() {
             let k = text::key(&f.name);
             if !k.is_empty() {
                 groups.entry(k).or_default().push(i);
@@ -207,10 +151,7 @@ pub(super) fn logical(cx: &mut Ctx) {
 fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
     let d = cx.d;
     let name = quoted(&e.text);
-    let indexed = d
-        .extra
-        .get(cardinal_core::extra::INDEX_FOREIGN_KEYS)
-        .is_some_and(|v| v == "true");
+    let indexed = cardinal_core::extra::indexes_foreign_keys(&d.extra);
     for c in t
         .constraints
         .iter()
@@ -230,11 +171,7 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
                 Some(Fix::IndexForeignKeys),
             );
         }
-        let Some((re, rt)) = c
-            .references
-            .and_then(|r| d.get(r))
-            .and_then(|re| re.table().map(|rt| (re, rt)))
-        else {
+        let Some((re, rt)) = cardinal_sql::checks::fk_target(d, c) else {
             cx.push(
                 RuleId::ForeignKeyMismatch,
                 vec![e.id],
@@ -280,7 +217,7 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
             );
             continue;
         }
-        let pk = primary_key(rt);
+        let pk = rt.primary_key();
         let refd: BTreeSet<usize> = c.referenced_fields.iter().copied().collect();
         let is_unique = rt.constraints.iter().any(|u| {
             u.kind == ConstraintKind::Unique
@@ -307,26 +244,23 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
             cx.push(RuleId::ForeignKeyMismatch, els.clone(), msg);
             continue;
         }
-        for (&a, &b) in c.fields.iter().zip(&c.referenced_fields) {
-            let (fa, fb) = (&t.fields[a], &rt.fields[b]);
-            if fa.data_type.trim().is_empty() || fb.data_type.trim().is_empty() {
-                continue;
-            }
-            if norm_type(&fa.data_type) != norm_type(&fb.data_type) {
-                cx.push(
-                    RuleId::ForeignKeyMismatch,
-                    els.clone(),
-                    tr!(
-                        "analysis.findings.fk_type_mismatch",
-                        field = quoted(&fa.name),
-                        table = name,
-                        field_type = fa.data_type.trim(),
-                        referenced = rname,
-                        referenced_field = quoted(&fb.name),
-                        referenced_type = fb.data_type.trim()
-                    ),
-                );
-            }
+        let typed = |f: &cardinal_core::Field| !cardinal_sql::checks::untyped(f);
+        for (fa, fb) in cardinal_sql::checks::fk_type_mismatches(t, rt, c)
+            .filter(|(fa, fb)| typed(fa) && typed(fb))
+        {
+            cx.push(
+                RuleId::ForeignKeyMismatch,
+                els.clone(),
+                tr!(
+                    "analysis.findings.fk_type_mismatch",
+                    field = quoted(&fa.name),
+                    table = name,
+                    field_type = fa.data_type.trim(),
+                    referenced = rname,
+                    referenced_field = quoted(&fb.name),
+                    referenced_type = fb.data_type.trim()
+                ),
+            );
         }
     }
 }
@@ -345,7 +279,7 @@ fn fk_cycles(cx: &mut Ctx, tables: &[(&Element, &Table)]) {
             let all_nn = !c.fields.is_empty()
                 && c.fields
                     .iter()
-                    .all(|&f| t.fields.get(f).is_some_and(not_null));
+                    .all(|&f| t.fields.get(f).is_some_and(|f| f.not_null()));
             if let (true, Some(j)) = (all_nn, c.references.and_then(idx)) {
                 adj[i].insert(j);
             }

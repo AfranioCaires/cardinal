@@ -7,7 +7,7 @@
 //! elements in two passes: the first reserves ids and records aliases, the second builds the
 //! elements, so references to elements that appear later in the file resolve.
 //!
-//! Legacy class names (`Entidade`, `Ligacao`, ...) are kept in `Element::extra["legacy_class"]`
+//! Legacy class names (`Entidade`, `Ligacao`, ...) are kept in `Element::extra[LEGACY_CLASS]`
 //! so [`crate::to_xml`] can write the same class back.
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,8 +17,6 @@ use cardinal_core::*;
 /// Scalar property access over one legacy element, hiding whether it came from XML or from a serialized object.
 ///
 /// Names are the legacy XML property names; the `.brM3` reader translates them to Java field names. Every getter returns `None` when the property is absent, so callers choose the default.
-///
-/// Props names are legacy XML property names; the .brM3 reader translates them to Java field names.
 pub trait Props {
     /// String value; numeric fields are rendered as text.
     fn str(&self, name: &str) -> Option<String>;
@@ -30,13 +28,7 @@ pub trait Props {
     fn font(&self) -> Option<(String, i32, f32)>;
     /// Element rectangle in diagram units.
     fn bounds(&self) -> Option<Rect>;
-    /// Opacity in `0.0..=1.0`.
-    ///
-    /// Alpha in 0..=1 (XML stores a percentage, .brM3 a float).
-    fn alpha(&self) -> Option<f32>;
     /// Cardinality as the `TiposCard` ordinal: 0 is 1:1, 1 is 0:1, 2 is 1:N and 3 is 0:N.
-    ///
-    /// `TiposCard` ordinal: 0 C11, 1 C01, 2 C1N, 3 C0N.
     fn card(&self) -> Option<i64>;
 }
 
@@ -239,7 +231,7 @@ impl Mapper {
         e.dictionary = p.str("Dicionario").unwrap_or_default();
         e.style = style_of(p.as_ref());
         let mut extra = BTreeMap::new();
-        extra.insert("legacy_class".to_string(), it.class.clone());
+        extra.insert(crate::LEGACY_CLASS.to_string(), it.class.clone());
         e.extra = extra;
         e
     }
@@ -425,8 +417,6 @@ fn put(e: &mut Element, k: &str, v: Option<String>) {
 }
 
 /// Reads font and text color. Legacy defaults are left unset so old diagrams follow the current theme.
-///
-/// Legacy default decoration is left to the theme so old diagrams render in light and dark.
 fn style_of(p: &dyn Props) -> Style {
     let mut s = Style::default();
     if let Some((family, style, size)) = p.font() {

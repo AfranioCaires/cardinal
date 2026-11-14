@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
+use cardinal_core::shapes::{self, Glyph};
 use cardinal_core::uml::Relation;
 use cardinal_core::{Diagram, DiagramKind, Element, ElementId, ElementKind};
 
-use crate::util::{ident_map, plain_quote};
+use crate::util::{ident_map, mermaid_title, one_line, plain_quote, plantuml_title};
 
 /// Class diagrams: classifiers with their compartments and the seven class relationships.
 mod class;
@@ -48,10 +49,8 @@ impl Dialect {
     fn header(self, d: &Diagram, keyword: &str) -> String {
         let title = d.name.trim();
         match self {
-            Dialect::Mermaid if title.is_empty() => format!("{keyword}\n"),
-            Dialect::Mermaid => format!("---\ntitle: \"{}\"\n---\n{keyword}\n", plain_quote(title)),
-            Dialect::PlantUml if title.is_empty() => "@startuml\n".into(),
-            Dialect::PlantUml => format!("@startuml\ntitle {}\n", plain_quote(title)),
+            Dialect::Mermaid => format!("{}{keyword}\n", mermaid_title(title)),
+            Dialect::PlantUml => format!("@startuml\n{}", plantuml_title(title)),
         }
     }
 
@@ -72,11 +71,21 @@ fn shape_id(e: &Element) -> Option<&str> {
     }
 }
 
-/// Shapes of `d` whose catalogue id is in `ids`, in list order.
-fn shapes<'a>(d: &'a Diagram, ids: &'a [&str]) -> impl Iterator<Item = &'a Element> {
+/// The glyph of `e` when it is a shape of the kind of `d`, which is the diagram being written.
+fn glyph_in(d: &Diagram, e: &Element) -> Option<Glyph> {
+    shapes::def(shape_id(e)?)
+        .filter(|s| s.kind == d.kind)
+        .map(|s| s.glyph)
+}
+
+/// Shapes of `d`'s own kind drawn with a glyph `keep` accepts, in list order.
+fn shapes_drawn<'a>(
+    d: &'a Diagram,
+    keep: impl Fn(Glyph) -> bool + 'a,
+) -> impl Iterator<Item = &'a Element> {
     d.elements
         .iter()
-        .filter(move |e| shape_id(e).is_some_and(|s| ids.contains(&s)))
+        .filter(move |e| glyph_in(d, e).is_some_and(&keep))
 }
 
 /// A line with both ends attached, as `(line, a, b)`.
@@ -107,7 +116,7 @@ impl<'a> Link<'a> {
     /// The line text on one line, or `None` when blank. Include and extend stereotypes are left out, since
     /// the arrow already says it.
     fn text(&self) -> Option<String> {
-        let t = one_line(&self.line.text);
+        let t = safe_line(&self.line.text);
         let stereotype = Relation::ALL
             .iter()
             .any(|r| r.stereotype() == Some(t.as_str()));
@@ -116,8 +125,8 @@ impl<'a> Link<'a> {
 }
 
 /// The text of `s` on a single line, quotes made safe.
-fn one_line(s: &str) -> String {
-    plain_quote(s.trim())
+fn safe_line(s: &str) -> String {
+    plain_quote(&one_line(s))
 }
 
 /// Unique identifiers for `elements`, derived from `name` of each.

@@ -1,7 +1,6 @@
 use cardinal_core::{Color, Span};
 
 use crate::style::{parse_paint, Paint};
-use crate::xml::resolve_entity;
 
 /// Converts an HTML label (`html=1`) to plain text.
 ///
@@ -274,28 +273,9 @@ fn push_text(out: &mut Out, raw: &str) {
 
 /// Decodes HTML entities: the XML ones, `&nbsp;`, a few common named ones and numeric references.
 pub(crate) fn decode_entities(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after = &rest[amp + 1..];
-        let resolved = after
-            .find(';')
-            .filter(|&semi| semi <= 10)
-            .and_then(|semi| entity(&after[..semi]).map(|r| (r, semi)));
-        match resolved {
-            Some((text, semi)) => {
-                out.push_str(&text);
-                rest = &after[semi + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
+    cardinal_readers::xml::unescape_with(s, |name| {
+        NAMED.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    })
 }
 
 const NAMED: &[(&str, &str)] = &[
@@ -311,25 +291,17 @@ const NAMED: &[(&str, &str)] = &[
     ("larr", "←"),
 ];
 
-fn entity(name: &str) -> Option<String> {
-    resolve_entity(name).or_else(|| {
-        NAMED
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, v)| v.to_string())
-    })
-}
-
 /// Escapes plain text as an HTML label, the inverse of [`html_to_text`] for text without markup.
 pub(crate) fn text_to_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
             '\n' => out.push_str("<br>"),
-            c => out.push(c),
+            '"' => out.push('"'),
+            c => match cardinal_core::codec::xml_entity(c) {
+                Some(e) => out.push_str(e),
+                None => out.push(c),
+            },
         }
     }
     out

@@ -88,7 +88,7 @@ fn fake_mysql_rows_map_to_schema_and_diagram() {
     assert_eq!(p.foreign_keys[0].on_delete, "CASCADE");
     assert_eq!(p.foreign_keys[0].on_update, "");
     assert_eq!(p.comment, "Orders");
-    let d = crate::schema_to_diagram(&s);
+    let d = crate::schema_to_imported(&s).diagram;
     let ord = d.elements.iter().find(|e| e.text == "order").unwrap();
     assert_eq!(ord.dictionary, "Orders");
     let t = ord.table().unwrap();

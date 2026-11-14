@@ -87,7 +87,6 @@ impl Workspace {
                 doc.edit(tr!("check.edit_fds"), |d| {
                     if let Some(e) = d.get_mut(id) {
                         e.extra.insert(FDS_KEY.into(), text);
-                        e.extra.remove(LEGACY_FDS_KEY);
                     }
                 });
             }
@@ -109,7 +108,6 @@ impl Workspace {
             Ok(new) => {
                 if let Some(e) = next.get_mut(id) {
                     e.extra.remove(FDS_KEY);
-                    e.extra.remove(LEGACY_FDS_KEY);
                 }
                 doc.edit(tr!("check.edit_normalize"), |d| *d = next);
                 let mut sel = vec![id];

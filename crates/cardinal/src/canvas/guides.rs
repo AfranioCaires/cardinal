@@ -6,7 +6,7 @@
 //! straight. [`arrange`] implements the align and distribute commands. Everything here works on
 //! [`Rect`] in diagram units and has no UI dependency, so it is covered by unit tests.
 
-use cardinal_core::{layout, Diagram, Element, ElementId, ElementKind, Point, Rect};
+use cardinal_core::{layout, Diagram, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 
 /// Result of a snap computation.
@@ -134,24 +134,16 @@ pub fn linked_bounds(d: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
     }
     out.iter()
         .filter_map(|id| d.get(*id))
-        .filter(|e| is_shape(e))
+        .filter(|e| e.is_top_box())
         .map(layout::drawn_bounds)
         .collect()
-}
-
-/// True for top-level elements that take part in snapping: anything except lines, cardinality labels, groups and children of another element.
-pub fn is_shape(e: &Element) -> bool {
-    !matches!(
-        e.kind,
-        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
-    ) && e.parent.is_none()
 }
 
 /// Union of the drawn bounds of the selected shapes, or `None` when none of `ids` is a shape.
 pub fn selection_bounds(d: &Diagram, ids: &[ElementId]) -> Option<Rect> {
     d.elements
         .iter()
-        .filter(|e| is_shape(e) && ids.contains(&e.id))
+        .filter(|e| e.is_top_box() && ids.contains(&e.id))
         .map(layout::drawn_bounds)
         .reduce(|a, b| a.union(&b))
 }
@@ -160,7 +152,7 @@ pub fn selection_bounds(d: &Diagram, ids: &[ElementId]) -> Option<Rect> {
 pub fn other_bounds(d: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
     d.elements
         .iter()
-        .filter(|e| is_shape(e) && !ids.contains(&e.id))
+        .filter(|e| e.is_top_box() && !ids.contains(&e.id))
         .map(layout::drawn_bounds)
         .collect()
 }

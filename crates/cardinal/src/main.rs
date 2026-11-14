@@ -44,6 +44,7 @@
 
 mod assets;
 mod canvas;
+mod commands;
 #[cfg(not(target_family = "wasm"))]
 mod cli;
 mod cursor;
@@ -52,6 +53,7 @@ mod doc;
 mod formats;
 mod inspector;
 mod io;
+mod kinds;
 /// Pieces of diagram the user saved to reuse in any document.
 mod library;
 mod panels;

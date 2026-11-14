@@ -63,13 +63,7 @@ pub(super) fn bpmn(cx: &mut Ctx, e: &Element, k: Bpmn, s: &Style) {
                 cross(cx, plus.inflate(-3.0), false, stroke);
                 r.h -= 12.0;
             }
-            let lines: Vec<String> = e
-                .text
-                .lines()
-                .flat_map(|l| super::wrap(l.trim(), r.w, 12.5))
-                .collect();
-            let top = r.center().y - lines.len() as f32 * LINE / 2.0;
-            text_lines(cx, e, s, Rect::new(r.x, top, r.w, 0.0), &lines, 12.5);
+            cx.centered_lines(e, r, s.tc, 12.5, LINE);
         }
         Bpmn::DataObject => {
             let fold = (b.w * 0.3).min(12.0);
@@ -121,7 +115,6 @@ pub(super) fn bpmn(cx: &mut Ctx, e: &Element, k: Bpmn, s: &Style) {
     }
 }
 
-/// Pushes the path through `pts`.
 fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke: Option<Stroke>) {
     cx.out.push(Prim::Path {
         pts,

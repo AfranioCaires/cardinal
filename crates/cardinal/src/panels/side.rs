@@ -56,15 +56,12 @@ impl Side {
     fn fits(self, kind: DiagramKind) -> bool {
         match self {
             Side::Inspector | Side::Comments | Side::Layers | Side::Text => true,
-            Side::Check | Side::Sql => {
-                matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
-            }
+            Side::Check | Side::Sql => kind.is_relational(),
         }
     }
 }
 
-const WIDTH_KEY: &str = "side_panel";
-const LEGACY_WIDTH_KEY: &str = "painel";
+pub(crate) const WIDTH_KEY: &str = "side_panel";
 const DEFAULT_W: f32 = INSPECTOR_W + 140.0;
 
 impl Workspace {
@@ -90,7 +87,6 @@ impl Workspace {
         self.settings
             .side_widths
             .get(WIDTH_KEY)
-            .or_else(|| self.settings.side_widths.get(LEGACY_WIDTH_KEY))
             .copied()
             .unwrap_or(DEFAULT_W)
     }
@@ -113,7 +109,6 @@ impl Workspace {
                 };
                 let w = (w0 + x0 - f32::from(ev.position.x)).clamp(MIN_W, max);
                 this.settings.side_widths.insert(WIDTH_KEY.into(), w);
-                this.settings.side_widths.remove(LEGACY_WIDTH_KEY);
                 cx.notify();
             }))
             .on_mouse_up(

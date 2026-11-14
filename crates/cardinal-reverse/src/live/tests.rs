@@ -12,7 +12,7 @@ fn mysql_defaults_are_quoted_like_sql() {
 }
 
 #[test]
-fn pg_default_constraint_names_are_dropped() {
+fn pg_default_key_names_are_dropped_but_foreign_key_names_kept() {
     use crate::schema::*;
     let mut s = Schema {
         name: "x".into(),
@@ -47,13 +47,7 @@ fn pg_default_constraint_names_are_dropped() {
         (t.uniques[0].name.as_str(), t.uniques[1].name.as_str()),
         ("", "custom")
     );
-    assert_eq!(t.foreign_keys[0].name, "");
-}
-
-#[test]
-fn pg_action_codes() {
-    assert_eq!(pg::action_code("c"), "CASCADE");
-    assert_eq!(pg::action_code("a"), "");
+    assert_eq!(t.foreign_keys[0].name, "t_p_fkey");
 }
 
 #[test]
@@ -77,13 +71,5 @@ fn unreachable_server_gives_connect_error() {
     assert!(matches!(
         read_schema(&p).unwrap_err(),
         ReverseError::Connect { .. }
-    ));
-    let p = ConnectParams {
-        backend: Backend::SqlServer,
-        ..p
-    };
-    assert!(matches!(
-        read_schema(&p).unwrap_err(),
-        ReverseError::Unsupported(_)
     ));
 }

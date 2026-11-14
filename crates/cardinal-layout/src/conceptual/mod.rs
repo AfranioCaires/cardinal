@@ -9,16 +9,15 @@ use std::collections::{HashMap, HashSet};
 use cardinal_core::geom::Point;
 use cardinal_core::model::*;
 
-use crate::{is_node, line_mids, node_size, place, reset_lines, snap, sugiyama, LayoutOptions};
-
-fn is_entity(k: &ElementKind) -> bool {
-    matches!(k, ElementKind::Entity | ElementKind::AssociativeEntity)
-}
+use crate::{
+    is_node, keep_table_size, layered, line_edges, node_size, place, reset_lines, snap, sugiyama,
+    LayoutOptions, GRID, MARGIN,
+};
 
 /// Arranges a conceptual diagram, replacing `d` with the best of up to five passes.
 ///
 /// A pass places every block with the Sugiyama engine; later passes move the attributes of entities whose text is crossed by a line to the opposite side. A pass is kept only if it strictly reduces the number of attribute boxes crossed.
-pub fn layout_conceptual(d: &mut Diagram, opts: &LayoutOptions) {
+pub(crate) fn layout_conceptual(d: &mut Diagram, opts: &LayoutOptions) {
     let source = d.clone();
     let mut sides: HashMap<ElementId, bool> = HashMap::new();
     let mut best = source.clone();
@@ -51,7 +50,6 @@ pub fn layout_conceptual(d: &mut Diagram, opts: &LayoutOptions) {
 }
 
 fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId, bool>) {
-    let old_mid = line_mids(d);
     let mut claimed: HashSet<ElementId> = HashSet::new();
     let mut blocks: Vec<Block> = Vec::new();
     let mut sats: HashMap<ElementId, Vec<(ElementId, (f32, f32))>> = HashMap::new();
@@ -69,7 +67,7 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
             .copied()
             .filter(|n| {
                 d.get(*n)
-                    .is_some_and(|x| is_entity(&x.kind) && x.parent.is_none())
+                    .is_some_and(|x| x.kind.is_entity() && x.parent.is_none())
             })
             .collect();
         if !has_attr && ents.len() >= 2 && ents.iter().all(|e| *e == ents[0]) {
@@ -141,26 +139,14 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
         match kind(id) {
             Some(ElementKind::Relationship) | Some(ElementKind::AssociativeEntity) => {
                 let mut legs: Vec<(u8, usize, ElementId)> = d
-                    .lines_of(id)
-                    .filter_map(|le| {
-                        let l = le.line()?;
-                        let other = if l.a.element == Some(id) {
-                            l.b.element?
-                        } else {
-                            l.a.element?
-                        };
-                        if !is_entity(&d.get(other)?.kind) || other == id {
-                            return None;
-                        }
-                        let card = match d.card_of_line(le.id).map(|c| &c.kind) {
-                            Some(ElementKind::Cardinality(c)) => c.card,
-                            _ => Card::ZeroMany,
-                        };
-                        Some((
-                            cardinal_core::convert::card_ordinal(card),
-                            index.get(&other).copied().unwrap_or(usize::MAX),
-                            other,
-                        ))
+                    .legs(id)
+                    .into_iter()
+                    .map(|l| {
+                        (
+                            cardinal_core::convert::card_ordinal(l.card.unwrap_or(Card::ZeroMany)),
+                            index.get(&l.entity).copied().unwrap_or(usize::MAX),
+                            l.entity,
+                        )
                     })
                     .collect();
                 legs.sort();
@@ -194,28 +180,10 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
             _ => {}
         }
     }
-    for e in &d.elements {
-        let Some(l) = e.line() else { continue };
-        let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
-            continue;
-        };
-        if covered.contains(&(a, b)) {
-            continue;
-        }
-        if let (Some(&ia), Some(&ib)) = (index.get(&a), index.get(&b)) {
-            edges.push((ia, ib));
-            cover(a, b, &mut covered);
-        }
-    }
+    line_edges(d, &index, &mut covered, &mut edges);
 
     let sizes: Vec<(f32, f32)> = blocks.iter().map(|b| (b.extent.w, b.extent.h)).collect();
-    let p = sugiyama::Params {
-        h_gap: opts.h_gap,
-        v_gap: opts.v_gap,
-        comp_gap: opts.h_gap * 2.0,
-        align_top: false,
-        horizontal: opts.horizontal,
-    };
+    let p = layered(false, opts.horizontal);
     let anchors: Vec<f32> = blocks
         .iter()
         .map(|b| {
@@ -230,19 +198,16 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
 
     for (i, b) in blocks.iter().enumerate() {
         let (cw, ch) = b.core_size;
-        let cx = snap(pts[i].x + opts.margin - b.extent.x + cw / 2.0, opts.grid);
-        let cy = snap(pts[i].y + opts.margin - b.extent.y + ch / 2.0, opts.grid);
+        let cx = snap(pts[i].x + MARGIN - b.extent.x + cw / 2.0, GRID);
+        let cy = snap(pts[i].y + MARGIN - b.extent.y + ch / 2.0, GRID);
         let core_at = Point::new(cx - cw / 2.0, cy - ch / 2.0);
         place(d, b.core, core_at);
         if let Some(e) = d.get_mut(b.core) {
             if let ElementKind::Specialization(s) | ElementKind::Union(s) = &mut e.kind {
                 s.direction = [0, 3][opts.horizontal as usize];
             }
-            if e.table().is_some() {
-                e.bounds.w = b.core_size.0;
-                e.bounds.h = b.core_size.1;
-            }
         }
+        keep_table_size(d, b.core, b.core_size);
         for (aid, r, dir) in &b.attrs {
             let at = Point::new(core_at.x + r.x, core_at.y + r.y);
             place(d, *aid, at);
@@ -255,7 +220,7 @@ fn layout_pass(d: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<ElementId,
             }
         }
     }
-    reset_lines(d, opts, &old_mid);
+    reset_lines(d);
 }
 
 mod blocks;

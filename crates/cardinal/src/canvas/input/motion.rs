@@ -39,7 +39,11 @@ impl Workspace {
                     arrow,
                 };
                 let zoom = self.doc().map_or(1.0, |d| d.zoom);
-                self.hover = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                self.hover = layout::hit(
+                    &self.doc().unwrap().diagram,
+                    p,
+                    crate::canvas::HIT_PX / zoom,
+                );
                 cx.notify();
             }
             Drag::None => {
@@ -47,7 +51,11 @@ impl Workspace {
                     crate::cursor::open_hand();
                 }
                 let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-                let h = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                let h = layout::hit(
+                    &self.doc().unwrap().diagram,
+                    p,
+                    crate::canvas::HIT_PX / zoom,
+                );
                 let handle = self.handle_at(p).map(|(_, i, _)| i);
                 let ports = self.port_owner_near(p);
                 let changed =
@@ -244,7 +252,11 @@ impl Workspace {
                     armed,
                 };
                 let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-                self.hover = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+                self.hover = layout::hit(
+                    &self.doc().unwrap().diagram,
+                    p,
+                    crate::canvas::HIT_PX / zoom,
+                );
                 cx.notify();
             }
         }
@@ -335,8 +347,12 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
-                let target =
-                    layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
+                let target = layout::hit(
+                    &self.doc().unwrap().diagram,
+                    p,
+                    crate::canvas::HIT_PX / zoom,
+                )
+                .map(|h| h.id());
                 if target == Some(from) && !left && !armed {
                     self.drag = Drag::Link {
                         from,

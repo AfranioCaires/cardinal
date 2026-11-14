@@ -19,7 +19,7 @@ mod tests;
 /// The `flowchart` writer.
 mod write;
 
-pub use apply::apply_flowchart;
+pub(crate) use apply::apply_flowchart;
 pub use ids::mermaid_ids;
 pub use write::flowchart;
 
@@ -124,7 +124,7 @@ pub(super) fn emitted(e: &Element) -> bool {
 
 /// Whether the emitted element `e` is written as a subgraph.
 pub(super) fn is_holder(e: &Element) -> bool {
-    e.container || shapes::is_container(e)
+    shapes::holds_others(e)
 }
 
 /// Ids of the emitted elements written as subgraphs.

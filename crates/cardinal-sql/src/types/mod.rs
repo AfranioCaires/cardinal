@@ -4,16 +4,12 @@
 //! `datetime2`). [`SqlType::parse`] maps the many dialect spellings onto one enum,
 //! keeping unrecognised text as [`SqlType::Unknown`] so that nothing is lost. Each
 //! dialect then spells the type its own way (`render` sub-module), and `narrowing`
-//! decides whether changing from one type to another can lose data. [`Complement`]
-//! parses the rest of the field's SQL clauses.
+//! decides whether changing from one type to another can lose data.
 
-mod complement;
 mod narrowing;
 mod render;
 
-pub use complement::Complement;
-
-use serde::{Deserialize, Serialize};
+use cardinal_core::model::{Complement, Field};
 
 /// A column type independent of any dialect.
 ///
@@ -21,9 +17,8 @@ use serde::{Deserialize, Serialize};
 /// [`SqlType::with_auto`] convert between them and the plain integers. `Missing` is an
 /// empty type, which the generators report as an error, and `Unknown` carries text
 /// that could not be understood and is emitted untouched.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SqlType {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum SqlType {
     SmallInt,
     Integer,
     BigInt,
@@ -63,17 +58,6 @@ impl SqlType {
     /// [`SqlType::Missing`]; anything unrecognised, or with arguments the type does not
     /// take, yields [`SqlType::Unknown`]. `FLOAT(n)` is `Real` up to 24 bits and `Double`
     /// beyond, and `BIT` or `BIT(1)` is `Boolean`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use cardinal_sql::SqlType;
-    ///
-    /// assert_eq!(SqlType::parse("nvarchar(30)"), SqlType::Varchar(Some(30)));
-    /// assert_eq!(SqlType::parse("int4"), SqlType::Integer);
-    /// assert_eq!(SqlType::parse(""), SqlType::Missing);
-    /// assert!(matches!(SqlType::parse("geometry"), SqlType::Unknown(_)));
-    /// ```
     pub fn parse(raw: &str) -> SqlType {
         let s = raw.trim();
         if s.is_empty() {
@@ -196,6 +180,16 @@ impl SqlType {
             return unknown();
         }
         t
+    }
+
+    /// Dialect-independent type of `f`, with an auto-increment clause in its complement folded into the type.
+    pub fn of(f: &Field) -> SqlType {
+        let t = SqlType::parse(&f.data_type);
+        if Complement::parse(&f.complement).auto_increment {
+            t.with_auto()
+        } else {
+            t
+        }
     }
 
     /// Whether the type is an auto-incrementing integer (`Serial` or `BigSerial`).

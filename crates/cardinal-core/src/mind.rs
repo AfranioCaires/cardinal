@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use cardinal_i18n::tr;
 
 use crate::edit::{connect_shapes, create_shape};
-use crate::extra::{COLLAPSED, FOLDED};
+use crate::extra::FOLDED;
 use crate::geom::{Color, Point, Rect};
 use crate::model::*;
 
@@ -22,7 +22,8 @@ pub const BRANCH_COLORS: [Color; 8] = [
 
 /// Whether `e` is a topic of a mind map, central or not.
 pub fn is_topic(e: &Element) -> bool {
-    matches!(&e.kind, ElementKind::Shape { shape } if shape.starts_with("mind_"))
+    e.shape_def()
+        .is_some_and(|d| d.kind == DiagramKind::MindMap)
 }
 
 /// The parent of every topic of `d`, following its lines from parent (end `a`) to child (end `b`). A topic keeps
@@ -160,11 +161,7 @@ pub fn set_collapsed(d: &mut Diagram, id: ElementId, collapsed: bool) {
         }
     }
     if let Some(e) = d.get_mut(id) {
-        if collapsed && !below.is_empty() {
-            e.extra.insert(COLLAPSED.into(), "1".into());
-        } else {
-            e.extra.remove(COLLAPSED);
-        }
+        crate::extra::set_collapsed(&mut e.extra, collapsed && !below.is_empty());
     }
 }
 
@@ -263,7 +260,12 @@ mod tests {
         set_collapsed(&mut d, a, false);
         assert!(d.shown(d.get(a1).unwrap()));
         assert!(!d.shown(d.get(a11).unwrap()), "the inner fold stays");
-        assert!(d.get(a).unwrap().extra.get(COLLAPSED).is_none());
+        assert!(d
+            .get(a)
+            .unwrap()
+            .extra
+            .get(crate::extra::COLLAPSED)
+            .is_none());
     }
 
     #[test]

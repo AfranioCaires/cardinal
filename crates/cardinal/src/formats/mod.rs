@@ -36,6 +36,9 @@ fn one(project: Project) -> Result<Vec<Opened>, String> {
     Ok(vec![Opened::own(project)])
 }
 
+/// The name of Cardinal's own format in file dialogs.
+pub const CARDINAL_NAME: &str = "Cardinal";
+
 /// Cardinal's own files.
 struct Native;
 
@@ -44,7 +47,7 @@ impl Format for Native {
         "cardinal"
     }
     fn name(&self) -> String {
-        "Cardinal".into()
+        CARDINAL_NAME.into()
     }
     fn extensions(&self) -> Vec<String> {
         vec![format::EXTENSION.into(), "brm4".into()]
@@ -171,16 +174,24 @@ impl Format for Recovery {
     }
     fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
         let all = cardinal_legacy::read_autosave(bytes).map_err(|e| e.to_string())?;
-        if all.is_empty() {
-            return Err(tr!("files.nothing_recoverable").into());
+        if all.diagrams.is_empty() {
+            return Err(all
+                .warnings
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| tr!("files.nothing_recoverable").into()));
         }
+        let mut skipped = Some(all.warnings);
         Ok(all
+            .diagrams
             .into_iter()
             .map(|imp| {
+                let mut warnings = imp.warnings;
+                warnings.extend(skipped.take().unwrap_or_default());
                 imported(
                     imp.diagram,
                     tr!("files.legacy_recovered").into(),
-                    imp.warnings,
+                    warnings,
                     true,
                 )
             })
@@ -205,13 +216,16 @@ impl Format for TemplatePack {
         ext == "brmt"
     }
     fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
-        let parts = cardinal_legacy::read_templates(bytes).map_err(|e| e.to_string())?;
-        Ok(parts
+        let pack = cardinal_legacy::read_templates(bytes).map_err(|e| e.to_string())?;
+        let mut skipped = Some(pack.warnings);
+        Ok(pack
+            .templates
             .into_iter()
             .map(|t| {
                 let mut d = t.diagram;
                 d.name = t.title;
-                imported(d, tr!("files.legacy_template").into(), Vec::new(), false)
+                let warnings = skipped.take().unwrap_or_default();
+                imported(d, tr!("files.legacy_template").into(), warnings, false)
             })
             .collect())
     }
@@ -259,7 +273,7 @@ impl Format for Astah {
     }
     fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
         let imp = cardinal_astah::read(bytes).map_err(|e| e.to_string())?;
-        let label = match imp.model_version {
+        let label = match imp.version {
             Some(v) => tr!("files.astah_version", version = v).into(),
             None => tr!("files.astah").into(),
         };
@@ -330,7 +344,7 @@ const UML: [Uml; 9] = [
     },
     Uml {
         id: "visual-studio-uml",
-        name: "XMI (UML)",
+        name: "Visual Studio UML",
         label: "Visual Studio UML · .uml",
         extensions: &["uml"],
         looks_like: cardinal_uml::vs::looks_like,
@@ -447,16 +461,18 @@ pub fn drawio_text(project: &Project) -> String {
     cardinal_drawio::write(&pages)
 }
 
-/// The extensions of the files that are imported into a model rather than opened as a document.
-const IMPORTED: [&str; 5] = ["sql", "ddl", "mmd", "mermaid", "prisma"];
-
 /// Every extension the open dialog accepts: the formats' and the imported files'.
 pub fn readable_extensions() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let all = registry()
         .all()
         .flat_map(|f| f.extensions())
-        .chain(IMPORTED.map(String::from));
+        .chain(
+            crate::workspace::imports::ImportKind::ALL
+                .into_iter()
+                .flat_map(|k| k.spec().files)
+                .map(|e| e.to_string()),
+        );
     for e in all {
         if !out.contains(&e) {
             out.push(e);

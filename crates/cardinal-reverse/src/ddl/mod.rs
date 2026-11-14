@@ -10,8 +10,9 @@
 mod split;
 mod statements;
 
+use cardinal_sql::Dialect;
 use sqlparser::dialect::{
-    Dialect, GenericDialect, MsSqlDialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect,
+    GenericDialect, MsSqlDialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect,
 };
 use sqlparser::parser::Parser;
 
@@ -22,47 +23,14 @@ use statements::apply;
 
 use crate::{Imported, ReverseError};
 
-/// Dialect used to parse the script, which changes the quoting and syntax the parser accepts. `Generic` is the default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SqlDialect {
-    #[default]
-    Generic,
-    PostgreSql,
-    MySql,
-    SqlServer,
-    Sqlite,
-}
-
-impl SqlDialect {
-    /// Every dialect, in UI order.
-    pub const ALL: [SqlDialect; 5] = [
-        SqlDialect::Generic,
-        SqlDialect::PostgreSql,
-        SqlDialect::MySql,
-        SqlDialect::SqlServer,
-        SqlDialect::Sqlite,
-    ];
-
-    /// Name shown to the user; only `Generic` is translated.
-    pub fn label(self) -> &'static str {
-        match self {
-            SqlDialect::Generic => tr!("reverse.dialect.generic"),
-            SqlDialect::PostgreSql => "PostgreSQL",
-            SqlDialect::MySql => "MySQL / MariaDB",
-            SqlDialect::SqlServer => "SQL Server",
-            SqlDialect::Sqlite => "SQLite",
-        }
-    }
-
-    /// The `sqlparser` dialect that matches.
-    fn parser(self) -> Box<dyn Dialect> {
-        match self {
-            SqlDialect::Generic => Box::new(GenericDialect {}),
-            SqlDialect::PostgreSql => Box::new(PostgreSqlDialect {}),
-            SqlDialect::MySql => Box::new(MySqlDialect {}),
-            SqlDialect::SqlServer => Box::new(MsSqlDialect {}),
-            SqlDialect::Sqlite => Box::new(SQLiteDialect {}),
-        }
+/// The `sqlparser` dialect that reads scripts written for `d`. Oracle has none of its own and is read as generic SQL.
+fn parser(d: Dialect) -> Box<dyn sqlparser::dialect::Dialect> {
+    match d {
+        Dialect::Generic | Dialect::Oracle => Box::new(GenericDialect {}),
+        Dialect::PostgreSql => Box::new(PostgreSqlDialect {}),
+        Dialect::MySql => Box::new(MySqlDialect {}),
+        Dialect::SqlServer => Box::new(MsSqlDialect {}),
+        Dialect::Sqlite => Box::new(SQLiteDialect {}),
     }
 }
 
@@ -71,7 +39,7 @@ impl SqlDialect {
 /// Returns [`ReverseError::NoTables`], or the first syntax error when there was one,
 /// if the script defines no table. Warnings carry the 1-based line of the offending
 /// statement; unsupported statements and `ALTER` operations are skipped with a warning.
-pub fn import_sql(text: &str, dialect: SqlDialect) -> Result<Imported, ReverseError> {
+pub fn import_sql(text: &str, dialect: Dialect) -> Result<Imported, ReverseError> {
     let (schema, mut warnings, first_error) = parse_schema(text, dialect);
     if schema.tables.is_empty() {
         return Err(first_error.unwrap_or(ReverseError::NoTables));
@@ -89,9 +57,9 @@ pub fn import_sql(text: &str, dialect: SqlDialect) -> Result<Imported, ReverseEr
 /// to the whole script, not to the chunk.
 pub(crate) fn parse_schema(
     text: &str,
-    dialect: SqlDialect,
+    dialect: Dialect,
 ) -> (Schema, Vec<String>, Option<ReverseError>) {
-    let dia = dialect.parser();
+    let dia = parser(dialect);
     let mut schema = Schema {
         name: tr!("reverse.imported_model").into(),
         tables: Vec::new(),

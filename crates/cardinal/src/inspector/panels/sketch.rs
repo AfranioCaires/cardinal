@@ -1,3 +1,4 @@
+use cardinal_core::extra::{FillStyle, StrokeStyle};
 use cardinal_core::{extra, Bends, Color, Element, ElementKind, Font, LinePath};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
@@ -30,10 +31,8 @@ const BACKGROUNDS: [Color; 5] = [
     hex(0xffec99),
 ];
 
-const FILLS: [&str; 3] = ["hachure", "cross-hatch", "solid"];
 /// Thin, bold and extra bold, in diagram units; Excalidraw's 1, 2 and 4 pixel pens.
 pub(super) const WIDTHS: [f32; 3] = [0.5, 1.0, 2.0];
-pub(super) const DASHES: [&str; 3] = ["solid", "dashed", "dotted"];
 const SIZES: [f32; 4] = [16.0, 20.0, 28.0, 36.0];
 const FAMILIES: [&str; 3] = [Font::HAND_FAMILY, Font::SANS_FAMILY, Font::CODE_FAMILY];
 
@@ -46,32 +45,22 @@ pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> u
 pub(super) fn width_of(e: &Element) -> f32 {
     match e.line() {
         Some(l) => l.width,
-        None => e
-            .extra
-            .get(extra::STROKE_WIDTH)
-            .and_then(|w| w.parse().ok())
-            .unwrap_or(1.0),
+        None => extra::stroke_width(&e.extra).unwrap_or(1.0),
     }
 }
 
-/// `solid`, `dashed` or `dotted`.
-pub(super) fn dash_of(e: &Element) -> &str {
-    match e.extra.get(extra::STROKE_STYLE).map(String::as_str) {
-        Some(s @ ("dashed" | "dotted")) => s,
-        _ if e.line().is_some_and(|l| l.dashed) => "dashed",
-        _ => "solid",
+pub(super) fn dash_of(e: &Element) -> StrokeStyle {
+    match StrokeStyle::of(&e.extra) {
+        StrokeStyle::Solid if e.line().is_some_and(|l| l.dashed) => StrokeStyle::Dashed,
+        s => s,
     }
 }
 
 /// Sets the outline dash of `e`, keeping a line's own dashed flag in step.
-pub(super) fn set_dash(e: &mut Element, dash: &str) {
-    if dash == "solid" {
-        e.extra.remove(extra::STROKE_STYLE);
-    } else {
-        e.extra.insert(extra::STROKE_STYLE.into(), dash.into());
-    }
+pub(super) fn set_dash(e: &mut Element, dash: StrokeStyle) {
+    dash.store(&mut e.extra);
     if let Some(l) = e.line_mut() {
-        l.dashed = dash != "solid";
+        l.dashed = dash != StrokeStyle::Solid;
     }
 }
 
@@ -87,8 +76,7 @@ pub(super) fn set_width(e: &mut Element, w: f32) {
 
 /// Whether `e` is drawn as a rectangle, whose corners can be rounded.
 fn has_corners(e: &Element) -> bool {
-    matches!(&e.kind, ElementKind::Shape { shape }
-        if cardinal_core::shapes::glyph(shape) == cardinal_core::shapes::Glyph::Rect)
+    e.glyph() == Some(cardinal_core::shapes::Glyph::Rect)
 }
 
 impl Workspace {
@@ -116,10 +104,7 @@ impl Workspace {
                 tr!("inspector.sketch.background"),
                 self.sketch_swatches(t, "sk-bg", &BACKGROUNDS, e.style.fill, false, cx),
             ));
-            let fill = e
-                .extra
-                .get(extra::FILL_STYLE)
-                .map_or("solid", String::as_str);
+            let fill = FillStyle::of(&e.extra);
             out.push(self.sketch_pick(
                 t,
                 "sk-fill",
@@ -129,10 +114,10 @@ impl Workspace {
                     tr!("inspector.sketch.fill_cross"),
                     tr!("inspector.sketch.fill_solid"),
                 ],
-                index_of(&FILLS, &fill, 2),
+                index_of(&FillStyle::ALL, &fill, 2),
                 cx,
                 |e, i| {
-                    e.extra.insert(extra::FILL_STYLE.into(), FILLS[i].into());
+                    FillStyle::ALL[i].store(&mut e.extra);
                 },
             ));
         }
@@ -159,16 +144,11 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&DASHES, &dash_of(e), 0),
+                index_of(&StrokeStyle::ALL, &dash_of(e), 0),
                 cx,
-                |e, i| set_dash(e, DASHES[i]),
+                |e, i| set_dash(e, StrokeStyle::ALL[i]),
             ));
-            let rough = e
-                .extra
-                .get(extra::ROUGHNESS)
-                .and_then(|r| r.parse::<usize>().ok())
-                .unwrap_or(1)
-                .min(2);
+            let rough = extra::roughness(&e.extra).unwrap_or(1).min(2) as usize;
             out.push(self.sketch_pick(
                 t,
                 "sk-rough",
@@ -181,12 +161,12 @@ impl Workspace {
                 rough,
                 cx,
                 |e, i| {
-                    e.extra.insert(extra::ROUGHNESS.into(), i.to_string());
+                    extra::set_roughness(&mut e.extra, i as u8);
                 },
             ));
         }
         if has_corners(e) {
-            let round = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
+            let round = extra::rounded(&e.extra);
             out.push(self.sketch_pick(
                 t,
                 "sk-edges",
@@ -198,15 +178,11 @@ impl Workspace {
                 round as usize,
                 cx,
                 |e, i| {
-                    if i == 1 {
-                        e.extra.insert(extra::EDGES.into(), "round".into());
-                    } else {
-                        e.extra.remove(extra::EDGES);
-                    }
+                    extra::set_rounded(&mut e.extra, i == 1);
                 },
             ));
         }
-        let freehand = e.extra.contains_key(extra::FREEHAND);
+        let freehand = extra::freehand(&e.extra);
         if let Some(l) = e.line().filter(|_| !freehand) {
             let kind = if l.path == LinePath::Orthogonal {
                 2

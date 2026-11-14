@@ -1,7 +1,13 @@
 //! The command vocabulary shared by the palette, menus and shortcuts, and its dispatcher.
-use super::*;
+use cardinal_core::DiagramKind;
+use cardinal_i18n::tr;
+use gpui::{Context, Window};
 
-#[derive(Clone)]
+use crate::panels::side::Side;
+use crate::tools::Tool;
+use crate::workspace::Workspace;
+
+#[derive(Clone, PartialEq)]
 /// One user-invocable action.
 /// Commands carry their parameters (a diagram kind, a path, a position) so the same value can be listed in the palette and run later.
 pub enum Cmd {
@@ -115,6 +121,23 @@ pub enum Cmd {
     View(Option<String>),
     RemoveView,
     Arrange(crate::canvas::guides::Arrange),
+    ZoomIn,
+    ZoomOut,
+    /// Back to 100%.
+    ZoomReset,
+    /// Moves this many tabs to the right, or left when negative.
+    NextTab(i8),
+    /// Closes whatever is open on top, or clears the selection.
+    Cancel,
+    /// Adds a sibling mind map topic, or renames the selection elsewhere.
+    Enter,
+    /// Adds a child mind map topic.
+    Branch,
+    Format(cardinal_core::Flag),
+    AppMenu,
+    /// Shows a side panel, or hides it when it is already showing.
+    ToggleSide(Side),
+    Quit,
 }
 
 impl Workspace {
@@ -146,6 +169,7 @@ impl Workspace {
             }
             Cmd::Undo => self.undo(false, cx),
             Cmd::Redo => self.undo(true, cx),
+            Cmd::Primary if self.review.is_some() => self.apply_review(cx),
             Cmd::Primary => self.primary_action(cx),
             Cmd::Side(s) => {
                 self.side = s;
@@ -239,9 +263,7 @@ impl Workspace {
             Cmd::Minimap => self.toggle_minimap(cx),
             Cmd::Compare => self.open_compare(cx),
             Cmd::Sketch => {
-                let on = self
-                    .doc()
-                    .is_some_and(|d| crate::render::scene::is_sketch(&d.diagram));
+                let on = self.doc().is_some_and(|d| d.diagram.sketched());
                 self.set_sketch((!on).then_some(1), cx);
             }
             Cmd::ToolNames => self.toggle_tool_names(cx),
@@ -257,6 +279,29 @@ impl Workspace {
             Cmd::SelectAll => self.select_all(cx),
             Cmd::Delete => self.delete_selection(cx),
             Cmd::Recover => self.recover(cx),
+            Cmd::ZoomIn => self.zoom_by(1.2, None, cx),
+            Cmd::ZoomOut => self.zoom_by(1.0 / 1.2, None, cx),
+            Cmd::ZoomReset => {
+                let f = self.doc().map(|d| 1.0 / d.zoom).unwrap_or(1.0);
+                self.zoom_by(f, None, cx)
+            }
+            Cmd::NextTab(by) => self.switch_tab(by.into(), cx),
+            Cmd::Cancel => self.cancel(window, cx),
+            Cmd::Enter => {
+                if !self.add_mind_topic(true, window, cx) {
+                    self.rename(window, cx)
+                }
+            }
+            Cmd::Branch => {
+                self.add_mind_topic(false, window, cx);
+            }
+            Cmd::Format(flag) => self.toggle_format(flag, cx),
+            Cmd::AppMenu => self.toggle_app_menu(window, cx),
+            Cmd::ToggleSide(s) => self.toggle_side(s, cx),
+            Cmd::Quit => {
+                self.on_quit();
+                window.remove_window();
+            }
         }
     }
 }

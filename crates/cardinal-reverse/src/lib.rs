@@ -4,7 +4,7 @@
 //! collected on the way, or a [`ReverseError`]:
 //!
 //! - [`import_sql`] parses DDL text (`CREATE TABLE`, `ALTER TABLE ... ADD`, unique
-//!   indexes and `COMMENT ON`) for one [`SqlDialect`];
+//!   indexes and `COMMENT ON`) for one [`cardinal_sql::Dialect`];
 //! - [`import_prisma`] reads a Prisma schema file;
 //! - [`live::import_live`] connects to a running PostgreSQL or MySQL server and reads
 //!   its catalogue (needs the default `native` feature);
@@ -13,7 +13,7 @@
 //!
 //! [`Schema`] is a flat, dialect-neutral description (tables, columns, keys). Each source
 //! is first reduced to a `Schema`; one converter then builds the diagram, resolving
-//! keys and foreign keys, laying the tables out and reporting what could not be
+//! keys and foreign keys and reporting what could not be
 //! resolved. The [`rows`] module offers the same reduction for catalogue rows
 //! fetched elsewhere.
 //!
@@ -31,17 +31,15 @@ mod suggest;
 use cardinal_core::model::Diagram;
 use cardinal_i18n::tr;
 
-pub use ddl::{import_sql, SqlDialect};
+pub use ddl::import_sql;
 pub use prisma::import_prisma;
-pub use schema::{
-    schema_to_diagram, schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable,
-};
+pub use schema::{schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 pub use suggest::{suggest_conceptual, Suggestion};
 
 /// Result of an import: the diagram and everything the importer had to skip or guess.
 #[derive(Clone, Debug)]
 pub struct Imported {
-    /// Logical diagram, already laid out.
+    /// Logical diagram. Tables are not arranged yet; callers lay it out (for example with `cardinal_layout::arrange`).
     pub diagram: Diagram,
     /// Translated, human-readable notes: ignored statements, unresolved references, lossy type mappings.
     pub warnings: Vec<String>,

@@ -8,34 +8,42 @@
 //! - [`staruml`]: StarUML `.mdj` projects (JSON).
 //! - [`umlet`]: UMLet `.uxf` diagrams.
 //! - [`argouml`]: ArgoUML `.zargo` projects (XMI 1.x and PGML).
-//! - [`xmi`]: XMI files: UML 1.x (Umbrello, older tools) through [`xmi1`], UML 2.x (Papyrus/Eclipse `.uml`,
-//!   Enterprise Architect, MagicDraw, Modelio...) through [`xmi2`]. The shared model is in [`model`].
+//! - [`xmi`]: XMI files: UML 1.x (Umbrello, older tools) and UML 2.x (Papyrus/Eclipse `.uml`, Enterprise
+//!   Architect, MagicDraw, Modelio...).
 //! - [`vs`]: Visual Studio modeling project models (`.uml`).
 //! - [`vpp`]: Visual Paradigm projects (`.vpp`), read from their SQLite database.
 //! - [`ea`]: Enterprise Architect projects (`.eap` Jet and `.qea` SQLite databases).
 //! - [`axmz`]: Astah SysML and System Safety projects (`.axmz`).
 //! - [`plantuml`]: PlantUML text (`.puml`), laid out automatically.
 //! - [`mermaid`]: Mermaid class, sequence and state diagrams, read through the PlantUML reader.
+//!
+//! The XMI, database and text readers fill the tool-independent model of `model`, whose metaclasses are
+//! described once in `metaclass`; [`build`] holds the notation pieces every reader shares, including the
+//! Astah reader of `cardinal-astah`.
 
 use cardinal_core::Diagram;
+use cardinal_i18n::tr;
 
 pub mod argouml;
 pub mod axmz;
-pub(crate) mod build;
+pub mod build;
 pub mod ea;
+mod ea_xmi;
 pub mod mermaid;
-pub mod model;
+mod metaclass;
+mod model;
 pub mod plantuml;
 mod plantuml_c4;
 pub mod staruml;
+mod umbrello;
 pub mod umlet;
 pub mod vpp;
 pub mod vs;
 pub mod xmi;
-pub mod xmi1;
-pub mod xmi2;
+mod xmi1;
+mod xmi2;
 
-/// Extra keys under which tool data that Cardinal does not draw is kept.
+/// Extra keys under which tool data that Cardinal does not draw is kept. Saved documents carry them.
 pub mod keys {
     /// Element and diagram extra: the tool's id of the model element (or diagram).
     pub const ID: &str = "uml.id";
@@ -60,62 +68,69 @@ pub struct Page {
 pub struct Import {
     /// One page per diagram, in project order.
     pub pages: Vec<Page>,
+    /// Version of the tool's file format, when the file records it.
+    pub version: Option<String>,
     /// Human-readable notes about content that was approximated while importing.
     pub warnings: Vec<String>,
 }
 
-/// Whether `bytes` is a project of one of the tools this crate reads.
-pub fn looks_like(bytes: &[u8]) -> bool {
-    staruml::looks_like(bytes)
-        || umlet::looks_like(bytes)
-        || argouml::looks_like(bytes)
-        || axmz::looks_like(bytes)
-        || ea::looks_like(bytes)
-        || vpp::looks_like(bytes)
-        || vs::looks_like(bytes)
-        || xmi::looks_like(bytes)
-        || plantuml::looks_like(bytes)
-}
-
-/// Reads a project of any supported tool, with the name of its format (such as `StarUML · .mdj`).
-pub fn read(bytes: &[u8]) -> Result<(Import, &'static str), Error> {
-    if staruml::looks_like(bytes) {
-        return Ok((staruml::read(bytes)?, "StarUML · .mdj"));
+impl Import {
+    /// The pages of a project, or [`Error::Empty`] when there are none.
+    pub fn of(pages: Vec<Page>, warnings: Vec<String>) -> Result<Import, Error> {
+        if pages.is_empty() {
+            return Err(Error::Empty);
+        }
+        Ok(Import {
+            pages,
+            version: None,
+            warnings,
+        })
     }
-    if umlet::looks_like(bytes) {
-        return Ok((umlet::read(bytes)?, "UMLet · .uxf"));
-    }
-    if argouml::looks_like(bytes) {
-        return Ok((argouml::read(bytes)?, "ArgoUML · .zargo"));
-    }
-    if axmz::looks_like(bytes) {
-        return Ok((axmz::read(bytes)?, "Astah SysML · .axmz"));
-    }
-    if ea::looks_like(bytes) {
-        return Ok((ea::read(bytes)?, "Enterprise Architect · .eap/.qea"));
-    }
-    if vpp::looks_like(bytes) {
-        return Ok((vpp::read(bytes)?, "Visual Paradigm · .vpp"));
-    }
-    if vs::looks_like(bytes) {
-        return Ok((vs::read(bytes)?, "Visual Studio UML · .uml"));
-    }
-    if xmi::looks_like(bytes) {
-        return Ok((xmi::read(bytes)?, "XMI (UML)"));
-    }
-    if plantuml::looks_like(bytes) {
-        return Ok((plantuml::read(bytes)?, "PlantUML"));
-    }
-    Err(Error::Empty)
 }
 
 /// Why a project could not be read.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum Error {
-    #[error("invalid JSON: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("invalid XML: {0}")]
-    Xml(String),
-    #[error("the file holds no diagram")]
+    Json(serde_json::Error),
+    Xml(cardinal_readers::xml::XmlError),
+    /// The file is a database or archive this crate recognizes, but it could not be opened.
+    Unreadable,
+    /// The project lacks a part every file of its tool has, such as a table or the model file.
+    Missing(String),
+    /// The file holds no diagram.
     Empty,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Json(e) => f.write_str(&tr!("uml.error.json", detail = e)),
+            Error::Xml(e) => e.fmt(f),
+            Error::Unreadable => f.write_str(tr!("uml.error.unreadable")),
+            Error::Missing(part) => f.write_str(&tr!("uml.error.missing", part = part)),
+            Error::Empty => f.write_str(tr!("uml.error.empty")),
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Json(e) => Some(e),
+            Error::Xml(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Json(e)
+    }
+}
+
+impl From<cardinal_readers::xml::XmlError> for Error {
+    fn from(e: cardinal_readers::xml::XmlError) -> Self {
+        Error::Xml(e)
+    }
 }

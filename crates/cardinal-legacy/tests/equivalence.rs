@@ -38,10 +38,7 @@ fn signature(d: &Diagram, with_points: bool) -> Vec<String> {
                 ElementKind::Legend { items } => s += &format!(" {items:?}"),
                 _ => {}
             }
-            if with_points && !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-                || !with_points
-                    && !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-            {
+            if with_points && !e.kind.is_connector() || !with_points && !e.kind.is_connector() {
                 s += &format!(" bounds={:?}", e.bounds);
             }
             s += &format!(" parent={:?} style={:?}", e.parent, e.style);
@@ -142,7 +139,9 @@ fn templates_load() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/app/Template.brMt"),
     )
     .unwrap();
-    let t = cardinal_legacy::read_templates(&bytes).unwrap();
+    let pack = cardinal_legacy::read_templates(&bytes).unwrap();
+    assert!(pack.warnings.is_empty(), "{:?}", pack.warnings);
+    let t = pack.templates;
     assert_eq!(t.len(), 4);
     assert!(t
         .iter()

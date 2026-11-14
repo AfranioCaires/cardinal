@@ -46,7 +46,6 @@ pub(super) struct PField {
 }
 
 impl PField {
-    /// The field attribute called `name`.
     pub(super) fn attr(&self, name: &str) -> Option<&Attr> {
         self.attrs.iter().find(|a| a.name == name)
     }
@@ -79,7 +78,6 @@ impl PModel {
             .map(unquote)
             .unwrap_or_else(|| self.name.clone())
     }
-    /// The field called `name`.
     pub(super) fn field(&self, name: &str) -> Option<&PField> {
         self.fields.iter().find(|f| f.name == name)
     }

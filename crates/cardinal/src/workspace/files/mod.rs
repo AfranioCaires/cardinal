@@ -1,6 +1,6 @@
 //! Document lifecycle: creating, opening, saving, closing, autosaving and recovering.
 //!
-//! Closing a modified document asks to save through a [`crate::panels::confirm::Confirm`]. Autosave writes dirty documents every 20 seconds and on quit, keyed by document id; a clean close deletes the autosave.
+//! Closing a modified document asks to save through a [`crate::panels::confirm::Confirm`]. Autosave writes dirty documents at the interval set in the settings and on quit, keyed by document id; a clean close deletes the autosave.
 //! On the web build there is no file system, so open takes bytes and save downloads.
 use super::*;
 use cardinal_i18n::tr;
@@ -21,14 +21,26 @@ impl Workspace {
     /// Appends `doc` as the active tab.
     pub fn add_doc(&mut self, doc: Document, cx: &mut Context<Self>) {
         self.docs.push(doc);
-        self.active = Some(self.docs.len() - 1);
+        self.activate(Some(self.docs.len() - 1), cx);
+    }
+
+    /// A document id no open document has.
+    pub fn new_doc_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    /// Makes document `i` the active one, or none, and resets the per-document UI state.
+    pub fn activate(&mut self, i: Option<usize>, cx: &mut Context<Self>) {
+        self.active = i;
         self.after_switch(cx);
     }
 
     /// Resets per-document UI state (tool, gesture, review) after the active document or model changes.
     pub fn after_switch(&mut self, cx: &mut Context<Self>) {
-        // Opening, creating or picking a document leaves the start tab.
+        // Opening, creating or picking a document leaves the start tab and the gallery.
         self.home_tab = false;
+        self.gallery_open = false;
         self.commit_text(cx);
         self.sprout_menu = None;
         self.format_pop = None;
@@ -47,10 +59,8 @@ impl Workspace {
 
     /// Opens a blank diagram of `kind`, numbered after the existing ones of that kind.
     pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
-        self.gallery_open = false;
-        self.next_id += 1;
         let n = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
-        let doc = Document::blank(self.next_id, kind, n);
+        let doc = Document::blank(self.new_doc_id(), kind, n);
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_diagram", kind = kind.label().to_lowercase()),
@@ -60,9 +70,8 @@ impl Workspace {
 
     /// Opens a new document holding a copy of starter `t`, fitted to the view.
     pub fn new_from_template(&mut self, t: crate::templates::Template, cx: &mut Context<Self>) {
-        self.gallery_open = false;
-        self.next_id += 1;
-        let doc = Document::new(self.next_id, t.build());
+        let id = self.new_doc_id();
+        let doc = Document::new(id, t.build());
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_from_template", name = t.label()),
@@ -78,8 +87,7 @@ impl Workspace {
             .iter()
             .position(|d| d.path.as_deref() == Some(path) || d.source.as_deref() == Some(path))
         {
-            self.active = Some(i);
-            self.after_switch(cx);
+            self.activate(Some(i), cx);
             return;
         }
         let file = path
@@ -151,11 +159,10 @@ impl Workspace {
                 for d in docs {
                     self.docs.push(d);
                 }
-                self.active = Some(self.docs.len() - n);
+                self.activate(Some(self.docs.len() - n), cx);
                 if let Some((legacy, kind)) = first {
                     if let Some(path) = path {
-                        self.settings
-                            .push_recent(path, legacy.is_some(), kind.label());
+                        self.settings.push_recent(path, legacy.is_some(), kind);
                     }
                     match legacy {
                         Some(l) if !l.warnings.is_empty() => self.say(
@@ -167,7 +174,6 @@ impl Workspace {
                         None => self.say(tr!("workspace.opened"), Tone::Ok),
                     }
                 }
-                self.after_switch(cx);
             }
             Err(e) => {
                 if let Some(path) = path {
@@ -241,7 +247,7 @@ impl Workspace {
         let kind = doc.diagram.kind;
         let ok = match io::save(doc, path) {
             Ok(()) => {
-                self.settings.push_recent(path, false, kind.label());
+                self.settings.push_recent(path, false, kind);
                 let msg = if cfg!(target_family = "wasm") {
                     tr!("workspace.downloaded", path = path.display())
                 } else {
@@ -307,12 +313,14 @@ impl Workspace {
         }
         let d = self.docs.remove(i);
         io::clear_autosave(d.id);
-        self.active = if self.docs.is_empty() {
-            None
-        } else {
-            Some(self.active.unwrap_or(0).min(self.docs.len() - 1))
-        };
-        self.after_switch(cx);
+        self.activate(
+            if self.docs.is_empty() {
+                None
+            } else {
+                Some(self.active.unwrap_or(0).min(self.docs.len() - 1))
+            },
+            cx,
+        );
     }
 
     /// Autosaves every document modified since its last autosave.

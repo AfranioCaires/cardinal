@@ -1,56 +1,45 @@
 use std::collections::HashMap;
 
-use cardinal_core::bpmn::set_extra;
+use cardinal_core::bpmn::{set_extra, Gateway, Trigger};
 use cardinal_core::edit::{connect_shapes, create_shape};
 use cardinal_core::extra::{BPMN_GATEWAY, BPMN_TASK, BPMN_TRIGGER};
-use cardinal_core::{shapes, Diagram, DiagramKind, ElementId, Point, Rect};
+use cardinal_core::shapes::{self, Bpmn, Glyph};
+use cardinal_core::{Diagram, DiagramKind, ElementId, Point, Rect};
 
-use super::local;
+use super::{local, GATEWAYS, NODES, TASKS, TRIGGERS};
 use crate::xml::Node;
 use crate::Error;
 
-/// The Cardinal shape and extras for BPMN tag `t` (without namespace prefix), or `None` for tags drawn as nothing.
-fn shape_for(t: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    let task = |kind| Some(("bpmn_task", BPMN_TASK, kind));
-    match t {
-        "participant" => Some(("bpmn_pool", "", "")),
-        "lane" => Some(("bpmn_lane", "", "")),
-        "startEvent" => Some(("bpmn_start", "", "")),
-        "endEvent" => Some(("bpmn_end", "", "")),
-        "intermediateCatchEvent" | "intermediateThrowEvent" | "boundaryEvent" => {
-            Some(("bpmn_intermediate", "", ""))
-        }
-        "task" => task(""),
-        "userTask" => task("user"),
-        "serviceTask" | "businessRuleTask" => task("service"),
-        "manualTask" => task("manual"),
-        "scriptTask" => task("script"),
-        "sendTask" => task("send"),
-        "receiveTask" => task("receive"),
-        "subProcess" | "callActivity" | "transaction" | "adHocSubProcess" => {
-            Some(("bpmn_subprocess", "", ""))
-        }
-        "exclusiveGateway" | "eventBasedGateway" | "complexGateway" => {
-            Some(("bpmn_gateway", "", ""))
-        }
-        "parallelGateway" => Some(("bpmn_gateway", BPMN_GATEWAY, "parallel")),
-        "inclusiveGateway" => Some(("bpmn_gateway", BPMN_GATEWAY, "inclusive")),
-        "dataObjectReference" | "dataStoreReference" => Some(("bpmn_data_object", "", "")),
-        _ => None,
+/// The variant a BPMN tag sets: the extra key and the variant's name.
+type Variant = (&'static str, &'static str);
+
+/// The kind and variant BPMN tag `t` (without namespace prefix) reads as, or `None` for tags drawn as nothing.
+fn kind_of(t: &str) -> Option<(Bpmn, Option<Variant>)> {
+    let has = |tags: &[&str]| tags.contains(&t);
+    if let Some((task, _)) = TASKS.iter().find(|(_, tags)| has(tags)) {
+        return Some((Bpmn::Task, Some((BPMN_TASK, task.name()))));
     }
+    if let Some((g, _)) = GATEWAYS.iter().find(|(_, tags)| has(tags)) {
+        let name = [g.name(), ""][(*g == Gateway::default()) as usize];
+        return Some((Bpmn::Gateway, Some((BPMN_GATEWAY, name))));
+    }
+    NODES
+        .iter()
+        .find(|(_, tags)| has(tags))
+        .map(|(k, _)| (*k, None))
 }
 
 /// The trigger named by the event definition among the children of `n`, if any.
-fn trigger_of(n: &Node) -> &'static str {
+fn trigger_of(n: &Node) -> Trigger {
     n.children
         .iter()
-        .find_map(|c| match local(&c.name) {
-            "messageEventDefinition" => Some("message"),
-            "timerEventDefinition" => Some("timer"),
-            "errorEventDefinition" => Some("error"),
-            _ => None,
+        .find_map(|c| {
+            TRIGGERS
+                .iter()
+                .find(|(_, tag)| *tag == local(&c.name))
+                .map(|(t, _)| *t)
         })
-        .unwrap_or("")
+        .unwrap_or_default()
 }
 
 /// Every element under `n` that has an id, by id.
@@ -115,10 +104,13 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
         .collect();
     shapes_in_order.sort_by_key(|(_, el)| rank(local(&el.name)));
     for (shape, el) in shapes_in_order {
-        let Some((id, key, value)) = shape_for(local(&el.name)) else {
+        let Some((kind, variant)) = kind_of(local(&el.name)) else {
             continue;
         };
-        let Some(def) = shapes::def(id) else { continue };
+        let glyph = Glyph::Bpmn(kind);
+        let Some(def) = shapes::SHAPES.iter().find(|d| d.glyph == glyph) else {
+            continue;
+        };
         let Some(b) = shape.children.iter().find(|c| local(&c.name) == "Bounds") else {
             continue;
         };
@@ -127,9 +119,11 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
         if let Some(x) = d.get_mut(e) {
             x.bounds = r;
             x.text = el.attr("name").unwrap_or("").to_string();
-            x.container = matches!(id, "bpmn_pool" | "bpmn_lane");
-            set_extra(x, key, value, "");
-            set_extra(x, BPMN_TRIGGER, trigger_of(el), "");
+            x.container = glyph.is_container();
+            if let Some((key, name)) = variant {
+                set_extra(x, key, name, "");
+            }
+            set_extra(x, BPMN_TRIGGER, trigger_of(el).name(), "");
         }
         placed.insert(el.attr("id").unwrap_or("").to_string(), e);
     }

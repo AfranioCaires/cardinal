@@ -1,8 +1,8 @@
 //! Options and geometry helpers shared by the layout algorithms.
 //!
-//! [`LayoutOptions`] carries spacing and grid settings. The helpers decide which elements are nodes, measure
-//! them, move them together with their children, and re-anchor attached lines after nodes move
-//! ([`reset_lines`]); without that step links keep their old vertices.
+//! [`LayoutOptions`] carries the one setting callers choose; spacing and grid are fixed. The helpers decide which
+//! elements are nodes, measure them, move them together with their children, pack boxes into rows and re-anchor
+//! attached lines after nodes move ([`reset_lines`]); without that step links keep their old vertices.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,35 +10,31 @@ use cardinal_core::geom::Point;
 use cardinal_core::layout;
 use cardinal_core::model::*;
 
-/// Spacing and behavior shared by every layout function. Distances are in diagram units.
+use crate::sugiyama;
+
+/// What callers choose about a layout. Every caller takes the default; the layer direction is only switched by tests.
 #[derive(Clone, Debug)]
 pub struct LayoutOptions {
-    /// Minimum horizontal space between neighboring nodes.
-    pub h_gap: f32,
-    /// Vertical space between layers.
-    pub v_gap: f32,
-    /// Positions are snapped to multiples of this value. Zero or less rounds to whole units instead.
-    pub grid: f32,
-    /// Space left between the top-left corner of the diagram and the first node.
-    pub margin: f32,
-    /// When true, cardinality labels the user dragged by hand return to automatic placement. When false they keep their offset from the midpoint of their line.
-    pub reset_manual_labels: bool,
-    /// When true, layers run left to right instead of top to bottom, which suits wide screens.
-    pub horizontal: bool,
+    /// When true (the default), layers run left to right instead of top to bottom, which suits wide screens.
+    pub(crate) horizontal: bool,
 }
 
 impl Default for LayoutOptions {
     fn default() -> Self {
-        Self {
-            h_gap: 40.0,
-            v_gap: 70.0,
-            grid: 10.0,
-            margin: 40.0,
-            reset_manual_labels: true,
-            horizontal: true,
-        }
+        Self { horizontal: true }
     }
 }
+
+/// Minimum horizontal space between neighboring nodes.
+pub(crate) const H_GAP: f32 = 40.0;
+/// Vertical space between layers.
+pub(crate) const V_GAP: f32 = 70.0;
+/// Positions are snapped to multiples of this value.
+pub(crate) const GRID: f32 = 10.0;
+/// Space left between the top-left corner of the diagram and the first node.
+pub(crate) const MARGIN: f32 = 40.0;
+/// Width over height of the rows that packed boxes wrap into, roughly a screen's.
+pub(crate) const SCREEN_ASPECT: f32 = 1.6;
 
 /// Rounds `v` to the nearest multiple of `grid`.
 pub(crate) fn snap(v: f32, grid: f32) -> f32 {
@@ -49,9 +45,20 @@ pub(crate) fn snap(v: f32, grid: f32) -> f32 {
     }
 }
 
+/// Parameters of the layered engine for a diagram layout, with components packed two gaps apart.
+pub(crate) fn layered(align_top: bool, horizontal: bool) -> sugiyama::Params {
+    sugiyama::Params {
+        h_gap: H_GAP,
+        v_gap: V_GAP,
+        comp_gap: H_GAP * 2.0,
+        align_top,
+        horizontal,
+    }
+}
+
 /// True for elements the layout positions: everything except lines and cardinality labels, and except children, which move with their parent.
-pub(crate) fn is_node(e: &Element) -> bool {
-    !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) && e.parent.is_none()
+pub fn is_node(e: &Element) -> bool {
+    !e.kind.is_connector() && e.parent.is_none()
 }
 
 /// Width and height of the element as drawn, at least one unit each.
@@ -69,85 +76,92 @@ pub(crate) fn place(d: &mut Diagram, id: ElementId, at: Point) {
     if dx == 0.0 && dy == 0.0 {
         return;
     }
-    let mut moved: HashSet<ElementId> = HashSet::from([id]);
-    loop {
-        let kids: Vec<usize> = d
-            .elements
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.parent.is_some_and(|p| moved.contains(&p)) && !moved.contains(&c.id))
-            .map(|(i, _)| i)
-            .collect();
-        if kids.is_empty() {
-            break;
+    let carried = d.descendants(&[id]);
+    for c in d.elements.iter_mut().filter(|c| carried.contains(&c.id)) {
+        c.bounds = c.bounds.translate(dx, dy);
+    }
+}
+
+/// Gives a table the size it was laid out with, which [`node_size`] may have measured larger than its stored bounds.
+pub(crate) fn keep_table_size(d: &mut Diagram, id: ElementId, (w, h): (f32, f32)) {
+    if let Some(e) = d.get_mut(id).filter(|e| e.table().is_some()) {
+        e.bounds.w = w;
+        e.bounds.h = h;
+    }
+}
+
+/// Adds an edge for every line between two nodes of `index` that `covered` does not already link, either way round,
+/// and marks the pair covered.
+pub(crate) fn line_edges(
+    d: &Diagram,
+    index: &HashMap<ElementId, usize>,
+    covered: &mut HashSet<(ElementId, ElementId)>,
+    edges: &mut Vec<(usize, usize)>,
+) {
+    for e in &d.elements {
+        let Some(l) = e.line() else { continue };
+        let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+            continue;
+        };
+        if covered.contains(&(a, b)) {
+            continue;
         }
-        for i in kids {
-            let c = &mut d.elements[i];
-            c.bounds = c.bounds.translate(dx, dy);
-            moved.insert(c.id);
+        if let (Some(&ia), Some(&ib)) = (index.get(&a), index.get(&b)) {
+            edges.push((ia, ib));
+            covered.insert((a, b));
+            covered.insert((b, a));
         }
     }
 }
 
-/// Replaces the vertices of every attached line with the two element anchors, and fixes up cardinality labels.
-///
-/// `old_mid` holds the line midpoints from before the layout. Manual labels either lose their manual flag or follow the midpoint, depending on [`LayoutOptions::reset_manual_labels`].
+/// Top-left corners for boxes of `sizes` laid out in `order` along rows no wider than `limit` (a box wider than
+/// that gets a row of its own), with the given gaps between boxes and rows.
+pub(crate) fn pack_rows(
+    sizes: &[(f32, f32)],
+    order: impl IntoIterator<Item = usize>,
+    limit: f32,
+    gap_x: f32,
+    gap_y: f32,
+) -> Vec<Point> {
+    let mut out = vec![Point::new(0.0, 0.0); sizes.len()];
+    let (mut x, mut y, mut row_h) = (0.0_f32, 0.0_f32, 0.0_f32);
+    for i in order {
+        let (w, h) = sizes[i];
+        if x > 0.0 && x + w > limit {
+            x = 0.0;
+            y += row_h + gap_y;
+            row_h = 0.0;
+        }
+        out[i] = Point::new(x, y);
+        x += w + gap_x;
+        row_h = row_h.max(h);
+    }
+    out
+}
+
+/// Replaces the vertices of every attached line with the two element anchors, and returns cardinality labels moved
+/// by hand to automatic placement.
 ///
 /// Two-point centre-to-centre lines: cardinal_core::layout::route clips them to the shapes when drawing.
-pub(crate) fn reset_lines(
-    d: &mut Diagram,
-    opts: &LayoutOptions,
-    old_mid: &HashMap<ElementId, Point>,
-) {
+pub(crate) fn reset_lines(d: &mut Diagram) {
     let anchors: HashMap<ElementId, Point> = d
         .elements
         .iter()
-        .filter(|e| !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)))
+        .filter(|e| !e.kind.is_connector())
         .map(|e| (e.id, layout::anchor(e)))
         .collect();
-    let mut new_mid: HashMap<ElementId, Point> = HashMap::new();
     for e in d.elements.iter_mut() {
-        let id = e.id;
-        if let ElementKind::Line(l) = &mut e.kind {
-            if let (Some(a), Some(b)) = (
-                l.a.element.and_then(|x| anchors.get(&x)),
-                l.b.element.and_then(|x| anchors.get(&x)),
-            ) {
-                l.points = vec![*a, *b];
-                new_mid.insert(id, Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0));
+        match &mut e.kind {
+            ElementKind::Line(l) => {
+                if let (Some(a), Some(b)) = (
+                    l.a.element.and_then(|x| anchors.get(&x)),
+                    l.b.element.and_then(|x| anchors.get(&x)),
+                ) {
+                    l.points = vec![*a, *b];
+                }
             }
+            ElementKind::Cardinality(c) => c.manual = false,
+            _ => {}
         }
     }
-    for e in d.elements.iter_mut() {
-        if let ElementKind::Cardinality(c) = &mut e.kind {
-            if !c.manual {
-                continue;
-            }
-            if opts.reset_manual_labels {
-                c.manual = false;
-                continue;
-            }
-            let Some(l) = c.line else {
-                continue;
-            };
-            if let (Some(o), Some(n)) = (old_mid.get(&l), new_mid.get(&l)) {
-                e.bounds = e.bounds.translate(n.x - o.x, n.y - o.y);
-            }
-        }
-    }
-}
-
-/// Midpoint of each element's routed line, keyed by element id. Elements that do not route to a line are omitted.
-pub(crate) fn line_mids(d: &Diagram) -> HashMap<ElementId, Point> {
-    d.elements
-        .iter()
-        .filter_map(|e| {
-            let pts = layout::route(d, e);
-            if pts.len() < 2 {
-                return None;
-            }
-            let (a, b) = (pts[0], pts[pts.len() - 1]);
-            Some((e.id, Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)))
-        })
-        .collect()
 }

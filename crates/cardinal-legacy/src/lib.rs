@@ -12,24 +12,23 @@
 //!   expose the same [`item::Props`] view of an element's properties.
 //! * [`to_xml`] writes a [`Diagram`] back as XML that the legacy app can load.
 //!
-//! Entry points are [`open`], [`open_brm3`], [`open_xml`], [`read_templates`] (the bundled
+//! Entry points are [`open`], [`open_xml`], [`read_templates`] (the bundled
 //! template library) and [`read_autosave`] (the crash-recovery file). Problems that do not
 //! stop the import, such as a line with fewer than two vertices, are returned in
 //! [`Imported::warnings`] instead of failing. The field-by-field format is documented in
 //! `docs/legacy-inventory.md`.
 
-pub mod from_serialized;
-pub mod from_xml;
-pub mod item;
-pub mod javaser;
-pub mod jet;
-pub mod sqlite;
+mod from_serialized;
+mod from_xml;
+mod item;
 pub mod to_xml;
-pub mod xml;
-pub mod zip;
 
 use cardinal_core::{Diagram, DiagramKind};
+
+/// The `Element::extra` key holding the legacy class name an imported element had (`Entidade`, `Ligacao`...).
+pub const LEGACY_CLASS: &str = "legacy_class";
 use cardinal_i18n::tr;
+use cardinal_readers::{javaser, text, xml};
 
 /// Why a legacy file could not be imported.
 #[derive(Debug)]
@@ -96,26 +95,21 @@ pub struct Imported {
     pub warnings: Vec<String>,
 }
 
-/// True when `bytes` begin with the Java serialization magic and version (`AC ED 00 05`).
-pub fn is_java_stream(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0xAC, 0xED, 0x00, 0x05])
-}
-
-/// Imports a legacy file, choosing the reader from the first bytes: a Java stream goes to [`open_brm3`], anything else is decoded with [`xml::decode_text`] and passed to [`open_xml`].
+/// Imports a legacy file, choosing the reader from the first bytes: a Java stream goes to [`open_brm3`], anything else is decoded with [`text::decode_text`] and passed to [`open_xml`].
 ///
 /// `name` becomes the diagram's name, since neither format stores one.
 pub fn open(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
-    if is_java_stream(bytes) {
+    if javaser::is_stream(bytes) {
         open_brm3(bytes, name)
     } else {
-        open_xml(&xml::decode_text(bytes), name)
+        open_xml(&text::decode_text(bytes), name)
     }
 }
 
 /// Imports a `.brM3` file.
 ///
 /// Accepts the usual `GuardaPadraoBrM` wrapper (whose payload is a second stream) and a bare `Diagrama` stream. A missing diagram type defaults to a conceptual model. Fails with [`LegacyError::NotADiagram`] when the root object is neither class.
-pub fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
+pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, LegacyError> {
     let outer = javaser::parse(bytes)?;
     let root = outer
         .root()
@@ -206,10 +200,17 @@ pub struct Template {
     pub diagram: Diagram,
 }
 
+/// The entries of a template library that could be read, and a message for each one that could not.
+#[derive(Debug)]
+pub struct Templates {
+    pub templates: Vec<Template>,
+    pub warnings: Vec<String>,
+}
+
 /// Reads the legacy template library, a serialized list whose entries carry a title, a preview image and the diagram as XML.
 ///
-/// Entries whose XML cannot be imported are skipped silently.
-pub fn read_templates(bytes: &[u8]) -> Result<Vec<Template>, LegacyError> {
+/// Entries whose XML cannot be imported are left out and named in [`Templates::warnings`].
+pub fn read_templates(bytes: &[u8]) -> Result<Templates, LegacyError> {
     let s = javaser::parse(bytes)?;
     let root = s
         .root()
@@ -218,13 +219,18 @@ pub fn read_templates(bytes: &[u8]) -> Result<Vec<Template>, LegacyError> {
         .obj_field("lista")
         .ok_or_else(|| LegacyError::NotADiagram(root.class_name().into()))?;
     let mut out = Vec::new();
+    let mut warnings = Vec::new();
     for v in list.list() {
         let Some(h) = v.as_handle() else { continue };
         let part = s.obj(h);
         let title = part.str_field("titulo").unwrap_or("").to_string();
         let xml = part.str_field("XMLCopiado").unwrap_or("");
-        let Ok(imp) = open_xml(xml, &title) else {
-            continue;
+        let imp = match open_xml(xml, &title) {
+            Ok(imp) => imp,
+            Err(e) => {
+                warnings.push(tr!("legacy.template_skipped", title = title, error = e));
+                continue;
+            }
         };
         out.push(Template {
             title,
@@ -239,18 +245,29 @@ pub fn read_templates(bytes: &[u8]) -> Result<Vec<Template>, LegacyError> {
             diagram: imp.diagram,
         });
     }
-    Ok(out)
+    Ok(Templates {
+        templates: out,
+        warnings,
+    })
+}
+
+/// The diagrams recovered from an autosave file, and a message for each payload that could not be read.
+#[derive(Debug, Default)]
+pub struct Recovered {
+    pub diagrams: Vec<Imported>,
+    pub warnings: Vec<String>,
 }
 
 /// Reads the legacy autosave file: a list of `.brM3` payloads, one per open diagram.
 ///
-/// Each diagram is named after its `Tag` field. Payloads that fail to import are skipped, and an empty stream yields an empty list.
-pub fn read_autosave(bytes: &[u8]) -> Result<Vec<Imported>, LegacyError> {
+/// Each diagram is named after its `Tag` field. Payloads that fail to import are left out and counted in
+/// [`Recovered::warnings`]; an empty stream yields nothing.
+pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, LegacyError> {
     let s = javaser::parse(bytes)?;
     let Some(root) = s.root() else {
-        return Ok(Vec::new());
+        return Ok(Recovered::default());
     };
-    let mut out = Vec::new();
+    let mut out = Recovered::default();
     for v in root.list() {
         let Some(b) = v.as_handle().and_then(|h| s.obj(h).bytes()) else {
             continue;
@@ -262,8 +279,11 @@ pub fn read_autosave(bytes: &[u8]) -> Result<Vec<Imported>, LegacyError> {
                     .and_then(|r| r.str_field("Tag").map(str::to_string))
             })
             .unwrap_or_default();
-        if let Ok(imp) = open_brm3(&b, &tag) {
-            out.push(imp);
+        match open_brm3(&b, &tag) {
+            Ok(imp) => out.diagrams.push(imp),
+            Err(e) => out
+                .warnings
+                .push(tr!("legacy.autosave_skipped", name = tag, error = e)),
         }
     }
     Ok(out)

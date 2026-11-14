@@ -53,14 +53,7 @@ fn hsla(c: Rgba) -> Hsla {
 }
 
 fn ellipse_pts(r: Rect) -> Vec<Point> {
-    let n = if r.w.max(r.h) < 24.0 { 24 } else { 48 };
-    let c = r.center();
-    (0..n)
-        .map(|i| {
-            let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            Point::new(c.x + r.w / 2.0 * a.cos(), c.y + r.h / 2.0 * a.sin())
-        })
-        .collect()
+    r.ellipse_points(if r.w.max(r.h) < 24.0 { 24 } else { 48 })
 }
 
 fn fill_poly(v: &View, pts: &[Point], color: Rgba, window: &mut Window) {
@@ -104,15 +97,7 @@ fn extent(p: &Prim) -> Rect {
     match p {
         Prim::Rect { r, stroke, .. } | Prim::Ellipse { r, stroke, .. } => r.inflate(pad(stroke)),
         Prim::Path { pts, stroke, .. } => {
-            let (mut lo, mut hi) = (
-                Point::new(f32::MAX, f32::MAX),
-                Point::new(f32::MIN, f32::MIN),
-            );
-            for q in pts {
-                lo = Point::new(lo.x.min(q.x), lo.y.min(q.y));
-                hi = Point::new(hi.x.max(q.x), hi.y.max(q.y));
-            }
-            Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y).inflate(pad(stroke) + 1.0)
+            Rect::around(pts).map_or(Rect::default(), |r| r.inflate(pad(stroke) + 1.0))
         }
         Prim::Text(t) => t.rect.inflate(t.size * 2.0),
         Prim::Image { r, .. } | Prim::Picture { r, .. } => *r,
@@ -323,7 +308,7 @@ fn greek(t: &crate::render::scene::TextPrim, v: &View, window: &mut Window) {
     if chars == 0.0 {
         return;
     }
-    let w = (chars * t.size * 0.52).min(t.rect.w.max(t.size));
+    let w = (chars * t.size * crate::render::scene::CHAR_EM).min(t.rect.w.max(t.size));
     let h = t.size * 0.42;
     let x = match t.align {
         Align::Left => t.rect.x,
@@ -375,14 +360,14 @@ pub(crate) fn icon_picture(id: &'static str, side: u32) -> Option<Arc<RenderImag
     })
 }
 
-/// Icon `id` drawn `side` pixels square in the straight-alpha BGRA layout GPUI uploads.
+/// Icon `id` drawn `side` pixels square, with straight alpha.
 fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
     let pix = crate::render::services::find(id)?.raster(side, side)?;
     let mut data = Vec::with_capacity(pix.data().len());
     for px in pix.pixels() {
         let c = px.demultiply();
-        data.extend([c.blue(), c.green(), c.red(), c.alpha()]);
+        data.extend([c.red(), c.green(), c.blue(), c.alpha()]);
     }
     let buffer = image::RgbaImage::from_raw(side, side, data)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+    Some(crate::render::picture::gpui_image(buffer))
 }

@@ -4,7 +4,7 @@ use cardinal_core::*;
 use cardinal_i18n::tr;
 
 use super::build;
-use crate::util::html_escape;
+use cardinal_core::codec::escape_html as html_escape;
 
 /// Embedded stylesheet: light and dark by `prefers-color-scheme`, and a print variant with forced light colors and page-break rules.
 const CSS: &str = r#"

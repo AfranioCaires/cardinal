@@ -40,17 +40,20 @@ fn every_used_key_exists() {
     let mut files = Vec::new();
     sources(&crates, &mut files);
     let mut missing = Vec::new();
+    let mut used = 0;
     for f in files {
         if f.ends_with("cardinal-i18n/src/lib.rs") || f.ends_with("cardinal-i18n/tests/keys.rs") {
             continue;
         }
         let text = std::fs::read_to_string(&f).unwrap_or_default();
         for k in keys_in(&text) {
+            used += 1;
             if !cardinal_i18n::has(&k) {
                 missing.push(format!("{}: {k}", f.display()));
             }
         }
     }
+    assert!(used > 0, "no tr! calls found under {}", crates.display());
     assert!(
         missing.is_empty(),
         "keys missing from locales/en:\n{}",

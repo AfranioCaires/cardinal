@@ -4,7 +4,7 @@
 
 use cardinal_core::*;
 
-use super::writer::{color, int, W};
+use super::writer::{int, W};
 use super::{shape_content, Ctx, HANDLE_HALF, NESTED_TEXTS};
 
 /// Writes one cardinality label element with the legacy tag for the diagram kind.
@@ -24,9 +24,9 @@ pub(super) fn card_el(w: &mut W, e: &Element, c: &CardLabel, logical: bool, id: 
     w.text("Texto", &e.text);
     w.text("Observacao", &e.notes);
     w.text("Dicionario", &e.dictionary);
-    w.font(e);
+    w.element_font(e);
     if let Some(col) = e.style.text_color {
-        w.val("ForeColor", color(col));
+        w.val("ForeColor", col.to_legacy());
     }
     w.val("Ancorado", false);
     w.val("TamanhoAutmatico", true);
@@ -34,7 +34,7 @@ pub(super) fn card_el(w: &mut W, e: &Element, c: &CardLabel, logical: bool, id: 
     w.val("MovimentacaoManual", c.manual);
     w.val("Papel", &c.role);
     if logical {
-        w.font(e);
+        w.element_font(e);
     }
     w.close(tag);
 }
@@ -42,7 +42,7 @@ pub(super) fn card_el(w: &mut W, e: &Element, c: &CardLabel, logical: bool, id: 
 /// True when `id` names an entity or an associative entity that exists in `d`.
 pub(super) fn is_entity(d: &Diagram, id: Option<ElementId>) -> bool {
     id.and_then(|i| d.get(i))
-        .is_some_and(|e| matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity))
+        .is_some_and(|e| e.kind.is_entity())
 }
 
 /// Legacy id for the `this` end of a line, or -1 when detached or dangling.
@@ -68,7 +68,7 @@ pub(super) fn end_id(cx: &Ctx, l: &Line, this: Option<ElementId>, other: Option<
 pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
     let d = cx.d;
     let logical = d.kind == DiagramKind::Logical;
-    let tag = match e.extra.get("legacy_class").map(String::as_str) {
+    let tag = match e.extra.get(crate::LEGACY_CLASS).map(String::as_str) {
         Some(c)
             if !matches!(c, "Ligacao" | "LogicoLinha")
                 && d.kind != DiagramKind::Conceptual
@@ -92,7 +92,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
                 && t.parent == Some(e.id)
                 && !t
                     .extra
-                    .get("legacy_class")
+                    .get(crate::LEGACY_CLASS)
                     .is_some_and(|c| NESTED_TEXTS.contains(&c.as_str()))
         })
         .map(|t| t.id.0 as i64)
@@ -110,7 +110,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
         w.val("SetaAutomatica", true);
     }
     if let Some(c) = e.style.text_color.or(e.style.border) {
-        w.val("ForeColor", color(c));
+        w.val("ForeColor", c.to_legacy());
     }
     w.val("Largura", int(l.width).max(1));
     w.empty(
@@ -194,7 +194,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, e: &Element, l: &Line) {
     {
         if let Some(c) = t
             .extra
-            .get("legacy_class")
+            .get(crate::LEGACY_CLASS)
             .filter(|c| NESTED_TEXTS.contains(&c.as_str()))
         {
             w.open(c, &[("ID", t.id.0.to_string())]);

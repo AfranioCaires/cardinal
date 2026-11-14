@@ -1,4 +1,6 @@
 line_too_short = "Link {id} has too few points; ignored."
+template_skipped = "Template \"{title}\" could not be read: {error}"
+autosave_skipped = "Diagram \"{name}\" could not be recovered: {error}"
 
 [error]
 corrupt = "corrupted brModelo 3 file: {detail}"
@@ -7,12 +9,3 @@ no_diagram_tag = "XML without <DIAGRAMA>"
 unknown_kind = "unknown diagram type"
 no_diagram = "no diagram"
 unexpected_object = "unexpected object"
-
-[xml]
-invalid = "Invalid XML near position {pos}: {msg}"
-close_without_open = "closing tag without an opening tag"
-unexpected_end = "unexpected end"
-unquoted_attribute = "attribute value without quotes"
-unclosed_block = "block not closed"
-unexpected_char = "unexpected character"
-name_expected = "name expected"

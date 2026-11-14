@@ -59,9 +59,6 @@ impl Workspace {
         if let Some(doc) = self.doc_mut() {
             doc.edit_project(|p| {
                 p.settings.insert(key.into(), value.into());
-                if let Some(old) = legacy_key(key) {
-                    p.settings.remove(old);
-                }
             });
         }
         cx.notify();
@@ -71,7 +68,6 @@ impl Workspace {
         if let Some(doc) = self.doc_mut() {
             doc.edit_project(|p| {
                 p.settings.insert(DIALECT_KEY.into(), d.name().into());
-                p.settings.remove(LEGACY_DIALECT_KEY);
             });
         }
         cx.notify();

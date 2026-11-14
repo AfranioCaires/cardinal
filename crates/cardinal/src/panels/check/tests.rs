@@ -19,17 +19,29 @@ fn parse_errors_come_back_as_text() {
 
 #[test]
 fn legacy_setting_names_still_load() {
-    use super::{config_from, saved_fds};
     let rule = cardinal_analysis::RuleId::all()[0];
-    let json = serde_json::json!([rule.as_str()]);
-    let old = std::collections::BTreeMap::from([("regras_desligadas".to_string(), json.clone())]);
-    let new = std::collections::BTreeMap::from([("disabled_rules".to_string(), json)]);
-    assert!(config_from(&old).disabled.contains(&rule));
-    assert!(config_from(&new).disabled.contains(&rule));
+    let mut project = cardinal_core::project::Project::new("p");
+    project.settings.insert(
+        "regras_desligadas".into(),
+        serde_json::json!([rule.as_str()]),
+    );
+    let doc = crate::doc::Document::from_project(1, project);
+    assert!(super::config_of(&doc).disabled.contains(&rule));
 
-    let old =
-        std::collections::BTreeMap::from([("dependencias".to_string(), "a -> b".to_string())]);
-    assert_eq!(saved_fds(&old).map(String::as_str), Some("a -> b"));
+    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Logical, "m");
+    let id = d.add(
+        cardinal_core::ElementKind::Text,
+        cardinal_core::Rect::new(0.0, 0.0, 1.0, 1.0),
+        "t",
+    );
+    d.get_mut(id).unwrap().extra.clear();
+    let mut json = serde_json::to_value(&d).unwrap();
+    json["elements"][0]["extra"] = serde_json::json!({"dependencias": "a -> b"});
+    let d: cardinal_core::Diagram = serde_json::from_value(json).unwrap();
+    assert_eq!(
+        super::saved_fds(&d.elements[0].extra).map(String::as_str),
+        Some("a -> b")
+    );
 }
 
 #[test]

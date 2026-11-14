@@ -8,8 +8,9 @@
 
 use std::collections::HashSet;
 
+use cardinal_core::extra::{self, StrokeStyle};
 use cardinal_core::layout::{self};
-use cardinal_core::{Color, Diagram, DiagramKind, Element, ElementId, ElementKind, Point, Rect};
+use cardinal_core::{Color, Diagram, Element, ElementId, ElementKind, Point, Rect};
 use gpui::Rgba;
 
 use crate::theme::Tokens;
@@ -190,6 +191,22 @@ pub struct Paint<'a> {
     pub keep_ink: bool,
 }
 
+/// Highlights nothing, shared by every [`Paint::plain`].
+static NO_HIGHLIGHT: std::sync::LazyLock<HashSet<ElementId>> =
+    std::sync::LazyLock::new(HashSet::new);
+
+impl<'a> Paint<'a> {
+    /// Draws every element in its own colors, with nothing highlighted.
+    pub fn plain(t: &'a Tokens) -> Self {
+        Paint {
+            t,
+            highlight: &NO_HIGHLIGHT,
+            dim_others: false,
+            keep_ink: false,
+        }
+    }
+}
+
 fn rgba(c: Color) -> Rgba {
     Rgba {
         r: c.0 as f32 / 255.0,
@@ -270,7 +287,6 @@ struct Style<'a> {
 
 struct Ctx<'a> {
     p: &'a Paint<'a>,
-    /// The diagram being drawn.
     d: &'a Diagram,
     out: Vec<Prim>,
     /// Where the last label of an element ended in its text, so the next line of it is looked up after that.
@@ -368,8 +384,9 @@ impl Ctx<'_> {
         }
     }
 
+    /// The text color of `e` on a line or label with no fill of its own: its own color, or `base`.
     fn text_color(&self, e: &Element, base: Rgba) -> Rgba {
-        if self.p.highlight.contains(&e.id) || (self.p.dim_others && !self.p.highlight.is_empty()) {
+        if !self.plain(e) {
             return base;
         }
         e.style
@@ -499,6 +516,52 @@ impl Ctx<'_> {
             dash: None,
         })
     }
+
+    /// Writes the text of `e` wrapped to the width of `r` at `size`, one line every `line_h`, the block centered
+    /// in `r`.
+    fn centered_lines(&mut self, e: &Element, r: Rect, color: Rgba, size: f32, line_h: f32) {
+        let lines: Vec<String> = e
+            .text
+            .lines()
+            .flat_map(|l| wrap(l.trim(), r.w, size))
+            .collect();
+        let mut y = r.center().y - lines.len() as f32 * line_h / 2.0;
+        for line in lines {
+            self.label(
+                e,
+                Rect::new(r.x, y, r.w, line_h),
+                &line,
+                color,
+                size,
+                false,
+                Align::Center,
+            );
+            y += line_h;
+        }
+    }
+
+    /// Paints glyph `parts`: closed parts take `fill`, solid ones the `ink`, and with `stroked` every part is
+    /// outlined in the `ink`, dashed where the part asks.
+    fn parts(
+        &mut self,
+        parts: Vec<crate::render::glyphs::Part>,
+        fill: Option<Rgba>,
+        ink: Rgba,
+        stroked: bool,
+    ) {
+        for part in parts {
+            let stroke = self.stroke(ink).filter(|_| stroked).map(|st| Stroke {
+                dash: part.dashed.then_some(DASH),
+                ..st
+            });
+            self.out.push(Prim::Path {
+                fill: [fill.filter(|_| part.closed), Some(ink)][part.solid as usize],
+                pts: part.pts,
+                closed: part.closed,
+                stroke,
+            });
+        }
+    }
 }
 
 /// Builds the primitives of `d`, in paint order: layer by layer, skipping hidden layers.
@@ -516,14 +579,14 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
         rich_at: None,
         drawn_lines: Vec::new(),
     };
-    let sketchy = is_sketch(d);
-    let excalidraw = d.kind == DiagramKind::Excalidraw;
+    let sketchy = d.sketched();
+    let excalidraw = d.kind.spec().whiteboard;
     let rough = cardinal_core::extra::sketch_level(&d.extra).unwrap_or(1) as f32;
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
         pen(&mut cx[from..], e, excalidraw);
         let frame = cardinal_core::shapes::is_frame(e);
-        if sketchy && !frame && !e.extra.contains_key(cardinal_core::extra::FREEHAND) {
+        if sketchy && !frame && !extra::freehand(&e.extra) {
             sketch::roughen(cx, from, sketch::Look::of(e, rough));
         }
         let angle = layout::turn(e);
@@ -552,7 +615,7 @@ fn build_inner(d: &Diagram, p: &Paint) -> Vec<Prim> {
             drawn(&mut cx.out, e, from);
         }
         for e in on.iter().filter(|e| {
-            !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)) && !is_background(e)
+            !e.kind.is_connector() && !is_background(e)
         }) {
             let from = cx.out.len();
             element(&mut cx, e);
@@ -577,11 +640,6 @@ fn frame_of<'a>(d: &'a Diagram, e: &Element) -> Option<&'a Element> {
         .filter(|f| cardinal_core::shapes::is_frame(f))
 }
 
-/// Whether `d` is drawn as a hand sketch.
-pub fn is_sketch(d: &Diagram) -> bool {
-    d.kind == DiagramKind::Excalidraw || cardinal_core::extra::sketch_level(&d.extra).is_some()
-}
-
 /// Applies the outline width, dash and corner extras of `e` to its primitives from `from`.
 ///
 /// On an Excalidraw board outlines default to 1 unit, Excalidraw's own 2 pixel pen. Lines take their dash from
@@ -590,24 +648,13 @@ fn pen(out: &mut [Prim], e: &Element, excalidraw: bool) {
     if e.kind.is_line() {
         return;
     }
-    let width = e
-        .extra
-        .get(cardinal_core::extra::STROKE_WIDTH)
-        .and_then(|w| w.parse::<f32>().ok())
-        .or(excalidraw.then_some(1.0));
-    let dash = match e
-        .extra
-        .get(cardinal_core::extra::STROKE_STYLE)
-        .map(String::as_str)
-    {
-        Some("dashed") => Some(DASH),
-        Some("dotted") => Some(DOT),
-        _ => None,
+    let width = extra::stroke_width(&e.extra).or(excalidraw.then_some(1.0));
+    let dash = match StrokeStyle::of(&e.extra) {
+        StrokeStyle::Dashed => Some(DASH),
+        StrokeStyle::Dotted => Some(DOT),
+        StrokeStyle::Solid => None,
     };
-    let round = e
-        .extra
-        .get(cardinal_core::extra::EDGES)
-        .is_some_and(|v| v == "round");
+    let round = extra::rounded(&e.extra);
     for p in out {
         let stroke = match p {
             Prim::Rect {
@@ -630,12 +677,8 @@ fn pen(out: &mut [Prim], e: &Element, excalidraw: bool) {
 
 /// The dash of line `e`: dotted when its [`cardinal_core::extra::STROKE_STYLE`] says so, else dashed when `dashed`.
 pub(super) fn line_dash(e: &Element, dashed: bool) -> Option<[f32; 2]> {
-    match e
-        .extra
-        .get(cardinal_core::extra::STROKE_STYLE)
-        .map(String::as_str)
-    {
-        Some("dotted") => Some(DOT),
+    match StrokeStyle::of(&e.extra) {
+        StrokeStyle::Dotted => Some(DOT),
         _ => dashed.then_some(DASH),
     }
 }
@@ -646,7 +689,7 @@ fn is_background(e: &Element) -> bool {
     let wide_text = matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
         && e.parent.is_none()
         && e.bounds.w > 200.0;
-    wide_text || e.container || cardinal_core::shapes::is_container(e)
+    wide_text || cardinal_core::shapes::holds_others(e)
 }
 
 /// Key badge of a table field: `PK FK`, `PK`, `FK`, `UQ` or empty.
@@ -670,8 +713,13 @@ pub fn key_tag(f: &cardinal_core::Field) -> &'static str {
 /// Bounding box of everything drawn, or a 400x300 box for an empty diagram so that exports are never empty.
 ///
 /// Besides the elements this covers what is drawn outside them, such as line labels and self-loops; text
-/// width is estimated at 0.56 em per character.
+/// width is estimated at [`CHAR_EM`] per character.
 pub fn bounds(d: &Diagram) -> Rect {
+    bounds_of(d, &build(d, &Paint::plain(&Tokens::light())))
+}
+
+/// Like [`bounds`], measuring `prims`, the primitives [`build`] made for `d` in any colors.
+pub fn bounds_of(d: &Diagram, prims: &[Prim]) -> Rect {
     let Some(elements) = cardinal_core::route::with_routes(d, || {
         d.elements
             .iter()
@@ -683,17 +731,9 @@ pub fn bounds(d: &Diagram) -> Rect {
     }) else {
         return Rect::new(0.0, 0.0, 400.0, 300.0);
     };
-    let t = Tokens::light();
-    let none = HashSet::new();
-    let paint = Paint {
-        t: &t,
-        highlight: &none,
-        dim_others: false,
-        keep_ink: false,
-    };
     let mut clips: Vec<Rect> = Vec::new();
     let mut out = elements;
-    for p in &build(d, &paint) {
+    for p in prims {
         match p {
             Prim::Clip(Some(r)) => {
                 clips.push(clips.last().and_then(|c| c.intersection(r)).unwrap_or(*r))
@@ -723,16 +763,9 @@ fn drawn_extent(p: &Prim) -> Option<Rect> {
         | Prim::Image { r, .. }
         | Prim::Picture { r, .. } => Some(*r),
         Prim::Clip(_) => None,
-        Prim::Path { pts, .. } => {
-            let first = *pts.first()?;
-            let start = Rect::new(first.x, first.y, 0.0, 0.0);
-            Some(
-                pts.iter()
-                    .fold(start, |acc, q| acc.union(&Rect::new(q.x, q.y, 0.0, 0.0))),
-            )
-        }
+        Prim::Path { pts, .. } => Rect::around(pts),
         Prim::Text(tp) => {
-            let w = tp.text.chars().count() as f32 * tp.size * 0.56;
+            let w = tp.text.chars().count() as f32 * tp.size * CHAR_EM;
             let x = match tp.align {
                 Align::Left => tp.rect.x,
                 Align::Center => tp.rect.center().x - w / 2.0,
@@ -750,17 +783,19 @@ enum Look {
     Normal,
 }
 
-/// Font size that makes `text` fit `width`, estimating each character as 0.56 em, clamped between 7 and `size`.
+/// Estimated width of one character, in ems, for text measured without shaping it.
+pub(crate) const CHAR_EM: f32 = 0.56;
+
+/// Font size that makes `text` fit `width`, estimating each character as [`CHAR_EM`], clamped between 7 and `size`.
 fn fitting_size(text: &str, width: f32, size: f32) -> f32 {
-    const CHAR_EM: f32 = 0.56;
     let chars = text.chars().count().max(1) as f32;
     (width / (chars * CHAR_EM)).clamp(7.0, size)
 }
 
 /// Splits `text` into lines no wider than `width` at font `size`, breaking between words and keeping explicit
-/// line breaks. A single word wider than `width` stays on its own line. Widths are estimated at 0.56 em per character.
+/// line breaks. A single word wider than `width` stays on its own line. Widths are estimated at [`CHAR_EM`] per character.
 pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
-    let max = ((width / (size * 0.56)).floor() as usize).max(1);
+    let max = ((width / (size * CHAR_EM)).floor() as usize).max(1);
     let mut out = Vec::new();
     for para in text.lines() {
         let mut line = String::new();
@@ -783,7 +818,7 @@ pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
 mod wrap_tests {
     #[test]
     fn breaks_between_words_and_keeps_newlines() {
-        let lines = super::wrap("one two three\nfour", 0.56 * 10.0 * 9.0, 10.0);
+        let lines = super::wrap("one two three\nfour", super::CHAR_EM * 10.0 * 9.0, 10.0);
         assert_eq!(lines, vec!["one two", "three", "four"]);
     }
 }
@@ -807,7 +842,7 @@ mod clip_tests {
 
     #[test]
     fn a_frame_clips_what_it_holds_in_the_export_bounds() {
-        let mut d = Diagram::new(DiagramKind::Excalidraw, "t");
+        let mut d = Diagram::new(cardinal_core::DiagramKind::Excalidraw, "t");
         let shape = |s: &str| ElementKind::Shape { shape: s.into() };
         let f = d.add(
             shape("sketch_frame"),

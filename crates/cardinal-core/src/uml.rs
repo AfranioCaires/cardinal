@@ -1,6 +1,6 @@
 use cardinal_i18n::tr;
 
-use crate::model::{Diagram, DiagramKind, Element, ElementKind, Line, Marker};
+use crate::model::{Diagram, DiagramKind, Element, Line, Marker};
 use crate::shapes::Glyph;
 use crate::Point;
 
@@ -70,7 +70,7 @@ pub fn class_size(text: &str) -> (f32, f32) {
 
 /// Whether `e` is drawn as a class box, whose text holds compartments rather than a single label.
 pub fn is_class_box(e: &Element) -> bool {
-    matches!(&e.kind, ElementKind::Shape { shape } if crate::shapes::glyph(shape) == Glyph::Class)
+    e.glyph() == Some(Glyph::Class)
 }
 
 /// Resizes a class box to its content: the height fits exactly and the width only grows, so a box the
@@ -90,7 +90,7 @@ pub fn lifeline_head(h: f32) -> f32 {
 }
 
 fn is_lifeline(e: &Element) -> bool {
-    matches!(&e.kind, ElementKind::Shape { shape } if crate::shapes::glyph(shape) == Glyph::Lifeline)
+    e.glyph() == Some(Glyph::Lifeline)
 }
 
 /// Vertical range a message may attach to: below the head of a lifeline, the whole height of anything else.
@@ -252,30 +252,7 @@ impl Relation {
 
     /// The relations offered for lines in diagrams of kind `kind`; empty for non-UML kinds.
     pub fn for_kind(kind: DiagramKind) -> &'static [Relation] {
-        match kind {
-            DiagramKind::Class => &[
-                Relation::Association,
-                Relation::DirectedAssociation,
-                Relation::Generalization,
-                Relation::Realization,
-                Relation::Dependency,
-                Relation::Aggregation,
-                Relation::Composition,
-            ],
-            DiagramKind::UseCase => &[
-                Relation::Association,
-                Relation::Generalization,
-                Relation::Include,
-                Relation::Extend,
-            ],
-            DiagramKind::Sequence => &[
-                Relation::SyncMessage,
-                Relation::AsyncMessage,
-                Relation::Reply,
-            ],
-            DiagramKind::State => &[Relation::Transition],
-            _ => &[],
-        }
+        kind.spec().relations
     }
 
     /// The relation a new line gets in diagrams of kind `kind`, or `None` outside UML.
@@ -396,7 +373,7 @@ impl Relation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ElementId;
+    use crate::model::{ElementId, ElementKind};
     use crate::Rect;
 
     fn line() -> Element {

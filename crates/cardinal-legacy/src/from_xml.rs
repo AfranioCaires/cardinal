@@ -5,7 +5,7 @@
 use cardinal_core::*;
 
 use crate::item::{is_line_class, Item, Props, RawConstraint};
-use crate::xml::XmlNode;
+use cardinal_readers::xml::XmlNode;
 
 /// [`Props`] over an XML element node.
 pub struct XmlProps<'a>(pub &'a XmlNode);
@@ -50,9 +50,6 @@ impl Props for XmlProps<'_> {
         let b = self.0.child("Bounds")?;
         let g = |k| b.attr(k).and_then(num).unwrap_or(0) as f32;
         Some(Rect::new(g("Left"), g("Top"), g("Width"), g("Height")))
-    }
-    fn alpha(&self) -> Option<f32> {
-        self.int("Alfa").map(|v| (v as f32 / 100.0).clamp(0.0, 1.0))
     }
     fn card(&self) -> Option<i64> {
         self.int("Card")

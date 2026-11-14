@@ -5,6 +5,8 @@
 //! [`schema_from_rows`] assembles them. It is public so other front ends can feed catalogue
 //! data read by their own means.
 
+use cardinal_core::model::referential_action;
+
 use crate::schema::{ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 
 /// One row of the tables result set.
@@ -55,19 +57,9 @@ pub struct ConstraintRow {
     /// Referenced table, for foreign keys only.
     pub ref_table: Option<String>,
     pub ref_column: Option<String>,
-    /// Referential action as the server reports it (see [`action`]).
+    /// Referential action as the server reports it (normalised with [`referential_action`]).
     pub on_delete: String,
     pub on_update: String,
-}
-
-/// Normalises a referential action to upper case and maps `NO ACTION`, the default, to an empty string.
-pub fn action(s: &str) -> String {
-    let s = s.trim().to_uppercase();
-    if s == "NO ACTION" {
-        String::new()
-    } else {
-        s
-    }
 }
 
 /// Assembles a [`Schema`] named `name` from catalogue rows.
@@ -141,8 +133,8 @@ pub fn schema_from_rows(
                     columns,
                     ref_table: rows[0].ref_table.clone().unwrap_or_default(),
                     ref_columns: rows.iter().filter_map(|c| c.ref_column.clone()).collect(),
-                    on_delete: action(&rows[0].on_delete),
-                    on_update: action(&rows[0].on_update),
+                    on_delete: referential_action(&rows[0].on_delete),
+                    on_update: referential_action(&rows[0].on_update),
                 }),
             }
         }

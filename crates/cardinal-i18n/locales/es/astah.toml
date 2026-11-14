@@ -1,0 +1,9 @@
+[error]
+no_model = "el archivo comprimido no tiene un modelo de Astah (EntityStore)"
+corrupt = "no se puede decodificar el modelo de Astah: {detail}"
+not_astah = "no es un proyecto de Astah"
+
+[warn]
+table_view = "{diagram}: {kind} es una vista de tabla, que Cardinal no dibuja; sus elementos del modelo se conservan en los otros diagramas"
+loose_line = "{diagram}: la línea {line} tiene un extremo que Cardinal no pudo conectar"
+plain_shape = "{diagram}: {count} × {presentation} dibujado(s) como forma simple"

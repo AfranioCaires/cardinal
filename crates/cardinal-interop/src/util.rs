@@ -1,8 +1,9 @@
 //! Small string helpers shared by the exporters: identifier sanitizing, unique naming,
-//! crow's-foot markers and escaping.
+//! crow's-foot markers, quoting and title headers.
 
 use std::collections::{HashMap, HashSet};
 
+use cardinal_core::codec::unique_name;
 use cardinal_core::Card;
 
 /// Turns `s` into an ASCII identifier: accents are folded, other characters become `_`
@@ -25,47 +26,50 @@ pub(crate) fn ascii_ident(s: &str) -> String {
 
 /// Hands out unique names within one output scope, suffixing collisions with `2`, `3`, ...
 ///
-/// With [`Namer::fold`] set, uniqueness is case-insensitive.
+/// With [`Namer::fold`] set, uniqueness is case-insensitive; [`Namer::sep`] goes between a name and its number.
 #[derive(Default)]
 pub(crate) struct Namer {
     used: HashSet<String>,
     /// Compare names case-insensitively when checking for collisions.
     pub fold: bool,
+    /// Text between a colliding name and its number.
+    pub sep: &'static str,
 }
 
 impl Namer {
     /// Creates a case-insensitive namer.
     pub fn folding() -> Self {
         Self {
-            used: HashSet::new(),
             fold: true,
+            ..Self::default()
         }
     }
+
+    /// Creates a namer that puts `sep` between a colliding name and its number.
+    pub fn separated(sep: &'static str) -> Self {
+        Self {
+            sep,
+            ..Self::default()
+        }
+    }
+
+    fn key(&self, s: &str) -> String {
+        match self.fold {
+            true => s.to_lowercase(),
+            false => s.to_string(),
+        }
+    }
+
     /// Returns `base`, or `base2`, `base3`, ... for the first variant not yet used, and records it.
     pub fn unique(&mut self, base: &str) -> String {
-        let key = |s: &str, fold: bool| {
-            if fold {
-                s.to_lowercase()
-            } else {
-                s.to_string()
-            }
-        };
-        let mut name = base.to_string();
-        let mut n = 1;
-        while self.used.contains(&key(&name, self.fold)) {
-            n += 1;
-            name = format!("{base}{n}");
-        }
-        self.used.insert(key(&name, self.fold));
+        let name = unique_name(base, self.sep, |n| self.used.contains(&self.key(n)));
+        self.reserve(&name);
         name
     }
+
     /// Marks `s` as used without returning it, so later [`Namer::unique`] calls avoid it.
     pub fn reserve(&mut self, s: &str) {
-        let k = if self.fold {
-            s.to_lowercase()
-        } else {
-            s.to_string()
-        };
+        let k = self.key(s);
         self.used.insert(k);
     }
 }
@@ -107,20 +111,22 @@ pub(crate) fn plain_quote(s: &str) -> String {
     s.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
-/// Escapes `& < > " '` for HTML text and attribute values.
-pub(crate) fn html_escape(s: &str) -> String {
-    let mut o = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => o.push_str("&amp;"),
-            '<' => o.push_str("&lt;"),
-            '>' => o.push_str("&gt;"),
-            '"' => o.push_str("&quot;"),
-            '\'' => o.push_str("&#39;"),
-            _ => o.push(c),
-        }
+pub(crate) use cardinal_core::codec::one_line;
+
+/// The YAML front matter Mermaid takes a diagram title in, or nothing when `title` is blank.
+pub(crate) fn mermaid_title(title: &str) -> String {
+    match title.trim() {
+        "" => String::new(),
+        _ => format!("---\ntitle: \"{}\"\n---\n", plain_quote(title)),
     }
-    o
+}
+
+/// The PlantUML `title` line, or nothing when `title` is blank.
+pub(crate) fn plantuml_title(title: &str) -> String {
+    match title.trim() {
+        "" => String::new(),
+        _ => format!("title {}\n", plain_quote(title)),
+    }
 }
 
 #[cfg(test)]

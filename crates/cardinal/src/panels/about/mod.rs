@@ -14,8 +14,11 @@ mod updates;
 
 /// Product name shown in the title bar, the about dialog and [`version_line`].
 pub const NAME: &str = "Cardinal";
-/// Crate version from `Cargo.toml`, resolved at compile time.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version of this build: the one CI stamps on releases, else the workspace's.
+pub const VERSION: &str = match option_env!("CARDINAL_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 #[cfg(target_family = "wasm")]
 const PLATFORM: &str = "Web";
@@ -244,15 +247,5 @@ impl Workspace {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx)))
             .child(dialog)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn version_line_names_the_app_and_version() {
-        let v = super::version_line();
-        assert!(v.starts_with("Cardinal "));
-        assert!(v.contains(super::VERSION));
     }
 }

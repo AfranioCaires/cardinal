@@ -9,12 +9,15 @@
 use std::collections::HashMap;
 
 use cardinal_core::{DiagramKind, Point, Rect};
-use cardinal_legacy::xml::{self, XmlNode};
-use cardinal_legacy::zip;
+use cardinal_readers::text::decode_text;
+use cardinal_readers::xml::{self, XmlNode};
+use cardinal_readers::zip;
 
-use crate::build;
-use crate::model::{draw, EdgeView, Model, NodeView};
-use crate::xmi1::{self, color};
+use cardinal_i18n::tr;
+
+use crate::build::{self, color};
+use crate::model::{self, draw, EdgeView, Model, NodeView};
+use crate::xmi1;
 use crate::{Error, Import, Page};
 
 /// Whether `bytes` is an ArgoUML project archive.
@@ -32,43 +35,38 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         entries
             .iter()
             .filter(|e| pred(&e.name))
-            .filter_map(|e| zip::extract(bytes, e).map(|b| (e.name.clone(), xml::decode_text(&b))))
+            .filter_map(|e| zip::extract(bytes, e).map(|b| (e.name.clone(), decode_text(&b))))
             .collect::<Vec<_>>()
     };
     let xmi = get(&|n| n.ends_with(".xmi"));
-    let (_, xmi_text) = xmi.first().ok_or(Error::Empty)?;
-    let doc = xml::parse(xmi_text).map_err(|e| Error::Xml(e.to_string()))?;
+    let (_, xmi_text) = xmi.first().ok_or_else(|| Error::Missing(".xmi".into()))?;
+    let doc = xml::parse(xmi_text)?;
     let model = xmi1::read_model(&doc);
+    let mut warnings = Vec::new();
     // The index lists the diagrams in the order the user sees them.
-    let order: Vec<String> = get(&|n| n.ends_with(".argo"))
-        .first()
-        .and_then(|(_, t)| xml::parse(t).ok())
-        .map(|argo| {
-            let mut v = Vec::new();
-            collect_members(&argo, &mut v);
-            v
-        })
-        .unwrap_or_default();
+    let mut order = Vec::new();
+    for (name, text) in get(&|n| n.ends_with(".argo")).iter().take(1) {
+        match xml::parse(text) {
+            Ok(argo) => collect_members(&argo, &mut order),
+            Err(e) => warnings.push(tr!("uml.warn.unreadable_part", part = name, error = e)),
+        }
+    }
     let mut pgml = get(&|n| n.ends_with(".pgml"));
     pgml.sort_by_key(|(n, _)| order.iter().position(|o| o == n).unwrap_or(usize::MAX));
-    let mut warnings = Vec::new();
     let mut pages = Vec::new();
-    for (_, text) in pgml {
-        let Ok(doc) = xml::parse(&text) else {
-            warnings.push("a diagram file could not be read".into());
-            continue;
+    for (name, text) in pgml {
+        let doc = match xml::parse(&text) {
+            Ok(doc) => doc,
+            Err(e) => {
+                warnings.push(tr!("uml.warn.unreadable_part", part = name, error = e));
+                continue;
+            }
         };
         if let Some(root) = doc.child("pgml") {
             pages.push(page(root, &model, &mut warnings));
         }
     }
-    if pages.is_empty() {
-        pages = crate::model::auto_pages(&model);
-    }
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    model::finish(&model, pages, warnings)
 }
 
 fn collect_members(n: &XmlNode, out: &mut Vec<String>) {
@@ -98,21 +96,6 @@ fn figure(desc: &str) -> (&str, Option<Rect>) {
     (class, rect)
 }
 
-fn kind_of(desc: &str) -> DiagramKind {
-    let class = desc.split('|').next().unwrap_or(desc);
-    if class.contains("UseCase") {
-        DiagramKind::UseCase
-    } else if class.contains("Sequence") {
-        DiagramKind::Sequence
-    } else if class.contains("State") {
-        DiagramKind::State
-    } else if class.contains("Activity") {
-        DiagramKind::Activity
-    } else {
-        DiagramKind::Class
-    }
-}
-
 /// `key="value"` from the `<private>` text of an edge figure.
 fn private(n: &XmlNode, key: &str) -> Option<String> {
     let p = n.child("private")?;
@@ -138,7 +121,14 @@ fn path_points(n: &XmlNode) -> Vec<Point> {
 
 fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let name = root.attr("name").unwrap_or("").to_string();
-    let kind = kind_of(root.attr("description").unwrap_or(""));
+    // The description starts with the Java class of the diagram, such as `...UMLUseCaseDiagram`.
+    let class = root
+        .attr("description")
+        .unwrap_or("")
+        .split('|')
+        .next()
+        .unwrap_or("");
+    let kind = build::kind_from_name(class).unwrap_or(DiagramKind::Class);
     let mut nodes = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut edges_raw = Vec::new();

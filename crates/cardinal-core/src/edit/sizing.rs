@@ -2,13 +2,20 @@
 
 use crate::model::*;
 
+/// Height of an attribute, in diagram units.
+pub const ATTRIBUTE_H: f32 = 14.0;
+/// Vertical step between stacked attributes, in diagram units.
+pub const ATTRIBUTE_ROW: f32 = 20.0;
+/// Gap between an entity and the attributes beside it, in diagram units.
+pub const ATTRIBUTE_GAP: f32 = 28.0;
+
 /// Width and height in diagram units of a freshly created element of `kind`.
 pub fn default_size(kind: &ElementKind) -> (f32, f32) {
     match kind {
         ElementKind::Entity => (120.0, 58.0),
         ElementKind::AssociativeEntity => (158.0, 64.0),
         ElementKind::Relationship => (110.0, 50.0),
-        ElementKind::Attribute(_) => (72.0, 14.0),
+        ElementKind::Attribute(_) => (72.0, ATTRIBUTE_H),
         ElementKind::Specialization(_) | ElementKind::Union(_) => (40.0, 32.0),
         ElementKind::Table(_) => (170.0, 100.0),
         ElementKind::Text => (150.0, 36.0),
@@ -58,9 +65,9 @@ pub fn rename_relationship(d: &mut Diagram, id: ElementId, name: String) {
 /// Whether text element `e` of `d` is bare text, with no note box around it: its `text_kind` extra is `0`, or it has
 /// none on an Excalidraw board, where text is always bare.
 pub fn bare_text(d: &Diagram, e: &Element) -> bool {
-    e.extra
-        .get(crate::extra::TEXT_KIND)
-        .map_or(d.kind == DiagramKind::Excalidraw, |v| v == "0")
+    crate::extra::TextBox::of(&e.extra).map_or(d.kind.spec().whiteboard, |b| {
+        b == crate::extra::TextBox::None
+    })
 }
 
 /// Size in diagram units of a bare text box holding `text` at font `size`, with the padding the renderer leaves.

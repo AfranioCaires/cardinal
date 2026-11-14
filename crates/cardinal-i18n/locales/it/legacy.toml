@@ -1,4 +1,6 @@
 line_too_short = "Il collegamento {id} ha troppo pochi punti; ignorato."
+template_skipped = "Impossibile leggere il modello \"{title}\": {error}"
+autosave_skipped = "Impossibile recuperare il diagramma \"{name}\": {error}"
 
 [error]
 corrupt = "file brModelo 3 danneggiato: {detail}"
@@ -7,12 +9,3 @@ no_diagram_tag = "XML senza <DIAGRAMA>"
 unknown_kind = "tipo di diagramma sconosciuto"
 no_diagram = "nessun diagramma"
 unexpected_object = "oggetto inatteso"
-
-[xml]
-invalid = "XML non valido vicino alla posizione {pos}: {msg}"
-close_without_open = "tag di chiusura senza tag di apertura"
-unexpected_end = "fine inattesa"
-unquoted_attribute = "valore di attributo senza virgolette"
-unclosed_block = "blocco non chiuso"
-unexpected_char = "carattere inatteso"
-name_expected = "nome atteso"

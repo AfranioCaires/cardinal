@@ -9,13 +9,14 @@
 use std::collections::HashMap;
 
 use cardinal_core::DiagramKind;
+use cardinal_i18n::tr;
 
 use crate::model::{auto_pages, single_page, El, End, Feature, Model, Param};
-use crate::{Error, Import};
+use crate::{plantuml_c4, Error, Import, Page};
 
 /// Whether `bytes` is PlantUML text.
 pub fn looks_like(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]);
+    let head = cardinal_readers::text::head(bytes, 4000);
     head.trim_start_matches('\u{feff}')
         .lines()
         .map(str::trim)
@@ -24,7 +25,7 @@ pub fn looks_like(bytes: &[u8]) -> bool {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    let text = String::from_utf8_lossy(bytes).replace(['\r', '\u{feff}'], "");
+    let text = cardinal_readers::text::decode_text(bytes).replace(['\r', '\u{feff}'], "");
     let mut pages = Vec::new();
     let mut warnings = Vec::new();
     let mut block: Option<(String, String, Vec<String>)> = None;
@@ -44,53 +45,59 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     if let Some((what, name, lines)) = block {
         read_block(&what, &name, &lines, &mut pages, &mut warnings);
     }
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    Import::of(pages, warnings)
 }
 
 fn read_block(
     what: &str,
     name: &str,
     raw: &[String],
-    pages: &mut Vec<crate::Page>,
+    pages: &mut Vec<Page>,
     warnings: &mut Vec<String>,
 ) {
     if what != "uml" {
-        warnings.push(format!(
-            "@start{what} diagrams are not supported; that block was skipped"
-        ));
+        warnings.push(tr!("uml.warn.unsupported_block", what = what));
         return;
     }
-    read_lines(None, name, raw, pages, warnings);
+    let (title, lines) = clean(raw);
+    let title = title.or_else(|| (!name.is_empty()).then(|| name.to_string()));
+    if plantuml_c4::looks_like(&lines) {
+        let n = title.unwrap_or_else(|| "C4".into());
+        match plantuml_c4::read(&lines, &n) {
+            Some(diagram) => pages.push(Page { name: n, diagram }),
+            None => warnings.push(tr!("uml.warn.c4_empty").into()),
+        }
+        return;
+    }
+    draw(detect(&lines), title, &lines, pages, warnings);
 }
 
-/// Reads the lines of one diagram into pages; its type is judged from them unless `kind` gives it.
+/// Reads the lines of one diagram of type `kind` into pages.
 pub(crate) fn read_lines(
-    kind: Option<Kind>,
+    kind: Kind,
     name: &str,
     raw: &[String],
-    pages: &mut Vec<crate::Page>,
+    pages: &mut Vec<Page>,
     warnings: &mut Vec<String>,
 ) {
     let (title, lines) = clean(raw);
     let title = title.or_else(|| (!name.is_empty()).then(|| name.to_string()));
-    if kind.is_none() && crate::plantuml_c4::looks_like(&lines) {
-        let n = title.clone().unwrap_or_else(|| "C4".into());
-        match crate::plantuml_c4::read(&lines, &n) {
-            Some(diagram) => pages.push(crate::Page { name: n, diagram }),
-            None => warnings.push("a C4 block had no elements Cardinal could draw".into()),
-        }
-        return;
-    }
-    let kind = kind.unwrap_or_else(|| detect(&lines));
+    draw(kind, title, &lines, pages, warnings);
+}
+
+fn draw(
+    kind: Kind,
+    title: Option<String>,
+    lines: &[String],
+    pages: &mut Vec<Page>,
+    warnings: &mut Vec<String>,
+) {
     let m = match kind {
-        Kind::Activity => activity(&lines),
-        Kind::OldActivity => old_activity(&lines),
-        Kind::State => state(&lines),
-        Kind::Sequence => sequence(&lines, title.as_deref().unwrap_or(name)),
-        Kind::UseCase | Kind::Class => structure(&lines, kind),
+        Kind::Activity => activity(lines),
+        Kind::OldActivity => old_activity(lines),
+        Kind::State => state(lines),
+        Kind::Sequence => sequence(lines, title.as_deref().unwrap_or("")),
+        Kind::UseCase | Kind::Class => structure(lines, kind),
     };
     let mut got = match kind {
         // One PlantUML diagram may mix classes, components, actors and use cases; they stay together.
@@ -113,7 +120,7 @@ pub(crate) fn read_lines(
         got[0].diagram.name = t;
     }
     if got.is_empty() {
-        warnings.push("a diagram had nothing Cardinal could draw".into());
+        warnings.push(tr!("uml.warn.nothing_drawn").into());
     }
     pages.extend(got);
 }
@@ -786,13 +793,7 @@ fn member(line: &str) -> Option<(bool, Feature)> {
         }
     }
     if let Some(c) = l.chars().next() {
-        if let Some(v) = match c {
-            '+' => Some("public"),
-            '-' => Some("private"),
-            '#' => Some("protected"),
-            '~' => Some("package"),
-            _ => None,
-        } {
+        if let Some(v) = crate::build::visibility_name(&l[..c.len_utf8()]) {
             f.visibility = v.into();
             l = l[1..].trim().to_string();
         }

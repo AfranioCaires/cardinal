@@ -9,7 +9,7 @@ use cardinal_core::layout::{self, Hit};
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
-use super::{handle_cursor, handle_points, ports, push_outline, resizable, HANDLE, KNOB, PORT_R};
+use super::{handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
 use crate::doc::Document;
 use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
 use crate::theme::Tokens;
@@ -183,7 +183,7 @@ impl Workspace {
             });
             if let Some((e, r)) = row {
                 let b = layout::drawn_bounds(e);
-                let y = b.y + layout::HEADER_H + 4.0 + r as f32 * layout::ROW_H;
+                let y = layout::row_top(b, r);
                 over.insert(
                     0,
                     Prim::Rect {
@@ -200,7 +200,7 @@ impl Workspace {
             if let Some(e) = doc
                 .diagram
                 .get(doc.selection[0])
-                .filter(|e| resizable(&e.kind))
+                .filter(|e| e.kind.is_box())
             {
                 let s = HANDLE / zoom;
                 let pts = handle_points(e, zoom);
@@ -363,7 +363,6 @@ fn drop_target(doc: &Document) -> Option<Rect> {
     (Some(c) != first.owner).then(|| d.get(c).map(layout::drawn_bounds))?
 }
 
-/// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
 /// The fold buttons of selected mind map topics whose branch is open: a ring with a minus sign.
 fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, t: &Tokens) {
     let d = &doc.diagram;
@@ -373,7 +372,7 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, t: &Tokens) {
     let links = cardinal_core::mind::parents(d);
     let open = doc.selection.iter().filter(|id| {
         d.get(**id)
-            .is_some_and(|e| !e.extra.contains_key(cardinal_core::extra::COLLAPSED))
+            .is_some_and(|e| !cardinal_core::extra::collapsed(&e.extra))
     });
     for r in open.filter_map(|id| cardinal_core::mind::fold_badge(d, &links, *id)) {
         let stroke = Some(Stroke {
@@ -399,6 +398,7 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, t: &Tokens) {
     }
 }
 
+/// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
 fn link_badge(over: &mut Vec<Prim>, b: Rect, zoom: f32, t: &Tokens) {
     let r = crate::workspace::links::badge_rect(b, zoom);
     let u = 1.0 / zoom;

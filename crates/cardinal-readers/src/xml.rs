@@ -1,6 +1,8 @@
-//! Minimal XML reader for brModelo exports.
+//! A small XML reader: [`parse`] builds an [`XmlNode`] tree from text.
 //!
-//! [`parse`] builds an [`XmlNode`] tree from text. It supports what the legacy writer emits: elements, quoted attributes, character data, CDATA, comments and the five predefined entities plus numeric references. DTDs, namespaces and entity definitions are skipped, not interpreted. [`decode_text`] turns raw bytes into text first, because legacy files are not always valid UTF-8.
+//! It reads elements, quoted attributes, character data, CDATA, comments and the five predefined entities plus
+//! numeric references. Processing instructions, DTDs and entity definitions are skipped, not interpreted, and
+//! prefixed names (`xmi:id`) are kept as written. Decode raw bytes with [`crate::text::decode_text`] first.
 
 /// An XML element. Text of a node that has child elements is discarded when it is only whitespace.
 #[derive(Clone, Debug, Default)]
@@ -12,7 +14,6 @@ pub struct XmlNode {
 }
 
 impl XmlNode {
-    /// Value of the attribute `name`, if present.
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -29,45 +30,37 @@ impl XmlNode {
     }
 }
 
-/// Decodes file bytes to a string, dropping a UTF-8 byte order mark.
-///
-/// The legacy app saves in the platform charset while declaring UTF-8, so invalid UTF-8 is decoded as Windows-1252.
-pub fn decode_text(bytes: &[u8]) -> String {
-    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    match std::str::from_utf8(bytes) {
-        Ok(s) => s.to_string(),
-        Err(_) => bytes.iter().map(|&b| cp1252(b)).collect(),
-    }
-}
-
-fn cp1252(b: u8) -> char {
-    const HI: [u16; 32] = [
-        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-        0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013,
-        0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
-    ];
-    if (0x80..0xA0).contains(&b) {
-        char::from_u32(HI[(b - 0x80) as usize] as u32).unwrap_or('\u{FFFD}')
-    } else {
-        b as char
-    }
-}
-
 /// A syntax error, reported with the byte offset where parsing stopped.
 #[derive(Debug)]
 pub struct XmlError {
     /// Byte offset into the source text.
     pub pos: usize,
-    pub msg: &'static str,
+    pub kind: XmlErrorKind,
+}
+
+/// What was wrong at [`XmlError::pos`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum XmlErrorKind {
+    CloseWithoutOpen,
+    UnexpectedEnd,
+    UnquotedAttribute,
+    UnclosedBlock,
+    UnexpectedChar,
+    NameExpected,
 }
 
 impl std::fmt::Display for XmlError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&cardinal_i18n::tr!(
-            "legacy.xml.invalid",
-            pos = self.pos,
-            msg = self.msg
-        ))
+        use cardinal_i18n::tr;
+        let msg = match self.kind {
+            XmlErrorKind::CloseWithoutOpen => tr!("readers.xml.close_without_open"),
+            XmlErrorKind::UnexpectedEnd => tr!("readers.xml.unexpected_end"),
+            XmlErrorKind::UnquotedAttribute => tr!("readers.xml.unquoted_attribute"),
+            XmlErrorKind::UnclosedBlock => tr!("readers.xml.unclosed_block"),
+            XmlErrorKind::UnexpectedChar => tr!("readers.xml.unexpected_char"),
+            XmlErrorKind::NameExpected => tr!("readers.xml.name_expected"),
+        };
+        f.write_str(&tr!("readers.xml.invalid", pos = self.pos, msg = msg))
     }
 }
 
@@ -113,7 +106,7 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
             let _name = p.name()?;
             p.skip_past(">")?;
             if stack.len() < 2 {
-                return Err(p.err(cardinal_i18n::tr!("legacy.xml.close_without_open")));
+                return Err(p.err(XmlErrorKind::CloseWithoutOpen));
             }
             let node = stack.pop().unwrap();
             stack.last_mut().unwrap().children.push(node);
@@ -140,7 +133,7 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
                         stack.push(node);
                         break;
                     }
-                    0 => return Err(p.err(cardinal_i18n::tr!("legacy.xml.unexpected_end"))),
+                    0 => return Err(p.err(XmlErrorKind::UnexpectedEnd)),
                     _ => {
                         let k = p.name()?;
                         p.ws();
@@ -148,7 +141,7 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
                         p.ws();
                         let q = p.peek();
                         if q != b'"' && q != b'\'' {
-                            return Err(p.err(cardinal_i18n::tr!("legacy.xml.unquoted_attribute")));
+                            return Err(p.err(XmlErrorKind::UnquotedAttribute));
                         }
                         p.i += 1;
                         let start = p.i;
@@ -200,8 +193,8 @@ impl P<'_> {
     fn starts(&self, t: &str) -> bool {
         self.s[self.i..].starts_with(t.as_bytes())
     }
-    fn err(&self, msg: &'static str) -> XmlError {
-        XmlError { pos: self.i, msg }
+    fn err(&self, kind: XmlErrorKind) -> XmlError {
+        XmlError { pos: self.i, kind }
     }
     fn skip_past(&mut self, t: &str) -> Result<(), XmlError> {
         match self.s[self.i..]
@@ -212,7 +205,7 @@ impl P<'_> {
                 self.i += n + t.len();
                 Ok(())
             }
-            None => Err(self.err(cardinal_i18n::tr!("legacy.xml.unclosed_block"))),
+            None => Err(self.err(XmlErrorKind::UnclosedBlock)),
         }
     }
     fn ws(&mut self) {
@@ -225,7 +218,7 @@ impl P<'_> {
             self.i += 1;
             Ok(())
         } else {
-            Err(self.err(cardinal_i18n::tr!("legacy.xml.unexpected_char")))
+            Err(self.err(XmlErrorKind::UnexpectedChar))
         }
     }
     fn name(&mut self) -> Result<String, XmlError> {
@@ -238,13 +231,19 @@ impl P<'_> {
             self.i += 1;
         }
         if self.i == start {
-            return Err(self.err(cardinal_i18n::tr!("legacy.xml.name_expected")));
+            return Err(self.err(XmlErrorKind::NameExpected));
         }
         Ok(String::from_utf8_lossy(&self.s[start..self.i]).into_owned())
     }
 }
 
-fn unescape(s: &str) -> String {
+/// `s` with the predefined entities and numeric character references replaced; unknown entities stay as written.
+pub fn unescape(s: &str) -> String {
+    unescape_with(s, |_| None)
+}
+
+/// [`unescape`] that also resolves the entity names `extra` knows, such as the HTML ones (`nbsp`).
+pub fn unescape_with<'a>(s: &str, extra: impl Fn(&str) -> Option<&'a str>) -> String {
     if !s.contains('&') {
         return s.to_string();
     }
@@ -258,34 +257,39 @@ fn unescape(s: &str) -> String {
             rest = &rest[1..];
             continue;
         };
-        let entity = &rest[1..end];
-        let ch = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                u32::from_str_radix(&entity[2..], 16)
-                    .ok()
-                    .and_then(char::from_u32)
-            }
-            _ if entity.starts_with('#') => entity[1..].parse().ok().and_then(char::from_u32),
-            _ => None,
-        };
-        match ch {
-            Some(c) => {
-                out.push(c);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
+        let name = &rest[1..end];
+        if let Some(c) = entity(name) {
+            out.push(c);
+        } else if let Some(text) = extra(name) {
+            out.push_str(text);
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
         }
+        rest = &rest[end + 1..];
     }
     out.push_str(rest);
     out
+}
+
+/// The character a predefined XML entity or a numeric character reference stands for, given without `&` and `;`.
+pub fn entity(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        _ => {
+            let num = name.strip_prefix('#')?;
+            let code = match num.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => num.parse().ok()?,
+            };
+            char::from_u32(code)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -298,11 +302,5 @@ mod tests {
         let a = &d.children[0];
         assert_eq!(a.attr("x"), Some("1&2"));
         assert_eq!(a.child("C").unwrap().text, "t<x");
-    }
-
-    #[test]
-    fn cp1252_fallback() {
-        assert_eq!(decode_text(&[b'C', 0xF3, b'd']), "Cód");
-        assert_eq!(decode_text("Có".as_bytes()), "Có");
     }
 }

@@ -11,15 +11,8 @@
 use cardinal_core::model::*;
 use cardinal_i18n::tr;
 
-use super::{one_line, problem_fix, Ctx, FkParts, TableDdl};
+use super::{one_line, problem_fix, Ctx, Inline, TableDdl};
 use crate::{Dialect, Fix, Problem, Severity};
-
-/// The first primary key constraint that has columns.
-fn primary_key(t: &Table) -> Option<&Constraint> {
-    t.constraints
-        .iter()
-        .find(|c| c.kind == ConstraintKind::PrimaryKey && !c.fields.is_empty())
-}
 
 /// Warns that the table of element `e` has no primary key.
 fn warn_no_pk(e: &Element, problems: &mut Vec<Problem>) {
@@ -49,12 +42,8 @@ impl Ctx<'_> {
 
     /// One `CREATE INDEX` per foreign key of `t` that no primary or unique key starts with, when the diagram's
     /// [`cardinal_core::extra::INDEX_FOREIGN_KEYS`] is on.
-    fn fk_indexes(&self, e: &Element, t: &Table) -> Vec<String> {
-        let on = self
-            .diagram
-            .extra
-            .get(cardinal_core::extra::INDEX_FOREIGN_KEYS)
-            .is_some_and(|v| v == "true");
+    pub fn fk_indexes(&self, e: &Element, t: &Table) -> Vec<String> {
+        let on = cardinal_core::extra::indexes_foreign_keys(&self.diagram.extra);
         if !on {
             return Vec::new();
         }
@@ -84,7 +73,7 @@ impl Ctx<'_> {
         let tname = self.table(&e.text);
         let mut out = TableDdl::default();
         let columns = self.visible_columns(e, t, problems);
-        let pk = primary_key(t);
+        let pk = t.primary_key_constraint();
         let inline_pk = pk
             .filter(|c| c.name.is_empty() && c.fields.len() == 1)
             .map(|c| c.fields[0]);
@@ -101,8 +90,8 @@ impl Ctx<'_> {
         }
         let mut lines: Vec<String> = Vec::new();
         for (i, f) in &columns {
-            let pkc = (inline_pk == Some(*i)).then_some(None);
-            let uqc = inline_uniques.contains(i).then_some(None);
+            let pkc = Inline::unnamed_if(inline_pk == Some(*i));
+            let uqc = Inline::unnamed_if(inline_uniques.contains(i));
             lines.push(format!("    {}", self.column_def(e, f, pkc, uqc, problems)));
         }
         if pk.is_none() {
@@ -141,24 +130,7 @@ impl Ctx<'_> {
             .enumerate()
             .filter(|(_, c)| c.kind == ConstraintKind::ForeignKey)
         {
-            let parts = self
-                .fk_parts(e, t, ci, c, problems)
-                .unwrap_or_else(|| FkParts {
-                    name: self.fk_name(&e.text, ci, c),
-                    cols: self.cols(t, &c.fields),
-                    refs: "??? (???)".into(),
-                    actions: match (c.on_delete.trim(), c.on_update.trim()) {
-                        ("", "") => vec![],
-                        (del, "") => vec![format!("ON DELETE {del}")],
-                        ("", upd) => vec![format!("ON UPDATE {upd}")],
-                        (del, upd) => vec![format!("ON DELETE {del} ON UPDATE {upd}")],
-                    },
-                });
-            out.fks.push(format!(
-                "ALTER TABLE {tname} ADD CONSTRAINT {}\n    {}",
-                parts.name,
-                parts.body("\n    ")
-            ));
+            out.fks.extend(self.fk_parts(e, t, ci, c, problems));
         }
         out
     }
@@ -170,12 +142,7 @@ impl Ctx<'_> {
         t: &'t Table,
         problems: &mut Vec<Problem>,
     ) -> Vec<(usize, &'t Field)> {
-        let columns: Vec<(usize, &Field)> = t
-            .fields
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| !f.separator)
-            .collect();
+        let columns: Vec<(usize, &Field)> = t.columns().collect();
         if columns.is_empty() {
             problem_fix(
                 problems,
@@ -232,7 +199,7 @@ impl Ctx<'_> {
         let d = self.d;
         let mut out = TableDdl::default();
         let columns = self.visible_columns(e, t, problems);
-        let pk = primary_key(t);
+        let pk = t.primary_key_constraint();
         if pk.is_none() {
             warn_no_pk(e, problems);
         }
@@ -242,7 +209,7 @@ impl Ctx<'_> {
                 c.fields.len() == 1
                     && t.fields
                         .get(c.fields[0])
-                        .is_some_and(|f| Self::canonical(f).is_auto())
+                        .is_some_and(|f| crate::types::SqlType::of(f).is_auto())
             });
         let inline_pk = pk
             .filter(|c| c.fields.len() == 1 && (c.name.is_empty() || sqlite_auto_pk))
@@ -258,10 +225,10 @@ impl Ctx<'_> {
         }
         let mut lines: Vec<String> = Vec::new();
         for (i, f) in &columns {
-            let pkc = (inline_pk == Some(*i)).then_some(pk_name.as_deref());
+            let pkc = Inline::named_if(inline_pk == Some(*i), pk_name.as_deref());
             let uq = uniques.iter().find(|c| inline_uq(c) && c.fields[0] == *i);
-            let uq_name = uq.map(|c| self.key_name(&e.text, t, c));
-            let uqc = uq_name.as_ref().map(|n| n.as_deref());
+            let uq_name = uq.and_then(|c| self.key_name(&e.text, t, c));
+            let uqc = Inline::named_if(uq.is_some(), uq_name.as_deref());
             lines.push(format!("    {}", self.column_def(e, f, pkc, uqc, problems)));
         }
         if let Some(c) = pk.filter(|_| inline_pk.is_none()) {
@@ -283,11 +250,7 @@ impl Ctx<'_> {
             if d == Dialect::Sqlite {
                 lines.push(format!("    CONSTRAINT {} {}", parts.name, parts.body(" ")));
             } else {
-                out.fks.push(format!(
-                    "ALTER TABLE {tref} ADD CONSTRAINT {}\n    {}",
-                    parts.name,
-                    parts.body("\n    ")
-                ));
+                out.fks.push(parts);
             }
         }
         let mut create = format!("CREATE TABLE {tref} (\n{}\n)", lines.join(",\n"));

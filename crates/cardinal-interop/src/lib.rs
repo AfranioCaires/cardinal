@@ -2,7 +2,7 @@
 //!
 //! Every exporter is a pure function from a [`cardinal_core::Diagram`] to a `String`:
 //! [`mermaid`], [`dbml`], [`plantuml`], [`prisma`] / [`prisma_for`], [`tikz`] /
-//! [`tikz_standalone`] / [`tikz_with`], and the data dictionary in
+//! [`tikz_standalone`], and the data dictionary in
 //! [`dictionary_markdown`] and [`dictionary_html`]. They read the logical model
 //! (tables, keys, foreign keys) or the conceptual model (entities, attributes,
 //! relationships, specializations) and never mutate the diagram. Generated headers
@@ -11,14 +11,13 @@
 //! Both also write the UML kinds: class, sequence and state diagrams in Mermaid, and
 //! those plus use case diagrams in PlantUML.
 //!
-//! Mermaid also writes flowcharts for the flowchart, activity, WBS, free and system design kinds
+//! Mermaid also writes flowcharts for every other kind drawn with the shape catalogue
 //! ([`flowchart()`]).
 //!
 //! Mermaid is the only format that also reads, both `erDiagram` and `flowchart` / `graph` text.
-//! [`mermaid_to_dsl`] rewrites an `erDiagram` as DSL source, [`parse_mermaid`] builds a new
-//! diagram from either kind of text and [`apply_mermaid`] merges it into an existing one; for
-//! flowcharts it hands over to [`apply_flowchart`], which matches nodes to elements by
-//! [`mermaid_ids`] and keeps their positions. The [`dsl`] module is the editable text form of a
+//! [`parse_mermaid`] builds a new diagram from either kind of text, going through DSL source for an
+//! `erDiagram`, and [`apply_mermaid`] merges it into an existing one; flowchart nodes are matched to
+//! elements by [`mermaid_ids`], keeping their positions. The [`dsl`] module is the editable text form of a
 //! diagram, with its own parser, printer and builder; its grammar is in
 //! `docs/text-format.md`.
 //!
@@ -61,9 +60,9 @@ mod util;
 
 pub use dbml::dbml;
 pub use dictionary::{dictionary_html, dictionary_markdown};
-pub use flowchart::{apply_flowchart, flowchart, mermaid_ids};
+pub use flowchart::{flowchart, mermaid_ids};
 pub use mermaid::mermaid;
-pub use mermaid_read::{apply_mermaid, mermaid_to_dsl, parse_mermaid};
+pub use mermaid_read::{apply_mermaid, parse_mermaid};
 pub use plantuml::plantuml;
 pub use prisma::{prisma, prisma_for, PrismaProvider, PrismaVersion};
-pub use tikz::{latex_escape, tikz, tikz_standalone, tikz_with, TikzOptions};
+pub use tikz::{tikz, tikz_standalone};

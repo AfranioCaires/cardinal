@@ -1,4 +1,4 @@
-use cardinal_core::{Diagram, DiagramKind};
+use cardinal_core::Diagram;
 use cardinal_i18n::tr;
 use cardinal_sql::{Ddl, Dialect, Severity};
 use gpui::{div, prelude::*, px, ClipboardItem, Context, FontWeight, IntoElement, SharedString};
@@ -11,7 +11,7 @@ use crate::workspace::{Tone, Workspace};
 
 /// Whether a migration script can be made between `before` and `now`: both are data models.
 pub(super) fn migratable(before: &Diagram, now: &Diagram) -> bool {
-    let data = |d: &Diagram| matches!(d.kind, DiagramKind::Conceptual | DiagramKind::Logical);
+    let data = |d: &Diagram| d.kind.is_relational();
     data(before) && data(now)
 }
 

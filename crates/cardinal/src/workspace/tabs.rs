@@ -149,8 +149,7 @@ impl Workspace {
         let d = self.docs.remove(from);
         let at = at.min(self.docs.len());
         self.docs.insert(at, d);
-        self.active = Some(at);
-        self.after_switch(cx);
+        self.activate(Some(at), cx);
     }
 
     /// Tears the dragged tab off as soon as the pointer leaves the tab strip, as browsers do.
@@ -284,18 +283,20 @@ impl Workspace {
     fn take_doc(&mut self, i: usize, cx: &mut Context<Self>) -> Document {
         let d = self.docs.remove(i);
         io::clear_autosave(d.id);
-        self.active = match self.docs.len() {
-            0 => None,
-            n => Some(self.active.unwrap_or(0).min(n - 1)),
-        };
-        self.after_switch(cx);
+        self.activate(
+            match self.docs.len() {
+                0 => None,
+                n => Some(self.active.unwrap_or(0).min(n - 1)),
+            },
+            cx,
+        );
         d
     }
 
     /// Takes a document from another window, giving it a fresh id and resetting its autosave state.
     pub(crate) fn adopt(&mut self, mut d: Document, cx: &mut Context<Self>) {
-        self.next_id += 1;
-        d.id = self.next_id;
+        let id = self.new_doc_id();
+        d.id = id;
         d.autosaved_rev = 0;
         let title = d.title();
         self.add_doc(d, cx);

@@ -48,7 +48,12 @@ impl Workspace {
         if ev.button == MouseButton::Right {
             let p = self.to_diagram(ev.position);
             let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-            let hit = layout::hit_any(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
+            let hit = layout::hit_any(
+                &self.doc().unwrap().diagram,
+                p,
+                crate::canvas::HIT_PX / zoom,
+            )
+            .map(|h| h.id());
             self.drag = Drag::None;
             self.tool = Tool::Select;
             self.open_canvas_menu(ev.position, hit, window, cx);
@@ -68,7 +73,11 @@ impl Workspace {
             return;
         }
         let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-        let hit = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom);
+        let hit = layout::hit(
+            &self.doc().unwrap().diagram,
+            p,
+            crate::canvas::HIT_PX / zoom,
+        );
         let ctrl = ev.modifiers.control;
         let shift = ev.modifiers.shift;
         let tool = self.tool;
@@ -89,10 +98,7 @@ impl Workspace {
                 doc.diagram.adopt(&created);
                 doc.touch();
             }
-            if !ctrl {
-                ws.tool = Tool::Select;
-                ws.clear_hint();
-            }
+            ws.tool_done(ctrl);
             ws.inspector.invalidate();
         };
         match tool {
@@ -218,7 +224,7 @@ impl Workspace {
                         };
                     }
                     None => {
-                        if ev.click_count >= 2 && crate::canvas::draws_lines(doc.diagram.kind) {
+                        if ev.click_count >= 2 && doc.diagram.kind.spec().free_lines {
                             self.write_text_at(p, window, cx);
                             return;
                         }
@@ -240,10 +246,7 @@ impl Workspace {
             }
             Tool::FreeText => {
                 self.write_text_at(p, window, cx);
-                if !ctrl {
-                    self.tool = Tool::Select;
-                    self.clear_hint();
-                }
+                self.tool_done(ctrl);
                 return;
             }
             Tool::Pen => {
@@ -268,7 +271,7 @@ impl Workspace {
                 if let Some(h) = hit {
                     let id = h.id();
                     let id = match self.doc().unwrap().diagram.get(id).map(|e| &e.kind) {
-                        Some(ElementKind::Cardinality(_) | ElementKind::Line(_)) => {
+                        Some(k) if k.is_connector() => {
                             self.say(tr!("canvas.links_between_shapes"), Tone::Info);
                             cx.notify();
                             return;
@@ -336,10 +339,7 @@ impl Workspace {
                     doc.select(vec![t]);
                     doc.field = Some((t, i));
                 }
-                if !ctrl {
-                    self.tool = Tool::Select;
-                    self.clear_hint();
-                }
+                self.tool_done(ctrl);
                 self.inspector.invalidate();
                 self.inspector.focus_name_next(window, cx);
             }

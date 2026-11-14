@@ -167,13 +167,11 @@ pub struct Workspace {
     pub canvas_focus: FocusHandle,
     pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) scene_cache: std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
-    /// The error and warning counts behind the canvas's model-check badge.
+    /// The last validation behind the canvas's model-check badge.
     pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
     pub status: Option<(String, Tone, Instant)>,
     pub settings: Settings,
-    /// Whether the resolved theme is dark; follows the OS when the mode is `System`.
-    pub dark: bool,
     pub inspector: Inspector,
     pub palette: Option<PaletteState>,
     pub find: Option<crate::canvas::FindState>,
@@ -181,7 +179,7 @@ pub struct Workspace {
     /// The personal shape library, as last read from the store.
     pub library: Vec<crate::library::Item>,
     pub library_rename: Option<crate::panels::library::LibraryRename>,
-    /// The color list open under the format bar.
+    /// The list open under the format bar.
     pub(crate) format_pop: Option<crate::canvas::format_bar::ColorPop>,
     pub export_prefs: crate::panels::export::ExportPrefs,
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
@@ -393,7 +391,7 @@ pub(crate) fn os_dark(window: &Window) -> bool {
 
 impl Workspace {
     /// Builds the workspace for a new window.
-    /// Loads settings and language, applies the theme, opens `files`, starts the 20-second autosave timer and registers the window for tab drops.
+    /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
         let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Welcome);
@@ -405,7 +403,6 @@ impl Workspace {
         );
         let appearance = crate::themes::Appearance::from_settings(&settings);
         let tokens = appearance.resolve(os_dark(window));
-        let dark = tokens.dark;
         theme::apply(&tokens, Some(window), cx);
         let theme = Theme { appearance, tokens };
         let inspector = Inspector::new(window, cx);
@@ -434,7 +431,6 @@ impl Workspace {
             lint_cache: Default::default(),
             status: None,
             settings,
-            dark,
             inspector,
             palette: None,
             find: None,
@@ -559,6 +555,14 @@ impl Workspace {
     pub fn clear_hint(&mut self) {
         if matches!(self.status, Some((_, Tone::Info, _))) {
             self.status = None;
+        }
+    }
+
+    /// After placing something with a tool, goes back to Select and drops the tool's hint, unless Ctrl keeps the tool.
+    pub fn tool_done(&mut self, ctrl: bool) {
+        if !ctrl {
+            self.tool = crate::tools::Tool::Select;
+            self.clear_hint();
         }
     }
 

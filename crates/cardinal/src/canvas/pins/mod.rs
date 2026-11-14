@@ -8,7 +8,7 @@
 
 use cardinal_core::layout::{self, Hit};
 use cardinal_core::project::Comment;
-use cardinal_core::{ElementId, ElementKind, Point};
+use cardinal_core::{ElementId, Point};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, Context, FontWeight, IntoElement, SharedString, Styled, Window};
 use gpui_component::scroll::ScrollableElement as _;
@@ -66,7 +66,7 @@ fn anchor_at(doc: &Document, p: Point) -> Option<ElementId> {
         h => h.id(),
     };
     let kind = &doc.diagram.get(id)?.kind;
-    (!matches!(kind, ElementKind::Line(_) | ElementKind::Cardinality(_))).then_some(id)
+    (!kind.is_connector()).then_some(id)
 }
 
 fn stored(doc: &Document, p: Point, element: Option<ElementId>) -> [f32; 2] {

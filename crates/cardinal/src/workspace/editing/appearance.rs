@@ -8,7 +8,7 @@ use crate::theme::{self};
 impl Workspace {
     /// Switches between light and dark, leaving the `System` mode.
     pub fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mode = if self.dark {
+        let mode = if self.theme.tokens.dark {
             crate::themes::Mode::Light
         } else {
             crate::themes::Mode::Dark
@@ -50,7 +50,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let tokens = a.resolve(crate::workspace::os_dark(window));
-        self.dark = tokens.dark;
         if a != self.theme.appearance {
             a.save(&mut self.settings);
             self.settings.save();

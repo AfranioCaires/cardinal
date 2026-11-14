@@ -228,12 +228,7 @@ impl P {
 /// Parses `#rrggbb` or `#rrggbbaa`. Returns `None` for any other text.
 pub(crate) fn parse_color(s: &str) -> Option<Color> {
     let h = s.trim().strip_prefix('#')?;
-    let v = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
-    match h.len() {
-        6 => Some(Color(v(0)?, v(2)?, v(4)?, 255)),
-        8 => Some(Color(v(0)?, v(2)?, v(4)?, v(6)?)),
-        _ => None,
-    }
+    Color::from_hex(h).filter(|_| matches!(h.len(), 6 | 8))
 }
 
 /// Parses a token stream into a [`Model`], recovering after each failed declaration so one run reports many errors.

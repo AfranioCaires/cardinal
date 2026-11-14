@@ -33,14 +33,17 @@ pub struct FindState {
     _subs: [Subscription; 2],
 }
 
+/// Whether find and replace look at `e`. Cardinalities are left out because they only repeat `(0,n)` style numbers.
+pub(crate) fn searched(e: &Element) -> bool {
+    !matches!(e.kind, ElementKind::Cardinality(_))
+}
+
 /// The text of `e` a search looks at: its label, plus both end labels for a line.
-/// Cardinalities are left out because they only repeat `(0,n)` style numbers.
 fn haystack(e: &Element) -> Option<String> {
-    match &e.kind {
-        ElementKind::Cardinality(_) => None,
-        ElementKind::Line(l) => Some(format!("{} {} {}", e.text, l.a.label, l.b.label)),
-        _ => Some(e.text.clone()),
-    }
+    searched(e).then(|| match &e.kind {
+        ElementKind::Line(l) => format!("{} {} {}", e.text, l.a.label, l.b.label),
+        _ => e.text.clone(),
+    })
 }
 
 /// Elements of `d` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.

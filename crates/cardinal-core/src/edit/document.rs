@@ -59,7 +59,7 @@ pub fn add_nested_field(d: &mut Diagram, table: ElementId, parent: usize) -> Opt
     }
     let depth = p.depth.saturating_add(1);
     let at = subtree_end(&t.fields, parent) + 1;
-    let name = crate::names::unique_suffixed(tr!("core.new_name.field"), "", |c| {
+    let name = crate::codec::unique_name(tr!("core.new_name.field"), "", |c| {
         t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
     });
     t.fields.push(Field {
@@ -156,17 +156,11 @@ pub fn connect_collections(
         return Err(tr!("core.link.recursive_key").into());
     }
     let pname = pe.text.clone();
-    let keys: Vec<usize> = pt
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| f.primary_key)
-        .map(|(i, _)| i)
-        .collect();
+    let keys: Vec<usize> = pt.primary_key().into_iter().collect();
     let line = add_line(d, child, parent, true);
     let t = table_mut(d, child).expect("checked above");
     let base = format!("{pname}_id");
-    let name = crate::names::unique_suffixed(&base, "_", |c| {
+    let name = crate::codec::unique_name(&base, "_", |c| {
         t.fields.iter().any(|x| x.name.eq_ignore_ascii_case(c))
     });
     t.fields.push(Field {

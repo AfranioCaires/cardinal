@@ -146,7 +146,6 @@ pub(super) fn dfd(cx: &mut Ctx, e: &Element, k: Dfd, s: &Style) {
     }
 }
 
-/// Pushes the path through `pts`.
 fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke: Option<Stroke>) {
     cx.out.push(Prim::Path {
         pts,
@@ -158,22 +157,5 @@ fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke:
 
 /// The name of `e`, wrapped to `r` and centered in it.
 fn name(cx: &mut Ctx, e: &Element, s: &Style, r: Rect) {
-    let lines: Vec<String> = e
-        .text
-        .lines()
-        .flat_map(|l| super::wrap(l.trim(), r.w, 13.0))
-        .collect();
-    let mut y = r.center().y - lines.len() as f32 * LINE / 2.0;
-    for line in lines {
-        cx.label(
-            e,
-            Rect::new(r.x, y, r.w, LINE),
-            &line,
-            s.tc,
-            13.0,
-            false,
-            Align::Center,
-        );
-        y += LINE;
-    }
+    cx.centered_lines(e, r, s.tc, 13.0, LINE);
 }

@@ -24,7 +24,7 @@ use crate::util::plain_quote;
 /// # Errors
 ///
 /// Returns every syntax error in the text, with line and column.
-pub fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
+pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
     let flow = read::read(text)?;
     let mut d = existing.clone();
     if let Some(t) = flow.title.as_ref().filter(|t| **t != plain_quote(&d.name)) {

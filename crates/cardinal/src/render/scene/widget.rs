@@ -1,5 +1,4 @@
-use cardinal_core::extra::UI_ICON;
-use cardinal_core::shapes::{Widget, UI_ICONS};
+use cardinal_core::shapes::Widget;
 use cardinal_core::{Element, Rect};
 
 use super::*;
@@ -13,15 +12,8 @@ pub(super) fn widget(cx: &mut Ctx, e: &Element, w: Widget, s: &Style) {
     let Style {
         ink, tc, fill, b, ..
     } = *s;
-    let icon = e.extra.get(UI_ICON).map_or(UI_ICONS[0], String::as_str);
-    for part in widgets::parts(w, b, &e.text, icon) {
-        cx.out.push(Prim::Path {
-            pts: part.pts,
-            closed: part.closed,
-            fill: [part.closed.then_some(fill), Some(ink)][part.solid as usize],
-            stroke: cx.stroke(ink),
-        });
-    }
+    let icon = cardinal_core::extra::ui_icon(&e.extra);
+    cx.parts(widgets::parts(w, b, &e.text, icon), Some(fill), ink, true);
     let muted = super::table::muted(cx, e, s);
     match w {
         Widget::Tabs => {

@@ -112,9 +112,7 @@ specialization of Cliente (total, exclusive) -> Pedido;
 fn by_text<'a>(d: &'a Diagram, t: &str) -> &'a Element {
     d.elements
         .iter()
-        .find(|e| {
-            e.text == t && !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-        })
+        .find(|e| e.text == t && !e.kind.is_connector())
         .unwrap_or_else(|| panic!("{t:?} not found"))
 }
 
@@ -430,7 +428,7 @@ fn overlaps(a: Rect, b: Rect) -> bool {
 fn shapes(d: &Diagram) -> Vec<&Element> {
     d.elements
         .iter()
-        .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)))
+        .filter(|e| !e.kind.is_connector())
         .collect()
 }
 

@@ -30,7 +30,7 @@ pub struct Suggestion {
 ///
 /// Only tables are read; other elements are ignored. Relationship names are recovered from
 /// foreign key columns named by `cardinal_core::convert`, else from the constraint name, else
-/// derived from the table names. The diagram is laid out before it is returned.
+/// derived from the table names. The diagram is not laid out; callers arrange it.
 pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
     let name = logical
         .name
@@ -49,19 +49,7 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
         .iter()
         .filter_map(|e| {
             let t = e.table()?;
-            let mut pk: BTreeSet<usize> = t
-                .constraints
-                .iter()
-                .filter(|c| c.kind == ConstraintKind::PrimaryKey)
-                .flat_map(|c| c.fields.iter().copied())
-                .collect();
-            pk.extend(
-                t.fields
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, f)| f.primary_key)
-                    .map(|(i, _)| i),
-            );
+            let pk = t.primary_key();
             let fks = t
                 .constraints
                 .iter()
@@ -198,19 +186,10 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
                 .filter_map(|f| t.t.fields.get(*f))
                 .map(|f| f.name.as_str())
                 .collect();
-            let optional = c.fields.iter().any(|&f| t.nullable(f));
-            let one_one = t.is_key(&c.fields);
+            let (child_card, parent_card) = t.t.foreign_key_cards(&c.fields);
+            let optional = parent_card == Card::ZeroOne;
+            let one_one = child_card == Card::ZeroOne;
             let in_pk = c.fields.iter().all(|f| t.pk.contains(f));
-            let parent_card = if optional {
-                Card::ZeroOne
-            } else {
-                Card::OneOne
-            };
-            let child_card = if one_one {
-                Card::ZeroOne
-            } else {
-                Card::ZeroMany
-            };
             let self_rel = ec == ep;
             let Ok(made) = edit::connect_conceptual(&mut d, ec, ep) else {
                 continue;
@@ -284,7 +263,6 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
         }
     }
 
-    cardinal_layout::layout_conceptual(&mut d, &cardinal_layout::LayoutOptions::default());
     Suggestion { diagram: d, notes }
 }
 

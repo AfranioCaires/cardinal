@@ -2,8 +2,7 @@ use cardinal_core::shapes::Glyph;
 use cardinal_core::{extra, DiagramKind, Element, ElementId, ElementKind};
 
 use super::format_bar::ColorPop;
-use crate::panels::service::service_shape;
-use crate::render::services;
+use crate::panels::service::bindable_shape;
 use crate::workspace::Workspace;
 
 /// What the quick actions offer for a selection: only what every selected element takes.
@@ -39,13 +38,10 @@ impl Offer {
     /// since it is drawn in the service's own colors; text, cardinalities, legends and groups nothing of their own;
     /// every other element fill, border and looks.
     pub fn of(e: &Element, kind: DiagramKind) -> Self {
-        let service = service_shape(e)
-            .filter(|_| kind == DiagramKind::SystemDesign || services::bound(e).is_some())
-            .map(|_| e.id);
-        let bare = matches!(&e.kind, ElementKind::Shape { shape }
-            if cardinal_core::shapes::glyph(shape) == Glyph::Service);
+        let service = bindable_shape(e, kind).map(|_| e.id);
+        let bare = e.glyph() == Some(Glyph::Service);
         if e.picture.is_some() {
-            let round = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
+            let round = extra::rounded(&e.extra);
             return Self {
                 border: true,
                 corners: Some(round),
@@ -127,7 +123,11 @@ mod tests {
         let mut d = Diagram::new(DiagramKind::SystemDesign, "d");
         let at = Point::new(0.0, 0.0);
         let bucket = edit::create_shape(&mut d, shapes::def("sys_bucket").unwrap(), at);
-        let icon = edit::create_shape(&mut d, shapes::def("sys_icon").unwrap(), at);
+        let icon = edit::create_shape(
+            &mut d,
+            shapes::def(cardinal_core::shapes::ICON_SHAPE).unwrap(),
+            at,
+        );
         let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
         let image = edit::create_picture(&mut d, pic, at, (40.0, 40.0));
         let of = |id| Offer::of(d.get(id).unwrap(), d.kind);

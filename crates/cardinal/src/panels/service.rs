@@ -1,4 +1,4 @@
-use cardinal_core::{extra, shapes, Element, ElementId, ElementKind, Rect};
+use cardinal_core::{extra, shapes, DiagramKind, Element, ElementId, ElementKind, Rect};
 use cardinal_i18n::tr;
 use gpui::Context;
 
@@ -22,6 +22,15 @@ pub(crate) fn service_shape(e: &Element) -> Option<&str> {
         }
         _ => None,
     }
+}
+
+/// The service shape of `e` when a diagram of kind `kind` lets it pick a service: system design diagrams let any
+/// service shape, the others only one already bound to a service.
+pub(crate) fn bindable_shape(e: &Element, kind: DiagramKind) -> Option<&str> {
+    service_shape(e).filter(|_| {
+        crate::kinds::ui(kind).services == crate::kinds::Services::Shapes
+            || services::bound(e).is_some()
+    })
 }
 
 impl Workspace {
@@ -89,7 +98,7 @@ impl Workspace {
             let Some(icon) = services::bound(e) else {
                 return;
             };
-            let to = ["sys_icon", icon.role()][card as usize];
+            let to = icon.shape(card);
             let Some(def) = shapes::def(to) else { return };
             let c = e.bounds.center();
             let (w, h) = def.size;

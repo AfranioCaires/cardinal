@@ -1,14 +1,18 @@
 use std::collections::HashMap;
 
-use cardinal_core::layout::{drawn_bounds, route};
-use cardinal_core::shapes::{glyph, Glyph};
+use cardinal_core::codec::flat_text;
+use cardinal_core::extra::{default_seed, FillStyle, StrokeStyle};
+use cardinal_core::layout::{drawn_bounds, outline, route, Outline};
+use cardinal_core::shapes::{self, glyph, Glyph};
 use cardinal_core::{
     extra, Bends, Diagram, DiagramKind, Element, ElementId, ElementKind, Line, LinePath, Marker,
-    Point, TextAlign,
+    Point, Rect, TextAlign,
 };
 use serde_json::{json, Map, Value};
 
-use crate::format::{family_id, hex, measure, seed, DEFAULT_STROKE};
+use crate::format::{
+    self, family_id, fill, hex, measure, stroke_width, write_head, DEFAULT_STROKE,
+};
 use crate::keys;
 
 /// Writes `d` as an Excalidraw scene.
@@ -65,43 +69,13 @@ struct Writer<'a> {
     arrows: HashMap<ElementId, Vec<ElementId>>,
 }
 
-/// The display text of an element whose content is more than its text, such as the fields of a table.
-fn label(e: &Element) -> String {
-    match &e.kind {
-        ElementKind::Table(t) => {
-            let fields: Vec<String> = t
-                .fields
-                .iter()
-                .map(|f| {
-                    if f.data_type.is_empty() {
-                        f.name.clone()
-                    } else {
-                        format!("{}: {}", f.name, f.data_type)
-                    }
-                })
-                .collect();
-            format!("{}\n{}", e.text, fields.join("\n"))
-        }
-        ElementKind::Legend { items } => std::iter::once(e.text.clone())
-            .chain(items.iter().map(|i| i.text.clone()))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => e.text.clone(),
-    }
+fn head(arrow: bool, marker: Marker, open: bool) -> Value {
+    write_head(arrow, marker, open).map_or(Value::Null, |h| Value::String(h.into()))
 }
 
-fn head(arrow: bool, marker: Marker, open: bool) -> Value {
-    let name = match marker {
-        Marker::Triangle => "triangle_outline",
-        Marker::Diamond => "diamond_outline",
-        Marker::FilledDiamond => "diamond",
-        Marker::One | Marker::MandatoryOne | Marker::ZeroOrOne => "crowfoot_one",
-        Marker::Many | Marker::ZeroOrMany => "crowfoot_many",
-        Marker::OneOrMany => "crowfoot_one_or_many",
-        Marker::None if arrow => ["triangle", "arrow"][open as usize],
-        Marker::None => return Value::Null,
-    };
-    Value::String(name.into())
+/// `roundness` for a rectangle or image, by whether its corners are round.
+fn roundness(round: bool) -> Value {
+    [Value::Null, json!({ "type": 3 })][round as usize].clone()
 }
 
 impl<'a> Writer<'a> {
@@ -128,9 +102,8 @@ impl<'a> Writer<'a> {
         }
         Self {
             d,
-            sketch: d.kind == DiagramKind::Excalidraw || extra::sketch_level(&d.extra).is_some(),
-            roughness: extra::sketch_level(&d.extra)
-                .unwrap_or((d.kind == DiagramKind::Excalidraw) as u8),
+            sketch: d.sketched(),
+            roughness: extra::sketch_level(&d.extra).unwrap_or(d.kind.spec().whiteboard as u8),
             ids,
             arrows,
         }
@@ -147,51 +120,38 @@ impl<'a> Writer<'a> {
             .unwrap_or_default();
         let defaults = json!({
             "angle": 0,
-            "fillStyle": "solid",
-            "strokeWidth": 2,
-            "strokeStyle": "solid",
+            "fillStyle": FillStyle::Solid.name(),
+            "strokeWidth": format::DEFAULT_STROKE_WIDTH as u32,
+            "strokeStyle": StrokeStyle::Solid.name(),
             "roughness": self.roughness,
             "roundness": null,
-            "seed": seed(e.id.0),
             "version": 1,
-            "versionNonce": seed(e.id.0 ^ 0x5bd1),
+            "versionNonce": default_seed(e.id.0 ^ 0x5bd1),
             "updated": 1,
         });
         for (k, v) in defaults.as_object().into_iter().flatten() {
             m.entry(k.clone()).or_insert_with(|| v.clone());
         }
         m.insert("angle".into(), json!(e.rotation.to_radians()));
-        if let Some(r) = e
-            .extra
-            .get(extra::ROUGHNESS)
-            .and_then(|r| r.parse::<u8>().ok())
-        {
+        if let Some(r) = extra::roughness(&e.extra) {
             m.insert("roughness".into(), json!(r));
         }
-        if let Some(f) = e.extra.get(extra::FILL_STYLE) {
-            m.insert("fillStyle".into(), json!(f));
+        if e.extra.contains_key(extra::FILL_STYLE) {
+            m.insert("fillStyle".into(), json!(FillStyle::of(&e.extra).name()));
         }
-        if let Some(w) = e
-            .extra
-            .get(extra::STROKE_WIDTH)
-            .and_then(|w| w.parse::<f32>().ok())
-        {
-            m.insert("strokeWidth".into(), json!(w * 2.0));
+        if let Some(w) = extra::stroke_width(&e.extra) {
+            m.insert("strokeWidth".into(), json!(stroke_width(w)));
         }
-        let dash = e.extra.get(extra::STROKE_STYLE).map(String::as_str);
-        if let Some(s @ ("dashed" | "dotted")) = dash {
-            m.insert("strokeStyle".into(), json!(s));
+        let dash = StrokeStyle::of(&e.extra);
+        if dash != StrokeStyle::Solid {
+            m.insert("strokeStyle".into(), json!(dash.name()));
         }
         let stroke = e
             .style
             .border
             .map(hex)
             .unwrap_or_else(|| DEFAULT_STROKE.into());
-        let fill = e
-            .style
-            .fill
-            .map(hex)
-            .unwrap_or_else(|| "transparent".into());
+        let fill = fill(e.style.fill);
         let set = [
             ("id", json!(self.ids[&e.id])),
             ("type", json!(kind)),
@@ -252,34 +212,42 @@ impl<'a> Writer<'a> {
             .map(|a| json!({ "id": self.ids[a], "type": "arrow" }))
             .collect();
         list.extend(text.map(|t| json!({ "id": t, "type": "text" })));
-        [Value::Null, Value::Array(list.clone())][(!list.is_empty()) as usize].clone()
+        match list.is_empty() {
+            true => Value::Null,
+            false => Value::Array(list),
+        }
+    }
+
+    /// The id of the text element written for the label of `e`.
+    fn text_id(&self, e: &Element) -> String {
+        format!("{}-text", self.ids[&e.id])
     }
 
     fn shape(&self, e: &Element) -> Vec<Value> {
         let b = drawn_bounds(e);
         let frame = writes_frame(e);
-        let (kind, round) = match &e.kind {
-            ElementKind::Shape { .. } if frame => ("frame", false),
-            ElementKind::Shape { shape } => match glyph(shape) {
-                Glyph::Ellipse | Glyph::Dot | Glyph::Bullseye => ("ellipse", false),
-                Glyph::Diamond => ("diamond", false),
-                Glyph::Rounded | Glyph::Stadium | Glyph::Tile(_) => ("rectangle", true),
-                _ => ("rectangle", false),
-            },
-            ElementKind::Relationship => ("diamond", false),
-            ElementKind::Attribute(_) => ("ellipse", false),
-            _ => ("rectangle", false),
+        let kind = match outline(e) {
+            _ if frame => "frame",
+            Outline::Ellipse(_) => "ellipse",
+            Outline::Diamond(_) => "diamond",
+            Outline::Rect(_) | Outline::Triangle(_) => "rectangle",
         };
         let mut m = self.base(e, kind, b.x, b.y, b.w, b.h);
-        let edges = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
         if kind == "rectangle" {
+            let round = matches!(&e.kind, ElementKind::Shape { shape }
+                if matches!(glyph(shape), Glyph::Rounded | Glyph::Stadium | Glyph::Tile(_)));
             m.insert(
                 "roundness".into(),
-                [Value::Null, json!({ "type": 3 })][(round || edges) as usize].clone(),
+                roundness(round || extra::rounded(&e.extra)),
             );
         }
+        // Shapes of the board itself are Excalidraw's own; any other shape names itself for the way back.
         let foreign = match &e.kind {
-            ElementKind::Shape { shape } if !shape.starts_with("sketch_") => Some(shape),
+            ElementKind::Shape { shape }
+                if !shapes::def(shape).is_some_and(|d| d.kind == DiagramKind::Excalidraw) =>
+            {
+                Some(shape)
+            }
             _ => None,
         };
         if let Some(shape) = foreign {
@@ -291,13 +259,13 @@ impl<'a> Writer<'a> {
                 }
             }
         }
-        let text = label(e);
+        let text = flat_text(e, None);
         if frame {
             m.insert("name".into(), json!(text));
             m.insert("boundElements".into(), self.bound(e.id, None));
             return vec![Value::Object(m)];
         }
-        let text_id = format!("{}-text", self.ids[&e.id]);
+        let text_id = self.text_id(e);
         let has_text = !text.trim().is_empty();
         m.insert(
             "boundElements".into(),
@@ -323,11 +291,7 @@ impl<'a> Writer<'a> {
         let mut m = self.base(e, "image", b.x, b.y, b.w, b.h);
         let stroke = e.style.border.map_or_else(|| "transparent".into(), hex);
         m.insert("strokeColor".into(), json!(stroke));
-        let edges = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
-        m.insert(
-            "roundness".into(),
-            [Value::Null, json!({ "type": 3 })][edges as usize].clone(),
-        );
+        m.insert("roundness".into(), roundness(extra::rounded(&e.extra)));
         m.insert("fileId".into(), json!(file));
         m.insert("status".into(), json!("saved"));
         m.insert("scale".into(), json!([1, 1]));
@@ -349,7 +313,7 @@ impl<'a> Writer<'a> {
         }
         let mut out = vec![Value::Object(m)];
         if !e.text.trim().is_empty() {
-            let id = format!("{}-text", self.ids[&e.id]);
+            let id = self.text_id(e);
             let at = Point::new(b.x + b.w / 2.0, b.bottom() + 14.0);
             out.push(self.text(e, &e.text, &id, None, at));
         }
@@ -396,18 +360,18 @@ impl<'a> Writer<'a> {
             "height": h,
             "angle": e.rotation.to_radians(),
             "strokeColor": ink,
-            "backgroundColor": "transparent",
-            "fillStyle": "solid",
-            "strokeWidth": 2,
-            "strokeStyle": "solid",
+            "backgroundColor": fill(None),
+            "fillStyle": FillStyle::Solid.name(),
+            "strokeWidth": format::DEFAULT_STROKE_WIDTH as u32,
+            "strokeStyle": StrokeStyle::Solid.name(),
             "roughness": self.roughness,
             "opacity": 100,
             "groupIds": self.groups(e),
             "frameId": self.frame(e),
             "roundness": null,
-            "seed": seed(e.id.0 ^ 0x77),
+            "seed": default_seed(e.id.0 ^ 0x77),
             "version": 1,
-            "versionNonce": seed(e.id.0 ^ 0x99),
+            "versionNonce": default_seed(e.id.0 ^ 0x99),
             "isDeleted": false,
             "boundElements": null,
             "updated": 1,
@@ -430,7 +394,7 @@ impl<'a> Writer<'a> {
     }
 
     fn free_text(&self, e: &Element) -> Value {
-        let content = label(e);
+        let content = flat_text(e, None);
         let mut v = self.text(e, &content, &self.ids[&e.id], None, e.bounds.center());
         if let Some(m) = v.as_object_mut() {
             m.insert("x".into(), json!(e.bounds.x));
@@ -445,24 +409,15 @@ impl<'a> Writer<'a> {
         let Some(&first) = path.first() else {
             return Vec::new();
         };
-        let freehand = e.extra.get(extra::FREEHAND).is_some_and(|v| v == "1");
+        let freehand = extra::freehand(&e.extra);
         let arrow = l.a.arrow || l.b.arrow || !l.a.marker.is_none() || !l.b.marker.is_none();
         let kind = if freehand {
             "freedraw"
         } else {
             ["line", "arrow"][arrow as usize]
         };
-        let xs = path.iter().map(|p| p.x);
-        let ys = path.iter().map(|p| p.y);
-        let (x0, x1) = (
-            xs.clone().fold(f32::MAX, f32::min),
-            xs.fold(f32::MIN, f32::max),
-        );
-        let (y0, y1) = (
-            ys.clone().fold(f32::MAX, f32::min),
-            ys.fold(f32::MIN, f32::max),
-        );
-        let mut m = self.base(e, kind, first.x, first.y, x1 - x0, y1 - y0);
+        let bounds = Rect::around(&path).unwrap_or_default();
+        let mut m = self.base(e, kind, first.x, first.y, bounds.w, bounds.h);
         let points: Vec<Value> = path
             .iter()
             .map(|p| json!([p.x - first.x, p.y - first.y]))
@@ -473,19 +428,20 @@ impl<'a> Writer<'a> {
                 |eid| json!({ "elementId": eid, "focus": 0, "gap": 4 }),
             )
         };
-        let text_id = format!("{}-text", self.ids[&e.id]);
+        let text_id = self.text_id(e);
         let has_text = !e.text.trim().is_empty();
         m.insert("points".into(), Value::Array(points));
-        m.insert("strokeWidth".into(), json!(l.width * 2.0));
-        let dotted = e
-            .extra
-            .get(extra::STROKE_STYLE)
-            .is_some_and(|s| s == "dotted");
+        m.insert("strokeWidth".into(), json!(stroke_width(l.width)));
+        let dash = match (StrokeStyle::of(&e.extra), l.dashed) {
+            (StrokeStyle::Dotted, _) => StrokeStyle::Dotted,
+            (_, true) => StrokeStyle::Dashed,
+            _ => StrokeStyle::Solid,
+        };
+        m.insert("strokeStyle".into(), json!(dash.name()));
         m.insert(
-            "strokeStyle".into(),
-            json!(["solid", "dashed", "dotted"][[l.dashed as usize, 2][dotted as usize]]),
+            "boundElements".into(),
+            self.bound(e.id, has_text.then_some(text_id.as_str())),
         );
-        m.insert("boundElements".into(), self.bound_text(has_text, &text_id));
         if freehand {
             m.insert("pressures".into(), json!([]));
             m.insert("simulatePressure".into(), json!(true));
@@ -521,10 +477,6 @@ impl<'a> Writer<'a> {
             out.push(self.text(e, &e.text, &text_id, Some(self.ids[&e.id].as_str()), at));
         }
         out
-    }
-
-    fn bound_text(&self, has_text: bool, id: &str) -> Value {
-        [Value::Null, json!([{ "id": id, "type": "text" }])][has_text as usize].clone()
     }
 }
 

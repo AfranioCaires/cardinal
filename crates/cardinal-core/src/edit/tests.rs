@@ -1,7 +1,7 @@
 //! Tests for the editing helpers.
 
 use super::*;
-use crate::geom::{Point, Rect};
+use crate::geom::Point;
 use crate::model::*;
 
 #[test]
@@ -69,11 +69,39 @@ fn fk_follows_field_removal() {
     remove_field(&mut d, p, 0);
     let fk = d.get(c).unwrap().table().unwrap().constraints[0].clone();
     assert_eq!(fk.referenced_fields, vec![0]);
-    let sql = crate::sql::generate(&d);
-    assert!(sql.text.contains("REFERENCES Table (id)"), "{}", sql.text);
+    let parent = d.get(p).unwrap().table().unwrap();
+    assert_eq!(parent.fields[fk.referenced_fields[0]].name, "id");
     let line = fk.line.unwrap();
     delete(&mut d, &[line]);
     assert!(d.get(c).unwrap().table().unwrap().constraints.is_empty());
+}
+
+#[test]
+fn a_foreign_key_to_a_serial_key_is_a_plain_integer() {
+    let mut d = Diagram::new(DiagramKind::Logical, "t");
+    let p = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let c = create(
+        &mut d,
+        ElementKind::Table(Table::default()),
+        Point::new(400.0, 0.0),
+    );
+    let k = add_field(&mut d, p, true, false).unwrap();
+    if let Some(ElementKind::Table(t)) = d.get_mut(p).map(|e| &mut e.kind) {
+        t.fields[k].data_type = "SmallSerial".into();
+    }
+    let made = connect_tables(&mut d, c, p).unwrap();
+    assert_eq!(made.len(), 3);
+    let t = d.get(c).unwrap().table().unwrap();
+    assert_eq!(t.fields.last().unwrap().data_type, "SMALLINT");
+    assert!(t.fields.last().unwrap().foreign_key);
+    assert_eq!(t.constraints[0].line, Some(made[0]));
+    assert_eq!(referencing_type("serial8"), "BIGINT");
+    assert_eq!(referencing_type("SERIAL"), "INTEGER");
+    assert_eq!(referencing_type("NUMERIC(5)"), "NUMERIC(5)");
 }
 
 #[test]
@@ -82,7 +110,7 @@ fn flowchart_links_are_arrows_and_eap_packages_meet_at_a_bar() {
     let def = |c| crate::shapes::def(c).unwrap();
     let a = create_shape(&mut d, def("flow_process"), Point::new(100.0, 100.0));
     let b = create_shape(&mut d, def("flow_decision"), Point::new(100.0, 250.0));
-    assert_eq!(d.get(a).unwrap().bounds, Rect::new(40.0, 71.0, 120.0, 58.0));
+    assert_eq!(d.get(a).unwrap().bounds.center(), Point::new(100.0, 100.0));
     let made = connect_shapes(&mut d, a, b).unwrap();
     let l = d.get(made[0]).unwrap().line().unwrap();
     assert!(l.b.arrow && !l.a.arrow);

@@ -77,7 +77,7 @@ fn leg_text(d: &Diagram, l: &graph::Leg) -> String {
 pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
     let mut seen = HashSet::new();
     let mut entities = Vec::new();
-    for e in d.elements.iter().filter(|e| graph::is_entity(&e.kind)) {
+    for e in d.elements.iter().filter(|e| e.kind.is_entity()) {
         let attrs = graph::attr_tree(d, e.id, &mut seen);
         let assoc = matches!(e.kind, ElementKind::AssociativeEntity);
         let mut facts = Vec::new();

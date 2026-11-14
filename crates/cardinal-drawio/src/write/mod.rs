@@ -2,6 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use cardinal_core::{Diagram, ElementId, Point, Rect};
 
+use cardinal_core::codec::unique_name;
+
+use crate::codec::{cell_id, unwrap};
 use crate::keys;
 use crate::xml::{self, Node};
 
@@ -60,15 +63,7 @@ pub(crate) fn unique(
 ) -> String {
     let id = wanted
         .filter(|w| !w.is_empty() && !used.contains(w))
-        .unwrap_or_else(|| {
-            let mut candidate = fallback.clone();
-            let mut n = 2;
-            while used.contains(&candidate) {
-                candidate = format!("{fallback}-{n}");
-                n += 1;
-            }
-            candidate
-        });
+        .unwrap_or_else(|| unique_name(&fallback, "-", |n| used.contains(n)));
     used.insert(id.clone());
     id
 }
@@ -201,7 +196,7 @@ pub(crate) fn model(d: &Diagram) -> Node {
     let mut layer_ids = Vec::new();
     for (i, l) in d.layers.iter().enumerate() {
         let cell = fragments(l.extra.get(keys::LAYER_CELL)).into_iter().next();
-        let wanted = cell.as_ref().map(cell_id);
+        let wanted = cell.as_ref().map(|c| cell_id(c).to_string());
         let id = unique(&mut used, wanted, format!("layer-{}", i + 1));
         layers.push(layer_cell(cell, &id, &root_id, l));
         layer_ids.push(id);
@@ -217,14 +212,14 @@ pub(crate) fn model(d: &Diagram) -> Node {
 
     let mut frames = HashMap::from([(root_id.clone(), Frame::Zero)]);
     for l in &layers {
-        let id = cell_id(l);
+        let id = cell_id(l).to_string();
         used.insert(id.clone());
         frames.insert(id, Frame::Zero);
     }
     for s in &structural {
-        let id = cell_id(s);
+        let id = cell_id(s).to_string();
         used.insert(id.clone());
-        let inner = inner_cell(s);
+        let inner = unwrap(s).map_or(s, |(c, _)| c);
         let g = inner.child("mxGeometry");
         let rect = g.map_or_else(Rect::default, |g| {
             Rect::new(g.num("x"), g.num("y"), g.num("width"), g.num("height"))
@@ -245,7 +240,7 @@ pub(crate) fn model(d: &Diagram) -> Node {
         frames.insert(id.clone(), frame);
         ids.insert(e.id, id);
     }
-    let default_layer = cell_id(&layers[0]);
+    let default_layer = cell_id(&layers[0]).to_string();
     let mut ctx = Ctx {
         d,
         used,
@@ -290,20 +285,4 @@ fn layer_cell(read: Option<Node>, id: &str, root: &str, l: &cardinal_core::Layer
         n.set("style", style);
     }
     n
-}
-
-/// The id of a cell or of the wrapper around it.
-pub(crate) fn cell_id(n: &Node) -> String {
-    n.attr("id")
-        .or_else(|| n.child("mxCell").and_then(|c| c.attr("id")))
-        .unwrap_or_default()
-        .to_string()
-}
-
-/// The `mxCell` itself, looking inside a `<UserObject>` or `<object>` wrapper.
-pub(crate) fn inner_cell(n: &Node) -> &Node {
-    match n.name.as_str() {
-        "mxCell" => n,
-        _ => n.child("mxCell").unwrap_or(n),
-    }
 }

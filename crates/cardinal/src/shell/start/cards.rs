@@ -64,7 +64,7 @@ impl Workspace {
                     .border_color(t.hairline)
                     .cursor_pointer()
                     .hover(move |s| s.border_color(accent))
-                    .tooltip(move |w, cx| Tooltip::new(catalog::detail(kind)).build(w, cx))
+                    .tooltip(move |w, cx| Tooltip::new((crate::kinds::ui(kind).detail)()).build(w, cx))
                     .on_click(cx.listener(move |this, _, _, cx| this.new_doc(kind, cx)))
                     .child(
                         div()
@@ -135,7 +135,7 @@ impl Workspace {
                             .text_size(px(11.5))
                             .text_color(t.text_muted)
                             .truncate()
-                            .child(s.kind().label()),
+                            .child(s.kind.label()),
                     )
                     .into_any_element()
             })

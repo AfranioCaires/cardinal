@@ -8,6 +8,4 @@ license.workspace = true
 [dependencies]
 cardinal-core.workspace = true
 cardinal-i18n.workspace = true
-quick-xml.workspace = true
-thiserror.workspace = true
-miniz_oxide = "=0.8.9"
+cardinal-readers.workspace = true

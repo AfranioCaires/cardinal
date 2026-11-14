@@ -10,7 +10,7 @@ const SETTLE: Duration = Duration::from_millis(400);
 
 /// Whether diagrams of `kind` are shown as Mermaid only, having no text-format form.
 pub(crate) fn mermaid_only(kind: DiagramKind) -> bool {
-    !matches!(kind, DiagramKind::Conceptual | DiagramKind::Logical)
+    !kind.is_relational()
 }
 
 /// Whether the text can be applied back to diagrams of `kind`; the UML kinds are written but not read, and

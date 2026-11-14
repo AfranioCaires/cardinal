@@ -296,31 +296,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
-        if doc.diagram.kind == cardinal_core::DiagramKind::Document {
-            let mut moved = None;
-            doc.edit(tr!("inspector.edit.move_field"), |d| {
-                moved = edit::move_field_block(d, table, i, up)
-            });
-            if let Some(n) = moved {
-                doc.field = Some((table, n));
-            }
-            self.inspector.invalidate();
-            cx.notify();
+        let mut moved = doc.diagram.clone();
+        let Some(n) = edit::reorder_field(&mut moved, table, i, up) else {
             return;
-        }
-        let n = doc
-            .diagram
-            .get(table)
-            .and_then(|e| e.table())
-            .map(|t| t.fields.len())
-            .unwrap_or(0);
-        if (up && i == 0) || (!up && i + 1 >= n) {
-            return;
-        }
-        doc.edit(tr!("inspector.edit.move_field"), |d| {
-            edit::move_field(d, table, i, up)
-        });
-        doc.field = Some((table, if up { i - 1 } else { i + 1 }));
+        };
+        doc.edit(tr!("inspector.edit.move_field"), |d| *d = moved);
+        doc.field = Some((table, n));
         self.inspector.invalidate();
         cx.notify();
     }

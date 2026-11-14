@@ -6,25 +6,6 @@ use cardinal_core::geom::{Point, Rect};
 
 use super::*;
 
-/// The first non-attribute element reachable from attribute `a` through other attributes, or `None` for a detached attribute.
-pub(super) fn attribute_owner(d: &Diagram, a: ElementId) -> Option<ElementId> {
-    let mut seen = vec![a];
-    let mut i = 0;
-    while i < seen.len() {
-        for n in d.neighbors(seen[i]) {
-            let Some(e) = d.get(n) else { continue };
-            if !matches!(e.kind, ElementKind::Attribute(_)) {
-                return Some(n);
-            }
-            if !seen.contains(&n) {
-                seen.push(n);
-            }
-        }
-        i += 1;
-    }
-    None
-}
-
 /// True when the segment `p`-`q` intersects `r` (Liang-Barsky clipping).
 pub(super) fn crosses(p: Point, q: Point, r: &Rect) -> bool {
     let (mut t0, mut t1) = (0.0f32, 1.0f32);
@@ -83,7 +64,7 @@ pub(super) fn text_hits(d: &Diagram, horizontal: bool) -> Vec<(ElementId, bool)>
             if !hit {
                 continue;
             }
-            let Some(owner) = attribute_owner(d, a.id) else {
+            let Some(owner) = d.attribute_root(a.id) else {
                 continue;
             };
             let Some(o) = d.get(owner) else { continue };

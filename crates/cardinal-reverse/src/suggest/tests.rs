@@ -20,7 +20,7 @@ fn association_table_becomes_nn_with_attribute() {
          CREATE TABLE b (id INT PRIMARY KEY);
          CREATE TABLE c (id INT PRIMARY KEY, a_id INT REFERENCES a(id));
          CREATE TABLE ab (a_id INT REFERENCES a(id), b_id INT REFERENCES b(id), qty INT, PRIMARY KEY (a_id, b_id));",
-        crate::SqlDialect::Generic,
+        cardinal_sql::Dialect::Generic,
     )
     .unwrap();
     let s = suggest_conceptual(&imp.diagram);

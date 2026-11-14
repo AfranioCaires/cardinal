@@ -6,7 +6,8 @@
 //! can hide a compartment for every box; both are honored so a box reads as it did in Astah.
 
 use cardinal_core::uml::SEPARATOR;
-use cardinal_legacy::javaser::Obj;
+use cardinal_readers::javaser::Obj;
+use cardinal_uml::build;
 
 use crate::model::{self, kind, list, multiplicity, name, stereotypes, type_name, visibility};
 
@@ -61,12 +62,8 @@ impl Show {
 
 /// Whether the diagram shows members with visibility `v` (`+`, `-`, `#`, `~`) of the given feature kind (`attribute` or `operation`).
 fn visible(diagram: Obj, feature: &str, v: &str) -> bool {
-    let level = match v {
-        "+" => "public",
-        "-" => "private",
-        "#" => "protected",
-        "~" => "package",
-        _ => return true,
+    let Some(level) = build::visibility_name(v) else {
+        return true;
     };
     diagram_flag(diagram, &format!("{level}.{feature}.visibility"), true)
 }
@@ -79,108 +76,62 @@ fn hidden(p: Obj<'_>) -> Vec<&str> {
         .collect()
 }
 
-/// `«a, b»` for the stereotypes of a member, or empty.
-fn member_stereotypes(o: Obj) -> String {
-    let s = stereotypes(o);
-    if s.is_empty() {
-        String::new()
-    } else {
-        format!("«{}» ", s.join(", "))
-    }
-}
-
 fn is_static(o: Obj) -> bool {
     kind(o, "ownerScope") == "classifier"
 }
 
-/// One attribute line, such as `- id: Int [0..1] = 0`. Class-scope members get UML's `{static}` modifier,
-/// since plain text cannot be underlined.
-fn attribute(a: Obj, show: &Show) -> String {
-    let mut s = String::new();
-    if show.stereotypes {
-        s += &member_stereotypes(a);
+/// What `show` lets a member line show of a part.
+fn shown<'a>(on: bool, part: &'a str) -> &'a str {
+    if on {
+        part
+    } else {
+        ""
     }
-    if show.visibility {
-        let v = visibility(a);
-        if !v.is_empty() {
-            s += v;
-            s.push(' ');
-        }
-    }
-    s += name(a);
-    let t = type_name(a);
-    if show.attribute_type && !t.is_empty() {
-        s += ": ";
-        s += t;
-    }
-    let m = multiplicity(a);
-    if !m.is_empty() && m != "1" {
-        s += &format!(" [{m}]");
-    }
-    let init = model::text(a, "initialValue");
-    if show.initial_value && !init.trim().is_empty() {
-        s += " = ";
-        s += init.trim();
-    }
-    if is_static(a) {
-        s += " {static}";
-    }
-    if kind(a, "changeable") == "frozen" {
-        s += " {readOnly}";
-    }
-    s
 }
 
-/// One operation line, such as `+ total(items: List): Money`. Abstract operations get `{abstract}`.
+/// One attribute line, such as `- id: Int [0..1] = 0`.
+fn attribute(a: Obj, show: &Show) -> String {
+    let stereotypes = stereotypes(a).join(", ");
+    build::attribute_text(&build::Attribute {
+        stereotypes: shown(show.stereotypes, &stereotypes),
+        visibility: shown(show.visibility, visibility(a)),
+        derived: false,
+        name: name(a),
+        type_name: shown(show.attribute_type, type_name(a)),
+        multiplicity: &multiplicity(a),
+        default: shown(show.initial_value, model::text(a, "initialValue").trim()),
+        is_static: is_static(a),
+        read_only: kind(a, "changeable") == "frozen",
+    })
+}
+
+/// One operation line, such as `+ total(items: List): Money`.
 fn operation(o: Obj, show: &Show) -> String {
-    let mut s = String::new();
-    if show.stereotypes {
-        s += &member_stereotypes(o);
-    }
-    if show.visibility {
-        let v = visibility(o);
-        if !v.is_empty() {
-            s += v;
-            s.push(' ');
-        }
-    }
-    s += name(o);
-    let params = list(o, "parameter");
-    let (ret, args): (Vec<Obj>, Vec<Obj>) = params
+    let stereotypes = stereotypes(o).join(", ");
+    let (ret, args): (Vec<Obj>, Vec<Obj>) = list(o, "parameter")
         .into_iter()
         .partition(|p| kind(*p, "kind") == "return");
-    let args: Vec<String> = if show.parameters {
+    let parameters = if show.parameters {
         args.into_iter()
-            .map(|p| {
-                let dir = match kind(p, "kind") {
-                    "out" => "out ",
-                    "inout" => "inout ",
-                    _ => "",
-                };
-                let t = type_name(p);
-                if show.parameter_type && !t.is_empty() {
-                    format!("{dir}{}: {t}", name(p))
-                } else {
-                    format!("{dir}{}", name(p))
-                }
+            .map(|p| build::Parameter {
+                direction: kind(p, "kind"),
+                name: name(p),
+                type_name: shown(show.parameter_type, type_name(p)),
             })
             .collect()
     } else {
         Vec::new()
     };
-    s += &format!("({})", args.join(", "));
     let r = ret.first().map(|p| type_name(*p)).unwrap_or("");
-    if show.return_type && !r.is_empty() && r != "void" {
-        s += ": ";
-        s += r;
-    }
-    if o.bool_field("isAbst") == Some(true) {
-        s += " {abstract}";
-    }
-    if is_static(o) {
-        s += " {static}";
-    }
-    s
+    build::operation_text(&build::Operation {
+        stereotypes: shown(show.stereotypes, &stereotypes),
+        visibility: shown(show.visibility, visibility(o)),
+        name: name(o),
+        parameters,
+        return_type: shown(show.return_type && r != "void", r),
+        is_abstract: o.bool_field("isAbst") == Some(true),
+        is_static: is_static(o),
+    })
 }
 
 /// Whether classifier `c` is an enumeration, which lists its literals instead of attributes.

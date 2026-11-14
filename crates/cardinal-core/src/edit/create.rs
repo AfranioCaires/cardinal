@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::geom::{Point, Rect};
+use crate::kinds::NewLine;
 use crate::layout;
 use crate::model::*;
 use cardinal_i18n::tr;
@@ -13,7 +14,7 @@ fn unique_name(d: &Diagram, base: &str, same: impl Fn(&ElementKind) -> bool) -> 
         .filter(|e| same(&e.kind))
         .map(|e| e.text.as_str())
         .collect();
-    crate::names::unique_suffixed(base, "", |c| taken.contains(&c))
+    crate::codec::unique_name(base, "", |c| taken.contains(&c))
 }
 
 /// Adds an element of `kind` centered on `at`, with a localized default name.
@@ -96,6 +97,7 @@ pub fn add_line(d: &mut Diagram, a: ElementId, b: ElementId, smart: bool) -> Ele
 
 /// Adds a catalogue shape centered on `at`, using its default size and text.
 pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -> ElementId {
+    let def = crate::dfd::in_notation(d, def);
     let text = def.text();
     let (w, h) = match def.glyph {
         crate::shapes::Glyph::Class => {
@@ -104,8 +106,6 @@ pub fn create_shape(d: &mut Diagram, def: &crate::shapes::ShapeDef, at: Point) -
         }
         _ => def.size,
     };
-    let def = crate::dfd::in_notation(d, def);
-    let (w, h) = [(w, h), def.size][(d.kind == DiagramKind::Dfd) as usize];
     let id = d.add(
         ElementKind::Shape {
             shape: def.id.to_string(),
@@ -151,7 +151,7 @@ pub fn picture_size(px: (f32, f32), max: f32) -> (f32, f32) {
 /// Excalidraw's own defaults: a see-through fill, 20 unit [`Font::HAND_FAMILY`] text, round rectangle corners and
 /// arrows with an open head.
 fn dress(d: &mut Diagram, id: ElementId) {
-    if d.kind != DiagramKind::Excalidraw {
+    if !d.kind.spec().whiteboard {
         return;
     }
     let Some(e) = d.get_mut(id) else { return };
@@ -163,7 +163,7 @@ fn dress(d: &mut Diagram, id: ElementId) {
     });
     if let ElementKind::Shape { shape } = &e.kind {
         if shape == "sketch_rectangle" {
-            e.extra.insert(crate::extra::EDGES.into(), "round".into());
+            crate::extra::set_rounded(&mut e.extra, true);
         }
         e.style.fill = Some(crate::geom::Color(0, 0, 0, 0));
     }
@@ -174,19 +174,9 @@ fn dress(d: &mut Diagram, id: ElementId) {
     }
 }
 
-/// Connects two generic shapes (flowchart, activity, WBS, free diagrams).
-///
-/// Returns the ids created, or a localized error when an end is missing, is a
-/// line, or both are the same element outside UML diagrams, where a self-link is a
-/// self-message or self-transition. In WBS diagrams two packages are joined through a
-/// new `wbs_bar` shape (returned first). UML diagrams give the line the first relation of
-/// [`crate::uml::Relation::for_kind`]; elsewhere it gets a closed arrowhead at `b`, except in WBS
-/// diagrams where it has none.
-pub fn connect_shapes(
-    d: &mut Diagram,
-    a: ElementId,
-    b: ElementId,
-) -> Result<Vec<ElementId>, String> {
+/// Checks that `a` and `b` can be linked as shapes: both exist, neither is a line, and they differ outside UML
+/// diagrams, where a self-link is a self-message or self-transition. Returns the localized reason when not.
+fn check_shape_ends(d: &Diagram, a: ElementId, b: ElementId) -> Result<(), String> {
     let (ea, eb) = (
         d.get(a).ok_or(tr!("core.link.missing_element"))?,
         d.get(b).ok_or(tr!("core.link.missing_element"))?,
@@ -197,24 +187,32 @@ pub fn connect_shapes(
     if a == b && !d.kind.is_uml() {
         return Err(tr!("core.link.two_different").into());
     }
-    let class = |e: &Element| match &e.kind {
-        ElementKind::Shape { shape } => shape.clone(),
-        _ => String::new(),
-    };
-    let eap_packages =
-        d.kind == DiagramKind::Wbs && class(ea) == "wbs_package" && class(eb) == "wbs_package";
-    if eap_packages {
-        let (ra, rb) = (ea.bounds, eb.bounds);
-        let mid = Point::new(
-            (ra.center().x + rb.center().x) / 2.0,
-            (ra.center().y + rb.center().y) / 2.0,
-        );
-        let bar = crate::shapes::def("wbs_bar").expect("the WBS bar is defined");
-        let bar = create_shape(d, bar, mid);
-        let l1 = add_line(d, a, bar, true);
-        let l2 = add_line(d, bar, b, true);
-        return Ok(vec![bar, l1, l2]);
+    Ok(())
+}
+
+/// Connects two shapes the way diagrams of their kind link shapes: through the kind's own `connect` in
+/// [`crate::kinds::KindSpec`] (a bar between WBS packages, styled BPMN flows, answered decision tree branches),
+/// or as [`link_shapes`] does in data diagrams.
+pub fn connect_shapes(
+    d: &mut Diagram,
+    a: ElementId,
+    b: ElementId,
+) -> Result<Vec<ElementId>, String> {
+    let spec = d.kind.spec();
+    match spec.family {
+        crate::kinds::Family::Data => link_shapes(d, a, b),
+        _ => (spec.connect)(d, a, b),
     }
+}
+
+/// Links two shapes with a plain new line, the generic way of the shape diagram kinds (flowchart, activity, free).
+///
+/// Returns the ids created, or a localized error when an end is missing, is a
+/// line, or both are the same element outside UML diagrams, where a self-link is a
+/// self-message or self-transition. UML diagrams give the line the first relation of
+/// [`crate::uml::Relation::for_kind`]; elsewhere it starts out as the kind's [`NewLine`] says.
+pub fn link_shapes(d: &mut Diagram, a: ElementId, b: ElementId) -> Result<Vec<ElementId>, String> {
+    check_shape_ends(d, a, b)?;
     let line = add_line(d, a, b, true);
     if let Some(r) = crate::uml::Relation::default_for(d.kind) {
         if let Some(e) = d.get_mut(line) {
@@ -222,31 +220,55 @@ pub fn connect_shapes(
         }
         return Ok(vec![line]);
     }
-    let d_kind = d.kind;
+    let new_line = d.kind.spec().new_line;
     if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
-        match d_kind {
-            DiagramKind::Wbs | DiagramKind::Tree | DiagramKind::Network => {}
-            DiagramKind::OrgChart => l.path = LinePath::Orthogonal,
-            DiagramKind::MindMap => {
+        match new_line {
+            NewLine::Plain => {}
+            NewLine::Orthogonal => l.path = LinePath::Orthogonal,
+            NewLine::Curved => {
                 l.path = LinePath::Orthogonal;
                 l.bends = Bends::Curved;
             }
-            _ => {
+            NewLine::Arrow => {
                 l.b.arrow = true;
                 l.open_arrow = false;
             }
         }
     }
-    if d.kind == DiagramKind::Bpmn {
-        crate::bpmn::style_flow(d, line);
+    dress(d, line);
+    Ok(vec![line])
+}
+
+/// Connects two shapes of a WBS diagram: two packages are joined through a new `wbs_bar` shape (returned first,
+/// then the two lines); anything else as [`link_shapes`] does.
+pub fn connect_wbs(d: &mut Diagram, a: ElementId, b: ElementId) -> Result<Vec<ElementId>, String> {
+    check_shape_ends(d, a, b)?;
+    let package = |id: ElementId| matches!(d.get(id).map(|e| &e.kind), Some(ElementKind::Shape { shape }) if shape == "wbs_package");
+    if !(package(a) && package(b)) {
+        return link_shapes(d, a, b);
     }
-    if let Some(answer) = branch_answer(d, a, line) {
-        if let Some(e) = d.get_mut(line) {
+    let (ra, rb) = (d.get(a).unwrap().bounds, d.get(b).unwrap().bounds);
+    let mid = Point::new(
+        (ra.center().x + rb.center().x) / 2.0,
+        (ra.center().y + rb.center().y) / 2.0,
+    );
+    let bar = crate::shapes::def("wbs_bar").expect("the WBS bar is defined");
+    let bar = create_shape(d, bar, mid);
+    let l1 = add_line(d, a, bar, true);
+    let l2 = add_line(d, bar, b, true);
+    Ok(vec![bar, l1, l2])
+}
+
+/// Connects two shapes of a decision tree as [`link_shapes`] does; a branch out of a question is labelled yes
+/// when it is the first, no when it is the second.
+pub fn connect_tree(d: &mut Diagram, a: ElementId, b: ElementId) -> Result<Vec<ElementId>, String> {
+    let ids = link_shapes(d, a, b)?;
+    if let Some(answer) = branch_answer(d, a, ids[0]) {
+        if let Some(e) = d.get_mut(ids[0]) {
             e.text = answer.into();
         }
     }
-    dress(d, line);
-    Ok(vec![line])
+    Ok(ids)
 }
 
 /// The answer a new branch `line` out of decision tree question `a` starts with: yes for the first branch, no
@@ -256,7 +278,7 @@ fn branch_answer(d: &Diagram, a: ElementId, line: ElementId) -> Option<&'static 
         d.get(a).map(|e| &e.kind),
         Some(ElementKind::Shape { shape }) if shape == "tree_question"
     );
-    if d.kind != DiagramKind::Tree || !question {
+    if !question {
         return None;
     }
     let before = d
@@ -319,4 +341,51 @@ pub fn add_card(d: &mut Diagram, line: ElementId, card: Card, at_b: bool) -> Ele
         Rect::new(0.0, 0.0, 35.0, 15.0),
         "",
     )
+}
+
+/// Adds a smart line from `a` to `b` with its arrow at `b`, labelled `card_a` at `a` and `card_b` at `b`.
+///
+/// Returns the line, the label at `a` and the label at `b`.
+pub fn add_link(
+    d: &mut Diagram,
+    a: ElementId,
+    b: ElementId,
+    card_a: Card,
+    card_b: Card,
+) -> [ElementId; 3] {
+    let line = add_line(d, a, b, true);
+    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
+        l.b.arrow = true;
+    }
+    let ca = add_card(d, line, card_a, false);
+    let cb = add_card(d, line, card_b, true);
+    [line, ca, cb]
+}
+
+/// Adds an empty copy of element `src` at `bounds`: same kind, look and layer, but no text, fields, notes, link,
+/// extras or lock, and not a container. A collection starts with its id field, as a new one does. Returns the
+/// copy, or `None` when `src` does not exist.
+pub fn blank_copy(d: &mut Diagram, src: ElementId, bounds: Rect) -> Option<ElementId> {
+    let mut e = d.get(src)?.clone();
+    let id = d.next_id();
+    e.id = id;
+    e.text.clear();
+    e.bounds = bounds;
+    e.locked = false;
+    e.container = false;
+    e.owner = None;
+    e.rich = None;
+    e.link.clear();
+    e.notes.clear();
+    e.dictionary.clear();
+    e.extra.clear();
+    let collection = matches!(e.kind, ElementKind::Table(_)) && d.kind == DiagramKind::Document;
+    if let ElementKind::Table(t) = &mut e.kind {
+        t.fields.clear();
+    }
+    d.elements.push(e);
+    if collection {
+        add_field(d, id, true, false);
+    }
+    Some(id)
 }

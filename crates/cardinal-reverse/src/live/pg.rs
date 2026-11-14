@@ -138,22 +138,22 @@ pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
     Ok(s)
 }
 
-/// Clears key names that equal PostgreSQL's automatic ones (`<table>_pkey`, `<table>_<cols>_key`, `<table>_<cols>_fkey`), so a round trip does not turn them into explicit names.
+/// Clears primary and unique key names that equal the ones PostgreSQL makes up ([`cardinal_sql::postgres_key_name`]), so a
+/// round trip does not turn them into explicit names. Foreign key names are kept: the migration code only knows
+/// PostgreSQL's naming for keys, and drops an unnamed foreign key under a name of its own.
 pub(crate) fn drop_default_names(s: &mut Schema) {
+    use cardinal_core::model::ConstraintKind;
+    use cardinal_sql::postgres_key_name;
     for t in &mut s.tables {
         if let Some(pk) = &mut t.primary_key {
-            if pk.name == format!("{}_pkey", t.name) {
+            if pk.name == postgres_key_name(&t.name, ConstraintKind::PrimaryKey, &[]) {
                 pk.name.clear();
             }
         }
         for u in &mut t.uniques {
-            if u.name == format!("{}_{}_key", t.name, u.columns.join("_")) {
+            let cols: Vec<&str> = u.columns.iter().map(String::as_str).collect();
+            if u.name == postgres_key_name(&t.name, ConstraintKind::Unique, &cols) {
                 u.name.clear();
-            }
-        }
-        for f in &mut t.foreign_keys {
-            if f.name == format!("{}_{}_fkey", t.name, f.columns.join("_")) {
-                f.name.clear();
             }
         }
     }

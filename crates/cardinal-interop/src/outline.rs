@@ -2,6 +2,8 @@ use cardinal_core::edit::create_shape;
 use cardinal_core::mind;
 use cardinal_core::{shapes, Diagram, DiagramKind, ElementId, Point};
 
+use crate::util::one_line;
+
 /// One topic of an outline: how deep it sits (zero for the top) and its text.
 pub type Topic = (usize, String);
 
@@ -116,11 +118,6 @@ pub fn markdown_from_mind(d: &Diagram) -> String {
         out.push('\n');
     }
     out.trim_end().to_string() + "\n"
-}
-
-/// `text` on a single line.
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

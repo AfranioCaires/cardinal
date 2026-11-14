@@ -9,11 +9,21 @@
 use std::collections::HashMap;
 
 use cardinal_core::{DiagramKind, Point, Rect};
-use cardinal_legacy::xml::{self, XmlNode};
-use cardinal_legacy::zip;
+use cardinal_readers::text::decode_text;
+use cardinal_readers::xml::{self, XmlNode};
+use cardinal_readers::zip;
 
-use crate::model::{draw, EdgeView, Model, NodeView};
+use cardinal_i18n::tr;
+
+use crate::model::{self, draw, EdgeView, Model, NodeView};
 use crate::{build, xmi2, Error, Import, Page};
+
+/// The parts of an archive read as XML: the model, its diagrams and the safety notations.
+fn is_xml_part(name: &str) -> bool {
+    [".auml", ".axmi", ".gsn", ".stamp", "notation"]
+        .iter()
+        .any(|s| name.ends_with(s))
+}
 
 /// Whether `bytes` is an Astah `.axmz` archive.
 pub fn looks_like(bytes: &[u8]) -> bool {
@@ -24,14 +34,26 @@ pub fn looks_like(bytes: &[u8]) -> bool {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    let files: Vec<(String, XmlNode)> = zip::entries(bytes)
-        .iter()
-        .filter_map(|e| {
-            let b = zip::extract(bytes, e)?;
-            let doc = xml::parse(&xml::decode_text(&b)).ok()?;
-            Some((e.name.clone(), doc))
-        })
-        .collect();
+    let mut warnings = Vec::new();
+    let mut files: Vec<(String, XmlNode)> = Vec::new();
+    // Every XML entry is read for the names of elements; only the parts drawn from are reported when unreadable.
+    for e in zip::entries(bytes) {
+        let doc = zip::extract(bytes, &e)
+            .ok_or(None)
+            .and_then(|b| xml::parse(&decode_text(&b)).map_err(Some));
+        match doc {
+            Ok(doc) => files.push((e.name.clone(), doc)),
+            Err(_) if !is_xml_part(&e.name) => {}
+            Err(None) => warnings.push(tr!(
+                "uml.warn.unreadable_part",
+                part = e.name,
+                error = tr!("uml.error.unreadable")
+            )),
+            Err(Some(err)) => {
+                warnings.push(tr!("uml.warn.unreadable_part", part = e.name, error = err))
+            }
+        }
+    }
     fn file<'a>(
         files: &'a [(String, XmlNode)],
         suffix: &'a str,
@@ -41,7 +63,9 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             .filter(move |(n, _)| n.ends_with(suffix))
             .map(|(_, d)| d)
     }
-    let model_doc = file(&files, ".auml").next().ok_or(Error::Empty)?;
+    let model_doc = file(&files, ".auml")
+        .next()
+        .ok_or_else(|| Error::Missing(".auml".into()))?;
     let model = xmi2::read_model(model_doc);
     // Names of everything with an id, for parts and other elements the UML model keeps inside others.
     let mut names = HashMap::new();
@@ -49,7 +73,6 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     for (_, d) in &files {
         collect_names(d, &mut names, &mut flows);
     }
-    let mut warnings = Vec::new();
     let mut pages = Vec::new();
     for d in file(&files, ".axmi") {
         for dg in roots(d).filter(|n| n.name.ends_with("Diagram")) {
@@ -59,23 +82,15 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             .filter(|n| n.name.ends_with("Table") || n.name.ends_with("Matrix"))
             .count();
         if tables > 0 {
-            warnings.push(format!("{tables} table or matrix view(s) were not imported; their elements are in the model"));
+            warnings.push(tr!("uml.warn.table_views", count = tables));
         }
     }
-    for suffix in ["notation"] {
-        for (_, d) in files.iter().filter(|(n, _)| n.ends_with(suffix)) {
-            for dg in roots(d).filter(|n| n.children.iter().any(|c| c.name == "ownedElement")) {
-                pages.push(notation_page(dg, &names, &mut warnings));
-            }
+    for d in file(&files, "notation") {
+        for dg in roots(d).filter(|n| n.children.iter().any(|c| c.name == "ownedElement")) {
+            pages.push(notation_page(dg, &names, &mut warnings));
         }
     }
-    if pages.is_empty() {
-        pages = crate::model::auto_pages(&model);
-    }
-    if pages.is_empty() {
-        return Err(Error::Empty);
-    }
-    Ok(Import { pages, warnings })
+    model::finish(&model, pages, warnings)
 }
 
 /// The top-level elements of an XMI file (under `xmi:XMI`, or the root itself).
@@ -148,28 +163,13 @@ fn f(n: &XmlNode, k: &str) -> f32 {
     n.attr(k).and_then(|v| v.parse().ok()).unwrap_or(0.0)
 }
 
-fn kind_named(tag: &str) -> DiagramKind {
-    let t = tag.to_ascii_lowercase();
-    if t.contains("usecase") {
-        DiagramKind::UseCase
-    } else if t.contains("sequence") {
-        DiagramKind::Sequence
-    } else if t.contains("statemachine") || t.contains("state") {
-        DiagramKind::State
-    } else if t.contains("activity") {
-        DiagramKind::Activity
-    } else {
-        DiagramKind::Class
-    }
-}
-
 fn fill_of(p: &XmlNode) -> Option<cardinal_core::Color> {
     let style = p.child("localStyle")?;
     let e = style
         .children
         .iter()
         .find(|e| e.attr("key") == Some("fill.color"))?;
-    build::color(e.attr("value")?, &["#FFFFCC", "#FFFFFF"])
+    build::color(e.attr("value")?, &build::ASTAH_DEFAULT_FILLS)
 }
 
 /// A SysML or UML diagram of `sysml-model.axmi`.
@@ -181,7 +181,7 @@ fn sysml_page(
     warnings: &mut Vec<String>,
 ) -> Page {
     let name = dg.attr("name").unwrap_or("").to_string();
-    let kind = kind_named(&dg.name);
+    let kind = build::kind_from_name(&dg.name).unwrap_or(DiagramKind::Class);
     let mut nodes = Vec::new();
     let mut index = HashMap::new();
     let mut edges_raw = Vec::new();
@@ -352,17 +352,13 @@ fn notation_page(dg: &XmlNode, names: &HashMap<String, Named>, warnings: &mut Ve
         } else {
             model.text.clone()
         };
+        // GSN notation; goals, strategies and the STAMP control structure are plain rectangles.
         let shape = match model.kind.as_str() {
-            "Goal" | "Away_Goal" => "free_rectangle",
-            "Strategy" => "free_rectangle",
             "Solution" | "Away_Solution" => "free_circle",
             "Context" | "Away_Context" => "free_rounded_rectangle",
             "Assumption" | "Justification" => {
                 text = format!("{text}\n{}", &model.kind[..1]);
                 "free_circle"
-            }
-            "Component" | "Controller" | "ControlledProcess" | "Actuator" | "Sensor" => {
-                "free_rectangle"
             }
             _ => "free_rectangle",
         };

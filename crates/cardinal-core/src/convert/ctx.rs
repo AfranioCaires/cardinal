@@ -114,7 +114,7 @@ impl<'a> Ctx<'a> {
     }
 
     pub(super) fn add_field(&mut self, t: usize, mut f: WField) -> usize {
-        f.name = crate::names::unique_suffixed(&f.name, "_", |c| {
+        f.name = crate::codec::unique_name(&f.name, "_", |c| {
             self.tables[t]
                 .fields
                 .iter()
@@ -173,7 +173,7 @@ impl<'a> Ctx<'a> {
             let src = self.tables[from].fields[k].clone();
             let f = WField {
                 name: src.name.clone(),
-                ty: src.ty.clone(),
+                ty: crate::model::referencing_type(&src.ty),
                 complement: String::new(),
                 unique: false,
                 pk: as_pk,
@@ -307,28 +307,10 @@ pub(super) fn leaves<'a, 'b>(n: &'b AttrNode<'a>, out: &mut Vec<&'b AttrNode<'a>
     }
 }
 
-pub(super) fn is_entity(k: &ElementKind) -> bool {
-    matches!(k, ElementKind::Entity | ElementKind::AssociativeEntity)
-}
-
 pub(super) fn legs(d: &Diagram, rel: ElementId) -> Vec<(ElementId, Card, ElementId)> {
-    d.lines_of(rel)
-        .filter_map(|le| {
-            let l = le.line()?;
-            let other = if l.a.element == Some(rel) {
-                l.b.element?
-            } else {
-                l.a.element?
-            };
-            if !is_entity(&d.get(other)?.kind) {
-                return None;
-            }
-            let card = match d.card_of_line(le.id).map(|c| &c.kind) {
-                Some(ElementKind::Cardinality(c)) => c.card,
-                _ => Card::ZeroMany,
-            };
-            Some((other, card, le.id))
-        })
+    d.legs(rel)
+        .into_iter()
+        .map(|l| (l.entity, l.card.unwrap_or(Card::ZeroMany), l.line))
         .collect()
 }
 

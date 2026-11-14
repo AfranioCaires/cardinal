@@ -10,10 +10,35 @@ fn sanitizes_like_legacy() {
 }
 
 #[test]
-fn referential_actions() {
-    assert_eq!(on_delete(Card::OneOne, false), "RESTRICT");
-    assert_eq!(on_delete(Card::ZeroOne, true), "SET NULL");
-    assert_eq!(on_delete(Card::ZeroMany, true), "NO ACTION");
+fn foreign_keys_delete_by_how_optional_the_link_is() {
+    use crate::edit;
+    let on_delete = |customer: Card, order: Card| {
+        let mut d = Diagram::new(DiagramKind::Conceptual, "t");
+        let c = edit::create(&mut d, ElementKind::Entity, Point::new(0.0, 0.0));
+        let o = edit::create(&mut d, ElementKind::Entity, Point::new(400.0, 0.0));
+        d.get_mut(c).unwrap().text = "Customer".into();
+        d.get_mut(o).unwrap().text = "Order".into();
+        edit::add_attribute(&mut d, c, "*id: INT");
+        edit::add_attribute(&mut d, o, "*number: INT");
+        let made = edit::connect_conceptual(&mut d, c, o).unwrap();
+        for (label, card) in [(made[2], customer), (made[4], order)] {
+            if let Some(ElementKind::Cardinality(l)) = d.get_mut(label).map(|e| &mut e.kind) {
+                l.card = card;
+            }
+        }
+        convert(&d, &Options::default())
+            .logical
+            .elements
+            .iter()
+            .filter_map(|e| e.table())
+            .flat_map(|t| &t.constraints)
+            .filter(|c| c.kind == ConstraintKind::ForeignKey)
+            .map(|c| c.on_delete.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(on_delete(Card::ZeroMany, Card::OneOne), ["CASCADE"]);
+    assert_eq!(on_delete(Card::ZeroMany, Card::ZeroOne), ["SET NULL"]);
+    assert_eq!(on_delete(Card::OneMany, Card::OneOne), ["RESTRICT"]);
 }
 
 #[test]

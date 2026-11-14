@@ -48,7 +48,21 @@ pub enum Tool {
 
 /// The tools that join shapes in diagrams of kind `k`: drawn arrows and lines on free boards, links elsewhere.
 fn links(k: DiagramKind) -> &'static [Tool] {
-    [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][crate::canvas::draws_lines(k) as usize]
+    [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][k.spec().free_lines as usize]
+}
+
+/// Indexes into [`cardinal_core::shapes::SHAPES`] of the shapes the tool rail offers for diagrams of kind `k`, in
+/// rail order, which the digit shortcuts follow: every shape of the kind but the image and bare service icon, placed
+/// another way, and the DFD bubble, which the process stands for.
+fn rail_shapes(k: DiagramKind) -> impl Iterator<Item = u8> {
+    use cardinal_core::shapes::{Dfd, Glyph, SHAPES};
+    SHAPES
+        .iter()
+        .enumerate()
+        .filter(move |(_, d)| {
+            d.kind == k && d.glyph != Glyph::Service && d.glyph != Glyph::Dfd(Dfd::Bubble)
+        })
+        .map(|(i, _)| i as u8)
 }
 
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -92,30 +106,17 @@ impl Tool {
                 Tool::Comment,
             ],
             _ => {
-                let shapes = cardinal_core::shapes::SHAPES
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, d)| {
-                        d.kind == k
-                            && d.glyph != cardinal_core::shapes::Glyph::Service
-                            && d.glyph
-                                != cardinal_core::shapes::Glyph::Dfd(
-                                    cardinal_core::shapes::Dfd::Bubble,
-                                )
-                    })
-                    .map(|(i, _)| Tool::Shape(i as u8));
-                let sketching = matches!(
-                    k,
-                    DiagramKind::Free | DiagramKind::SystemDesign | DiagramKind::Excalidraw
-                );
+                let shapes = rail_shapes(k).map(Tool::Shape);
+                let spec = k.spec();
+                let sketching = spec.pen;
                 [Tool::Select, Tool::Hand]
                     .into_iter()
                     .chain(sketching.then_some(Tool::Lasso))
                     .chain(shapes)
                     .chain(links(k).iter().copied())
                     .chain([Tool::FreeText])
-                    .chain((k != DiagramKind::Excalidraw).then_some(Tool::Text))
-                    .chain((k != DiagramKind::Excalidraw).then_some(Tool::Comment))
+                    .chain((!spec.whiteboard).then_some(Tool::Text))
+                    .chain((!spec.whiteboard).then_some(Tool::Comment))
                     .chain(sketching.then_some(Tool::Pen))
                     .chain(sketching.then_some(Tool::Eraser))
                     .collect()
@@ -158,9 +159,9 @@ impl Tool {
             Tool::Lasso => "Q",
             Tool::Arrow => "A",
             Tool::Line => "L",
-            Tool::Shape(_) => self
-                .shape()
-                .and_then(|d| cardinal_core::shapes::for_kind(d.kind).position(|o| o.id == d.id))
+            Tool::Shape(i) => cardinal_core::shapes::SHAPES
+                .get(i as usize)
+                .and_then(|d| rail_shapes(d.kind).position(|o| o == i))
                 .and_then(|n| DIGITS.get(n).copied())
                 .unwrap_or(""),
         }
@@ -490,6 +491,20 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shape_digits_count_the_shapes_on_the_rail() {
+        for k in [DiagramKind::SystemDesign, DiagramKind::Dfd, DiagramKind::Flowchart] {
+            let keys: Vec<&str> = Tool::for_kind(k)
+                .into_iter()
+                .filter(|t| matches!(t, Tool::Shape(_)))
+                .map(Tool::key)
+                .collect();
+            for (n, key) in keys.iter().enumerate().take(DIGITS.len()) {
+                assert_eq!(*key, DIGITS[n], "{k:?}");
+            }
+        }
+    }
 
     #[test]
     fn free_boards_draw_arrows_and_lines_instead_of_linking() {

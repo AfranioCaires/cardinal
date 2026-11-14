@@ -21,7 +21,7 @@ pub(super) fn convert_attributes(cx: &mut Ctx, owner: &Element, t: usize, tree: 
         let composite = !a.children.is_empty();
         let max_n = a.attr.card_max.trim().eq_ignore_ascii_case("n");
         let max_k: usize = a.attr.card_max.trim().parse().unwrap_or(1);
-        let multi = a.attr.multivalued && (max_n || max_k > 1);
+        let multi = a.attr.is_multivalued();
         if !composite && !multi {
             let f = cx.plain(&a.el.text, &a.attr.data_type, a.attr.identifier, Some(a.el));
             cx.add_field(t, f);

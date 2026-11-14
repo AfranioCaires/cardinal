@@ -8,7 +8,6 @@ use crate::graph::{self, AttrNode};
 /// Entities, relationships and unattached attributes of a conceptual diagram, in print order.
 ///
 /// Shared with the layout matcher so keys and text agree.
-// Shared with the layout matcher so keys and text agree.
 pub(crate) struct ConceptualWalk<'a> {
     pub entities: Vec<(&'a Element, Vec<AttrNode<'a>>)>,
     pub relationships: Vec<(&'a Element, Vec<AttrNode<'a>>)>,
@@ -21,7 +20,7 @@ pub(crate) struct ConceptualWalk<'a> {
 pub(crate) fn walk(d: &Diagram) -> ConceptualWalk<'_> {
     let mut seen = HashSet::new();
     let mut entities = Vec::new();
-    for e in d.elements.iter().filter(|e| graph::is_entity(&e.kind)) {
+    for e in d.elements.iter().filter(|e| e.kind.is_entity()) {
         let a = graph::attr_tree(d, e.id, &mut seen);
         entities.push((e, a));
     }

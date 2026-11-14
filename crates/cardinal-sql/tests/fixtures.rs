@@ -1,3 +1,5 @@
+mod common;
+
 use cardinal_core::convert::{convert, Options as ConvOptions};
 use cardinal_core::{Diagram, DiagramKind};
 use cardinal_sql::{generate, Dialect, Options, Severity};
@@ -34,37 +36,47 @@ fn logical_fixtures() -> Vec<(String, Diagram)> {
 }
 
 #[test]
-fn generic_matches_legacy_generator_byte_for_byte() {
+fn generic_script_of_every_fixture() {
     let all = logical_fixtures();
     assert!(all.len() >= 4, "too few fixtures: {}", all.len());
-    let mut tables = 0;
     for (name, d) in &all {
-        let legacy = cardinal_core::sql::generate(d);
-        let new = generate(d, Dialect::Generic, &Options::default());
-        assert_eq!(new.text, legacy.text, "{name}");
-        let lm: Vec<&str> = legacy.problems.iter().map(|p| p.message.as_str()).collect();
-        let nm: Vec<&str> = new.problems.iter().map(|p| p.message.as_str()).collect();
-        assert_eq!(nm, lm, "{name}");
-        let le: Vec<_> = legacy.problems.iter().map(|p| p.table).collect();
-        let ne: Vec<_> = new.problems.iter().map(|p| p.element).collect();
-        assert_eq!(ne, le, "{name}");
-        tables += d.elements.iter().filter(|e| e.table().is_some()).count();
+        let stem: String = name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        common::snapshot(
+            &format!("fixture_{stem}"),
+            &generate(d, Dialect::Generic, &Options::default()).text,
+        );
     }
-    assert!(tables > 10);
 }
 
 #[test]
-fn generic_matches_legacy_with_prefix_and_separator() {
+fn generic_prefix_and_separator_apply_to_every_statement() {
     for (name, mut d) in logical_fixtures() {
         d.extra
             .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), "tb_".into());
         d.extra.insert(
             cardinal_core::extra::STATEMENT_SEPARATOR.into(),
-            "\nGO".into(),
+            "
+GO"
+            .into(),
         );
+        let text = generate(&d, Dialect::Generic, &Options::default()).text;
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("CREATE TABLE ") {
+                assert!(rest.starts_with("tb_"), "{name}: {line}");
+            }
+            assert!(!line.ends_with(';'), "{name}: {line}");
+        }
         assert_eq!(
-            generate(&d, Dialect::Generic, &Options::default()).text,
-            cardinal_core::sql::generate(&d).text,
+            text.matches(
+                "
+GO
+"
+            )
+            .count(),
+            text.matches("CREATE TABLE ").count() + text.matches("ALTER TABLE ").count(),
             "{name}"
         );
     }
@@ -103,7 +115,6 @@ fn every_dialect_handles_every_fixture() {
 fn rich_fixture_in_postgres_and_sqlite() {
     let d = convert(&fixture("rich.brM3"), &ConvOptions::default()).logical;
     let pg = generate(&d, Dialect::PostgreSql, &Options::default()).text;
-    eprintln!("{pg}");
     assert!(pg.starts_with(&format!("/* {} (PostgreSQL): */\n", d.name)));
     assert!(pg.contains("REFERENCES Cliente (Codigo)"));
     let pos = |s: &str| {
@@ -112,7 +123,6 @@ fn rich_fixture_in_postgres_and_sqlite() {
     };
     assert!(pos("Cliente") < pos("Pedido"));
     let lite = generate(&d, Dialect::Sqlite, &Options::default()).text;
-    eprintln!("{lite}");
     assert!(!lite.contains("ALTER TABLE"));
     assert!(lite.contains("FOREIGN KEY (fk_Cliente_Codigo) REFERENCES Cliente (Codigo)"));
 }
@@ -121,7 +131,6 @@ fn rich_fixture_in_postgres_and_sqlite() {
 fn legacy_logical_fixture_per_dialect() {
     let d = fixture("logico_funcionario.brM3");
     let ms = generate(&d, Dialect::SqlServer, &Options::default()).text;
-    eprintln!("{ms}");
     assert!(ms.contains("CREATE TABLE Funcionário ("));
     assert!(ms.contains("ID INT CONSTRAINT PK_Funcionário PRIMARY KEY"));
     assert!(ms.contains("FOREIGN KEY (ID_RESPONSAVEL)\n    REFERENCES Funcionário (ID)"));

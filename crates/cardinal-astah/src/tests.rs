@@ -116,24 +116,12 @@ fn enumerations_and_members_render_as_text() {
     assert_eq!(ops, 5);
 }
 
-#[test]
-fn relationship_ends_get_crows_feet() {
-    use cardinal_core::Marker;
-    assert_eq!(crate::er::marker("1"), Marker::MandatoryOne);
-    assert_eq!(crate::er::marker("0..1"), Marker::ZeroOrOne);
-    assert_eq!(crate::er::marker("0..*"), Marker::ZeroOrMany);
-    assert_eq!(crate::er::marker("1..*"), Marker::OneOrMany);
-    assert_eq!(crate::er::marker(""), Marker::None);
-}
-
 /// Reads every Astah project in the folder named by `ASTAH_CORPUS`: none may fail, and every line must be
 /// attached unless Astah itself leaves it free. Run with `cargo test -p cardinal-astah -- --ignored`.
 #[test]
 #[ignore = "needs a folder of .asta files in ASTAH_CORPUS"]
 fn reads_a_corpus_of_real_projects() {
-    let Ok(dir) = std::env::var("ASTAH_CORPUS") else {
-        return;
-    };
+    let dir = std::env::var("ASTAH_CORPUS").expect("ASTAH_CORPUS is not set");
     let mut read_files = 0;
     for f in std::fs::read_dir(dir).unwrap() {
         let path = f.unwrap().path();

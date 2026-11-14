@@ -6,7 +6,6 @@
 //! conventions used for composite attribute paths and multivalued cardinalities; change both together.
 
 // Entity aliases need Mermaid >= 10.5.
-// Crow's-foot marks come straight from the Heuser labels: the mark next to an entity says how many instances of that entity relate to one instance of the other side.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,7 +15,8 @@ use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
 /// Exports `d` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
-/// Mermaid draws, a [`crate::flowchart()`] for the other shape kinds, an `erDiagram` otherwise.
+/// Mermaid draws, a [`crate::flowchart()`] for the other kinds drawn with the shape catalogue
+/// ([`DiagramKind::SHAPE_KINDS`]), an `erDiagram` otherwise.
 ///
 /// Logical diagrams list each table with `PK`/`FK`/`UK` markers and draw one line per foreign key
 /// (solid when the key is part of the primary key, dotted otherwise). Any other kind is treated as conceptual:
@@ -28,12 +28,7 @@ pub fn mermaid(d: &Diagram) -> String {
         return uml;
     }
     match d.kind {
-        DiagramKind::Flowchart
-        | DiagramKind::Activity
-        | DiagramKind::Wbs
-        | DiagramKind::Free
-        | DiagramKind::SystemDesign
-        | DiagramKind::Excalidraw => crate::flowchart(d),
+        k if !k.is_data() => crate::flowchart(d),
         DiagramKind::Logical => logical(d),
         _ => conceptual(d),
     }
@@ -41,12 +36,7 @@ pub fn mermaid(d: &Diagram) -> String {
 
 /// Writes the optional YAML title front matter and the `erDiagram` keyword.
 fn header(d: &Diagram) -> String {
-    let mut s = String::new();
-    if !d.name.trim().is_empty() {
-        s.push_str(&format!("---\ntitle: \"{}\"\n---\n", plain_quote(&d.name)));
-    }
-    s.push_str("erDiagram\n");
-    s
+    util::mermaid_title(&d.name) + "erDiagram\n"
 }
 
 /// Renders an entity declaration: the bare id, or `id["label"]` when the label differs.
@@ -62,7 +52,6 @@ fn entity_ref(id: &str, label: &str) -> String {
 ///
 /// The grammar is `[A-Za-z_*][A-Za-z0-9_\-()\[\]]*`, so other characters become `_`
 /// and a leading digit gets a `_` prefix.
-// Mermaid attribute words: `[A-Za-z_*][A-Za-z0-9_\-()\[\]]*`.
 pub(crate) fn word(s: &str, fallback: &str) -> String {
     let w: String = cardinal_core::convert::sanitize(s.trim())
         .chars()
@@ -175,7 +164,7 @@ fn conceptual(d: &Diagram) -> String {
     let mut seen = HashSet::new();
     let mut boxes: Vec<(ElementId, Vec<AttrNode>)> = Vec::new();
     let mut names: Vec<(ElementId, &str)> = Vec::new();
-    for e in d.elements.iter().filter(|e| graph::is_entity(&e.kind)) {
+    for e in d.elements.iter().filter(|e| e.kind.is_entity()) {
         names.push((e.id, &e.text));
     }
     for e in d
@@ -190,7 +179,7 @@ fn conceptual(d: &Diagram) -> String {
     for e in d
         .elements
         .iter()
-        .filter(|e| graph::is_entity(&e.kind) || matches!(e.kind, ElementKind::Relationship))
+        .filter(|e| e.kind.is_entity() || matches!(e.kind, ElementKind::Relationship))
     {
         attrs_of.insert(e.id, graph::attr_tree(d, e.id, &mut seen));
     }
@@ -202,8 +191,8 @@ fn conceptual(d: &Diagram) -> String {
     let reified =
         |r: &Element| -> bool { graph::legs(d, r.id).len() != 2 || with_attrs.contains(&r.id) };
     for e in &d.elements {
-        let is_box = graph::is_entity(&e.kind)
-            || (matches!(e.kind, ElementKind::Relationship) && reified(e));
+        let is_box =
+            e.kind.is_entity() || (matches!(e.kind, ElementKind::Relationship) && reified(e));
         if !is_box {
             continue;
         }

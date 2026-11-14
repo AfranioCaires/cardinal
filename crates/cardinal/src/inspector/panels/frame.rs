@@ -3,10 +3,11 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
 
 use super::row;
-use super::sketch::{dash_of, index_of, set_dash, set_width, width_of, DASHES, STROKES, WIDTHS};
+use super::sketch::{dash_of, index_of, set_dash, set_width, width_of, STROKES, WIDTHS};
 use crate::inspector::colors::swatch;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
+use cardinal_core::extra::StrokeStyle;
 
 impl Workspace {
     /// The frame of an image: a border in one of the quick colors or none, its width and dash while there is one, and
@@ -57,12 +58,12 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&DASHES, &dash_of(e), 0),
+                index_of(&StrokeStyle::ALL, &dash_of(e), 0),
                 cx,
-                |e, i| set_dash(e, DASHES[i]),
+                |e, i| set_dash(e, StrokeStyle::ALL[i]),
             ));
         }
-        let round = e.extra.get(extra::EDGES).is_some_and(|v| v == "round");
+        let round = extra::rounded(&e.extra);
         out.push(self.sketch_pick(
             t,
             "frame-edges",
@@ -75,11 +76,7 @@ impl Workspace {
             cx,
             |e, i| {
                 e.style.corner_radius = None;
-                if i == 1 {
-                    e.extra.insert(extra::EDGES.into(), "round".into());
-                } else {
-                    e.extra.remove(extra::EDGES);
-                }
+                extra::set_rounded(&mut e.extra, i == 1);
             },
         ));
         out

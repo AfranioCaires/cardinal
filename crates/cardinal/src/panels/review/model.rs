@@ -101,7 +101,7 @@ impl Review {
 /// Converts `source` with `opts` and lays the logical result out.
 pub(super) fn laid_out(source: &Diagram, opts: &Options) -> convert::Conversion {
     let mut c = convert::convert(source, opts);
-    cardinal_layout::layout_logical(&mut c.logical, &Default::default());
+    cardinal_layout::arrange(&mut c.logical, &Default::default());
     c
 }
 

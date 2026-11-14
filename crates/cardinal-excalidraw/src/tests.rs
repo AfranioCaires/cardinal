@@ -210,6 +210,43 @@ fn shapes_keep_their_angle_both_ways() {
 }
 
 #[test]
+fn shapes_take_the_excalidraw_type_of_their_outline_and_read_back() {
+    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Bpmn, "x");
+    let shapes = [
+        ("bpmn_gateway", "diamond"),
+        ("bpmn_start", "ellipse"),
+        ("dfd_bubble", "ellipse"),
+        ("bpmn_task", "rectangle"),
+    ];
+    for (i, (shape, _)) in shapes.iter().enumerate() {
+        let kind = ElementKind::Shape {
+            shape: shape.to_string(),
+        };
+        let r = cardinal_core::Rect::new(i as f32 * 100.0, 0.0, 60.0, 60.0);
+        d.add(kind, r, "");
+    }
+    let json = write(&d);
+    let out: Value = serde_json::from_str(&json).unwrap();
+    let types: Vec<&str> = out["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types, shapes.map(|(_, t)| t));
+    let back = read(&json).unwrap().diagram;
+    let ids: Vec<&str> = back
+        .elements
+        .iter()
+        .map(|e| match &e.kind {
+            ElementKind::Shape { shape } => shape.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert_eq!(ids, shapes.map(|(s, _)| s));
+}
+
+#[test]
 fn frames_hold_their_shapes_both_ways() {
     let scene = r#"{"type": "excalidraw", "elements": [
       { "id": "f", "type": "frame", "x": 0, "y": 0, "width": 300, "height": 200, "name": "Login" },

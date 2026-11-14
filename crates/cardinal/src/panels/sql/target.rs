@@ -1,34 +1,16 @@
 //! Output targets of the SQL panel and the project settings that select them.
-//!
-//! Settings written before the English rename (`dialeto_sql`, `prisma_versao`, `prisma_banco`) are still read through [`setting`] and removed when the new key is written.
+
 use super::*;
 
-pub(super) const DIALECT_KEY: &str = "sql_target";
-pub(super) const LEGACY_DIALECT_KEY: &str = "dialeto_sql";
-
-pub(super) const PRISMA_VERSION_KEY: &str = "prisma_version";
-const LEGACY_PRISMA_VERSION_KEY: &str = "prisma_versao";
-
-pub(super) const PRISMA_PROVIDER_KEY: &str = "prisma_provider";
-const LEGACY_PRISMA_PROVIDER_KEY: &str = "prisma_banco";
-
-pub(super) fn legacy_key(key: &str) -> Option<&'static str> {
-    match key {
-        DIALECT_KEY => Some(LEGACY_DIALECT_KEY),
-        PRISMA_VERSION_KEY => Some(LEGACY_PRISMA_VERSION_KEY),
-        PRISMA_PROVIDER_KEY => Some(LEGACY_PRISMA_PROVIDER_KEY),
-        _ => None,
-    }
-}
+pub(crate) const DIALECT_KEY: &str = "sql_target";
+pub(crate) const PRISMA_VERSION_KEY: &str = "prisma_version";
+pub(crate) const PRISMA_PROVIDER_KEY: &str = "prisma_provider";
 
 pub(super) fn setting<'a>(
     settings: &'a std::collections::BTreeMap<String, serde_json::Value>,
     key: &str,
 ) -> Option<&'a str> {
-    settings
-        .get(key)
-        .or_else(|| legacy_key(key).and_then(|k| settings.get(k)))
-        .and_then(|v| v.as_str())
+    settings.get(key).and_then(|v| v.as_str())
 }
 
 pub(super) fn prisma_options(

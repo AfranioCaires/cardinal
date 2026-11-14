@@ -1,20 +1,17 @@
 //! Text boxes and legends: free annotations that are not part of the model.
 
+use cardinal_core::extra::TextBox;
 use cardinal_core::{Element, Rect};
 
 use super::*;
 
 /// Draws a text element: an optional title, then one line of text per row, stopping at the bottom edge.
 ///
-/// The `text_kind` extra decides the frame: 0 is bare text, 3 has rounded corners, and anything else (the default) is a
-/// square-cornered note box. On Excalidraw boards text without a `text_kind` is bare, as Excalidraw draws it.
+/// The [`TextBox`] extra decides the frame, a square-cornered note box by default; on Excalidraw boards text without one
+/// is bare, as Excalidraw draws it.
 pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
     let Style { t, tc, b, .. } = *s;
-    let text_kind = e
-        .extra
-        .get(cardinal_core::extra::TEXT_KIND)
-        .and_then(|v| v.parse::<i32>().ok())
-        .unwrap_or(1);
+    let rounded = TextBox::of(&e.extra) == Some(TextBox::Rounded);
     if !cardinal_core::edit::bare_text(cx.d, e) {
         let f = e
             .style
@@ -30,7 +27,7 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
                 width: 1.0,
                 dash: None,
             }),
-            radius: if text_kind == 3 { 8.0 } else { 2.0 },
+            radius: if rounded { 8.0 } else { 2.0 },
         });
     }
     let mut y = b.y + 6.0;

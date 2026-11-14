@@ -37,8 +37,7 @@ impl Font {
     /// The monospace family shipped with the app, Excalidraw's "code" text.
     pub const CODE_FAMILY: &'static str = "Fira Mono";
 
-    // `style` is the java.awt.Font bitmask: 1 = bold, 2 = italic.
-    /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask.
+    /// Builds a font from brModelo 3 values; `style` is a `java.awt.Font` bitmask (1 bold, 2 italic).
     pub fn from_legacy(family: &str, size: f32, style: i32) -> Self {
         Self {
             family: family.to_string(),

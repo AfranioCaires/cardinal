@@ -17,10 +17,7 @@ pub(crate) fn label_is_bold(e: &Element) -> bool {
     }
     match &e.kind {
         cardinal_core::ElementKind::Entity | cardinal_core::ElementKind::Table(_) => true,
-        cardinal_core::ElementKind::Shape { shape } => matches!(
-            cardinal_core::shapes::glyph(shape),
-            Glyph::Lane | Glyph::Package | Glyph::Fragment | Glyph::Boundary | Glyph::Class
-        ),
+        cardinal_core::ElementKind::Shape { .. } => e.glyph().is_some_and(|g| g.bold_label()),
         _ => false,
     }
 }
@@ -45,7 +42,7 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
         frame(cx, e, s);
         return;
     }
-    if e.extra.contains_key(cardinal_core::extra::COLLAPSED) {
+    if cardinal_core::extra::collapsed(&e.extra) {
         super::topic::folded(cx, e, s);
     }
     if g == Glyph::Feature {
@@ -120,45 +117,22 @@ pub(super) fn glyph_shape(cx: &mut Ctx, e: &Element, shape: &str, s: &Style) {
     let parts = if whole.is_some() { Vec::new() } else { parts };
     let (parts, emblem) = service_emblem(e, g, b, parts);
     cx.out.extend(whole);
-    for part in parts {
-        let solid = part.solid;
-        let bare = g == Glyph::Bare;
-        cx.out.push(Prim::Path {
-            pts: part.pts,
-            closed: part.closed,
-            fill: if solid {
-                Some(ink)
-            } else {
-                (part.closed && !bare).then_some(fill)
-            },
-            stroke: if bare {
-                None
-            } else {
-                cx.stroke(ink).map(|st| Stroke {
-                    dash: part.dashed.then_some(DASH),
-                    ..st
-                })
-            },
-        });
-    }
+    let bare = g == Glyph::Bare;
+    cx.parts(parts, Some(fill).filter(|_| !bare), ink, !bare);
     cx.out.extend(emblem);
     if let Some(r) = label {
-        let (bold, align) = match g {
-            Glyph::Lane | Glyph::Package | Glyph::Fragment => (true, Align::Left),
-            Glyph::Boundary => (true, Align::Center),
-            _ => (false, Align::Center),
+        let align = match g {
+            Glyph::Lane | Glyph::Package | Glyph::Fragment => Align::Left,
+            _ => Align::Center,
         };
-        stacked(cx, e, r, tc, bold, align);
+        stacked(cx, e, r, tc, g.bold_label(), align);
     }
 }
 
 /// How round the corners of the image of `e` filling `b` are: its own radius, or the usual rounding when its edges
 /// are round.
 fn picture_radius(e: &Element, b: Rect) -> f32 {
-    let round = e
-        .extra
-        .get(cardinal_core::extra::EDGES)
-        .is_some_and(|v| v == "round");
+    let round = cardinal_core::extra::rounded(&e.extra);
     e.style
         .corner_radius
         .unwrap_or([0.0, crate::render::glyphs::rounded_radius(b)][round as usize])
@@ -250,7 +224,6 @@ fn partial_rect(cx: &mut Ctx, b: Rect, sides: cardinal_core::Sides, ink: Rgba, f
 /// Height of one line of a shape label, in diagram units.
 const LABEL_LINE: f32 = 15.0;
 
-/// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
 /// Draws the element's image or service icon filling `b`, or a dashed box when it has neither, with the label lines
 /// running down from just below it.
 fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
@@ -308,6 +281,7 @@ fn service(cx: &mut Ctx, e: &Element, b: Rect, ink: Rgba, tc: Rgba) {
     }
 }
 
+/// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
 pub(super) fn stacked(cx: &mut Ctx, e: &Element, r: Rect, tc: Rgba, bold: bool, align: Align) {
     let align = e.style.align.map_or(align, Align::from);
     let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
@@ -380,14 +354,8 @@ pub(super) fn outline_shape(cx: &mut Ctx, e: &Element, s: &Style) {
             stroke: cx.stroke(ink),
         }),
         layout::Outline::Diamond(r) => {
-            let c = r.center();
             cx.out.push(Prim::Path {
-                pts: vec![
-                    Point::new(c.x, r.y),
-                    Point::new(r.right(), c.y),
-                    Point::new(c.x, r.bottom()),
-                    Point::new(r.x, c.y),
-                ],
+                pts: r.diamond().to_vec(),
                 closed: true,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),

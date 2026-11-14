@@ -97,6 +97,15 @@ fn rich_fixture_survives_a_mermaid_round_trip() {
 }
 
 #[test]
+fn control_characters_in_names_are_escaped_in_the_dsl() {
+    let text = "erDiagram\n  p[\"Tab\there\"]\n  p ||--o{ Account : has\n";
+    let dsl = mermaid_to_dsl(text, None).unwrap();
+    assert!(dsl.contains("\"Tab\\there\""), "{dsl}");
+    let d = parse_mermaid(text).unwrap();
+    assert!(d.elements.iter().any(|e| e.text == "Tab\there"));
+}
+
+#[test]
 fn words_aliases_and_errors() {
     let d = parse_mermaid(
         "erDiagram\n  p[\"Pessoa Física\"]\n  p only one to zero or more Account : has\n",

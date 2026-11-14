@@ -4,16 +4,14 @@
 //! attributes (`name="Order"`, `visibility="private"`) or child tags named `Metaclass.property`
 //! (`UML:ModelElement.name`, `UML:Generalization.parent`) holding text or references (`xmi.idref`).
 //! Both spellings are read. Umbrello keeps its diagrams in an `XMI.extension` of the model, read by
-//! [`umbrello_pages`].
+//! [`crate::umbrello`].
 
 use std::collections::HashMap;
 
-use cardinal_core::{Color, DiagramKind, Point, Rect};
-use cardinal_legacy::xml::XmlNode;
+use cardinal_readers::xml::XmlNode;
 
 use crate::build;
-use crate::model::{draw, EdgeView, El, End, Feature, Model, NodeView, Param};
-use crate::Page;
+use crate::model::{El, End, Feature, Model, Param};
 
 /// The metaclass of a tag: `UML:Class` → `Class`, `Foundation.Core.Class` → `Class`.
 pub(crate) fn local(tag: &str) -> &str {
@@ -21,7 +19,7 @@ pub(crate) fn local(tag: &str) -> &str {
     t.rsplit('.').next().unwrap_or(t)
 }
 
-pub(crate) fn xid(n: &XmlNode) -> Option<&str> {
+fn xid(n: &XmlNode) -> Option<&str> {
     n.attr("xmi.id").or_else(|| n.attr("xmi:id"))
 }
 
@@ -72,7 +70,7 @@ fn first_ref(n: &XmlNode, key: &str) -> Option<String> {
 }
 
 /// Every descendant tag with metaclass `kind`.
-fn descendants<'a>(n: &'a XmlNode, kind: &str, out: &mut Vec<&'a XmlNode>) {
+pub(crate) fn descendants<'a>(n: &'a XmlNode, kind: &str, out: &mut Vec<&'a XmlNode>) {
     for c in &n.children {
         if local(&c.name) == kind {
             out.push(c);
@@ -97,20 +95,11 @@ fn multiplicity(n: &XmlNode) -> String {
     };
     let mut ranges = Vec::new();
     descendants(c, "MultiplicityRange", &mut ranges);
-    ranges
-        .iter()
-        .map(|r| {
-            let lo = text(r, "lower");
-            let hi = text(r, "upper");
-            let hi = if hi == "-1" { "*".to_string() } else { hi };
-            if lo == hi || lo.is_empty() {
-                hi
-            } else {
-                format!("{lo}..{hi}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+    build::multiplicity_ranges(
+        ranges
+            .iter()
+            .map(|r| build::multiplicity(Some(&text(r, "lower")), Some(&text(r, "upper")))),
+    )
 }
 
 /// The body of an expression property (`initialValue`, `guard`...).
@@ -375,7 +364,6 @@ fn element(n: &XmlNode, id: &str, kind: &str, name: String, owner: Option<&str>)
                         a => a.to_string(),
                     },
                     navigable: c.attr("isNavigable").map(|v| v == "true"),
-                    visibility: c.attr("visibility").unwrap_or("").to_string(),
                 })
                 .collect();
         }
@@ -472,239 +460,4 @@ fn element(n: &XmlNode, id: &str, kind: &str, name: String, owner: Option<&str>)
         _ => {}
     }
     e
-}
-
-/// A Java color name (ArgoUML, GEF) or `#RRGGBB`, ignoring the given defaults.
-pub(crate) fn color(v: &str, defaults: &[&str]) -> Option<Color> {
-    let v = v.trim();
-    if v.is_empty() || v == "none" || defaults.iter().any(|d| v.eq_ignore_ascii_case(d)) {
-        return None;
-    }
-    let rgb = match v.to_ascii_lowercase().as_str() {
-        "black" => (0, 0, 0),
-        "white" => (255, 255, 255),
-        "red" => (255, 0, 0),
-        "green" => (0, 255, 0),
-        "blue" => (0, 0, 255),
-        "yellow" => (255, 255, 0),
-        "orange" => (255, 200, 0),
-        "gray" | "grey" => (128, 128, 128),
-        "lightgray" | "lightgrey" => (192, 192, 192),
-        "darkgray" | "darkgrey" => (64, 64, 64),
-        "cyan" => (0, 255, 255),
-        "magenta" => (255, 0, 255),
-        "pink" => (255, 175, 175),
-        _ => return build::color(v, &[]),
-    };
-    if defaults
-        .iter()
-        .any(|d| build::color(d, &[]) == Some(Color(rgb.0, rgb.1, rgb.2, 255)))
-    {
-        return None;
-    }
-    Some(Color(rgb.0, rgb.1, rgb.2, 255))
-}
-
-/// The diagrams Umbrello keeps in the `XMI.extension` of its models.
-pub fn umbrello_pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
-    let mut diagrams = Vec::new();
-    descendants(doc, "diagram", &mut diagrams);
-    diagrams
-        .into_iter()
-        .filter(|d| d.child("widgets").is_some())
-        .map(|dg| umbrello_page(dg, m, warnings))
-        .collect()
-}
-
-fn umbrello_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
-    let name = dg.attr("name").unwrap_or("").to_string();
-    let kind = match dg.attr("type").unwrap_or("1") {
-        "2" => DiagramKind::UseCase,
-        "3" => DiagramKind::Sequence,
-        "5" => DiagramKind::State,
-        "6" => DiagramKind::Activity,
-        "9" => DiagramKind::Class,
-        _ => DiagramKind::Class,
-    };
-    let num = |n: &XmlNode, k: &str| n.attr(k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-    let mut nodes = Vec::new();
-    let mut index: HashMap<String, usize> = HashMap::new();
-    let defaults = ["#ffffff", "#000000", "#ffff00", "#ff0000"];
-    if let Some(ws) = dg.child("widgets") {
-        for w in &ws.children {
-            let rect = Rect::new(num(w, "x"), num(w, "y"), num(w, "width"), num(w, "height"));
-            let id = w.attr("xmi.id").map(str::to_string);
-            let mut v = NodeView {
-                model: id.clone().filter(|i| m.get(i).is_some()),
-                rect,
-                fill: (w.attr("usefillcolor") == Some("1"))
-                    .then(|| color(w.attr("fillcolor").unwrap_or(""), &defaults))
-                    .flatten(),
-                border: color(w.attr("linecolor").unwrap_or(""), &defaults),
-                ..NodeView::default()
-            };
-            match w.name.as_str() {
-                "notewidget" => {
-                    v.model = None;
-                    v.shape = Some(build::note_shape(kind));
-                    v.text = w.attr("text").unwrap_or("").to_string();
-                }
-                "floatingtext" => {
-                    // Labels of lines and messages are drawn with the lines.
-                    if w.attr("role").is_some_and(|r| r != "700") {
-                        continue;
-                    }
-                    v.model = None;
-                    v.shape = Some("free_text");
-                    v.text = w.attr("text").unwrap_or("").to_string();
-                }
-                "boxwidget" => {
-                    v.model = None;
-                    v.shape = Some("free_container");
-                    // Umbrello's box is a frame drawn behind other widgets.
-                    v.fill = None;
-                }
-                "objectwidget" if kind == DiagramKind::Sequence => {
-                    v.shape = Some("uml_lifeline");
-                    v.text = w.attr("instancename").unwrap_or("").to_string();
-                }
-                "statewidget" => {
-                    v.shape = Some(match w.attr("statetype").unwrap_or("0") {
-                        "1" => "uml_initial_state",
-                        "2" => "uml_final_state",
-                        "3" | "4" => "uml_fork_join",
-                        "5" => "uml_initial_state",
-                        "8" => "uml_choice",
-                        _ => "uml_state",
-                    });
-                    if v.model.is_none() {
-                        v.text = w.attr("statename").unwrap_or("").to_string();
-                    }
-                }
-                "activitywidget" => {
-                    v.shape = Some(match w.attr("activitytype").unwrap_or("1") {
-                        "0" => "activity_initial",
-                        "2" | "3" => "activity_final",
-                        "4" => "activity_decision",
-                        _ => "activity_action",
-                    });
-                    if v.model.is_none() {
-                        v.text = w.attr("activityname").unwrap_or("").to_string();
-                    }
-                }
-                "forkjoin" => {
-                    v.shape = Some(if kind == DiagramKind::Activity {
-                        "activity_fork_join"
-                    } else {
-                        "uml_fork_join"
-                    })
-                }
-                "combinedFragmentwidget" => {
-                    v.shape = Some("uml_fragment");
-                    v.text = w
-                        .attr("combinedFragmentname")
-                        .or_else(|| w.attr("CombinedFragmentname"))
-                        .unwrap_or("")
-                        .to_string();
-                }
-                "entitywidget" => {}
-                _ => {}
-            }
-            if v.model.is_none() && v.shape.is_none() {
-                v.shape = Some("free_rectangle");
-                v.text = w
-                    .attr("text")
-                    .or_else(|| w.attr("name"))
-                    .unwrap_or("")
-                    .to_string();
-            }
-            for k in ["xmi.id", "localid"] {
-                if let Some(i) = w.attr(k) {
-                    index.entry(i.to_string()).or_insert(nodes.len());
-                }
-            }
-            nodes.push(v);
-        }
-    }
-    let mut edges = Vec::new();
-    let ends = |w: &XmlNode| {
-        (
-            w.attr("widgetaid").and_then(|i| index.get(i)).copied(),
-            w.attr("widgetbid").and_then(|i| index.get(i)).copied(),
-        )
-    };
-    if let Some(assocs) = dg.child("associations") {
-        for w in &assocs.children {
-            let (from, to) = ends(w);
-            let mut points = Vec::new();
-            if let Some(lp) = w.child("linepath") {
-                for p in &lp.children {
-                    let x = p
-                        .attr("startx")
-                        .or_else(|| p.attr("endx"))
-                        .or_else(|| p.attr("x"));
-                    let y = p
-                        .attr("starty")
-                        .or_else(|| p.attr("endy"))
-                        .or_else(|| p.attr("y"));
-                    if let (Some(x), Some(y)) = (
-                        x.and_then(|v| v.parse().ok()),
-                        y.and_then(|v| v.parse().ok()),
-                    ) {
-                        points.push(Point::new(x, y));
-                    }
-                }
-            }
-            let model = w
-                .attr("xmi.id")
-                .filter(|i| m.get(i).is_some())
-                .map(str::to_string);
-            let note = [from, to]
-                .iter()
-                .flatten()
-                .any(|&i| nodes[i].shape.is_some_and(|s| s.ends_with("_note")));
-            edges.push(EdgeView {
-                model,
-                from,
-                to,
-                points,
-                color: color(w.attr("linecolor").unwrap_or(""), &defaults),
-                dashed: note,
-                ..EdgeView::default()
-            });
-        }
-    }
-    if let Some(msgs) = dg.child("messages") {
-        for w in &msgs.children {
-            let (from, to) = ends(w);
-            let y = num(w, "y");
-            let x = |i: Option<usize>| i.map(|i| nodes[i].rect.center().x).unwrap_or(0.0);
-            // The operation called, by id, or the message text itself.
-            let op = w.attr("operation").unwrap_or("");
-            let text = m
-                .elems
-                .values()
-                .flat_map(|e| e.operations.iter())
-                .find(|o| o.id == op)
-                .map(|o| format!("{}()", o.name))
-                .unwrap_or_else(|| op.to_string());
-            let sort = match w.attr("sequencemessagetype").unwrap_or("1000") {
-                "1001" => "asynchCall",
-                "1002" => "createMessage",
-                _ => "synchCall",
-            };
-            edges.push(EdgeView {
-                from,
-                to,
-                points: vec![Point::new(x(from), y), Point::new(x(to), y)],
-                sort: Some(sort),
-                text,
-                ..EdgeView::default()
-            });
-        }
-    }
-    Page {
-        name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
-    }
 }

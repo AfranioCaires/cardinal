@@ -11,7 +11,6 @@ pub(super) struct Attr {
     pub(super) uk: bool,
     pub(super) comment: String,
     /// Multivalued cardinality as `(min,max)` with no spaces, or `None` for a single-valued attribute.
-    /// Cardinality at the `a` end, one of `(0,1)`, `(1,1)`, `(0,n)`, `(1,n)`.
     pub(super) card: Option<String>,
     pub(super) optional: bool,
 }
@@ -20,6 +19,7 @@ pub(super) struct Attr {
 pub(super) struct Rel {
     pub(super) a: String,
     pub(super) b: String,
+    /// Cardinality at the `a` end, one of `(0,1)`, `(1,1)`, `(0,n)`, `(1,n)`.
     pub(super) ca: &'static str,
     /// Cardinality at the `b` end, in the same notation as `ca`.
     pub(super) cb: &'static str,

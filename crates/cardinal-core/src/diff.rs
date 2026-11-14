@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use crate::{Diagram, Element, ElementId, ElementKind};
+use crate::{Diagram, Element, ElementId, ElementKind, Rect};
 
 /// What differs between two versions of the same element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -109,18 +109,19 @@ fn content(k: &ElementKind) -> Value {
     }
 }
 
+/// Everything about `e` the other aspects leave out, so a field added to [`Element`] counts as a detail without
+/// being listed here.
 fn details(e: &Element) -> Value {
-    serde_json::json!([
-        e.notes,
-        e.dictionary,
-        e.link,
-        e.parent,
-        e.owner,
-        e.container,
-        e.layer,
-        e.locked,
-        e.extra
-    ])
+    let rest = Element {
+        id: ElementId(0),
+        kind: ElementKind::Entity,
+        bounds: Rect::default(),
+        text: String::new(),
+        rich: None,
+        style: Default::default(),
+        ..e.clone()
+    };
+    json(&rest)
 }
 
 /// `current` with the chosen `picks` undone toward `before`: added elements are deleted, removed ones come back
@@ -201,5 +202,17 @@ mod tests {
         crate::layout::move_elements(&mut after, &[a], 30.0, 0.0);
         let changes = diff(&before, &after);
         assert_eq!(changes, vec![Change::Changed(a, vec![Aspect::Moved])]);
+    }
+
+    #[test]
+    fn a_turned_shape_is_a_change() {
+        let before = sample();
+        let mut after = before.clone();
+        let a = after.elements[0].id;
+        after.get_mut(a).unwrap().rotation = 90.0;
+        assert_eq!(
+            diff(&before, &after),
+            vec![Change::Changed(a, vec![Aspect::Details])]
+        );
     }
 }

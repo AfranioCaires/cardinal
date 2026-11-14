@@ -1,5 +1,6 @@
 use cardinal_core::*;
-use cardinal_reverse::{import_sql, SqlDialect};
+use cardinal_reverse::import_sql;
+use cardinal_sql::Dialect;
 
 fn table<'a>(d: &'a Diagram, n: &str) -> &'a Table {
     d.elements
@@ -124,7 +125,8 @@ fn generic() {
         INSERT INTO customer VALUES (1, 'a', 'b');
         CREATE TABLE broken (x INT,,);
     ";
-    let imp = import_sql(sql, SqlDialect::Generic).unwrap();
+    let mut imp = import_sql(sql, Dialect::Generic).unwrap();
+    cardinal_layout::arrange(&mut imp.diagram, &cardinal_layout::LayoutOptions::default());
     let d = &imp.diagram;
     assert_eq!(d.kind, DiagramKind::Logical);
     assert_eq!(imp.warnings.len(), 2, "{:?}", imp.warnings);
@@ -190,7 +192,7 @@ fn postgresql() {
         COMMENT ON COLUMN public.book.isbn IS 'ISBN code';
         CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;
     "#;
-    let imp = import_sql(sql, SqlDialect::PostgreSql).unwrap();
+    let imp = import_sql(sql, Dialect::PostgreSql).unwrap();
     let d = &imp.diagram;
     let l = table(d, "book");
     assert!(field(l, "isbn").unique);
@@ -253,7 +255,7 @@ fn mysql() {
         ) ENGINE=InnoDB;
         SET FOREIGN_KEY_CHECKS = 1;
     ";
-    let imp = import_sql(sql, SqlDialect::MySql).unwrap();
+    let imp = import_sql(sql, Dialect::MySql).unwrap();
     let d = &imp.diagram;
     let c = table(d, "category");
     assert!(
@@ -307,7 +309,7 @@ fn sql_server() {
         ALTER TABLE [dbo].[Employee] ADD CONSTRAINT [FK_Emp_Manager] FOREIGN KEY ([ManagerId]) REFERENCES [dbo].[Employee] ([Id])
         GO
     ";
-    let imp = import_sql(sql, SqlDialect::SqlServer).unwrap();
+    let imp = import_sql(sql, Dialect::SqlServer).unwrap();
     let d = &imp.diagram;
     assert!(imp.warnings.is_empty(), "{:#?}", imp.warnings);
     let dep = table(d, "Department");
@@ -339,7 +341,7 @@ fn sqlite() {
         CREATE TABLE track (album INTEGER, n INTEGER, name TEXT, PRIMARY KEY (album, n), FOREIGN KEY (album) REFERENCES album(id));
         PRAGMA foreign_keys = ON;
     ";
-    let imp = import_sql(sql, SqlDialect::Sqlite).unwrap();
+    let imp = import_sql(sql, Dialect::Sqlite).unwrap();
     let d = &imp.diagram;
     assert_eq!(fks(d).len(), 2);
     assert!(
@@ -357,10 +359,10 @@ fn sqlite() {
 #[test]
 fn errors() {
     assert!(matches!(
-        import_sql("", SqlDialect::Generic),
+        import_sql("", Dialect::Generic),
         Err(cardinal_reverse::ReverseError::NoTables)
     ));
-    let e = import_sql("\n\nCREATE TABLE (x INT);", SqlDialect::Generic).unwrap_err();
+    let e = import_sql("\n\nCREATE TABLE (x INT);", Dialect::Generic).unwrap_err();
     assert!(e.to_string().starts_with("Line 3:"), "{e}");
 }
 
@@ -416,8 +418,8 @@ fn round_trip(d: &Diagram) {
         }
     }
     let d = &d;
-    let sql = sql::generate(d).text;
-    let imp = import_sql(&sql, SqlDialect::Generic).unwrap_or_else(|e| panic!("{e}\n{sql}"));
+    let sql = cardinal_sql::generate(d, Dialect::Generic, &cardinal_sql::Options::default()).text;
+    let imp = import_sql(&sql, Dialect::Generic).unwrap_or_else(|e| panic!("{e}\n{sql}"));
     assert!(imp.warnings.is_empty(), "{:?}\n{sql}", imp.warnings);
     assert_eq!(summary(&imp.diagram), summary(d), "{sql}");
     assert_eq!(fks(&imp.diagram), fks(d), "{sql}");

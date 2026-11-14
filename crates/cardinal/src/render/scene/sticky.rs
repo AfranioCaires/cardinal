@@ -61,22 +61,5 @@ pub(super) fn sticky(cx: &mut Ctx, e: &Element, k: Sticky, s: &Style) {
         );
     }
     let r = Rect::new(b.x + 8.0, b.y + 18.0, b.w - 16.0, b.h - 24.0);
-    let lines: Vec<String> = e
-        .text
-        .lines()
-        .flat_map(|l| super::wrap(l.trim(), r.w, 13.0))
-        .collect();
-    let mut y = r.center().y - lines.len() as f32 * LINE / 2.0;
-    for line in lines {
-        cx.label(
-            e,
-            Rect::new(r.x, y, r.w, LINE),
-            &line,
-            PEN,
-            13.0,
-            false,
-            Align::Center,
-        );
-        y += LINE;
-    }
+    cx.centered_lines(e, r, PEN, 13.0, LINE);
 }

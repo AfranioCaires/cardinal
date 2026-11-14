@@ -8,10 +8,10 @@
 
 use std::collections::HashMap;
 
-use cardinal_core::{Constraint, ConstraintKind, ElementId, Field, Marker, Table};
-use cardinal_legacy::javaser::{Handle, Obj};
+use cardinal_core::{Constraint, ConstraintKind, ElementId, Field, Table};
+use cardinal_readers::javaser::{Handle, Obj};
 
-use crate::model::{definition, list, multiplicity, name, tagged_values, text, type_name};
+use crate::model::{definition, list, name, tagged_values, text, type_name};
 
 /// Names of the `UConstraint`s on `o`, upper-cased.
 fn constraint_names(o: Obj) -> Vec<String> {
@@ -116,24 +116,7 @@ pub fn table(entity: Obj) -> Table {
     }
 }
 
-/// The crow's foot drawn at a relationship end with multiplicity `m`.
-pub fn marker(m: &str) -> Marker {
-    match m.replace(' ', "").as_str() {
-        "1" | "1..1" => Marker::MandatoryOne,
-        "0..1" => Marker::ZeroOrOne,
-        "1..*" | "1..n" => Marker::OneOrMany,
-        "0..*" | "*" | "0..n" | "n" => Marker::ZeroOrMany,
-        "" => Marker::None,
-        _ => Marker::Many,
-    }
-}
-
-/// Multiplicity of a relationship end.
-pub fn end_multiplicity(end: Obj) -> String {
-    multiplicity(end)
-}
-
-/// The foreign key constraint of relationship `rel`, keyed by the child table it belongs to.
+/// The foreign key constraint of relationship `rel`, with the handle of the child entity it belongs to.
 ///
 /// `tables` maps each entity's model handle to its table element; `line` is the element drawn for the
 /// relationship, if any. Columns are matched by identity, so renamed or reordered columns still line up.
@@ -141,7 +124,7 @@ pub fn foreign_key(
     rel: Obj,
     tables: &HashMap<Handle, ElementId>,
     line: Option<ElementId>,
-) -> Option<(Handle, Constraint, Handle)> {
+) -> Option<(Handle, Constraint)> {
     let fks = list(rel, "foreignKeys");
     let child = fks.first()?.obj_field("owner")?;
     let parent = fks
@@ -175,5 +158,5 @@ pub fn foreign_key(
         line,
         ..Constraint::default()
     };
-    Some((child.handle, c, parent.handle))
+    Some((child.handle, c))
 }

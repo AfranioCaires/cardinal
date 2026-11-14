@@ -56,7 +56,7 @@ impl Workspace {
                     .map(|e| e.id)
                     .collect();
                 let Some(e) = d.get_mut(*id) else { continue };
-                if !e.kind.can_contain() || e.parent.is_some() {
+                if !e.kind.is_box() || e.parent.is_some() {
                     continue;
                 }
                 e.container = on;

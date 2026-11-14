@@ -468,14 +468,19 @@ mod tests {
         let a = Appearance::default();
         assert!(a.resolve(true).dark);
         assert!(!a.resolve(false).dark);
-        let t = Appearance {
+        let light = Appearance {
             mode: Mode::Light,
             accent: "teal",
             ..Default::default()
-        }
-        .resolve(true);
+        };
+        let t = light.resolve(true);
         assert!(!t.dark);
-        assert_eq!(t.accent, rgb(0x0F766E));
+        assert_eq!(t.accent, light.resolve(false).accent);
+        let dark = Appearance {
+            mode: Mode::Dark,
+            ..light
+        };
+        assert_ne!(t.accent, dark.resolve(false).accent);
     }
 
     #[test]

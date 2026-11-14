@@ -1,7 +1,6 @@
 use crate::edit::create_shape;
 use crate::geom::{Point, Rect};
 use crate::model::*;
-use crate::shapes;
 
 /// A shape linked to a zoomed-into element, copied into the diagram one level below.
 pub struct Neighbor {
@@ -39,11 +38,7 @@ pub fn copy_neighbors(
         let Some(src) = d.get(other).filter(|o| keep(o)) else {
             continue;
         };
-        let def = match &src.kind {
-            ElementKind::Shape { shape } => shapes::def(shape),
-            _ => None,
-        };
-        let Some(def) = def else { continue };
+        let Some(def) = src.shape_def() else { continue };
         let side = (!source) as usize;
         let x = [
             frame.x - gap - src.bounds.w / 2.0,

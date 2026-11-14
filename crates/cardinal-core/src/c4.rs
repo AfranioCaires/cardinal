@@ -1,7 +1,7 @@
 use cardinal_i18n::tr;
 
 use crate::edit::{connect_shapes, create_shape};
-use crate::extra::{BOUNDARY_OF, TECH};
+use crate::extra::TECH;
 use crate::geom::Rect;
 use crate::model::*;
 use crate::shapes::{self, Glyph, C4};
@@ -15,6 +15,44 @@ pub fn kind_of(e: &Element) -> Option<C4> {
         },
         _ => None,
     }
+}
+
+/// The id of the shape that draws C4 element kind `k`.
+pub fn shape_id(k: C4) -> &'static str {
+    shapes::SHAPES
+        .iter()
+        .find(|d| matches!(d.glyph, Glyph::C4(g) if g == k))
+        .map_or("", |d| d.id)
+}
+
+/// The C4-PlantUML and Mermaid macro each element kind is written with. A boundary has two: the first for a
+/// system boundary, the second for a container boundary.
+pub const MACROS: &[(C4, &str)] = &[
+    (C4::Person, "Person"),
+    (C4::System, "System"),
+    (C4::External, "System_Ext"),
+    (C4::Container, "Container"),
+    (C4::Database, "ContainerDb"),
+    (C4::Component, "Component"),
+    (C4::Boundary, "System_Boundary"),
+    (C4::Boundary, "Container_Boundary"),
+];
+
+/// The macro element kind `k` is written with; `container` picks the container boundary over the system one.
+pub fn macro_name(k: C4, container: bool) -> &'static str {
+    MACROS
+        .iter()
+        .filter(|(m, _)| *m == k)
+        .nth((k == C4::Boundary && container) as usize)
+        .map_or("", |(_, name)| name)
+}
+
+/// The element kind macro `name` writes, and for a boundary whether it frames a container.
+pub fn from_macro(name: &str) -> Option<(C4, bool)> {
+    MACROS
+        .iter()
+        .find(|(_, m)| *m == name)
+        .map(|&(k, m)| (k, m == "Container_Boundary"))
 }
 
 /// The name of C4 element `e`: the first line of its text.
@@ -49,7 +87,7 @@ pub fn type_line(e: &Element) -> String {
         C4::External => tr!("core.c4.external"),
         C4::Container | C4::Database => tr!("core.c4.container"),
         C4::Component => tr!("core.c4.component"),
-        C4::Boundary if e.extra.get(BOUNDARY_OF).is_some_and(|v| v == "container") => {
+        C4::Boundary if crate::extra::container_boundary(&e.extra) => {
             tr!("core.c4.container")
         }
         C4::Boundary => tr!("core.c4.system"),
@@ -88,7 +126,8 @@ pub fn zoom_in(d: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)> {
         b.bounds = frame;
         b.container = true;
         b.set_text(name(e).to_string());
-        b.extra.insert(BOUNDARY_OF.into(), boundary_kind(e).into());
+        let container = matches!(kind_of(e), Some(C4::Container | C4::Database));
+        crate::extra::set_container_boundary(&mut b.extra, container);
     }
     let neighbors =
         crate::zoom::copy_neighbors(d, id, &mut out, frame, AROUND, |o| kind_of(o).is_some());
@@ -102,14 +141,6 @@ pub fn zoom_in(d: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)> {
         }
     }
     Some((out, boundary))
-}
-
-/// What a boundary drawn around element `e` stands for: `container` or `system`.
-fn boundary_kind(e: &Element) -> &'static str {
-    match kind_of(e) {
-        Some(C4::Container | C4::Database) => "container",
-        _ => "system",
-    }
 }
 
 #[cfg(test)]
@@ -152,5 +183,15 @@ mod tests {
             .iter()
             .any(|(e, l)| e.text == "uses" && l.b.element == Some(boundary)));
         assert!(zoom_in(&d, user).is_none(), "a person has no level below");
+    }
+
+    #[test]
+    fn every_kind_has_a_shape_and_its_macros_read_back() {
+        for &(k, m) in MACROS {
+            assert!(shapes::def(shape_id(k)).is_some(), "{k:?}");
+            let container = m == "Container_Boundary";
+            assert_eq!(macro_name(k, container), m);
+            assert_eq!(from_macro(m), Some((k, container)));
+        }
     }
 }

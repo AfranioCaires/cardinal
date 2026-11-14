@@ -1,6 +1,6 @@
 //! Reads `.brM3` object graphs into [`Item`](crate::item::Item)s.
 //!
-//! The Java classes of brModelo 3 are walked through [`crate::javaser::Obj`]. [`ObjProps`] implements [`Props`] by translating the legacy XML property names to Java field names, so [`crate::item`] never needs to know which format it came from. Enum-valued fields are stored by constant name in a stream and by ordinal in XML; the `ENUMS` table converts between them.
+//! The Java classes of brModelo 3 are walked through [`cardinal_readers::javaser::Obj`]. [`ObjProps`] implements [`Props`] by translating the legacy XML property names to Java field names, so [`crate::item`] never needs to know which format it came from. Enum-valued fields are stored by constant name in a stream and by ordinal in XML; the `ENUMS` table converts between them.
 //!
 //! Constraint fields refer to `Campo` objects by identity, so [`Ctx`] first indexes every table's fields to turn those references into `(table id, position)` pairs.
 
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use cardinal_core::*;
 
 use crate::item::{card_from_enum, is_line_class, is_nested_class, Item, Props, RawConstraint};
-use crate::javaser::{Handle, Obj, Value};
+use cardinal_readers::javaser::{Handle, Obj, Value};
 
 // Enum constants in ordinal order: the XML stores the ordinal, the stream the name.
 const ENUMS: &[&[&str]] = &[
@@ -123,9 +123,6 @@ impl Props for ObjProps<'_> {
     fn bounds(&self) -> Option<Rect> {
         let g = |k| self.0.int_field(k).map(|v| v as f32);
         Some(Rect::new(g("left")?, g("top")?, g("width")?, g("height")?))
-    }
-    fn alpha(&self) -> Option<f32> {
-        self.0.f64_field("alfa").map(|v| v as f32)
     }
     fn card(&self) -> Option<i64> {
         let v = self.0.field("Card")?;

@@ -36,7 +36,6 @@ pub mod pins;
 mod replace;
 /// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
 mod trace;
-pub(crate) use arrows::draws_lines;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;
 /// Writing text straight on the canvas.
@@ -159,23 +158,7 @@ impl Workspace {
         let empty = self.doc().is_some_and(|d| d.diagram.elements.is_empty());
         let kind = self.doc().map(|d| d.diagram.kind);
         div().when(empty, |d| {
-            let msg = match kind {
-                Some(cardinal_core::DiagramKind::Logical) => tr!("canvas.hint_table"),
-                Some(cardinal_core::DiagramKind::Document) => tr!("canvas.hint_collection"),
-                Some(cardinal_core::DiagramKind::OrgChart) => tr!("canvas.hint_org_chart"),
-                Some(cardinal_core::DiagramKind::Tree) => tr!("canvas.hint_tree"),
-                Some(cardinal_core::DiagramKind::MindMap) => tr!("canvas.hint_mind_map"),
-                Some(cardinal_core::DiagramKind::Network) => tr!("canvas.hint_network"),
-                Some(cardinal_core::DiagramKind::C4) => tr!("canvas.hint_c4"),
-                Some(cardinal_core::DiagramKind::Dfd) => tr!("canvas.hint_dfd"),
-                Some(cardinal_core::DiagramKind::EventStorming) => {
-                    tr!("canvas.hint_event_storming")
-                }
-                Some(cardinal_core::DiagramKind::Bpmn) => tr!("canvas.hint_bpmn"),
-                Some(cardinal_core::DiagramKind::Conceptual) => tr!("canvas.hint_entity"),
-                Some(k) if crate::canvas::draws_lines(k) => tr!("canvas.hint_board"),
-                _ => tr!("canvas.hint_shapes"),
-            };
+            let msg = kind.map_or(tr!("canvas.hint_shapes"), |k| (crate::kinds::ui(k).empty_hint)());
             d.absolute()
                 .bottom(px(20.0))
                 .left_0()
@@ -272,7 +255,6 @@ fn scene_key(
     doc.active_model.hash(&mut h);
     doc.diagram.elements.len().hash(&mut h);
     format!("{t:?}").hash(&mut h);
-    // Order-independent: xor of the members' own hashes.
     let members = view.into_iter().flatten().fold(0u64, |acc, id| {
         let mut one = std::collections::hash_map::DefaultHasher::new();
         id.hash(&mut one);

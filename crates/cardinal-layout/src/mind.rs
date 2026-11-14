@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use cardinal_core::extra::{FOLDED, MIND_LAYOUT};
+use cardinal_core::extra::folded;
 use cardinal_core::geom::Point;
 use cardinal_core::mind;
 use cardinal_core::model::*;
@@ -15,20 +15,17 @@ const SIBLING_GAP: f32 = 14.0;
 /// Lays out the mind maps of `d` around their central topics, which stay where they are, and colors their
 /// branches.
 ///
-/// Main branches keep the side of the central topic they are on, unless the diagram's [`MIND_LAYOUT`] is
+/// Main branches keep the side of the central topic they are on, unless the diagram's [`cardinal_core::extra::MIND_LAYOUT`] is
 /// `right`, which grows them all to the right. Children stack top to bottom in their current order, each
 /// parent centered on its children, every level one gap further out. Folded branches are left alone.
-pub fn layout_mind(d: &mut Diagram, opts: &LayoutOptions) {
-    let old_mid = line_mids(d);
+pub(crate) fn layout_mind(d: &mut Diagram) {
     let mut parent = mind::parents(d);
-    parent.retain(|c, _| d.get(*c).is_some_and(|e| !e.extra.contains_key(FOLDED)));
-    let only_right = d.extra.get(MIND_LAYOUT).is_some_and(|v| v == "right");
+    parent.retain(|c, _| d.get(*c).is_some_and(|e| !folded(&e.extra)));
+    let only_right = cardinal_core::extra::mind_right(&d.extra);
     let roots: Vec<ElementId> = d
         .elements
         .iter()
-        .filter(|e| {
-            mind::is_topic(e) && !parent.contains_key(&e.id) && !e.extra.contains_key(FOLDED)
-        })
+        .filter(|e| mind::is_topic(e) && !parent.contains_key(&e.id) && !folded(&e.extra))
         .map(|e| e.id)
         .collect();
     let size: HashMap<ElementId, (f32, f32)> = d
@@ -68,11 +65,11 @@ pub fn layout_mind(d: &mut Diagram, opts: &LayoutOptions) {
         place(
             d,
             id,
-            Point::new(snap(p.x, opts.grid / 2.0), snap(p.y, opts.grid / 2.0)),
+            Point::new(snap(p.x, GRID / 2.0), snap(p.y, GRID / 2.0)),
         );
     }
     mind::paint_branches(d);
-    reset_lines(d, opts, &old_mid);
+    reset_lines(d);
 }
 
 /// One side of a central topic: its branches grow along `dir`, `1` to the right and `-1` to the left.

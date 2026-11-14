@@ -3,9 +3,6 @@
 //! [`to_xml`] emits a `<DIAGRAMA>` document the legacy app can open and [`crate::open_xml`] can read back. The legacy loader reads integers with `Integer.valueOf` and fails on some missing nodes, so every element is written with the full property set the Java writer produces, using integral coordinates. `writer` holds the escaping and indentation helpers, `line` writes connections with their cardinality labels, and `table` writes logical tables and constraints.
 //!
 //! Two structures differ between the formats. An associative entity here is one element but two in XML, so a hidden relationship id is allocated for it and line ends that should attach to it are redirected. Cardinality labels are not top-level elements in XML; they are written inside the line they belong to.
-//!
-//! The legacy loader reads ints with Integer.valueOf and NPEs on some missing nodes, so every
-//! element is written with the full property set the Java writer produces, with integral coordinates.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,7 +10,7 @@ use cardinal_core::*;
 
 use line::line_el;
 use table::table_el;
-use writer::{color, int, W};
+use writer::{int, W};
 
 mod line;
 mod table;
@@ -50,9 +47,9 @@ fn shape_content(w: &mut W, e: &Element, bounds: bool, dictionary: bool) {
     if dictionary {
         w.text("Dicionario", &e.dictionary);
     }
-    w.font(e);
+    w.element_font(e);
     if let Some(c) = e.style.text_color {
-        w.val("ForeColor", color(c));
+        w.val("ForeColor", c.to_legacy());
     }
     w.val("Ancorado", false);
 }
@@ -87,7 +84,7 @@ fn text_el(w: &mut W, e: &Element) {
     );
     w.val(
         "BackColor",
-        color(e.style.fill.unwrap_or(Color(255, 255, 204, 255))),
+        e.style.fill.unwrap_or(Color(255, 255, 204, 255)).to_legacy(),
     );
     w.val("Sombra", false);
     w.val("CorSombra", "128,128,128,255");
@@ -141,7 +138,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
             );
             w.text("Observacao", "");
             w.text("Dicionario", "");
-            w.font(e);
+            w.element_font(e);
             w.val("Ancorado", false);
             w.close("Relacionamento");
             w.close("EntidadeAssociativa");
@@ -191,7 +188,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
                 .parent
                 .is_some_and(|p| d.get(p).is_some_and(|x| x.line().is_some()))
                 && e.extra
-                    .get("legacy_class")
+                    .get(crate::LEGACY_CLASS)
                     .is_some_and(|c| NESTED_TEXTS.contains(&c.as_str()));
             if !nested {
                 text_el(w, e);
@@ -207,7 +204,7 @@ fn element(w: &mut W, cx: &mut Ctx, e: &Element) {
                 w.empty(
                     "ItemLegenda",
                     &[
-                        ("Cor", color(it.color.unwrap_or(Color::BLACK))),
+                        ("Cor", it.color.unwrap_or(Color::BLACK).to_legacy()),
                         ("Tag", "0".into()),
                         ("Texto", it.text.clone()),
                     ],
@@ -291,31 +288,17 @@ pub fn to_xml(d: &Diagram) -> String {
     w.val("Alinhamento_h", 60);
     w.val("Zoom", 100);
     // Lines take this font when the old app creates them (their own XML has none).
-    let f = Font::default();
-    w.empty(
-        "Fonte",
-        &[
-            ("Estilo", f.legacy_style().to_string()),
-            ("Nome", f.family.clone()),
-            ("Tamanho", int(f.size).to_string()),
-        ],
-    );
+    w.font(&Font::default());
     w.empty("Localizacao", &[("Left", "0".into()), ("Top", "0".into())]);
     w.val("Realce", false);
     if d.kind == DiagramKind::Logical {
         w.val(
             "SeparatorSQL",
-            d.extra
-                .get(cardinal_core::extra::STATEMENT_SEPARATOR)
-                .cloned()
-                .unwrap_or_else(|| ";".into()),
+            cardinal_core::extra::statement_separator(&d.extra).to_string(),
         );
         w.val(
             "Prefixo",
-            d.extra
-                .get(cardinal_core::extra::SCHEMA_PREFIX)
-                .cloned()
-                .unwrap_or_default(),
+            cardinal_core::extra::schema_prefix(&d.extra).to_string(),
         );
     }
     w.close("InfoDiagrama");

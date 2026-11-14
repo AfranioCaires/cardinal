@@ -79,13 +79,7 @@ pub fn fragment(r: Rect, chars: usize) -> (Vec<Part>, Rect) {
 }
 
 pub(super) fn ellipse(r: Rect) -> Vec<Point> {
-    let c = r.center();
-    (0..32)
-        .map(|i| {
-            let a = i as f32 / 32.0 * std::f32::consts::TAU;
-            Point::new(c.x + r.w / 2.0 * a.cos(), c.y + r.h / 2.0 * a.sin())
-        })
-        .collect()
+    r.ellipse_points(32)
 }
 
 /// Corner radius of a [`Glyph::Rounded`] shape filling `r`.
@@ -94,13 +88,7 @@ pub fn rounded_radius(r: Rect) -> f32 {
 }
 
 pub(super) fn diamond(r: Rect) -> Vec<Point> {
-    let c = r.center();
-    vec![
-        Point::new(c.x, r.y),
-        Point::new(r.right(), c.y),
-        Point::new(c.x, r.bottom()),
-        Point::new(r.x, c.y),
-    ]
+    r.diamond().to_vec()
 }
 
 /// Width of the band on the left of a BPMN pool or lane that holds its name.

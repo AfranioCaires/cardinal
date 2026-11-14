@@ -317,3 +317,59 @@ fn table_cells_border_only_the_rules_between_them() {
     assert!(xml.contains("shape=tableRow;"), "{xml}");
     assert_eq!(cycle(&d).elements, d.elements);
 }
+
+#[test]
+fn gradients_read_back() {
+    let mut d = Diagram::new(DiagramKind::Free, "g");
+    let id = d.add(
+        ElementKind::Shape {
+            shape: "free_rectangle".into(),
+        },
+        Rect::new(0.0, 0.0, 120.0, 60.0),
+        "G",
+    );
+    let g = cardinal_core::Gradient {
+        start: Color(255, 0, 0, 255),
+        end: Color(0, 0, 255, 255),
+        direction: 0,
+    };
+    let e = d.get_mut(id).unwrap();
+    e.style.fill = Some(g.start);
+    e.style.gradient = Some(g);
+    let again = cycle(&d);
+    assert_eq!(again.elements[0].style.gradient, Some(g));
+    assert_eq!(cycle(&again).elements, again.elements);
+}
+
+#[test]
+fn partial_borders_round_trip_without_replacing_the_shape() {
+    let mut d = Diagram::new(DiagramKind::Free, "p");
+    let mut add = |shape: &str, x: f32| {
+        let kind = ElementKind::Shape {
+            shape: shape.into(),
+        };
+        d.add(kind, Rect::new(x, 0.0, 100.0, 50.0), shape)
+    };
+    let store = add("dfd_store", 0.0);
+    let cell = add("free_rectangle", 200.0);
+    let drum = add("free_cylinder", 400.0);
+    let left = cardinal_core::Sides {
+        left: true,
+        ..cardinal_core::Sides::default()
+    };
+    for id in [cell, drum] {
+        d.get_mut(id).unwrap().style.sides = Some(left);
+    }
+    let xml = write(&[("Page", &d)]);
+    assert!(xml.contains("shape=cylinder3;"), "{xml}");
+    let again = cycle(&d);
+    let sides = |id: cardinal_core::ElementId| again.get(id).unwrap().style.sides;
+    assert_eq!(
+        sides(store),
+        None,
+        "the store's open side is its own look, not an override"
+    );
+    assert_eq!(sides(cell), Some(left));
+    assert_eq!(shape_of(again.get(drum).unwrap()), "free_cylinder");
+    assert_eq!(cycle(&again).elements, again.elements);
+}

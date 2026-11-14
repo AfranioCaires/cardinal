@@ -21,7 +21,6 @@ impl Json {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
 
-    /// A string value.
     pub fn str(s: impl Into<String>) -> Json {
         Json::Str(s.into())
     }

@@ -182,8 +182,7 @@ impl Workspace {
                         e.layer = layer;
                         e.bounds.x = draft.at.x;
                         e.bounds.y = draft.at.y;
-                        e.extra
-                            .insert(cardinal_core::extra::TEXT_KIND.into(), "0".into());
+                        cardinal_core::extra::TextBox::None.store(&mut e.extra);
                         fit(e);
                     }
                     d.adopt(&[id]);

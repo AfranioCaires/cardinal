@@ -20,7 +20,6 @@
 //!   [`convert::Decision`]s for constructs that have several valid translations.
 //! - [`sync`]: re-runs the conversion and three-way merges the result into a logical
 //!   model the user has since edited.
-//! - [`sql`]: DDL generation from a logical diagram.
 //! - [`shapes`]: catalogue of flowchart, activity, WBS, free-form and UML symbols; [`uml`]
 //!   adds class compartments and relationship presets.
 //! - [`history`] and [`text`]: undo stack and accent-insensitive text folding.
@@ -32,6 +31,8 @@
 pub mod bpmn;
 /// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
 pub mod c4;
+/// Value codecs shared by the import and export crates: escaping, numbers, unique names and protocol keys.
+pub mod codec;
 pub mod convert;
 /// Data flow diagrams: notation, process numbering and exploding a process into the level below.
 pub mod dfd;
@@ -41,17 +42,17 @@ pub mod edit;
 pub mod format;
 pub mod geom;
 pub mod history;
+/// What each diagram kind means: its family, line presets, routing and how its trees branch.
+pub mod kinds;
 pub mod layout;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;
-pub(crate) mod names;
 /// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
 pub mod network;
 pub mod project;
 pub mod route;
 pub mod shapes;
-pub mod sql;
 /// Event Storming sticky notes: their kinds and colors.
 pub mod storm;
 pub mod sync;

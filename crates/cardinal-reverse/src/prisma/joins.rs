@@ -57,10 +57,7 @@ pub(super) fn add_implicit_joins(p: &Parsed, schema: &mut Schema, warnings: &mut
             let c = t.column(&f.db_name())?;
             Some((
                 t.columns[c].name.clone(),
-                t.columns[c]
-                    .data_type
-                    .replace("BIGSERIAL", "BIGINT")
-                    .replace("SERIAL", "INTEGER"),
+                cardinal_core::model::referencing_type(&t.columns[c].data_type),
             ))
         };
         let (Some((ida, ta)), Some((idb, tb))) = (id_of(ma), id_of(mb)) else {

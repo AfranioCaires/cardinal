@@ -1,12 +1,17 @@
 use std::collections::{BTreeMap, HashMap};
 
+use cardinal_core::extra::{FillStyle, StrokeStyle};
+use cardinal_core::shapes::{self, Glyph};
 use cardinal_core::{
     extra, Bends, Diagram, DiagramKind, Element, ElementId, ElementKind, Font, Line, LineEnd,
-    LinePath, Marker, Point, Rect, TextAlign,
+    LinePath, Point, Rect, TextAlign,
 };
+use cardinal_i18n::tr;
 use serde_json::Value;
 
-use crate::format::{color, family_name, num, stroke, text};
+use crate::format::{
+    color, family_name, line_width, num, read_head, stroke, text, DEFAULT_STROKE_WIDTH,
+};
 use crate::{keys, Error, Scene};
 
 /// Reads an Excalidraw scene, or the JSON Excalidraw puts on the clipboard, into an
@@ -15,7 +20,7 @@ use crate::{keys, Error, Scene};
 /// Rectangles, ellipses and diamonds become the board's shapes, keeping their pen width, dash and corners, frames become containers, arrows and lines become
 /// lines attached to the elements they are bound to, freehand strokes become freehand lines, and text bound to
 /// a container becomes that container's label, and images become image shapes. Groups are kept by their outermost
-/// group. Embeds, images whose file is missing and rotation have no Cardinal counterpart and are reported in the
+/// group. Embeds, images whose file is missing and the rotation of elements Cardinal cannot turn have no Cardinal counterpart and are reported in the
 /// warnings.
 pub fn read(input: &str) -> Result<Scene, Error> {
     let root: Value = serde_json::from_str(input).map_err(|e| Error::Json(e.to_string()))?;
@@ -66,13 +71,11 @@ pub fn read(input: &str) -> Result<Scene, Error> {
     r.frames(&live);
     r.groups(&live);
     for (kind, n) in skipped {
-        r.warnings.push(format!(
-            "{n} {kind} element(s) left out: Cardinal has no equivalent"
-        ));
+        r.warnings
+            .push(tr!("excalidraw.left_out", n = n, kind = kind));
     }
     if turned {
-        r.warnings
-            .push("rotated lines, texts and images were imported upright".into());
+        r.warnings.push(tr!("excalidraw.upright").into());
     }
     Ok(Scene {
         diagram: r.d,
@@ -117,23 +120,25 @@ fn bounds(v: &Value) -> Rect {
 
 /// The end of a line from an Excalidraw arrowhead name, and whether the head is drawn filled.
 fn end(head: Option<&str>) -> (LineEnd, bool) {
-    let mut e = LineEnd::default();
-    let mut filled = false;
-    match head {
-        None => {}
-        Some("triangle") => {
-            e.arrow = true;
-            filled = true;
-        }
-        Some("triangle_outline") => e.marker = Marker::Triangle,
-        Some("diamond") => e.marker = Marker::FilledDiamond,
-        Some("diamond_outline") => e.marker = Marker::Diamond,
-        Some("crowfoot_one") => e.marker = Marker::One,
-        Some("crowfoot_many") => e.marker = Marker::Many,
-        Some("crowfoot_one_or_many") => e.marker = Marker::OneOrMany,
-        Some(_) => e.arrow = true,
-    }
+    let (arrow, marker, filled) = read_head(head);
+    let e = LineEnd {
+        arrow,
+        marker,
+        ..LineEnd::default()
+    };
     (e, filled)
+}
+
+/// The board's own shape drawn with glyph `g`.
+fn board_shape(g: Glyph) -> &'static str {
+    shapes::for_kind(DiagramKind::Excalidraw)
+        .find(|d| d.glyph == g)
+        .map_or("free_rectangle", |d| d.id)
+}
+
+/// Whether an Excalidraw element has round corners.
+fn rounded(v: &Value) -> bool {
+    v.get("roundness").is_some_and(|r| !r.is_null())
 }
 
 impl Reader {
@@ -154,17 +159,17 @@ impl Reader {
                 Element::new(id, shape(exported.unwrap_or_default()), bounds(v), "")
             }
             "rectangle" => {
-                let mut r = Element::new(id, shape("sketch_rectangle"), bounds(v), "");
-                if v.get("roundness").is_some_and(|r| !r.is_null()) {
-                    r.extra.insert(extra::EDGES.into(), "round".into());
+                let mut r = Element::new(id, shape(board_shape(Glyph::Rect)), bounds(v), "");
+                if rounded(v) {
+                    extra::set_rounded(&mut r.extra, true);
                 }
                 r
             }
-            "ellipse" => Element::new(id, shape("sketch_ellipse"), bounds(v), ""),
-            "diamond" => Element::new(id, shape("sketch_diamond"), bounds(v), ""),
+            "ellipse" => Element::new(id, shape(board_shape(Glyph::Ellipse)), bounds(v), ""),
+            "diamond" => Element::new(id, shape(board_shape(Glyph::Diamond)), bounds(v), ""),
             "frame" | "magicframe" => {
                 let name = [text(v, "name"), "Frame"][text(v, "name").is_empty() as usize];
-                let mut f = Element::new(id, shape("sketch_frame"), bounds(v), name);
+                let mut f = Element::new(id, shape(board_shape(Glyph::Frame)), bounds(v), name);
                 f.container = true;
                 f
             }
@@ -178,8 +183,8 @@ impl Reader {
                     .and_then(cardinal_core::Picture::from_url)?;
                 let mut e = Element::new(id, shape(cardinal_core::shapes::IMAGE), bounds(v), "");
                 e.picture = Some(pic);
-                if v.get("roundness").is_some_and(|r| !r.is_null()) {
-                    e.extra.insert(extra::EDGES.into(), "round".into());
+                if rounded(v) {
+                    extra::set_rounded(&mut e.extra, true);
                 }
                 e.crop = v
                     .get("crop")
@@ -229,7 +234,7 @@ impl Reader {
 
     fn free_text(&self, id: ElementId, v: &Value) -> Element {
         let mut e = Element::new(id, ElementKind::Text, bounds(v), text_of(v));
-        e.extra.insert(extra::TEXT_KIND.into(), "0".into());
+        extra::TextBox::None.store(&mut e.extra);
         style_text(&mut e, v);
         e
     }
@@ -263,13 +268,13 @@ impl Reader {
         a.element = bound("startBinding");
         b.element = bound("endBinding");
         let elbowed = v.get("elbowed").and_then(Value::as_bool).unwrap_or(false);
-        let round = v.get("roundness").is_some_and(|r| !r.is_null());
+        let round = rounded(v);
         let line = Line {
             a,
             b,
             points,
-            dashed: matches!(text(v, "strokeStyle"), "dashed" | "dotted"),
-            width: num(v, "strokeWidth", 2.0) / 2.0,
+            dashed: StrokeStyle::parse(text(v, "strokeStyle")) != StrokeStyle::Solid,
+            width: line_width(num(v, "strokeWidth", DEFAULT_STROKE_WIDTH as f64)),
             open_arrow: !(filled_a || filled_b),
             smart: false,
             path: [LinePath::Straight, LinePath::Orthogonal][elbowed as usize],
@@ -390,22 +395,15 @@ fn keep_look(e: &mut Element, v: &Value) {
             .insert(extra::SEED.into(), (seed as u32).max(1).to_string());
     }
     if let Some(r) = v.get("roughness").and_then(Value::as_f64) {
-        e.extra.insert(
-            extra::ROUGHNESS.into(),
-            (r.round() as i64).clamp(0, 2).to_string(),
-        );
+        extra::set_roughness(&mut e.extra, (r.round() as i64).clamp(0, 2) as u8);
     }
-    let fill = text(v, "fillStyle");
-    if matches!(fill, "hachure" | "cross-hatch" | "solid") {
-        e.extra.insert(extra::FILL_STYLE.into(), fill.into());
+    if let Some(fill) = FillStyle::parse(text(v, "fillStyle")) {
+        fill.store(&mut e.extra);
     }
-    let dash = text(v, "strokeStyle");
-    if matches!(dash, "dashed" | "dotted") {
-        e.extra.insert(extra::STROKE_STYLE.into(), dash.into());
-    }
-    let width = num(v, "strokeWidth", 2.0);
-    if e.line().is_none() && (width - 2.0).abs() > 0.01 {
+    StrokeStyle::parse(text(v, "strokeStyle")).store(&mut e.extra);
+    let width = num(v, "strokeWidth", DEFAULT_STROKE_WIDTH as f64);
+    if e.line().is_none() && (width - DEFAULT_STROKE_WIDTH).abs() > 0.01 {
         e.extra
-            .insert(extra::STROKE_WIDTH.into(), (width / 2.0).to_string());
+            .insert(extra::STROKE_WIDTH.into(), line_width(width).to_string());
     }
 }

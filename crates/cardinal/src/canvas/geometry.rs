@@ -9,6 +9,9 @@ use gpui::CursorStyle;
 
 use crate::render::scene::{Prim, Stroke};
 
+/// How far from an element a click still hits it, in screen pixels.
+pub(crate) const HIT_PX: f32 = 5.0;
+
 /// Side of a resize handle, in pixels.
 pub(crate) const HANDLE: f32 = 7.0;
 
@@ -153,14 +156,6 @@ pub(crate) fn ports(r: Rect, zoom: f32) -> [Point; 4] {
         Point::new(cx, r.bottom() + o),
         Point::new(r.x - o, cy),
     ]
-}
-
-/// False for lines and cardinality labels, whose size comes from their endpoints.
-pub(crate) fn resizable(k: &ElementKind) -> bool {
-    !matches!(
-        k,
-        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
-    )
 }
 
 /// Appends the selection outline of `e` to `over`: a padded rounded rectangle, or for a line a thicker stroke along its routed path.

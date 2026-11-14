@@ -22,12 +22,12 @@ const DDL_MY: [&str; 4] = [
     "CREATE TABLE item (purchase int NOT NULL, line int NOT NULL, qty decimal(10,2) NOT NULL DEFAULT 1, PRIMARY KEY (purchase, line), CONSTRAINT item_purchase_fk FOREIGN KEY (purchase) REFERENCES purchase(number) ON DELETE CASCADE)",
 ];
 
-fn port(var: &str) -> Option<u16> {
-    let p = std::env::var(var).ok()?.parse().ok();
-    if p.is_none() {
-        eprintln!("{var} not set: live test skipped");
-    }
-    p
+/// The port in `var`; the live tests are run on purpose (`--ignored`), so a missing one is an error.
+fn port(var: &str) -> u16 {
+    std::env::var(var)
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or_else(|| panic!("set {var} to the port of the test server"))
 }
 
 fn params(backend: Backend, port: u16, user: &str) -> ConnectParams {
@@ -92,14 +92,12 @@ fn check(d: &Diagram) {
         ("item_purchase_fk", "CASCADE")
     );
     assert!(item.fields[0].primary_key && item.fields[0].foreign_key);
-    eprintln!("{}", sql::generate(d).text);
 }
 
 #[test]
+#[ignore = "needs a live PostgreSQL server; set TEST_PG_PORT"]
 fn postgresql() {
-    let Some(port) = port("TEST_PG_PORT") else {
-        return;
-    };
+    let port = port("TEST_PG_PORT");
     let mut c = postgres::Client::connect(
         &format!("host=127.0.0.1 port={port} user=postgres password=secret dbname=shop"),
         postgres::NoTls,
@@ -154,11 +152,10 @@ fn postgresql() {
 }
 
 #[test]
+#[ignore = "needs a live MySQL server; set TEST_MY_PORT"]
 fn mysql() {
     use mysql::prelude::Queryable;
-    let Some(port) = port("TEST_MY_PORT") else {
-        return;
-    };
+    let port = port("TEST_MY_PORT");
     let opts = mysql::OptsBuilder::new()
         .ip_or_hostname(Some("127.0.0.1"))
         .tcp_port(port)

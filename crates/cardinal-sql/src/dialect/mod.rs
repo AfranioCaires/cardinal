@@ -2,13 +2,13 @@
 //!
 //! [`Dialect`] is the switch every renderer in this crate matches on. This module
 //! owns the parts that depend only on the dialect: how identifiers are quoted,
-//! which words are reserved (lists in the private `reserved` module) and how string
-//! literals are escaped. Type spelling lives in [`crate::SqlType`] and statement
-//! layout in the renderers.
+//! which words are reserved (lists in the private `reserved` module), how string
+//! literals are escaped and how PostgreSQL names keys nobody named. Type spelling lives
+//! in the `types` module and statement layout in the renderers.
 
 mod reserved;
 
-use reserved::{COMMON, MSSQL, MYSQL, ORACLE, PG, SQLITE};
+use reserved::{COMMON, MSSQL, MYSQL, ORACLE, PG, SQLITE, WIDELY};
 use serde::{Deserialize, Serialize};
 
 /// Target SQL flavour of a generated script.
@@ -91,16 +91,7 @@ impl Dialect {
         if self == Dialect::Generic {
             return false;
         }
-        let mut chars = name.chars();
-        let Some(first) = chars.next() else {
-            return true;
-        };
-        if !(first.is_alphabetic() || first == '_')
-            || !chars.all(|c| c.is_alphanumeric() || c == '_')
-        {
-            return true;
-        }
-        self.is_reserved(name)
+        !plain_identifier(name, false) || self.is_reserved(name)
     }
 
     /// Whether `word` (compared ignoring case) is a reserved word in this dialect.
@@ -160,6 +151,70 @@ impl Dialect {
         }
         let n = if self == Dialect::SqlServer { "N" } else { "" };
         format!("{n}'{v}'")
+    }
+}
+
+/// Whether `name` is a letter or `_` followed by letters, digits and `_`; with `ascii`, only ASCII ones count.
+fn plain_identifier(name: &str, ascii: bool) -> bool {
+    let letter = |c: char| [c.is_alphabetic(), c.is_ascii_alphabetic()][ascii as usize];
+    let digit = |c: char| [c.is_numeric(), c.is_ascii_digit()][ascii as usize];
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| letter(c) || c == '_')
+        && chars.all(|c| letter(c) || digit(c) || c == '_')
+}
+
+/// Whether `word` (compared ignoring case) is reserved in every supported dialect, which makes it a poor name
+/// for anything that may become a table or column.
+pub fn reserved_everywhere(word: &str) -> bool {
+    COMMON.contains(&word.to_ascii_uppercase().as_str())
+}
+
+/// Whether `word` (compared ignoring case) is reserved in every supported dialect or is one of the type names, date
+/// parts and keywords several dialects reserve, which makes it a poor name for a table or column even where it works.
+///
+/// # Examples
+///
+/// ```
+/// assert!(cardinal_sql::reserved_widely("order"));
+/// assert!(cardinal_sql::reserved_widely("Year"));
+/// assert!(!cardinal_sql::reserved_widely("customer"));
+/// ```
+pub fn reserved_widely(word: &str) -> bool {
+    let w = word.to_ascii_uppercase();
+    COMMON.contains(&w.as_str()) || WIDELY.binary_search(&w.as_str()).is_ok()
+}
+
+/// Whether `name` is a plain identifier every dialect accepts without quoting: ASCII letters, digits and `_`,
+/// not starting with a digit. Stricter than [`Dialect::needs_quote`], which accepts any Unicode letter.
+///
+/// # Examples
+///
+/// ```
+/// use cardinal_sql::is_portable;
+///
+/// assert!(is_portable("birth_date"));
+/// assert!(!is_portable("birth date"));
+/// assert!(!is_portable("Employé"));
+/// ```
+pub fn is_portable(name: &str) -> bool {
+    plain_identifier(name.trim(), true)
+}
+
+/// The name PostgreSQL gives a key created without one: `<table>_pkey` for a primary key, `<table>_<columns>_key`
+/// for a unique key and `<table>_<columns>_fkey` for a foreign key.
+///
+/// Names are joined as given; PostgreSQL itself folds unquoted names to lower case first and truncates the result
+/// to 63 bytes.
+pub fn postgres_key_name(
+    table: &str,
+    kind: cardinal_core::model::ConstraintKind,
+    columns: &[&str],
+) -> String {
+    use cardinal_core::model::ConstraintKind;
+    match kind {
+        ConstraintKind::PrimaryKey => format!("{table}_pkey"),
+        ConstraintKind::Unique => format!("{table}_{}_key", columns.join("_")),
+        ConstraintKind::ForeignKey => format!("{table}_{}_fkey", columns.join("_")),
     }
 }
 

@@ -57,7 +57,7 @@ impl Workspace {
             return None;
         }
         let e = d.diagram.get(d.selection[0])?;
-        if !resizable(&e.kind) {
+        if !e.kind.is_box() {
             return None;
         }
         let tol = (HANDLE / d.zoom).max(4.0);
@@ -143,7 +143,7 @@ impl Workspace {
 
     fn finish_link(&mut self, from: ElementId, p: Point, deliberate: bool, ctrl: bool) {
         let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-        let target = layout::hit(&self.doc().unwrap().diagram, p, 5.0 / zoom).map(|h| h.id());
+        let target = layout::hit(&self.doc().unwrap().diagram, p, crate::canvas::HIT_PX / zoom).map(|h| h.id());
         let Some(to) = target else {
             self.say(tr!("canvas.link_drop_on_shape"), Tone::Info);
             return;
@@ -151,30 +151,25 @@ impl Workspace {
         if to == from && !deliberate {
             return;
         }
-        let line_like =
-            self.doc().unwrap().diagram.get(to).is_some_and(|e| {
-                matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_))
-            });
+        let line_like = self
+            .doc()
+            .unwrap()
+            .diagram
+            .get(to)
+            .is_some_and(|e| e.kind.is_connector());
         if line_like {
             self.say(tr!("canvas.links_between_shapes"), Tone::Info);
             return;
         }
         let doc = self.doc_mut().unwrap();
         let mut probe = doc.diagram.clone();
-        let res = match doc.diagram.kind {
-            cardinal_core::DiagramKind::Logical => edit::connect_tables(&mut probe, from, to),
-            cardinal_core::DiagramKind::Document => edit::connect_collections(&mut probe, from, to),
-            cardinal_core::DiagramKind::Conceptual => {
-                edit::connect_conceptual(&mut probe, from, to)
+        let res = edit::connect(&mut probe, from, to);
+        // A message lands at the height it was dropped at.
+        if let (Ok(made), cardinal_core::DiagramKind::Sequence) = (&res, probe.kind) {
+            if let Some(e) = made.first().and_then(|id| probe.get_mut(*id)) {
+                cardinal_core::uml::set_message_height(e, p.y);
             }
-            cardinal_core::DiagramKind::Sequence => edit::connect_shapes(&mut probe, from, to)
-                .inspect(|made| {
-                    if let Some(e) = made.first().and_then(|id| probe.get_mut(*id)) {
-                        cardinal_core::uml::set_message_height(e, p.y);
-                    }
-                }),
-            _ => edit::connect_shapes(&mut probe, from, to),
-        };
+        }
         if res.is_ok() {
             cardinal_layout::keep_arranged(&mut probe);
         }
@@ -207,7 +202,7 @@ impl Workspace {
     /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `p`, topmost first. This decides whose link ports appear. Only in Select mode.
     pub(crate) fn port_owner_near(&self, p: Point) -> Option<ElementId> {
         let d = self.doc()?;
-        if self.tool != Tool::Select || crate::canvas::draws_lines(d.diagram.kind) {
+        if self.tool != Tool::Select || d.diagram.kind.spec().free_lines {
             return None;
         }
         let reach = 22.0 / d.zoom;
@@ -240,14 +235,6 @@ impl Workspace {
         let [id] = doc.selection[..] else {
             return false;
         };
-        doc.diagram.get(id).is_some_and(|e| {
-            matches!(
-                e.kind,
-                ElementKind::Entity
-                    | ElementKind::AssociativeEntity
-                    | ElementKind::Relationship
-                    | ElementKind::Attribute(_)
-            )
-        })
+        doc.diagram.get(id).is_some_and(|e| e.kind.takes_attributes())
     }
 }

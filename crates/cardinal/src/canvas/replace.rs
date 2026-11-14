@@ -12,6 +12,9 @@ use crate::workspace::{Tone, Workspace};
 /// Replaces `find` with `with` in the texts of `e` a search looks at: its label and, for a line, both end labels.
 /// Returns whether anything changed.
 pub(crate) fn rewrite(e: &mut Element, find: &str, with: &str) -> bool {
+    if !super::find::searched(e) {
+        return false;
+    }
     let mut changed = false;
     if let Some(t) = replace_folded(&e.text, find, with) {
         e.set_text(t);

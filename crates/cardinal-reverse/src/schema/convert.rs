@@ -1,7 +1,7 @@
 //! Builds a logical [`Diagram`] from a [`Schema`].
 //!
 //! Each table becomes a table element with its constraints; foreign keys are added
-//! in a second pass, once every table has an id, and a layout is applied last. Problems
+//! in a second pass, once every table has an id. Arranging the tables is left to the caller. Problems
 //! (a key column that does not exist, a foreign key to an unknown table) are
 //! warnings: the offending constraint is skipped and the rest imported.
 
@@ -9,16 +9,11 @@ use cardinal_core::geom::Rect;
 use cardinal_core::model::*;
 use cardinal_i18n::tr;
 
-use super::foreign_key::add_foreign_key;
 use super::{Schema, SchemaTable};
 use crate::Imported;
+use cardinal_core::edit::add_foreign_key;
 
-/// The diagram of [`schema_to_imported`], dropping the warnings.
-pub fn schema_to_diagram(schema: &Schema) -> Diagram {
-    schema_to_imported(schema).diagram
-}
-
-/// Converts `schema` to a laid-out logical diagram and the warnings found on the way.
+/// Converts `schema` to a logical diagram, not yet laid out, and the warnings found on the way.
 ///
 /// A primary key makes its columns `primary_key` fields; a single-column unique key
 /// sets `unique`. A unique key that repeats an existing constraint on the same columns is
@@ -106,20 +101,16 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let mut parts: Vec<String> = Vec::new();
-                if !c.nullable && !pk.contains(&i) {
-                    parts.push("NOT NULL".into());
-                }
-                if let Some(def) = c.default.as_deref().filter(|s| !s.trim().is_empty()) {
-                    parts.push(format!("DEFAULT {}", def.trim()));
-                }
-                if !c.extra.trim().is_empty() {
-                    parts.push(c.extra.trim().to_string());
-                }
+                let complement = Complement {
+                    not_null: (!c.nullable && !pk.contains(&i)).then_some(true),
+                    default: c.default.clone(),
+                    auto_increment: false,
+                    rest: vec![c.extra.clone()],
+                };
                 Field {
                     name: c.name.clone(),
                     data_type: c.data_type.clone(),
-                    complement: parts.join(" "),
+                    complement: complement.write(),
                     primary_key: pk.contains(&i),
                     foreign_key: false,
                     unique: single_unique.contains(&i),
@@ -194,10 +185,17 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
                 ));
                 continue;
             }
-            add_foreign_key(&mut d, ids[ti], ids[pi], local, remote, fk);
+            let constraint = Constraint {
+                name: fk.name.clone(),
+                fields: local,
+                referenced_fields: remote,
+                on_update: fk.on_update.clone(),
+                on_delete: fk.on_delete.clone(),
+                ..Default::default()
+            };
+            add_foreign_key(&mut d, ids[ti], ids[pi], constraint, None);
         }
     }
-    cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
     Imported {
         diagram: d,
         warnings,

@@ -416,8 +416,6 @@ impl<'a> Parser<'a> {
 }
 
 /// Decodes Java modified UTF-8, where NUL is `C0 80` and supplementary characters are surrogate pairs. Malformed bytes become U+FFFD.
-///
-/// Java modified UTF-8: NUL is 0xC0 0x80; supplementary characters are surrogate pairs, each encoded as 3 bytes.
 pub(super) fn decode_modified_utf8(b: &[u8]) -> String {
     let mut units: Vec<u16> = Vec::with_capacity(b.len());
     let mut i = 0;

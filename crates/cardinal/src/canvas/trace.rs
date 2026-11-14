@@ -152,8 +152,7 @@ fn surrounded(d: &Diagram, pts: &[Point]) -> Vec<ElementId> {
     cardinal_core::route::with_routes(d, || {
         d.elements
             .iter()
-            .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group))
-            .filter(|e| d.pickable(e))
+            .filter(|e| d.selectable(e))
             .filter(|e| match &e.kind {
                 ElementKind::Line(_) => {
                     let route = layout::drawn_route(d, e);

@@ -2,6 +2,8 @@ use cardinal_core::Diagram;
 
 /// Reading and writing BPMN 2.0 XML (`.bpmn`), as bpmn.io and Camunda Modeler save it.
 pub mod bpmn;
+/// The draw.io conventions shared by the reader and the writer.
+mod codec;
 /// Decoding of compressed `<diagram>` payloads and URL-encoded clipboard content.
 mod decode;
 /// Reading and writing draw.io custom shape libraries (`<mxlibrary>`).
@@ -24,7 +26,7 @@ mod tests;
 /// Element keys live in [`cardinal_core::Element::extra`], diagram keys in [`Diagram::extra`].
 pub mod keys {
     /// Style key naming the bundled service icon a shape shows, read back into [`cardinal_core::extra::ICON`].
-    pub const ICON: &str = "cardinalIcon";
+    pub const ICON: &str = cardinal_core::codec::ICON_KEY;
     /// Element extra: the original `style` attribute of the cell, used as the base when writing.
     pub const STYLE: &str = "drawio.style";
     /// Element extra: the original cell id, reused when writing so links into the file stay valid.
@@ -53,7 +55,7 @@ pub mod keys {
     pub const LABEL_CELL: &str = "drawio.label.";
 
     /// Diagram extra: the `id` of the `<diagram>` element.
-    pub const PAGE_ID: &str = "drawio.page_id";
+    pub const PAGE_ID: &str = cardinal_core::extra::PAGE_ID;
     /// Diagram extra: an empty `<mxGraphModel>` carrying the original model attributes (grid, page size...).
     pub const MODEL: &str = "drawio.model";
     /// Diagram extra: id of the root cell, usually `0`.

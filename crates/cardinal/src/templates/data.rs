@@ -33,7 +33,7 @@ pub fn conceptual() -> Diagram {
         quantity = tr!("templates.data.quantity"),
     );
     let mut d = parse(&text);
-    cardinal_layout::layout_conceptual(&mut d, &cardinal_layout::LayoutOptions::default());
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
 
@@ -62,7 +62,7 @@ pub fn logical() -> Diagram {
         quantity = tr!("templates.logical.quantity"),
     );
     let mut d = parse(&text);
-    cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
 
@@ -135,7 +135,7 @@ pub fn library() -> Diagram {
         due = tr!("templates.library.due"),
     );
     let mut d = parse(&text);
-    cardinal_layout::layout_conceptual(&mut d, &cardinal_layout::LayoutOptions::default());
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
 
@@ -166,7 +166,7 @@ pub fn school() -> Diagram {
         grade = tr!("templates.school.grade"),
     );
     let mut d = parse(&text);
-    cardinal_layout::layout_logical(&mut d, &cardinal_layout::LayoutOptions::default());
+    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
     d
 }
 

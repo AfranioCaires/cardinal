@@ -10,7 +10,7 @@ use cardinal_core::model::*;
 fn tall_strips_are_repacked_like_a_screen() {
     let sizes = vec![(160.0, 400.0); 40];
     let strip: Vec<Point> = (0..40).map(|i| Point::new(0.0, i as f32 * 470.0)).collect();
-    let pts = fit_screen(strip, &sizes, &LayoutOptions::default());
+    let pts = fit_screen(strip, &sizes);
     let right = pts.iter().map(|p| p.x + 160.0).fold(0.0, f32::max);
     let bottom = pts.iter().map(|p| p.y + 400.0).fold(0.0, f32::max);
     let aspect = right / bottom;
@@ -31,10 +31,7 @@ fn screen_shaped_layouts_are_kept() {
     let grid: Vec<Point> = (0..12)
         .map(|i| Point::new((i % 4) as f32 * 140.0, (i / 4) as f32 * 130.0))
         .collect();
-    assert_eq!(
-        fit_screen(grid.clone(), &sizes, &LayoutOptions::default()),
-        grid
-    );
+    assert_eq!(fit_screen(grid.clone(), &sizes), grid);
 }
 
 use cardinal_core::edit;
@@ -85,10 +82,7 @@ fn logical_chain() -> (Diagram, ElementId, ElementId, ElementId) {
 #[test]
 fn logical_parents_left_of_children() {
     let (mut d, a, b, c) = logical_chain();
-    let vertical = LayoutOptions {
-        horizontal: false,
-        ..LayoutOptions::default()
-    };
+    let vertical = LayoutOptions { horizontal: false };
     let mut v = d.clone();
     layout_logical(&mut v, &vertical);
     let y = |id| v.get(id).unwrap().bounds.y;
@@ -198,7 +192,7 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
             .fold((f32::MAX, f32::MAX), |m, p| (m.0.min(p.0), m.1.min(p.1)))
     };
     let corner = before(&d);
-    layout_tree(&mut d, &LayoutOptions::default(), true);
+    layout_tree(&mut d);
     let r = |id| d.get(id).unwrap().bounds;
     assert!([a, b, c].iter().all(|k| r(*k).x > r(boss).right()));
     assert_eq!(r(a).x, r(c).x);
@@ -217,7 +211,9 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
         "the drawing keeps its corner, up to the grid"
     );
 
-    layout_tree(&mut d, &LayoutOptions::default(), false);
+    d.extra
+        .insert(cardinal_core::extra::TREE_DIRECTION.into(), "down".into());
+    layout_tree(&mut d);
     let r = |id| d.get(id).unwrap().bounds;
     assert!([a, b, c].iter().all(|k| r(*k).y > r(boss).bottom()));
     assert!(r(a).x < r(b).x && r(b).x < r(c).x);
@@ -237,18 +233,18 @@ fn mind_maps_grow_both_ways_around_a_fixed_central_topic() {
     let a1 = add_topic(&mut d, a).unwrap();
     let a2 = add_topic(&mut d, a).unwrap();
     let start = d.get(root).unwrap().bounds;
-    layout_mind(&mut d, &LayoutOptions::default());
+    layout_mind(&mut d);
     let r = |d: &Diagram, id| d.get(id).unwrap().bounds;
     assert_eq!(r(&d, root), start, "the central topic stays put");
     assert!(r(&d, a).x > start.right() && r(&d, b).right() < start.x);
     assert!(r(&d, a1).x > r(&d, a).right() && r(&d, a1).bottom() <= r(&d, a2).y);
     let once = d.clone();
-    layout_mind(&mut d, &LayoutOptions::default());
+    layout_mind(&mut d);
     assert_eq!(d, once, "laying out again changes nothing");
 
     d.extra
         .insert(cardinal_core::extra::MIND_LAYOUT.into(), "right".into());
-    layout_mind(&mut d, &LayoutOptions::default());
+    layout_mind(&mut d);
     assert!(r(&d, b).x > start.right());
 }
 
@@ -271,4 +267,17 @@ fn nodes_placed_by_hand_stay_where_they_were_dropped() {
     let mut free = Diagram::new(DiagramKind::Free, "f");
     placed_by_hand(&mut free);
     assert!(free.extra.is_empty());
+}
+
+#[test]
+fn every_kind_that_is_laid_out_has_an_engine() {
+    use cardinal_core::kinds::Layout;
+    for kind in DiagramKind::ALL {
+        let laid_out = kind.spec().layout != Layout::ByHand;
+        assert_eq!(
+            laid_out,
+            crate::engine(kind) != crate::Engine::Tidy,
+            "{kind:?}"
+        );
+    }
 }

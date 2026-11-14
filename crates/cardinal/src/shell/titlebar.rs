@@ -4,7 +4,6 @@
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::DiagramKind;
 use gpui::{
     div, prelude::*, px, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled,
 };
@@ -142,7 +141,7 @@ impl Workspace {
             let active = self.active == Some(i) && !self.home_tab;
             let hov = t.hover;
             let kind = d.diagram.kind;
-            let tag = crate::shell::models::kind_chip(kind);
+            let tag = (crate::kinds::ui(kind).chip)();
             let (ws, title, tokens, accent) = (ws.clone(), d.title(), *t, t.accent);
             tabs = tabs.child(
                 div()
@@ -172,8 +171,7 @@ impl Workspace {
                         }
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.active = Some(i);
-                        this.after_switch(cx);
+                        this.activate(Some(i), cx);
                     }))
                     .on_drag(
                         crate::workspace::tabs::TabDrag {
@@ -294,15 +292,7 @@ impl Workspace {
                     .bg(t.accent),
             )
         });
-        let primary = self.doc().and_then(|d| match d.diagram.kind {
-            DiagramKind::Conceptual => Some(tr!("shell.convert_logical")),
-            DiagramKind::Logical => Some(if self.side == crate::panels::side::Side::Sql {
-                tr!("shell.close_sql")
-            } else {
-                tr!("shell.generate_sql")
-            }),
-            _ => None,
-        });
+        let primary = self.primary_label();
         TitleBar::new()
             .bg(t.chrome)
             .border_color(t.hairline)
@@ -416,7 +406,7 @@ impl Workspace {
                             ui::icon_button(
                                 t,
                                 "theme",
-                                if self.dark {
+                                if self.theme.tokens.dark {
                                     IconName::Sun
                                 } else {
                                     IconName::Moon

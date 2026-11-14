@@ -2,23 +2,25 @@
 //!
 //! An Astah project is a ZIP archive whose `EntityStore` entry is a Java Object Serialization stream of the
 //! whole model, the same encoding as brModelo 3 files, so it is decoded with
-//! [`cardinal_legacy::javaser`] and needs no Java runtime. The stream holds a `ModelManageInfo` (versions),
+//! [`cardinal_readers::javaser`] and needs no Java runtime. The stream holds a `ModelManageInfo` (versions),
 //! then an `EntityRoot` whose `store` is every model element and presentation. [`read`] turns each diagram of
 //! the project into one [`Page`]; see [`diagram`] for how presentations map to elements.
 //!
 //! Astah writes four bytes of its own between the stream header and the first object, and ends the stream
 //! with a reset; both are handled here.
 
-use cardinal_core::Diagram;
-use cardinal_legacy::javaser::{self, Handle, Node, Obj, Stream};
+use std::fmt;
+
+use cardinal_i18n::tr;
+use cardinal_readers::javaser::{self, Handle, Node, Obj, Stream};
+use cardinal_readers::zip;
+pub use cardinal_uml::{Import, Page};
 
 mod class;
-/// Conversion of one Astah diagram into a Cardinal diagram.
-pub mod diagram;
+mod diagram;
 mod er;
 mod model;
 mod picture;
-use cardinal_legacy::zip;
 
 /// Extra keys under which Astah data that Cardinal does not draw is kept.
 ///
@@ -40,45 +42,39 @@ pub mod keys {
     pub const PACKAGE: &str = "astah.package";
 }
 
-/// One Astah diagram converted into a Cardinal diagram.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Page {
-    /// Diagram name as shown in Astah's structure tree.
-    pub name: String,
-    pub diagram: Diagram,
-}
-
-/// The diagrams of an Astah project.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Import {
-    /// One page per diagram, in project order.
-    pub pages: Vec<Page>,
-    /// Version of the Astah model format (`currentModelVersion`), when the file records it.
-    pub model_version: Option<i64>,
-    /// Human-readable notes about content that was approximated while importing.
-    pub warnings: Vec<String>,
-}
-
 /// Why an Astah project could not be read.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum Error {
     /// A ZIP archive without an `EntityStore` entry that could be read.
-    #[error("the archive has no Astah model (EntityStore)")]
     NoModel,
     /// The model stream could not be decoded.
-    #[error("cannot decode the Astah model: {0}")]
-    Stream(#[from] javaser::SerError),
+    Stream(javaser::SerError),
     /// The stream decoded but holds no Astah project.
-    #[error("not an Astah project")]
     NotAstah,
 }
 
-const MAGIC: [u8; 2] = [0xAC, 0xED];
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::NoModel => f.write_str(tr!("astah.error.no_model")),
+            Error::Stream(e) => f.write_str(&tr!("astah.error.corrupt", detail = e)),
+            Error::NotAstah => f.write_str(tr!("astah.error.not_astah")),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<javaser::SerError> for Error {
+    fn from(e: javaser::SerError) -> Self {
+        Error::Stream(e)
+    }
+}
 
 /// Whether a Java serialization stream was written by Astah: its first class descriptors are in Astah's
 /// `JP.co.esm.caddies` packages.
 fn is_astah_stream(bytes: &[u8]) -> bool {
-    bytes.starts_with(&MAGIC) && {
+    javaser::is_stream(bytes) && {
         let head = &bytes[..bytes.len().min(512)];
         head.windows(17).any(|w| w == b"JP.co.esm.caddies")
     }
@@ -147,7 +143,7 @@ fn package_path(dg: Obj) -> String {
 /// Reads an Astah project: a `.asta` or `.jude` file, or the `EntityStore` stream inside one.
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let raw = entity_store(bytes)?;
-    if !raw.starts_with(&MAGIC) {
+    if !javaser::is_stream(&raw) {
         return Err(Error::NotAstah);
     }
     let s = decode(&raw)?;
@@ -191,7 +187,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         .collect();
     Ok(Import {
         pages,
-        model_version,
+        version: model_version.map(|v| v.to_string()),
         warnings,
     })
 }

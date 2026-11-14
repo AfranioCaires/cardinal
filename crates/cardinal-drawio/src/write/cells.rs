@@ -1,8 +1,10 @@
-use cardinal_core::{Element, ElementKind, Line, Point};
+use cardinal_core::{Element, Line, Point};
 
 use super::{fragments, styles, unique, Ctx};
+use crate::codec::edge::slot_x;
+use crate::codec::label::{html_to_rich, html_to_text, rich_to_html, text_to_html};
+use crate::codec::{self, value_key};
 use crate::keys;
-use crate::read::label::{html_to_rich, html_to_text, rich_to_html, text_to_html};
 use crate::style::{num, StyleMap};
 use crate::xml::Node;
 
@@ -10,7 +12,7 @@ use crate::xml::Node;
 pub(super) fn element(ctx: &mut Ctx<'_>, e: &Element) -> Vec<Node> {
     let id = ctx.ids[&e.id].clone();
     let parent = ctx.parent_of(e);
-    let routed = ctx.d.kind == cardinal_core::DiagramKind::Logical;
+    let routed = ctx.d.kind.spec().routing == cardinal_core::kinds::Routing::Tables;
     let style = styles::style_for(e, routed);
     match e.line() {
         Some(l) => edge(ctx, e, l, &id, &parent, &style),
@@ -35,32 +37,6 @@ fn value(e: &Element, text: &str, html: bool) -> String {
         return text_to_html(text);
     }
     text.to_string()
-}
-
-/// Text shown for kinds whose content is not just [`Element::text`].
-fn display_text(e: &Element) -> String {
-    match &e.kind {
-        ElementKind::Table(t) => {
-            let fields: Vec<String> = t
-                .fields
-                .iter()
-                .map(|f| {
-                    if f.data_type.is_empty() {
-                        f.name.clone()
-                    } else {
-                        format!("{}: {}", f.name, f.data_type)
-                    }
-                })
-                .collect();
-            format!("{}\n--\n{}", e.text, fields.join("\n"))
-        }
-        ElementKind::Legend { items } => {
-            let mut lines = vec![e.text.clone()];
-            lines.extend(items.iter().map(|i| i.text.clone()));
-            lines.join("\n")
-        }
-        _ => e.text.clone(),
-    }
 }
 
 /// Cell attributes in draw.io order, then the preserved unmodeled ones.
@@ -124,7 +100,7 @@ fn point(name: Option<&str>, p: Point, o: Point) -> Node {
 
 fn vertex(ctx: &Ctx<'_>, e: &Element, id: &str, parent: &str, style: &StyleMap) -> Node {
     let html = style.flag("html");
-    let text = display_text(e);
+    let text = cardinal_core::codec::flat_text(e, Some(cardinal_core::uml::SEPARATOR));
     let mut c = cell(
         e,
         &[
@@ -246,13 +222,8 @@ fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &
         .next();
     let Some(mut n) = raw else {
         let id = unique(&mut ctx.used, None, fallback);
-        let x = match slot {
-            'a' => "-0.8",
-            'b' => "0.8",
-            _ => "0",
-        };
         let mut g = Node::new("mxGeometry")
-            .with("x", x)
+            .with("x", num(slot_x(slot)))
             .with("relative", "1")
             .with("as", "geometry");
         g.children.push(Node::new("mxPoint").with("as", "offset"));
@@ -269,14 +240,12 @@ fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &
         c.children.push(g);
         return c;
     };
-    let wanted = super::cell_id(&n);
+    let wanted = codec::cell_id(&n).to_string();
     let id = unique(&mut ctx.used, Some(wanted), fallback);
-    let wrapped = n.name != "mxCell";
-    let value_key = if wrapped { "label" } else { "value" };
-    let inner = if wrapped {
-        n.children.iter_mut().find(|c| c.name == "mxCell")
-    } else {
-        Some(&mut n)
+    let value_key = value_key(&n);
+    let inner = match n.name.as_str() {
+        "mxCell" => Some(&mut n),
+        _ => n.children.iter_mut().find(|c| c.name == "mxCell"),
     };
     let html = inner
         .as_ref()

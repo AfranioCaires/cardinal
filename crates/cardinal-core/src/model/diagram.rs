@@ -39,8 +39,21 @@ pub struct Diagram {
     index: super::index::IdIndex,
 }
 
+/// One line joining a relationship to an entity, as listed by [`Diagram::legs`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Leg {
+    pub line: ElementId,
+    pub entity: ElementId,
+    /// The cardinality written on the line; `None` when it has no label.
+    pub card: Option<super::Card>,
+}
+
 impl Diagram {
-    /// Creates an empty diagram of the given kind.
+    /// Whether the diagram is drawn as a hand sketch: a whiteboard kind, or any diagram with a sketch level set.
+    pub fn sketched(&self) -> bool {
+        self.kind.spec().whiteboard || super::extra::sketch_level(&self.extra).is_some()
+    }
+
     pub fn new(kind: DiagramKind, name: impl Into<String>) -> Self {
         Self {
             kind,
@@ -65,7 +78,6 @@ impl Diagram {
         self.elements.get(i)
     }
 
-    /// Like [`Diagram::get`], for changing the element.
     pub fn get_mut(&mut self, id: ElementId) -> Option<&mut Element> {
         let i = self.index.find(&self.elements, id)?;
         self.elements.get_mut(i)
@@ -105,6 +117,66 @@ impl Diagram {
         self.elements
             .iter()
             .find(|e| matches!(&e.kind, ElementKind::Cardinality(c) if c.line == Some(line)))
+    }
+
+    /// The lines joining relationship `rel` to entities, in list order. Lines to anything else and self-loops are
+    /// left out.
+    pub fn legs(&self, rel: ElementId) -> Vec<Leg> {
+        self.lines_of(rel)
+            .filter_map(|le| {
+                let l = le.line()?;
+                let other = if l.a.element == Some(rel) {
+                    l.b.element?
+                } else {
+                    l.a.element?
+                };
+                if other == rel || !self.get(other)?.kind.is_entity() {
+                    return None;
+                }
+                let card = match self.card_of_line(le.id).map(|c| &c.kind) {
+                    Some(ElementKind::Cardinality(c)) => Some(c.card),
+                    _ => None,
+                };
+                Some(Leg {
+                    line: le.id,
+                    entity: other,
+                    card,
+                })
+            })
+            .collect()
+    }
+
+    /// The element attribute `id` hangs from: its neighbor that is not an attribute, or the composite attribute
+    /// above it. `None` when `id` is not an attribute or hangs from nothing.
+    pub fn attribute_owner(&self, id: ElementId) -> Option<ElementId> {
+        if !matches!(self.get(id)?.kind, ElementKind::Attribute(_)) {
+            return None;
+        }
+        self.neighbors(id).into_iter().find(|n| {
+            self.get(*n).is_some_and(|x| {
+                !matches!(x.kind, ElementKind::Attribute(_)) || self.neighbors(*n).len() > 1
+            })
+        })
+    }
+
+    /// The first element that is not an attribute reachable from attribute `id` through other attributes: the
+    /// entity or relationship at the top of a composite attribute. `None` for a detached attribute.
+    pub fn attribute_root(&self, id: ElementId) -> Option<ElementId> {
+        let mut seen = vec![id];
+        let mut i = 0;
+        while i < seen.len() {
+            for n in self.neighbors(seen[i]) {
+                let Some(e) = self.get(n) else { continue };
+                if !matches!(e.kind, ElementKind::Attribute(_)) {
+                    return Some(n);
+                }
+                if !seen.contains(&n) {
+                    seen.push(n);
+                }
+            }
+            i += 1;
+        }
+        None
     }
 
     /// Removes `ids` and everything that depends on them.

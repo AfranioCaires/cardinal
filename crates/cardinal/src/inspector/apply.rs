@@ -59,25 +59,15 @@ fn write_element_input(
         }
         (Key::Name, _) => e.set_text(v),
         (Key::Link, _) => e.link = v.trim().to_string(),
-        (Key::Area, _) if v.trim().is_empty() => {
-            e.extra.remove(cardinal_core::extra::AREA);
-        }
-        (Key::Area, _) => {
-            e.extra
-                .insert(cardinal_core::extra::AREA.into(), v.trim().to_string());
-        }
-        (Key::Ip | Key::Cidr | Key::Tech | Key::Number, _) => {
+        (Key::Area | Key::Ip | Key::Cidr | Key::Tech | Key::Number, _) => {
             let key = match k {
+                Key::Area => cardinal_core::extra::AREA,
                 Key::Ip => cardinal_core::extra::IP,
                 Key::Cidr => cardinal_core::extra::CIDR,
                 Key::Number => cardinal_core::extra::NUMBER,
                 _ => cardinal_core::extra::TECH,
             };
-            if v.trim().is_empty() {
-                e.extra.remove(key);
-            } else {
-                e.extra.insert(key.into(), v.trim().to_string());
-            }
+            cardinal_core::extra::set_or_remove(&mut e.extra, key, v.trim().to_string());
         }
         (Key::RelName, _) => {
             e.extra.insert(cardinal_core::extra::RELATIONSHIP.into(), v);
@@ -162,22 +152,12 @@ impl Workspace {
             }
             (Key::SqlSep, _) => {
                 doc.edit_coalesced(&key, tr!("inspector.edit.sql_separator"), |d| {
-                    if v.is_empty() {
-                        d.extra.remove(cardinal_core::extra::STATEMENT_SEPARATOR);
-                    } else {
-                        d.extra
-                            .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), v);
-                    }
+                    cardinal_core::extra::set_statement_separator(&mut d.extra, v)
                 })
             }
             (Key::SqlPrefix, _) => {
                 doc.edit_coalesced(&key, tr!("inspector.edit.sql_prefix"), |d| {
-                    if v.is_empty() {
-                        d.extra.remove(cardinal_core::extra::SCHEMA_PREFIX);
-                    } else {
-                        d.extra
-                            .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), v);
-                    }
+                    cardinal_core::extra::set_schema_prefix(&mut d.extra, v)
                 })
             }
             (_, None) => return,
@@ -316,14 +296,8 @@ impl Workspace {
         if now == Some(level.map(|l| l.min(2))) {
             return;
         }
-        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| match level {
-            Some(l) => {
-                d.extra
-                    .insert(cardinal_core::extra::SKETCH.into(), l.min(2).to_string());
-            }
-            None => {
-                d.extra.remove(cardinal_core::extra::SKETCH);
-            }
+        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| {
+            cardinal_core::extra::set_sketch_level(&mut d.extra, level)
         });
     }
 }

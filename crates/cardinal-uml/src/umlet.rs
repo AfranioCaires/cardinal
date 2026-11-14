@@ -13,23 +13,25 @@
 use std::collections::HashMap;
 
 use cardinal_core::uml::{self, SEPARATOR};
-use cardinal_core::{Color, Diagram, DiagramKind, ElementKind, Line, Marker, Point, Rect};
-use cardinal_legacy::xml::{self, XmlNode};
+use cardinal_core::{Diagram, DiagramKind, ElementKind, Line, Marker, Point, Rect};
+use cardinal_i18n::tr;
+use cardinal_readers::text::decode_text;
+use cardinal_readers::xml::{self, XmlNode};
 
 use crate::build;
 use crate::{keys, Error, Import, Page};
 
 /// Whether `bytes` is a UMLet diagram.
 pub fn looks_like(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(600)]);
+    let head = cardinal_readers::text::head(bytes, 600);
     head.contains("<diagram")
         && (head.contains("program=\"umlet\"") || head.contains("<zoom_level>"))
 }
 
 /// Reads a UMLet diagram as a single page.
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
-    let text = xml::decode_text(bytes);
-    let doc = xml::parse(&text).map_err(|e| Error::Xml(e.to_string()))?;
+    let text = decode_text(bytes);
+    let doc = xml::parse(&text)?;
     let root = doc.child("diagram").ok_or(Error::Empty)?;
     let zoom: f32 = root
         .child("zoom_level")
@@ -46,13 +48,11 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     }
     let mut warnings = Vec::new();
     let diagram = convert(&items, scale, &mut warnings);
-    Ok(Import {
-        pages: vec![Page {
-            name: String::new(),
-            diagram,
-        }],
-        warnings,
-    })
+    let page = Page {
+        name: String::new(),
+        diagram,
+    };
+    Import::of(vec![page], warnings)
 }
 
 /// One `<element>` of the file.
@@ -240,29 +240,6 @@ impl Item {
     fn text(&self) -> String {
         self.shown().join("\n")
     }
-}
-
-/// A UMLet color: a Java color name or `#RRGGBB`.
-fn color(v: &str) -> Option<Color> {
-    let v = v.trim().trim_matches(['\'', '"']);
-    let rgb = match v.to_ascii_lowercase().as_str() {
-        "" => return None,
-        "black" => (0, 0, 0),
-        "blue" => (0, 0, 255),
-        "cyan" => (0, 255, 255),
-        "dark_gray" | "darkgray" => (64, 64, 64),
-        "gray" => (128, 128, 128),
-        "green" => (0, 255, 0),
-        "light_gray" | "lightgray" => (192, 192, 192),
-        "magenta" => (255, 0, 255),
-        "orange" => (255, 200, 0),
-        "pink" => (255, 175, 175),
-        "red" => (255, 0, 0),
-        "white" => (255, 255, 255),
-        "yellow" => (255, 255, 0),
-        _ => return build::color(v, &[]),
-    };
-    Some(Color(rgb.0, rgb.1, rgb.2, 255))
 }
 
 /// The kind of diagram the elements make up; UMLet files do not say.
@@ -511,10 +488,8 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
     let mut skipped_plots = 0;
     for it in order {
         if it.custom {
-            warnings.push(format!(
-                "{}: custom element drawn as a box with its text",
-                it.lines.first().map(|l| l.trim()).unwrap_or("UMLet")
-            ));
+            let name = it.lines.first().map(|l| l.trim()).unwrap_or("UMLet");
+            warnings.push(tr!("uml.warn.custom_element", name = name));
         }
         let node = node_for(kind, it);
         let (ek, text, shape) = match node {
@@ -545,11 +520,6 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
             Node::Shape(s, t) => (ElementKind::Shape { shape: s.into() }, t, Some(s)),
         };
         let mut bounds = it.bounds;
-        if shape
-            .is_some_and(|s| s == "uml_use_case" || s.contains("initial") || s.contains("final"))
-        {
-            // Kept as drawn; UMLet sizes these itself.
-        }
         if shape.is_some_and(build::is_unlabelled) && bounds.w > 0.0 && bounds.h > 0.0 {
             if !shape.is_some_and(|s| s.contains("fork_join")) {
                 let side = bounds.w.min(bounds.h);
@@ -567,15 +537,13 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
         if shape.is_some_and(build::is_container) {
             e.container = true;
         }
-        e.style.fill = color(it.prop("bg"));
-        e.style.border = color(it.prop("fg"));
-        e.style.text_color = color(it.prop("fg"));
+        e.style.fill = build::color(it.prop("bg"), &[]);
+        e.style.border = build::color(it.prop("fg"), &[]);
+        e.style.text_color = build::color(it.prop("fg"), &[]);
         e.extra.insert(keys::METACLASS.into(), it.kind.clone());
     }
     if skipped_plots > 0 {
-        warnings.push(format!(
-            "{skipped_plots} chart(s) (PlotGrid) were not imported"
-        ));
+        warnings.push(tr!("uml.warn.plots", count = skipped_plots));
     }
 
     let tolerance = 8.0 * scale.max(1.0);
@@ -612,13 +580,11 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
         }
         let id = d.add(ElementKind::Line(line), Rect::default(), it.text());
         let e = d.get_mut(id).expect("just added");
-        e.style.border = color(it.prop("fg"));
+        e.style.border = build::color(it.prop("fg"), &[]);
         e.extra.insert(keys::METACLASS.into(), "Relation".into());
     }
     if loose > 0 {
-        warnings.push(format!(
-            "{loose} relation(s) have an end that touches no element; it was kept where UMLet drew it"
-        ));
+        warnings.push(tr!("uml.warn.loose_relations", count = loose));
     }
     d
 }
@@ -745,7 +711,10 @@ m2=0..*</panel_attributes><additional_attributes>10.0;10.0;10.0;150.0</additiona
         assert!(
             matches!(&animal.kind, ElementKind::Shape { shape } if shape == "uml_abstract_class")
         );
-        assert_eq!(animal.style.fill, Some(Color(255, 255, 0, 255)));
+        assert_eq!(
+            animal.style.fill,
+            Some(cardinal_core::Color(255, 255, 0, 255))
+        );
         let line = d.elements.iter().find_map(|e| e.line()).unwrap();
         assert_eq!(line.a.element, Some(animal.id));
         assert_eq!(line.a.marker, Marker::Triangle);
@@ -773,12 +742,35 @@ b.&gt;a : done</panel_attributes><additional_attributes/></element></diagram>"#;
         assert_eq!(msgs, ["execute() d=duration", "done"]);
     }
 
+    /// The line read from a relation of line type `lt` drawn between two classes.
+    fn relation(lt: &str) -> Line {
+        let lt = lt.replace('<', "&lt;").replace('>', "&gt;");
+        let src = format!(
+            r#"<diagram program="umlet"><zoom_level>10</zoom_level>
+<element><id>UMLClass</id><coordinates><x>0</x><y>0</y><w>100</w><h>40</h></coordinates><panel_attributes>A</panel_attributes><additional_attributes/></element>
+<element><id>UMLClass</id><coordinates><x>300</x><y>0</y><w>100</w><h>40</h></coordinates><panel_attributes>B</panel_attributes><additional_attributes/></element>
+<element><id>Relation</id><coordinates><x>90</x><y>10</y><w>220</w><h>30</h></coordinates><panel_attributes>lt={lt}</panel_attributes><additional_attributes>10.0;10.0;210.0;10.0</additional_attributes></element>
+</diagram>"#
+        );
+        let imp = read(src.as_bytes()).unwrap();
+        let d = &imp.pages[0].diagram;
+        let line = d.elements.iter().find_map(|e| e.line()).unwrap().clone();
+        assert!(line.a.element.is_some() && line.b.element.is_some(), "{lt}");
+        line
+    }
+
     #[test]
-    fn line_types() {
-        assert_eq!(line_type("<<.").0 .2, Marker::Triangle);
-        assert!(line_type("<<.").1);
-        assert_eq!(line_type("<<<<<-").0 .2, Marker::FilledDiamond);
-        assert!(line_type("->").2 .0);
-        assert!(!line_type("[key]->").0 .0);
+    fn line_types_set_the_ends_and_dashes() {
+        let realizes = relation("<<.");
+        assert_eq!(realizes.a.marker, Marker::Triangle);
+        assert!(realizes.dashed);
+        let owns = relation("<<<<<-");
+        assert_eq!(owns.a.marker, Marker::FilledDiamond);
+        assert!(!owns.dashed);
+        let points = relation("->");
+        assert!(points.b.arrow && !points.a.arrow);
+        let qualified = relation("[a<b]->");
+        assert!(!qualified.a.arrow, "brackets hold a qualifier, not an end");
+        assert!(qualified.b.arrow);
     }
 }

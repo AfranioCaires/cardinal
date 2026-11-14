@@ -9,26 +9,10 @@ use crate::render::devices;
 /// Color of an address that is unreadable or outside its zone's subnet.
 const BAD_ADDRESS: u32 = 0xe03131;
 
-/// Paints `parts` the way glyph shapes are painted: closed parts filled, dots in the ink, all stroked.
-fn paint(cx: &mut Ctx, parts: Vec<crate::render::glyphs::Part>, s: &Style) {
-    for part in parts {
-        let fill = [(part.closed).then_some(s.fill), Some(s.ink)][part.solid as usize];
-        cx.out.push(Prim::Path {
-            pts: part.pts,
-            closed: part.closed,
-            fill,
-            stroke: cx.stroke(s.ink).map(|st| Stroke {
-                dash: part.dashed.then_some(DASH),
-                ..st
-            }),
-        });
-    }
-}
-
 /// Draws network device `e`: its picture, then its name and, below that, its address, in red when the address
 /// is unreadable or outside the subnet of the zone holding the device.
 pub(super) fn device(cx: &mut Ctx, e: &Element, d: Device, s: &Style) {
-    paint(cx, devices::parts(d, s.b), s);
+    cx.parts(devices::parts(d, s.b), Some(s.fill), s.ink, true);
     let r = devices::device_label(s.b);
     let name = e.text.lines().next().unwrap_or("");
     cx.label(

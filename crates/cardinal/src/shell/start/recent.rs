@@ -27,13 +27,10 @@ fn tag(r: &Recent) -> String {
     if let Some(tool) = crate::formats::tool_for_extension(&ext) {
         return tool;
     }
-    match ext.as_str() {
-        "brm3" => tr!("start.legacy").into(),
-        "mmd" | "mermaid" => "Mermaid".into(),
-        "sql" => "SQL".into(),
-        _ if r.legacy => tr!("start.legacy").into(),
-        _ => r.kind.clone(),
+    if ext == "brm3" || r.legacy {
+        return tr!("start.legacy").into();
     }
+    r.kind.map(|k| k.label().to_string()).unwrap_or_default()
 }
 
 /// How long ago `path` was modified, such as `2 h ago`, or an empty string when it cannot be read.

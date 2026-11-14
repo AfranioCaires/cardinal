@@ -163,7 +163,7 @@ impl Change {
         match self {
             Change::TableRemoved { .. } | Change::ColumnRemoved { .. } => true,
             Change::ColumnTypeChanged { from, to, .. } => {
-                crate::SqlType::parse(from).is_narrowing(&crate::SqlType::parse(to))
+                crate::types::SqlType::parse(from).is_narrowing(&crate::types::SqlType::parse(to))
             }
             _ => false,
         }

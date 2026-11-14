@@ -5,9 +5,9 @@
 //! table. Text is Windows-1252 (Jet 3) or UTF-16 with Jet 4's compression; memo fields follow their long value
 //! pages. Indexes, deleted rows and the usage maps are not needed and not read.
 
-use crate::sqlite::{Rows, Value};
+use crate::table::{Rows, Value};
+use crate::text::cp1252;
 
-/// Whether `bytes` is a Jet database.
 pub fn is_jet(bytes: &[u8]) -> bool {
     bytes.len() > 0x20 && &bytes[4..19] == b"Standard Jet DB"
 }
@@ -395,27 +395,12 @@ fn utf16(raw: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// Windows-1252 text.
-pub fn cp1252(raw: &[u8]) -> String {
-    const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
-        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
-        'ž', 'Ÿ',
-    ];
-    raw.iter()
-        .map(|&b| match b {
-            0x80..=0x9f => HIGH[(b - 0x80) as usize],
-            _ => b as char,
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn recognizes_jet_and_decodes_text() {
+    fn recognizes_jet() {
         let mut h = vec![0u8; 64];
         h[4..19].copy_from_slice(b"Standard Jet DB");
         assert!(is_jet(&h));

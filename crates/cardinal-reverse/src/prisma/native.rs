@@ -1,5 +1,7 @@
 //! Prisma type, native-type and action names mapped to SQL.
 
+use cardinal_sql::Dialect;
+
 use super::syntax::Attr;
 
 /// The Prisma scalar types the importer maps.
@@ -7,11 +9,11 @@ pub(super) const SCALARS: [&str; 9] = [
     "String", "Int", "BigInt", "Float", "Decimal", "Boolean", "DateTime", "Json", "Bytes",
 ];
 
-/// SQL type of a Prisma scalar for `provider` (`postgresql`, `mysql` and `sqlserver` have their own mapping; any other provider gets generic types), using the types Prisma Migrate itself generates, such as `VARCHAR(191)` and `DECIMAL(65,30)` on MySQL. Unknown names are returned unchanged.
-pub(super) fn scalar_type(ty: &str, provider: &str) -> String {
-    let pg = matches!(provider, "postgresql" | "postgres" | "cockroachdb");
-    let my = provider == "mysql";
-    let ms = provider == "sqlserver";
+/// SQL type of a Prisma scalar for the provider's dialect (PostgreSQL, MySQL and SQL Server have their own mapping; anything else gets generic types), using the types Prisma Migrate itself generates, such as `VARCHAR(191)` and `DECIMAL(65,30)` on MySQL. Unknown names are returned unchanged.
+pub(super) fn scalar_type(ty: &str, dialect: Dialect) -> String {
+    let pg = dialect == Dialect::PostgreSql;
+    let my = dialect == Dialect::MySql;
+    let ms = dialect == Dialect::SqlServer;
     match ty {
         "String" if my => "VARCHAR(191)",
         "String" if ms => "NVARCHAR(1000)",

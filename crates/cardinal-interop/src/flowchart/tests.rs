@@ -164,6 +164,25 @@ fn new_nodes_are_created_and_removed_ones_deleted_with_their_lines() {
 }
 
 #[test]
+fn every_shape_kind_mermaid_cannot_draw_natively_exports_as_a_flowchart() {
+    for kind in DiagramKind::shape_kinds() {
+        let Some(def) = shapes::for_kind(kind).next() else {
+            continue;
+        };
+        let mut d = Diagram::new(kind, "");
+        let e = create_shape(&mut d, def, Point::new(0.0, 0.0));
+        d.get_mut(e).unwrap().text = "Node".into();
+        let out = crate::mermaid(&d);
+        let native = ["classDiagram", "sequenceDiagram", "stateDiagram-v2"];
+        if native.iter().any(|k| out.starts_with(k)) {
+            continue;
+        }
+        assert!(out.starts_with("flowchart"), "{kind:?}: {out}");
+        assert!(out.contains("Node"), "{kind:?}: {out}");
+    }
+}
+
+#[test]
 fn subgraphs_move_existing_elements_between_containers() {
     let d = sample();
     let text = flowchart(&d).replace("        paid{Paid?}\n", "") + "    paid{Paid?}\n";

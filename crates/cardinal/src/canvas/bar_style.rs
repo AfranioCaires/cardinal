@@ -108,7 +108,6 @@ fn dot(t: &Tokens, fill: Rgba) -> AnyElement {
         .into_any_element()
 }
 
-/// A ring drawn in `color`.
 fn ring(color: Rgba) -> AnyElement {
     div()
         .size(px(16.0))
@@ -249,12 +248,7 @@ impl Workspace {
             for id in &ids {
                 let Some(e) = d.get_mut(*id) else { continue };
                 e.style.corner_radius = None;
-                if round {
-                    e.extra
-                        .insert(cardinal_core::extra::EDGES.into(), "round".into());
-                } else {
-                    e.extra.remove(cardinal_core::extra::EDGES);
-                }
+                cardinal_core::extra::set_rounded(&mut e.extra, round);
             }
         });
     }

@@ -108,19 +108,13 @@ pub fn layout_anchored(
         .map(|c| (c.2 + p.comp_gap) * (c.3 + p.comp_gap))
         .sum();
     let widest = placed.iter().map(|c| c.2).fold(0.0f32, f32::max);
-    let limit = widest.max(total_area.sqrt() * 1.6);
-    let (mut x, mut y, mut row_h) = (0.0f32, 0.0f32, 0.0f32);
-    for (comp, pts, w, h) in placed {
-        if x > 0.0 && x + w > limit {
-            x = 0.0;
-            y += row_h + p.comp_gap;
-            row_h = 0.0;
-        }
+    let limit = widest.max(total_area.sqrt() * crate::SCREEN_ASPECT);
+    let boxes: Vec<(f32, f32)> = placed.iter().map(|c| (c.2, c.3)).collect();
+    let corners = crate::pack_rows(&boxes, 0..boxes.len(), limit, p.comp_gap, p.comp_gap);
+    for ((comp, pts, _, _), at) in placed.into_iter().zip(corners) {
         for (i, &v) in comp.iter().enumerate() {
-            out[v] = Point::new(pts[i].x + x, pts[i].y + y);
+            out[v] = Point::new(pts[i].x + at.x, pts[i].y + at.y);
         }
-        x += w + p.comp_gap;
-        row_h = row_h.max(h);
     }
     out
 }

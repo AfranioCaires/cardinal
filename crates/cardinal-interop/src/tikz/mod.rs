@@ -16,23 +16,8 @@ mod tests;
 
 use element::element;
 
-/// Options for [`tikz_with`].
-#[derive(Clone, Debug)]
-pub struct TikzOptions {
-    /// TeX points per diagram unit. The default `0.75` makes one diagram unit equal one CSS pixel. Clamped to `0.01..=100` when emitted.
-    pub unit_pt: f32,
-}
-
-impl Default for TikzOptions {
-    fn default() -> Self {
-        Self { unit_pt: 0.75 }
-    }
-}
-
-/// Exports `d` as a `tikzpicture` with the default [`TikzOptions`].
-pub fn tikz(d: &Diagram) -> String {
-    tikz_with(d, &TikzOptions::default())
-}
+/// TeX points per diagram unit: one diagram unit is one CSS pixel.
+const UNIT_PT: f32 = 0.75;
 
 /// Wraps [`tikz`] in a compilable `standalone` LaTeX document that loads the packages it needs.
 pub fn tikz_standalone(d: &Diagram) -> String {
@@ -43,7 +28,7 @@ pub fn tikz_standalone(d: &Diagram) -> String {
 }
 
 /// Escapes LaTeX special characters in `s`; line breaks become spaces.
-pub fn latex_escape(s: &str) -> String {
+fn latex_escape(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -65,12 +50,7 @@ pub fn latex_escape(s: &str) -> String {
 
 /// Formats a coordinate rounded to one decimal, without a trailing `.0`.
 fn n(v: f32) -> String {
-    let r = (v * 10.0).round() / 10.0;
-    if r == r.trunc() {
-        format!("{}", r as i64)
-    } else {
-        format!("{r:.1}")
-    }
+    cardinal_core::codec::number(v, 1)
 }
 
 /// Formats a point as a TikZ `(x,y)` coordinate.
@@ -78,16 +58,15 @@ fn p(pt: Point) -> String {
     format!("({},{})", n(pt.x), n(pt.y))
 }
 
-/// Output buffer for the picture body, with the options that scale lengths.
-struct Out<'a> {
+/// Output buffer for the picture body.
+struct Out {
     s: String,
-    o: &'a TikzOptions,
 }
 
-impl Out<'_> {
+impl Out {
     /// Converts diagram units to a TeX length (`..pt`).
     fn pt(&self, units: f32) -> String {
-        format!("{}pt", n(units * self.o.unit_pt))
+        format!("{}pt", n(units * UNIT_PT))
     }
     fn line(&mut self, l: &str) {
         self.s.push_str("  ");
@@ -127,17 +106,6 @@ impl Out<'_> {
     }
 }
 
-/// Corners of the diamond inscribed in `r`, clockwise from the top.
-fn diamond(r: Rect) -> [Point; 4] {
-    let c = r.center();
-    [
-        Point::new(c.x, r.y),
-        Point::new(r.right(), c.y),
-        Point::new(c.x, r.bottom()),
-        Point::new(r.x, c.y),
-    ]
-}
-
 /// Font option for the element's style, with bold and italic from the element or `bold_default` when it sets none. Empty for plain text.
 fn font_style(e: &Element, bold_default: bool) -> String {
     let (bold, italic) = e
@@ -160,15 +128,12 @@ fn font_style(e: &Element, bold_default: bool) -> String {
     }
 }
 
-/// Exports `d` as a `tikzpicture` using `o`.
+/// Exports `d` as a `tikzpicture`.
 ///
 /// Draw order is lines, then shapes, then cardinality labels, so labels sit on top of the lines they annotate.
 /// Geometry matches the canvas because it comes from [`cardinal_core::layout`].
-pub fn tikz_with(d: &Diagram, o: &TikzOptions) -> String {
-    let mut out = Out {
-        s: String::new(),
-        o,
-    };
+pub fn tikz(d: &Diagram) -> String {
+    let mut out = Out { s: String::new() };
     let kind = match d.kind {
         DiagramKind::Conceptual => tr!("interop.tikz_conceptual"),
         DiagramKind::Logical => tr!("interop.tikz_logical"),
@@ -182,7 +147,7 @@ pub fn tikz_with(d: &Diagram, o: &TikzOptions) -> String {
     out.s.push_str(tr!("interop.tikz_requires"));
     out.s.push_str(&format!(
         "\\begin{{tikzpicture}}[x={u}pt, y=-{u}pt, line join=round,\n  every node/.style={{font=\\sffamily\\footnotesize, inner sep=1pt}},\n  diagshape/.style={{draw, line width=0.8pt, fill=white}},\n  diagline/.style={{draw, line width=0.6pt}},\n  diaglabel/.style={{align=center}},\n  diagcard/.style={{fill=white, inner sep=0.5pt, font=\\sffamily\\scriptsize}}]\n",
-        u = format!("{}", (o.unit_pt.clamp(0.01, 100.0) * 1000.0).round() / 1000.0)
+        u = cardinal_core::codec::number(UNIT_PT, 3)
     ));
     for e in d.elements.iter().filter(|e| e.line().is_some()) {
         line(&mut out, d, e);
@@ -192,7 +157,7 @@ pub fn tikz_with(d: &Diagram, o: &TikzOptions) -> String {
         .iter()
         .filter(|e| !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)))
     {
-        element(&mut out, d, e);
+        element(&mut out, e);
     }
     for e in d
         .elements

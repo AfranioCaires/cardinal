@@ -2,11 +2,11 @@
 //!
 //! [`validate`] runs the conceptual rules (`conceptual`) and the logical rules (`logical`) and returns one [`Finding`] per problem, ordered by rule. Each rule is a [`RuleId`] declared once in the `rules!` table below, with its default severity and scope; titles, descriptions and explanations come from the i18n catalog under `analysis.rules.<id>`. A rule listed in [`Config::disabled`] never produces findings.
 //!
-//! `Ctx` carries the diagram and configuration through the rule functions, and `helpers` holds the graph queries they share (relationship legs, attribute owners, duplicate detection). To add a rule, add a line to `rules!`, add its catalog strings, and push findings with `Ctx::push`.
+//! `Ctx` carries the diagram and configuration through the rule functions, and `helpers` holds the graph queries they share (attribute owners, duplicate detection). To add a rule, add a line to `rules!`, add its catalog strings, and push findings with `Ctx::push`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cardinal_core::{Card, ConstraintKind, Diagram, Element, ElementId, ElementKind, Field, Table};
+use cardinal_core::{Card, ConstraintKind, Diagram, Element, ElementId, ElementKind, Table};
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
@@ -238,5 +238,3 @@ mod tests;
 
 use conceptual::conceptual;
 use logical::logical;
-///
-pub use logical::primary_key;

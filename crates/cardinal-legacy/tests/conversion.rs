@@ -28,20 +28,40 @@ fn field_names(t: &Table) -> Vec<&str> {
     t.fields.iter().map(|f| f.name.as_str()).collect()
 }
 
+/// Every foreign key of `d` as `(table, columns, referenced table, referenced columns)`.
+fn foreign_keys(d: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> {
+    let names = |t: &Table, idx: &[usize]| idx.iter().map(|&i| t.fields[i].name.clone()).collect();
+    let mut out = Vec::new();
+    for e in &d.elements {
+        let Some(t) = e.table() else { continue };
+        for c in t
+            .constraints
+            .iter()
+            .filter(|c| c.kind == ConstraintKind::ForeignKey)
+        {
+            let r = c.references.and_then(|r| d.get(r)).unwrap();
+            let rt = r.table().unwrap();
+            out.push((
+                e.text.clone(),
+                names(t, &c.fields),
+                r.text.clone(),
+                names(rt, &c.referenced_fields),
+            ));
+        }
+    }
+    out
+}
+
+fn references(d: &Diagram, table: &str, referenced: &str, column: &str) -> bool {
+    foreign_keys(d)
+        .iter()
+        .any(|(t, _, r, rc)| t == table && r == referenced && rc == &[column])
+}
+
 #[test]
 fn default_conversion() {
     let src = rich();
     let c = convert(&src, &Options::default());
-    let sql = cardinal_core::sql::generate(&c.logical);
-    eprintln!("{}", sql.text);
-    for s in &c.steps {
-        eprintln!("- {}", s.rule);
-    }
-    for d in &c.decisions {
-        eprintln!("? {} -> {}", d.title, d.options[d.chosen].label);
-    }
-    eprintln!("errors: {:?}\nproblems: {:?}", c.errors, sql.problems);
-
     let customer = table(&c.logical, "Cliente");
     assert!(field_names(customer).contains(&"CPF") && field_names(customer).contains(&"CNPJ"));
     assert!(field_names(customer).contains(&"Cliente_TIPO"));
@@ -62,7 +82,7 @@ fn default_conversion() {
     assert!(field_names(contains_table).contains(&"Quantidade"));
     let employee = table(&c.logical, "Funcionario");
     assert!(employee.fields.iter().any(|f| f.foreign_key));
-    assert!(sql.text.contains("REFERENCES Cliente (Codigo)"));
+    assert!(references(&c.logical, "Pedido", "Cliente", "Codigo"));
     assert!(c.errors.is_empty(), "{:?}", c.errors);
 }
 
@@ -91,17 +111,20 @@ fn flipping_a_decision_changes_the_result() {
 }
 
 #[test]
-fn legacy_logical_sql() {
+fn legacy_logical_file_keeps_keys_and_foreign_keys() {
     let p =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/logico_funcionario.brM3");
     let d = cardinal_legacy::open(&std::fs::read(p).unwrap(), "Empresa")
         .unwrap()
         .diagram;
-    let sql = cardinal_core::sql::generate(&d);
-    eprintln!("{}", sql.text);
-    assert!(sql.text.contains("CREATE TABLE Funcionário"));
-    assert!(sql.text.contains("ID INT PRIMARY KEY"));
-    assert!(sql
-        .text
-        .contains("FOREIGN KEY (ID_RESPONSAVEL)\n    REFERENCES Funcionário (ID)"));
+    let employee = table(&d, "Funcionário");
+    let id = employee.fields.iter().position(|f| f.name == "ID").unwrap();
+    assert_eq!(employee.fields[id].data_type, "INT");
+    assert!(employee.primary_key().contains(&id));
+    assert!(foreign_keys(&d).contains(&(
+        "Dependente".to_string(),
+        vec!["ID_RESPONSAVEL".to_string()],
+        "Funcionário".to_string(),
+        vec!["ID".to_string()],
+    )));
 }

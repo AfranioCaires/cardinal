@@ -48,14 +48,8 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
                 radius: 0.0,
             });
             let inner = b.inflate(-6.0);
-            let c = inner.center();
             cx.out.push(Prim::Path {
-                pts: vec![
-                    Point::new(c.x, inner.y),
-                    Point::new(inner.right(), c.y),
-                    Point::new(c.x, inner.bottom()),
-                    Point::new(inner.x, c.y),
-                ],
+                pts: inner.diamond().to_vec(),
                 closed: true,
                 fill: None,
                 stroke: cx.stroke(ink),
@@ -92,14 +86,8 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
             }
         }
         ElementKind::Relationship => {
-            let c = b.center();
             cx.out.push(Prim::Path {
-                pts: vec![
-                    Point::new(c.x, b.y),
-                    Point::new(b.right(), c.y),
-                    Point::new(c.x, b.bottom()),
-                    Point::new(b.x, c.y),
-                ],
+                pts: b.diamond().to_vec(),
                 closed: true,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),

@@ -69,7 +69,6 @@ fn main() {
         writeln!(src, "    {c:?},").unwrap();
     }
     writeln!(src, "];").unwrap();
-    // Tables are sorted by key (BTreeMap): `lookup` in lib.rs binary-searches them.
     writeln!(src, "pub static TABLES: &[&[(&str, &str)]] = &[").unwrap();
     for c in &order {
         writeln!(src, "    &[").unwrap();

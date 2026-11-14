@@ -1,7 +1,7 @@
 //! Layout of the inspector panel.
 //!
 //! [`Workspace::render_inspector`] chooses a body for the selection: the diagram panel when nothing is
-//! selected, the alignment tools for a group, and the element panel for a single element. The `element`,
+//! selected, the alignment tools for a multi-selection, and the element panel for a single element. The `element`,
 //! `attribute`, `relationship` and `diagram` modules each build the sections for one kind of subject.
 //! When an attribute or a table field is selected, a back link at the top returns to its owner.
 
@@ -11,7 +11,7 @@ use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 use gpui_component::scroll::ScrollableElement as _;
 
-use cardinal_core::{Diagram, Element, ElementId, ElementKind};
+use cardinal_core::{Diagram, Element, ElementKind};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window,
@@ -66,7 +66,7 @@ mod widget;
 pub(crate) fn count_summary(d: &Diagram) -> Vec<(String, usize)> {
     let mut v: Vec<(String, usize)> = Vec::new();
     for e in &d.elements {
-        if matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)) {
+        if e.kind.is_connector() {
             continue;
         }
         let l = e.kind.label().to_string();
@@ -101,32 +101,6 @@ pub(super) fn muted(t: &Tokens, text: impl Into<SharedString>) -> Div {
         .text_size(px(12.0))
         .text_color(t.text_muted)
         .child(text.into())
-}
-
-/// True for the conceptual kinds that can have attributes attached: entities, associative entities, relationships and (composite) attributes.
-pub(super) fn owns_attributes(k: &ElementKind) -> bool {
-    matches!(
-        k,
-        ElementKind::Entity
-            | ElementKind::AssociativeEntity
-            | ElementKind::Relationship
-            | ElementKind::Attribute(_)
-    )
-}
-
-/// The element an attribute hangs from, or `None` for anything that is not an attribute.
-///
-/// An attribute's owner is its neighbor that is not an attribute, or an attribute that itself has other neighbors (the parent of a composite attribute).
-pub(crate) fn attribute_owner(d: &Diagram, id: ElementId) -> Option<ElementId> {
-    let e = d.get(id)?;
-    if !matches!(e.kind, ElementKind::Attribute(_)) {
-        return None;
-    }
-    d.neighbors(id).into_iter().find(|n| {
-        d.get(*n).is_some_and(|x| {
-            !matches!(x.kind, ElementKind::Attribute(_)) || d.neighbors(*n).len() > 1
-        })
-    })
 }
 
 /// The element's text, or a localized "unnamed" placeholder when it is empty.
@@ -187,7 +161,7 @@ impl Workspace {
             ),
         };
         let back = one.and_then(|e| {
-            let owner = attribute_owner(d, e.id)?;
+            let owner = d.attribute_owner(e.id)?;
             Some((owner, display_name(d.get(owner)?)))
         });
         let field_back = one

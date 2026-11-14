@@ -1,0 +1,203 @@
+//! How the app presents each diagram kind: one row per kind of names, help text, its place in the gallery and
+//! its main action. What a kind *means* is in [`cardinal_core::kinds`].
+use cardinal_core::DiagramKind;
+use cardinal_i18n::tr;
+
+use crate::shell::start::catalog::Category;
+
+/// The main action of a kind, run by Ctrl+Enter and shown in the title bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Primary {
+    /// Reviews the conversion of a conceptual model into a logical one.
+    ToLogical,
+    /// Shows or hides the SQL panel.
+    Sql,
+}
+
+pub struct KindUi {
+    /// Short tag on tabs and the model bar.
+    pub chip: fn() -> &'static str,
+    /// Line under the kind's name in the gallery telling what it is for.
+    pub detail: fn() -> &'static str,
+    pub category: Category,
+    /// Shown at the bottom of an empty diagram.
+    pub empty_hint: fn() -> &'static str,
+    pub primary: Option<Primary>,
+    pub services: Services,
+}
+
+/// How a kind uses the bundled service icons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Services {
+    /// Not offered.
+    None,
+    /// The icons drawer places bare icons.
+    Icons,
+    /// Icons place the shape that plays the service's role, and every service shape can be bound to a service.
+    Shapes,
+}
+
+/// The [`KindUi`] of `kind`.
+pub fn ui(kind: DiagramKind) -> KindUi {
+    use Category as C;
+    use DiagramKind as K;
+    let shapes_hint = if kind.spec().free_lines {
+        (|| tr!("canvas.hint_board")) as fn() -> &'static str
+    } else {
+        || tr!("canvas.hint_shapes")
+    };
+    let row = |chip, detail, category, empty_hint| KindUi {
+        chip,
+        detail,
+        category,
+        empty_hint,
+        primary: None,
+        services: Services::None,
+    };
+    match kind {
+        K::Conceptual => KindUi {
+            primary: Some(Primary::ToLogical),
+            ..row(
+                || tr!("shell.chip.conceptual"),
+                || tr!("start.detail.conceptual"),
+                C::Data,
+                || tr!("canvas.hint_entity"),
+            )
+        },
+        K::Logical => KindUi {
+            primary: Some(Primary::Sql),
+            ..row(
+                || tr!("shell.chip.logical"),
+                || tr!("start.detail.logical"),
+                C::Data,
+                || tr!("canvas.hint_table"),
+            )
+        },
+        K::Document => row(
+            || tr!("shell.chip.document"),
+            || tr!("start.detail.document"),
+            C::Data,
+            || tr!("canvas.hint_collection"),
+        ),
+        K::Flowchart => row(
+            || tr!("shell.chip.flowchart"),
+            || tr!("start.detail.flowchart"),
+            C::Process,
+            shapes_hint,
+        ),
+        K::Activity => row(
+            || tr!("shell.chip.activity"),
+            || tr!("start.detail.activity"),
+            C::Process,
+            shapes_hint,
+        ),
+        K::Wbs => row(
+            || tr!("shell.chip.wbs"),
+            || tr!("start.detail.wbs"),
+            C::Planning,
+            shapes_hint,
+        ),
+        K::Free => KindUi {
+            services: Services::Icons,
+            ..row(
+                || tr!("shell.chip.free"),
+                || tr!("start.detail.free"),
+                C::Free,
+                shapes_hint,
+            )
+        },
+        K::Excalidraw => row(
+            || tr!("shell.chip.excalidraw"),
+            || tr!("start.detail.excalidraw"),
+            C::Free,
+            shapes_hint,
+        ),
+        K::SystemDesign => KindUi {
+            services: Services::Shapes,
+            ..row(
+                || tr!("shell.chip.system_design"),
+                || tr!("start.detail.system_design"),
+                C::Architecture,
+                shapes_hint,
+            )
+        },
+        K::Wireframe => row(
+            || tr!("shell.chip.wireframe"),
+            || tr!("start.detail.wireframe"),
+            C::Screens,
+            shapes_hint,
+        ),
+        K::OrgChart => row(
+            || tr!("shell.chip.org_chart"),
+            || tr!("start.detail.org_chart"),
+            C::Structure,
+            || tr!("canvas.hint_org_chart"),
+        ),
+        K::Tree => row(
+            || tr!("shell.chip.tree"),
+            || tr!("start.detail.tree"),
+            C::Structure,
+            || tr!("canvas.hint_tree"),
+        ),
+        K::MindMap => row(
+            || tr!("shell.chip.mind_map"),
+            || tr!("start.detail.mind_map"),
+            C::Structure,
+            || tr!("canvas.hint_mind_map"),
+        ),
+        K::Network => row(
+            || tr!("shell.chip.network"),
+            || tr!("start.detail.network"),
+            C::Architecture,
+            || tr!("canvas.hint_network"),
+        ),
+        K::C4 => row(
+            || tr!("shell.chip.c4"),
+            || tr!("start.detail.c4"),
+            C::Architecture,
+            || tr!("canvas.hint_c4"),
+        ),
+        K::Dfd => row(
+            || tr!("shell.chip.dfd"),
+            || tr!("start.detail.dfd"),
+            C::Process,
+            || tr!("canvas.hint_dfd"),
+        ),
+        K::EventStorming => row(
+            || tr!("shell.chip.event_storming"),
+            || tr!("start.detail.event_storming"),
+            C::Process,
+            || tr!("canvas.hint_event_storming"),
+        ),
+        K::Bpmn => row(
+            || tr!("shell.chip.bpmn"),
+            || tr!("start.detail.bpmn"),
+            C::Process,
+            || tr!("canvas.hint_bpmn"),
+        ),
+        K::Class => row(
+            || tr!("shell.chip.class"),
+            || tr!("start.detail.class"),
+            C::Uml,
+            shapes_hint,
+        ),
+        K::UseCase => row(
+            || tr!("shell.chip.use_case"),
+            || tr!("start.detail.use_case"),
+            C::Uml,
+            shapes_hint,
+        ),
+        K::Sequence => row(
+            || tr!("shell.chip.sequence"),
+            || tr!("start.detail.sequence"),
+            C::Uml,
+            shapes_hint,
+        ),
+        K::State => row(
+            || tr!("shell.chip.state"),
+            || tr!("start.detail.state"),
+            C::Uml,
+            shapes_hint,
+        ),
+    }
+}

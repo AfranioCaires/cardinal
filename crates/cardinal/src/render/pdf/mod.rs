@@ -7,7 +7,6 @@
 //! shapes and text. Characters outside WinAnsi are replaced by `?`.
 
 use cardinal_i18n::tr;
-use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use cardinal_core::Diagram;
@@ -21,7 +20,7 @@ mod page;
 use fonts::*;
 use page::*;
 
-/// Service icons embedded as pictures.
+/// Service icons and images embedded as pictures.
 mod images;
 #[cfg(test)]
 mod tests;
@@ -80,17 +79,8 @@ fn today() -> String {
 /// diagrams are not blown up. Uses the light theme regardless of the app's theme.
 pub fn pdf(d: &Diagram) -> Vec<u8> {
     let t = Tokens::light();
-    let none = HashSet::new();
-    let prims = scene::build(
-        d,
-        &Paint {
-            t: &t,
-            highlight: &none,
-            dim_others: false,
-            keep_ink: false,
-        },
-    );
-    let b = scene::bounds(d).inflate(8.0);
+    let prims = scene::build(d, &Paint::plain(&t));
+    let b = scene::bounds_of(d, &prims).inflate(8.0);
     let landscape = b.w > b.h;
     let (pw, ph) = if landscape { (A4.1, A4.0) } else { A4 };
     let (aw, ah) = (pw - 2.0 * MARGIN, ph - 2.0 * MARGIN - HEADER);

@@ -60,14 +60,20 @@ impl Diagram {
 
     /// Whether `e` is drawn, which it is unless its layer is hidden or it sits in a folded mind map branch.
     pub fn shown(&self, e: &Element) -> bool {
-        !self.layer_of(e).is_some_and(|l| l.hidden) && !e.extra.contains_key(crate::extra::FOLDED)
+        !self.layer_of(e).is_some_and(|l| l.hidden) && !crate::extra::folded(&e.extra)
     }
 
     /// Whether the canvas may pick `e`: drawn, not locked itself and not on a locked layer.
     pub fn pickable(&self, e: &Element) -> bool {
         !e.locked
-            && !e.extra.contains_key(crate::extra::FOLDED)
+            && !crate::extra::folded(&e.extra)
             && self.layer_of(e).is_none_or(|l| !l.hidden && !l.locked)
+    }
+
+    /// Whether a marquee or Select All takes `e` on its own: [pickable](Self::pickable), and neither a cardinality
+    /// label (it goes with its line) nor a group (its members are taken instead).
+    pub fn selectable(&self, e: &Element) -> bool {
+        !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group) && self.pickable(e)
     }
 
     /// One above the highest layer id.
@@ -88,6 +94,27 @@ impl Diagram {
             path.push(next);
         }
         path
+    }
+
+    /// The elements below `ids` at any depth through [`Element::parent`] (labels, attributes and their parts), without
+    /// `ids` themselves: what moves along when `ids` move.
+    pub fn descendants(&self, ids: &[ElementId]) -> HashSet<ElementId> {
+        let mut out: HashSet<ElementId> = HashSet::new();
+        loop {
+            let before = out.len();
+            for e in &self.elements {
+                let under = e
+                    .parent
+                    .is_some_and(|p| ids.contains(&p) || out.contains(&p));
+                if under && !ids.contains(&e.id) {
+                    out.insert(e.id);
+                }
+            }
+            if out.len() == before {
+                break;
+            }
+        }
+        out
     }
 
     /// Everything that `ids` hold, directly or through nested groups and containers, without `ids` themselves.

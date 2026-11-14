@@ -4,11 +4,8 @@ use crate::shapes::{self, Glyph, Sticky};
 
 /// The Event Storming sticky note `e` is, when it is one.
 pub fn sticky_of(e: &Element) -> Option<Sticky> {
-    match &e.kind {
-        ElementKind::Shape { shape } => match shapes::glyph(shape) {
-            Glyph::Sticky(k) => Some(k),
-            _ => None,
-        },
+    match e.glyph()? {
+        Glyph::Sticky(k) => Some(k),
         _ => None,
     }
 }

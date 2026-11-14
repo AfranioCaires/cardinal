@@ -18,9 +18,7 @@ pub fn plantuml(d: &Diagram) -> String {
         return uml;
     }
     let mut out = String::from("@startuml\n");
-    if !d.name.trim().is_empty() {
-        out.push_str(&format!("title {}\n", d.name.replace('\n', " ")));
-    }
+    out.push_str(&util::plantuml_title(d.name.trim()));
     out.push_str("hide circle\nskinparam linetype ortho\n\n");
     let ids = util::ident_map(graph::tables(d).map(|(e, _)| (e.id, e.text.as_str())));
     for (e, t) in graph::tables(d) {

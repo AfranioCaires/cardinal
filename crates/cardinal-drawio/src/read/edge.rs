@@ -1,114 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
-use cardinal_core::{Bends, ElementId, Line, LineEnd, LinePath, Marker, Point, Rect};
+use cardinal_core::{ElementId, Line, LineEnd, Point, Rect};
 
 use super::cells::{Cell, Cells, Role};
-use super::label;
+use crate::codec::edge::{decor, shape, slot_of};
+use crate::codec::label;
 use crate::keys;
-use crate::style::StyleMap;
-
-/// Arrow, marker and stroke settings of an edge style, as Cardinal models them.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Decor {
-    pub a_arrow: bool,
-    pub a_marker: Marker,
-    pub b_arrow: bool,
-    pub b_marker: Marker,
-    pub open_arrow: bool,
-    pub dashed: bool,
-    pub width: f32,
-}
-
-/// One end decoration: arrowhead, marker, whether the arrowhead is open, and whether the name was understood.
-struct End {
-    arrow: bool,
-    marker: Marker,
-    open: bool,
-    known: bool,
-}
-
-fn end(name: &str, fill: bool) -> End {
-    let arrow = |open: bool| End {
-        arrow: true,
-        marker: Marker::None,
-        open,
-        known: true,
-    };
-    let mark = |marker: Marker| End {
-        arrow: false,
-        marker,
-        open: false,
-        known: true,
-    };
-    match name {
-        "none" | "" => mark(Marker::None),
-        "block" | "blockThin" if !fill => mark(Marker::Triangle),
-        "diamond" | "diamondThin" if fill => mark(Marker::FilledDiamond),
-        "diamond" | "diamondThin" => mark(Marker::Diamond),
-        "open" | "openThin" | "openAsync" | "async" => arrow(true),
-        "classic" | "classicThin" | "block" | "blockThin" => arrow(!fill),
-        "ERone" => mark(Marker::One),
-        "ERmandOne" => mark(Marker::MandatoryOne),
-        "ERmany" => mark(Marker::Many),
-        "ERoneToMany" => mark(Marker::OneOrMany),
-        "ERzeroToMany" => mark(Marker::ZeroOrMany),
-        "ERzeroToOne" => mark(Marker::ZeroOrOne),
-        n if n.starts_with("ER") => End {
-            known: false,
-            ..mark(Marker::None)
-        },
-        _ => End {
-            known: false,
-            ..arrow(!fill)
-        },
-    }
-}
-
-/// Decodes the Cardinal-modelled parts of an edge style, plus arrow names it could only approximate.
-pub(crate) fn decor(s: &StyleMap) -> (Decor, Vec<String>) {
-    let b_name = s.get("endArrow").unwrap_or("classic");
-    let a_name = s.get("startArrow").unwrap_or("none");
-    let fill = |k: &str| s.get(k) != Some("0");
-    let b = end(b_name, fill("endFill"));
-    let a = end(a_name, fill("startFill"));
-    let unknown = [(&a, a_name), (&b, b_name)]
-        .iter()
-        .filter(|(e, _)| !e.known)
-        .map(|(_, n)| n.to_string())
-        .collect();
-    let open_arrow = [&b, &a].iter().find(|e| e.arrow).is_some_and(|e| e.open);
-    let decor = Decor {
-        a_arrow: a.arrow,
-        a_marker: a.marker,
-        b_arrow: b.arrow,
-        b_marker: b.marker,
-        open_arrow,
-        dashed: s.flag("dashed"),
-        width: s.num("strokeWidth").unwrap_or(1.0),
-    };
-    (decor, unknown)
-}
-
-/// How an edge style says the edge runs: its path, its bends and whether it hops over the edges below it.
-pub(crate) fn shape(s: &StyleMap) -> (LinePath, Bends, bool) {
-    let orthogonal = matches!(
-        s.get("edgeStyle"),
-        Some(
-            "orthogonalEdgeStyle"
-                | "elbowEdgeStyle"
-                | "entityRelationEdgeStyle"
-                | "isometricEdgeStyle"
-        )
-    );
-    let path = [LinePath::Straight, LinePath::Orthogonal][orthogonal as usize];
-    let bends = if s.flag("curved") {
-        Bends::Curved
-    } else {
-        [Bends::Sharp, Bends::Rounded][s.flag("rounded") as usize]
-    };
-    let jumps = s.get("jumpStyle").is_some_and(|j| j != "none");
-    (path, bends, jumps)
-}
 
 /// The edge label cells folded into a line, by slot: `a` near the source, `b` near the target, `m` in the middle.
 pub(crate) struct Labels {
@@ -129,12 +26,7 @@ pub(crate) fn labels(value: String, children: &[&Cell]) -> Labels {
     };
     for c in children {
         let text = label_text(c);
-        let x = c.geometry.as_ref().map_or(0.0, |g| g.num("x"));
-        let slot = match x {
-            x if x <= -0.5 => 'a',
-            x if x >= 0.5 => 'b',
-            _ => 'm',
-        };
+        let slot = slot_of(c.geometry.as_ref().map_or(0.0, |g| g.num("x")));
         let target = match slot {
             'a' => &mut out.a,
             'b' => &mut out.b,

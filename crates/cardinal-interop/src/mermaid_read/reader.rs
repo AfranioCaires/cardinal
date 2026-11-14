@@ -10,21 +10,17 @@ use cardinal_i18n::tr;
 
 use super::model::{Attr, Model, Rel};
 use crate::dsl::ParseError;
+use crate::util::{crow_left, crow_right};
+use cardinal_core::Card;
 
-/// Crow's-foot marks valid on the left of a relationship line, with their cardinality.
-const LEFT: &[(&str, &str)] = &[
-    ("|o", "(0,1)"),
-    ("||", "(1,1)"),
-    ("}o", "(0,n)"),
-    ("}|", "(1,n)"),
-];
-/// Crow's-foot marks valid on the right of a relationship line, with their cardinality.
-const RIGHT: &[(&str, &str)] = &[
-    ("o|", "(0,1)"),
-    ("||", "(1,1)"),
-    ("o{", "(0,n)"),
-    ("|{", "(1,n)"),
-];
+/// The cardinality crow's-foot mark `m` stands for, read with `marks`: [`crow_left`] or [`crow_right`].
+fn crow(marks: fn(Card) -> &'static str, m: &str) -> Option<&'static str> {
+    Card::ALL
+        .into_iter()
+        .find(|&c| marks(c) == m)
+        .map(Card::label)
+}
+
 /// Word spellings of cardinalities from Mermaid's alias syntax (`one or more`, `1+`, ...).
 const WORDS: &[(&str, &str)] = &[
     ("zero or one", "(0,1)"),
@@ -90,9 +86,10 @@ fn relation(line: &str, names: &HashMap<String, String>) -> Option<Rel> {
     let marks = marks.trim();
     let b = b.trim_matches('"');
     let (ca, cb) = match marks.find("--").or_else(|| marks.find("..")) {
-        Some(i) if marks.len() == i + 4 && i == 2 => {
-            (lookup(LEFT, &marks[..2])?, lookup(RIGHT, &marks[4..])?)
-        }
+        Some(i) if marks.len() == i + 4 && i == 2 => (
+            crow(crow_left, &marks[..2])?,
+            crow(crow_right, &marks[4..])?,
+        ),
         _ => {
             let (l, r) = marks
                 .split_once(" optionally to ")
@@ -146,7 +143,6 @@ fn attribute(line: &str) -> Option<Attr> {
 }
 
 /// Inverse of `crate::mermaid`: `VARCHAR_80` → `VARCHAR(80)`, and `text` (`texto` before) stands for "no type".
-// Inverse of `crate::mermaid`: `VARCHAR_80` → `VARCHAR(80)`, and `text` (`texto` before) stands for "no type".
 fn restore_type(ty: &str) -> String {
     if matches!(ty, "text" | "texto") {
         return String::new();
@@ -166,7 +162,6 @@ fn restore_type(ty: &str) -> String {
 }
 
 /// Inverse of the attribute comment written by `crate::mermaid`.
-// Inverse of the attribute comment written by `crate::mermaid`.
 fn restore(a: &mut Attr) {
     let comment = std::mem::take(&mut a.comment);
     let same = |s: &str| crate::mermaid::word(s, "") == a.name;

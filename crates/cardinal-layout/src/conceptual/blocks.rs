@@ -10,10 +10,9 @@ use cardinal_core::geom::Rect;
 use super::*;
 use crate::node_size;
 
-pub(super) const ROW: f32 = 20.0;
-pub(super) const ATTR_H: f32 = 14.0;
-// Must equal the gap cardinal_core::edit uses when it places a new attribute.
-pub(super) const SIDE_GAP: f32 = 28.0;
+pub(super) use cardinal_core::edit::{
+    ATTRIBUTE_GAP as SIDE_GAP, ATTRIBUTE_H as ATTR_H, ATTRIBUTE_ROW as ROW,
+};
 pub(super) const INDENT: f32 = 20.0;
 
 /// An attribute and the attributes nested under it, with its drawn width.

@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use cardinal_core::{layout, Diagram, ElementKind};
@@ -317,16 +316,7 @@ impl Workspace {
     fn library_row(&self, t: &Tokens, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let item = &self.library[i];
         let d = item.diagram();
-        let none = HashSet::new();
-        let prims = Rc::new(scene::build(
-            &d,
-            &Paint {
-                t,
-                highlight: &none,
-                dim_others: false,
-                keep_ink: false,
-            },
-        ));
+        let prims = Rc::new(scene::build(&d, &Paint::plain(t)));
         let hov = t.hover;
         let editing = self.library_rename.as_ref().filter(|r| r.index == i);
         let name: AnyElement = match editing {

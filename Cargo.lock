@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "cardinal"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -731,11 +731,12 @@ dependencies = [
 
 [[package]]
 name = "cardinal-analysis"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
  "cardinal-legacy",
+ "cardinal-sql",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -743,17 +744,18 @@ dependencies = [
 
 [[package]]
 name = "cardinal-astah"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
- "cardinal-legacy",
+ "cardinal-i18n",
+ "cardinal-readers",
+ "cardinal-uml",
  "miniz_oxide 0.8.9",
- "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cardinal-core"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cardinal-i18n",
@@ -764,10 +766,12 @@ dependencies = [
 
 [[package]]
 name = "cardinal-drawio"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cardinal-core",
+ "cardinal-i18n",
+ "cardinal-readers",
  "miniz_oxide 0.8.9",
  "percent-encoding",
  "quick-xml 0.42.0",
@@ -778,16 +782,17 @@ dependencies = [
 
 [[package]]
 name = "cardinal-excalidraw"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
+ "cardinal-i18n",
  "serde_json",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cardinal-i18n"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "sys-locale",
  "toml 0.8.23",
@@ -795,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "cardinal-interop"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
@@ -807,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "cardinal-layout"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-legacy",
@@ -815,32 +820,39 @@ dependencies = [
 
 [[package]]
 name = "cardinal-legacy"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
+ "cardinal-readers",
+]
+
+[[package]]
+name = "cardinal-readers"
+version = "0.1.0"
+dependencies = [
+ "cardinal-i18n",
  "miniz_oxide 0.8.9",
- "quick-xml 0.42.0",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cardinal-reverse"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
  "cardinal-layout",
  "cardinal-legacy",
+ "cardinal-sql",
  "mysql",
  "postgres",
  "sqlparser",
- "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cardinal-sql"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
@@ -851,15 +863,14 @@ dependencies = [
 
 [[package]]
 name = "cardinal-uml"
-version = "4.0.0-alpha.1"
+version = "0.1.0"
 dependencies = [
  "cardinal-core",
+ "cardinal-i18n",
  "cardinal-interop",
  "cardinal-layout",
- "cardinal-legacy",
- "quick-xml 0.42.0",
+ "cardinal-readers",
  "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]

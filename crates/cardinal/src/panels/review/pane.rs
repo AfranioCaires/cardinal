@@ -51,16 +51,9 @@ impl Workspace {
                     .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                         let Some(v) = cell2.get() else { return };
                         let p = v.to_diagram(ev.position);
-                        let hit = layout::hit(&d2, p, 5.0 / v.zoom)
+                        let hit = layout::hit(&d2, p, crate::canvas::HIT_PX / v.zoom)
                             .map(|h| h.id())
-                            .filter(|id| {
-                                d2.get(*id).is_some_and(|e| {
-                                    !matches!(
-                                        e.kind,
-                                        ElementKind::Line(_) | ElementKind::Cardinality(_)
-                                    )
-                                })
-                            });
+                            .filter(|id| d2.get(*id).is_some_and(|e| !e.kind.is_connector()));
                         let f = hit.map(|id| {
                             if side_left {
                                 Focus::Concept(id)

@@ -1,0 +1,327 @@
+use cardinal_i18n::tr;
+
+use crate::edit;
+use crate::model::{Diagram, DiagramKind, ElementId};
+use crate::uml::Relation;
+
+/// What a diagram kind is for, which decides its tools, conversions and exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// Data models: entities and relationships, tables, collections.
+    Data,
+    /// Drawn with the shape catalogue.
+    Shapes,
+    /// Drawn with the shape catalogue, with UML relationship presets and line labels.
+    Uml,
+}
+
+/// How a line drawn between two shapes starts out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewLine {
+    /// A closed arrowhead at the end it was dropped on.
+    Arrow,
+    /// No arrowheads.
+    Plain,
+    /// No arrowheads, with right-angle bends.
+    Orthogonal,
+    /// No arrowheads, with right-angle bends drawn as curves.
+    Curved,
+}
+
+/// Which lines the router lays out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Routing {
+    /// Lines keep their own points.
+    None,
+    /// Straight lines between two tables go around the tables in their way.
+    Tables,
+    /// Elbow lines go around the shapes in their way.
+    AroundShapes,
+}
+
+/// The axis the branches of a self-arranging tree leave their nodes along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeAxis {
+    /// Lines keep the usual elbows.
+    None,
+    /// Branches always leave by the sides.
+    Sideways,
+    /// Branches leave by the sides, or downwards when the diagram grows top to bottom.
+    ByDirection,
+}
+
+/// How a diagram kind gets laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// Placement is left to the user.
+    ByHand,
+    /// The automatic layout runs when asked to.
+    OnRequest,
+    /// The diagram lays itself out after every edit, until nodes are placed by hand.
+    Itself,
+}
+
+/// Everything the core knows about one [`DiagramKind`], in one row of [`DiagramKind::spec`].
+#[derive(Clone, Copy, Debug)]
+pub struct KindSpec {
+    pub family: Family,
+    /// Localized display name.
+    pub label: fn() -> &'static str,
+    /// Name of the kind in brModelo 3 files. brModelo has no other kinds, so the rest are saved as free-form.
+    pub legacy: &'static str,
+    /// UML relationship presets offered for lines, the first being what a new line gets.
+    pub relations: &'static [Relation],
+    pub new_line: NewLine,
+    pub routing: Routing,
+    pub tree_axis: TreeAxis,
+    pub layout: Layout,
+    /// Draws with arrows and plain lines that need no shapes at their ends, instead of links between shapes.
+    pub free_lines: bool,
+    /// Offers the pen, the eraser and the lasso.
+    pub pen: bool,
+    /// An Excalidraw whiteboard: drawn by hand, with bare text and curved lines, and no notes or comments.
+    pub whiteboard: bool,
+    /// Links element `a` to `b`, returning the ids it created, or why the two can't be linked.
+    pub connect: fn(&mut Diagram, ElementId, ElementId) -> Result<Vec<ElementId>, String>,
+}
+
+const SHAPES: KindSpec = KindSpec {
+    family: Family::Shapes,
+    label: || "",
+    legacy: "tpLivre",
+    relations: &[],
+    new_line: NewLine::Arrow,
+    routing: Routing::None,
+    tree_axis: TreeAxis::None,
+    layout: Layout::ByHand,
+    free_lines: false,
+    pen: false,
+    whiteboard: false,
+    connect: edit::link_shapes,
+};
+
+impl DiagramKind {
+    pub fn spec(self) -> KindSpec {
+        use DiagramKind as K;
+        match self {
+            K::Conceptual => KindSpec {
+                family: Family::Data,
+                label: || tr!("core.diagram_kind.conceptual"),
+                legacy: "tpConceitual",
+                layout: Layout::OnRequest,
+                connect: edit::connect_conceptual,
+                ..SHAPES
+            },
+            K::Logical => KindSpec {
+                family: Family::Data,
+                label: || tr!("core.diagram_kind.logical"),
+                legacy: "tpLogico",
+                routing: Routing::Tables,
+                layout: Layout::OnRequest,
+                connect: edit::connect_tables,
+                ..SHAPES
+            },
+            K::Document => KindSpec {
+                family: Family::Data,
+                label: || tr!("core.diagram_kind.document"),
+                legacy: "tpLogico",
+                layout: Layout::OnRequest,
+                connect: edit::connect_collections,
+                ..SHAPES
+            },
+            K::Flowchart => KindSpec {
+                label: || tr!("core.diagram_kind.flowchart"),
+                legacy: "tpFluxo",
+                routing: Routing::AroundShapes,
+                ..SHAPES
+            },
+            K::Activity => KindSpec {
+                label: || tr!("core.diagram_kind.activity"),
+                legacy: "tpAtividade",
+                routing: Routing::AroundShapes,
+                ..SHAPES
+            },
+            K::Wbs => KindSpec {
+                label: || tr!("core.diagram_kind.wbs"),
+                legacy: "tpEap",
+                new_line: NewLine::Plain,
+                connect: edit::connect_wbs,
+                ..SHAPES
+            },
+            K::Free => KindSpec {
+                label: || tr!("core.diagram_kind.free"),
+                routing: Routing::AroundShapes,
+                free_lines: true,
+                pen: true,
+                ..SHAPES
+            },
+            K::Excalidraw => KindSpec {
+                label: || tr!("core.diagram_kind.excalidraw"),
+                routing: Routing::AroundShapes,
+                free_lines: true,
+                pen: true,
+                whiteboard: true,
+                ..SHAPES
+            },
+            K::SystemDesign => KindSpec {
+                label: || tr!("core.diagram_kind.system_design"),
+                routing: Routing::AroundShapes,
+                pen: true,
+                ..SHAPES
+            },
+            K::Wireframe => KindSpec {
+                label: || tr!("core.diagram_kind.wireframe"),
+                ..SHAPES
+            },
+            K::OrgChart => KindSpec {
+                label: || tr!("core.diagram_kind.org_chart"),
+                new_line: NewLine::Orthogonal,
+                tree_axis: TreeAxis::ByDirection,
+                layout: Layout::Itself,
+                ..SHAPES
+            },
+            K::Tree => KindSpec {
+                label: || tr!("core.diagram_kind.tree"),
+                new_line: NewLine::Plain,
+                layout: Layout::Itself,
+                connect: edit::connect_tree,
+                ..SHAPES
+            },
+            K::MindMap => KindSpec {
+                label: || tr!("core.diagram_kind.mind_map"),
+                new_line: NewLine::Curved,
+                tree_axis: TreeAxis::Sideways,
+                layout: Layout::Itself,
+                ..SHAPES
+            },
+            // Cables leave devices by their sides, keeping clear of the names drawn below them.
+            K::Network => KindSpec {
+                label: || tr!("core.diagram_kind.network"),
+                new_line: NewLine::Plain,
+                routing: Routing::AroundShapes,
+                tree_axis: TreeAxis::Sideways,
+                ..SHAPES
+            },
+            K::C4 => KindSpec {
+                label: || tr!("core.diagram_kind.c4"),
+                ..SHAPES
+            },
+            K::Dfd => KindSpec {
+                label: || tr!("core.diagram_kind.dfd"),
+                routing: Routing::AroundShapes,
+                ..SHAPES
+            },
+            K::EventStorming => KindSpec {
+                label: || tr!("core.diagram_kind.event_storming"),
+                ..SHAPES
+            },
+            K::Bpmn => KindSpec {
+                label: || tr!("core.diagram_kind.bpmn"),
+                connect: crate::bpmn::connect,
+                ..SHAPES
+            },
+            K::Class => KindSpec {
+                family: Family::Uml,
+                label: || tr!("core.diagram_kind.class"),
+                relations: &[
+                    Relation::Association,
+                    Relation::DirectedAssociation,
+                    Relation::Generalization,
+                    Relation::Realization,
+                    Relation::Dependency,
+                    Relation::Aggregation,
+                    Relation::Composition,
+                ],
+                routing: Routing::AroundShapes,
+                ..SHAPES
+            },
+            K::UseCase => KindSpec {
+                family: Family::Uml,
+                label: || tr!("core.diagram_kind.use_case"),
+                relations: &[
+                    Relation::Association,
+                    Relation::Generalization,
+                    Relation::Include,
+                    Relation::Extend,
+                ],
+                ..SHAPES
+            },
+            K::Sequence => KindSpec {
+                family: Family::Uml,
+                label: || tr!("core.diagram_kind.sequence"),
+                relations: &[
+                    Relation::SyncMessage,
+                    Relation::AsyncMessage,
+                    Relation::Reply,
+                ],
+                ..SHAPES
+            },
+            K::State => KindSpec {
+                family: Family::Uml,
+                label: || tr!("core.diagram_kind.state"),
+                relations: &[Relation::Transition],
+                routing: Routing::AroundShapes,
+                ..SHAPES
+            },
+        }
+    }
+
+    /// Localized display name.
+    pub fn label(self) -> &'static str {
+        (self.spec().label)()
+    }
+
+    pub fn is_uml(self) -> bool {
+        self.spec().family == Family::Uml
+    }
+
+    /// Whether this kind holds an entity-relationship or relational model, which can be checked, converted, edited
+    /// as text and migrated.
+    pub fn is_relational(self) -> bool {
+        matches!(self, DiagramKind::Conceptual | DiagramKind::Logical)
+    }
+
+    /// Whether this kind holds a data model (entities or tables) rather than shapes.
+    pub fn is_data(self) -> bool {
+        self.spec().family == Family::Data
+    }
+
+    /// The kinds drawn with the shape catalogue rather than the data-modeling tools, in menu order.
+    pub fn shape_kinds() -> impl Iterator<Item = DiagramKind> {
+        Self::ALL.into_iter().filter(|k| !k.is_data())
+    }
+
+    /// Name of the kind in brModelo 3 files, such as `tpConceitual`.
+    pub fn legacy_name(self) -> &'static str {
+        self.spec().legacy
+    }
+
+    /// Parses a brModelo 3 kind name, ignoring ASCII case. Names several kinds share read as the first of them
+    /// in [`DiagramKind::ALL`]: `tpLogico` as logical, `tpLivre` as free-form.
+    pub fn from_legacy(s: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|k| k.legacy_name().eq_ignore_ascii_case(s))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_legacy_names_read_as_the_kind_brmodelo_meant() {
+        assert_eq!(
+            DiagramKind::from_legacy("tplogico"),
+            Some(DiagramKind::Logical)
+        );
+        assert_eq!(DiagramKind::from_legacy("tpLivre"), Some(DiagramKind::Free));
+    }
+
+    #[test]
+    fn every_kind_has_a_name() {
+        for k in DiagramKind::ALL {
+            assert!(!k.label().is_empty(), "{k:?}");
+        }
+    }
+}

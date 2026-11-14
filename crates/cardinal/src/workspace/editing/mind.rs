@@ -1,6 +1,6 @@
 use super::*;
 
-use cardinal_core::extra::COLLAPSED;
+use cardinal_core::extra::collapsed;
 use cardinal_core::{mind, ElementId, Point};
 
 use crate::workspace::Tone;
@@ -39,10 +39,7 @@ impl Workspace {
     ) {
         let Some(doc) = self.doc_mut() else { return };
         let mut probe = doc.diagram.clone();
-        if probe
-            .get(parent)
-            .is_some_and(|e| e.extra.contains_key(COLLAPSED))
-        {
+        if probe.get(parent).is_some_and(|e| collapsed(&e.extra)) {
             mind::set_collapsed(&mut probe, parent, false);
         }
         let id = match mind::add_topic(&mut probe, parent) {
@@ -65,7 +62,7 @@ impl Workspace {
     /// Folds the branch below mind map topic `id` away, or opens it again.
     pub(crate) fn toggle_branch(&mut self, id: ElementId, cx: &mut Context<Self>) {
         self.edit_doc(tr!("canvas.edit.toggle_branch"), cx, |d| {
-            let folded = d.get(id).is_some_and(|e| e.extra.contains_key(COLLAPSED));
+            let folded = d.get(id).is_some_and(|e| collapsed(&e.extra));
             mind::set_collapsed(d, id, !folded);
             cardinal_layout::keep_arranged(d);
         });
@@ -82,7 +79,7 @@ impl Workspace {
         d.elements
             .iter()
             .filter(|e| mind::is_topic(e) && d.shown(e))
-            .filter(|e| e.extra.contains_key(COLLAPSED) || doc.selection.contains(&e.id))
+            .filter(|e| collapsed(&e.extra) || doc.selection.contains(&e.id))
             .find(|e| {
                 mind::fold_badge(d, &links, e.id)
                     .is_some_and(|r| r.inflate(3.0 / doc.zoom).contains(p))

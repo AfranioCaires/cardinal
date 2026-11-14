@@ -20,9 +20,9 @@ pub mod keys {
     /// Element extra: the JSON of the bound text element folded into this element.
     pub const TEXT: &str = "excalidraw.text";
     /// Field of an element's `customData` holding the Cardinal shape it was exported from.
-    pub const SHAPE: &str = "cardinalShape";
+    pub const SHAPE: &str = cardinal_core::codec::SHAPE_KEY;
     /// Field of an element's `customData` holding the bundled service icon it shows.
-    pub const ICON: &str = "cardinalIcon";
+    pub const ICON: &str = cardinal_core::codec::ICON_KEY;
 }
 
 pub use read::read;
@@ -55,5 +55,6 @@ pub fn looks_like_excalidraw(input: impl AsRef<[u8]>) -> bool {
     let bytes = input.as_ref();
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
     let compact: String = head.chars().filter(|c| !c.is_whitespace()).collect();
-    compact.contains("\"type\":\"excalidraw\"") || compact.contains("\"type\":\"excalidraw/clipboard\"")
+    compact.contains("\"type\":\"excalidraw\"")
+        || compact.contains("\"type\":\"excalidraw/clipboard\"")
 }

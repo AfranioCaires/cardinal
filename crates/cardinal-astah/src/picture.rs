@@ -5,7 +5,7 @@
 //! them.
 
 use cardinal_core::Picture;
-use cardinal_legacy::javaser::Obj;
+use cardinal_readers::javaser::Obj;
 
 /// The image of presentation `p`, if it holds pixels.
 pub fn of(p: Obj) -> Option<Picture> {

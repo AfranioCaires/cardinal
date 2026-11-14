@@ -1,6 +1,6 @@
 use crate::extra::{BPMN_GATEWAY, BPMN_TASK, BPMN_TRIGGER};
 use crate::model::*;
-use crate::shapes::{self, Bpmn, Glyph};
+use crate::shapes::{Bpmn, Glyph};
 
 /// What sets off or results from a BPMN event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,11 +110,8 @@ impl TaskType {
 
 /// The BPMN element `e` is, when it is one.
 pub fn part_of(e: &Element) -> Option<Bpmn> {
-    match &e.kind {
-        ElementKind::Shape { shape } => match shapes::glyph(shape) {
-            Glyph::Bpmn(k) => Some(k),
-            _ => None,
-        },
+    match e.glyph()? {
+        Glyph::Bpmn(k) => Some(k),
         _ => None,
     }
 }
@@ -128,17 +125,14 @@ fn read<T: Copy>(e: &Element, key: &str, all: &[T], name: fn(T) -> &'static str)
         .unwrap_or(all[0])
 }
 
-/// The trigger of event `e`.
 pub fn trigger(e: &Element) -> Trigger {
     read(e, BPMN_TRIGGER, &Trigger::ALL, Trigger::name)
 }
 
-/// The kind of gateway `e`.
 pub fn gateway(e: &Element) -> Gateway {
     read(e, BPMN_GATEWAY, &Gateway::ALL, Gateway::name)
 }
 
-/// The type of task `e`.
 pub fn task_type(e: &Element) -> TaskType {
     read(e, BPMN_TASK, &TaskType::ALL, TaskType::name)
 }
@@ -200,6 +194,13 @@ pub fn flow_of(d: &Diagram, line: &Line) -> Flow {
     Flow::Sequence
 }
 
+/// Connects two BPMN shapes as [`crate::edit::link_shapes`] does, styling the line as the flow it stands for.
+pub fn connect(d: &mut Diagram, a: ElementId, b: ElementId) -> Result<Vec<ElementId>, String> {
+    let ids = crate::edit::link_shapes(d, a, b)?;
+    style_flow(d, ids[0]);
+    Ok(ids)
+}
+
 /// Gives line `id` of `d` the look of the flow it stands for, routed at right angles.
 pub fn style_flow(d: &mut Diagram, id: ElementId) {
     let Some(flow) = d.get(id).and_then(|e| e.line()).map(|l| flow_of(d, l)) else {
@@ -221,7 +222,7 @@ mod tests {
     use crate::geom::{Point, Rect};
 
     fn add(d: &mut Diagram, id: &str, x: f32, y: f32) -> ElementId {
-        create_shape(d, shapes::def(id).unwrap(), Point::new(x, y))
+        create_shape(d, crate::shapes::def(id).unwrap(), Point::new(x, y))
     }
 
     fn pool(d: &mut Diagram, r: Rect) -> ElementId {

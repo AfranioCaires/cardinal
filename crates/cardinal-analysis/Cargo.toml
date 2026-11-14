@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 cardinal-i18n.workspace = true
 cardinal-core.workspace = true
+cardinal-sql.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

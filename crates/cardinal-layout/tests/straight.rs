@@ -1,6 +1,6 @@
 use cardinal_core::layout::anchor;
 use cardinal_core::*;
-use cardinal_layout::{layout_conceptual, LayoutOptions};
+use cardinal_layout::{arrange, LayoutOptions};
 
 fn open(name: &str) -> Diagram {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -40,7 +40,7 @@ pub fn crooked(d: &Diagram) -> (usize, usize) {
 #[test]
 fn rich_links_are_mostly_straight() {
     let mut d = open("rich.brM3");
-    layout_conceptual(&mut d, &LayoutOptions::default());
+    arrange(&mut d, &LayoutOptions::default());
     let (bad, all) = crooked(&d);
     eprintln!("rich: {bad} tortas de {all}");
     assert!(bad * 3 <= all, "{bad} of {all} links are crooked");
@@ -95,7 +95,7 @@ fn over_text(d: &Diagram) -> Vec<(String, String)> {
 fn rich_converted_to_logical_has_straight_lines() {
     let src = open("rich.brM3");
     let mut d = cardinal_core::convert::convert(&src, &Default::default()).logical;
-    cardinal_layout::layout_logical(&mut d, &LayoutOptions::default());
+    arrange(&mut d, &LayoutOptions::default());
     let mut bent = Vec::new();
     for le in d.elements.iter().filter(|e| e.line().is_some()) {
         let l = le.line().unwrap();
@@ -126,4 +126,3 @@ fn rich_converted_to_logical_has_straight_lines() {
     }
     assert!(bent.is_empty(), "{bent:#?}");
 }
-

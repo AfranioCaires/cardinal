@@ -10,11 +10,6 @@ use std::collections::HashSet;
 
 use cardinal_core::*;
 
-/// True for plain and associative entities, the two kinds that can own attributes and join relationships.
-pub(crate) fn is_entity(k: &ElementKind) -> bool {
-    matches!(k, ElementKind::Entity | ElementKind::AssociativeEntity)
-}
-
 /// An attribute and its sub-attributes, as found by [`attr_tree`].
 pub(crate) struct AttrNode<'a> {
     pub el: &'a Element,
@@ -32,7 +27,6 @@ impl AttrNode<'_> {
 /// Collects the attributes attached to `owner`, recursing into composite attributes.
 ///
 /// `seen` is shared across owners: an attribute linked to two owners is listed once, under the first one walked.
-// `seen` is shared across owners: an attribute linked to two owners is listed once, under the first one walked.
 pub(crate) fn attr_tree<'a>(
     d: &'a Diagram,
     owner: ElementId,
@@ -90,7 +84,6 @@ pub(crate) struct Leg {
 /// Lists the entities joined to relationship `rel`, one [`Leg`] per line.
 ///
 /// The card is the label on the line, which sits at the entity end (Heuser: how many instances of that entity relate to one instance of the other side). Lines without a label count as `0..N`.
-// The card is the label on the line, which sits at the entity end (Heuser: how many instances of that entity relate to one instance of the other side).
 pub(crate) fn legs(d: &Diagram, rel: ElementId) -> Vec<Leg> {
     d.lines_of(rel)
         .filter_map(|le| {
@@ -100,7 +93,7 @@ pub(crate) fn legs(d: &Diagram, rel: ElementId) -> Vec<Leg> {
             } else {
                 l.a.element?
             };
-            if other == rel || !is_entity(&d.get(other)?.kind) {
+            if other == rel || !d.get(other)?.kind.is_entity() {
                 return None;
             }
             let (card, role) = match d.card_of_line(le.id).map(|c| &c.kind) {
@@ -134,7 +127,7 @@ pub(crate) fn triangle_members(d: &Diagram, t: ElementId) -> (Option<ElementId>,
             continue;
         }
         if d.get(o)
-            .is_some_and(|x| matches!(x.kind, ElementKind::Entity | ElementKind::AssociativeEntity))
+            .is_some_and(|x| x.kind.is_entity())
             && !children.contains(&o)
         {
             children.push(o);

@@ -92,16 +92,18 @@ pub(crate) fn render_image(pic: &Picture) -> Option<Arc<RenderImage>> {
         if cache.len() > 256 {
             cache.clear();
         }
-        let made = rgba(pic, SCREEN_MAX).map(|mut img| {
-            // GPUI uploads BGRA.
-            for px in img.pixels_mut() {
-                px.0.swap(0, 2);
-            }
-            Arc::new(RenderImage::new(vec![image::Frame::new(img)]))
-        });
+        let made = rgba(pic, SCREEN_MAX).map(gpui_image);
         cache.insert(pic.id(), made.clone());
         made
     })
+}
+
+/// `img` as a GPUI image, swapped to the BGRA order GPUI uploads.
+pub(crate) fn gpui_image(mut img: image::RgbaImage) -> Arc<RenderImage> {
+    for px in img.pixels_mut() {
+        px.0.swap(0, 2);
+    }
+    Arc::new(RenderImage::new(vec![image::Frame::new(img)]))
 }
 
 #[cfg(test)]

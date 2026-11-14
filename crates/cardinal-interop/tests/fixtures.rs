@@ -28,6 +28,7 @@ fn fixtures() -> Vec<(String, Diagram)> {
         }
         out.push((n, d));
     }
+    assert!(!out.is_empty(), "no fixtures in {}", dir.display());
     out
 }
 
@@ -48,11 +49,7 @@ fn apply_keeps_layout_of_existing_elements() {
         let p1 = dsl::print(&d);
         let r = dsl::apply(&p1, &d).unwrap_or_else(|e| panic!("{n}: {e:?}"));
         assert_eq!(dsl::print(&r), p1, "{n}");
-        for e in r
-            .elements
-            .iter()
-            .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)))
-        {
+        for e in r.elements.iter().filter(|e| !e.kind.is_connector()) {
             let o = d.get(e.id).unwrap_or_else(|| {
                 panic!(
                     "{n}: #{} {} {:?} got a new id",

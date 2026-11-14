@@ -1,86 +1,25 @@
-use cardinal_legacy::javaser::{self, Node};
+//! The files shipped with brModelo 3 itself (see `fixtures/app/README.md`) besides its template pack, which
+//! `equivalence.rs` reads.
 
-fn repo(path: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+use cardinal_legacy::LegacyError;
+
+fn app_file(name: &str) -> Vec<u8> {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/app")
-        .join(path)
-}
-
-fn summarize(name: &str) {
-    let bytes = std::fs::read(repo(name)).unwrap();
-    let s = javaser::parse(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let root = s.root().expect("root object");
-    let mut classes: Vec<_> = s
-        .nodes
-        .iter()
-        .filter_map(|n| match n {
-            Node::ClassDesc(d) => Some(d.name.clone()),
-            _ => None,
-        })
-        .collect();
-    classes.sort();
-    classes.dedup();
-    eprintln!(
-        "{name}: root={} nodes={} classes={:?}",
-        root.class_name(),
-        s.nodes.len(),
-        classes
-    );
+        .join(name);
+    std::fs::read(p).unwrap()
 }
 
 #[test]
-fn template_parses() {
-    summarize("Template.brMt");
-}
-
-#[test]
-fn help_parses() {
-    summarize("Ajuda.brMh");
-}
-
-#[test]
-fn autosave_parses() {
-    let bytes = std::fs::read(repo("autosave.chc")).unwrap();
-    javaser::parse(&bytes).unwrap();
-}
-
-#[test]
-fn nested_fixtures_parse() {
-    for f in [
-        "conceitual_pessoa",
-        "logico_funcionario",
-        "conceitual_relacionamento",
-        "conceitual_legenda",
-    ] {
-        let bytes = std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("fixtures/{f}.brM3")),
-        )
-        .unwrap();
-        let outer = javaser::parse(&bytes).unwrap();
-        let root = outer.root().unwrap();
-        assert_eq!(root.class_name(), "controlador.apoios.GuardaPadraoBrM");
-        let inner_bytes = root
-            .obj_field("diagrama")
-            .and_then(|o| o.bytes())
-            .expect("diagrama bytes");
-        let inner = javaser::parse(&inner_bytes).unwrap_or_else(|e| panic!("{f} inner: {e}"));
-        let d = inner.root().unwrap();
-        let mut classes: Vec<_> = inner
-            .nodes
-            .iter()
-            .filter_map(|n| match n {
-                Node::ClassDesc(d) => Some(d.name.clone()),
-                _ => None,
-            })
-            .collect();
-        classes.sort();
-        classes.dedup();
-        eprintln!(
-            "{f}: version={:?} root={} nodes={}\n  {:?}",
-            root.str_field("versaoDiagrama"),
-            d.class_name(),
-            inner.nodes.len(),
-            classes
-        );
+fn the_help_document_is_refused_as_a_diagram() {
+    match cardinal_legacy::open(&app_file("Ajuda.brMh"), "Ajuda") {
+        Err(LegacyError::NotADiagram(class)) => assert_eq!(class, "helper.AjudaManager"),
+        other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn an_autosave_list_without_diagrams_recovers_nothing() {
+    let recovered = cardinal_legacy::read_autosave(&app_file("autosave.chc")).unwrap();
+    assert!(recovered.diagrams.is_empty() && recovered.warnings.is_empty());
 }

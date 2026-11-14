@@ -12,7 +12,7 @@ use super::analysis::analyze;
 use super::change::{name_of, Change};
 use super::sqlite::sqlite_script;
 use crate::render::{problem, Ctx};
-use crate::types::Complement;
+use crate::types::SqlType;
 use crate::{Ddl, Dialect, Options, Problem, Severity};
 
 /// Accumulates statements and problems while a script is built.
@@ -21,17 +21,9 @@ pub(super) struct Out {
     pub(super) problems: Vec<Problem>,
 }
 
-impl Out {
-    /// Appends one statement, without terminator.
-    pub(super) fn push(&mut self, s: String) {
-        self.stmts.push(s);
-    }
-}
-
 /// Builds the SQL that applies `changes` to a database shaped like `old` so that it matches `new`.
 ///
-/// `opts` is applied to the new diagram, and the schema prefix and separator it resolves
-/// to are reused for the old one so both sides name tables alike. SQLite takes a
+/// The schema prefix and separator come from the new diagram's settings and are reused for the old one so both sides name tables alike. SQLite takes a
 /// separate path that rebuilds tables when `ALTER` is not enough. Warnings for dropped
 /// tables and columns, narrowing types and new `NOT NULL` constraints come back in
 /// [`Ddl::problems`].
@@ -46,12 +38,9 @@ pub fn migration_script(
     opts: &Options,
 ) -> Ddl {
     let cn = Ctx::new(new, dialect, opts);
-    let resolved = Options {
-        schema_prefix: Some(cn.pre.clone()),
-        statement_separator: Some(cn.sep.clone()),
-        ..opts.clone()
-    };
-    let co = Ctx::new(old, dialect, &resolved);
+    let mut co = Ctx::new(old, dialect, opts);
+    co.pre = cn.pre.clone();
+    co.sep = cn.sep.clone();
     let a = analyze(old, new);
     let mut out = Out {
         stmts: Vec::new(),
@@ -88,7 +77,7 @@ pub(super) fn destructive(
 ) {
     let same_on_sqlite = |a: &str, b: &str| {
         dialect == Dialect::Sqlite
-            && crate::SqlType::parse(a).render(dialect) == crate::SqlType::parse(b).render(dialect)
+            && SqlType::parse(a).render(dialect) == SqlType::parse(b).render(dialect)
     };
     for c in changes {
         match c {

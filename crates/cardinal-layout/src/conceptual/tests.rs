@@ -58,10 +58,7 @@ fn vertical_specialization_below_general() {
 }
 
 fn vertical() -> LayoutOptions {
-    LayoutOptions {
-        horizontal: false,
-        ..LayoutOptions::default()
-    }
+    LayoutOptions { horizontal: false }
 }
 
 #[test]

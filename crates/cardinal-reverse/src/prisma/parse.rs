@@ -3,8 +3,8 @@
 use super::syntax::{parse_attr, split_top, strip_comment, unquote, PEnum, PField, PModel};
 use crate::ReverseError;
 use cardinal_i18n::tr;
+use cardinal_sql::Dialect;
 
-/// Builds a [`ReverseError::Syntax`] at `line`.
 pub(super) fn syntax(line: usize, message: impl Into<String>) -> ReverseError {
     ReverseError::Syntax {
         line,
@@ -18,6 +18,18 @@ pub(super) struct Parsed {
     pub(super) provider: String,
     pub(super) models: Vec<PModel>,
     pub(super) enums: Vec<PEnum>,
+}
+
+impl Parsed {
+    /// The SQL dialect of the provider; providers without a mapping of their own get [`Dialect::Generic`].
+    pub(super) fn dialect(&self) -> Dialect {
+        match self.provider.as_str() {
+            "postgresql" | "postgres" | "cockroachdb" => Dialect::PostgreSql,
+            "mysql" => Dialect::MySql,
+            "sqlserver" => Dialect::SqlServer,
+            _ => Dialect::Generic,
+        }
+    }
 }
 
 /// Parses `text` into models, enums and the datasource provider.

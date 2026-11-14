@@ -124,7 +124,6 @@ impl Workspace {
         let list: Vec<serde_json::Value> = off.into_iter().map(Into::into).collect();
         doc.edit_project(|p| {
             p.settings.insert(DISABLED_KEY.into(), list.into());
-            p.settings.remove(LEGACY_DISABLED_KEY);
         });
         cx.notify();
     }

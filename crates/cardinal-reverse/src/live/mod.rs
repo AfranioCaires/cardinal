@@ -4,7 +4,7 @@
 //! and MySQL/MariaDB are implemented in the private `pg` and `my` modules, which run three
 //! catalogue queries each and hand the rows to [`crate::rows::schema_from_rows`]. Both
 //! live behind the `native` feature (on by default) because they pull in the database drivers;
-//! without it, [`read_schema`] returns [`ReverseError::Unsupported`]. SQL Server is not implemented.
+//! without it, [`read_schema`] returns [`ReverseError::Unsupported`].
 //! Connections are blocking and short-lived, so callers should run them off the UI thread.
 
 use std::time::Duration;
@@ -12,6 +12,7 @@ use std::time::Duration;
 #[cfg(feature = "native")]
 use crate::rows::{schema_from_rows, ColumnRow, ConstraintRow, KeyKind, TableRow};
 use crate::schema::{schema_to_imported, Schema};
+#[cfg(not(feature = "native"))]
 use cardinal_i18n::tr;
 
 use crate::{Imported, ReverseError};
@@ -22,7 +23,6 @@ pub enum Backend {
     #[default]
     PostgreSql,
     MySql,
-    SqlServer,
 }
 
 impl Backend {
@@ -31,7 +31,6 @@ impl Backend {
         match self {
             Backend::PostgreSql => 5432,
             Backend::MySql => 3306,
-            Backend::SqlServer => 1433,
         }
     }
 }
@@ -83,9 +82,6 @@ pub fn read_schema(p: &ConnectParams) -> Result<Schema, ReverseError> {
         #[cfg(not(feature = "native"))]
         Backend::PostgreSql | Backend::MySql => Err(ReverseError::Unsupported(
             tr!("reverse.live.native_only").into(),
-        )),
-        Backend::SqlServer => Err(ReverseError::Unsupported(
-            tr!("reverse.live.sqlserver_unavailable").into(),
         )),
     }
 }

@@ -140,8 +140,8 @@ impl Workspace {
             let name = tr!("workspace.pasted_name");
             match crate::io::drawio_project(text, name) {
                 Ok(project) => {
-                    self.next_id += 1;
-                    let mut doc = crate::doc::Document::from_project(self.next_id, project);
+                    let id = self.new_doc_id();
+                    let mut doc = crate::doc::Document::from_project(id, project);
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }
@@ -159,8 +159,8 @@ impl Workspace {
         if self.doc().is_none() {
             match crate::io::excalidraw_project(text, tr!("workspace.pasted_name")) {
                 Ok(project) => {
-                    self.next_id += 1;
-                    let mut doc = crate::doc::Document::from_project(self.next_id, project);
+                    let id = self.new_doc_id();
+                    let mut doc = crate::doc::Document::from_project(id, project);
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }

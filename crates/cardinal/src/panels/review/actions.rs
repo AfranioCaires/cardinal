@@ -7,12 +7,7 @@ impl Workspace {
     /// When a logical model already derives from this one, the review starts in sync mode with the stored choices.
     pub fn open_review(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        if !doc
-            .diagram
-            .elements
-            .iter()
-            .any(|e| matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity))
-        {
+        if !doc.diagram.elements.iter().any(|e| e.kind.is_entity()) {
             self.say(tr!("review.no_entities"), Tone::Info);
             cx.notify();
             return;

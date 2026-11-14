@@ -6,16 +6,16 @@ use super::*;
 /// cases whose center lies inside it, the remaining use cases, and the relationships. Include and extend are
 /// dashed arrows labelled `<<include>>` and `<<extend>>`.
 pub(super) fn plantuml(d: &Diagram) -> String {
-    let actors: Vec<&Element> = shapes(d, &["uml_actor"]).collect();
-    let cases: Vec<&Element> = shapes(d, &["uml_use_case"]).collect();
-    let systems: Vec<&Element> = shapes(d, &["uml_system"]).collect();
+    let actors: Vec<&Element> = shapes_drawn(d, |g| g == Glyph::Actor).collect();
+    let cases: Vec<&Element> = shapes_drawn(d, |g| g == Glyph::Ellipse).collect();
+    let systems: Vec<&Element> = shapes_drawn(d, |g| g == Glyph::Boundary).collect();
     let ids = idents(actors.iter().chain(&cases).copied(), |e| e.text.trim());
     let mut out = Dialect::PlantUml.header(d, "");
     out.push_str("left to right direction\n");
     for a in &actors {
         out.push_str(&format!(
             "actor \"{}\" as {}\n",
-            one_line(&a.text),
+            safe_line(&a.text),
             ids[&a.id]
         ));
     }
@@ -24,9 +24,9 @@ pub(super) fn plantuml(d: &Diagram) -> String {
             .iter()
             .position(|s| s.bounds.contains(e.bounds.center()))
     };
-    let case = |e: &Element| format!("usecase \"{}\" as {}", one_line(&e.text), ids[&e.id]);
+    let case = |e: &Element| format!("usecase \"{}\" as {}", safe_line(&e.text), ids[&e.id]);
     for (i, s) in systems.iter().enumerate() {
-        out.push_str(&format!("rectangle \"{}\" {{\n", one_line(&s.text)));
+        out.push_str(&format!("rectangle \"{}\" {{\n", safe_line(&s.text)));
         for c in cases.iter().filter(|c| system_of(c) == Some(i)) {
             out.push_str(&format!("  {}\n", case(c)));
         }

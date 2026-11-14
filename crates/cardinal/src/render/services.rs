@@ -35,6 +35,15 @@ pub fn bound(e: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
 }
 
 impl ServiceIcon {
+    /// The shape that shows this service: the shape playing its part when `as_card`, else the bare icon.
+    pub fn shape(&self, as_card: bool) -> &'static str {
+        if as_card {
+            self.role()
+        } else {
+            cardinal_core::shapes::ICON_SHAPE
+        }
+    }
+
     /// The system design shape that plays the part of this service, such as the bucket for object storage; the bare
     /// icon when no shape does.
     pub fn role(&self) -> &'static str {
@@ -48,7 +57,7 @@ impl ServiceIcon {
             "identity" | "security" => "sys_auth",
             "compute" | "containers" | "serverless" => "sys_service",
             "client" => "sys_client",
-            _ => "sys_icon",
+            _ => cardinal_core::shapes::ICON_SHAPE,
         }
     }
 
@@ -84,15 +93,16 @@ pub fn drawio_ready(d: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;
     let mut out = d.clone();
     for e in &mut out.elements {
-        let bare =
-            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_icon");
+        let bare = matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE);
         let Some(icon) = bound(e).filter(|_| bare) else {
             continue;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(icon.source().as_bytes());
         let style = format!(
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;\
-             cardinalShape=sys_icon;{}={};image=data:image/svg+xml,{data};",
+             {}={};{}={};image=data:image/svg+xml,{data};",
+            cardinal_core::codec::SHAPE_KEY,
+            cardinal_core::shapes::ICON_SHAPE,
             cardinal_drawio::keys::ICON,
             icon.id
         );
@@ -126,7 +136,7 @@ mod tests {
     fn icons_survive_a_draw_io_round_trip_and_carry_their_picture() {
         use cardinal_core::{edit, extra, shapes, Diagram, DiagramKind, Point};
         let mut d = Diagram::new(DiagramKind::SystemDesign, "icons");
-        let def = shapes::def("sys_icon").unwrap();
+        let def = shapes::def(cardinal_core::shapes::ICON_SHAPE).unwrap();
         let id = edit::create_shape(&mut d, def, Point::new(100.0, 100.0));
         d.get_mut(id)
             .unwrap()
@@ -137,7 +147,7 @@ mod tests {
         let back = cardinal_drawio::read(&xml).unwrap();
         let e = &back[0].diagram.elements[0];
         assert!(
-            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_icon")
+            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE)
         );
         assert_eq!(
             e.extra.get(extra::ICON).map(String::as_str),

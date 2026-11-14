@@ -7,7 +7,6 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// Width of the drawer.
 pub const DRAWER_W: f32 = 280.0;
 
 /// A panel of things to add to the diagram, opened from the tool rail beside it.
@@ -41,7 +40,7 @@ impl Drawer {
     pub fn fits(self, kind: DiagramKind) -> bool {
         match self {
             Drawer::Library => true,
-            Drawer::Icons => matches!(kind, DiagramKind::SystemDesign | DiagramKind::Free),
+            Drawer::Icons => crate::kinds::ui(kind).services != crate::kinds::Services::None,
         }
     }
 }

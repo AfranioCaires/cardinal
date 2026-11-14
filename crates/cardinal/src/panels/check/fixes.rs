@@ -30,8 +30,7 @@ pub(super) fn repair(d: &mut Diagram, target: ElementId, fix: Fix, ty: &str) {
             edit::add_attribute(d, target, "*id");
         }
         Fix::IndexForeignKeys => {
-            d.extra
-                .insert(extra::INDEX_FOREIGN_KEYS.into(), "true".into());
+            extra::set_indexes_foreign_keys(&mut d.extra, true);
         }
         Fix::SetFieldType { field } => {
             let column = d.get_mut(target).and_then(|e| match &mut e.kind {

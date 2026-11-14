@@ -1,7 +1,7 @@
 //! Obstacle-aware orthogonal routing of foreign-key lines between logical tables, and of elbow lines on free boards.
 //!
 //! Logical diagrams use it for smart lines (see [`crate::model::Line`]) that have at most two
-//! stored points and connect two different tables. The kinds of [`avoids_shapes`] use it for
+//! stored points and connect two different tables. The kinds routed [`Routing::AroundShapes`] use it for
 //! smart elbow lines between two shapes, and only when their straight path is blocked. A line
 //! first tries a straight segment between the table centers. If it crosses another
 //! table, `candidates` generates Z-shaped and L-shaped paths through free corridors
@@ -11,7 +11,7 @@
 //!
 //! Routing a whole diagram is expensive, so `routes_for` keeps the last four results in
 //! a thread-local cache keyed by a fingerprint of everything that influences routes
-//! (ids, bounds, line ends and table field names), which makes unchanged frames free.
+//! (ids, drawn bounds and line ends), which makes unchanged frames free.
 //! [`with_routes`] pins one result for the duration of a closure so a multi-line
 //! operation does not recompute it per line. For every diagram kind it also remembers
 //! each line's route while the closure runs, since the diagram can't change meanwhile.
@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::geom::{Point, Rect};
+use crate::kinds::Routing;
 use crate::layout::drawn_bounds;
 use crate::model::*;
 
@@ -70,45 +71,22 @@ pub(crate) fn memo(d: &Diagram, le: &Element, compute: impl FnOnce() -> Vec<Poin
     });
     pts
 }
-fn shape(e: &Element) -> bool {
-    !matches!(
-        e.kind,
-        ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group
-    ) && e.parent.is_none()
-}
-
 fn ends(l: &Line) -> Option<(ElementId, ElementId)> {
     let (a, b) = (l.a.element?, l.b.element?);
     (l.smart && l.points.len() <= 2 && a != b).then_some((a, b))
 }
 
-/// The kinds whose elbow lines go around the shapes in their way. Tree-like kinds keep their own elbows.
-pub fn avoids_shapes(kind: DiagramKind) -> bool {
-    matches!(
-        kind,
-        DiagramKind::Free
-            | DiagramKind::Excalidraw
-            | DiagramKind::Flowchart
-            | DiagramKind::Activity
-            | DiagramKind::SystemDesign
-            | DiagramKind::Network
-            | DiagramKind::State
-            | DiagramKind::Class
-            | DiagramKind::Dfd
-    )
-}
-
 /// Whether diagrams of `kind` are routed here at all.
 fn routed(kind: DiagramKind) -> bool {
-    kind == DiagramKind::Logical || avoids_shapes(kind)
+    kind.spec().routing != Routing::None
 }
 
 fn compute(d: &Diagram) -> HashMap<ElementId, Vec<Point>> {
-    let elbows = d.kind != DiagramKind::Logical;
+    let elbows = d.kind.spec().routing == Routing::AroundShapes;
     let shapes: Vec<(ElementId, Rect)> = d
         .elements
         .iter()
-        .filter(|e| shape(e))
+        .filter(|e| e.is_top_box())
         .map(|e| (e.id, drawn_bounds(e)))
         .collect();
     let rect: HashMap<ElementId, Rect> = shapes.iter().copied().collect();
@@ -155,12 +133,15 @@ fn compute(d: &Diagram) -> HashMap<ElementId, Vec<Point>> {
     routes.into_iter().map(|r| (r.line, r.pts)).collect()
 }
 
+/// A hash of everything [`compute`] reads, so remembered routes are dropped when any of it changes.
 fn fingerprint(d: &Diagram) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut mix = |v: u64| h = (h.rotate_left(5) ^ v).wrapping_mul(0x5851_f42d_4c95_7f2d);
+    mix(d.kind as u64);
     for e in &d.elements {
         mix(e.id.0 as u64);
         match &e.kind {
+            // Labels are placed after routing, never routed around.
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(l) => {
                 mix(l.a.element.map_or(u64::MAX, |x| x.0 as u64));
@@ -169,17 +150,11 @@ fn fingerprint(d: &Diagram) -> u64 {
                     + l.smart as u64 * 2
                     + (l.path == LinePath::Orthogonal) as u64);
             }
-            kind => {
-                let b = e.bounds;
+            _ => {
+                mix(e.is_top_box() as u64 | (e.table().is_some() as u64) << 1);
+                let b = drawn_bounds(e);
                 mix(((b.x.to_bits() as u64) << 32) | b.y.to_bits() as u64);
                 mix(((b.w.to_bits() as u64) << 32) | b.h.to_bits() as u64);
-                mix(e.parent.map_or(u64::MAX, |x| x.0 as u64));
-                if let ElementKind::Table(t) = kind {
-                    mix(e.text.len() as u64);
-                    for f in &t.fields {
-                        mix((f.name.len() + f.data_type.len() * 131 + f.separator as usize) as u64);
-                    }
-                }
             }
         }
     }

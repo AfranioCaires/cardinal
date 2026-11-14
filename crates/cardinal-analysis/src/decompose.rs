@@ -94,10 +94,9 @@ pub fn apply_decomposition(
         }
     }
     let pk: BTreeSet<String> = t0
-        .fields
-        .iter()
-        .filter(|f| f.primary_key)
-        .map(|f| f.name.clone())
+        .primary_key()
+        .into_iter()
+        .map(|i| t0.fields[i].name.clone())
         .collect();
     let main = rels
         .iter()
@@ -264,25 +263,12 @@ pub fn apply_decomposition(
                 continue;
             };
             let (child, parent) = (planned[a].id, planned[b].id);
-            let line = edit::add_line(d, child, parent, true);
-            if let Some(l) = d.get_mut(line).and_then(Element::line_mut) {
-                l.b.arrow = true;
-            }
-            edit::add_card(d, line, Card::ZeroMany, false);
-            edit::add_card(d, line, Card::OneOne, true);
-            if let Some(t) = table_mut(d, child) {
-                for &f in &local {
-                    t.fields[f].foreign_key = true;
-                }
-                t.constraints.push(Constraint {
-                    kind: ConstraintKind::ForeignKey,
-                    fields: local,
-                    references: Some(parent),
-                    referenced_fields: remote,
-                    line: Some(line),
-                    ..Default::default()
-                });
-            }
+            let fk = Constraint {
+                fields: local,
+                referenced_fields: remote,
+                ..Default::default()
+            };
+            edit::add_foreign_key(d, child, parent, fk, Some((Card::ZeroMany, Card::OneOne)));
         }
     }
     if !dead_lines.is_empty() {

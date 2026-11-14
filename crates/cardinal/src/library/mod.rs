@@ -1,4 +1,4 @@
-use cardinal_core::{layout, Diagram, DiagramKind, Element, ElementId, ElementKind};
+use cardinal_core::{layout, Diagram, DiagramKind, Element, ElementId};
 use serde::{Deserialize, Serialize};
 
 /// Store key of the library, shared by every window and document.
@@ -62,7 +62,7 @@ impl Item {
 pub fn suggest_name(d: &Diagram, ids: &[ElementId]) -> Option<String> {
     ids.iter()
         .filter_map(|id| d.get(*id))
-        .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)))
+        .filter(|e| !e.kind.is_connector())
         .filter_map(|e| e.text.lines().map(str::trim).find(|l| !l.is_empty()))
         .map(|l| l.chars().take(NAME_CHARS).collect())
         .next()

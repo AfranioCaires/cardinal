@@ -32,7 +32,7 @@ pub(super) fn convert_specializations(cx: &mut Ctx) {
             let children: Vec<ElementId> = src
                 .neighbors(sp_el.id)
                 .into_iter()
-                .filter(|n| *n != general && src.get(*n).is_some_and(|x| is_entity(&x.kind)))
+                .filter(|n| *n != general && src.get(*n).is_some_and(|x| x.kind.is_entity()))
                 .collect();
             let waits = src.elements.iter().any(|o| {
                 matches!(o.kind, ElementKind::Specialization(_))
@@ -219,7 +219,7 @@ pub(super) fn convert_unions(cx: &mut Ctx) {
         let members: Vec<ElementId> = src
             .neighbors(u.id)
             .into_iter()
-            .filter(|n| *n != general && src.get(*n).is_some_and(|x| is_entity(&x.kind)))
+            .filter(|n| *n != general && src.get(*n).is_some_and(|x| x.kind.is_entity()))
             .collect();
         let Some(gt) = cx.table_of(general) else {
             continue;

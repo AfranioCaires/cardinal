@@ -1,15 +1,16 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use cardinal_core::c4::{description, kind_of, name, tech};
-use cardinal_core::extra::BOUNDARY_OF;
+use cardinal_core::c4::{description, kind_of, macro_name, name, tech};
 use cardinal_core::shapes::C4;
 use cardinal_core::{Diagram, Element, ElementId};
+
+use crate::util::{one_line, plain_quote, Namer};
 
 /// Identifiers for the C4 elements of `d`, made from their names: lowercase letters, digits and underscores,
 /// numbered when two names collide.
 fn ids(d: &Diagram) -> HashMap<ElementId, String> {
-    let mut used: HashMap<String, usize> = HashMap::new();
+    let mut namer = Namer::separated("_");
     d.elements
         .iter()
         .filter(|e| kind_of(e).is_some())
@@ -25,17 +26,14 @@ fn ids(d: &Diagram) -> HashMap<ElementId, String> {
             if base.is_empty() || base.starts_with(|c: char| c.is_ascii_digit()) {
                 base.insert_str(0, "e_");
             }
-            let n = used.entry(base.clone()).or_insert(0);
-            *n += 1;
-            let id = [format!("{base}_{n}"), base][(*n == 1) as usize].clone();
-            (e.id, id)
+            (e.id, namer.unique(&base))
         })
         .collect()
 }
 
-/// `s` inside double quotes, with quotes inside it turned into single ones.
+/// `s` inside double quotes, on one line with quotes inside it turned into single ones.
 fn quoted(s: &str) -> String {
-    format!("\"{}\"", s.replace('"', "'"))
+    format!("\"{}\"", plain_quote(s))
 }
 
 /// The C4 elements of `d` held directly by `holder` (top level when `None`), in drawing order.
@@ -65,7 +63,7 @@ pub fn mermaid_c4(d: &Diagram) -> String {
     let shown = [has(C4::Container) || has(C4::Database), has(C4::Component)];
     let level = shown.iter().rposition(|x| *x).map_or(0, |i| i + 1);
     let header = ["C4Context", "C4Container", "C4Component"][level];
-    let mut out = format!("{header}\ntitle {}\n", d.name);
+    let mut out = format!("{header}\ntitle {}\n", one_line(&d.name));
     mermaid_level(d, &ids, None, 1, &mut out);
     for (a, b, e) in relations(d, &ids) {
         let label = quoted(e.text.trim());
@@ -88,17 +86,15 @@ fn mermaid_level(
             continue;
         };
         let (n, desc, t) = (quoted(name(e)), quoted(&description(e)), quoted(tech(e)));
+        let container = cardinal_core::extra::container_boundary(&e.extra);
+        let m = macro_name(k, container);
         let line = match k {
-            C4::Person => format!("Person({id}, {n}, {desc})"),
-            C4::System => format!("System({id}, {n}, {desc})"),
-            C4::External => format!("System_Ext({id}, {n}, {desc})"),
-            C4::Container => format!("Container({id}, {n}, {t}, {desc})"),
-            C4::Database => format!("ContainerDb({id}, {n}, {t}, {desc})"),
-            C4::Component => format!("Component({id}, {n}, {t}, {desc})"),
+            C4::Person | C4::System | C4::External => format!("{m}({id}, {n}, {desc})"),
+            C4::Container | C4::Database | C4::Component => {
+                format!("{m}({id}, {n}, {t}, {desc})")
+            }
             C4::Boundary => {
-                let kind = ["System_Boundary", "Container_Boundary"]
-                    [e.extra.get(BOUNDARY_OF).is_some_and(|v| v == "container") as usize];
-                let _ = writeln!(out, "{pad}{kind}({id}, {n}) {{");
+                let _ = writeln!(out, "{pad}{m}({id}, {n}) {{");
                 mermaid_level(d, ids, Some(e.id), depth + 1, out);
                 let _ = writeln!(out, "{pad}}}");
                 continue;
@@ -137,7 +133,7 @@ pub fn structurizr(d: &Diagram) -> String {
                 let _ = writeln!(out, "            {id}_part = container {n} {desc} {t}");
                 let _ = writeln!(out, "        }}");
             }
-            C4::Boundary if e.extra.get(BOUNDARY_OF).is_some_and(|v| v == "container") => {
+            C4::Boundary if cardinal_core::extra::container_boundary(&e.extra) => {
                 let _ = writeln!(out, "        {id}_system = softwareSystem {n} {{");
                 let _ = writeln!(out, "            {id} = container {n} {desc} {t} {{");
                 for c in held(d, Some(e.id)) {

@@ -7,7 +7,7 @@ use gpui::{
 use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
 
-use crate::panels::palette::Cmd;
+use crate::commands::Cmd;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::Workspace;

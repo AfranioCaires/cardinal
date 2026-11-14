@@ -12,7 +12,7 @@ use crate::workspace::{Tone, Workspace};
 use cardinal_core::convert::{self, Conversion, Options};
 use cardinal_core::project::{ModelId, ModelLink};
 use cardinal_core::sync::{self, ChangeKind, SyncPlan};
-use cardinal_core::{layout, Diagram, DiagramKind, ElementId, ElementKind};
+use cardinal_core::{layout, Diagram, DiagramKind, ElementId};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, ParentElement,

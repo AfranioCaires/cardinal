@@ -33,7 +33,7 @@ mod tests {
     fn a_template_survives_the_round_trip_through_text() {
         let mine = Mine {
             name: "x".into(),
-            diagram: crate::templates::Template::Bpmn.build(),
+            diagram: crate::templates::Template::ALL[0].build(),
         };
         let text = serde_json::to_string(&[mine.clone()]).unwrap();
         let back: Vec<Mine> = serde_json::from_str(&text).unwrap();

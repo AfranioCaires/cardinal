@@ -7,11 +7,11 @@ use crate::*;
 
 /// Arranges the nodes of `d` as tidy trees that follow its lines from parent (end `a`) to child (end `b`).
 ///
-/// Each level gets its own column, or its own row when `horizontal` is false; children keep their current order
+/// Each level gets its own column, or its own row when the diagram's [`cardinal_core::extra::TREE_DIRECTION`] is `down`; children keep their current order
 /// and sit side by side, and every parent is centered on its children. Nodes without a parent each start a tree,
 /// placed one after another. The drawing keeps its top-left corner, and lines are reset afterwards.
-pub fn layout_tree(d: &mut Diagram, opts: &LayoutOptions, horizontal: bool) {
-    let old_mid = line_mids(d);
+pub(crate) fn layout_tree(d: &mut Diagram) {
+    let horizontal = !cardinal_core::extra::tree_down(&d.extra);
     let nodes: Vec<ElementId> = d
         .elements
         .iter()
@@ -28,8 +28,8 @@ pub fn layout_tree(d: &mut Diagram, opts: &LayoutOptions, horizontal: bool) {
     };
     let tree = Tree::of(d, &nodes, horizontal);
     let gaps = Gaps {
-        sibling: [opts.h_gap, opts.h_gap / 2.0][horizontal as usize],
-        level: opts.v_gap,
+        sibling: [H_GAP, H_GAP / 2.0][horizontal as usize],
+        level: V_GAP,
     };
     let mut at: HashMap<ElementId, Point> = HashMap::new();
     tree.place(&gaps, &mut at);
@@ -39,11 +39,11 @@ pub fn layout_tree(d: &mut Diagram, opts: &LayoutOptions, horizontal: bool) {
         .reduce(|a, b| Point::new(a.x.min(b.x), a.y.min(b.y)))
         .unwrap_or(origin);
     for (id, p) in at {
-        let x = snap(origin.x, opts.grid) + snap(p.x - min.x, opts.grid);
-        let y = snap(origin.y, opts.grid) + snap(p.y - min.y, opts.grid);
+        let x = snap(origin.x, GRID) + snap(p.x - min.x, GRID);
+        let y = snap(origin.y, GRID) + snap(p.y - min.y, GRID);
         place(d, id, Point::new(x, y));
     }
-    reset_lines(d, opts, &old_mid);
+    reset_lines(d);
 }
 
 /// Spaces between trees' nodes.

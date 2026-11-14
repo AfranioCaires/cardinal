@@ -7,7 +7,7 @@ use super::*;
 pub(super) fn conceptual(cx: &mut Ctx) {
     let d = cx.d;
     use ElementKind as K;
-    let entities = d.elements.iter().filter(|e| is_entity(&e.kind)).count();
+    let entities = d.elements.iter().filter(|e| e.kind.is_entity()).count();
 
     for e in &d.elements {
         let name = quoted(&e.text);
@@ -97,7 +97,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     );
                 }
                 if matches!(e.kind, K::AssociativeEntity) {
-                    let n = legs(d, e.id).len();
+                    let n = d.legs(e.id).len();
                     if n < 2 {
                         cx.push(
                             RuleId::RelationshipFewLinks,
@@ -127,7 +127,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         tr!("analysis.findings.reserved_relationship", name = name),
                     );
                 }
-                let lg = legs(d, e.id);
+                let lg = d.legs(e.id);
                 if lg.len() < 2 {
                     cx.push(
                         RuleId::RelationshipFewLinks,
@@ -185,7 +185,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         tr!("analysis.findings.reserved_attribute", name = name),
                     );
                 }
-                if is_multivalued(a) {
+                if a.is_multivalued() {
                     cx.push(
                         RuleId::MultivaluedAttribute,
                         vec![e.id],
@@ -209,7 +209,9 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         let subs = d
                             .neighbors(e.id)
                             .into_iter()
-                            .filter(|n| *n != g && kind_of(d, Some(*n)).is_some_and(is_entity))
+                            .filter(|n| {
+                                *n != g && kind_of(d, Some(*n)).is_some_and(ElementKind::is_entity)
+                            })
                             .count();
                         if subs < 1 {
                             let gname = names(d, &[g]);
@@ -247,7 +249,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     continue;
                 }
                 let rel_like = |k: &K| matches!(k, K::Relationship | K::AssociativeEntity);
-                let leg = (rel_like(ka) && is_entity(kb)) || (rel_like(kb) && is_entity(ka));
+                let leg = (rel_like(ka) && kb.is_entity()) || (rel_like(kb) && ka.is_entity());
                 if leg && card_of(d, e.id).is_none() {
                     cx.push(
                         RuleId::LinkWithoutCardinality,
@@ -306,7 +308,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
     for g in duplicates(
         d.elements
             .iter()
-            .filter(|e| is_entity(&e.kind))
+            .filter(|e| e.kind.is_entity())
             .map(|e| (e.id, e.text.as_str())),
     ) {
         cx.push(
@@ -335,7 +337,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
         for owner in d
             .elements
             .iter()
-            .filter(|e| is_entity(&e.kind) || matches!(e.kind, K::Relationship | K::Attribute(_)))
+            .filter(|e| e.kind.is_entity() || matches!(e.kind, K::Relationship | K::Attribute(_)))
         {
             let attrs = attributes_of(d, owner.id);
             let attrs: Vec<&Element> = if matches!(owner.kind, K::Attribute(_)) {

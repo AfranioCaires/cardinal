@@ -104,10 +104,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
             ElementKind::Table(t) => {
                 let b = drawn_bounds(e);
                 if b.contains(p) {
-                    let row = ((p.y - b.y - HEADER_H) / ROW_H).floor();
-                    let field = (row >= 0.0)
-                        .then(|| t.rows().get(row as usize).copied())
-                        .flatten();
+                    let field = row_at(b, p.y).and_then(|r| t.rows().get(r).copied());
                     if let Some(i) = field {
                         return Some(Hit::Field(e.id, i));
                     }
@@ -149,8 +146,7 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
 pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
     d.elements
         .iter()
-        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group))
-        .filter(|e| d.pickable(e))
+        .filter(|e| d.selectable(e))
         .filter(|e| match &e.kind {
             ElementKind::Line(_) => {
                 let pts = drawn_route(d, e);

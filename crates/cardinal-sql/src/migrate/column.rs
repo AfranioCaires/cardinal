@@ -4,8 +4,8 @@ use cardinal_core::model::*;
 use cardinal_i18n::tr;
 
 use super::script::Out;
-use crate::render::{problem, Ctx};
-use crate::types::Complement;
+use crate::render::{problem, Ctx, Inline};
+use crate::types::SqlType;
 use crate::{Dialect, Severity};
 
 /// Appends the statements that change column `of` into `nf` in table `t` of element `e`.
@@ -25,22 +25,22 @@ pub(super) fn alter_column(
     comp_changed: bool,
     out: &mut Out,
 ) {
-    let idx = t.fields.iter().position(|f| std::ptr::eq(f, nf));
-    let in_pk = idx.is_some_and(|i| {
-        t.constraints
-            .iter()
-            .any(|c| c.kind == ConstraintKind::PrimaryKey && c.fields.contains(&i))
-    });
+    let in_pk = t
+        .fields
+        .iter()
+        .position(|f| std::ptr::eq(f, nf))
+        .is_some_and(|i| t.primary_key().contains(&i));
     let tref = cn.table(&e.text);
     let c = cn.col(&nf.name);
-    let (ot, nt) = (Ctx::canonical(of), Ctx::canonical(nf));
+    let (ot, nt) = (SqlType::of(of), SqlType::of(nf));
     let (oc, nc) = (
         Complement::parse(&of.complement),
         Complement::parse(&nf.complement),
     );
     let nn_changed = comp_changed && oc.not_null.unwrap_or(false) != nc.not_null.unwrap_or(false);
     let def_changed = comp_changed && oc.default != nc.default;
-    let rest_changed = comp_changed && oc.rest_key() != nc.rest_key();
+    let rest_changed =
+        comp_changed && oc.rest.join(" ").to_uppercase() != nc.rest.join(" ").to_uppercase();
     let auto_changed = ot.is_auto() != nt.is_auto();
     let base_type = if cn.generic() {
         nf.data_type.trim().to_string()
@@ -61,8 +61,9 @@ pub(super) fn alter_column(
         );
     };
     if cn.d == Dialect::MySql {
-        let def = cn.column_def(e, nf, None, None, &mut Vec::new());
-        out.push(format!("ALTER TABLE {tref} MODIFY COLUMN {def}"));
+        let def = cn.column_def(e, nf, Inline::No, Inline::No, &mut out.problems);
+        out.stmts
+            .push(format!("ALTER TABLE {tref} MODIFY COLUMN {def}"));
         return;
     }
     if auto_changed && !cn.generic() {
@@ -79,7 +80,7 @@ pub(super) fn alter_column(
                 } else {
                     "TYPE"
                 };
-                out.push(format!(
+                out.stmts.push(format!(
                     "ALTER TABLE {tref} ALTER COLUMN {c} {kw} {base_type}"
                 ));
             }
@@ -89,14 +90,17 @@ pub(super) fn alter_column(
                 } else {
                     "DROP NOT NULL"
                 };
-                out.push(format!("ALTER TABLE {tref} ALTER COLUMN {c} {v}"));
+                out.stmts
+                    .push(format!("ALTER TABLE {tref} ALTER COLUMN {c} {v}"));
             }
             if def_changed {
                 match &nc.default {
-                    Some(x) => out.push(format!(
+                    Some(x) => out.stmts.push(format!(
                         "ALTER TABLE {tref} ALTER COLUMN {c} SET DEFAULT {x}"
                     )),
-                    None => out.push(format!("ALTER TABLE {tref} ALTER COLUMN {c} DROP DEFAULT")),
+                    None => out
+                        .stmts
+                        .push(format!("ALTER TABLE {tref} ALTER COLUMN {c} DROP DEFAULT")),
                 }
             }
         }
@@ -107,15 +111,15 @@ pub(super) fn alter_column(
                 } else {
                     "NULL"
                 };
-                out.push(format!(
+                out.stmts.push(format!(
                     "ALTER TABLE {tref} ALTER COLUMN {c} {base_type} {n}"
                 ));
             }
             if def_changed {
                 match (&oc.default, &nc.default) {
-                    (None, Some(x)) => {
-                        out.push(format!("ALTER TABLE {tref} ADD DEFAULT {x} FOR {c}"))
-                    }
+                    (None, Some(x)) => out
+                        .stmts
+                        .push(format!("ALTER TABLE {tref} ADD DEFAULT {x} FOR {c}")),
                     _ => manual(out, tr!("sql.manual.default")),
                 }
             }
@@ -139,7 +143,7 @@ pub(super) fn alter_column(
                 });
             }
             if !parts.is_empty() {
-                out.push(format!(
+                out.stmts.push(format!(
                     "ALTER TABLE {tref} MODIFY ({c} {})",
                     parts.join(" ")
                 ));

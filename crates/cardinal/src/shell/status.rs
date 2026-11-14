@@ -3,7 +3,6 @@ use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
 
-use cardinal_core::ElementKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
 use crate::theme::{self, Tokens, STATUS_H};
@@ -47,7 +46,9 @@ impl Workspace {
             let label = match one {
                 Some(e) => {
                     let name = e.text.trim().lines().next().unwrap_or("").trim();
-                    let owner = crate::inspector::panels::attribute_owner(&d.diagram, e.id)
+                    let owner = d
+                        .diagram
+                        .attribute_owner(e.id)
                         .and_then(|o| d.diagram.get(o))
                         .map(|o| tr!("shell.owner_suffix", name = o.text.trim()))
                         .unwrap_or_default();
@@ -108,7 +109,7 @@ impl Workspace {
                 .diagram
                 .elements
                 .iter()
-                .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Cardinality(_)))
+                .filter(|e| !e.kind.is_connector())
                 .count();
             right = right.child(
                 div()
