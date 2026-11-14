@@ -1,0 +1,12 @@
+[package]
+name = "cardinal-astah"
+description = "Astah (.asta, .jude) project import for Cardinal diagrams"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-legacy.workspace = true
+thiserror.workspace = true
+miniz_oxide = "=0.8.9"

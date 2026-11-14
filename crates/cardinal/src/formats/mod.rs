@@ -22,6 +22,11 @@ pub fn registry() -> &'static Registry {
         r.register(Box::new(Native));
         r.register(Box::new(Recovery));
         r.register(Box::new(TemplatePack));
+        // Before the brModelo importer: Astah projects are Java serialization streams too.
+        r.register(Box::new(Astah));
+        for f in UML {
+            r.register(Box::new(f));
+        }
         r.register(Box::new(Legacy));
         r
     })
@@ -209,6 +214,163 @@ impl Format for TemplatePack {
                 imported(d, tr!("files.legacy_template").into(), Vec::new(), false)
             })
             .collect())
+    }
+}
+
+/// A project with one model per imported page.
+fn pages_project(name: &str, pages: impl IntoIterator<Item = (String, Diagram)>) -> Project {
+    let mut project = Project::new(name);
+    for (page, mut d) in pages {
+        if d.name.trim().is_empty() {
+            d.name = page;
+        }
+        project.add_model(d);
+    }
+    project
+}
+
+/// An imported project; saving writes a Cardinal file, never over the other tool's.
+fn imported_project(project: Project, label: String, warnings: Vec<String>) -> Vec<Opened> {
+    vec![Opened {
+        project,
+        origin: Origin::Imported {
+            label,
+            warnings,
+            unsaved: false,
+        },
+    }]
+}
+
+/// Astah projects (`.asta`, older `.jude`).
+struct Astah;
+
+impl Format for Astah {
+    fn id(&self) -> &str {
+        "astah"
+    }
+    fn name(&self) -> String {
+        "Astah".into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["asta".into(), "jude".into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        cardinal_astah::looks_like_astah(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let imp = cardinal_astah::read(bytes).map_err(|e| e.to_string())?;
+        let label = match imp.model_version {
+            Some(v) => tr!("files.astah_version", version = v).into(),
+            None => tr!("files.astah").into(),
+        };
+        let project = pages_project(name, imp.pages.into_iter().map(|p| (p.name, p.diagram)));
+        Ok(imported_project(project, label, imp.warnings))
+    }
+}
+
+/// A UML modeling tool read through `cardinal_uml`.
+struct Uml {
+    id: &'static str,
+    name: &'static str,
+    label: &'static str,
+    extensions: &'static [&'static str],
+    looks_like: fn(&[u8]) -> bool,
+    read: fn(&[u8]) -> Result<cardinal_uml::Import, cardinal_uml::Error>,
+}
+
+/// The UML tools, in the order they are tried.
+const UML: [Uml; 9] = [
+    Uml {
+        id: "staruml",
+        name: "StarUML",
+        label: "StarUML · .mdj",
+        extensions: &["mdj"],
+        looks_like: cardinal_uml::staruml::looks_like,
+        read: cardinal_uml::staruml::read,
+    },
+    Uml {
+        id: "umlet",
+        name: "UMLet",
+        label: "UMLet · .uxf",
+        extensions: &["uxf"],
+        looks_like: cardinal_uml::umlet::looks_like,
+        read: cardinal_uml::umlet::read,
+    },
+    Uml {
+        id: "argouml",
+        name: "ArgoUML",
+        label: "ArgoUML · .zargo",
+        extensions: &["zargo"],
+        looks_like: cardinal_uml::argouml::looks_like,
+        read: cardinal_uml::argouml::read,
+    },
+    Uml {
+        id: "astah-sysml",
+        name: "Astah",
+        label: "Astah SysML · .axmz",
+        extensions: &["axmz"],
+        looks_like: cardinal_uml::axmz::looks_like,
+        read: cardinal_uml::axmz::read,
+    },
+    Uml {
+        id: "enterprise-architect",
+        name: "Enterprise Architect",
+        label: "Enterprise Architect · .eap/.qea",
+        extensions: &["eap", "eapx", "qea", "qeax"],
+        looks_like: cardinal_uml::ea::looks_like,
+        read: cardinal_uml::ea::read,
+    },
+    Uml {
+        id: "visual-paradigm",
+        name: "Visual Paradigm",
+        label: "Visual Paradigm · .vpp",
+        extensions: &["vpp"],
+        looks_like: cardinal_uml::vpp::looks_like,
+        read: cardinal_uml::vpp::read,
+    },
+    Uml {
+        id: "visual-studio-uml",
+        name: "XMI (UML)",
+        label: "Visual Studio UML · .uml",
+        extensions: &["uml"],
+        looks_like: cardinal_uml::vs::looks_like,
+        read: cardinal_uml::vs::read,
+    },
+    Uml {
+        id: "xmi",
+        name: "XMI (UML)",
+        label: "XMI (UML)",
+        extensions: &["xmi", "uml"],
+        looks_like: cardinal_uml::xmi::looks_like,
+        read: cardinal_uml::xmi::read,
+    },
+    Uml {
+        id: "plantuml",
+        name: "PlantUML",
+        label: "PlantUML",
+        extensions: &["puml", "plantuml", "pu", "iuml", "wsd"],
+        looks_like: cardinal_uml::plantuml::looks_like,
+        read: cardinal_uml::plantuml::read,
+    },
+];
+
+impl Format for Uml {
+    fn id(&self) -> &str {
+        self.id
+    }
+    fn name(&self) -> String {
+        self.name.into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        self.extensions.iter().map(|e| e.to_string()).collect()
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        (self.looks_like)(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let imp = (self.read)(bytes).map_err(|e| e.to_string())?;
+        let project = pages_project(name, imp.pages.into_iter().map(|p| (p.name, p.diagram)));
+        Ok(imported_project(project, self.label.into(), imp.warnings))
     }
 }
 

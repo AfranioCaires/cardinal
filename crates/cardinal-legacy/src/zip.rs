@@ -1,0 +1,139 @@
+//! Just enough of the ZIP format to pull one entry out of an archive: the central directory, stored and deflated entries.
+//!
+//! Several modeling tools save projects as ZIP archives: Astah (`.asta`), ArgoUML (`.zargo`), new Astah
+//! (`.axmz`). Encryption, ZIP64 and spanned archives are not supported.
+
+const LOCAL: u32 = 0x0403_4b50;
+const CENTRAL: u32 = 0x0201_4b50;
+const END: u32 = 0x0605_4b50;
+
+fn u16_at(b: &[u8], i: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?))
+}
+
+fn u32_at(b: &[u8], i: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
+}
+
+/// Whether `bytes` starts like a ZIP archive.
+pub fn is_zip(bytes: &[u8]) -> bool {
+    u32_at(bytes, 0) == Some(LOCAL)
+}
+
+/// One entry of the central directory.
+pub struct Entry {
+    pub name: String,
+    method: u16,
+    compressed: usize,
+    size: usize,
+    local: usize,
+}
+
+/// Entries of the archive, in directory order. Empty when the end of central directory record is missing.
+pub fn entries(bytes: &[u8]) -> Vec<Entry> {
+    // The end record is at least 22 bytes and may be followed by a comment of up to 64 KiB.
+    let lo = bytes.len().saturating_sub(22 + 0xFFFF);
+    let Some(end) = (lo..=bytes.len().saturating_sub(22))
+        .rev()
+        .find(|&i| u32_at(bytes, i) == Some(END))
+    else {
+        return Vec::new();
+    };
+    let count = u16_at(bytes, end + 10).unwrap_or(0) as usize;
+    let mut at = u32_at(bytes, end + 16).unwrap_or(0) as usize;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        if u32_at(bytes, at) != Some(CENTRAL) {
+            break;
+        }
+        let (Some(method), Some(compressed), Some(size), Some(n), Some(x), Some(c), Some(local)) = (
+            u16_at(bytes, at + 10),
+            u32_at(bytes, at + 20),
+            u32_at(bytes, at + 24),
+            u16_at(bytes, at + 28),
+            u16_at(bytes, at + 30),
+            u16_at(bytes, at + 32),
+            u32_at(bytes, at + 42),
+        ) else {
+            break;
+        };
+        let name = bytes
+            .get(at + 46..at + 46 + n as usize)
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .unwrap_or_default();
+        out.push(Entry {
+            name,
+            method,
+            compressed: compressed as usize,
+            size: size as usize,
+            local: local as usize,
+        });
+        at += 46 + n as usize + x as usize + c as usize;
+    }
+    out
+}
+
+/// The uncompressed content of `e`, or `None` for an unsupported method or a damaged archive.
+pub fn extract(bytes: &[u8], e: &Entry) -> Option<Vec<u8>> {
+    if u32_at(bytes, e.local)? != LOCAL {
+        return None;
+    }
+    let n = u16_at(bytes, e.local + 26)? as usize;
+    let x = u16_at(bytes, e.local + 28)? as usize;
+    let start = e.local + 30 + n + x;
+    let data = bytes.get(start..start.checked_add(e.compressed)?)?;
+    match e.method {
+        0 => Some(data.to_vec()),
+        8 => {
+            let out = miniz_oxide::inflate::decompress_to_vec(data).ok()?;
+            (e.size == 0 || out.len() == e.size).then_some(out)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A one-entry stored archive built by hand.
+    fn stored(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut z = Vec::new();
+        let n = name.len() as u16;
+        let len = data.len() as u32;
+        z.extend(LOCAL.to_le_bytes());
+        z.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        z.extend(len.to_le_bytes());
+        z.extend(len.to_le_bytes());
+        z.extend(n.to_le_bytes());
+        z.extend(0u16.to_le_bytes());
+        z.extend(name.as_bytes());
+        z.extend(data);
+        let cd = z.len() as u32;
+        z.extend(CENTRAL.to_le_bytes());
+        z.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        z.extend(len.to_le_bytes());
+        z.extend(len.to_le_bytes());
+        z.extend(n.to_le_bytes());
+        z.extend([0; 12]);
+        z.extend(0u32.to_le_bytes());
+        z.extend(name.as_bytes());
+        let cd_len = z.len() as u32 - cd;
+        z.extend(END.to_le_bytes());
+        z.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+        z.extend(cd_len.to_le_bytes());
+        z.extend(cd.to_le_bytes());
+        z.extend([0, 0]);
+        z
+    }
+
+    #[test]
+    fn reads_a_stored_entry() {
+        let z = stored("project/EntityStore", b"hello");
+        assert!(is_zip(&z));
+        let es = entries(&z);
+        assert_eq!(es.len(), 1);
+        assert_eq!(es[0].name, "project/EntityStore");
+        assert_eq!(extract(&z, &es[0]).as_deref(), Some(&b"hello"[..]));
+    }
+}

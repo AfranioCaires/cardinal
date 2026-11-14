@@ -2,7 +2,7 @@
 //!
 //! [`parse`] decodes the whole stream eagerly into a [`Stream`]: an arena of [`Node`]s indexed by [`Handle`], plus the top-level [`Content`]. Nothing is interpreted at this level. The `nav` module adds [`Obj`], a cursor over the arena with typed field accessors and helpers for `java.util` collections, and `annotation` adds [`AnnotationReader`] for classes that write custom data (`writeObject`), such as `ArrayList` and `HashMap`.
 //!
-//! A `TC_RESET` clears the arena. Externalizable classes written with protocol 1 are rejected because their contents are opaque.
+//! A `TC_RESET` restarts the wire handle numbering but keeps the arena, so top-level items read before it stay navigable (Astah ends its streams with one).Externalizable classes written with protocol 1 are rejected because their contents are opaque.
 //!
 //! Java Object Serialization Stream Protocol, version 5: https://docs.oracle.com/javase/8/docs/platform/serialization/spec/protocol.html
 
@@ -37,6 +37,8 @@ pub enum SerError {
     ExternalProtocol1(String),
     #[error("serialized exception in stream")]
     Exception,
+    #[error("objects nested too deeply at byte {0}")]
+    TooDeep(usize),
     #[error("{0}")]
     Shape(String),
 }

@@ -33,10 +33,33 @@ const SC_BLOCK_DATA: u8 = 0x08;
 ///
 /// Fails on a bad magic number or version, truncated data, unknown type codes and dangling references.
 pub fn parse(bytes: &[u8]) -> Result<Stream> {
+    // Objects nest as deep as the graph the writer walked (Astah models reach tens of thousands of levels)
+    // and the decoder recurses once per level, so it runs on a thread with room for `MAX_DEPTH` levels.
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .name("javaser".into())
+            .stack_size(PARSE_STACK)
+            .spawn_scoped(s, || parse_here(bytes))
+            .map_or_else(
+                |_| parse_here(bytes),
+                |t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            )
+    })
+}
+
+/// Nesting levels the decoder accepts; deeper streams fail with [`SerError::TooDeep`].
+const MAX_DEPTH: usize = 100_000;
+/// Stack of the decoding thread, comfortably more than `MAX_DEPTH` levels need. It is reserved address
+/// space; only the pages a stream actually reaches are committed.
+const PARSE_STACK: usize = 2 << 30;
+
+fn parse_here(bytes: &[u8]) -> Result<Stream> {
     let mut p = Parser {
+        depth: 0,
         buf: bytes,
         pos: 0,
         nodes: Vec::new(),
+        base: 0,
     };
     if p.u16()? != STREAM_MAGIC {
         return Err(SerError::BadMagic);
@@ -49,7 +72,7 @@ pub fn parse(bytes: &[u8]) -> Result<Stream> {
     while p.pos < p.buf.len() {
         if p.peek()? == TC_RESET {
             p.pos += 1;
-            p.nodes.clear();
+            p.reset();
             continue;
         }
         contents.push(p.content()?);
@@ -64,9 +87,18 @@ struct Parser<'a> {
     buf: &'a [u8],
     pos: usize,
     nodes: Vec<Node>,
+    /// Objects being read, the outermost included.
+    depth: usize,
+    /// Arena index of wire handle `BASE_HANDLE`: 0 until the first `TC_RESET`, then the arena length at the last reset.
+    base: usize,
 }
 
 impl<'a> Parser<'a> {
+    /// Starts a new handle numbering. Nodes read before stay in the arena, so values that already refer to them keep resolving.
+    fn reset(&mut self) {
+        self.base = self.nodes.len();
+    }
+
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let end = self.pos.checked_add(n).ok_or(SerError::Eof(self.pos))?;
         if end > self.buf.len() {
@@ -128,16 +160,28 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Reads one object, counting nesting so a very deep or hostile stream fails instead of exhausting the stack.
     fn object(&mut self) -> Result<Value> {
+        if self.depth >= MAX_DEPTH {
+            return Err(SerError::TooDeep(self.pos));
+        }
+        self.depth += 1;
+        let v = self.nested_object();
+        self.depth -= 1;
+        v
+    }
+
+    fn nested_object(&mut self) -> Result<Value> {
         let start = self.pos;
         let tc = self.u8()?;
         match tc {
             TC_NULL => Ok(Value::Null),
             TC_REFERENCE => {
                 let raw = self.i32()? as u32;
-                let idx = raw
-                    .checked_sub(BASE_HANDLE)
-                    .ok_or(SerError::BadHandle(raw))? as usize;
+                let idx = self.base
+                    + raw
+                        .checked_sub(BASE_HANDLE)
+                        .ok_or(SerError::BadHandle(raw))? as usize;
                 if idx >= self.nodes.len() {
                     return Err(SerError::BadHandle(raw));
                 }
@@ -203,7 +247,7 @@ impl<'a> Parser<'a> {
             }
             TC_EXCEPTION => Err(SerError::Exception),
             TC_RESET => {
-                self.nodes.clear();
+                self.reset();
                 self.object()
             }
             code => Err(SerError::UnexpectedTc { code, pos: start }),

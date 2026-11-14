@@ -68,6 +68,29 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
     }
 }
 
+/// Whether `bytes` is Mermaid text, for files whose extension does not say so (`.uml` is shared with XMI and
+/// Visual Studio models).
+pub(crate) fn is_mermaid(bytes: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
+    let first = head
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("%%"))
+        .unwrap_or("");
+    [
+        "classDiagram",
+        "sequenceDiagram",
+        "erDiagram",
+        "stateDiagram",
+        "flowchart",
+        "graph ",
+        "mindmap",
+    ]
+    .iter()
+    .any(|k| first.starts_with(k))
+}
+
 fn sniff_dialect(text: &str) -> SqlDialect {
     let up = text.to_uppercase();
     DIALECT_HINTS
@@ -163,6 +186,21 @@ impl Workspace {
                 .map_err(cardinal_reverse::ReverseError::Unsupported),
             ImportKind::Sql => cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
             ImportKind::Prisma => cardinal_reverse::import_prisma(&text),
+            // Class, sequence and state diagrams go through the UML reader; ER and flowcharts stay here.
+            ImportKind::Mermaid if cardinal_uml::mermaid::kind(&text).is_some() => {
+                let unsupported = |e: cardinal_uml::Error| {
+                    cardinal_reverse::ReverseError::Unsupported(e.to_string())
+                };
+                cardinal_uml::mermaid::read(&text)
+                    .and_then(|imp| {
+                        let page = imp.pages.into_iter().next().ok_or(cardinal_uml::Error::Empty)?;
+                        Ok(Imported {
+                            diagram: page.diagram,
+                            warnings: imp.warnings,
+                        })
+                    })
+                    .map_err(unsupported)
+            }
             ImportKind::Mermaid => cardinal_interop::parse_mermaid(&text)
                 .map(|diagram| Imported {
                     diagram,

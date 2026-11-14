@@ -1,0 +1,348 @@
+//! C4-PlantUML: `Person(...)`, `System(...)`, `Container(...)`, `Component(...)`, the `*_Boundary(...) { }`
+//! frames and `Rel(...)` lines, read into a native C4 diagram.
+//!
+//! Positions are not in the text, so each boundary's content is laid out on its own and the boundary is sized
+//! around it; the boundaries are then laid out with their neighbors one level up.
+
+use cardinal_core::extra::{BOUNDARY_OF, TECH};
+use cardinal_core::{Diagram, DiagramKind, ElementId, ElementKind, Line, Rect};
+
+/// Whether the lines use the C4-PlantUML macros.
+pub(crate) fn looks_like(lines: &[String]) -> bool {
+    lines.iter().any(|l| {
+        let name = macro_name(l);
+        kind_of(name).is_some() || name.starts_with("Rel") && l.contains('(')
+    })
+}
+
+fn macro_name(l: &str) -> &str {
+    let l = l.trim();
+    match l.find('(') {
+        Some(i)
+            if l[..i]
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_') =>
+        {
+            &l[..i]
+        }
+        _ => "",
+    }
+}
+
+/// The shape a C4 macro draws, and for boundaries what they stand for.
+fn kind_of(name: &str) -> Option<(&'static str, Option<&'static str>)> {
+    let ext = name.contains("_Ext");
+    let db = name.contains("Db");
+    Some(
+        if name.ends_with("Boundary") || name.starts_with("Deployment_Node") || name == "Node" {
+            let of = if name.starts_with("Container") {
+                "container"
+            } else {
+                "system"
+            };
+            ("c4_boundary", Some(of))
+        } else if name.starts_with("Person") {
+            ("c4_person", None)
+        } else if name.starts_with("System") {
+            (
+                if db {
+                    "c4_database"
+                } else if ext {
+                    "c4_external"
+                } else {
+                    "c4_system"
+                },
+                None,
+            )
+        } else if name.starts_with("Container") {
+            (if db { "c4_database" } else { "c4_container" }, None)
+        } else if name.starts_with("Component") {
+            (if db { "c4_database" } else { "c4_component" }, None)
+        } else {
+            return None;
+        },
+    )
+}
+
+/// The arguments of a macro call: split at top-level commas, unquoted, without the `$name=` ones.
+fn args(l: &str) -> Vec<String> {
+    let Some(open) = l.find('(') else {
+        return Vec::new();
+    };
+    let close = l.rfind(')').unwrap_or(l.len());
+    let inner = &l[open + 1..close.max(open + 1)];
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let (mut quote, mut depth) = (false, 0);
+    for c in inner.chars() {
+        match c {
+            '"' => quote = !quote,
+            '(' if !quote => {
+                depth += 1;
+                cur.push(c);
+            }
+            ')' if !quote => {
+                depth -= 1;
+                cur.push(c);
+            }
+            ',' if !quote && depth == 0 => out.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur);
+    out.into_iter()
+        .map(|a| a.trim().to_string())
+        .filter(|a| !a.starts_with('$'))
+        .map(|a| a.replace("\\n", "\n"))
+        .collect()
+}
+
+struct Node {
+    alias: String,
+    shape: &'static str,
+    text: String,
+    tech: String,
+    of: Option<&'static str>,
+    parent: Option<usize>,
+    /// Laid out position, relative to the parent's content, then absolute.
+    rect: Rect,
+}
+
+struct RelLine {
+    from: usize,
+    to: usize,
+    text: String,
+    both: bool,
+}
+
+const PAD: f32 = 30.0;
+/// Space under a boundary's content for its name and type line, which are drawn at the bottom.
+const FOOT: f32 = 60.0;
+
+pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    let mut rels: Vec<(String, String, String, bool, bool)> = Vec::new();
+    for l in lines {
+        let l = l.trim();
+        if l.starts_with('}') {
+            stack.pop();
+            continue;
+        }
+        let m = macro_name(l);
+        if m.starts_with("Rel") || m.starts_with("BiRel") {
+            let a = args(l);
+            if a.len() >= 2 {
+                let mut label = a.get(2).cloned().unwrap_or_default();
+                if let Some(t) = a.get(3).filter(|t| !t.is_empty()) {
+                    label = format!("{label}\n[{t}]");
+                }
+                rels.push((
+                    a[0].clone(),
+                    a[1].clone(),
+                    label,
+                    m.contains("Back"),
+                    m.starts_with("BiRel"),
+                ));
+            }
+            continue;
+        }
+        let Some((shape, of)) = kind_of(m) else {
+            continue;
+        };
+        let a = args(l);
+        let Some(alias) = a.first().cloned() else {
+            continue;
+        };
+        let label = a.get(1).cloned().unwrap_or_else(|| alias.clone());
+        // Containers and components take a technology before the description.
+        let with_tech = matches!(shape, "c4_container" | "c4_component" | "c4_database")
+            && !m.starts_with("System");
+        let (tech, desc) = if with_tech {
+            (
+                a.get(2).cloned().unwrap_or_default(),
+                a.get(3).cloned().unwrap_or_default(),
+            )
+        } else if shape == "c4_boundary" {
+            (String::new(), String::new())
+        } else {
+            (String::new(), a.get(2).cloned().unwrap_or_default())
+        };
+        let text = if desc.is_empty() {
+            label
+        } else {
+            format!("{label}\n{desc}")
+        };
+        nodes.push(Node {
+            alias,
+            shape,
+            text,
+            tech,
+            of,
+            parent: stack.last().copied(),
+            rect: Rect::default(),
+        });
+        if l.trim_end().ends_with('{') {
+            stack.push(nodes.len() - 1);
+        }
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+    let find = |a: &str| nodes.iter().position(|n| n.alias == a);
+    let lines: Vec<RelLine> = rels
+        .iter()
+        .filter_map(|(a, b, text, back, both)| {
+            let (a, b) = (find(a)?, find(b)?);
+            let (from, to) = if *back { (b, a) } else { (a, b) };
+            Some(RelLine {
+                from,
+                to,
+                text: text.clone(),
+                both: *both,
+            })
+        })
+        .collect();
+    for (i, n) in nodes.iter_mut().enumerate() {
+        let _ = i;
+        let longest = n.text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
+        let rows = n.text.lines().count().max(1) as f32;
+        let w = (longest * 7.0 + 40.0).clamp(160.0, 300.0);
+        let wraps = (longest * 7.0 + 40.0) / 300.0;
+        let h = 70.0
+            + rows * 18.0
+            + wraps.floor() * 18.0
+            + if n.shape == "c4_person" { 40.0 } else { 0.0 };
+        n.rect = Rect::new(0.0, 0.0, w, h);
+    }
+    layout(&mut nodes, &lines, None);
+    place(&mut nodes, None, 40.0, 40.0);
+
+    let mut d = Diagram::new(DiagramKind::C4, name);
+    let mut ids: Vec<Option<ElementId>> = vec![None; nodes.len()];
+    // Outer boundaries first so they sit behind what they hold.
+    let depth = |i: usize| {
+        let mut n = 0;
+        let mut at = nodes[i].parent;
+        while let Some(p) = at {
+            n += 1;
+            at = nodes[p].parent;
+        }
+        n
+    };
+    let mut order: Vec<usize> = (0..nodes.len()).collect();
+    order.sort_by_key(|&i| (nodes[i].shape != "c4_boundary", depth(i)));
+    for i in order {
+        let n = &nodes[i];
+        let id = d.add(
+            ElementKind::Shape {
+                shape: n.shape.into(),
+            },
+            n.rect,
+            n.text.clone(),
+        );
+        let e = d.get_mut(id).expect("just added");
+        if n.shape == "c4_boundary" {
+            e.container = true;
+            if let Some(of) = n.of {
+                e.extra.insert(BOUNDARY_OF.into(), of.into());
+            }
+        }
+        if !n.tech.is_empty() {
+            e.extra.insert(TECH.into(), n.tech.clone());
+        }
+        ids[i] = Some(id);
+    }
+    for r in &lines {
+        let mut line = Line::default();
+        line.a.element = ids[r.from];
+        line.b.element = ids[r.to];
+        line.b.arrow = true;
+        line.a.arrow = r.both;
+        line.smart = true;
+        line.dashed = true;
+        d.add(ElementKind::Line(line), Rect::default(), r.text.clone());
+    }
+    Some(d)
+}
+
+/// The child of `parent` that holds node `i` (or `i` itself).
+fn top_under(nodes: &[Node], parent: Option<usize>, i: usize) -> Option<usize> {
+    let mut at = i;
+    loop {
+        if nodes[at].parent == parent {
+            return Some(at);
+        }
+        at = nodes[at].parent?;
+    }
+}
+
+/// Lays out the children of `parent` (the top level for `None`), sizing each boundary around its own content.
+fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
+    let kids: Vec<usize> = (0..nodes.len())
+        .filter(|&i| nodes[i].parent == parent)
+        .collect();
+    for &k in &kids {
+        if nodes[k].shape == "c4_boundary" {
+            layout(nodes, lines, Some(k));
+        }
+    }
+    let index = |i: usize| kids.iter().position(|&k| k == i);
+    let mut edges = Vec::new();
+    for r in lines {
+        let (Some(a), Some(b)) = (
+            top_under(nodes, parent, r.from),
+            top_under(nodes, parent, r.to),
+        ) else {
+            continue;
+        };
+        if let (Some(a), Some(b)) = (index(a), index(b)) {
+            if a != b && !edges.contains(&(a, b)) {
+                edges.push((a, b));
+            }
+        }
+    }
+    let sizes: Vec<(f32, f32)> = kids
+        .iter()
+        .map(|&k| (nodes[k].rect.w, nodes[k].rect.h))
+        .collect();
+    let pos = cardinal_layout::sugiyama::layout(
+        &sizes,
+        &edges,
+        &cardinal_layout::sugiyama::Params {
+            h_gap: 60.0,
+            v_gap: 90.0,
+            comp_gap: 60.0,
+            align_top: true,
+            horizontal: false,
+        },
+    );
+    for (&k, p) in kids.iter().zip(&pos) {
+        nodes[k].rect.x = p.x;
+        nodes[k].rect.y = p.y;
+    }
+    if let Some(b) = parent {
+        let (mut w, mut h) = (220.0f32, 80.0f32);
+        for &k in &kids {
+            w = w.max(nodes[k].rect.right() + 2.0 * PAD);
+            h = h.max(nodes[k].rect.bottom() + PAD + FOOT);
+        }
+        nodes[b].rect.w = w;
+        nodes[b].rect.h = h;
+    }
+}
+
+/// Turns positions relative to each boundary into absolute ones.
+fn place(nodes: &mut [Node], parent: Option<usize>, x: f32, y: f32) {
+    let kids: Vec<usize> = (0..nodes.len())
+        .filter(|&i| nodes[i].parent == parent)
+        .collect();
+    for k in kids {
+        nodes[k].rect.x += x;
+        nodes[k].rect.y += y;
+        if nodes[k].shape == "c4_boundary" {
+            let (bx, by) = (nodes[k].rect.x + PAD, nodes[k].rect.y + PAD);
+            place(nodes, Some(k), bx, by);
+        }
+    }
+}

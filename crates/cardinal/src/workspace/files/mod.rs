@@ -97,6 +97,20 @@ impl Workspace {
             }
             return;
         }
+        // `.uml` holds XMI or Visual Studio models, but some projects keep Mermaid text in it.
+        if file.to_ascii_lowercase().ends_with(".uml") {
+            if let Ok(bytes) = std::fs::read(path) {
+                if crate::workspace::imports::is_mermaid(&bytes) {
+                    self.import_bytes(
+                        crate::workspace::imports::ImportKind::Mermaid,
+                        &file,
+                        bytes,
+                        cx,
+                    );
+                    return;
+                }
+            }
+        }
         let res = io::open(path, &mut self.next_id);
         self.add_opened(res, Some(path), &file, cx);
     }

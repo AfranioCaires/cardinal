@@ -227,7 +227,14 @@ impl Settings {
 /// Reads and imports the file at `path` into one or more documents; see [`open_bytes`] for the formats.
 #[cfg(not(target_family = "wasm"))]
 pub fn open(path: &Path, next_id: &mut u64) -> Result<Vec<Document>> {
-    let bytes = std::fs::read(path).map_err(|e| {
+    // An unpacked Astah project is a folder holding the model stream.
+    let store = path.join("EntityStore");
+    let read_from = if path.is_dir() && store.is_file() {
+        store.as_path()
+    } else {
+        path
+    };
+    let bytes = std::fs::read(read_from).map_err(|e| {
         anyhow!(
             "{}",
             tr!("files.read_failed", path = path.display(), error = e)
@@ -494,6 +501,31 @@ mod tests {
         assert_eq!(plain.background, Background::Plain);
         let json = serde_json::to_string(&Background::Dots).unwrap();
         assert_eq!(json, "\"dots\"");
+    }
+
+    #[test]
+    fn staruml_projects_open_as_imports() {
+        let mdj = r#"{"_type":"Project","_id":"p","name":"P","ownedElements":[
+            {"_type":"UMLModel","_id":"m","ownedElements":[
+              {"_type":"UMLClassDiagram","_id":"d","name":"Main","ownedViews":[
+                {"_type":"UMLClassView","_id":"v","model":{"$ref":"c"},"left":0,"top":0,"width":100,"height":60}]},
+              {"_type":"UMLClass","_id":"c","name":"Pedido"}]}]}"#;
+        let mut next = 0;
+        let docs = open_bytes(mdj.as_bytes().to_vec(), "loja.mdj", None, &mut next).unwrap();
+        assert_eq!(docs.len(), 1);
+        assert!(docs[0].path.is_none());
+        assert!(docs[0].legacy.is_some());
+        assert!(docs[0].diagram.elements[0].text.starts_with("Pedido"));
+    }
+
+    #[test]
+    fn plantuml_text_opens_as_an_import() {
+        let src = "@startuml\nclass Pedido\nclass Cliente\nCliente \"1\" -- \"*\" Pedido\n@enduml\n";
+        let mut next = 0;
+        let docs = open_bytes(src.as_bytes().to_vec(), "loja.puml", None, &mut next).unwrap();
+        assert_eq!(docs.len(), 1);
+        assert!(docs[0].legacy.is_some());
+        assert_eq!(docs[0].diagram.kind, cardinal_core::DiagramKind::Class);
     }
 
     #[test]

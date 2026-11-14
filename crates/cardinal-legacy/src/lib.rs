@@ -22,8 +22,11 @@ pub mod from_serialized;
 pub mod from_xml;
 pub mod item;
 pub mod javaser;
+pub mod jet;
+pub mod sqlite;
 pub mod to_xml;
 pub mod xml;
+pub mod zip;
 
 use cardinal_core::{Diagram, DiagramKind};
 use cardinal_i18n::tr;

@@ -1,0 +1,17 @@
+[package]
+name = "cardinal-uml"
+description = "Import of UML tool projects (StarUML, UMLet, ArgoUML, Astah SysML, XMI) and UML text (PlantUML, Mermaid) into Cardinal diagrams"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-legacy.workspace = true
+cardinal-layout.workspace = true
+serde_json.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+cardinal-interop.workspace = true

@@ -696,6 +696,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "cardinal-analysis",
+ "cardinal-astah",
  "cardinal-core",
  "cardinal-drawio",
  "cardinal-excalidraw",
@@ -705,6 +706,7 @@ dependencies = [
  "cardinal-legacy",
  "cardinal-reverse",
  "cardinal-sql",
+ "cardinal-uml",
  "dirs 6.0.0",
  "gpui-component",
  "gpui-kit-assets",
@@ -736,6 +738,16 @@ dependencies = [
  "cardinal-legacy",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cardinal-astah"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "cardinal-core",
+ "cardinal-legacy",
+ "miniz_oxide 0.8.9",
  "thiserror 2.0.21",
 ]
 
@@ -807,6 +819,7 @@ version = "4.0.0-alpha.1"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
+ "miniz_oxide 0.8.9",
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
 ]
@@ -834,6 +847,19 @@ dependencies = [
  "cardinal-legacy",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "cardinal-uml"
+version = "4.0.0-alpha.1"
+dependencies = [
+ "cardinal-core",
+ "cardinal-interop",
+ "cardinal-layout",
+ "cardinal-legacy",
+ "quick-xml 0.42.0",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

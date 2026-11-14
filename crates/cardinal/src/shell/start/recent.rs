@@ -25,6 +25,14 @@ fn tag(r: &Recent) -> String {
         .unwrap_or_default();
     match ext.as_str() {
         "drawio" => "draw.io".into(),
+        "asta" | "jude" | "axmz" => "Astah".into(),
+        "mdj" => "StarUML".into(),
+        "uxf" => "UMLet".into(),
+        "zargo" => "ArgoUML".into(),
+        "vpp" => "Visual Paradigm".into(),
+        "eap" | "eapx" | "qea" | "qeax" => "Enterprise Architect".into(),
+        "puml" | "plantuml" | "pu" | "iuml" | "wsd" => "PlantUML".into(),
+        "xmi" | "uml" => "XMI".into(),
         "brm3" => tr!("start.legacy").into(),
         "mmd" | "mermaid" => "Mermaid".into(),
         "sql" => "SQL".into(),

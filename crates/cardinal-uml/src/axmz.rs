@@ -1,0 +1,426 @@
+//! Astah SysML and Astah System Safety projects (`.axmz`).
+//!
+//! An `.axmz` is a ZIP archive of Eclipse-style XMI files: the UML/SysML model (`sysml-model.auml`, read by
+//! [`crate::xmi2`]), its diagrams (`sysml-model.axmi`: presentations with a `location`, a size and a `model`
+//! reference into the model file), and for safety analyses the GSN and STAMP models (`model.gsn`,
+//! `model.stamp`) with their diagrams (`*.gsnnotation`, `*.stampnotation`: shapes with `bounds` and edges with
+//! `waypoint`s, each pointing at its model element).
+
+use std::collections::HashMap;
+
+use cardinal_core::{DiagramKind, Point, Rect};
+use cardinal_legacy::xml::{self, XmlNode};
+use cardinal_legacy::zip;
+
+use crate::model::{draw, EdgeView, Model, NodeView};
+use crate::{build, xmi2, Error, Import, Page};
+
+/// Whether `bytes` is an Astah `.axmz` archive.
+pub fn looks_like(bytes: &[u8]) -> bool {
+    zip::is_zip(bytes)
+        && zip::entries(bytes)
+            .iter()
+            .any(|e| e.name.ends_with(".auml") || e.name.ends_with("project.axmp"))
+}
+
+pub fn read(bytes: &[u8]) -> Result<Import, Error> {
+    let files: Vec<(String, XmlNode)> = zip::entries(bytes)
+        .iter()
+        .filter_map(|e| {
+            let b = zip::extract(bytes, e)?;
+            let doc = xml::parse(&xml::decode_text(&b)).ok()?;
+            Some((e.name.clone(), doc))
+        })
+        .collect();
+    fn file<'a>(
+        files: &'a [(String, XmlNode)],
+        suffix: &'a str,
+    ) -> impl Iterator<Item = &'a XmlNode> {
+        files
+            .iter()
+            .filter(move |(n, _)| n.ends_with(suffix))
+            .map(|(_, d)| d)
+    }
+    let model_doc = file(&files, ".auml").next().ok_or(Error::Empty)?;
+    let model = xmi2::read_model(model_doc);
+    // Names of everything with an id, for parts and other elements the UML model keeps inside others.
+    let mut names = HashMap::new();
+    let mut flows = HashMap::new();
+    for (_, d) in &files {
+        collect_names(d, &mut names, &mut flows);
+    }
+    let mut warnings = Vec::new();
+    let mut pages = Vec::new();
+    for d in file(&files, ".axmi") {
+        for dg in roots(d).filter(|n| n.name.ends_with("Diagram")) {
+            pages.push(sysml_page(dg, &model, &names, &flows, &mut warnings));
+        }
+        let tables = roots(d)
+            .filter(|n| n.name.ends_with("Table") || n.name.ends_with("Matrix"))
+            .count();
+        if tables > 0 {
+            warnings.push(format!("{tables} table or matrix view(s) were not imported; their elements are in the model"));
+        }
+    }
+    for suffix in ["notation"] {
+        for (_, d) in files.iter().filter(|(n, _)| n.ends_with(suffix)) {
+            for dg in roots(d).filter(|n| n.children.iter().any(|c| c.name == "ownedElement")) {
+                pages.push(notation_page(dg, &names, &mut warnings));
+            }
+        }
+    }
+    if pages.is_empty() {
+        pages = crate::model::auto_pages(&model);
+    }
+    if pages.is_empty() {
+        return Err(Error::Empty);
+    }
+    Ok(Import { pages, warnings })
+}
+
+/// The top-level elements of an XMI file (under `xmi:XMI`, or the root itself).
+fn roots(d: &XmlNode) -> impl Iterator<Item = &XmlNode> {
+    let top = d.children.iter().find(|c| !c.name.starts_with('?'));
+    let list: Vec<&XmlNode> = match top {
+        Some(t) if t.name == "xmi:XMI" => t.children.iter().collect(),
+        Some(t) => vec![t],
+        None => Vec::new(),
+    };
+    list.into_iter()
+}
+
+/// What an element with an id is called: `G1\nstatement` for GSN, the name, or the text of its label.
+#[derive(Clone, Default)]
+struct Named {
+    kind: String,
+    text: String,
+    type_ref: Option<String>,
+}
+
+/// The source and target of the information flow each connector realizes, by connector id.
+type Flows = HashMap<String, (String, String)>;
+
+fn collect_names(n: &XmlNode, out: &mut HashMap<String, Named>, flows: &mut Flows) {
+    if let (Some(c), Some(s), Some(t)) = (
+        n.attr("realizingConnector"),
+        n.attr("informationSource"),
+        n.attr("informationTarget"),
+    ) {
+        for c in c.split_whitespace() {
+            flows.insert(c.to_string(), (s.to_string(), t.to_string()));
+        }
+    }
+    if let Some(id) = n.attr("xmi:id") {
+        let kind = n
+            .attr("xmi:type")
+            .unwrap_or(&n.name)
+            .rsplit(':')
+            .next()
+            .unwrap_or("")
+            .to_string();
+        let text = match (n.attr("identifier"), n.attr("content")) {
+            (Some(i), Some(c)) if !c.is_empty() => format!("{i}\n{c}"),
+            (Some(i), _) => i.to_string(),
+            _ => n.attr("name").unwrap_or("").to_string(),
+        };
+        out.insert(
+            id.to_string(),
+            Named {
+                kind,
+                text,
+                type_ref: n.attr("type").map(str::to_string),
+            },
+        );
+    }
+    for c in &n.children {
+        collect_names(c, out, flows);
+    }
+}
+
+/// The id after `#` in an `href`.
+fn href(n: &XmlNode, child: &str) -> Option<String> {
+    let c = n.children.iter().find(|c| c.name == child)?;
+    let h = c.attr("href")?;
+    Some(h.rsplit('#').next().unwrap_or(h).to_string())
+}
+
+fn f(n: &XmlNode, k: &str) -> f32 {
+    n.attr(k).and_then(|v| v.parse().ok()).unwrap_or(0.0)
+}
+
+fn kind_named(tag: &str) -> DiagramKind {
+    let t = tag.to_ascii_lowercase();
+    if t.contains("usecase") {
+        DiagramKind::UseCase
+    } else if t.contains("sequence") {
+        DiagramKind::Sequence
+    } else if t.contains("statemachine") || t.contains("state") {
+        DiagramKind::State
+    } else if t.contains("activity") {
+        DiagramKind::Activity
+    } else {
+        DiagramKind::Class
+    }
+}
+
+fn fill_of(p: &XmlNode) -> Option<cardinal_core::Color> {
+    let style = p.child("localStyle")?;
+    let e = style
+        .children
+        .iter()
+        .find(|e| e.attr("key") == Some("fill.color"))?;
+    build::color(e.attr("value")?, &["#FFFFCC", "#FFFFFF"])
+}
+
+/// A SysML or UML diagram of `sysml-model.axmi`.
+fn sysml_page(
+    dg: &XmlNode,
+    m: &Model,
+    names: &HashMap<String, Named>,
+    flows: &Flows,
+    warnings: &mut Vec<String>,
+) -> Page {
+    let name = dg.attr("name").unwrap_or("").to_string();
+    let kind = kind_named(&dg.name);
+    let mut nodes = Vec::new();
+    let mut index = HashMap::new();
+    let mut edges_raw = Vec::new();
+    // The model element each node presentation shows, to orient item flows.
+    let mut shown = Vec::new();
+    for p in dg.children.iter().filter(|c| c.name == "presentations") {
+        let ty = p
+            .attr("xmi:type")
+            .unwrap_or("")
+            .rsplit(':')
+            .next()
+            .unwrap_or("");
+        if p.attr("sourcePresentation").is_some() {
+            edges_raw.push(p);
+            continue;
+        }
+        let Some((x, y)) = p.attr("location").and_then(|l| l.split_once(',')) else {
+            continue;
+        };
+        if ty == "FramePresentation" {
+            continue;
+        }
+        let rect = Rect::new(
+            x.trim().parse().unwrap_or(0.0),
+            y.trim().parse().unwrap_or(0.0),
+            f(p, "width"),
+            f(p, "height"),
+        );
+        let model = href(p, "model");
+        let mut v = NodeView {
+            rect,
+            fill: fill_of(p),
+            ..NodeView::default()
+        };
+        match model.clone() {
+            // The block an internal block diagram shows the inside of: a frame around its parts.
+            Some(id) if p.attr("subElements").is_some() => {
+                v.text = names.get(&id).map(|n| n.text.clone()).unwrap_or_default();
+                v.shape = Some("free_container");
+            }
+            Some(id) if m.get(&id).is_some() => v.model = Some(id),
+            Some(id) => {
+                // Parts, ports and other elements the model keeps inside a block: `name : Type`.
+                let n = names.get(&id).cloned().unwrap_or_default();
+                let t = n
+                    .type_ref
+                    .as_ref()
+                    .and_then(|t| names.get(t))
+                    .map(|t| t.text.clone())
+                    .unwrap_or_default();
+                v.text = if t.is_empty() {
+                    n.text
+                } else {
+                    format!("{} : {t}", n.text)
+                };
+                v.shape = Some(if ty.contains("Port") {
+                    "free_rectangle"
+                } else {
+                    "uml_class"
+                });
+            }
+            None => {
+                // Plain rectangles group parts; as containers they sit behind them instead of covering them.
+                v.shape = Some(match ty {
+                    "NotePresentation" => build::note_shape(kind),
+                    "RectPresentation" => "free_container",
+                    _ => "free_rectangle",
+                });
+                v.text = p
+                    .attr("body")
+                    .or_else(|| p.attr("text"))
+                    .unwrap_or("")
+                    .to_string();
+            }
+        }
+        if let Some(i) = p.attr("xmi:id") {
+            index.insert(i.to_string(), nodes.len());
+        }
+        shown.push(model);
+        nodes.push(v);
+    }
+    // Item flows: the connector they travel on is drawn, pointing from the flow's source to its target.
+    let ends: Vec<Option<bool>> = edges_raw
+        .iter()
+        .map(|p| {
+            let (_, t) = flows.get(&href(p, "model")?)?;
+            let to = p.attr("targetPresentation").and_then(|s| index.get(s))?;
+            Some(shown[*to].as_deref() == Some(t.as_str()))
+        })
+        .collect();
+    let edges = edges_raw
+        .into_iter()
+        .map(|p| {
+            let points = p
+                .children
+                .iter()
+                .filter(|c| c.name == "points")
+                .filter_map(|c| {
+                    let (x, y) = c.text.split_once(',')?;
+                    Some(Point::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
+                })
+                .collect();
+            EdgeView {
+                model: href(p, "model").filter(|i| m.get(i).is_some()),
+                from: p
+                    .attr("sourcePresentation")
+                    .and_then(|s| index.get(s).copied()),
+                to: p
+                    .attr("targetPresentation")
+                    .and_then(|s| index.get(s).copied()),
+                points,
+                dashed: href(p, "model").is_none(),
+                ..EdgeView::default()
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut d = draw(m, kind, &name, &nodes, &edges, warnings);
+    let lines: Vec<cardinal_core::ElementId> = d
+        .elements
+        .iter()
+        .filter(|e| e.line().is_some())
+        .map(|e| e.id)
+        .collect();
+    for (id, forward) in lines.into_iter().zip(ends) {
+        let (Some(forward), Some(e)) = (forward, d.get_mut(id)) else {
+            continue;
+        };
+        if let cardinal_core::ElementKind::Line(l) = &mut e.kind {
+            l.dashed = false;
+            l.open_arrow = false;
+            l.a.arrow = !forward;
+            l.b.arrow = forward;
+        }
+    }
+    Page { name, diagram: d }
+}
+
+/// A GSN or STAMP diagram: shapes with `bounds`, edges with `waypoint`s.
+fn notation_page(dg: &XmlNode, names: &HashMap<String, Named>, warnings: &mut Vec<String>) -> Page {
+    let name = dg.attr("name").unwrap_or("").to_string();
+    let empty = Model::default();
+    let mut nodes = Vec::new();
+    let mut index = HashMap::new();
+    let mut edges = Vec::new();
+    let label = |n: &XmlNode| {
+        n.children
+            .iter()
+            .filter(|c| c.name == "ownedElement")
+            .filter_map(|c| c.attr("text"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let shapes: Vec<&XmlNode> = dg
+        .children
+        .iter()
+        .filter(|c| c.name == "ownedElement")
+        .collect();
+    for s in &shapes {
+        if s.attr("source").is_some() {
+            continue;
+        }
+        let Some(b) = s.child("bounds") else { continue };
+        let model = href(s, "modelElement")
+            .and_then(|i| names.get(&i).cloned())
+            .unwrap_or_default();
+        let mut text = if model.text.is_empty() {
+            label(s)
+        } else {
+            model.text.clone()
+        };
+        let shape = match model.kind.as_str() {
+            "Goal" | "Away_Goal" => "free_rectangle",
+            "Strategy" => "free_rectangle",
+            "Solution" | "Away_Solution" => "free_circle",
+            "Context" | "Away_Context" => "free_rounded_rectangle",
+            "Assumption" | "Justification" => {
+                text = format!("{text}\n{}", &model.kind[..1]);
+                "free_circle"
+            }
+            "Component" | "Controller" | "ControlledProcess" | "Actuator" | "Sensor" => {
+                "free_rectangle"
+            }
+            _ => "free_rectangle",
+        };
+        if let Some(i) = s.attr("xmi:id") {
+            index.insert(i.to_string(), nodes.len());
+        }
+        nodes.push(NodeView {
+            rect: Rect::new(f(b, "x"), f(b, "y"), f(b, "width"), f(b, "height")),
+            text,
+            shape: Some(shape),
+            ..NodeView::default()
+        });
+    }
+    for e in shapes.iter().filter(|s| s.attr("source").is_some()) {
+        let model = href(e, "modelElement")
+            .and_then(|i| names.get(&i).cloned())
+            .unwrap_or_default();
+        let points: Vec<Point> = e
+            .children
+            .iter()
+            .filter(|c| c.name == "waypoint")
+            .map(|w| Point::new(f(w, "x"), f(w, "y")))
+            .collect();
+        edges.push((
+            EdgeView {
+                from: e.attr("source").and_then(|s| index.get(s).copied()),
+                to: e.attr("target").and_then(|s| index.get(s).copied()),
+                points,
+                ..EdgeView::default()
+            },
+            model.kind,
+            label(e),
+        ));
+    }
+    let mut d = draw(
+        &empty,
+        DiagramKind::Free,
+        &name,
+        &nodes,
+        &edges.iter().map(|x| x.0.clone()).collect::<Vec<_>>(),
+        warnings,
+    );
+    // GSN: `SupportedBy` has a filled arrowhead, `InContextOf` a hollow one; STAMP links are plain arrows.
+    let lines: Vec<cardinal_core::ElementId> = d
+        .elements
+        .iter()
+        .filter(|e| e.line().is_some())
+        .map(|e| e.id)
+        .collect();
+    for (id, (_, kind, text)) in lines.into_iter().zip(edges) {
+        if let Some(e) = d.get_mut(id) {
+            e.text = text;
+            if let cardinal_core::ElementKind::Line(l) = &mut e.kind {
+                l.dashed = false;
+                l.b.arrow = true;
+                l.open_arrow = kind == "InContextOf";
+            }
+        }
+    }
+    Page { name, diagram: d }
+}
