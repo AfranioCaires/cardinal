@@ -179,7 +179,8 @@ impl Workspace {
         }
         let ids = doc.selection.clone();
         doc.edit_coalesced("nudge", tr!("workspace.edit.move"), |d| {
-            layout::move_elements(d, &ids, dx, dy)
+            layout::move_elements(d, &ids, dx, dy);
+            cardinal_layout::placed_by_hand(d);
         });
         cx.notify();
     }

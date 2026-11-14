@@ -61,6 +61,9 @@ pub const FOLDED: &str = "folded";
 pub const MIND_LAYOUT: &str = "mind_layout";
 /// Diagram extra of trees such as org charts: `down` lays the levels out top to bottom instead of left to right.
 pub const TREE_DIRECTION: &str = "tree_direction";
+/// Diagram extra of diagrams that lay themselves out (org charts, trees, mind maps): present once the user placed
+/// nodes by hand, so edits leave every position alone until the diagram is organized again.
+pub const MANUAL_LAYOUT: &str = "manual_layout";
 /// Element extra: width of its outline in diagram units, overriding the kind's own.
 pub const STROKE_WIDTH: &str = "stroke_width";
 /// Element extra: `dashed` or `dotted` outline; solid when absent.

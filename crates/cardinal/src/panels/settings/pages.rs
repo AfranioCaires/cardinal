@@ -274,12 +274,17 @@ impl Workspace {
     }
 
     pub(super) fn settings_general(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let language = self.language_picker(t, 360.0, 260.0, cx);
+        let language = self.language_cards(t, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(18.0))
-            .child(field(t, tr!("settings.language"), None, language))
+            .child(field(
+                t,
+                tr!("settings.language"),
+                Some(tr!("settings.language_hint")),
+                language,
+            ))
             .into_any_element()
     }
 

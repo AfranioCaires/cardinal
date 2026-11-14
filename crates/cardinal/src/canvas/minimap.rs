@@ -223,6 +223,7 @@ impl Workspace {
                 cx.listener(|this, ev: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     this.minimap_menu = false;
+                    this.minimap_drag = true;
                     this.minimap_jump(ev.position, cx)
                 }),
             )
@@ -235,10 +236,16 @@ impl Workspace {
                 }),
             )
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
-                if ev.pressed_button == Some(MouseButton::Left) {
+                if ev.pressed_button != Some(MouseButton::Left) {
+                    this.minimap_drag = false;
+                } else if this.minimap_drag {
                     this.minimap_jump(ev.position, cx)
                 }
             }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| this.minimap_drag = false),
+            )
             .child(shapes)
             .child(
                 div()

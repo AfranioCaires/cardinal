@@ -70,6 +70,7 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
 
 /// Whether `bytes` is Mermaid text, for files whose extension does not say so (`.uml` is shared with XMI and
 /// Visual Studio models).
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn is_mermaid(bytes: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
     let first = head

@@ -15,7 +15,6 @@ use crate::workspace::Workspace;
 impl Workspace {
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
         match which {
-            Which::NewTab => return self.new_tab_entries(),
             Which::Canvas => return self.canvas_entries(),
             Which::Recent => return self.recent_entries(),
             Which::App => {}
@@ -86,7 +85,25 @@ impl Workspace {
                     "",
                     Cmd::Import(ImportKind::Bpmn),
                 ),
-            ],
+            ]
+            .into_iter()
+            // Every other tool's files Cardinal reads: draw.io, Excalidraw, Astah, StarUML, Enterprise Architect...
+            .chain(
+                crate::formats::dialog_filters()
+                    .into_iter()
+                    .filter(|(n, _)| n != "Cardinal")
+                    .map(|(n, exts)| {
+                        let mut shown: Vec<String> = Vec::new();
+                        for e in exts.iter().map(|e| e.to_lowercase()) {
+                            if !shown.contains(&e) {
+                                shown.push(e);
+                            }
+                        }
+                        let label = format!("{n} (.{})", shown.join(", ."));
+                        (label, "", Cmd::OpenFormat(n))
+                    }),
+            )
+            .collect(),
         });
         if has_doc {
             v.push(Entry::Rule);
@@ -190,87 +207,6 @@ impl Workspace {
             Entry::Rule,
             Entry::item(tr!("menu.recent_forget"), "", Cmd::ForgetRecent(p)),
         ]
-    }
-
-    pub(super) fn new_tab_entries(&self) -> Vec<Entry> {
-        let kinds = [
-            (DiagramKind::Conceptual, "Ctrl N"),
-            (DiagramKind::Logical, "Ctrl Shift N"),
-            (DiagramKind::Document, ""),
-            (DiagramKind::Flowchart, ""),
-            (DiagramKind::Activity, ""),
-            (DiagramKind::Wbs, ""),
-            (DiagramKind::Free, ""),
-            (DiagramKind::Excalidraw, ""),
-            (DiagramKind::SystemDesign, ""),
-            (DiagramKind::Wireframe, ""),
-            (DiagramKind::OrgChart, ""),
-            (DiagramKind::Tree, ""),
-            (DiagramKind::MindMap, ""),
-            (DiagramKind::Network, ""),
-            (DiagramKind::C4, ""),
-            (DiagramKind::Dfd, ""),
-            (DiagramKind::EventStorming, ""),
-            (DiagramKind::Bpmn, ""),
-            (DiagramKind::Class, ""),
-            (DiagramKind::UseCase, ""),
-            (DiagramKind::Sequence, ""),
-            (DiagramKind::State, ""),
-        ];
-        let mut v: Vec<Entry> = kinds
-            .into_iter()
-            .map(|(k, keys)| Entry::Item {
-                label: match k {
-                    DiagramKind::Conceptual => tr!("menu.kind_conceptual"),
-                    DiagramKind::Logical => tr!("menu.kind_logical"),
-                    DiagramKind::Document => tr!("menu.kind_document"),
-                    DiagramKind::Wireframe => tr!("menu.kind_wireframe"),
-                    DiagramKind::OrgChart => tr!("menu.kind_org_chart"),
-                    DiagramKind::Tree => tr!("menu.kind_tree"),
-                    DiagramKind::MindMap => tr!("menu.kind_mind_map"),
-                    DiagramKind::Network => tr!("menu.kind_network"),
-                    DiagramKind::C4 => tr!("menu.kind_c4"),
-                    DiagramKind::Dfd => tr!("menu.kind_dfd"),
-                    DiagramKind::EventStorming => tr!("menu.kind_event_storming"),
-                    DiagramKind::Bpmn => tr!("menu.kind_bpmn"),
-                    DiagramKind::Flowchart => tr!("menu.kind_flowchart"),
-                    DiagramKind::Activity => tr!("menu.kind_activity"),
-                    DiagramKind::Wbs => tr!("menu.kind_wbs"),
-                    DiagramKind::Free => tr!("menu.kind_free"),
-                    DiagramKind::Class => tr!("menu.kind_class"),
-                    DiagramKind::UseCase => tr!("menu.kind_use_case"),
-                    DiagramKind::Sequence => tr!("menu.kind_sequence"),
-                    DiagramKind::State => tr!("menu.kind_state"),
-                    DiagramKind::SystemDesign => tr!("menu.kind_system_design"),
-                    DiagramKind::Excalidraw => tr!("menu.kind_excalidraw"),
-                }
-                .to_string(),
-                keys,
-                cmd: Cmd::New(k),
-            })
-            .collect();
-        v.push(Entry::Rule);
-        v.push(Entry::item(tr!("menu.open_file"), "Ctrl O", Cmd::Open));
-        let recent: Vec<Entry> = self
-            .settings
-            .recent
-            .iter()
-            .take(5)
-            .map(|r| Entry::Item {
-                label: r
-                    .path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default(),
-                keys: "",
-                cmd: Cmd::OpenRecent(r.path.clone()),
-            })
-            .collect();
-        if !recent.is_empty() {
-            v.push(Entry::Rule);
-            v.extend(recent);
-        }
-        v
     }
 
     pub(super) fn canvas_entries(&self) -> Vec<Entry> {

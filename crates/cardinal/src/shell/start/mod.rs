@@ -121,46 +121,59 @@ impl Workspace {
     fn render_start_sidebar(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let hov = t.hover;
         let current = self.start_tab;
-        let item = |id: SharedString, label: &'static str, count: usize, tab: StartTab| {
-            let on = current == tab;
-            div()
-                .id(id)
-                .h(px(30.0))
-                .px(px(10.0))
-                .rounded(px(4.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .cursor_pointer()
-                .text_size(px(13.0))
-                .when(on, |d| d.bg(t.accent_wash).text_color(t.accent_text))
-                .when(!on, |d| d.hover(move |s| s.bg(hov)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.start_tab = tab;
-                    cx.notify();
-                }))
-                .child(label)
-                .child(
-                    div()
-                        .text_size(px(11.5))
-                        .text_color(t.text_muted)
-                        .child(SharedString::from(count.to_string())),
-                )
-        };
+        let item =
+            |id: SharedString, icon: IconName, label: &'static str, count: usize, tab: StartTab| {
+                let on = current == tab;
+                let tint = if on { t.accent_text } else { t.text_muted };
+                div()
+                    .id(id)
+                    .h(px(30.0))
+                    .px(px(10.0))
+                    .rounded(px(4.0))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .when(on, |d| d.bg(t.accent_wash).text_color(t.accent_text))
+                    .when(!on, |d| d.hover(move |s| s.bg(hov)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.start_tab = tab;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(9.0))
+                            .min_w(px(0.0))
+                            .child(ui::icon(icon, tint, 15.0))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(t.text_muted)
+                            .child(SharedString::from(count.to_string())),
+                    )
+            };
         let all = item(
             "start-all".into(),
+            IconName::LayoutGrid,
             tr!("start.all_templates"),
             DiagramKind::ALL.len() + crate::templates::Template::ALL.len(),
             StartTab::All,
         );
         let recent = item(
             "start-recent".into(),
+            IconName::Clock,
             tr!("start.recent"),
             self.settings.recent.len(),
             StartTab::Recent,
         );
         let mine = item(
             "start-mine".into(),
+            IconName::Star,
             tr!("start.mine"),
             self.my_templates.len(),
             StartTab::Mine,
@@ -170,6 +183,7 @@ impl Workspace {
             .map(|c| {
                 item(
                     SharedString::from(format!("start-cat-{c:?}")),
+                    c.icon(),
                     c.label(),
                     c.count(),
                     StartTab::Of(c),

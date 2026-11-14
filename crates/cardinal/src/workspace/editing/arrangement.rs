@@ -30,6 +30,8 @@ impl Workspace {
         }
         let opts = cardinal_layout::LayoutOptions::default();
         doc.edit(tr!("workspace.edit.arrange"), |d| {
+            // Organizing hands the positions back to the layout.
+            d.extra.remove(cardinal_core::extra::MANUAL_LAYOUT);
             cardinal_layout::arrange(d, &opts)
         });
         self.inspector.invalidate();

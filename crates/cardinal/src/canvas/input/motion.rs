@@ -307,7 +307,8 @@ impl Workspace {
                 let doc = self.doc_mut().unwrap();
                 let ids = doc.selection.clone();
                 doc.diagram.adopt(&ids);
-                cardinal_layout::keep_arranged(&mut doc.diagram);
+                // A node dragged by hand stays where it was dropped instead of snapping back into the layout.
+                cardinal_layout::placed_by_hand(&mut doc.diagram);
                 doc.touch();
             }
             Drag::Move {

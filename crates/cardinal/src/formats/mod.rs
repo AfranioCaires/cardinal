@@ -465,6 +465,18 @@ pub fn readable_extensions() -> Vec<String> {
     out
 }
 
+/// The name of the other tool whose files use extension `ext`, such as `draw.io` for `drawio`: `None` for Cardinal's
+/// own files, pictures, the old Java app's files, and extensions more than one tool uses.
+pub fn tool_for_extension(ext: &str) -> Option<String> {
+    let mut names = registry()
+        .all()
+        .filter(|f| !matches!(f.id(), "cardinal" | "picture") && !f.id().starts_with("legacy"))
+        .filter(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(ext)))
+        .map(|f| f.name());
+    let first = names.next()?;
+    names.all(|n| n == first).then_some(first)
+}
+
 /// One file dialog filter per format name, Cardinal's own first, with the extensions of every format of that name.
 pub fn dialog_filters() -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();

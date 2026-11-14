@@ -1,7 +1,7 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::extra::{MIND_LAYOUT, STATUS, TREE_DIRECTION};
+use cardinal_core::extra::{MANUAL_LAYOUT, MIND_LAYOUT, STATUS, TREE_DIRECTION};
 use cardinal_core::shapes::{self, Glyph, STATUSES};
 use cardinal_core::{Diagram, DiagramKind, Element, ElementKind};
 use gpui::{AnyElement, Context, IntoElement};
@@ -77,29 +77,63 @@ impl Workspace {
         }
         let down = d.extra.get(TREE_DIRECTION).is_some_and(|v| v == "down");
         let ent = cx.entity().downgrade();
-        vec![row(
+        vec![
+            row(
+                t,
+                tr!("inspector.tree_direction"),
+                ui::segmented(
+                    t,
+                    "tree-direction",
+                    &[tr!("inspector.tree_right"), tr!("inspector.tree_down")],
+                    down as usize,
+                    move |i, _, cx| {
+                        let _ = ent.update(cx, |this, cx| {
+                            this.edit_doc(tr!("inspector.tree_direction"), cx, |d| {
+                                if i == 1 {
+                                    d.extra.insert(TREE_DIRECTION.into(), "down".into());
+                                } else {
+                                    d.extra.remove(TREE_DIRECTION);
+                                }
+                                // Picking a direction lays the diagram out again, even after nodes were moved by hand.
+                                d.extra.remove(MANUAL_LAYOUT);
+                                cardinal_layout::keep_arranged(d);
+                            })
+                        });
+                    },
+                ),
+            )
+            .into_any_element(),
+            self.layout_mode_row(t, d, cx),
+        ]
+    }
+
+    /// Whether the diagram keeps laying itself out or keeps the positions the user gave its nodes by hand.
+    fn layout_mode_row(&self, t: &Tokens, d: &Diagram, cx: &mut Context<Self>) -> AnyElement {
+        let manual = !cardinal_layout::arranges_itself(d);
+        let ent = cx.entity().downgrade();
+        row(
             t,
-            tr!("inspector.tree_direction"),
+            tr!("inspector.layout_mode"),
             ui::segmented(
                 t,
-                "tree-direction",
-                &[tr!("inspector.tree_right"), tr!("inspector.tree_down")],
-                down as usize,
+                "layout-mode",
+                &[tr!("inspector.layout_auto"), tr!("inspector.layout_manual")],
+                manual as usize,
                 move |i, _, cx| {
                     let _ = ent.update(cx, |this, cx| {
-                        this.edit_doc(tr!("inspector.tree_direction"), cx, |d| {
+                        this.edit_doc(tr!("inspector.layout_mode"), cx, |d| {
                             if i == 1 {
-                                d.extra.insert(TREE_DIRECTION.into(), "down".into());
+                                d.extra.insert(MANUAL_LAYOUT.into(), "true".into());
                             } else {
-                                d.extra.remove(TREE_DIRECTION);
+                                d.extra.remove(MANUAL_LAYOUT);
+                                cardinal_layout::keep_arranged(d);
                             }
-                            cardinal_layout::keep_arranged(d);
                         })
                     });
                 },
             ),
         )
-        .into_any_element()]
+        .into_any_element()
     }
 
     /// Whether a mind map grows on both sides of its central topic or only to the right.
@@ -111,28 +145,33 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let right = d.extra.get(MIND_LAYOUT).is_some_and(|v| v == "right");
         let ent = cx.entity().downgrade();
-        vec![row(
-            t,
-            tr!("inspector.mind_layout"),
-            ui::segmented(
+        vec![
+            row(
                 t,
-                "mind-layout",
-                &[tr!("inspector.mind_both"), tr!("inspector.mind_right")],
-                right as usize,
-                move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| {
-                        this.edit_doc(tr!("inspector.mind_layout"), cx, |d| {
-                            if i == 1 {
-                                d.extra.insert(MIND_LAYOUT.into(), "right".into());
-                            } else {
-                                d.extra.remove(MIND_LAYOUT);
-                            }
-                            cardinal_layout::keep_arranged(d);
-                        })
-                    });
-                },
-            ),
-        )
-        .into_any_element()]
+                tr!("inspector.mind_layout"),
+                ui::segmented(
+                    t,
+                    "mind-layout",
+                    &[tr!("inspector.mind_both"), tr!("inspector.mind_right")],
+                    right as usize,
+                    move |i, _, cx| {
+                        let _ = ent.update(cx, |this, cx| {
+                            this.edit_doc(tr!("inspector.mind_layout"), cx, |d| {
+                                if i == 1 {
+                                    d.extra.insert(MIND_LAYOUT.into(), "right".into());
+                                } else {
+                                    d.extra.remove(MIND_LAYOUT);
+                                }
+                                // Picking a direction lays the diagram out again, even after nodes were moved by hand.
+                                d.extra.remove(MANUAL_LAYOUT);
+                                cardinal_layout::keep_arranged(d);
+                            })
+                        });
+                    },
+                ),
+            )
+            .into_any_element(),
+            self.layout_mode_row(t, d, cx),
+        ]
     }
 }

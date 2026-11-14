@@ -20,18 +20,18 @@
 mod common;
 mod conceptual;
 mod logical;
+/// Mind maps grown sideways from their central topics.
+mod mind;
 pub mod sugiyama;
 mod tidy;
 /// Tidy trees for org charts and other hierarchies.
 mod tree;
-/// Mind maps grown sideways from their central topics.
-mod mind;
 
 pub use common::LayoutOptions;
 pub use conceptual::layout_conceptual;
 pub use logical::layout_logical;
-pub use tidy::{tidy, tidy_with};
 pub use mind::layout_mind;
+pub use tidy::{tidy, tidy_with};
 pub use tree::layout_tree;
 
 /// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, and only
@@ -65,9 +65,22 @@ pub fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
     )
 }
 
-/// Runs [`arrange`] with the default options when `d` is [`self_arranging`].
-pub fn keep_arranged(d: &mut cardinal_core::Diagram) {
+/// Whether `d` lays itself out right now: it is [`self_arranging`] and nobody placed its nodes by hand.
+pub fn arranges_itself(d: &cardinal_core::Diagram) -> bool {
+    self_arranging(d.kind) && !d.extra.contains_key(cardinal_core::extra::MANUAL_LAYOUT)
+}
+
+/// Records that the user placed nodes of `d` by hand, so [`keep_arranged`] stops moving them.
+pub fn placed_by_hand(d: &mut cardinal_core::Diagram) {
     if self_arranging(d.kind) {
+        d.extra
+            .insert(cardinal_core::extra::MANUAL_LAYOUT.into(), "true".into());
+    }
+}
+
+/// Runs [`arrange`] with the default options when `d` [`arranges_itself`].
+pub fn keep_arranged(d: &mut cardinal_core::Diagram) {
+    if arranges_itself(d) {
         arrange(d, &LayoutOptions::default());
     }
 }

@@ -16,6 +16,8 @@ pub enum Cmd {
     InsertPicture,
     Open,
     OpenRecent(std::path::PathBuf),
+    /// Asks for files of one format, named as in the open dialog's filters (`draw.io`, `Astah`...).
+    OpenFormat(String),
     /// Shows a file in the system file manager.
     RevealFile(std::path::PathBuf),
     /// Puts a file's full path on the clipboard.
@@ -130,6 +132,7 @@ impl Workspace {
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
             Cmd::OpenRecent(p) => self.open_path(&p, cx),
+            Cmd::OpenFormat(name) => self.open_format_dialog(&name, cx),
             Cmd::Save => {
                 self.save(false, cx);
             }

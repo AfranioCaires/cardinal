@@ -43,6 +43,21 @@ impl Category {
         Category::Free,
     ];
 
+    /// The icon beside the category in the start sidebar.
+    pub fn icon(self) -> gpui_kit_assets::IconName {
+        use gpui_kit_assets::IconName;
+        match self {
+            Category::Data => IconName::Database,
+            Category::Uml => IconName::Boxes,
+            Category::Architecture => IconName::Network,
+            Category::Screens => IconName::AppWindow,
+            Category::Structure => IconName::GitFork,
+            Category::Process => IconName::Workflow,
+            Category::Planning => IconName::Kanban,
+            Category::Free => IconName::Brush,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Category::Data => tr!("start.category.data"),

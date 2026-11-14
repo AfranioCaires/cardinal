@@ -43,6 +43,7 @@ model_remove_plain = "Esce dal progetto. Ctrl+Z non lo riporta indietro; chiudi 
 model_remove_title = "Rimuovere il modello \"{name}\" dal progetto?"
 model_removed = "Modello \"{name}\" rimosso dal progetto."
 new_tab_tip = "Nuova scheda"
+home_tab = "Home"
 owner_suffix = ", di {name}"
 recent = "Recenti"
 recover = "Recupera"

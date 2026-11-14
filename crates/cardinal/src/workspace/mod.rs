@@ -194,6 +194,8 @@ pub struct Workspace {
     pub my_templates: Vec<crate::templates::mine::Mine>,
     /// Whether the gallery of kinds and templates is open over the editor.
     pub gallery_open: bool,
+    /// The start screen is open in a tab of its own, like a browser's new tab, while documents stay open.
+    pub home_tab: bool,
     /// The drawer open beside the tool rail, if any.
     pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
@@ -203,6 +205,9 @@ pub struct Workspace {
     /// Side-panel resize in progress, as `(pointer x, width)` at the start of the drag.
     pub side_drag: Option<(f32, f32)>,
     pub minimap_menu: bool,
+    /// A drag that started on the minimap is moving the view. Drags that start on the canvas (a selection band,
+    /// a move) and pass over the minimap leave the view alone.
+    pub minimap_drag: bool,
     /// Scroll position of the tab strip, and the tab it was last scrolled to, so a newly active tab is brought into view once.
     pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
     /// Width of the title bar actions in the last frame, so the tab strip can take exactly the space left.
@@ -342,9 +347,10 @@ impl Render for Workspace {
                 Some(step) => self.render_onboarding(step, &t, cx).into_any_element(),
                 None => body,
             })
-            .when(self.active.is_some() && self.onboarding.is_none(), |d| {
-                d.child(self.render_status(&t, cx))
-            })
+            .when(
+                self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
+                |d| d.child(self.render_status(&t, cx)),
+            )
             .when(self.palette.is_some(), |d| {
                 d.child(self.render_palette(&t, window, cx))
             })
@@ -443,7 +449,9 @@ impl Workspace {
             drawer: None,
             my_templates: crate::templates::mine::load(),
             gallery_open: false,
+            home_tab: false,
             minimap_menu: false,
+            minimap_drag: false,
             merge_hint: false,
             tab_scroll: (gpui::ScrollHandle::new(), None),
             actions_w: std::rc::Rc::new(std::cell::Cell::new(320.0)),
@@ -580,7 +588,7 @@ impl Workspace {
         if self.compare.is_some() {
             return Screen::Compare;
         }
-        if self.docs.is_empty() {
+        if self.docs.is_empty() || self.home_tab {
             return Screen::Start;
         }
         Screen::Editor

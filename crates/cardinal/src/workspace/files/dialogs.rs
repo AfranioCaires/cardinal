@@ -58,34 +58,19 @@ impl Workspace {
         .detach();
     }
 
-    /// Asks for one or more files of any supported format and opens or imports each.
-    pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let dir = self
+    /// Shows `dlg` in the folder of the active document (or the documents folder) and opens or imports every file
+    /// picked.
+    fn pick_and_open(&mut self, dlg: rfd::AsyncFileDialog, cx: &mut Context<Self>) {
+        #[cfg(not(target_family = "wasm"))]
+        let dlg = match self
             .doc()
             .and_then(|d| d.path.clone().or(d.source.clone()))
             .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-            .or_else(dirs::document_dir);
-        let mut dlg = rfd::AsyncFileDialog::new()
-            .set_title(tr!("workspace.open_title"))
-            .add_filter(
-                tr!("workspace.filter_supported"),
-                &crate::formats::readable_extensions(),
-            );
-        for (name, exts) in crate::formats::dialog_filters() {
-            dlg = dlg.add_filter(name, &exts);
-        }
-        #[allow(unused_mut)]
-        let mut dlg = dlg
-            .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
-            .add_filter("Mermaid", &["mmd", "mermaid"])
-            .add_filter("Prisma", &["prisma"])
-            .add_filter(tr!("workspace.filter_all"), &["*"]);
-        #[cfg(not(target_family = "wasm"))]
-        if let Some(d) = dir {
-            dlg = dlg.set_directory(d);
-        }
-        #[cfg(target_family = "wasm")]
-        let _ = dir;
+            .or_else(dirs::document_dir)
+        {
+            Some(d) => dlg.set_directory(d),
+            None => dlg,
+        };
         cx.spawn(async move |this, cx| {
             let Some(files) = dlg.pick_files().await else {
                 return;
@@ -101,5 +86,39 @@ impl Workspace {
             }
         })
         .detach();
+    }
+
+    /// Asks for files of the format named `name` in the open dialog's filters, then opens or imports each.
+    pub fn open_format_dialog(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some((name, exts)) = crate::formats::dialog_filters()
+            .into_iter()
+            .find(|(n, _)| n == name)
+        else {
+            return self.open_dialog(cx);
+        };
+        let dlg = rfd::AsyncFileDialog::new()
+            .set_title(tr!("workspace.open_title"))
+            .add_filter(name, &exts)
+            .add_filter(tr!("workspace.filter_all"), &["*"]);
+        self.pick_and_open(dlg, cx);
+    }
+
+    /// Asks for one or more files of any supported format and opens or imports each.
+    pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
+        let mut dlg = rfd::AsyncFileDialog::new()
+            .set_title(tr!("workspace.open_title"))
+            .add_filter(
+                tr!("workspace.filter_supported"),
+                &crate::formats::readable_extensions(),
+            );
+        for (name, exts) in crate::formats::dialog_filters() {
+            dlg = dlg.add_filter(name, &exts);
+        }
+        let dlg = dlg
+            .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
+            .add_filter("Mermaid", &["mmd", "mermaid"])
+            .add_filter("Prisma", &["prisma"])
+            .add_filter(tr!("workspace.filter_all"), &["*"]);
+        self.pick_and_open(dlg, cx);
     }
 }

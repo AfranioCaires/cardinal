@@ -106,12 +106,8 @@ impl Workspace {
             ));
         }
         let ent = cx.entity().downgrade();
-        let labels = [
-            tr!("inspector.stroke_precise"),
-            tr!("inspector.sketch.sloppy_architect"),
-            tr!("inspector.sketch.sloppy_artist"),
-            tr!("inspector.sketch.sloppy_cartoonist"),
-        ];
+        // Clean lines or Excalidraw's hand-drawn look; how rough each stroke is stays a per-element choice.
+        let labels = [tr!("inspector.stroke_precise"), "Excalidraw"];
         let always_hand = d.kind == DiagramKind::Excalidraw;
         out.extend((!always_hand).then(|| {
             row(
@@ -121,9 +117,10 @@ impl Workspace {
                     t,
                     "sketch",
                     &labels,
-                    cardinal_core::extra::sketch_level(&d.extra).map_or(0, |l| l as usize + 1),
+                    cardinal_core::extra::sketch_level(&d.extra).is_some() as usize,
                     move |i, _, cx| {
-                        let level = i.checked_sub(1).map(|l| l as u8);
+                        // Excalidraw's own default roughness, "artist".
+                        let level = (i == 1).then_some(1);
                         let _ = ent.update(cx, |this, cx| this.set_sketch(level, cx));
                     },
                 ),

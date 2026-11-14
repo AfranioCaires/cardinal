@@ -23,16 +23,11 @@ fn tag(r: &Recent) -> String {
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    // Other tools' files are named after the format that reads them, so a new format gets its tag for free.
+    if let Some(tool) = crate::formats::tool_for_extension(&ext) {
+        return tool;
+    }
     match ext.as_str() {
-        "drawio" => "draw.io".into(),
-        "asta" | "jude" | "axmz" => "Astah".into(),
-        "mdj" => "StarUML".into(),
-        "uxf" => "UMLet".into(),
-        "zargo" => "ArgoUML".into(),
-        "vpp" => "Visual Paradigm".into(),
-        "eap" | "eapx" | "qea" | "qeax" => "Enterprise Architect".into(),
-        "puml" | "plantuml" | "pu" | "iuml" | "wsd" => "PlantUML".into(),
-        "xmi" | "uml" => "XMI".into(),
         "brm3" => tr!("start.legacy").into(),
         "mmd" | "mermaid" => "Mermaid".into(),
         "sql" => "SQL".into(),

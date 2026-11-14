@@ -48,7 +48,6 @@ impl Entry {
 pub enum Which {
     #[default]
     App,
-    NewTab,
     Canvas,
     /// Actions on one recent file of the start screen, named by `Workspace::recent_menu`.
     Recent,

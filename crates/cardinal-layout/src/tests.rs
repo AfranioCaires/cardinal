@@ -251,3 +251,24 @@ fn mind_maps_grow_both_ways_around_a_fixed_central_topic() {
     layout_mind(&mut d, &LayoutOptions::default());
     assert!(r(&d, b).x > start.right());
 }
+
+#[test]
+fn nodes_placed_by_hand_stay_where_they_were_dropped() {
+    let mut d = Diagram::new(DiagramKind::OrgChart, "t");
+    let def = cardinal_core::shapes::def("org_person").unwrap();
+    let boss = edit::create_shape(&mut d, def, Point::new(0.0, 0.0));
+    let kid = edit::create_shape(&mut d, def, Point::new(300.0, 0.0));
+    edit::connect_shapes(&mut d, boss, kid).unwrap();
+    keep_arranged(&mut d);
+    assert!(arranges_itself(&d));
+    layout::move_elements(&mut d, &[kid], 0.0, 400.0);
+    placed_by_hand(&mut d);
+    let dropped = d.get(kid).unwrap().bounds;
+    keep_arranged(&mut d);
+    assert!(!arranges_itself(&d));
+    assert_eq!(d.get(kid).unwrap().bounds, dropped);
+    // Other diagram kinds never lay themselves out, so nothing is recorded for them.
+    let mut free = Diagram::new(DiagramKind::Free, "f");
+    placed_by_hand(&mut free);
+    assert!(free.extra.is_empty());
+}

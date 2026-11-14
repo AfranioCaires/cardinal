@@ -43,6 +43,7 @@ model_remove_plain = "It leaves the project. Ctrl+Z won't bring it back; close w
 model_remove_title = "Remove model \"{name}\" from the project?"
 model_removed = "Model \"{name}\" removed from the project."
 new_tab_tip = "New tab"
+home_tab = "Home"
 owner_suffix = ", of {name}"
 recent = "Recent"
 recover = "Recover"

@@ -139,7 +139,7 @@ impl Workspace {
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
         for (i, d) in self.docs.iter().enumerate() {
-            let active = self.active == Some(i);
+            let active = self.active == Some(i) && !self.home_tab;
             let hov = t.hover;
             let kind = d.diagram.kind;
             let tag = crate::shell::models::kind_chip(kind);
@@ -239,6 +239,51 @@ impl Workspace {
                     ),
             );
         }
+        if self.home_tab && !self.docs.is_empty() {
+            let hov = t.hover;
+            tabs = tabs.child(
+                div()
+                    .id("tab-home")
+                    .h(px(26.0))
+                    .pl(px(10.0))
+                    .pr(px(4.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(7.0))
+                    .rounded(px(5.0))
+                    .min_w(px(MIN_TAB))
+                    .flex_none()
+                    .occlude()
+                    .bg(t.panel)
+                    .border_1()
+                    .border_color(t.hairline)
+                    .child(ui::icon(IconName::House, t.accent_text, 13.0))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(t.text)
+                            .whitespace_nowrap()
+                            .child(tr!("shell.home_tab")),
+                    )
+                    .child(
+                        div()
+                            .id("close-home")
+                            .size(px(18.0))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.0))
+                            .hover(move |s| s.bg(hov))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.home_tab = false;
+                                cx.notify();
+                            }))
+                            .child(ui::icon(IconName::X, t.text_muted, 12.0)),
+                    ),
+            );
+        }
         let tabs = tabs.when(hint, |d| {
             d.child(
                 div()
@@ -308,14 +353,12 @@ impl Workspace {
                                         .build(w, cx)
                                 })
                             })
-                            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
-                                let left = (f32::from(ev.position().x) - 20.0).max(6.0);
-                                this.toggle_menu(
-                                    crate::shell::appmenu::Which::NewTab,
-                                    left,
-                                    window,
-                                    cx,
-                                )
+                            // Like a browser's new tab: the start screen, where every kind and template is.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.app_menu = None;
+                                this.gallery_open = false;
+                                this.home_tab = true;
+                                cx.notify();
                             })),
                     ),
             )

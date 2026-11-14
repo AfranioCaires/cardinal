@@ -27,6 +27,8 @@ impl Workspace {
 
     /// Resets per-document UI state (tool, gesture, review) after the active document or model changes.
     pub fn after_switch(&mut self, cx: &mut Context<Self>) {
+        // Opening, creating or picking a document leaves the start tab.
+        self.home_tab = false;
         self.commit_text(cx);
         self.sprout_menu = None;
         self.format_pop = None;
