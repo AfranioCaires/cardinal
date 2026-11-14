@@ -163,8 +163,9 @@ fn generic() {
         ]
     );
     check_lines(d);
-    let y = |n: &str| d.elements.iter().find(|e| e.text == n).unwrap().bounds.y;
-    assert!(y("customer") < y("purchase") && y("purchase") < y("item"));
+    // Layers run left to right: a referenced table sits left of the tables that point to it.
+    let x = |n: &str| d.elements.iter().find(|e| e.text == n).unwrap().bounds.x;
+    assert!(x("customer") < x("purchase") && x("purchase") < x("item"));
 }
 
 #[test]

@@ -96,7 +96,7 @@ fn builds_tables_keys_and_lines() {
             .find(|e| e.text == "customer")
             .unwrap()
             .bounds
-            .y
-            < ord.bounds.y
+            .x
+            < ord.bounds.x
     );
 }
