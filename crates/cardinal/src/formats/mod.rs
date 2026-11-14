@@ -50,7 +50,7 @@ impl Format for Native {
         CARDINAL_NAME.into()
     }
     fn extensions(&self) -> Vec<String> {
-        vec![format::EXTENSION.into(), "brm4".into()]
+        vec![format::EXTENSION.into()]
     }
     fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
         format::looks_native(bytes)

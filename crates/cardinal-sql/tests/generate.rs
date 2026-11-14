@@ -469,29 +469,3 @@ fn comments_per_dialect() {
     );
     assert!(!gen(&d, Dialect::PostgreSql).text.contains("COMMENT"));
 }
-
-#[test]
-fn legacy_extra_keys_are_still_read() {
-    let mut json = serde_json::to_value(order_customer()).unwrap();
-    json["extra"] = serde_json::json!({"prefixo_sql": "x_", "separador_sql": "\nGO"});
-    let d: cardinal_core::Diagram = serde_json::from_value(json).unwrap();
-    let text = gen(&d, Dialect::MySql).text;
-    assert!(text.contains("CREATE TABLE x_Customer ("), "{text}");
-    assert!(text.contains(")\nGO\n"), "{text}");
-}
-
-#[test]
-fn legacy_severity_spellings_still_load() {
-    assert_eq!(
-        serde_json::from_str::<Severity>("\"aviso\"").unwrap(),
-        Severity::Warning
-    );
-    assert_eq!(
-        serde_json::from_str::<Severity>("\"erro\"").unwrap(),
-        Severity::Error
-    );
-    assert_eq!(
-        serde_json::to_string(&Severity::Warning).unwrap(),
-        "\"warning\""
-    );
-}

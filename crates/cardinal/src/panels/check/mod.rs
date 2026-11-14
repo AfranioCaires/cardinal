@@ -3,7 +3,6 @@
 //! - [`Workspace::render_check`] stacks three sections: findings from [`cardinal_analysis::validate`] (`rules.rs`), the normalization workbench (`fds.rs`) and the rule toggles.
 //! - [`FdReport`] (`report.rs`) is the analysis result for the text typed into the dependency box; `view.rs` only draws it.
 //! - Rule switches live in the project settings under `disabled_rules`, and a table's dependency text under the element's `functional_dependencies` extra, so both travel with the saved file.
-//!   The Portuguese-era names `regras_desligadas` and `dependencias` are still read and are removed on the next write.
 use crate::doc::Document;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};

@@ -22,8 +22,6 @@ mod actions;
 mod code;
 mod problems;
 mod target;
-#[cfg(test)]
-mod tests;
 mod toolbar;
 pub use target::*;
 

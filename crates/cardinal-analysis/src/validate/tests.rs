@@ -319,12 +319,3 @@ fn findings_with_an_obvious_repair_carry_it() {
         .unwrap();
     assert_eq!(no_id.fix, Some(Fix::AddIdentifier));
 }
-
-#[test]
-fn old_severity_spellings_still_deserialize() {
-    let read = |s: &str| serde_json::from_str::<Severity>(&format!("\"{s}\"")).unwrap();
-    assert_eq!(read("erro"), Severity::Error);
-    assert_eq!(read("aviso"), Severity::Warning);
-    assert_eq!(read("dica"), Severity::Hint);
-    assert_eq!(read("error"), Severity::Error);
-}

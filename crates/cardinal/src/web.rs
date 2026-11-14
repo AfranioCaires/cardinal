@@ -22,7 +22,7 @@ fn mime_of(name: &str) -> &'static str {
         "png" => "image/png",
         "svg" => "image/svg+xml",
         "sql" | "txt" | "mmd" | "md" | "prisma" => "text/plain;charset=utf-8",
-        "json" | "cardinal" | "brm4" => "application/json",
+        "json" | "cardinal" => "application/json",
         _ => "application/octet-stream",
     }
 }

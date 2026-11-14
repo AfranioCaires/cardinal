@@ -1,9 +1,7 @@
 //! Cardinality notations and how a cardinality is written in each.
 //!
 //! The notation is a per-diagram setting stored in `Diagram::extra` under [`KEY`], not part of the element data, so the
-//! same model can be shown in any notation that suits its kind. Diagrams written
-//! in earlier versions used Portuguese values (`pe_de_galinha`); they are still read, and rewritten in the
-//! new spelling the next time the notation is set.
+//! same model can be shown in any notation that suits its kind.
 
 use cardinal_core::{Card, CardLabel, Diagram, DiagramKind};
 use cardinal_i18n::tr;
@@ -43,13 +41,6 @@ impl Notation {
         }
     }
 
-    fn legacy_name(self) -> &'static str {
-        match self {
-            Notation::CrowsFoot => "pe_de_galinha",
-            other => other.name(),
-        }
-    }
-
     /// Localized name for menus.
     pub fn label(self) -> &'static str {
         match self {
@@ -78,11 +69,7 @@ impl Notation {
     pub fn of(d: &Diagram) -> Notation {
         d.extra
             .get(KEY)
-            .and_then(|v| {
-                Notation::ALL
-                    .into_iter()
-                    .find(|n| n.name() == v || n.legacy_name() == v)
-            })
+            .and_then(|v| Notation::ALL.into_iter().find(|n| n.name() == v))
             .filter(|n| n.fits(d.kind))
             .unwrap_or_default()
     }
@@ -175,18 +162,18 @@ mod tests {
     /// A diagram saved with the old Portuguese key and value.
     fn loaded(kind: DiagramKind, value: &str) -> Diagram {
         let mut json = serde_json::to_value(Diagram::new(kind, "x")).unwrap();
-        json["extra"] = serde_json::json!({ "notacao": value });
+        json["extra"] = serde_json::json!({ KEY: value });
         serde_json::from_value(json).unwrap()
     }
 
     #[test]
-    fn old_notation_key_still_loads() {
+    fn saved_notation_loads() {
         let mut d = loaded(DiagramKind::Conceptual, "chen");
         assert_eq!(Notation::of(&d), Notation::Chen);
         Notation::MinMax.set(&mut d);
         assert!(d.extra.is_empty());
 
-        let logical = loaded(DiagramKind::Logical, "pe_de_galinha");
+        let logical = loaded(DiagramKind::Logical, "crows_foot");
         assert_eq!(Notation::of(&logical), Notation::CrowsFoot);
     }
 }

@@ -84,7 +84,6 @@ mod imp {
 #[cfg(target_family = "wasm")]
 mod imp {
     const PREFIX: &str = "cardinal/";
-    const LEGACY_PREFIX: &str = "brModelo4/";
 
     fn storage() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
@@ -92,14 +91,7 @@ mod imp {
 
     /// Returns the stored text, or `None` if the key is missing or unreadable.
     pub fn read(name: &str) -> Option<String> {
-        let s = storage()?;
-        if let Some(v) = s.get_item(&format!("{PREFIX}{name}")).ok()? {
-            return Some(v);
-        }
-        let legacy = s.get_item(&format!("{LEGACY_PREFIX}{name}")).ok()??;
-        let _ = s.set_item(&format!("{PREFIX}{name}"), &legacy);
-        let _ = s.remove_item(&format!("{LEGACY_PREFIX}{name}"));
-        Some(legacy)
+        storage()?.get_item(&format!("{PREFIX}{name}")).ok()?
     }
 
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
@@ -121,16 +113,6 @@ mod imp {
         let Some(s) = storage() else {
             return Vec::new();
         };
-        let legacy_keys: Vec<String> = (0..s.length().unwrap_or(0))
-            .filter_map(|i| s.key(i).ok().flatten())
-            .filter(|k| k.starts_with(LEGACY_PREFIX))
-            .collect();
-        for k in legacy_keys {
-            if let Ok(Some(v)) = s.get_item(&k) {
-                let _ = s.set_item(&format!("{PREFIX}{}", &k[LEGACY_PREFIX.len()..]), &v);
-            }
-            let _ = s.remove_item(&k);
-        }
         let want = format!("{PREFIX}{dir}/");
         (0..s.length().unwrap_or(0))
             .filter_map(|i| s.key(i).ok().flatten())

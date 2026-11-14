@@ -45,10 +45,10 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
 pub struct Recent {
     pub path: PathBuf,
     /// True when the file was imported from another tool, so the start screen can mark it.
-    #[serde(default, alias = "legacy")]
+    #[serde(default)]
     pub imported: bool,
-    /// Diagram kind shown beside the entry. Settings written before it was stored as a kind held its name in the
-    /// language of the time, read as unknown.
+    /// Diagram kind shown beside the entry; a kind this build does not know reads as unknown instead of dropping the
+    /// settings.
     #[serde(default, deserialize_with = "lenient_kind")]
     pub kind: Option<cardinal_core::DiagramKind>,
 }
@@ -62,16 +62,14 @@ fn lenient_kind<'de, D: serde::Deserializer<'de>>(
 
 /// Canvas background pattern.
 ///
-/// Serialized in English; the old Portuguese spellings are accepted when reading
-/// so existing settings files keep working.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Background {
-    #[serde(rename = "dots", alias = "pontos")]
+    #[serde(rename = "dots")]
     Dots,
     #[default]
-    #[serde(rename = "grid", alias = "quadriculado")]
+    #[serde(rename = "grid")]
     Grid,
-    #[serde(rename = "plain", alias = "liso")]
+    #[serde(rename = "plain")]
     Plain,
 }
 
@@ -93,12 +91,10 @@ impl Background {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RailMode {
-    /// Icons only. Also read from the removed `auto` mode.
+    /// Icons only.
     #[default]
-    #[serde(alias = "auto")]
     Compact,
-    /// Icons with names and shortcuts, under group headings. Also read from the removed `library` mode.
-    #[serde(alias = "library")]
+    /// Icons with names and shortcuts, under group headings.
     Wide,
 }
 
@@ -117,7 +113,7 @@ impl RailMode {
 
 /// User preferences, stored as JSON in the per-user data directory.
 ///
-/// Every field has a serde default so files written by older versions still load,
+/// Every field has a serde default so a file missing some of them still loads,
 /// and optional fields are omitted when unset to keep the file small.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
@@ -155,8 +151,8 @@ pub struct Settings {
     pub hide_minimap: bool,
     #[serde(default)]
     pub hide_pins: bool,
-    /// False until the first-run setup is finished or skipped. Settings files written before the setup existed read as done.
-    #[serde(default = "done")]
+    /// False until the first-run setup is finished or skipped.
+    #[serde(default)]
     pub onboarded: bool,
     /// How the tool rail shows the tools.
     #[serde(default)]
@@ -180,10 +176,6 @@ pub struct Settings {
 /// Autosave interval used until the user picks another.
 pub const DEFAULT_AUTOSAVE_SECS: u32 = 20;
 
-fn done() -> bool {
-    true
-}
-
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -202,16 +194,9 @@ pub struct SavedConnection {
 impl Settings {
     /// Reads `settings.json`, falling back to defaults when it is missing or malformed.
     pub fn load() -> Self {
-        let mut s: Self = store::read("settings.json")
+        store::read("settings.json")
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        // Saved under its Portuguese name before the English rename.
-        if let Some(w) = s.side_widths.remove("painel") {
-            s.side_widths
-                .entry(crate::panels::side::WIDTH_KEY.into())
-                .or_insert(w);
-        }
-        s
+            .unwrap_or_default()
     }
     /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
     pub fn save(&self) {
@@ -408,10 +393,9 @@ pub fn autosaved(id: u64) -> bool {
     autosaved_text(id).is_some()
 }
 
-/// Deletes the autosave files of document `id`, including those left by the previous file extension.
+/// Deletes the autosave files of document `id`.
 pub fn clear_autosave(id: u64) {
     store::remove(&autosave_name(id, format::EXTENSION));
-    store::remove(&autosave_name(id, format::PREVIOUS_EXTENSION));
     store::remove(&autosave_name(id, "json"));
 }
 
@@ -421,9 +405,7 @@ pub fn recoverable() -> Vec<String> {
         .into_iter()
         .filter_map(|n| {
             let (base, ext) = n.rsplit_once('.')?;
-            [format::EXTENSION, format::PREVIOUS_EXTENSION]
-                .contains(&ext)
-                .then(|| base.to_string())
+            (ext == format::EXTENSION).then(|| base.to_string())
         })
         .collect();
     v.sort();
@@ -431,8 +413,8 @@ pub fn recoverable() -> Vec<String> {
     v
 }
 
-fn autosaved_docs(base: &str) -> [String; 2] {
-    [format::EXTENSION, format::PREVIOUS_EXTENSION].map(|ext| format!("{base}.{ext}"))
+fn autosaved_doc(base: &str) -> String {
+    format!("{base}.{}", format::EXTENSION)
 }
 
 /// Rebuilds documents from the autosave area and empties it, marking each one dirty so the user is prompted to save.
@@ -441,14 +423,12 @@ fn autosaved_docs(base: &str) -> [String; 2] {
 pub fn recover(next_id: &mut u64) -> Vec<Document> {
     let mut out = Vec::new();
     for base in recoverable() {
-        let docs = autosaved_docs(&base);
+        let doc_name = autosaved_doc(&base);
         let meta_name = format!("{base}.json");
-        let project = docs
-            .iter()
-            .find_map(|name| store::read(name).and_then(|t| format::read(&t).ok()));
+        let project = store::read(&doc_name).and_then(|t| format::read(&t).ok());
         let meta: Option<AutosaveMeta> =
             store::read(&meta_name).and_then(|s| serde_json::from_str(&s).ok());
-        docs.iter().for_each(|name| store::remove(name));
+        store::remove(&doc_name);
         store::remove(&meta_name);
         let Some(project) = project else { continue };
         *next_id += 1;
@@ -466,9 +446,7 @@ pub fn recover(next_id: &mut u64) -> Vec<Document> {
 /// Deletes every autosave without opening it.
 pub fn discard_recoverable() {
     for base in recoverable() {
-        autosaved_docs(&base)
-            .iter()
-            .for_each(|name| store::remove(name));
+        store::remove(&autosaved_doc(&base));
         store::remove(&format!("{base}.json"));
     }
 }
@@ -504,10 +482,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn background_accepts_old_portuguese_spelling() {
-        let old: Settings = serde_json::from_str(r#"{"background":"quadriculado"}"#).unwrap();
-        assert_eq!(old.background, Background::Grid);
-        let plain: Settings = serde_json::from_str(r#"{"background":"liso"}"#).unwrap();
+    fn background_is_saved_in_english() {
+        let plain: Settings = serde_json::from_str(r#"{"background":"plain"}"#).unwrap();
         assert_eq!(plain.background, Background::Plain);
         let json = serde_json::to_string(&Background::Dots).unwrap();
         assert_eq!(json, "\"dots\"");

@@ -2,7 +2,7 @@
 //!
 //! [`SHAPES`] lists every [`ShapeDef`]. A shape element stores only its `id`; size,
 //! drawing style and default text come from here. Each definition also remembers the
-//! class name brModelo 3 used, so [`def`] and [`current_id`] accept both and old files load.
+//! class name brModelo 3 used, so [`def`] and [`current_id`] accept both when reading brModelo 3 files.
 //! UML shapes have no brModelo 3 counterpart and no brModelo class.
 
 use crate::model::DiagramKind;
@@ -1712,15 +1712,6 @@ pub fn current_id(id: &str) -> &str {
     def(id).map_or(id, |d| d.id)
 }
 
-/// Serde hook that applies [`current_id`] while loading, so saved files migrate silently.
-pub(crate) fn deserialize_id<'de, D>(d: D) -> Result<String, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let id = <String as serde::Deserialize>::deserialize(d)?;
-    Ok(current_id(&id).to_string())
-}
-
 /// The shapes a diagram kind offers, in palette order. The image shape is left out: it is added from a file.
 pub fn for_kind(kind: DiagramKind) -> impl Iterator<Item = &'static ShapeDef> {
     SHAPES
@@ -1790,13 +1781,5 @@ mod tests {
         assert_eq!(current_id("FluxDecisao"), "flow_decision");
         assert_eq!(current_id("flow_decision"), "flow_decision");
         assert_eq!(current_id("Unknown"), "Unknown");
-        let k: crate::ElementKind =
-            serde_json::from_str(r#"{"type":"shape","shape":"LivreLosango"}"#).unwrap();
-        assert_eq!(
-            k,
-            crate::ElementKind::Shape {
-                shape: "free_diamond".into()
-            }
-        );
     }
 }

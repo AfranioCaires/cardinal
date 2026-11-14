@@ -12,15 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::text::{self, quoted};
 
-/// How serious a finding is. Declared from most to least severe. Serialized in snake case, with the Portuguese words accepted when reading.
+/// How serious a finding is. Declared from most to least severe. Serialized in snake case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
-    #[serde(alias = "erro")]
     Error,
-    #[serde(alias = "aviso")]
     Warning,
-    #[serde(alias = "dica")]
     Hint,
 }
 

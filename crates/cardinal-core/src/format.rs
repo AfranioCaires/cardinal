@@ -4,9 +4,7 @@
 //! [`write`] and [`read`] convert between it and [`Project`]. Positions are kept out of
 //! the elements and stored in a per-diagram `layout` map keyed by element id (`bounds`
 //! and `points` only), so moving things around yields small, separate diffs in version
-//! control. Version 1 files hold a single `diagram` and read as a one-model project;
-//! versions above [`SCHEMA_VERSION`] are refused with [`FormatError::TooNew`]. The marker
-//! `"brmodelo"` is still accepted on read because files written before the rename use it.
+//! control. Versions above [`SCHEMA_VERSION`] are refused with [`FormatError::TooNew`].
 
 use cardinal_i18n::tr;
 use std::collections::BTreeMap;
@@ -20,11 +18,8 @@ use crate::project::{Model, Project};
 
 /// File extension written by the app, without the dot.
 pub const EXTENSION: &str = "cardinal";
-/// Extension of files written before the rename; still opened.
-pub const PREVIOUS_EXTENSION: &str = "brm4";
 /// Value of the envelope's `format` field.
 pub const FORMAT_MARKER: &str = "cardinal";
-const LEGACY_FORMAT_MARKER: &str = "brmodelo";
 /// Envelope version this build writes and the newest it reads.
 pub const SCHEMA_VERSION: u32 = 2;
 
@@ -47,11 +42,6 @@ pub enum FormatError {
 struct Header {
     format: Option<String>,
     version: Option<u32>,
-}
-
-#[derive(Deserialize)]
-struct EnvelopeV1 {
-    diagram: Diagram,
 }
 
 const LAYOUT_KEYS: [&str; 2] = ["bounds", "points"];
@@ -93,18 +83,10 @@ pub fn write(p: &Project) -> Result<String, FormatError> {
 /// Parses file text of any supported version into a project.
 pub fn read(s: &str) -> Result<Project, FormatError> {
     let h: Header = serde_json::from_str(s)?;
-    let known = matches!(
-        h.format.as_deref(),
-        Some(FORMAT_MARKER | LEGACY_FORMAT_MARKER)
-    );
-    if !known {
+    if h.format.as_deref() != Some(FORMAT_MARKER) {
         return Err(FormatError::NotDiagram);
     }
-    match h.version.unwrap_or(1) {
-        0 | 1 => {
-            let env: EnvelopeV1 = serde_json::from_str(s)?;
-            Ok(Project::single(env.diagram))
-        }
+    match h.version.unwrap_or(0) {
         2 => {
             let mut v: Value = serde_json::from_str(s)?;
             let mut project = v
@@ -131,7 +113,8 @@ pub fn read(s: &str) -> Result<Project, FormatError> {
             }
             Ok(serde_json::from_value(project)?)
         }
-        v => Err(FormatError::TooNew(v)),
+        v if v > SCHEMA_VERSION => Err(FormatError::TooNew(v)),
+        _ => Err(FormatError::NotDiagram),
     }
 }
 
@@ -214,14 +197,12 @@ fn join_layout(d: &mut Value) -> Result<(), FormatError> {
     Ok(())
 }
 
-/// Cheap sniff of the first 256 bytes: whether they start a JSON object that carries one of the format markers. Used to tell native files from legacy ones without parsing.
+/// Cheap sniff of the first 256 bytes: whether they start a JSON object that carries the format marker. Used to tell native files from imports without parsing.
 pub fn looks_native(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(256)];
-    const MARKERS: [&[u8]; 2] = [b"\"cardinal\"", b"\"brmodelo\""];
+    let marker = b"\"cardinal\"";
     head.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
-        && MARKERS
-            .iter()
-            .any(|m| head.windows(m.len()).any(|w| w == *m))
+        && head.windows(marker.len()).any(|w| w == marker)
 }
 
 #[cfg(test)]
@@ -301,29 +282,17 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_cardinal_marker_and_still_reads_the_old_one() {
+    fn writes_the_cardinal_marker() {
         let s = to_string(&sample()).unwrap();
         assert!(s.contains("\"format\": \"cardinal\""));
         assert!(looks_native(s.as_bytes()));
-        let old = s.replace("\"cardinal\"", "\"brmodelo\"");
-        assert!(looks_native(old.as_bytes()));
-        assert_eq!(from_str(&old).unwrap(), sample());
-    }
-
-    #[test]
-    fn reads_v1() {
-        let d = sample();
-        let v1 =
-            serde_json::json!({ "format": "brmodelo", "version": 1, "app": "x", "diagram": d });
-        let p = read(&v1.to_string()).unwrap();
-        assert_eq!(p.models.len(), 1);
-        assert_eq!(p.models[0].diagram, d);
+        assert_eq!(from_str(&s).unwrap(), sample());
     }
 
     #[test]
     fn rejects_newer_and_foreign() {
         assert!(matches!(
-            read(r#"{"format":"brmodelo","version":99}"#),
+            read(r#"{"format":"cardinal","version":99}"#),
             Err(FormatError::TooNew(99))
         ));
         assert!(matches!(

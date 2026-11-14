@@ -1,7 +1,7 @@
 //! The right-hand side panel, which holds properties and analysis only: tab strip, resizing and the per-panel state in [`Panes`].
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
-//! The width is stored in the user settings under `side_panel` and clamped while dragging; `painel` is the legacy key. While a drag is in progress `render_side_drag` covers the window to keep receiving mouse events.
+//! The width is stored in the user settings under `side_panel` and clamped while dragging. While a drag is in progress `render_side_drag` covers the window to keep receiving mouse events.
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{

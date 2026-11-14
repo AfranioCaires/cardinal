@@ -88,7 +88,6 @@ impl Document {
     ///
     /// An empty project gets a blank conceptual model so there is always an active diagram.
     pub fn from_project(id: u64, mut project: Project) -> Self {
-        rename_legacy_settings(&mut project.settings);
         if project.models.is_empty() {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
         }
@@ -376,22 +375,5 @@ impl Document {
         self.selection = ids;
         self.field = None;
         self.last_edit = None;
-    }
-}
-
-/// Project settings saved before the English rename, with their current names.
-const RENAMED_SETTINGS: [(&str, &str); 4] = [
-    ("regras_desligadas", crate::panels::check::DISABLED_KEY),
-    ("dialeto_sql", crate::panels::sql::DIALECT_KEY),
-    ("prisma_versao", crate::panels::sql::PRISMA_VERSION_KEY),
-    ("prisma_banco", crate::panels::sql::PRISMA_PROVIDER_KEY),
-];
-
-/// Moves settings saved under their old Portuguese names to the current ones; a current value wins.
-fn rename_legacy_settings(settings: &mut std::collections::BTreeMap<String, serde_json::Value>) {
-    for (old, new) in RENAMED_SETTINGS {
-        if let Some(v) = settings.remove(old) {
-            settings.entry(new.into()).or_insert(v);
-        }
     }
 }

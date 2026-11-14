@@ -255,8 +255,6 @@ impl Focusable for Workspace {
 
 /// Prefix that marks clipboard text as serialized Cardinal elements.
 pub const CLIP_MARK: &str = "cardinal-elements:";
-/// Clip mark written before the rename; still accepted on paste.
-pub const LEGACY_CLIP_MARK: &str = "brmodelo-elements:";
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -12,7 +12,6 @@ pub enum DiagramKind {
     Document,
     Flowchart,
     Activity,
-    #[serde(alias = "eap")]
     Wbs,
     Free,
     /// UML class diagram.
@@ -74,5 +73,4 @@ impl DiagramKind {
         DiagramKind::Sequence,
         DiagramKind::State,
     ];
-
 }

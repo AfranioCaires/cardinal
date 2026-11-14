@@ -177,8 +177,7 @@ pub enum ElementKind {
     Group,
     /// A named glyph from the [`crate::shapes`] catalogue, used by flowchart, activity, WBS and free diagrams.
     Shape {
-        /// Catalogue id. brModelo 3 class names are normalized by [`crate::shapes::deserialize_id`] on load.
-        #[serde(deserialize_with = "crate::shapes::deserialize_id")]
+        /// Catalogue id.
         shape: String,
     },
 }
@@ -275,11 +274,7 @@ pub struct Element {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub link: String,
     /// Free-form settings keyed by [`crate::extra`] constants.
-    #[serde(
-        default,
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "super::extra::deserialize"
-    )]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, String>,
     /// The image the element shows, for the image shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -52,11 +52,7 @@ pub fn fk_types_match(from: &Field, to: &Field) -> bool {
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     Info,
-    /// Also accepted when reading under its Portuguese name, `aviso`.
-    #[serde(alias = "aviso")]
     Warning,
-    /// Also accepted under its Portuguese name, `erro`.
-    #[serde(alias = "erro")]
     Error,
 }
 

@@ -28,12 +28,8 @@ pub struct Diagram {
     /// Layers from back to front. Empty means a single unnamed layer holding everything.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<super::Layer>,
-    /// Free-form settings keyed by the constants in [`crate::extra`]. Legacy Portuguese keys are renamed on load.
-    #[serde(
-        default,
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "super::extra::deserialize"
-    )]
+    /// Free-form settings keyed by the constants in [`crate::extra`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, String>,
     #[serde(skip)]
     index: super::index::IdIndex,

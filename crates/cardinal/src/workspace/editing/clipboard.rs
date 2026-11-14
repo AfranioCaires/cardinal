@@ -77,10 +77,7 @@ impl Workspace {
     }
 
     pub(super) fn paste_text(&mut self, text: String, offset: f32, cx: &mut Context<Self>) {
-        let marked = text
-            .strip_prefix(CLIP_MARK)
-            .or_else(|| text.strip_prefix(LEGACY_CLIP_MARK));
-        let Some(json) = marked else {
+        let Some(json) = text.strip_prefix(CLIP_MARK) else {
             if cardinal_drawio::looks_like_drawio(text.as_bytes()) {
                 self.paste_drawio(&text, offset, cx);
                 return;
