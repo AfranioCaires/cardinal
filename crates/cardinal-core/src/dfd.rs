@@ -6,7 +6,7 @@ use crate::geom::{Point, Rect};
 use crate::model::*;
 use crate::shapes::{self, Dfd, Glyph, ShapeDef};
 
-/// The data flow element `e` is, when it is one.
+/// The data flow element `element` is, when it is one.
 pub fn part_of(element: &Element) -> Option<Dfd> {
     match element.glyph()? {
         Glyph::Dfd(k) => Some(k),
@@ -14,12 +14,12 @@ pub fn part_of(element: &Element) -> Option<Dfd> {
     }
 }
 
-/// Whether `e` is a process, in either notation.
+/// Whether `element` is a process, in either notation.
 pub fn is_process(element: &Element) -> bool {
     matches!(part_of(element), Some(Dfd::Process | Dfd::Bubble))
 }
 
-/// Whether data flow diagram `d` uses Yourdon and DeMarco notation rather than Gane and Sarson.
+/// Whether data flow diagram `diagram` uses Yourdon and DeMarco notation rather than Gane and Sarson.
 pub fn yourdon(diagram: &Diagram) -> bool {
     diagram
         .extra
@@ -27,12 +27,12 @@ pub fn yourdon(diagram: &Diagram) -> bool {
         .is_some_and(|v| v == "yourdon")
 }
 
-/// The number of process or store `e`, possibly empty.
+/// The number of process or store `element`, possibly empty.
 pub fn number(element: &Element) -> &str {
     element.extra.get(NUMBER).map_or("", |n| n.trim())
 }
 
-/// Shape `def` as diagram `d` draws it: a process becomes a circle under Yourdon notation and a rounded box under
+/// Shape `def` as diagram `diagram` draws it: a process becomes a circle under Yourdon notation and a rounded box under
 /// Gane and Sarson; every other shape stays as it is.
 pub fn in_notation<'a>(diagram: &Diagram, def: &'a ShapeDef) -> &'a ShapeDef {
     let process = matches!(def.glyph, Glyph::Dfd(Dfd::Process | Dfd::Bubble));
@@ -43,7 +43,8 @@ pub fn in_notation<'a>(diagram: &Diagram, def: &'a ShapeDef) -> &'a ShapeDef {
     shapes::def(id).unwrap_or(def)
 }
 
-/// The start of the numbers of the processes of `d`: empty at level 1, else the exploded process's number and a dot.
+/// The start of the numbers of the processes of `diagram`: empty at level 1, else the exploded process's number and a
+/// dot.
 fn prefix(diagram: &Diagram) -> String {
     let parent = diagram.extra.get(DFD_PARENT).map_or("", |p| p.trim());
     let parent = parent.strip_suffix(".0").unwrap_or(parent);
@@ -70,7 +71,7 @@ fn process_index(diagram: &Diagram, label: &str) -> Option<usize> {
     rest.parse().ok()
 }
 
-/// The number the next new element `part` of `d` gets: one past the highest process or store number in use.
+/// The number the next new element `part` of `diagram` gets: one past the highest process or store number in use.
 pub fn next_number(diagram: &Diagram, part: Dfd) -> Option<String> {
     let store = part == Dfd::Store;
     if !store && !matches!(part, Dfd::Process | Dfd::Bubble) {
@@ -95,7 +96,7 @@ pub fn next_number(diagram: &Diagram, part: Dfd) -> Option<String> {
     Some(process_number(diagram, next))
 }
 
-/// Numbers new element `id` of `d` when it is a process or a data store.
+/// Numbers new element `id` of `diagram` when it is a process or a data store.
 pub fn number_new(diagram: &mut Diagram, id: ElementId) {
     let Some(part) = diagram.get(id).and_then(part_of) else {
         return;
@@ -108,7 +109,7 @@ pub fn number_new(diagram: &mut Diagram, id: ElementId) {
     }
 }
 
-/// Numbers the processes of `d` again in reading order, left to right in columns and top to bottom within one.
+/// Numbers the processes of `diagram` again in reading order, left to right in columns and top to bottom within one.
 pub fn renumber(diagram: &mut Diagram) {
     let mut order: Vec<(i32, f32, ElementId)> = diagram
         .elements
@@ -128,7 +129,7 @@ pub fn renumber(diagram: &mut Diagram) {
     }
 }
 
-/// Switches `d` to Yourdon notation when `yourdon` holds, else to Gane and Sarson, redrawing its processes as
+/// Switches `diagram` to Yourdon notation when `yourdon` holds, else to Gane and Sarson, redrawing its processes as
 /// circles or rounded boxes of the new notation's size around the same centers.
 pub fn set_notation(diagram: &mut Diagram, yourdon: bool) {
     if yourdon {
@@ -157,8 +158,8 @@ pub fn set_notation(diagram: &mut Diagram, yourdon: bool) {
 /// Space between the first process of an exploded diagram and the neighbors drawn around it.
 const AROUND: f32 = 160.0;
 
-/// A new data flow diagram one level below process `id` of `d`: the entities and stores linked to the process copied
-/// around a first subprocess and linked to it the same way, sources on the left and targets on the right, so the
+/// A new data flow diagram one level below process `id` of `diagram`: the entities and stores linked to the process
+/// copied around a first subprocess and linked to it the same way, sources on the left and targets on the right, so the
 /// level below starts balanced with the one above. Returns `None` when `id` is not a process.
 pub fn explode(diagram: &Diagram, id: ElementId) -> Option<Diagram> {
     let element = diagram.get(id).filter(|e| is_process(e))?;

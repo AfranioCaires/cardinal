@@ -16,12 +16,12 @@ pub(crate) mod family {
     pub const COMIC_SHANNS: u64 = 8;
 }
 
-/// The string field `k` of `v`, or `""`.
+/// The string field `text` of `value`, or `""`.
 pub(crate) fn text<'a>(value: &'a Value, text: &str) -> &'a str {
     value.get(text).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// The number field `k` of `v`, or `default`.
+/// The number field `text` of `value`, or `default`.
 pub(crate) fn num(value: &Value, text: &str, default: f64) -> f32 {
     value.get(text).and_then(Value::as_f64).unwrap_or(default) as f32
 }
@@ -45,7 +45,7 @@ pub(crate) fn stroke(text: &str) -> Option<Color> {
     (!ink).then_some(parsed)
 }
 
-/// `c` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb` in lower case, as its
+/// `color` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb` in lower case, as its
 /// palette does.
 pub(crate) fn hex(color: Color) -> String {
     if color.3 == 0 {

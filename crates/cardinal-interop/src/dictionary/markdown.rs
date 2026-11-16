@@ -5,7 +5,7 @@ use cardinal_i18n::tr;
 
 use super::build;
 
-/// Escapes `s` for a Markdown table cell: pipes are escaped and line breaks become `<br>`.
+/// Escapes `text` for a Markdown table cell: pipes are escaped and line breaks become `<br>`.
 fn md_cell(text: &str) -> String {
     text.replace('|', "\\|")
         .replace("\r\n", "\n")
@@ -20,7 +20,7 @@ fn md_text(text: &str) -> String {
         .join("  \n")
 }
 
-/// Renders the data dictionary of `d` as Markdown, with pipe tables for the grids.
+/// Renders the data dictionary of `diagram` as Markdown, with pipe tables for the grids.
 pub fn dictionary_markdown(diagram: &Diagram) -> String {
     let doc = build(diagram);
     let mut text = format!("# {}\n\n", tr!("interop.dict.title", title = doc.title));

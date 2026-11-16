@@ -82,7 +82,7 @@ pub(super) fn ellipse(rect: Rect) -> Vec<Point> {
     rect.ellipse_points(32)
 }
 
-/// Corner radius of a [`Glyph::Rounded`] shape filling `r`.
+/// Corner radius of a [`Glyph::Rounded`] shape filling `rect`.
 pub fn rounded_radius(rect: Rect) -> f32 {
     (rect.h * 0.25).min(12.0)
 }
@@ -246,7 +246,7 @@ pub(crate) fn tile_icon(rect: Rect) -> Rect {
 /// Tiles no bigger than this are drawn as their bare icon, as on the tool rail.
 pub(crate) const BARE_TILE: f32 = 24.0;
 
-/// The avatar circle of an org chart card filling `r`, at its left end.
+/// The avatar circle of an org chart card filling `rect`, at its left end.
 pub fn avatar(rect: Rect) -> Rect {
     let side = 32.0f32.min(rect.h - 12.0).max(rect.h * 0.5);
     Rect::new(
@@ -257,7 +257,7 @@ pub fn avatar(rect: Rect) -> Rect {
     )
 }
 
-/// The head of a C4 person filling `r`, centered at its top.
+/// The head of a C4 person filling `rect`, centered at its top.
 pub fn c4_head(rect: Rect) -> Rect {
     let diameter = (rect.w.min(rect.h) * 0.36).min(56.0);
     Rect::new(rect.center().x - diameter / 2.0, rect.y, diameter, diameter)
@@ -270,7 +270,7 @@ fn c4_body(bounds: Rect) -> Rect {
     Rect::new(bounds.x, top, bounds.w, bounds.bottom() - top)
 }
 
-/// The status dot of a feature tree node filling `r`, near its left end.
+/// The status dot of a feature tree node filling `rect`, near its left end.
 pub fn status_dot(rect: Rect) -> Rect {
     let side = 10.0f32.min(rect.h * 0.4);
     Rect::new(
@@ -281,12 +281,12 @@ pub fn status_dot(rect: Rect) -> Rect {
     )
 }
 
-/// Corner radius of an org chart card filling `r`.
+/// Corner radius of an org chart card filling `rect`.
 pub fn card_radius(rect: Rect) -> f32 {
     6.0f32.min(rect.h * 0.15)
 }
 
-/// Expands glyph `g` into polylines that fit `bounds`.
+/// Expands glyph `glyph` into polylines that fit `bounds`.
 pub fn parts(glyph: Glyph, bounds: Rect) -> Vec<Part> {
     let at = Point::new;
     match glyph {

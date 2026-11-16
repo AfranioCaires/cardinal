@@ -47,7 +47,7 @@ fn err(line: usize, msg: impl Into<String>) -> ParseError {
     ParseError::new(line, 1, msg)
 }
 
-/// Reads an entity name from the start of `s`: a quoted string, a bare word, or `id["label"]`.
+/// Reads an entity name from the start of `input`: a quoted string, a bare word, or `id["label"]`.
 ///
 /// Returns `(id, label, rest)`; for the first two forms the id and label are the same.
 fn take_name(input: &str) -> Option<(String, String, &str)> {

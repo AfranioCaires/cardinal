@@ -212,7 +212,7 @@ pub(crate) fn shape(style_map: &StyleMap) -> (LinePath, Bends, bool) {
     (path, bends, jumps)
 }
 
-/// Sets the edge style keys for `path`, `bends` and `jumps` that differ from what `s` already says.
+/// Sets the edge style keys for `path`, `bends` and `jumps` that differ from what `style_map` already says.
 pub(crate) fn apply_shape(style_map: &mut StyleMap, path: LinePath, bends: Bends, jumps: bool) {
     let (was_path, was_bends, was_jumps) = shape(style_map);
     if path != was_path {

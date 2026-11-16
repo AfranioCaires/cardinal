@@ -33,12 +33,13 @@ pub struct FindState {
     _subs: [Subscription; 2],
 }
 
-/// Whether find and replace look at `e`. Cardinalities are left out because they only repeat `(0,n)` style numbers.
+/// Whether find and replace look at `element`. Cardinalities are left out because they only repeat `(0,n)` style
+/// numbers.
 pub(crate) fn searched(element: &Element) -> bool {
     !matches!(element.kind, ElementKind::Cardinality(_))
 }
 
-/// The text of `e` a search looks at: its label, plus both end labels for a line.
+/// The text of `element` a search looks at: its label, plus both end labels for a line.
 fn haystack(element: &Element) -> Option<String> {
     searched(element).then(|| match &element.kind {
         ElementKind::Line(line) => {
@@ -48,7 +49,7 @@ fn haystack(element: &Element) -> Option<String> {
     })
 }
 
-/// Elements of `d` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
+/// Elements of `diagram` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
 pub fn matches(diagram: &Diagram, query: &str) -> Vec<ElementId> {
     let folded = fold(query);
     let words: Vec<&str> = folded.split_whitespace().collect();

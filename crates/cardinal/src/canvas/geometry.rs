@@ -36,7 +36,7 @@ pub(crate) const KNOB: usize = 8;
 /// How far above the top edge the rotation knob sits, in pixels.
 const KNOB_OUT: f32 = 22.0;
 
-/// The eight resize handles of `e` turned with it, as [`handles`] orders them, then for shapes that turn the
+/// The eight resize handles of `element` turned with it, as [`handles`] orders them, then for shapes that turn the
 /// rotation knob above the middle of the top edge.
 pub(crate) fn handle_points(element: &Element, zoom: f32) -> Vec<Point> {
     let rect = layout::drawn_bounds(element);

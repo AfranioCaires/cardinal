@@ -105,7 +105,7 @@ impl Model {
         self.elems.get(id)
     }
 
-    /// The name of the type `r` refers to, or `name` when it is not in the model.
+    /// The name of the type `type_ref` refers to, or `name` when it is not in the model.
     pub fn type_text(&self, type_ref: Option<&String>, name: &str) -> String {
         type_ref
             .and_then(|r| self.get(r))
@@ -195,7 +195,7 @@ impl Model {
         class_text(&stereos, &name, &comps)
     }
 
-    /// The text drawn for element `e` in a node of shape `shape`.
+    /// The text drawn for element `el` in a node of shape `shape`.
     fn node_text(&self, el: &El, shape: &str) -> String {
         if build::is_unlabelled(shape) {
             return String::new();
@@ -229,7 +229,7 @@ impl Model {
     }
 }
 
-/// The Cardinal shape for model element `e` on a diagram of kind `kind`.
+/// The Cardinal shape for model element `el` on a diagram of kind `kind`.
 pub fn shape_for(kind: DiagramKind, el: &El) -> &'static str {
     match metaclass::of(&el.kind).node {
         Some(node) => node.shape(kind, el.is_abstract, &el.sort),
@@ -579,7 +579,7 @@ pub fn auto_pages(model: &Model) -> Vec<Page> {
     pages
 }
 
-/// One page holding every element of `m` that is drawn as a node, laid out automatically: for text formats
+/// One page holding every element of `model` that is drawn as a node, laid out automatically: for text formats
 /// where one diagram mixes classes, components, actors and use cases.
 pub fn single_page(model: &Model, kind: DiagramKind, name: &str) -> Option<Page> {
     let members: Vec<&El> = model
@@ -596,7 +596,7 @@ pub fn single_page(model: &Model, kind: DiagramKind, name: &str) -> Option<Page>
     (!members.is_empty()).then(|| laid_out(model, kind, name, &members))
 }
 
-/// Whether `e` is owned, directly or through regions, by `owner`.
+/// Whether `el` is owned, directly or through regions, by `owner`.
 fn owned_by(model: &Model, el: &El, owner: &str) -> bool {
     let mut at = el.owner.clone();
     for _ in 0..32 {

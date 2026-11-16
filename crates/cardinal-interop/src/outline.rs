@@ -51,7 +51,7 @@ fn list_item(body: &str) -> Option<&str> {
     bullet.or(numbered)
 }
 
-/// Adds `topics` to mind map `d` and returns the new topics in outline order. Under `parent` they become its
+/// Adds `topics` to mind map `diagram` and returns the new topics in outline order. Under `parent` they become its
 /// branch; without one the first top topic becomes a central topic and later top topics hang from it. Each topic
 /// goes where [`mind::add_topic`] puts it; laying the map out is left to the caller.
 pub fn add_topics(
@@ -96,7 +96,7 @@ pub fn mind_map_from_markdown(text: &str, name: &str) -> Option<Diagram> {
     Some(diagram)
 }
 
-/// The mind maps of `d` as Markdown: each central topic a `#` heading and its branches a nested list.
+/// The mind maps of `diagram` as Markdown: each central topic a `#` heading and its branches a nested list.
 pub fn markdown_from_mind(diagram: &Diagram) -> String {
     let links = mind::parents(diagram);
     let mut out = String::new();

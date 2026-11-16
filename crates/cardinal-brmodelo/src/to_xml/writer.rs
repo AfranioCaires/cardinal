@@ -86,7 +86,7 @@ impl W {
         }
         self.text.push_str("/>");
     }
-    /// Writes `<tag>text</tag>`, or a self-closing tag when `v` is empty.
+    /// Writes `<tag>text</tag>`, or a self-closing tag when `text` is empty.
     pub(super) fn text(&mut self, tag: &str, text: &str) {
         self.pad();
         if text.is_empty() {
@@ -112,7 +112,7 @@ impl W {
             ],
         );
     }
-    /// Writes the `Fonte` element of font `f`.
+    /// Writes the `Fonte` element of font `font`.
     pub(super) fn font(&mut self, font: &Font) {
         self.empty(
             "Fonte",
@@ -123,7 +123,7 @@ impl W {
             ],
         );
     }
-    /// Writes the `Fonte` of element `e`, the default font when it has none.
+    /// Writes the `Fonte` of element `element`, the default font when it has none.
     pub(super) fn element_font(&mut self, element: &Element) {
         self.font(&element.style.font.clone().unwrap_or_default());
     }

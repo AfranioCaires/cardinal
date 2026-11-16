@@ -2,7 +2,7 @@
 
 use cardinal_core::model::*;
 
-/// Tables of `d` in dependency order, referenced tables first, plus whether a cycle was found.
+/// Tables of `diagram` in dependency order, referenced tables first, plus whether a cycle was found.
 ///
 /// A cycle (including mutual references) is broken at the first table still waiting, so
 /// every table is returned and the flag tells the caller that some foreign key must be

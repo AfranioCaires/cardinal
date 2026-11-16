@@ -284,7 +284,7 @@ pub fn color(value: &str, defaults: &[&str]) -> Option<Color> {
 /// Cardinal theme instead, so an import does not paint every box light yellow.
 pub const ASTAH_DEFAULT_FILLS: [&str; 2] = ["#FFFFCC", "#FFFFFF"];
 
-/// The crow's foot drawn at a relationship end with cardinality `m`.
+/// The crow's foot drawn at a relationship end with cardinality `text`.
 pub fn crow(text: &str) -> Marker {
     match text.replace(' ', "").as_str() {
         "1" | "1..1" => Marker::MandatoryOne,
@@ -432,7 +432,7 @@ pub fn is_container(shape: &str) -> bool {
     cardinal_core::shapes::glyph(shape).is_container()
 }
 
-/// The element of `d` under `p` that a line end there attaches to: the smallest non-line element whose
+/// The element of `diagram` under `point` that a line end there attaches to: the smallest non-line element whose
 /// bounds, grown by `tolerance`, contain the point.
 pub fn element_at(
     diagram: &Diagram,

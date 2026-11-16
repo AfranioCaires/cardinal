@@ -49,7 +49,7 @@ impl Font {
         }
     }
 
-    /// Width of `s` in points at font size `size`.
+    /// Width of `text` in points at font size `size`.
     pub(super) fn text_width(self, text: &str, size: f32) -> f32 {
         text.chars().map(|c| self.width(c)).sum::<f32>() * size / 1000.0
     }
@@ -73,7 +73,7 @@ pub(super) const HELVETICA_BOLD: [u16; 95] = [
     278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
-/// Encodes `s` as a PDF literal string in WinAnsi, escaping parentheses and backslashes.
+/// Encodes `text` as a PDF literal string in WinAnsi, escaping parentheses and backslashes.
 ///
 /// Characters that WinAnsi lacks become `?`; the typographic punctuation in the 0x80 to 0x97 range is mapped explicitly.
 pub(super) fn pdf_string(text: &str) -> Vec<u8> {

@@ -345,7 +345,7 @@ thread_local! {
         RefCell::default();
 }
 
-/// Paints service icon `id` in the largest square centered in `r`, from a picture drawn at its on-screen size
+/// Paints service icon `id` in the largest square centered in `rect`, from a picture drawn at its on-screen size
 /// rounded up to 16 pixels so zooming reuses pictures.
 fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
     // A failed paint leaves the icon blank for one frame.

@@ -99,7 +99,7 @@ pub(super) fn bcnf_violation(
     Ok(found)
 }
 
-/// True when `f` can be derived from the dependencies enforced inside the relations `rels` (the polynomial-time preservation test, without computing projections).
+/// True when `fd` can be derived from the dependencies enforced inside the relations `rels` (the polynomial-time preservation test, without computing projections).
 pub(super) fn preserved(fd: &Fd, rels: &[Attrs], cover: &[Fd]) -> bool {
     let mut closed = fd.lhs.clone();
     loop {

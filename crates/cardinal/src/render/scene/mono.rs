@@ -12,7 +12,7 @@ pub struct Tones {
 }
 
 impl Tones {
-    /// The tones of theme `t`: its sheet as paper, its ink, and a pale wash of ink between them.
+    /// The tones of theme `tokens`: its sheet as paper, its ink, and a pale wash of ink between them.
     pub fn of(tokens: &Tokens) -> Self {
         Tones {
             paper: tokens.sheet,
@@ -37,7 +37,7 @@ impl Tone {
     }
 }
 
-/// The tone of fill `c`: near white stays paper, dark becomes ink, anything between becomes the tint.
+/// The tone of fill `color`: near white stays paper, dark becomes ink, anything between becomes the tint.
 fn fill_tone(color: Rgba) -> Tone {
     let luma = lum(color);
     if luma > 0.93 {
@@ -46,7 +46,7 @@ fn fill_tone(color: Rgba) -> Tone {
     [Tone::Ink, Tone::Tint][(luma > 0.45) as usize]
 }
 
-/// The tone of text or an outline `c`: light marks stay light so they still read on the ink fills they sit on.
+/// The tone of text or an outline `color`: light marks stay light so they still read on the ink fills they sit on.
 fn mark_tone(color: Rgba) -> Tone {
     [Tone::Ink, Tone::Paper][(lum(color) > 0.62) as usize]
 }
@@ -63,7 +63,7 @@ fn recolor_fill(slot: &mut Option<Rgba>, tones: &Tones) {
     }
 }
 
-/// Redraws `prims`, built with the light theme, in the three tones `k`: every hue is dropped, fills keep only
+/// Redraws `prims`, built with the light theme, in the three tones `tones`: every hue is dropped, fills keep only
 /// whether they were blank, pale or dark, and service icons become plain outlined squares.
 pub fn monochrome(prims: &mut [Prim], tones: &Tones) {
     for prim in prims.iter_mut() {

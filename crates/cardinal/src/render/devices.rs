@@ -98,7 +98,7 @@ fn dots(device: Device) -> &'static [(f32, f32, f32)] {
     }
 }
 
-/// The strokes of device `d` filling `b`. Closed parts take the element's fill and dots the ink.
+/// The strokes of device `device` filling `bounds`. Closed parts take the element's fill and dots the ink.
 pub fn parts(device: Device, bounds: Rect) -> Vec<Part> {
     let at = |x: f32, y: f32| Point::new(bounds.x + x * bounds.w, bounds.y + y * bounds.h);
     let mut out: Vec<Part> = lines(device)
@@ -195,7 +195,7 @@ fn router(bounds: Rect) -> Vec<Part> {
     out
 }
 
-/// Points along the ellipse arc around `c` with radii `rx`, `ry` from angle `a0` to `a1`, ends included.
+/// Points along the ellipse arc around `point` with radii `rx`, `ry` from angle `a0` to `a1`, ends included.
 fn ring(point: Point, rx: f32, ry: f32, a0: f32, a1: f32, steps: usize) -> Vec<Point> {
     (0..=steps)
         .map(|step| {
@@ -212,12 +212,12 @@ pub fn zone(bounds: Rect) -> Vec<Part> {
     vec![frame]
 }
 
-/// Where the name and address of a device drawn in `r` go: below it, wider than it.
+/// Where the name and address of a device drawn in `rect` go: below it, wider than it.
 pub fn device_label(rect: Rect) -> Rect {
     Rect::new(rect.x - 40.0, rect.bottom() + 4.0, rect.w + 80.0, 30.0)
 }
 
-/// Where the name and address block of a zone filling `r` go: along its top left.
+/// Where the name and address block of a zone filling `rect` go: along its top left.
 pub fn zone_label(rect: Rect) -> Rect {
     Rect::new(rect.x + 10.0, rect.y + 6.0, (rect.w - 20.0).max(0.0), 18.0)
 }

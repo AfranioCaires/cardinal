@@ -9,7 +9,7 @@ use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
 
-/// Replaces `find` with `with` in the texts of `e` a search looks at: its label and, for a line, both end labels.
+/// Replaces `find` with `with` in the texts of `element` a search looks at: its label and, for a line, both end labels.
 /// Returns whether anything changed.
 pub(crate) fn rewrite(element: &mut Element, find: &str, with: &str) -> bool {
     if !super::find::searched(element) {
@@ -31,7 +31,7 @@ pub(crate) fn rewrite(element: &mut Element, find: &str, with: &str) -> bool {
     changed
 }
 
-/// How many elements of `d` hold `find`.
+/// How many elements of `diagram` hold `find`.
 fn count_in(diagram: &Diagram, find: &str) -> usize {
     diagram
         .elements

@@ -49,7 +49,7 @@ pub fn people_from_table(text: &str) -> Option<Vec<Person>> {
     (rows.len() >= 2).then_some(rows)
 }
 
-/// Adds `people` to `d` as org chart cards in list order, each linked from the card of their boss, and returns
+/// Adds `people` to `diagram` as org chart cards in list order, each linked from the card of their boss, and returns
 /// the cards. Bosses are matched by name, ignoring case; people whose boss is not on the list start trees of
 /// their own. The cards are stacked as they come; laying them out is left to the caller.
 pub fn add_people(diagram: &mut Diagram, people: &[Person]) -> Vec<ElementId> {

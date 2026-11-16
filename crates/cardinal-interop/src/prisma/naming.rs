@@ -1,6 +1,6 @@
 //! Identifier and literal helpers for Prisma output.
 
-/// True when `s` is a valid Prisma identifier: starts with an ASCII letter, then letters, digits or `_`.
+/// True when `text` is a valid Prisma identifier: starts with an ASCII letter, then letters, digits or `_`.
 pub(super) fn is_ident(text: &str) -> bool {
     let mut chars = text.chars();
     matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())

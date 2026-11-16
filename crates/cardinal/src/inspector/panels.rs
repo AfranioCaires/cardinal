@@ -113,7 +113,7 @@ pub(super) fn display_name(element: &Element) -> String {
 }
 
 impl Workspace {
-    /// A compact single-line box bound to `k`.
+    /// A compact single-line box bound to `key`.
     pub(crate) fn input(&self, key: Key) -> impl IntoElement {
         Input::new(&self.inspector.inputs[&key]).small()
     }
@@ -125,14 +125,14 @@ impl Workspace {
             .child(Input::new(&self.inspector.inputs[&key]).small())
     }
 
-    /// A multi-line box bound to `a`, 72 pixels high.
+    /// A multi-line box bound to `area`, 72 pixels high.
     pub(crate) fn area(&self, area: Area) -> impl IntoElement {
         Textarea::new(&self.inspector.areas[&area])
             .small()
             .h(px(72.0))
     }
 
-    /// A multi-line box bound to `a` in the monospace font, `height` pixels high, for content where columns line up, such as class members.
+    /// A multi-line box bound to `area` in the monospace font, `height` pixels high, for content where columns line up, such as class members.
     pub(crate) fn tall_area(&self, area: Area, height: f32) -> impl IntoElement {
         div().font_family(MONO_FONT).child(
             Textarea::new(&self.inspector.areas[&area])

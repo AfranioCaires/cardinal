@@ -24,8 +24,8 @@ pub(super) struct Look {
 }
 
 impl Look {
-    /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does, with `rough` for an
-    /// element that has no roughness of its own.
+    /// The look of `element`: its own seed, roughness and fill style, defaulting as Excalidraw does, with `rough` for
+    /// an element that has no roughness of its own.
     pub(super) fn of(element: &Element, rough: f32) -> Self {
         let roughness = extra::roughness(&element.extra).map_or(rough, f32::from);
         let fill = match extra::FillStyle::of(&element.extra) {

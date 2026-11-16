@@ -22,7 +22,7 @@ fn wire(diagram: &mut Diagram, from: ElementId, to: ElementId, text: &str) {
     }
 }
 
-/// Adds system design shape `id` filling `r`, with the shape's default text.
+/// Adds system design shape `id` filling `rect`, with the shape's default text.
 fn part(diagram: &mut Diagram, id: &str, rect: Rect) -> ElementId {
     let text = shapes::def(id).map_or("", |def| def.text());
     boxed(diagram, id, rect, text)

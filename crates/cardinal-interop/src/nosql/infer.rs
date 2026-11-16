@@ -64,7 +64,7 @@ pub fn collections_from_json(text: &str, name: &str) -> Result<Vec<Sampled>, Str
         .collect())
 }
 
-/// Whether `v` is a non-empty array of objects.
+/// Whether `json` is a non-empty array of objects.
 fn is_documents(json: &Json) -> bool {
     matches!(json, Json::Arr(items) if !items.is_empty() && items.iter().all(|i| matches!(i, Json::Obj(_))))
 }
@@ -110,7 +110,7 @@ fn merge_object(into: &mut Vec<Seen>, doc: &Json) {
     }
 }
 
-/// Folds value `v` into what is known about field `s`.
+/// Folds value `json` into `seen`, what is known about one field.
 fn merge_value(seen: &mut Seen, json: &Json) {
     if let Some(text) = scalar_type(json) {
         seen.ty.get_or_insert_with(|| text.to_string());

@@ -46,12 +46,12 @@ pub enum Tool {
     Shape(u8),
 }
 
-/// The tools that join shapes in diagrams of kind `k`: drawn arrows and lines on free boards, links elsewhere.
+/// The tools that join shapes in diagrams of kind `kind`: drawn arrows and lines on free boards, links elsewhere.
 fn links(kind: DiagramKind) -> &'static [Tool] {
     [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][kind.spec().free_lines as usize]
 }
 
-/// Indexes into [`cardinal_core::shapes::SHAPES`] of the shapes the tool rail offers for diagrams of kind `k`, in
+/// Indexes into [`cardinal_core::shapes::SHAPES`] of the shapes the tool rail offers for diagrams of kind `kind`, in
 /// rail order, which the digit shortcuts follow: every shape of the kind but the image and bare service icon, placed
 /// another way, and the DFD bubble, which the process stands for.
 fn rail_shapes(kind: DiagramKind) -> impl Iterator<Item = u8> {
@@ -68,7 +68,7 @@ fn rail_shapes(kind: DiagramKind) -> impl Iterator<Item = u8> {
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 impl Tool {
-    /// Tools available for diagrams of kind `k`, in rail order. `Select` and `Hand` always come first.
+    /// Tools available for diagrams of kind `kind`, in rail order. `Select` and `Hand` always come first.
     pub fn for_kind(kind: DiagramKind) -> Vec<Tool> {
         match kind {
             DiagramKind::Conceptual => vec![
@@ -227,7 +227,7 @@ impl Tool {
         }
     }
 
-    /// Finds the tool of diagram kind `k` whose shortcut is `key`, ignoring case. Returns `None` if no tool matches.
+    /// Finds the tool of diagram kind `kind` whose shortcut is `key`, ignoring case. Returns `None` if no tool matches.
     pub fn from_key(kind: DiagramKind, key: &str) -> Option<Tool> {
         Self::for_kind(kind)
             .into_iter()
@@ -235,7 +235,7 @@ impl Tool {
     }
 }
 
-/// Paints the tool's icon with `color` on an 18x18 design grid scaled to fit and centered in `b`.
+/// Paints the tool's icon with `color` on an 18x18 design grid scaled to fit and centered in `bounds`.
 ///
 /// Shapes are drawn as 1.5 pixel strokes, with fills for the cursor and the filled dots. `Shape` tools
 /// reuse the glyph of the shape itself.

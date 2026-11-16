@@ -68,7 +68,7 @@ pub fn class_size(text: &str) -> (f32, f32) {
     ((longest as f32 * 6.8 + 20.0).max(100.0), h)
 }
 
-/// Whether `e` is drawn as a class box, whose text holds compartments rather than a single label.
+/// Whether `element` is drawn as a class box, whose text holds compartments rather than a single label.
 pub fn is_class_box(element: &Element) -> bool {
     element.glyph() == Some(Glyph::Class)
 }
@@ -102,7 +102,7 @@ fn span(element: &Element) -> (f32, f32) {
     (bounds.y, bounds.bottom())
 }
 
-/// Where a message meets `e`: the dashed center line of a lifeline, or the side of any other shape (such as an
+/// Where a message meets `element`: the dashed center line of a lifeline, or the side of any other shape (such as an
 /// activation bar) that faces `toward`.
 fn attach_x(element: &Element, toward: f32) -> f32 {
     let bounds = element.bounds;
@@ -116,7 +116,7 @@ fn attach_x(element: &Element, toward: f32) -> f32 {
     }
 }
 
-/// Stores the height of sequence message `e`, which [`message_route`] keeps the message at. Does nothing for other elements.
+/// Stores the height of sequence message `element`, which [`message_route`] keeps the message at. Does nothing for other elements.
 pub fn set_message_height(element: &mut Element, y: f32) {
     if let Some(line) = element.line_mut() {
         line.points = vec![Point::new(0.0, y), Point::new(0.0, y)];
@@ -325,10 +325,10 @@ impl Relation {
         }
     }
 
-    /// Turns line element `e` into this relation, keeping its ends, route and end labels.
+    /// Turns line element `element` into this relation, keeping its ends, route and end labels.
     ///
     /// The stereotype text of include and extend is set, and a stereotype left over from a previous
-    /// preset is cleared; other line text is kept. Does nothing if `e` is not a line.
+    /// preset is cleared; other line text is kept. Does nothing if `element` is not a line.
     pub fn apply(self, element: &mut Element) {
         let Some(line) = element.line_mut() else {
             return;
@@ -352,7 +352,7 @@ impl Relation {
         }
     }
 
-    /// The relation among `choices` that line element `e` currently matches, if any.
+    /// The relation among `choices` that line element `element` currently matches, if any.
     ///
     /// Include and extend share their look with dependency, so they are told apart by the stereotype text.
     pub fn of(element: &Element, choices: &[Relation]) -> Option<Relation> {

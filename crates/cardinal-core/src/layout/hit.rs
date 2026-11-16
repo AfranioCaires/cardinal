@@ -4,7 +4,7 @@ use super::*;
 use crate::geom::{Point, Rect};
 use crate::model::*;
 
-/// Bounding box of `e` as drawn: the routed path for lines, the label box for cardinalities, [`drawn_bounds`] otherwise.
+/// Bounding box of `element` as drawn: the routed path for lines, the label box for cardinalities, [`drawn_bounds`] otherwise.
 pub fn element_rect(diagram: &Diagram, element: &Element) -> Rect {
     match &element.kind {
         ElementKind::Line(_) => {
@@ -49,8 +49,8 @@ impl Hit {
     }
 }
 
-/// Whether `p` falls on the disclosure triangle of field `i` of collection `e`, the one that shows or hides the
-/// fields nested under it.
+/// Whether `point` falls on the disclosure triangle of field `i` of collection `element`, the one that shows or hides
+/// the fields nested under it.
 pub fn on_disclosure(element: &Element, i: usize, point: Point) -> bool {
     let Some(table) = element.table() else {
         return false;
@@ -62,7 +62,7 @@ pub fn on_disclosure(element: &Element, i: usize, point: Point) -> bool {
     (x - 2.0..x + super::DISCLOSURE_W).contains(&point.x)
 }
 
-/// Topmost element under `p`, or `None`.
+/// Topmost element under `point`, or `None`.
 ///
 /// `tol` is the pick distance in diagram units for thin targets (lines and
 /// specialization triangles). Cardinality labels win over everything below them, then
@@ -157,7 +157,7 @@ fn hit_inner(
         .map(|e| Hit::Element(e.id))
 }
 
-/// Elements selected by a rubber band over `r`: shapes that intersect it, and lines only when every point of the route is inside. Cardinality labels follow their line and are never returned.
+/// Elements selected by a rubber band over `rect`: shapes that intersect it, and lines only when every point of the route is inside. Cardinality labels follow their line and are never returned.
 pub fn in_rect(diagram: &Diagram, rect: Rect) -> Vec<ElementId> {
     diagram
         .elements

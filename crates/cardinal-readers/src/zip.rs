@@ -82,7 +82,7 @@ pub fn entries(bytes: &[u8]) -> Vec<Entry> {
     out
 }
 
-/// The uncompressed content of `e`, or `None` for an unsupported method or a damaged archive.
+/// The uncompressed content of `entry`, or `None` for an unsupported method or a damaged archive.
 pub fn extract(bytes: &[u8], entry: &Entry) -> Option<Vec<u8>> {
     if u32_at(bytes, entry.local)? != LOCAL {
         return None;

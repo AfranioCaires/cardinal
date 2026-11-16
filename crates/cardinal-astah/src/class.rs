@@ -60,7 +60,7 @@ impl Show {
     }
 }
 
-/// Whether the diagram shows members with visibility `v` (`+`, `-`, `#`, `~`) of the given feature kind (`attribute` or `operation`).
+/// Whether the diagram shows members with visibility `text` (`+`, `-`, `#`, `~`) of the given feature kind (`attribute` or `operation`).
 fn visible(diagram: Obj, feature: &str, text: &str) -> bool {
     let Some(level) = build::visibility_name(text) else {
         return true;
@@ -137,7 +137,7 @@ fn operation(object: Obj, show: &Show) -> String {
     })
 }
 
-/// Whether classifier `c` is an enumeration, which lists its literals instead of attributes.
+/// Whether classifier `object` is an enumeration, which lists its literals instead of attributes.
 pub fn is_enumeration(object: Obj) -> bool {
     stereotypes(object)
         .iter()

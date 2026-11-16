@@ -12,8 +12,8 @@ pub struct Neighbor {
     pub label: String,
 }
 
-/// Copies into `out` the shapes of `d` linked to element `id` that `keep` accepts, with their text, extras and size:
-/// sources stacked down the left of `frame` and targets down its right, `gap` away from it.
+/// Copies into `out` the shapes of `diagram` linked to element `id` that `keep` accepts, with their text, extras and
+/// size: sources stacked down the left of `frame` and targets down its right, `gap` away from it.
 pub fn copy_neighbors(
     diagram: &Diagram,
     id: ElementId,

@@ -262,7 +262,8 @@ fn hex_id(name: &str) -> String {
     )
 }
 
-/// Serializes `d` to XML text. Duplicate element ids are written once, and shapes without a brModelo class are skipped.
+/// Serializes `diagram` to XML text. Duplicate element ids are written once, and shapes without a brModelo class are
+/// skipped.
 pub fn to_xml(diagram: &Diagram) -> String {
     let mut cx = Ctx {
         diagram,

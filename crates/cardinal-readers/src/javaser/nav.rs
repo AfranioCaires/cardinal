@@ -12,7 +12,7 @@ pub struct Obj<'s> {
 }
 
 impl Stream {
-    /// The node stored at `h`. Panics if `h` did not come from this stream.
+    /// The node stored at `handle`. Panics if `handle` did not come from this stream.
     pub fn node(&self, handle: Handle) -> &Node {
         &self.nodes[handle.0]
     }
@@ -44,7 +44,7 @@ impl Stream {
         }
     }
 
-    /// Fully qualified class name of the object, array or enum at `h`.
+    /// Fully qualified class name of the object, array or enum at `handle`.
     pub fn class_name(&self, handle: Handle) -> Option<&str> {
         let class = match self.node(handle) {
             Node::Object { class, .. } | Node::Array { class, .. } | Node::Enum { class, .. } => {

@@ -358,7 +358,7 @@ fn shape(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> Element
     element_id
 }
 
-/// Adds catalogue shape `id` filling `r`.
+/// Adds catalogue shape `id` filling `rect`.
 fn boxed(diagram: &mut Diagram, id: &str, rect: Rect, text: &str) -> ElementId {
     let element_id = shape(diagram, id, rect.center().x, rect.center().y, text);
     if let Some(el) = diagram.get_mut(element_id) {
@@ -367,7 +367,7 @@ fn boxed(diagram: &mut Diagram, id: &str, rect: Rect, text: &str) -> ElementId {
     element_id
 }
 
-/// Links `from` to `b` the way the canvas would, labelled `text`, and returns the line, if they can be linked.
+/// Links `from` to `to` the way the canvas would, labelled `text`, and returns the line, if they can be linked.
 fn link(diagram: &mut Diagram, from: ElementId, to: ElementId, text: &str) -> Option<ElementId> {
     let line = *edit::connect_shapes(diagram, from, to).ok()?.last()?;
     if let Some(element) = diagram.get_mut(line) {

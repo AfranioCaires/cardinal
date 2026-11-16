@@ -27,8 +27,8 @@ pub fn in_block(ip: u32, (net, len): (u32, u8)) -> bool {
     ip & mask == net & mask
 }
 
-/// What is wrong with the address of network device `e` in `d`: unreadable, or outside the subnet of the zone
-/// that holds it. `None` when there is no address or it is fine.
+/// What is wrong with the address of network device `element` in `diagram`: unreadable, or outside the subnet of the
+/// zone that holds it. `None` when there is no address or it is fine.
 pub fn address_problem(diagram: &Diagram, element: &Element) -> Option<AddressProblem> {
     let ip = element
         .extra

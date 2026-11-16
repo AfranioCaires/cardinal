@@ -79,14 +79,14 @@ impl Rect {
             })
             .collect()
     }
-    /// Whether `p` lies inside or on the edge.
+    /// Whether `point` lies inside or on the edge.
     pub fn contains(&self, point: Point) -> bool {
         point.x >= self.x
             && point.x <= self.right()
             && point.y >= self.y
             && point.y <= self.bottom()
     }
-    /// The area `self` and `o` share, or `None` when they don't overlap.
+    /// The area `self` and `rect` share, or `None` when they don't overlap.
     pub fn intersection(&self, rect: &Rect) -> Option<Rect> {
         let (x, y) = (self.x.max(rect.x), self.y.max(rect.y));
         let (right, bottom) = (

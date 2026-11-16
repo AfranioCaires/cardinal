@@ -17,7 +17,7 @@ pub(crate) struct SproutMenu {
     pub side: usize,
 }
 
-/// The shapes that can grow from a port on diagrams of kind `k`, as indexes into `cardinal_core::shapes::SHAPES`:
+/// The shapes that can grow from a port on diagrams of kind `kind`, as indexes into `cardinal_core::shapes::SHAPES`:
 /// the shape tools of the kind, without the frames that hold other shapes.
 pub(crate) fn choices(kind: DiagramKind) -> Vec<u8> {
     Tool::for_kind(kind)
@@ -37,7 +37,7 @@ pub(crate) fn choices(kind: DiagramKind) -> Vec<u8> {
 /// Space left between a shape and the copy made next to it, in diagram units.
 const GAP: f32 = 60.0;
 
-/// Which of the four ports of `r` (top, right, bottom, left) is nearest to `target`.
+/// Which of the four ports of `rect` (top, right, bottom, left) is nearest to `target`.
 pub fn port_side(rect: Rect, target: Point) -> usize {
     let point = rect.center();
     let (dx, dy) = (
@@ -50,8 +50,8 @@ pub fn port_side(rect: Rect, target: Point) -> usize {
     [0, 2][(dy > 0.0) as usize]
 }
 
-/// Where a new shape `size` large goes on `side` of the shape at `r`: one gap away and centered on it, or further out
-/// while that spot is taken.
+/// Where a new shape `size` large goes on `side` of the shape at `rect`: one gap away and centered on it, or further
+/// out while that spot is taken.
 fn free_spot(
     diagram: &Diagram,
     from: ElementId,

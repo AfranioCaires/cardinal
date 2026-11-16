@@ -19,7 +19,7 @@ const BUTTON_W: f32 = 42.0;
 /// Rough width of the looks button, which shows its name.
 const LOOKS_W: f32 = 70.0;
 
-/// Rough width of the style group offering `o`.
+/// Rough width of the style group offering `offer`.
 pub(super) fn group_width(offer: &Offer) -> f32 {
     let buttons = [
         offer.fill,
@@ -159,7 +159,7 @@ fn options(
 }
 
 impl Workspace {
-    /// The buttons of what the selection takes, as `o` says: fill, border or line color, the pen of lines, looks,
+    /// The buttons of what the selection takes, as `offer` says: fill, border or line color, the pen of lines, looks,
     /// the corners of images and the service of a system design shape.
     pub(super) fn style_buttons(
         &self,

@@ -88,7 +88,7 @@ impl Slot {
     }
 }
 
-/// `c` as `#RRGGBB`.
+/// `color` as `#RRGGBB`.
 pub(crate) fn to_hex(color: Color) -> String {
     format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2)
 }

@@ -70,12 +70,12 @@ pub enum PrismaVersion {
     V7,
 }
 
-/// Exports the logical tables of `d` as a Prisma schema for `provider`, targeting the current Prisma version ([`PrismaVersion::V7`]).
+/// Exports the logical tables of `diagram` as a Prisma schema for `provider`, targeting the current Prisma version ([`PrismaVersion::V7`]).
 pub fn prisma(diagram: &Diagram, provider: PrismaProvider) -> String {
     prisma_for(diagram, provider, PrismaVersion::V7)
 }
 
-/// Exports the logical tables of `d` as a Prisma schema for `provider` and `version`.
+/// Exports the logical tables of `diagram` as a Prisma schema for `provider` and `version`.
 ///
 /// The result aims to be valid for `prisma validate`, so it adjusts the model where Prisma is stricter than SQL:
 /// tables without any unique criterion are marked `@@ignore`, referenced parent columns that are not unique get a

@@ -17,8 +17,8 @@ struct Edge<'a> {
     points: Vec<cardinal_core::Point>,
 }
 
-/// `d` as a BPMN 2.0 XML file with its drawing (BPMNDI), as bpmn.io and Camunda Modeler read it. Each pool becomes
-/// a participant with its own process; without pools there is a single process. Lanes list the flow nodes they
+/// `diagram` as a BPMN 2.0 XML file with its drawing (BPMNDI), as bpmn.io and Camunda Modeler read it. Each pool
+/// becomes a participant with its own process; without pools there is a single process. Lanes list the flow nodes they
 /// hold, lines become sequence flows, message flows between pools, or data associations on the task.
 pub fn write_bpmn(diagram: &Diagram) -> String {
     let parts: Vec<(&Element, Bpmn)> = diagram
@@ -194,7 +194,7 @@ pub fn write_bpmn(diagram: &Diagram) -> String {
     out
 }
 
-/// The name of `e`: its text with lines joined by spaces.
+/// The name of `element`: its text with lines joined by spaces.
 fn name(element: &Element) -> String {
     element
         .text
@@ -217,7 +217,7 @@ fn flow_node(kind: &str, edge: &Edge) -> Node {
     node
 }
 
-/// The `dc:Bounds` of `r`.
+/// The `dc:Bounds` of `rect`.
 fn bounds(rect: Rect) -> Node {
     Node::new("dc:Bounds")
         .with("x", num(rect.x))

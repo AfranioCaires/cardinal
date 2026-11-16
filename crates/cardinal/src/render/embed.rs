@@ -14,7 +14,7 @@ pub struct Payload {
 }
 
 impl Payload {
-    /// Both forms of `d`, as a project holding that one model.
+    /// Both forms of `diagram`, as a project holding that one model.
     pub fn of(diagram: &Diagram) -> Self {
         let mut project = Project::new(diagram.name.clone());
         project.add_model(diagram.clone());
@@ -57,7 +57,8 @@ pub fn extract(bytes: &[u8]) -> Option<Embedded> {
     None
 }
 
-/// Percent-encodes `s` the way JavaScript's `encodeURIComponent` does, which is how draw.io stores text in PNG chunks.
+/// Percent-encodes `text` the way JavaScript's `encodeURIComponent` does, which is how draw.io stores text in PNG
+/// chunks.
 fn percent_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
@@ -172,7 +173,7 @@ fn png_extract(png: &[u8]) -> Option<Embedded> {
     drawio
 }
 
-/// Escapes `s` for an XML attribute or text node, newlines included so attribute values keep them.
+/// Escapes `text` for an XML attribute or text node, newlines included so attribute values keep them.
 fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")

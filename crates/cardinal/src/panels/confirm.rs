@@ -43,7 +43,7 @@ impl Confirm {
 }
 
 impl Workspace {
-    /// Opens `c` as the active dialog and moves keyboard focus into it, replacing any dialog already open.
+    /// Opens `confirm` as the active dialog and moves keyboard focus into it, replacing any dialog already open.
     pub(crate) fn ask(&mut self, confirm: Confirm, window: &mut Window, cx: &mut Context<Self>) {
         self.confirm = Some(confirm);
         self.confirm_focus.focus(window, cx);

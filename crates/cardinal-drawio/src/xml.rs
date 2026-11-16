@@ -96,7 +96,7 @@ impl Node {
     }
 }
 
-/// Escapes `s` for use in an attribute or text, writing newlines as character references
+/// Escapes `text` for use in an attribute or text, writing newlines as character references
 /// so attribute values keep them.
 pub(crate) fn escape_into(out: &mut String, text: &str) {
     for ch in text.chars() {

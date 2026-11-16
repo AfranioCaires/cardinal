@@ -376,7 +376,8 @@ impl Workspace {
         out
     }
 
-    /// Lists the elements linked to `e`, each selectable. Attributes are left out for kinds that list them separately.
+    /// Lists the elements linked to `element`, each selectable. Attributes are left out for kinds that list them
+    /// separately.
     pub(super) fn section_links(
         &self,
         tokens: &Tokens,

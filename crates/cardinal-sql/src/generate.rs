@@ -12,7 +12,7 @@ use cardinal_i18n::tr;
 use crate::render::{problem, table_order, Ctx};
 use crate::{Ddl, Dialect, Options, Severity};
 
-/// Renders the logical tables of `d` as a DDL script for `dialect`.
+/// Renders the logical tables of `diagram` as a DDL script for `dialect`.
 ///
 /// The script starts with a header comment and, when `opts.include_drop` is set,
 /// the drops, then lists each table with its `before` comments, `CREATE TABLE`,

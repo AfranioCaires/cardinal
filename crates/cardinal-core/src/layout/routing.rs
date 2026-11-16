@@ -123,7 +123,7 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
     centre
 }
 
-/// The axis the branches of `d` leave their nodes along when it is a tree laid out automatically: horizontal
+/// The axis the branches of `diagram` leave their nodes along when it is a tree laid out automatically: horizontal
 /// (`true`) unless the tree grows top to bottom.
 fn tree_axis(diagram: &Diagram) -> Option<bool> {
     let down = || crate::extra::tree_down(&diagram.extra);

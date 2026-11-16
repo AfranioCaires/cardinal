@@ -167,7 +167,7 @@ impl Ctx<'_> {
     }
 }
 
-/// The `<mxGraphModel>` of diagram `d`.
+/// The `<mxGraphModel>` of diagram `diagram`.
 pub(crate) fn model(diagram: &Diagram) -> Node {
     let mut node = diagram
         .extra
@@ -263,7 +263,7 @@ pub(crate) fn model(diagram: &Diagram) -> Node {
     node
 }
 
-/// The cell for layer `l`, based on the cell it was read from when there is one.
+/// The cell for layer `layer`, based on the cell it was read from when there is one.
 fn layer_cell(read: Option<Node>, id: &str, root: &str, layer: &cardinal_core::Layer) -> Node {
     let mut node = read.unwrap_or_else(|| Node::new("mxCell"));
     node.set("id", id);

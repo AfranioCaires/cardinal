@@ -32,7 +32,7 @@ fn field_names(table: &Table) -> Vec<&str> {
     table.fields.iter().map(|f| f.name.as_str()).collect()
 }
 
-/// Every foreign key of `d` as `(table, columns, referenced table, referenced columns)`.
+/// Every foreign key of `diagram` as `(table, columns, referenced table, referenced columns)`.
 fn foreign_keys(diagram: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> {
     let names = |t: &Table, idx: &[usize]| idx.iter().map(|&i| t.fields[i].name.clone()).collect();
     let mut out = Vec::new();

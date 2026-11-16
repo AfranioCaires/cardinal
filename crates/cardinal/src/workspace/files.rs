@@ -68,7 +68,7 @@ impl Workspace {
         );
     }
 
-    /// Opens a new document holding a copy of starter `t`, fitted to the view.
+    /// Opens a new document holding a copy of starter `template`, fitted to the view.
     pub fn new_from_template(
         &mut self,
         template: crate::templates::Template,

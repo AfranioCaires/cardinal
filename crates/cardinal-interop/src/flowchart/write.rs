@@ -8,7 +8,7 @@ use crate::util::mermaid_title;
 /// Edge operators by `[dashed][heads]`, where `heads` counts the arrowheads (0, 1 or 2).
 const OPS: [[&str; 3]; 2] = [["---", "-->", "<-->"], ["-.-", "-.->", "<-.->"]];
 
-/// Exports the shapes and text of `d` as a Mermaid `flowchart`.
+/// Exports the shapes and text of `diagram` as a Mermaid `flowchart`.
 ///
 /// The direction is `TD` when the drawing is taller than wide and `LR` otherwise. Each shape or text
 /// element becomes one node named by [`super::mermaid_ids`], with the bracket form of its glyph;

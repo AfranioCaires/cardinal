@@ -2,7 +2,8 @@ use super::geometry::{clip, contains, drawn_bounds, outline};
 use crate::geom::{Point, Rect};
 use crate::model::{Element, ElementKind};
 
-/// Whether `e` can be turned on the canvas: catalogue shapes that don't hold other elements and don't show a picture.
+/// Whether `element` can be turned on the canvas: catalogue shapes that don't hold other elements and don't show a
+/// picture.
 ///
 /// Other kinds keep a [`Element::rotation`] read from a file but are drawn and hit upright, since their text and
 /// pictures can't be painted turned.
@@ -12,7 +13,7 @@ pub fn turns(element: &Element) -> bool {
         && !crate::shapes::is_container(element)
 }
 
-/// The turn of `e` in radians, clockwise, or zero when it is drawn upright.
+/// The turn of `element` in radians, clockwise, or zero when it is drawn upright.
 pub fn turn(element: &Element) -> f32 {
     [0.0, element.rotation.to_radians()][(turns(element) && element.rotation != 0.0) as usize]
 }
@@ -27,17 +28,17 @@ pub fn spin(point: Point, center: Point, angle: f32) -> Point {
     )
 }
 
-/// A point of the page in the upright frame of `e`, where its outline is axis aligned.
+/// A point of the page in the upright frame of `element`, where its outline is axis aligned.
 pub fn to_local(element: &Element, point: Point) -> Point {
     spin(point, drawn_bounds(element).center(), -turn(element))
 }
 
-/// A point of the upright frame of `e` back on the page.
+/// A point of the upright frame of `element` back on the page.
 pub fn to_world(element: &Element, point: Point) -> Point {
     spin(point, drawn_bounds(element).center(), turn(element))
 }
 
-/// The box around `r` once turned by `angle` radians about its center.
+/// The box around `rect` once turned by `angle` radians about its center.
 pub fn turned_box(rect: Rect, angle: f32) -> Rect {
     if angle == 0.0 {
         return rect;
@@ -69,7 +70,7 @@ pub fn turned_corners(element: &Element, rect: Rect) -> [Point; 4] {
     .map(|p| to_world(element, p))
 }
 
-/// Like [`clip`] on the outline of `e`, with the outline turned as drawn.
+/// Like [`clip`] on the outline of `element`, with the outline turned as drawn.
 pub fn clip_on(element: &Element, from: Point, toward: Point) -> Point {
     to_world(
         element,
@@ -81,7 +82,7 @@ pub fn clip_on(element: &Element, from: Point, toward: Point) -> Point {
     )
 }
 
-/// Like [`contains`] on the outline of `e`, with the outline turned as drawn.
+/// Like [`contains`] on the outline of `element`, with the outline turned as drawn.
 pub fn contains_on(element: &Element, point: Point) -> bool {
     contains(&outline(element), to_local(element, point))
 }

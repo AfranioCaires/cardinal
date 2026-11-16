@@ -27,7 +27,7 @@ pub struct LibraryRename {
     _sub: Subscription,
 }
 
-/// Scales diagram `d` to fit `b`, never past its real size.
+/// Scales diagram `diagram` to fit `bounds`, never past its real size.
 fn fit(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
     let rect = scene::bounds(diagram);
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));

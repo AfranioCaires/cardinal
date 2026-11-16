@@ -13,7 +13,7 @@ use crate::Error;
 /// The variant a BPMN tag sets: the extra key and the variant's name.
 type Variant = (&'static str, &'static str);
 
-/// The kind and variant BPMN tag `t` (without namespace prefix) reads as, or `None` for tags drawn as nothing.
+/// The kind and variant BPMN tag `text` (without namespace prefix) reads as, or `None` for tags drawn as nothing.
 fn kind_of(text: &str) -> Option<(Bpmn, Option<Variant>)> {
     let has = |tags: &[&str]| tags.contains(&text);
     if let Some((task, _)) = TASKS.iter().find(|(_, tags)| has(tags)) {
@@ -29,7 +29,7 @@ fn kind_of(text: &str) -> Option<(Bpmn, Option<Variant>)> {
         .map(|(k, _)| (*k, None))
 }
 
-/// The trigger named by the event definition among the children of `n`, if any.
+/// The trigger named by the event definition among the children of `node`, if any.
 fn trigger_of(node: &Node) -> Trigger {
     node.children
         .iter()
@@ -42,7 +42,7 @@ fn trigger_of(node: &Node) -> Trigger {
         .unwrap_or_default()
 }
 
-/// Every element under `n` that has an id, by id.
+/// Every element under `node` that has an id, by id.
 fn index<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
     if let Some(id) = node.attr("id") {
         out.insert(id, node);
@@ -52,7 +52,7 @@ fn index<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
     }
 }
 
-/// Every element under `n` whose local name is `name`, in document order.
+/// Every element under `node` whose local name is `name`, in document order.
 fn all<'a>(node: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
     if local(&node.name) == name {
         out.push(node);
@@ -62,7 +62,7 @@ fn all<'a>(node: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
     }
 }
 
-/// The text of the first child of `n` named `name`, trimmed.
+/// The text of the first child of `node` named `name`, trimmed.
 fn child_text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
     node.children
         .iter()

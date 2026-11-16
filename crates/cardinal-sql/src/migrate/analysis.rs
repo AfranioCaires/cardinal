@@ -12,7 +12,7 @@ use cardinal_core::model::*;
 
 use super::change::TablePair;
 
-/// Whitespace-collapsed, upper-case form of `s`, used to compare types and complements.
+/// Whitespace-collapsed, upper-case form of `text`, used to compare types and complements.
 pub(super) fn norm(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -83,7 +83,7 @@ impl<'a> Analysis<'a> {
     }
 }
 
-/// Elements of `d` that are tables, with their table data, in diagram order.
+/// Elements of `diagram` that are tables, with their table data, in diagram order.
 pub(super) fn tables(diagram: &Diagram) -> Vec<(&Element, &Table)> {
     diagram
         .elements

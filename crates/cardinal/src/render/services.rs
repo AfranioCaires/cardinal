@@ -27,7 +27,7 @@ pub fn find(id: &str) -> Option<&'static ServiceIcon> {
     ICONS.iter().find(|i| i.id == id)
 }
 
-/// The service `e` is bound to: the icon it shows, when bundled.
+/// The service `element` is bound to: the icon it shows, when bundled.
 pub fn bound(element: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
     element
         .extra
@@ -90,7 +90,7 @@ impl ServiceIcon {
     }
 }
 
-/// A copy of `d` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
+/// A copy of `diagram` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
 /// reading the file back restores them.
 pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;

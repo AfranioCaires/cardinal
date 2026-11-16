@@ -17,7 +17,7 @@ fn is_body(character: char) -> bool {
     matches!(character, '-' | '=' | '.')
 }
 
-/// Splits a node id off the start of `s`. A `-` belongs to the id only when a letter, digit or `_` follows it.
+/// Splits a node id off the start of `text`. A `-` belongs to the id only when a letter, digit or `_` follows it.
 pub(super) fn id(text: &str) -> (&str, &str) {
     let mut end = 0;
     let word = |c: char| c.is_alphanumeric() || c == '_';
@@ -31,7 +31,7 @@ pub(super) fn id(text: &str) -> (&str, &str) {
     text.split_at(end)
 }
 
-/// Reads a bracketed label at the start of `s`: `(label, form index, rest)`.
+/// Reads a bracketed label at the start of `text`: `(label, form index, rest)`.
 ///
 /// Longer openers win (`((` over `(`); among forms sharing an opener, the closer found first wins. An
 /// unquoted label may not contain the last character of its own closer.
@@ -76,7 +76,7 @@ fn closed(inner: &str, close: &str) -> Option<(String, usize)> {
     Some((decode(raw, false), at + close.len()))
 }
 
-/// Reads an edge operator, with its `|label|` or `-- label -->` text, at the start of `s`.
+/// Reads an edge operator, with its `|label|` or `-- label -->` text, at the start of `input`.
 pub(super) fn op(input: &str) -> Option<(Op, &str)> {
     if let Some(remaining) = input.strip_prefix("~~~") {
         let invisible = Op {
@@ -181,7 +181,7 @@ pub(super) fn decode(raw: &str, quoted: bool) -> String {
     out
 }
 
-/// Decodes one `<br>` variant or `#name;` / `#123;` entity at the start of `s`, or passes one character through.
+/// Decodes one `<br>` variant or `#name;` / `#123;` entity at the start of `text`, or passes one character through.
 fn token(text: &str) -> (String, usize) {
     for br in ["<br>", "<br/>", "<br />"] {
         if text.len() >= br.len() && text[..br.len()].eq_ignore_ascii_case(br) {

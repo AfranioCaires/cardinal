@@ -182,7 +182,7 @@ impl SqlType {
         sql_type
     }
 
-    /// Dialect-independent type of `f`, with an auto-increment clause in its complement folded into the type.
+    /// Dialect-independent type of `field`, with an auto-increment clause in its complement folded into the type.
     pub fn of(field: &Field) -> SqlType {
         let sql_type = SqlType::parse(&field.data_type);
         if Complement::parse(&field.complement).auto_increment {

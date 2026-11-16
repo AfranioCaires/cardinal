@@ -111,8 +111,8 @@ fn tidy(pts: &mut Vec<Point>) {
     }
 }
 
-/// The points to draw for the line `e`: its route with the bends rounded or curved as the line asks. A curved line
-/// on an Excalidraw board runs through its bends, as Excalidraw draws round arrows; elsewhere the bends pull the
+/// The points to draw for the line `element`: its route with the bends rounded or curved as the line asks. A curved
+/// line on an Excalidraw board runs through its bends, as Excalidraw draws round arrows; elsewhere the bends pull the
 /// curve the way draw.io's curved edges do.
 pub fn drawn_route(diagram: &Diagram, element: &Element) -> Vec<Point> {
     let pts = route(diagram, element);

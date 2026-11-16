@@ -69,12 +69,12 @@ impl<'a> Doc<'a> {
         }
     }
 
-    /// The object in field `k` of `o`, following a reference.
+    /// The object in field `text` of `value`, following a reference.
     fn get(&self, value: &'a Value, text: &str) -> Option<&'a Value> {
         self.resolve(value.get(text)?)
     }
 
-    /// The objects in array field `k` of `o`, following references.
+    /// The objects in array field `text` of `value`, following references.
     fn list(&self, value: &'a Value, text: &str) -> Vec<&'a Value> {
         value
             .get(text)
@@ -601,7 +601,7 @@ fn annotate(element: &mut Element, view: &Value, model: Option<&Value>) {
     }
 }
 
-/// Every view id under `v` (itself and its sub-views), so a line that ends on a part of a view (a lifeline's
+/// Every view id under `value` (itself and its sub-views), so a line that ends on a part of a view (a lifeline's
 /// line part, a compartment) resolves to the element drawn for the whole view.
 fn view_ids<'a>(doc: &Doc<'a>, value: &'a Value, out: &mut Vec<&'a str>) {
     if let Some(id) = value.get("_id").and_then(Value::as_str) {

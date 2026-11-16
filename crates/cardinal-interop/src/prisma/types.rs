@@ -37,7 +37,7 @@ fn char_limit(ms: bool, my: bool, national: bool, var: bool) -> u32 {
     10_485_760
 }
 
-/// Maps a SQL type name to a [`PType`] for `p`.
+/// Maps a SQL type name to a [`PType`] for `prisma_provider`.
 ///
 /// Matching is case-insensitive and covers common spellings across PostgreSQL, MySQL, SQL Server and Oracle. Lengths are clamped to what the provider allows.
 /// `NUMBER(p)` and `NUMBER(p,0)` with `p <= 9` map to `Int`; other `NUMBER`s are `Decimal`.

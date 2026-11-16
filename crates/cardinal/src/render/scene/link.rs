@@ -352,7 +352,7 @@ fn middle_label(cx: &mut Ctx, element: &Element, pts: &[Point], color: Rgba) {
     }
 }
 
-/// Appends the cardinality label of `e`: the crow's-foot symbol when that notation is active, plus the text from [`notation::card_text`] if any.
+/// Appends the cardinality label of `element`: the crow's-foot symbol when that notation is active, plus the text from [`notation::card_text`] if any.
 pub(super) fn card(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
     let ElementKind::Cardinality(card_label) = &element.kind else {
         return;
@@ -378,7 +378,7 @@ pub(super) fn card(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
     cx.text(rect, text, 11.5, tc, Align::Center, false, false);
 }
 
-/// Draws the crow's-foot symbol for cardinality `c` at its end of the line.
+/// Draws the crow's-foot symbol for cardinality `card_label` at its end of the line.
 ///
 /// Measured along the line from the entity edge: a fork (many) or a single bar (one) for the maximum, then a bar (minimum one) or a small open circle (minimum zero).
 pub(super) fn crows_foot(

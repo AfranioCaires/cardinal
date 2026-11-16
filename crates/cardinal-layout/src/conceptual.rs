@@ -14,7 +14,7 @@ use crate::{
     LayoutOptions, GRID, MARGIN,
 };
 
-/// Arranges a conceptual diagram, replacing `d` with the best of up to five passes.
+/// Arranges a conceptual diagram, replacing `diagram` with the best of up to five passes.
 ///
 /// A pass places every block with the Sugiyama engine; later passes move the attributes of entities whose text is crossed by a line to the opposite side. A pass is kept only if it strictly reduces the number of attribute boxes crossed.
 pub(crate) fn layout_conceptual(diagram: &mut Diagram, opts: &LayoutOptions) {

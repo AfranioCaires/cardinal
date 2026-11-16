@@ -178,7 +178,7 @@ pub enum Fix {
     IndexForeignKeys,
 }
 
-/// Checks `d` against every enabled rule.
+/// Checks `diagram` against every enabled rule.
 ///
 /// Rules for the other diagram kind find nothing, so it is safe to call on any diagram. Findings are sorted by rule order and keep the order of discovery within a rule.
 pub fn validate(diagram: &Diagram, cfg: &Config) -> Vec<Finding> {

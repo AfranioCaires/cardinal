@@ -3,7 +3,7 @@ use cardinal_i18n::tr;
 
 use super::{boxed, link};
 
-/// Adds a bounded context lane named `name` filling `r`.
+/// Adds a bounded context lane named `name` filling `rect`.
 fn context(diagram: &mut Diagram, name: &str, rect: Rect) -> ElementId {
     let lane = boxed(diagram, "es_context", rect, name);
     if let Some(element) = diagram.get_mut(lane) {

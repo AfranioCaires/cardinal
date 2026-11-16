@@ -41,7 +41,7 @@ pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> u
     options.iter().position(|o| o == v).unwrap_or(fallback)
 }
 
-/// The width of the outline of `e`, in diagram units.
+/// The width of the outline of `element`, in diagram units.
 pub(super) fn width_of(element: &Element) -> f32 {
     match element.line() {
         Some(line) => line.width,
@@ -56,7 +56,7 @@ pub(super) fn dash_of(element: &Element) -> StrokeStyle {
     }
 }
 
-/// Sets the outline dash of `e`, keeping a line's own dashed flag in step.
+/// Sets the outline dash of `element`, keeping a line's own dashed flag in step.
 pub(super) fn set_dash(element: &mut Element, dash: StrokeStyle) {
     dash.store(&mut element.extra);
     if let Some(line) = element.line_mut() {
@@ -64,7 +64,7 @@ pub(super) fn set_dash(element: &mut Element, dash: StrokeStyle) {
     }
 }
 
-/// Sets the outline width of `e`.
+/// Sets the outline width of `element`.
 pub(super) fn set_width(element: &mut Element, w: f32) {
     match element.line_mut() {
         Some(line) => line.width = w,
@@ -76,14 +76,14 @@ pub(super) fn set_width(element: &mut Element, w: f32) {
     }
 }
 
-/// Whether `e` is drawn as a rectangle, whose corners can be rounded.
+/// Whether `element` is drawn as a rectangle, whose corners can be rounded.
 fn has_corners(element: &Element) -> bool {
     element.glyph() == Some(cardinal_core::shapes::Glyph::Rect)
 }
 
 impl Workspace {
     /// Excalidraw's properties for the selection: stroke and background colors, fill, pen width, dash, sloppiness,
-    /// edges and font, each showing the value of `e`, the first selected element.
+    /// edges and font, each showing the value of `element`, the first selected element.
     pub(super) fn section_sketch(
         &self,
         tokens: &Tokens,
@@ -334,7 +334,7 @@ impl Workspace {
     }
 }
 
-/// The font of `e`, created from Excalidraw's defaults when it has none.
+/// The font of `element`, created from Excalidraw's defaults when it has none.
 fn font_of(element: &mut Element) -> &mut Font {
     element.style.font.get_or_insert_with(|| Font {
         family: Font::HAND_FAMILY.into(),

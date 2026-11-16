@@ -18,7 +18,7 @@ const PARAMS: Params = Params {
     horizontal: false,
 };
 
-/// Top-left corner for the new elements: below everything already in `d`.
+/// Top-left corner for the new elements: below everything already in `diagram`.
 pub(super) fn origin(diagram: &Diagram) -> Point {
     diagram.extent().map_or(Point::new(40.0, 40.0), |r| {
         Point::new(r.x, r.bottom() + GAP)

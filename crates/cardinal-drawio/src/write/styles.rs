@@ -33,7 +33,7 @@ fn generated(element: &Element, routed: bool) -> StyleMap {
     glyph_style(glyph)
 }
 
-/// The base style for `e`: the preserved one when it still describes the same shape, else a generated one.
+/// The base style for `element`: the preserved one when it still describes the same shape, else a generated one.
 fn base(element: &Element, routed: bool) -> StyleMap {
     let preserved = element
         .extra
@@ -50,7 +50,7 @@ fn base(element: &Element, routed: bool) -> StyleMap {
     }
 }
 
-/// `s` as text, in the exact spelling of the style `e` was read with when that says the same thing.
+/// `style_map` as text, in the exact spelling of the style `element` was read with when that says the same thing.
 pub(crate) fn text(element: &Element, style_map: &StyleMap) -> String {
     element
         .extra
@@ -68,7 +68,7 @@ fn path_of(line: &Line, routed: bool) -> LinePath {
     line.path
 }
 
-/// The final style string of `e`: the base style with the properties Cardinal models applied
+/// The final style string of `element`: the base style with the properties Cardinal models applied
 /// wherever they differ from what the base style already says. `routed` is as in [`generated`].
 pub(crate) fn style_for(element: &Element, routed: bool) -> StyleMap {
     let mut style_map = base(element, routed);

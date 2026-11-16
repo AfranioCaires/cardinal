@@ -20,14 +20,14 @@ pub const BRANCH_COLORS: [Color; 8] = [
     Color(0x66, 0x8f, 0x00, 255),
 ];
 
-/// Whether `e` is a topic of a mind map, central or not.
+/// Whether `element` is a topic of a mind map, central or not.
 pub fn is_topic(element: &Element) -> bool {
     element
         .shape_def()
         .is_some_and(|d| d.kind == DiagramKind::MindMap)
 }
 
-/// The parent of every topic of `d`, following its lines from parent (end `a`) to child (end `b`). A topic keeps
+/// The parent of every topic of `diagram`, following its lines from parent (end `a`) to child (end `b`). A topic keeps
 /// the first parent found; lines that would close a cycle are ignored.
 pub fn parents(diagram: &Diagram) -> HashMap<ElementId, ElementId> {
     let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
@@ -206,7 +206,7 @@ pub fn folded_count(diagram: &Diagram, id: ElementId) -> usize {
         .count()
 }
 
-/// Colors each main branch of the mind maps in `d`: the topic that starts it keeps a border color it was given,
+/// Colors each main branch of the mind maps in `diagram`: the topic that starts it keeps a border color it was given,
 /// or takes the next of [`BRANCH_COLORS`], and every topic and line below it takes the same color.
 pub fn paint_branches(diagram: &mut Diagram) {
     let links = parents(diagram);

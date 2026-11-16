@@ -151,7 +151,7 @@ pub fn parse_fds(text: &str) -> Result<Vec<Fd>, NormalizeError> {
     parse(text).map(|s| s.fds)
 }
 
-/// Prints `f` in the text syntax: braces around a left side with several attributes, commas between right-side attributes.
+/// Prints `fd` in the text syntax: braces around a left side with several attributes, commas between right-side attributes.
 ///
 /// # Examples
 ///

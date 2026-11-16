@@ -92,7 +92,7 @@ fn kind_of(tag: &str) -> Option<&'static str> {
     })
 }
 
-/// The first moniker under `n`: its id and last known name.
+/// The first moniker under `node`: its id and last known name.
 fn moniker(node: &XmlNode) -> Option<(String, String)> {
     for child in &node.children {
         if child.name.ends_with("Moniker") {
@@ -151,7 +151,7 @@ fn type_of(node: &XmlNode) -> (Option<String>, String) {
     }
 }
 
-/// The elements under `n` with tag `tag`, at any depth below the wrapper tags VS puts around them.
+/// The elements under `node` with tag `tag`, at any depth below the wrapper tags VS puts around them.
 fn all<'a>(node: &'a XmlNode, tag: &str, out: &mut Vec<&'a XmlNode>) {
     for child in &node.children {
         if child.name == tag {

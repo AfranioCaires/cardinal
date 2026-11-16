@@ -299,8 +299,8 @@ pub fn connect_tree(
     Ok(ids)
 }
 
-/// The answer a new branch `line` out of decision tree question `a` starts with: yes for the first branch, no
-/// for the second, none after that or when `a` is not a question.
+/// The answer a new branch `line` out of decision tree question `element_id` starts with: yes for the first branch, no
+/// for the second, none after that or when `element_id` is not a question.
 fn branch_answer(
     diagram: &Diagram,
     element_id: ElementId,

@@ -45,7 +45,7 @@ impl<'a> Inline<'a> {
 }
 
 impl Ctx<'_> {
-    /// Resolves the type of `f` for the target dialect.
+    /// Resolves the type of `field` for the target dialect.
     ///
     /// Returns the parsed type, its rendered text and the complement with auto-increment
     /// clauses removed (the type carries that information, for example `SERIAL`). In

@@ -109,7 +109,7 @@ pub(super) fn mark(size: f32, ink: Rgba, accent: Rgba, progress: f32) -> impl In
     .flex_none()
 }
 
-/// A tiny window in the colors of `n`, `w` pixels wide: a title strip over a sheet holding one shape.
+/// A tiny window in the colors of `tokens`, `w` pixels wide: a title strip over a sheet holding one shape.
 pub(super) fn mini(tokens: &Tokens, w: f32) -> Div {
     div()
         .w(px(w))
@@ -147,7 +147,7 @@ pub(super) fn swatch(tokens: &Tokens, background: Background) -> Div {
         .child(pattern(tokens, background, 10.0))
 }
 
-/// The sheet with two shapes over the `background` pattern, in the colors of `t`.
+/// The sheet with two shapes over the `background` pattern, in the colors of `tokens`.
 pub(super) fn sheet(tokens: &Tokens, background: Background) -> Div {
     let shape = |x: f32, y: f32| {
         div()
@@ -171,7 +171,7 @@ pub(super) fn sheet(tokens: &Tokens, background: Background) -> Div {
         .child(shape(96.0, 60.0))
 }
 
-/// The `background` pattern in the grid color of `t`, `step` pixels apart, filling its parent.
+/// The `background` pattern in the grid color of `tokens`, `step` pixels apart, filling its parent.
 pub(super) fn pattern(tokens: &Tokens, background: Background, step: f32) -> impl IntoElement {
     let grid = tokens.grid;
     canvas(
@@ -243,7 +243,7 @@ fn chip(tokens: &Tokens) -> Div {
         .whitespace_nowrap()
 }
 
-/// A Cardinal window drawn from the live tokens `t`, so it follows every choice of the setup as it is made: the
+/// A Cardinal window drawn from the live tokens `tokens`, so it follows every choice of the setup as it is made: the
 /// language of its words, the mode and accent of its colors, the `background` of its sheet and the `rail` mode,
 /// whose width springs between compact and named.
 pub(super) fn live(tokens: &Tokens, rail: RailMode, background: Background) -> impl IntoElement {

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use cardinal_core::codec::unique_name;
 use cardinal_core::Card;
 
-/// Turns `s` into an ASCII identifier: accents are folded, other characters become `_`
+/// Turns `text` into an ASCII identifier: accents are folded, other characters become `_`
 /// and edge underscores are trimmed.
 ///
 /// Never returns an empty string (falls back to `x`) and never starts with a digit
@@ -106,7 +106,7 @@ pub(crate) fn crow_right(card: Card) -> &'static str {
     }
 }
 
-/// Makes `s` safe inside a double-quoted label: `"` becomes `'` and line breaks become spaces.
+/// Makes `text` safe inside a double-quoted label: `"` becomes `'` and line breaks become spaces.
 pub(crate) fn plain_quote(text: &str) -> String {
     text.replace('"', "'").replace(['\n', '\r'], " ")
 }

@@ -11,7 +11,7 @@ use cardinal_core::extra::StrokeStyle;
 
 impl Workspace {
     /// The frame of an image: a border in one of the quick colors or none, its width and dash while there is one, and
-    /// sharp or round corners, each showing the value of `e`, the first selected element.
+    /// sharp or round corners, each showing the value of `element`, the first selected element.
     pub(super) fn section_frame(
         &self,
         tokens: &Tokens,

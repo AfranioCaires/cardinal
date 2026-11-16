@@ -108,7 +108,7 @@ impl TaskType {
     }
 }
 
-/// The BPMN element `e` is, when it is one.
+/// The BPMN element `element` is, when it is one.
 pub fn part_of(element: &Element) -> Option<Bpmn> {
     match element.glyph()? {
         Glyph::Bpmn(k) => Some(k),
@@ -116,7 +116,7 @@ pub fn part_of(element: &Element) -> Option<Bpmn> {
     }
 }
 
-/// The item of `all` whose name extra `key` of `e` holds, or the first when it holds none.
+/// The item of `all` whose name extra `key` of `element` holds, or the first when it holds none.
 fn read<T: Copy>(element: &Element, key: &str, all: &[T], name: fn(T) -> &'static str) -> T {
     let text = element.extra.get(key).map_or("", |v| v.trim());
     all.iter()
@@ -137,7 +137,7 @@ pub fn task_type(element: &Element) -> TaskType {
     read(element, BPMN_TASK, &TaskType::ALL, TaskType::name)
 }
 
-/// Stores `name` under extra `key` of `e`, removing the extra when the name is empty or the default.
+/// Stores `name` under extra `key` of `element`, removing the extra when the name is empty or the default.
 pub fn set_extra(element: &mut Element, key: &str, name: &str, default: &str) {
     if name.is_empty() || name == default {
         element.extra.remove(key);
@@ -146,7 +146,7 @@ pub fn set_extra(element: &mut Element, key: &str, name: &str, default: &str) {
     element.extra.insert(key.into(), name.into());
 }
 
-/// Whether `e` is an event of any position.
+/// Whether `element` is an event of any position.
 pub fn is_event(element: &Element) -> bool {
     matches!(
         part_of(element),
@@ -154,7 +154,7 @@ pub fn is_event(element: &Element) -> bool {
     )
 }
 
-/// The pool holding element `id` of `d`, if any.
+/// The pool holding element `id` of `diagram`, if any.
 pub fn pool_of(diagram: &Diagram, id: ElementId) -> Option<ElementId> {
     diagram
         .owner_path(id)
@@ -174,7 +174,7 @@ pub enum Flow {
     Data,
 }
 
-/// What line `line` of `d` stands for, judged by what it joins: data objects make a data association, ends in
+/// What line `line` of `diagram` stands for, judged by what it joins: data objects make a data association, ends in
 /// different pools a message flow, anything else a sequence flow.
 pub fn flow_of(diagram: &Diagram, line: &Line) -> Flow {
     let (source, target) = (line.a.element, line.line_end.element);
@@ -206,7 +206,7 @@ pub fn connect(
     Ok(ids)
 }
 
-/// Gives line `id` of `d` the look of the flow it stands for, routed at right angles.
+/// Gives line `id` of `diagram` the look of the flow it stands for, routed at right angles.
 pub fn style_flow(diagram: &mut Diagram, id: ElementId) {
     let Some(flow) = diagram
         .get(id)

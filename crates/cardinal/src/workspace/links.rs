@@ -8,7 +8,7 @@ use gpui::Context;
 use super::{Tone, Workspace};
 use crate::doc::Document;
 
-/// The link badge of an element whose drawn box is `b`: a square of 14 pixels inside its bottom-right corner.
+/// The link badge of an element whose drawn box is `bounds`: a square of 14 pixels inside its bottom-right corner.
 pub fn badge_rect(bounds: Rect, zoom: f32) -> Rect {
     let side = 14.0 / zoom;
     let margin = 3.0 / zoom;
@@ -58,7 +58,7 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
 }
 
 impl Workspace {
-    /// The element whose link badge is under `p`.
+    /// The element whose link badge is under `point`.
     pub(crate) fn link_badge_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let diagram = &doc.diagram;

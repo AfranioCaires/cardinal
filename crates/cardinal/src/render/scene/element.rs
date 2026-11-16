@@ -12,7 +12,7 @@ use cardinal_core::{Element, ElementKind, Point, Rect};
 use super::*;
 use super::{note, shape, table};
 
-/// Appends the primitives of element `e` to `cx`.
+/// Appends the primitives of element `element` to `cx`.
 ///
 /// User colors are kept on both themes: [`Ctx::fill_of`] darkens light fills on a dark theme, and the text color is
 /// checked against the fill so a label stays readable.

@@ -46,7 +46,7 @@ pub struct Pins {
     pub hover: Option<u32>,
 }
 
-/// Diagram position of the pin for comment `c`, or `None` when it has neither an element nor a point or its element is gone.
+/// Diagram position of the pin for comment `comment`, or `None` when it has neither an element nor a point or its element is gone.
 ///
 /// An element anchor with an offset puts the pin at that offset inside the element's drawn bounds; an
 /// element alone puts it on the top-right corner.
@@ -144,7 +144,7 @@ fn card_origin(x: f32, y: f32, w: f32, h: f32, card_h: f32) -> (f32, f32) {
 }
 
 impl Workspace {
-    /// Starts a new comment at `p`, anchored to the shape under it unless that is a line or cardinality label (a table field anchors to its table). Opens the composer.
+    /// Starts a new comment at `point`, anchored to the shape under it unless that is a line or cardinality label (a table field anchors to its table). Opens the composer.
     pub(crate) fn place_pin(&mut self, point: Point, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let element = anchor_at(doc, point);

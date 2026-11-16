@@ -33,7 +33,7 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
     })
 }
 
-/// Scales and centers drawing area `r` inside `b`, never past its real size.
+/// Scales and centers drawing area `rect` inside `bounds`, never past its real size.
 fn fit(rect: Rect, bounds: Bounds<Pixels>) -> View {
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let pad = 10.0;
@@ -47,7 +47,8 @@ fn fit(rect: Rect, bounds: Bounds<Pixels>) -> View {
     }
 }
 
-/// The cover of template `s`: its diagram drawn small in the three tones of theme `t`, whatever its own colors.
+/// The cover of template `template`: its diagram drawn small in the three tones of theme `tokens`, whatever its own
+/// colors.
 pub(super) fn cover(template: Template, tokens: &Tokens) -> AnyElement {
     let all = built();
     let Some((_, diagram)) = all.iter().find(|(x, _)| *x == template) else {
@@ -56,7 +57,7 @@ pub(super) fn cover(template: Template, tokens: &Tokens) -> AnyElement {
     picture(diagram, tokens)
 }
 
-/// Diagram `d` drawn small in the three tones of theme `t`, whatever its own colors.
+/// Diagram `diagram` drawn small in the three tones of theme `tokens`, whatever its own colors.
 pub(super) fn picture(diagram: &Diagram, tokens: &Tokens) -> AnyElement {
     let light = Tokens::light();
     let mut prims = scene::build(diagram, &Paint::plain(&light));

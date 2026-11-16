@@ -82,7 +82,7 @@ impl<'a> Db<'a> {
         self.read_table(page)
     }
 
-    /// The definition at page `n`, continued on the pages it links to.
+    /// The definition at page `index`, continued on the pages it links to.
     fn definition(&self, index: usize) -> Option<Vec<u8>> {
         let first = self.page(index)?;
         if first[0] != 0x02 {

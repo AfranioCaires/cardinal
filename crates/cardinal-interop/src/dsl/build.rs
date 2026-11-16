@@ -119,7 +119,8 @@ fn add_card(diagram: &mut Diagram, line: ElementId, card: Card, at_b: bool) -> E
     )
 }
 
-/// Creates the attribute `a` under `owner` (or free-standing when `None`), then its sub-attributes, recursively.
+/// Creates the attribute `attr_decl` under `owner` (or free-standing when `None`), then its sub-attributes,
+/// recursively.
 fn attach(builder: &mut B, owner: Option<ElementId>, attr_decl: &AttrDecl) {
     let at = owner
         .and_then(|o| builder.diagram.get(o))

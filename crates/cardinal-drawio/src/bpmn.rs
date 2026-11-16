@@ -83,7 +83,7 @@ fn tags_of<T: PartialEq>(
         .map_or(&[], |(_, tags)| tags)
 }
 
-/// The BPMN 2.0 tag written for element `e` of kind `k`.
+/// The BPMN 2.0 tag written for element `element` of kind `bpmn`.
 fn tag(element: &Element, bpmn: Bpmn) -> &'static str {
     let tags = match bpmn {
         Bpmn::Task => tags_of(TASKS, task_type(element)),
@@ -99,7 +99,7 @@ fn flow_tag(element: &Element, bpmn: Bpmn) -> Option<&'static str> {
     (!matches!(bpmn, Bpmn::Pool | Bpmn::Lane)).then(|| tag(element, bpmn))
 }
 
-/// The event definition tag of trigger `t`, if it has one.
+/// The event definition tag of trigger `trigger`, if it has one.
 fn definition(trigger: Trigger) -> Option<&'static str> {
     TRIGGERS
         .iter()

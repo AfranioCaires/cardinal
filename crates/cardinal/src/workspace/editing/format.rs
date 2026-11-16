@@ -28,7 +28,7 @@ pub(crate) struct TextLook {
     pub alignable: bool,
 }
 
-/// Whether the text of `e` can be formatted: anything drawn with a label of its own, which leaves out
+/// Whether the text of `element` can be formatted: anything drawn with a label of its own, which leaves out
 /// cardinalities, groups, tables, legends and class boxes, whose text is laid out in parts.
 pub(crate) fn formattable(element: &Element) -> bool {
     match &element.kind {
@@ -43,7 +43,7 @@ pub(crate) fn formattable(element: &Element) -> bool {
     }
 }
 
-/// Whether the alignment buttons apply to `e`: free shapes and text boxes.
+/// Whether the alignment buttons apply to `element`: free shapes and text boxes.
 pub(crate) fn alignable(element: &Element) -> bool {
     matches!(element.kind, ElementKind::Text | ElementKind::Shape { .. })
 }

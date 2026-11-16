@@ -35,7 +35,7 @@ pub(super) struct Page {
 }
 
 impl Page {
-    /// Draws `source` in `r`: a service icon in the largest square centered in it, an image stretched over it.
+    /// Draws `source` in `rect`: a service icon in the largest square centered in it, an image stretched over it.
     pub(super) fn image(&mut self, rect: &Rect, source: images::Source) {
         let square = matches!(source, images::Source::Icon(_));
         let index = match self.images.iter().position(|i| *i == source) {

@@ -182,7 +182,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Stores the new text of multi-line box `a`: notes, data dictionary, the hidden-attribute list, or the
+    /// Stores the new text of multi-line box `area`: notes, data dictionary, the hidden-attribute list, or the
     /// content of a class box, which is then resized to fit.
     ///
     /// For a selected table with a selected field the text belongs to the field. The hidden list is

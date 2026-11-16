@@ -54,7 +54,7 @@ pub(crate) fn attr_tree<'a>(
     out
 }
 
-/// Flattens `n` into its leaf attributes, paired with their dotted path (`address.street`). `prefix` is the path of the parent.
+/// Flattens `attr_node` into its leaf attributes, paired with their dotted path (`address.street`). `prefix` is the path of the parent.
 pub(crate) fn leaves<'a, 'b>(
     attr_node: &'b AttrNode<'a>,
     prefix: &str,

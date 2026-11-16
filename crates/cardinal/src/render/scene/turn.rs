@@ -8,7 +8,7 @@ const ARC_STEPS: usize = 6;
 /// Ellipses are drawn as polygons with this many sides.
 const ELLIPSE_STEPS: usize = 48;
 
-/// Turns the outlines among `out` by `angle` radians clockwise about `c`. Rectangles and ellipses become polygons;
+/// Turns the outlines among `out` by `angle` radians clockwise about `point`. Rectangles and ellipses become polygons;
 /// text, icons and pictures keep standing upright where they are, since they can't be painted turned.
 pub(super) fn turn(out: &mut [Prim], point: Point, angle: f32) {
     for item in out {

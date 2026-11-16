@@ -10,7 +10,7 @@ use cardinal_core::{uml, Element, Point};
 
 use super::*;
 
-/// Whether the label of `e` is drawn bold where its text has no stretch saying otherwise.
+/// Whether the label of `element` is drawn bold where its text has no stretch saying otherwise.
 pub(crate) fn label_is_bold(element: &Element) -> bool {
     if let Some(font) = &element.style.font {
         return font.bold;
@@ -134,8 +134,8 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
     }
 }
 
-/// How round the corners of the image of `e` filling `b` are: its own radius, or the usual rounding when its edges
-/// are round.
+/// How round the corners of the image of `element` filling `bounds` are: its own radius, or the usual rounding when its
+/// edges are round.
 fn picture_radius(element: &Element, bounds: Rect) -> f32 {
     let round = cardinal_core::extra::rounded(&element.extra);
     element
@@ -147,7 +147,7 @@ fn picture_radius(element: &Element, bounds: Rect) -> f32 {
 /// Side of the badge a service shows on a shape that is not a tile, in diagram units.
 const BADGE: f32 = 24.0;
 
-/// The parts to draw for `e` and the picture of the service it stands for, if it is bound to one.
+/// The parts to draw for `element` and the picture of the service it stands for, if it is bound to one.
 ///
 /// A tile shows the service in place of its own icon; any other shape keeps its drawing and wears the service as a
 /// badge on its lower right corner.
@@ -213,7 +213,7 @@ fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
     stacked(cx, element, name, tc, false, Align::Left);
 }
 
-/// Fills `b` and borders only the chosen sides of it.
+/// Fills `bounds` and borders only the chosen sides of it.
 fn partial_rect(cx: &mut Ctx, bounds: Rect, sides: cardinal_core::Sides, ink: Rgba, fill: Rgba) {
     let at = Point::new;
     cx.out.push(Prim::Rect {
@@ -257,8 +257,8 @@ fn partial_rect(cx: &mut Ctx, bounds: Rect, sides: cardinal_core::Sides, ink: Rg
 /// Height of one line of a shape label, in diagram units.
 const LABEL_LINE: f32 = 15.0;
 
-/// Draws the element's image or service icon filling `b`, or a dashed box when it has neither, with the label lines
-/// running down from just below it.
+/// Draws the element's image or service icon filling `bounds`, or a dashed box when it has neither, with the label
+/// lines running down from just below it.
 fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
     let icon = element
         .extra
@@ -317,7 +317,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
     }
 }
 
-/// Draws every line of the element's text, wrapped to the width of `r`, stacked and centered vertically on it.
+/// Draws every line of the element's text, wrapped to the width of `rect`, stacked and centered vertically on it.
 pub(super) fn stacked(
     cx: &mut Ctx,
     element: &Element,

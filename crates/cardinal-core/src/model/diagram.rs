@@ -257,7 +257,7 @@ impl Diagram {
         Some(it.fold(first, |a, b| a.union(&b)))
     }
 
-    /// Bounding box of `e`: the stored polyline for lines with points, otherwise `bounds`.
+    /// Bounding box of `element`: the stored polyline for lines with points, otherwise `bounds`.
     pub fn visual_bounds(&self, element: &Element) -> Rect {
         match &element.kind {
             ElementKind::Line(line) if !line.points.is_empty() => {

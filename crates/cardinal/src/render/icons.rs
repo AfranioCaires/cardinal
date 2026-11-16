@@ -100,7 +100,7 @@ fn lines(icon: Icon) -> &'static [Unit] {
     }
 }
 
-/// The strokes of icon `i` fitted in the square `b`. Every part is an outline; none is filled.
+/// The strokes of icon `icon` fitted in the square `bounds`. Every part is an outline; none is filled.
 pub fn icon(icon: Icon, bounds: Rect) -> Vec<Part> {
     let at = |x: f32, y: f32| Point::new(bounds.x + x * bounds.w, bounds.y + y * bounds.h);
     let mut out: Vec<Part> = lines(icon)

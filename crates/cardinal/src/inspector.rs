@@ -135,7 +135,7 @@ pub(crate) const KEYS: [Key; 25] = [
     Key::Number,
 ];
 
-/// Placeholder text of the box for `k`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
+/// Placeholder text of the box for `key`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
 pub(crate) fn placeholder(key: Key) -> &'static str {
     match key {
         Key::Name => tr!("inspector.ph.name"),
@@ -272,7 +272,7 @@ impl Inspector {
         self.pending_focus = Some(Key::Name);
     }
 
-    /// Puts `v` in the hex box of the open color row.
+    /// Puts `text` in the hex box of the open color row.
     pub fn set_hex(&self, text: &str, window: &mut Window, cx: &mut App) {
         self.set(Key::Hex, text, window, cx);
     }

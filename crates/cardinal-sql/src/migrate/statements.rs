@@ -72,7 +72,7 @@ pub(super) fn pg_default_key_name(
     }
 }
 
-/// Statement that drops primary or unique constraint `c`.
+/// Statement that drops primary or unique constraint `constraint`.
 ///
 /// MySQL has dedicated `DROP PRIMARY KEY` and `DROP INDEX` (an unnamed unique key is named after its first
 /// column). Other dialects use `DROP CONSTRAINT` with the explicit name; for an unnamed key it is
@@ -166,7 +166,7 @@ pub(super) fn drop_fk(ctx: &Ctx, element: &Element, ci: usize, constraint: &Cons
     }
 }
 
-/// Statement that adds foreign key `c`, or `None` when it cannot be rendered (the problem goes to `problems`).
+/// Statement that adds foreign key `constraint`, or `None` when it cannot be rendered (the problem goes to `problems`).
 pub(super) fn add_fk(
     ctx: &Ctx,
     element: &Element,
@@ -217,7 +217,7 @@ pub(super) fn rename_column(cn: &Ctx, table: &str, from: &str, to: &str) -> Stri
     }
 }
 
-/// Statement that adds column `f`, using the dialect's `ADD` syntax.
+/// Statement that adds column `field`, using the dialect's `ADD` syntax.
 ///
 /// Warns when the column is `NOT NULL` without a default, which fails on tables that have rows.
 pub(super) fn add_column(

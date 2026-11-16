@@ -32,7 +32,7 @@ pub fn base_letter(character: char) -> char {
         .map_or(character, |(_, base)| *base)
 }
 
-/// Lowercases `s` and strips accents so strings compare equal regardless of both.
+/// Lowercases `text` and strips accents so strings compare equal regardless of both.
 ///
 /// # Examples
 ///

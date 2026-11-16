@@ -22,7 +22,7 @@ const CELL: f32 = 46.0;
 /// Side of the picture in a cell, drawn at twice its size for sharp high-density screens.
 const PICTURE: f32 = 30.0;
 
-/// Whether `icon` matches the lowercase search `q`, by product name, category or id.
+/// Whether `icon` matches the lowercase search `text`, by product name, category or id.
 fn matches(icon: &ServiceIcon, text: &str) -> bool {
     text.is_empty()
         || icon.label.to_lowercase().contains(text)

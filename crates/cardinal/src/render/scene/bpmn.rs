@@ -10,9 +10,9 @@ const LINE: f32 = 15.0;
 /// Size of a task's type icon and of a subprocess's plus box.
 const ICON: f32 = 16.0;
 
-/// Draws BPMN element `e` of kind `k`: events as thin, double or thick circles with their trigger inside, gateways
-/// as diamonds with their marker, tasks with their type icon, collapsed subprocesses with a plus, data objects as
-/// folded pages, and pools and lanes with their name down a band on the left.
+/// Draws BPMN element `element` of kind `bpmn`: events as thin, double or thick circles with their trigger inside,
+/// gateways as diamonds with their marker, tasks with their type icon, collapsed subprocesses with a plus, data objects
+/// as folded pages, and pools and lanes with their name down a band on the left.
 pub(super) fn bpmn(cx: &mut Ctx, element: &Element, bpmn: Bpmn, style: &Style) {
     let bounds = style.bounds;
     let stroke = cx.stroke(style.ink);
@@ -143,7 +143,7 @@ fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke:
     });
 }
 
-/// Writes `lines` of the text of `e` one under the other from the top of `r`, centered across it.
+/// Writes `lines` of the text of `element` one under the other from the top of `rect`, centered across it.
 fn text_lines(
     cx: &mut Ctx,
     element: &Element,
@@ -167,7 +167,7 @@ fn text_lines(
     }
 }
 
-/// Writes the name of `e` under its picture `b`, as events and data objects carry it.
+/// Writes the name of `element` under its picture `bounds`, as events and data objects carry it.
 fn below(cx: &mut Ctx, element: &Element, style: &Style, bounds: Rect) {
     let w = bounds.w + 84.0;
     let lines: Vec<String> = element
@@ -185,7 +185,7 @@ fn below(cx: &mut Ctx, element: &Element, style: &Style, bounds: Rect) {
     );
 }
 
-/// Two strokes crossing in `r`: an X when `diagonal` holds, else a plus.
+/// Two strokes crossing in `rect`: an X when `diagonal` holds, else a plus.
 fn cross(cx: &mut Ctx, rect: Rect, diagonal: bool, stroke: Option<Stroke>) {
     let point = rect.center();
     let strokes = [
@@ -215,7 +215,7 @@ fn cross(cx: &mut Ctx, rect: Rect, diagonal: bool, stroke: Option<Stroke>) {
     }
 }
 
-/// The marker inside a gateway filling `b`: an X, a plus or a circle.
+/// The marker inside a gateway filling `bounds`: an X, a plus or a circle.
 fn gateway_marker(
     cx: &mut Ctx,
     gateway: Gateway,
@@ -245,7 +245,7 @@ fn gateway_marker(
     }
 }
 
-/// The picture of trigger `t` filling `r`, filled in for events that throw rather than catch.
+/// The picture of trigger `trigger` filling `rect`, filled in for events that throw rather than catch.
 fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style: &Style) {
     let stroke = cx.stroke(style.ink);
     let fill = filled.then_some(style.ink);
@@ -282,7 +282,7 @@ fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style:
     }
 }
 
-/// An envelope filling `r`, solid when `filled` holds.
+/// An envelope filling `rect`, solid when `filled` holds.
 fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
     let stroke = cx.stroke(style.ink);
     path(
@@ -304,7 +304,7 @@ fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
     path(cx, flap, false, None, line);
 }
 
-/// The icon of task type `t` filling `r`.
+/// The icon of task type `task_type` filling `rect`.
 fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
     let stroke = cx.stroke(style.ink);
     let at = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);

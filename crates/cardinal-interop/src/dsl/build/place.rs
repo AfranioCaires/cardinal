@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// True when `r`, grown by `margin`, overlaps none of `occupied`.
+/// True when `bounds`, grown by `margin`, overlaps none of `occupied`.
 fn free(occupied: &[Rect], bounds: Rect, margin: f32) -> bool {
     let rect = bounds.inflate(margin);
     !occupied.iter().any(|o| o.intersects(&rect))

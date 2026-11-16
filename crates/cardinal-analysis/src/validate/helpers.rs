@@ -46,7 +46,7 @@ pub(crate) fn sub_attributes(
         .collect()
 }
 
-/// True when `e` is connected to a specialization or union triangle and is not its general entity.
+/// True when `element_id` is connected to a specialization or union triangle and is not its general entity.
 pub(crate) fn is_subtype(diagram: &Diagram, element_id: ElementId) -> bool {
     diagram.neighbors(element_id).into_iter().any(|n| {
         matches!(

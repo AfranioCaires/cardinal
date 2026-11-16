@@ -7,7 +7,7 @@
 use cardinal_core::Picture;
 use cardinal_readers::javaser::Obj;
 
-/// The image of presentation `p`, if it holds pixels.
+/// The image of presentation `object`, if it holds pixels.
 pub fn of(object: Obj) -> Option<Picture> {
     let w = usize::try_from(object.int_field("imageWidth")?).ok()?;
     let h = usize::try_from(object.int_field("imageHeight")?).ok()?;

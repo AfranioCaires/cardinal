@@ -95,7 +95,7 @@ impl P {
             Tok::Eof => tr!("interop.dsl.found_eof").into(),
         }
     }
-    /// Consumes the token `t`, or reports that `what` was expected.
+    /// Consumes the token `tok`, or reports that `what` was expected.
     fn expect(&mut self, tok: Tok, what: &str) -> R<()> {
         if *self.peek() == tok {
             self.bump();

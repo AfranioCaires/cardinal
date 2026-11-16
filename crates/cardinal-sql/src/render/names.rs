@@ -72,7 +72,7 @@ impl Ctx<'_> {
         self.dialect.ident(name)
     }
 
-    /// Parenthesised column list for the field indices `idx` of `t`.
+    /// Parenthesised column list for the field indices `idx` of `table`.
     ///
     /// Blank names render as `?` and out-of-range indices as `???`, which flags a stale constraint in the output instead of panicking.
     pub fn cols(&self, table: &Table, idx: &[usize]) -> String {

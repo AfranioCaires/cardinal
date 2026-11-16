@@ -132,7 +132,7 @@ fn end(head: Option<&str>) -> (LineEnd, bool) {
     (line_end, filled)
 }
 
-/// The board's own shape drawn with glyph `g`.
+/// The board's own shape drawn with glyph `glyph`.
 fn board_shape(glyph: Glyph) -> &'static str {
     shapes::for_kind(DiagramKind::Excalidraw)
         .find(|d| d.glyph == glyph)
@@ -386,7 +386,7 @@ fn text_of(value: &Value) -> String {
     original.to_string()
 }
 
-/// Copies the font, size and alignment of an Excalidraw text element onto `e`.
+/// Copies the font, size and alignment of an Excalidraw text element onto `element`.
 fn style_text(element: &mut Element, value: &Value) {
     element.style.font = Some(Font {
         family: family_name(
@@ -410,7 +410,7 @@ fn style_text(element: &mut Element, value: &Value) {
     };
 }
 
-/// Keeps the seed, roughness and fill style of `v` on `e`, which the sketch renderer draws it with.
+/// Keeps the seed, roughness and fill style of `value` on `element`, which the sketch renderer draws it with.
 fn keep_look(element: &mut Element, value: &Value) {
     if let Some(seed) = value.get("seed").and_then(Value::as_u64).filter(|s| *s > 0) {
         element

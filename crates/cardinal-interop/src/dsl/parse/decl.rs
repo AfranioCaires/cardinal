@@ -63,7 +63,7 @@ impl P {
         Ok(())
     }
 
-    /// Parses one top-level declaration into `m`, dispatching on its keyword.
+    /// Parses one top-level declaration into `model`, dispatching on its keyword.
     pub(super) fn decl(&mut self, model: &mut Model) -> R<()> {
         let pos = self.pos();
         let kw = match self.peek() {

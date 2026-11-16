@@ -341,7 +341,7 @@ impl Appearance {
         }
     }
 
-    /// Writes the appearance into `s` and clears the obsolete `theme` and `dark` fields. The caller still has to call `Settings::save`.
+    /// Writes the appearance into `settings` and clears the obsolete `theme` and `dark` fields. The caller still has to call `Settings::save`.
     pub fn save(&self, settings: &mut crate::io::Settings) {
         settings.family = Some(self.family.to_string());
         settings.mode = Some(self.mode.id().to_string());

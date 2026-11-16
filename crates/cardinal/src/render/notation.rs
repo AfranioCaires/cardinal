@@ -65,7 +65,7 @@ impl Notation {
         Notation::ALL.into_iter().filter(|n| n.fits(kind)).collect()
     }
 
-    /// The notation of `d`. Missing, unknown or unsuitable values (for example Chen on a logical diagram) give [`Notation::MinMax`].
+    /// The notation of `diagram`. Missing, unknown or unsuitable values (for example Chen on a logical diagram) give [`Notation::MinMax`].
     pub fn of(diagram: &Diagram) -> Notation {
         diagram
             .extra
@@ -75,7 +75,7 @@ impl Notation {
             .unwrap_or_default()
     }
 
-    /// Stores this notation in `d`. `MinMax`, the default, is stored as the absence of the entry so untouched diagrams stay unchanged.
+    /// Stores this notation in `diagram`. `MinMax`, the default, is stored as the absence of the entry so untouched diagrams stay unchanged.
     pub fn set(self, diagram: &mut Diagram) {
         match self {
             Notation::MinMax => diagram.extra.remove(KEY),
@@ -100,7 +100,7 @@ fn max(card: Card) -> &'static str {
     }
 }
 
-/// The text to print next to a line end for cardinality `c` under notation `n`, followed by the role name when there is one.
+/// The text to print next to a line end for cardinality `card_label` under notation `notation`, followed by the role name when there is one.
 ///
 /// Returns `None` when there is nothing to print, which is the case for crow's-foot without a role since its symbol carries the meaning.
 pub fn card_text(card_label: &CardLabel, notation: Notation) -> Option<String> {

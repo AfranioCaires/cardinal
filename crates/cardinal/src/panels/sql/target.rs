@@ -34,7 +34,8 @@ pub(super) fn prisma_options(
     (provider, version)
 }
 
-/// The logical form of `d`: conceptual diagrams are converted with default options, other kinds are borrowed unchanged.
+/// The logical form of `diagram`: conceptual diagrams are converted with default options, other kinds are borrowed
+/// unchanged.
 pub fn as_logical(diagram: &Diagram) -> Cow<'_, Diagram> {
     match diagram.kind {
         DiagramKind::Conceptual => {

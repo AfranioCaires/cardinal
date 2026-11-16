@@ -9,7 +9,7 @@ use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, SharedStrin
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// The wireframe widget element `e` draws, if it is one.
+/// The wireframe widget element `element` draws, if it is one.
 pub(super) fn widget_of(element: &Element) -> Option<Widget> {
     match element.glyph()? {
         Glyph::Ui(w) => Some(w),

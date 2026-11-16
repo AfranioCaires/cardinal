@@ -11,7 +11,7 @@ pub(crate) struct StyleMap {
 }
 
 impl StyleMap {
-    /// Splits `s` on `;`, skipping empty entries.
+    /// Splits `text` on `;`, skipping empty entries.
     pub fn parse(text: &str) -> Self {
         let entries = text
             .split(';')

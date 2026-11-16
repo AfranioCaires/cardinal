@@ -23,7 +23,8 @@ use statements::apply;
 
 use crate::{Imported, ReverseError};
 
-/// The `sqlparser` dialect that reads scripts written for `d`. Oracle has none of its own and is read as generic SQL.
+/// The `sqlparser` dialect that reads scripts written for `dialect`. Oracle has none of its own and is read as generic
+/// SQL.
 fn parser(dialect: Dialect) -> Box<dyn sqlparser::dialect::Dialect> {
     match dialect {
         Dialect::Generic | Dialect::Oracle => Box::new(GenericDialect {}),

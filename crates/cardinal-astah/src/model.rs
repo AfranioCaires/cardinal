@@ -13,7 +13,7 @@ pub fn body(object: Obj<'_>) -> Option<&str> {
     object.str_field("body")
 }
 
-/// The field `field` of `o` read as wrapped text (see [`body`]), or plain text when the field is a string.
+/// The field `field` of `object` read as wrapped text (see [`body`]), or plain text when the field is a string.
 pub fn text<'s>(object: Obj<'s>, field: &str) -> &'s str {
     if let Some(text) = object.str_field(field) {
         return text;
@@ -38,7 +38,7 @@ pub fn list<'s>(object: Obj<'s>, field: &str) -> Vec<Obj<'s>> {
     objs(collection)
 }
 
-/// The objects of collection or array `l`, skipping nulls and primitives.
+/// The objects of collection or array `object`, skipping nulls and primitives.
 pub fn objs(object: Obj) -> Vec<Obj> {
     object
         .list()
@@ -62,7 +62,7 @@ pub fn visibility(object: Obj) -> &'static str {
     cardinal_uml::build::visibility(kind(object, "visibility"))
 }
 
-/// Names of the stereotypes applied to `o`, in order, skipping empty ones.
+/// Names of the stereotypes applied to `object`, in order, skipping empty ones.
 pub fn stereotypes<'s>(object: Obj<'s>) -> Vec<&'s str> {
     list(object, "stereotype")
         .into_iter()
@@ -71,7 +71,7 @@ pub fn stereotypes<'s>(object: Obj<'s>) -> Vec<&'s str> {
         .collect()
 }
 
-/// Tagged values of `o` as `(tag, value)` pairs, skipping ones without a tag.
+/// Tagged values of `object` as `(tag, value)` pairs, skipping ones without a tag.
 pub fn tagged_values<'s>(object: Obj<'s>) -> Vec<(&'s str, &'s str)> {
     list(object, "taggedValue")
         .into_iter()
@@ -94,7 +94,7 @@ fn bound(object: Obj, value: &str, int: &str) -> Option<String> {
     }
 }
 
-/// UML multiplicity text of the element in `o.multiplicity`, such as `1`, `0..*` or `1..2,5`, or empty when unset.
+/// UML multiplicity text of the element in `object.multiplicity`, such as `1`, `0..*` or `1..2,5`, or empty when unset.
 pub fn multiplicity(object: Obj) -> String {
     let Some(uml_multiplicity) = object.obj_field("multiplicity") else {
         return String::new();

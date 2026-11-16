@@ -313,7 +313,7 @@ pub fn set_schema_prefix(extra: &mut Extra, prefix: String) {
     set_or_remove(extra, SCHEMA_PREFIX, prefix);
 }
 
-/// Stores `v` under `key`, or removes the setting when `v` is empty.
+/// Stores `text` under `key`, or removes the setting when `text` is empty.
 pub fn set_or_remove(extra: &mut Extra, key: &str, text: String) {
     if text.is_empty() {
         extra.remove(key);

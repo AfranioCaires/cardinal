@@ -24,7 +24,7 @@ fn add(
     element_id
 }
 
-/// Adds container shape `id` named `name` filling `r`.
+/// Adds container shape `id` named `name` filling `rect`.
 fn frame(diagram: &mut Diagram, id: &str, name: &str, rect: Rect) -> ElementId {
     let element_id = boxed(diagram, id, rect, name);
     if let Some(element) = diagram.get_mut(element_id) {

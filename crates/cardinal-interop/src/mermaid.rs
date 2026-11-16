@@ -14,7 +14,7 @@ use cardinal_core::*;
 use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports `d` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
+/// Exports `diagram` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
 /// Mermaid draws, a [`crate::flowchart()`] for the other kinds drawn with the shape catalogue
 /// ([`DiagramKind::SHAPE_KINDS`]), an `erDiagram` otherwise.
 ///

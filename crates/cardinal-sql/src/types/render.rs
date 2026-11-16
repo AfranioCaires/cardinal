@@ -6,7 +6,8 @@ use super::SqlType;
 use crate::{Dialect, Severity};
 
 impl SqlType {
-    /// Spells the type the way `d` expects it, for example `Integer` as `INT` in MySQL and `NUMBER(10)` in Oracle.
+    /// Spells the type the way `dialect` expects it, for example `Integer` as `INT` in MySQL and `NUMBER(10)` in
+    /// Oracle.
     ///
     /// Types with no native equivalent are mapped to the closest one (SQLite integers
     /// are all `INTEGER`). `Unknown` returns its original text and `Missing` returns an empty string.
@@ -144,7 +145,7 @@ impl SqlType {
         }
     }
 
-    /// Severity and message for a mapping the user should know about in `d`, or `None` when the mapping is exact.
+    /// Severity and message for a mapping the user should know about in `dialect`, or `None` when the mapping is exact.
     ///
     /// Covers unknown types, `VARCHAR` without a length where the dialect needs one (a
     /// default is substituted) and Oracle's lack of a plain `TIME` type.

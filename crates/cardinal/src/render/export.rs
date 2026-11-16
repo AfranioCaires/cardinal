@@ -74,7 +74,7 @@ pub struct ImageOptions {
     pub embed: bool,
 }
 
-/// The part of `d` an export of `only` draws: those elements and everything attached to them, or all of `d` when `only` is empty.
+/// The part of `diagram` an export of `only` draws: those elements and everything attached to them, or all of `diagram` when `only` is empty.
 pub fn part(diagram: &Diagram, only: &[ElementId]) -> Diagram {
     let mut part = diagram.clone();
     if only.is_empty() {
@@ -85,7 +85,7 @@ pub fn part(diagram: &Diagram, only: &[ElementId]) -> Diagram {
     part
 }
 
-/// Renders the part of `whole` that `o` selects as a standalone SVG document sized to its bounds.
+/// Renders the part of `whole` that `image_options` selects as a standalone SVG document sized to its bounds.
 ///
 /// Text is emitted as `<text>` with a `Arial, sans-serif` fallback after the chosen family, vertically centered by an approximate baseline offset of 0.35 em.
 pub fn svg_with(whole: &Diagram, image_options: &ImageOptions) -> String {
@@ -98,7 +98,7 @@ pub fn svg_with(whole: &Diagram, image_options: &ImageOptions) -> String {
     svg_doc(diagram, image_options.transparent, &content, &metadata)
 }
 
-/// The SVG of all of `d`, with `content` added to the root's attributes and `metadata` as its first child.
+/// The SVG of all of `diagram`, with `content` added to the root's attributes and `metadata` as its first child.
 fn svg_doc(diagram: &Diagram, transparent: bool, content: &str, metadata: &str) -> String {
     svg_in(
         diagram,
@@ -109,7 +109,7 @@ fn svg_doc(diagram: &Diagram, transparent: bool, content: &str, metadata: &str) 
     )
 }
 
-/// Like [`svg_doc`], drawn in the colors of `t` over the page color `paper`, or see-through without one.
+/// Like [`svg_doc`], drawn in the colors of `tokens` over the page color `paper`, or see-through without one.
 pub(crate) fn svg_in(
     diagram: &Diagram,
     tokens: &Tokens,
@@ -345,7 +345,7 @@ fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
         .clone()
 }
 
-/// Renders the part of `d` that `o` selects to PNG bytes at `scale` times its size in diagram units (1.0 is one pixel per unit).
+/// Renders the part of `diagram` that `image_options` selects to PNG bytes at `scale` times its size in diagram units (1.0 is one pixel per unit).
 ///
 /// Fails when the SVG cannot be parsed or the image would be too large to allocate.
 pub fn png_with(
@@ -363,7 +363,8 @@ pub fn png_with(
     ))
 }
 
-/// Rasterizes the part of `whole` that `o` selects at `scale`, ignoring `o.embed`; see [`png_with`].
+/// Rasterizes the part of `whole` that `image_options` selects at `scale`, ignoring `image_options.embed`; see
+/// [`png_with`].
 pub fn pixmap_with(
     whole: &Diagram,
     image_options: &ImageOptions,
@@ -391,7 +392,7 @@ pub fn pixmap_with(
     Ok(pix)
 }
 
-/// Pixel size of a PNG export of `d` under `o` at `scale`, without rendering it.
+/// Pixel size of a PNG export of `diagram` under `image_options` at `scale`, without rendering it.
 pub fn png_size(diagram: &Diagram, image_options: &ImageOptions, scale: f32) -> (u32, u32) {
     let bounds = scene::bounds(&part(diagram, &image_options.only)).inflate(24.0);
     (

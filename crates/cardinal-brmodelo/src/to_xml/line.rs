@@ -48,7 +48,7 @@ pub(super) fn card_el(
     xml.close(tag);
 }
 
-/// True when `id` names an entity or an associative entity that exists in `d`.
+/// True when `id` names an entity or an associative entity that exists in `diagram`.
 pub(super) fn is_entity(diagram: &Diagram, id: Option<ElementId>) -> bool {
     id.and_then(|i| diagram.get(i))
         .is_some_and(|e| e.kind.is_entity())

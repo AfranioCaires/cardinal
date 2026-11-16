@@ -24,7 +24,7 @@ pub fn xml_entity(character: char) -> Option<&'static str> {
     }
 }
 
-/// `s` safe in HTML text and in attributes quoted either way: [`xml_entity`] plus `'` as `&#39;`.
+/// `text` safe in HTML text and in attributes quoted either way: [`xml_entity`] plus `'` as `&#39;`.
 pub fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
@@ -71,7 +71,7 @@ pub fn unique_name(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> Strin
     name
 }
 
-/// The text `e` shows when its content is more than [`Element::text`]: a table's name, then the `rule` line when
+/// The text `element` shows when its content is more than [`Element::text`]: a table's name, then the `rule` line when
 /// given, then one `name: type` line per field; a legend's title then its items. Other elements give their text.
 pub fn flat_text(element: &Element, rule: Option<&str>) -> String {
     match &element.kind {

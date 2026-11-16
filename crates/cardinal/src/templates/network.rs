@@ -18,7 +18,7 @@ fn device(diagram: &mut Diagram, id: &str, name: &str, ip: &str, x: f32, y: f32)
     element_id
 }
 
-/// Adds a VLAN zone filling `r`, named `name` and holding addresses `cidr`.
+/// Adds a VLAN zone filling `rect`, named `name` and holding addresses `cidr`.
 fn zone(diagram: &mut Diagram, name: &str, cidr: &str, rect: Rect) -> ElementId {
     let element_id = boxed(diagram, "net_zone", rect, name);
     if let Some(element) = diagram.get_mut(element_id) {

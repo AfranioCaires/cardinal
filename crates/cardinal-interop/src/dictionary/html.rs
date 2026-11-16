@@ -43,7 +43,7 @@ section { break-inside: avoid; page-break-inside: avoid; }
 }
 "#;
 
-/// Renders the data dictionary of `d` as one self-contained HTML page (inline CSS, no scripts).
+/// Renders the data dictionary of `diagram` as one self-contained HTML page (inline CSS, no scripts).
 ///
 /// All text is escaped. The page `lang` follows the current UI language.
 pub fn dictionary_html(diagram: &Diagram) -> String {

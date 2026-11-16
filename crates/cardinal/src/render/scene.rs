@@ -345,12 +345,12 @@ impl Ctx<'_> {
         color
     }
 
-    /// Whether `e` is drawn in its own colors rather than highlighted or faded.
+    /// Whether `element` is drawn in its own colors rather than highlighted or faded.
     fn plain(&self, element: &Element) -> bool {
         matches!(self.look(element.id), Look::Normal) && !self.paint.highlight.contains(&element.id)
     }
 
-    /// The fill of `e`: its own color, toned down toward the theme fill when a light color meets a dark theme.
+    /// The fill of `element`: its own color, toned down toward the theme fill when a light color meets a dark theme.
     fn fill_of(&self, element: &Element) -> Rgba {
         let tokens = self.paint.tokens;
         match element.style.fill.map(rgba) {
@@ -362,7 +362,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// The outline of `e`: its own border color when set and the element is drawn plainly, `base` otherwise.
+    /// The outline of `element`: its own border color when set and the element is drawn plainly, `base` otherwise.
     fn border_of(&self, element: &Element, base: Rgba) -> Rgba {
         element
             .style
@@ -372,7 +372,8 @@ impl Ctx<'_> {
             .unwrap_or(base)
     }
 
-    /// The text color of `e` over `fill`: its own color, or `base`, swapped for black or white when it would not read.
+    /// The text color of `element` over `fill`: its own color, or `base`, swapped for black or white when it would not
+    /// read.
     fn text_on(&self, element: &Element, base: Rgba, fill: Rgba) -> Rgba {
         if !self.plain(element) {
             return base;
@@ -394,7 +395,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// The text color of `e` on a line or label with no fill of its own: its own color, or `base`.
+    /// The text color of `element` on a line or label with no fill of its own: its own color, or `base`.
     fn text_color(&self, element: &Element, base: Rgba) -> Rgba {
         if !self.plain(element) {
             return base;
@@ -444,7 +445,7 @@ impl Ctx<'_> {
         }));
     }
 
-    /// The runs of `text`, a line of the text of `e`, from the element's rich text; empty when it has none.
+    /// The runs of `text`, a line of the text of `element`, from the element's rich text; empty when it has none.
     fn rich_runs(&mut self, element: &Element, text: &str) -> Vec<Run> {
         let spans = element
             .rich
@@ -531,8 +532,8 @@ impl Ctx<'_> {
         })
     }
 
-    /// Writes the text of `e` wrapped to the width of `r` at `size`, one line every `line_h`, the block centered
-    /// in `r`.
+    /// Writes the text of `element` wrapped to the width of `rect` at `size`, one line every `line_h`, the block
+    /// centered in `rect`.
     fn centered_lines(
         &mut self,
         element: &Element,
@@ -585,7 +586,7 @@ impl Ctx<'_> {
     }
 }
 
-/// Builds the primitives of `d`, in paint order: layer by layer, skipping hidden layers.
+/// Builds the primitives of `diagram`, in paint order: layer by layer, skipping hidden layers.
 ///
 /// Routes of links are computed once and shared for the whole call through `cardinal_core::route::with_routes`.
 pub fn build(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
@@ -659,7 +660,7 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
     cx.out
 }
 
-/// The Excalidraw frame holding `e`, whose bounds clip it.
+/// The Excalidraw frame holding `element`, whose bounds clip it.
 fn frame_of<'a>(diagram: &'a Diagram, element: &Element) -> Option<&'a Element> {
     element
         .owner
@@ -667,7 +668,7 @@ fn frame_of<'a>(diagram: &'a Diagram, element: &Element) -> Option<&'a Element> 
         .filter(|f| cardinal_core::shapes::is_frame(f))
 }
 
-/// Applies the outline width, dash and corner extras of `e` to its primitives from `from`.
+/// Applies the outline width, dash and corner extras of `element` to its primitives from `from`.
 ///
 /// On an Excalidraw board outlines default to 1 unit, Excalidraw's own 2 pixel pen. Lines take their dash from
 /// [`line_dash`] instead, so their arrowheads stay solid.
@@ -710,7 +711,7 @@ pub(super) fn line_dash(element: &Element, dashed: bool) -> Option<[f32; 2]> {
     }
 }
 
-/// Whether `e` is painted before the links: wide top-level text boxes and legends, and container shapes
+/// Whether `element` is painted before the links: wide top-level text boxes and legends, and container shapes
 /// such as swimlanes, UML frames and elements marked as containers, whose fill would otherwise hide the links inside them.
 fn is_background(element: &Element) -> bool {
     let wide_text = matches!(element.kind, ElementKind::Text | ElementKind::Legend { .. })
@@ -745,7 +746,7 @@ pub fn bounds(diagram: &Diagram) -> Rect {
     bounds_of(diagram, &build(diagram, &Paint::plain(&Tokens::light())))
 }
 
-/// Like [`bounds`], measuring `prims`, the primitives [`build`] made for `d` in any colors.
+/// Like [`bounds`], measuring `prims`, the primitives [`build`] made for `diagram` in any colors.
 pub fn bounds_of(diagram: &Diagram, prims: &[Prim]) -> Rect {
     let Some(elements) = cardinal_core::route::with_routes(diagram, || {
         diagram

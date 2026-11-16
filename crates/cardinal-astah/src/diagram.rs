@@ -32,7 +32,7 @@ fn meta(object: Obj<'_>) -> &str {
     text.strip_suffix("Imp").unwrap_or(text)
 }
 
-/// Whether the concrete class name of `o` contains `part`, ignoring case.
+/// Whether the concrete class name of `object` contains `part`, ignoring case.
 ///
 /// Only the concrete class is searched: Astah's superclasses have names such as `UModelElementImp` and
 /// `UNamespaceImp` that would match almost anything. Use [`Obj::is_a`] for exact superclass checks.
@@ -54,7 +54,7 @@ fn area(object: Obj) -> Option<Rect> {
 /// Presentations that have `servers` and points but are drawn as boxes or labels of their own.
 const NOT_EDGES: [&str; 2] = ["AssociationClassPresentation", "MessageCLPresentation"];
 
-/// Whether presentation `p` is a line between other presentations.
+/// Whether presentation `object` is a line between other presentations.
 fn is_edge(object: Obj) -> bool {
     object.field("servers").is_some()
         && (object.field("points").is_some() || object.field("allPoints").is_some())
@@ -92,7 +92,7 @@ impl Node {
     }
 }
 
-/// Whether classifier presentation `p` uses icon notation (`notationType` other than 0): an interface drawn as a
+/// Whether classifier presentation `object` uses icon notation (`notationType` other than 0): an interface drawn as a
 /// lollipop circle, or a stereotyped class drawn as its stereotype's icon. Actors keep the stick figure.
 fn is_icon(object: Obj, model_element: Option<Obj>) -> bool {
     object.simple_name() == "ClassifierPresentation"
@@ -133,7 +133,7 @@ fn flowchart_shape(object: Obj) -> Option<&'static str> {
         })
 }
 
-/// Whether `p` is a free drawing (rectangle, ellipse, polygon) rather than a model element.
+/// Whether `object` is a free drawing (rectangle, ellipse, polygon) rather than a model element.
 fn is_drawing(object: Obj) -> bool {
     let text = object.simple_name();
     ["Rect", "Ellipse", "Oval", "Polygon"]
@@ -141,7 +141,7 @@ fn is_drawing(object: Obj) -> bool {
         .any(|k| text.contains(k))
 }
 
-/// What node presentation `p` is drawn as in a diagram of kind `kind`.
+/// What node presentation `object` is drawn as in a diagram of kind `kind`.
 fn node_for(kind: DiagramKind, object: Obj, model_element: Option<Obj>) -> Node {
     let pres = object.simple_name();
     match pres {
@@ -331,7 +331,7 @@ fn shape_for(kind: DiagramKind, object: Obj, model_element: Option<Obj>) -> Opti
     })
 }
 
-/// `«a, b»\n` for the stereotypes of `m`, or empty.
+/// `«a, b»\n` for the stereotypes of `object`, or empty.
 fn stereotype_line(object: Obj) -> String {
     let names = stereotypes(object);
     if names.is_empty() {
@@ -363,7 +363,7 @@ fn instance_text(object: Obj) -> String {
     build::instance_text(name(object), base_name(object))
 }
 
-/// Whether `m` is an instance (an object, a node or component instance) rather than a classifier.
+/// Whether `object` is an instance (an object, a node or component instance) rather than a classifier.
 fn is_instance(object: Obj) -> bool {
     meta(object) == "UObject" || meta(object).ends_with("Instance")
 }
@@ -573,7 +573,7 @@ fn annotate(element: &mut Element, object: Obj, model_element: Option<Obj>) {
     }
 }
 
-/// The model of presentation `p`, unless it is null.
+/// The model of presentation `object`, unless it is null.
 fn model_of(object: Obj) -> Option<Obj> {
     object.obj_field("model")
 }
@@ -629,7 +629,7 @@ fn transition_label(model_element: Obj) -> String {
     }
 }
 
-/// Whether `m` carries stereotype `s`, ignoring case.
+/// Whether `object` carries stereotype `text`, ignoring case.
 fn has_stereotype(object: Obj, text: &str) -> bool {
     stereotypes(object)
         .iter()
@@ -705,7 +705,7 @@ fn relation_of(
     )
 }
 
-/// Whether any `label` of an enumeration-like field of `m` (such as a message sort) contains `part`.
+/// Whether any `label` of an enumeration-like field of `object` (such as a message sort) contains `part`.
 fn kind_label_has(object: Obj, part: &str) -> bool {
     object
         .class_data()
@@ -1212,7 +1212,8 @@ fn communication_message(diagram: &mut Diagram, presentation: Obj) -> Option<Ele
     Some(element_id)
 }
 
-/// Whether `p` is a label owned by another presentation (a role name, a multiplicity), which Cardinal draws itself.
+/// Whether `object` is a label owned by another presentation (a role name, a multiplicity), which Cardinal draws
+/// itself.
 fn is_label(object: Obj) -> bool {
     let text = object.simple_name();
     text == "LabelPresentation" || text == "QualifierBoxPresentation"

@@ -73,7 +73,7 @@ impl Workspace {
         });
     }
 
-    /// The topic whose fold button is under `p`: shown on folded topics, and on selected topics with children.
+    /// The topic whose fold button is under `point`: shown on folded topics, and on selected topics with children.
     pub(crate) fn fold_badge_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let diagram = &doc.diagram;

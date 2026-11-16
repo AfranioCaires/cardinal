@@ -71,14 +71,14 @@ fn shape_id(element: &Element) -> Option<&str> {
     }
 }
 
-/// The glyph of `e` when it is a shape of the kind of `d`, which is the diagram being written.
+/// The glyph of `element` when it is a shape of the kind of `diagram`, which is the diagram being written.
 fn glyph_in(diagram: &Diagram, element: &Element) -> Option<Glyph> {
     shapes::def(shape_id(element)?)
         .filter(|s| s.kind == diagram.kind)
         .map(|s| s.glyph)
 }
 
-/// Shapes of `d`'s own kind drawn with a glyph `keep` accepts, in list order.
+/// Shapes of `diagram`'s own kind drawn with a glyph `keep` accepts, in list order.
 fn shapes_drawn<'a>(
     diagram: &'a Diagram,
     keep: impl Fn(Glyph) -> bool + 'a,
@@ -97,7 +97,7 @@ struct Link<'a> {
 }
 
 impl<'a> Link<'a> {
-    /// Every attached line of `d`, in list order.
+    /// Every attached line of `diagram`, in list order.
     fn all(diagram: &'a Diagram) -> impl Iterator<Item = Link<'a>> {
         diagram.elements.iter().filter_map(|element| {
             let line = element.line()?;
@@ -125,7 +125,7 @@ impl<'a> Link<'a> {
     }
 }
 
-/// The text of `s` on a single line, quotes made safe.
+/// The text of `text` on a single line, quotes made safe.
 fn safe_line(text: &str) -> String {
     plain_quote(&one_line(text))
 }

@@ -10,7 +10,7 @@ use cardinal_core::{Diagram, Element, ElementId};
 
 use crate::util::{one_line, plain_quote, Namer};
 
-/// Identifiers for the C4 elements of `d`, made from their names: lowercase letters, digits and underscores,
+/// Identifiers for the C4 elements of `diagram`, made from their names: lowercase letters, digits and underscores,
 /// numbered when two names collide.
 fn ids(diagram: &Diagram) -> HashMap<ElementId, String> {
     let mut namer = Namer::separated("_");
@@ -35,12 +35,12 @@ fn ids(diagram: &Diagram) -> HashMap<ElementId, String> {
         .collect()
 }
 
-/// `s` inside double quotes, on one line with quotes inside it turned into single ones.
+/// `text` inside double quotes, on one line with quotes inside it turned into single ones.
 fn quoted(text: &str) -> String {
     format!("\"{}\"", plain_quote(text))
 }
 
-/// The C4 elements of `d` held directly by `holder` (top level when `None`), in drawing order.
+/// The C4 elements of `diagram` held directly by `holder` (top level when `None`), in drawing order.
 fn held(diagram: &Diagram, holder: Option<ElementId>) -> impl Iterator<Item = &Element> {
     diagram
         .elements
@@ -48,7 +48,7 @@ fn held(diagram: &Diagram, holder: Option<ElementId>) -> impl Iterator<Item = &E
         .filter(move |e| kind_of(e).is_some() && diagram.owner_path(e.id).get(1).copied() == holder)
 }
 
-/// The relations between C4 elements of `d`, as source, target, label and technology.
+/// The relations between C4 elements of `diagram`, as source, target, label and technology.
 fn relations<'a>(
     diagram: &'a Diagram,
     ids: &'a HashMap<ElementId, String>,
@@ -63,7 +63,7 @@ fn relations<'a>(
     })
 }
 
-/// `d` as a Mermaid C4 diagram: `C4Component` when it shows components, `C4Container` when it shows containers,
+/// `diagram` as a Mermaid C4 diagram: `C4Component` when it shows components, `C4Container` when it shows containers,
 /// else `C4Context`; boundaries become `System_Boundary` or `Container_Boundary` blocks.
 pub fn mermaid_c4(diagram: &Diagram) -> String {
     let ids = ids(diagram);
@@ -116,7 +116,7 @@ fn mermaid_level(
     }
 }
 
-/// `d` as a Structurizr DSL workspace. A system boundary becomes a software system holding the containers drawn
+/// `diagram` as a Structurizr DSL workspace. A system boundary becomes a software system holding the containers drawn
 /// in it, a container boundary a container (inside a system of the same name) holding its components, and one
 /// view shows the level the diagram draws, laid out left to right.
 pub fn structurizr(diagram: &Diagram) -> String {

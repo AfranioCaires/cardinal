@@ -10,7 +10,7 @@ use crate::workspace::Workspace;
 const MIN_DRAG_PX: f32 = 4.0;
 
 impl Workspace {
-    /// The shape an arrow end at `p` glues to: the topmost element under the pointer that lines can attach to.
+    /// The shape an arrow end at `point` glues to: the topmost element under the pointer that lines can attach to.
     pub(crate) fn glue_target(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let id = layout::hit(&doc.diagram, point, crate::canvas::HIT_PX / doc.zoom)?.id();

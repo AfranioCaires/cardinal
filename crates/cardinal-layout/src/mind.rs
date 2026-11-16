@@ -12,7 +12,7 @@ const LEVEL_GAP: f32 = 60.0;
 /// Vertical space between neighboring branches.
 const SIBLING_GAP: f32 = 14.0;
 
-/// Lays out the mind maps of `d` around their central topics, which stay where they are, and colors their
+/// Lays out the mind maps of `diagram` around their central topics, which stay where they are, and colors their
 /// branches.
 ///
 /// Main branches keep the side of the central topic they are on, unless the diagram's [`cardinal_core::extra::MIND_LAYOUT`] is

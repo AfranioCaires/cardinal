@@ -5,7 +5,7 @@ use cardinal_core::model::*;
 
 use crate::*;
 
-/// Arranges the nodes of `d` as tidy trees that follow its lines from parent (end `a`) to child (end `b`).
+/// Arranges the nodes of `diagram` as tidy trees that follow its lines from parent (end `a`) to child (end `b`).
 ///
 /// Each level gets its own column, or its own row when the diagram's [`cardinal_core::extra::TREE_DIRECTION`] is `down`; children keep their current order
 /// and sit side by side, and every parent is centered on its children. Nodes without a parent each start a tree,
@@ -64,8 +64,8 @@ struct Tree {
 }
 
 impl Tree {
-    /// The forest drawn by the lines between `nodes` of `d`. A node keeps the first parent found; lines that would
-    /// close a cycle are ignored. Siblings and roots are ordered by where they are now along the breadth axis.
+    /// The forest drawn by the lines between `nodes` of `diagram`. A node keeps the first parent found; lines that
+    /// would close a cycle are ignored. Siblings and roots are ordered by where they are now along the breadth axis.
     fn of(diagram: &Diagram, nodes: &[ElementId], horizontal: bool) -> Tree {
         let set: HashSet<ElementId> = nodes.iter().copied().collect();
         let mut parent: HashMap<ElementId, ElementId> = HashMap::new();

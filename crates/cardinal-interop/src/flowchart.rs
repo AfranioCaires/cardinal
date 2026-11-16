@@ -79,7 +79,7 @@ pub(super) const FORMS: &[Form] = &[
     form("[\\", "/]", &[]),
 ];
 
-/// Index into [`FORMS`] of the form that writes `g`.
+/// Index into [`FORMS`] of the form that writes `glyph`.
 pub(super) fn form_of_glyph(glyph: Glyph) -> usize {
     FORMS
         .iter()
@@ -91,7 +91,7 @@ pub(super) fn form_of_glyph(glyph: Glyph) -> usize {
         .unwrap_or(0)
 }
 
-/// Index into [`FORMS`] of the form that writes `e`.
+/// Index into [`FORMS`] of the form that writes `element`.
 pub(super) fn form_of(element: &Element) -> usize {
     match &element.kind {
         ElementKind::Shape { shape } => form_of_glyph(shapes::glyph(shape)),
@@ -121,12 +121,12 @@ pub(super) fn container_shape(kind: DiagramKind) -> &'static ShapeDef {
         .unwrap_or(&shapes::SHAPES[0])
 }
 
-/// Whether the writer emits `e` as a node: shapes and free text.
+/// Whether the writer emits `element` as a node: shapes and free text.
 pub(super) fn emitted(element: &Element) -> bool {
     matches!(element.kind, ElementKind::Shape { .. } | ElementKind::Text)
 }
 
-/// Whether the emitted element `e` is written as a subgraph.
+/// Whether the emitted element `element` is written as a subgraph.
 pub(super) fn is_holder(element: &Element) -> bool {
     shapes::holds_others(element)
 }

@@ -410,7 +410,8 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, tokens: &Tokens
     }
 }
 
-/// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
+/// The link badge of a box `bounds`: a small square with an arrow leaving its corner, the same size on screen at any
+/// zoom.
 fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     let rect = crate::workspace::links::badge_rect(bounds, zoom);
     let unit = 1.0 / zoom;
@@ -459,7 +460,7 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     ]));
 }
 
-/// A small padlock inside the top-right corner of `b`, the same size on screen at any zoom.
+/// A small padlock inside the top-right corner of `bounds`, the same size on screen at any zoom.
 fn lock_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     let unit = 1.0 / zoom;
     let (x, y) = (bounds.right() - 15.0 * unit, bounds.y + 4.0 * unit);

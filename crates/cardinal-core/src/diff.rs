@@ -109,7 +109,7 @@ fn content(kind: &ElementKind) -> Value {
     }
 }
 
-/// Everything about `e` the other aspects leave out, so a field added to [`Element`] counts as a detail without
+/// Everything about `element` the other aspects leave out, so a field added to [`Element`] counts as a detail without
 /// being listed here.
 fn details(element: &Element) -> Value {
     let rest = Element {

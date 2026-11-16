@@ -14,7 +14,7 @@ use cardinal_i18n::tr;
 use super::{one_line, problem_fix, Ctx, Inline, TableDdl};
 use crate::{Dialect, Fix, Problem, Severity};
 
-/// Warns that the table of element `e` has no primary key.
+/// Warns that the table of element `element` has no primary key.
 fn warn_no_pk(element: &Element, problems: &mut Vec<Problem>) {
     problem_fix(
         problems,
@@ -26,7 +26,7 @@ fn warn_no_pk(element: &Element, problems: &mut Vec<Problem>) {
 }
 
 impl Ctx<'_> {
-    /// Renders `t`, the table of element `e`, as a [`TableDdl`] for the context's dialect.
+    /// Renders `table`, the table of element `element`, as a [`TableDdl`] for the context's dialect.
     ///
     /// Problems found (no fields, no primary key, bad foreign keys, column notes) are
     /// appended to `problems`; the statements are produced regardless.
@@ -45,7 +45,7 @@ impl Ctx<'_> {
         out
     }
 
-    /// One `CREATE INDEX` per foreign key of `t` that no primary or unique key starts with, when the diagram's
+    /// One `CREATE INDEX` per foreign key of `table` that no primary or unique key starts with, when the diagram's
     /// [`cardinal_core::extra::INDEX_FOREIGN_KEYS`] is on.
     pub fn fk_indexes(&self, element: &Element, table: &Table) -> Vec<String> {
         let on = cardinal_core::extra::indexes_foreign_keys(&self.diagram.extra);
@@ -150,7 +150,7 @@ impl Ctx<'_> {
         out
     }
 
-    /// Non-separator fields of `t` with their indices; reports an error when there are none.
+    /// Non-separator fields of `table` with their indices; reports an error when there are none.
     fn visible_columns<'t>(
         &self,
         element: &Element,
@@ -208,7 +208,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// Renders `t` for a dialect-specific target, creating it as `tref` instead of its own name.
+    /// Renders `table` for a dialect-specific target, creating it as `tref` instead of its own name.
     ///
     /// A single-column primary key is written inline when it is unnamed, or when the
     /// dialect is SQLite and the column auto-increments (SQLite only accepts `AUTOINCREMENT`

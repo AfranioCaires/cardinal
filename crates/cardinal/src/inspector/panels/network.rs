@@ -17,7 +17,7 @@ const FIBER: Color = Color(0xe8, 0x89, 0x0c, 255);
 /// Speeds offered as one-click labels for a cable.
 const SPEEDS: [&str; 4] = ["100 Mb", "1 Gb", "10 Gb", "40 Gb"];
 
-/// Which of [`CABLES`] line `e` is drawn as.
+/// Which of [`CABLES`] line `element` is drawn as.
 fn cable_of(element: &Element) -> usize {
     let dashed = element.line().is_some_and(|l| l.dashed);
     let fiber = element.style.border == Some(FIBER);

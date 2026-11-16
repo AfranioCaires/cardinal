@@ -14,8 +14,8 @@ const PEN: Rgba = Rgba {
     a: 1.0,
 };
 
-/// Draws Event Storming sticky note `e` of kind `k`: paper in the method's color (or the fill picked for it) with
-/// a soft shadow, its kind written small in the corner and its text centered, with a mark on hotspots.
+/// Draws Event Storming sticky note `element` of kind `sticky`: paper in the method's color (or the fill picked for it)
+/// with a soft shadow, its kind written small in the corner and its text centered, with a mark on hotspots.
 pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &Style) {
     let bounds = style.bounds;
     let paper = element

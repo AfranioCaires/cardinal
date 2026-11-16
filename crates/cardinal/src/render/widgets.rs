@@ -25,7 +25,7 @@ pub const SAMPLE_TABS: &str = "A | B | C";
 /// Rows of the sample table.
 pub const SAMPLE_TABLE: &str = "a | b\nc | d";
 
-/// Height of the bar at the top of `w`: the title bar, tool bar or tab strip, or zero.
+/// Height of the bar at the top of `widget`: the title bar, tool bar or tab strip, or zero.
 fn bar(widget: Widget, rect: Rect) -> f32 {
     let h = match widget {
         Widget::Window => TITLE_H,
@@ -36,7 +36,7 @@ fn bar(widget: Widget, rect: Rect) -> f32 {
     h.min(rect.h * 0.3)
 }
 
-/// Side of the mark of a check box, radio button or switch drawn in `r`.
+/// Side of the mark of a check box, radio button or switch drawn in `rect`.
 fn mark(rect: Rect) -> f32 {
     MARK.min(rect.h)
 }
@@ -59,7 +59,7 @@ pub fn tab_names(text: &str) -> Vec<&str> {
     names
 }
 
-/// The tabs of a strip of `count` tabs over `r`, left to right.
+/// The tabs of a strip of `count` tabs over `rect`, left to right.
 pub fn tab_rects(rect: Rect, count: usize) -> Vec<Rect> {
     let h = bar(Widget::Tabs, rect);
     let w = (rect.w / count.max(1) as f32).min(TAB_W);
@@ -68,7 +68,7 @@ pub fn tab_rects(rect: Rect, count: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// Row height and number of rows of a table with `lines` text lines drawn in `r`: rows keep their height and empty
+/// Row height and number of rows of a table with `lines` text lines drawn in `rect`: rows keep their height and empty
 /// ones fill the rest, unless the text needs more rows than fit.
 pub fn table_rows(rect: Rect, lines: usize) -> (f32, usize) {
     let fit = ((rect.h / ROW_H).floor() as usize).max(1);
@@ -88,8 +88,8 @@ pub fn table_columns(text: &str) -> usize {
         .max(1)
 }
 
-/// The parts of widget `w` drawn in `area`, with `text` laying out tabs and table rows and `icon` naming the symbol
-/// of an icon.
+/// The parts of widget `widget` drawn in `area`, with `text` laying out tabs and table rows and `icon` naming the
+/// symbol of an icon.
 pub fn parts(widget: Widget, area: Rect, text: &str, icon: &str) -> Vec<Part> {
     let at = Point::new;
     let cy = area.center().y;
@@ -241,7 +241,7 @@ pub fn parts(widget: Widget, area: Rect, text: &str, icon: &str) -> Vec<Part> {
     }
 }
 
-/// The strokes of icon `name` (one of [`cardinal_core::shapes::UI_ICONS`]) inside the square centered in `r`.
+/// The strokes of icon `name` (one of [`cardinal_core::shapes::UI_ICONS`]) inside the square centered in `rect`.
 fn symbol(name: &str, rect: Rect) -> Vec<Part> {
     let side = rect.w.min(rect.h);
     let bounds = Rect::new(
@@ -340,7 +340,7 @@ fn symbol(name: &str, rect: Rect) -> Vec<Part> {
     }
 }
 
-/// Where the text of widget `w` drawn in `r` goes, for the label and the inline editor.
+/// Where the text of widget `widget` drawn in `rect` goes, for the label and the inline editor.
 pub fn label_rect(widget: Widget, rect: Rect) -> Rect {
     let side = mark(rect);
     match widget {

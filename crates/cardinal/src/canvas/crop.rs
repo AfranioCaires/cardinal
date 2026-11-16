@@ -7,7 +7,7 @@ use crate::render::scene::{Prim, Stroke, DASH};
 use crate::theme::Tokens;
 use crate::workspace::{Tone, Workspace};
 
-/// The crop of `e`, or the whole of its image when it has none; `None` when its image doesn't decode.
+/// The crop of `element`, or the whole of its image when it has none; `None` when its image doesn't decode.
 fn crop_of(element: &Element) -> Option<Crop> {
     if let Some(crop) = element.crop {
         return Some(crop);
@@ -76,7 +76,7 @@ impl Workspace {
     }
 
     /// Moves the edge or corner `handle` of the part of image `id` shown, from `orig` by the pointer's travel from
-    /// `start` to `p`, keeping it inside the whole image.
+    /// `start` to `point`, keeping it inside the whole image.
     pub(crate) fn drag_crop(
         &mut self,
         id: ElementId,

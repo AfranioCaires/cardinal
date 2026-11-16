@@ -18,7 +18,7 @@ pub(crate) use conceptual::walk;
 pub(crate) use logical::derived_constraints;
 use logical::logical;
 
-/// Quotes `s` as a DSL string, escaping `"`, `\\`, newline, carriage return and tab.
+/// Quotes `value` as a DSL string, escaping `"`, `\\`, newline, carriage return and tab.
 pub(crate) fn quote(value: &str) -> String {
     let mut text = String::with_capacity(value.len() + 2);
     text.push('"');
@@ -36,7 +36,7 @@ pub(crate) fn quote(value: &str) -> String {
     text
 }
 
-/// True when `s` can be written without quotes.
+/// True when `text` can be written without quotes.
 fn is_word(text: &str) -> bool {
     !text.is_empty() && text.chars().all(is_ident_char)
 }
@@ -105,7 +105,7 @@ fn header(out: &mut String, diagram: &Diagram, kind: &str) {
     }
 }
 
-/// Prints `d` as canonical DSL text in English keywords.
+/// Prints `diagram` as canonical DSL text in English keywords.
 ///
 /// Conceptual and logical diagrams round-trip: parsing the output gives a diagram that prints identically.
 /// Other kinds are not representable, so only a comment, an empty conceptual header and the text notes and legends are written.

@@ -47,7 +47,7 @@ impl Workspace {
         self.view().map(|v| v.to_diagram(point)).unwrap_or_default()
     }
 
-    /// The resize handle under `p`, as (element, handle index, original bounds), or `None`.
+    /// The resize handle under `point`, as (element, handle index, original bounds), or `None`.
     ///
     /// Only a lone selected, resizable element shows handles, and only while the Select tool is active. The grab area is
     /// the handle size or 4 pixels, whichever is larger.
@@ -210,7 +210,7 @@ impl Workspace {
         }
     }
 
-    /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `p`, topmost first. This decides whose link ports appear. Only in Select mode.
+    /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `point`, topmost first. This decides whose link ports appear. Only in Select mode.
     pub(crate) fn port_owner_near(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         if self.tool != Tool::Select || doc.diagram.kind.spec().free_lines {
@@ -228,7 +228,7 @@ impl Workspace {
             .map(|e| e.id)
     }
 
-    /// The element whose link port lies under `p`, if the ports are currently shown and `p` is within a port plus 2 pixels.
+    /// The element whose link port lies under `point`, if the ports are currently shown and `point` is within a port plus 2 pixels.
     pub(crate) fn port_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let id = self.port_owner.or_else(|| self.port_owner_near(point))?;

@@ -38,7 +38,7 @@ pub fn referencing_type(ty: &str) -> String {
     }
 }
 
-/// Splits `s` on whitespace, keeping quoted strings and parenthesised groups as single tokens.
+/// Splits `text` on whitespace, keeping quoted strings and parenthesised groups as single tokens.
 fn tokens(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -137,9 +137,9 @@ impl Complement {
         complement
     }
 
-    /// Removes the auto-increment clauses from `s` and returns the rest, so the generators can express them through the type instead (`SERIAL`, `AUTOINCREMENT`).
+    /// Removes the auto-increment clauses from `text` and returns the rest, so the generators can express them through the type instead (`SERIAL`, `AUTOINCREMENT`).
     ///
-    /// Returns `s` trimmed when there is nothing to remove.
+    /// Returns `text` trimmed when there is nothing to remove.
     pub fn strip_auto(text: &str) -> String {
         let complement = Complement::parse(text);
         if !complement.auto_increment {

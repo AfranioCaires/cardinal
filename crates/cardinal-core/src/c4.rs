@@ -6,7 +6,7 @@ use crate::geom::Rect;
 use crate::model::*;
 use crate::shapes::{self, Glyph, C4};
 
-/// The C4 element `e` is, when it is one.
+/// The C4 element `element` is, when it is one.
 pub fn kind_of(element: &Element) -> Option<C4> {
     match &element.kind {
         ElementKind::Shape { shape } => match shapes::glyph(shape) {
@@ -17,7 +17,7 @@ pub fn kind_of(element: &Element) -> Option<C4> {
     }
 }
 
-/// The id of the shape that draws C4 element kind `k`.
+/// The id of the shape that draws C4 element kind `c4`.
 pub fn shape_id(c4: C4) -> &'static str {
     shapes::SHAPES
         .iter()
@@ -38,7 +38,7 @@ pub const MACROS: &[(C4, &str)] = &[
     (C4::Boundary, "Container_Boundary"),
 ];
 
-/// The macro element kind `k` is written with; `container` picks the container boundary over the system one.
+/// The macro element kind `c4` is written with; `container` picks the container boundary over the system one.
 pub fn macro_name(c4: C4, container: bool) -> &'static str {
     MACROS
         .iter()
@@ -55,12 +55,12 @@ pub fn from_macro(name: &str) -> Option<(C4, bool)> {
         .map(|&(k, m)| (k, m == "Container_Boundary"))
 }
 
-/// The name of C4 element `e`: the first line of its text.
+/// The name of C4 element `element`: the first line of its text.
 pub fn name(element: &Element) -> &str {
     element.text.lines().next().unwrap_or("").trim()
 }
 
-/// The description of C4 element `e`: the lines of its text after the name, joined.
+/// The description of C4 element `element`: the lines of its text after the name, joined.
 pub fn description(element: &Element) -> String {
     element
         .text
@@ -72,12 +72,12 @@ pub fn description(element: &Element) -> String {
         .join(" ")
 }
 
-/// The technology of C4 element `e`, possibly empty.
+/// The technology of C4 element `element`, possibly empty.
 pub fn tech(element: &Element) -> &str {
     element.extra.get(TECH).map_or("", |t| t.trim())
 }
 
-/// The bracketed type line under the name of C4 element `e`, such as `[Container: React]`.
+/// The bracketed type line under the name of C4 element `element`, such as `[Container: React]`.
 pub fn type_line(element: &Element) -> String {
     let Some(c4) = kind_of(element) else {
         return String::new();
@@ -100,7 +100,7 @@ pub fn type_line(element: &Element) -> String {
     format!("[{word}: {text}]")
 }
 
-/// The level a diagram zoomed in from element kind `k` shows, or `None` when `k` has nothing inside to show.
+/// The level a diagram zoomed in from element kind `c4` shows, or `None` when `c4` has nothing inside to show.
 pub fn level_below(c4: C4) -> Option<&'static str> {
     match c4 {
         C4::System => Some(tr!("core.c4.level_containers")),
@@ -112,7 +112,7 @@ pub fn level_below(c4: C4) -> Option<&'static str> {
 /// Space between the boundary of a zoomed-in diagram and the neighbors drawn around it.
 const AROUND: f32 = 180.0;
 
-/// A new C4 diagram one level below element `id` of `d`: a boundary named after the element holding nothing yet,
+/// A new C4 diagram one level below element `id` of `diagram`: a boundary named after the element holding nothing yet,
 /// with the people and systems linked to the element copied around it and linked to the boundary the same way,
 /// sources on the left and targets on the right. Returns the diagram and the boundary, or `None` when the element
 /// has no level below.

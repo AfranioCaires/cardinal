@@ -16,7 +16,7 @@ use crate::ui::{self};
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// Returns the sections of the inspector for element `e`, in display order.
+    /// Returns the sections of the inspector for element `element`, in display order.
     pub(super) fn panel_element(
         &self,
         tokens: &Tokens,

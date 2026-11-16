@@ -47,7 +47,7 @@ impl FkParts {
     }
 }
 
-/// The `ON DELETE` and `ON UPDATE` clauses of `c` exactly as typed, as the generic dialect writes them.
+/// The `ON DELETE` and `ON UPDATE` clauses of `constraint` exactly as typed, as the generic dialect writes them.
 fn verbatim_actions(constraint: &Constraint) -> Vec<String> {
     [
         ("DELETE", &constraint.on_delete),
@@ -155,7 +155,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// Resolves constraint `c` (position `ci` in `t`) into [`FkParts`].
+    /// Resolves constraint `constraint` (position `ci` in `table`) into [`FkParts`].
     ///
     /// When the constraint points at no table an error is reported and the result is `None`, except in the
     /// generic dialect, which still writes the key with a `??? (???)` placeholder for the target.

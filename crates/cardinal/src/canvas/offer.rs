@@ -32,7 +32,7 @@ impl Offer {
             || self.service.is_some()
     }
 
-    /// What `e` takes, in a diagram of kind `kind`.
+    /// What `element` takes, in a diagram of kind `kind`.
     ///
     /// Lines take a color and their pen; images a border and their corners; a bare service icon only its service,
     /// since it is drawn in the service's own colors; text, cardinalities, legends and groups nothing of their own;
@@ -74,7 +74,7 @@ impl Offer {
         }
     }
 
-    /// What both `self` and `o` take.
+    /// What both `self` and `offer` take.
     fn and(self, offer: Self) -> Self {
         Self {
             fill: self.fill && offer.fill,

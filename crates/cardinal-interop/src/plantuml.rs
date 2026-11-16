@@ -8,7 +8,7 @@ use cardinal_core::*;
 use crate::graph;
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports `d` as PlantUML: the matching UML diagram for the UML kinds, otherwise the logical tables as an
+/// Exports `diagram` as PlantUML: the matching UML diagram for the UML kinds, otherwise the logical tables as an
 /// entity-relationship diagram.
 ///
 /// Primary-key fields come first, above a `--` rule. Columns carry `PK`, `FK` and `UQ` stereotypes and a

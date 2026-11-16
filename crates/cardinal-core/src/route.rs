@@ -46,9 +46,9 @@ thread_local! {
     static MEMO: RefCell<Option<(usize, HashMap<ElementId, Vec<Point>>)>> = const { RefCell::new(None) };
 }
 
-/// The route of `le` remembered by the [`with_routes`] call running on `d`, or else `compute`'s, remembered.
+/// The route of `le` remembered by the [`with_routes`] call running on `diagram`, or else `compute`'s, remembered.
 ///
-/// Only elements of `d` itself are remembered, so a preview line that borrows an id is never mixed up with it.
+/// Only elements of `diagram` itself are remembered, so a preview line that borrows an id is never mixed up with it.
 pub(crate) fn memo(
     diagram: &Diagram,
     le: &Element,
@@ -186,7 +186,7 @@ pub fn lookup(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
         .cloned()
 }
 
-/// Runs `run` with the routes of `d` computed once and shared by every [`crate::layout::route`] call inside.
+/// Runs `run` with the routes of `diagram` computed once and shared by every [`crate::layout::route`] call inside.
 ///
 /// Call sites that route many lines in a row (hit testing, painting) should wrap
 /// the loop. Nesting is allowed and the previous pin is restored afterwards.

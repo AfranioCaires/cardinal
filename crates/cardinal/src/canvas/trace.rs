@@ -13,7 +13,7 @@ const MIN_STEP_PX: f32 = 2.0;
 const ERASE_REACH_PX: f32 = 6.0;
 
 impl Workspace {
-    /// Starts erasing at `p`, catching whatever is under it.
+    /// Starts erasing at `point`, catching whatever is under it.
     pub(crate) fn begin_erase(&mut self, point: Point) {
         self.drag = Drag::Erase {
             pts: vec![point],
@@ -22,7 +22,7 @@ impl Workspace {
         self.catch_at(point);
     }
 
-    /// Extends the eraser or lasso trail to `p`. The eraser catches what lies along the way since the last point.
+    /// Extends the eraser or lasso trail to `point`. The eraser catches what lies along the way since the last point.
     pub(crate) fn extend_trace(&mut self, point: Point, cx: &mut Context<Self>) {
         let zoom = self.doc().map_or(1.0, |d| d.zoom);
         let (Drag::Erase { pts, .. } | Drag::Lasso { pts, .. }) = &mut self.drag else {
@@ -47,7 +47,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Adds the element under `p` to what the eraser will remove: the whole group when it belongs to one.
+    /// Adds the element under `point` to what the eraser will remove: the whole group when it belongs to one.
     fn catch_at(&mut self, point: Point) {
         let Some(doc) = self.doc() else { return };
         let diagram = &doc.diagram;
@@ -147,8 +147,8 @@ impl Workspace {
     }
 }
 
-/// The pickable elements of `d` inside the polygon `pts`: shapes whose middle it surrounds, lines whose whole route
-/// it does. Cardinality labels follow their line and groups their members.
+/// The pickable elements of `diagram` inside the polygon `pts`: shapes whose middle it surrounds, lines whose whole
+/// route it does. Cardinality labels follow their line and groups their members.
 fn surrounded(diagram: &Diagram, pts: &[Point]) -> Vec<ElementId> {
     cardinal_core::route::with_routes(diagram, || {
         diagram
@@ -167,7 +167,7 @@ fn surrounded(diagram: &Diagram, pts: &[Point]) -> Vec<ElementId> {
     })
 }
 
-/// Whether `p` is inside the polygon `poly`, by even-odd ray casting.
+/// Whether `point` is inside the polygon `poly`, by even-odd ray casting.
 fn inside(poly: &[Point], point: Point) -> bool {
     let mut on = false;
     let mut j = poly.len() - 1;

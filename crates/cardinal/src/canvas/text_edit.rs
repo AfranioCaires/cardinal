@@ -26,7 +26,7 @@ pub(crate) struct TextDraft {
     pub width: f32,
 }
 
-/// Whether the label of `e` is written straight on the canvas by a double click: text, ER shapes, table names,
+/// Whether the label of `element` is written straight on the canvas by a double click: text, ER shapes, table names,
 /// free shapes and the label in the middle of a line. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
 pub(crate) fn editable_in_place(element: &cardinal_core::Element) -> bool {
     let kind = matches!(
@@ -85,7 +85,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Starts new bare text with its top left corner at `p`, as Excalidraw's text tool does.
+    /// Starts new bare text with its top left corner at `point`, as Excalidraw's text tool does.
     pub(crate) fn write_text_at(
         &mut self,
         point: Point,

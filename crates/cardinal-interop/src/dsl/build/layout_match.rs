@@ -257,7 +257,7 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
     fresh
 }
 
-/// Rewrites element ids in `d` through `m`, including every reference to another element.
+/// Rewrites element ids in `diagram` through `ids`, including every reference to another element.
 fn remap(diagram: &mut Diagram, ids: &HashMap<ElementId, ElementId>) {
     let map_id = |id: Option<ElementId>| id.map(|i| ids.get(&i).copied().unwrap_or(i));
     for element in diagram.elements.iter_mut() {

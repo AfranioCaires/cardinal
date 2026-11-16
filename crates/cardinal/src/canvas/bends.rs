@@ -35,7 +35,7 @@ fn control(diagram: &Diagram, element: &Element) -> Vec<Point> {
     pts
 }
 
-/// Where the bend handles of `e` sit, each with what dragging it does. On a curve drawn through its bends, as on
+/// Where the bend handles of `element` sit, each with what dragging it does. On a curve drawn through its bends, as on
 /// Excalidraw boards, the handles that add a bend sit on the curve halfway between two bends.
 pub fn handles(diagram: &Diagram, element: &Element) -> Vec<(Point, Bend)> {
     let pts = control(diagram, element);
@@ -77,7 +77,7 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    /// The bend handle under `p`, within 6 pixels.
+    /// The bend handle under `point`, within 6 pixels.
     pub(crate) fn bend_at(&self, point: Point) -> Option<(ElementId, Bend)> {
         let (diagram, element) = self.bendable()?;
         let zoom = self.doc()?.zoom;

@@ -15,7 +15,7 @@ use crate::format::{
 };
 use crate::keys;
 
-/// Writes `d` as an Excalidraw scene.
+/// Writes `diagram` as an Excalidraw scene.
 ///
 /// Free shapes become rectangles, ellipses and diamonds by their outline; every other boxed element, such as
 /// an entity or a table, becomes a rectangle with its text. Labels become text bound to their container, lines
@@ -197,7 +197,7 @@ impl<'a> Writer<'a> {
         map
     }
 
-    /// The groups `e` belongs to, innermost first.
+    /// The groups `element` belongs to, innermost first.
     fn groups(&self, element: &Element) -> Vec<String> {
         let mut out = Vec::new();
         let mut at = element.owner;
@@ -210,7 +210,7 @@ impl<'a> Writer<'a> {
         out
     }
 
-    /// The frame holding `e`: its owner when that is a frame or a free container.
+    /// The frame holding `element`: its owner when that is a frame or a free container.
     fn frame(&self, element: &Element) -> Value {
         element
             .owner
@@ -234,7 +234,7 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// The id of the text element written for the label of `e`.
+    /// The id of the text element written for the label of `element`.
     fn text_id(&self, element: &Element) -> String {
         format!("{}-text", self.ids[&element.id])
     }
@@ -521,7 +521,7 @@ impl<'a> Writer<'a> {
     }
 }
 
-/// Whether `e` is written as an Excalidraw frame: a frame, or the free container frames were read as before.
+/// Whether `element` is written as an Excalidraw frame: a frame, or the free container frames were read as before.
 fn writes_frame(element: &Element) -> bool {
     cardinal_core::shapes::is_frame(element)
         || matches!(&element.kind, ElementKind::Shape { shape } if shape == "free_container")

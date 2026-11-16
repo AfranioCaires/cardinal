@@ -5,7 +5,7 @@ use cardinal_core::{has_children, ConstraintKind, Element, Point, Rect, Table};
 use super::table::{frame, muted};
 use super::*;
 
-/// Appends the primitives of collection `e` with data `tb`: the table box, then one row per visible field,
+/// Appends the primitives of collection `element` with data `tb`: the table box, then one row per visible field,
 /// indented by its depth, with a disclosure triangle on fields that hold nested ones and the collection a
 /// reference points to in place of its type.
 pub(super) fn collection(cx: &mut Ctx, element: &Element, tb: &Table, style: &Style) {
@@ -64,7 +64,7 @@ fn target(diagram: &cardinal_core::Diagram, tb: &Table, i: usize) -> Option<(Str
     Some((name, embedded))
 }
 
-/// A small filled triangle centered on `c`: pointing right when `closed`, down when open.
+/// A small filled triangle centered on `point`: pointing right when `closed`, down when open.
 fn disclosure(cx: &mut Ctx, point: Point, closed: bool, color: Rgba) {
     let h = 3.5;
     let pts = [

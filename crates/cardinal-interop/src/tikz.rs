@@ -128,7 +128,7 @@ fn font_style(element: &Element, bold_default: bool) -> String {
     }
 }
 
-/// Exports `d` as a `tikzpicture`.
+/// Exports `diagram` as a `tikzpicture`.
 ///
 /// Draw order is lines, then shapes, then cardinality labels, so labels sit on top of the lines they annotate.
 /// Geometry matches the canvas because it comes from [`cardinal_core::layout`].

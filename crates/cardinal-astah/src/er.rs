@@ -13,7 +13,7 @@ use cardinal_readers::javaser::{Handle, Obj};
 
 use crate::model::{definition, list, name, tagged_values, text, type_name};
 
-/// Names of the `UConstraint`s on `o`, upper-cased.
+/// Names of the `UConstraint`s on `object`, upper-cased.
 fn constraint_names(object: Obj) -> Vec<String> {
     list(object, "constraint")
         .into_iter()

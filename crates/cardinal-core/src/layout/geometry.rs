@@ -161,7 +161,7 @@ pub(crate) fn seg_intersect(
     ((0.0..=1.0).contains(&fraction) && (0.0..=1.0).contains(&other_fraction)).then_some(fraction)
 }
 
-/// Where the segment from `from` toward `toward` meets the outline `o`.
+/// Where the segment from `from` toward `toward` meets the outline `outline`.
 ///
 /// For an ellipse the point is on the ray from the center toward `toward` and `from`
 /// is ignored. For polygons it is the intersection farthest along the segment, and `from`

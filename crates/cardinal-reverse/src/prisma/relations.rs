@@ -5,7 +5,8 @@ use super::parse::Parsed;
 use super::syntax::{list_items, unquote, PModel};
 use crate::schema::{ForeignKeyDef, KeyDef, SchemaTable};
 
-/// Adds the block-level keys of `m` to `t`, and a foreign key for each relation field that names its `fields`.
+/// Adds the block-level keys of `p_model` to `schema_table`, and a foreign key for each relation field that names its
+/// `fields`.
 ///
 /// Only the owning side of a relation (the one with `fields:` and `references:`) yields a key.
 /// Field names are translated to column names through `@map`.

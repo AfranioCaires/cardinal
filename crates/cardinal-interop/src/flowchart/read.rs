@@ -177,7 +177,7 @@ fn heading(text: &str, flow: &mut Flow) -> Result<(), usize> {
     Ok(())
 }
 
-/// Reads one statement. On failure returns the byte offset in `s` where reading stopped.
+/// Reads one statement. On failure returns the byte offset in `text` where reading stopped.
 fn statement(
     text: &str,
     line_number: usize,

@@ -299,7 +299,7 @@ pub(crate) fn read_sides(style_map: &StyleMap) -> Sides {
     }
 }
 
-/// Turns `s` into a partial rectangle bordering `sides`, unless it names a stencil other than a rectangle,
+/// Turns `style_map` into a partial rectangle bordering `sides`, unless it names a stencil other than a rectangle,
 /// which draw.io cannot draw with single borders.
 pub(crate) fn write_sides(style_map: &mut StyleMap, sides: Sides) {
     let name = shape_name(style_map);

@@ -8,7 +8,7 @@ use crate::workspace::{Drag, Workspace};
 const MIN_STEP_PX: f32 = 2.0;
 
 impl Workspace {
-    /// Adds `p` to the stroke being drawn, unless it is too close to the last point.
+    /// Adds `point` to the stroke being drawn, unless it is too close to the last point.
     pub(crate) fn extend_stroke(&mut self, point: Point, cx: &mut Context<Self>) {
         let zoom = self.doc().map_or(1.0, |d| d.zoom);
         let Drag::Pen { pts } = &mut self.drag else {

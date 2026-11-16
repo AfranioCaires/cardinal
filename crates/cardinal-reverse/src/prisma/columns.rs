@@ -14,7 +14,8 @@ use crate::schema::{KeyDef, SchemaColumn, SchemaTable};
 use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
 
-/// Appends a column to `t` for every non-relation field of `m`, and sets the field's `@id` and `@unique` keys.
+/// Appends a column to `schema_table` for every non-relation field of `p_model`, and sets the field's `@id` and
+/// `@unique` keys.
 ///
 /// Enums that were used are recorded in `used_enums` for the caller to warn about.
 pub(super) fn add_columns<'a>(

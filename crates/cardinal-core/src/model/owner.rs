@@ -47,7 +47,7 @@ impl Layer {
 }
 
 impl Diagram {
-    /// Position of `e`'s layer in [`Diagram::layers`]. Elements without a layer, or on one that no longer exists, are on the first.
+    /// Position of `element`'s layer in [`Diagram::layers`]. Elements without a layer, or on one that no longer exists, are on the first.
     pub fn layer_index(&self, element: &Element) -> usize {
         element
             .layer
@@ -59,12 +59,12 @@ impl Diagram {
         self.layers.get(self.layer_index(element))
     }
 
-    /// Whether `e` is drawn, which it is unless its layer is hidden or it sits in a folded mind map branch.
+    /// Whether `element` is drawn, which it is unless its layer is hidden or it sits in a folded mind map branch.
     pub fn shown(&self, element: &Element) -> bool {
         !self.layer_of(element).is_some_and(|l| l.hidden) && !crate::extra::folded(&element.extra)
     }
 
-    /// Whether the canvas may pick `e`: drawn, not locked itself and not on a locked layer.
+    /// Whether the canvas may pick `element`: drawn, not locked itself and not on a locked layer.
     pub fn pickable(&self, element: &Element) -> bool {
         !element.locked
             && !crate::extra::folded(&element.extra)
@@ -73,8 +73,8 @@ impl Diagram {
                 .is_none_or(|l| !l.hidden && !l.locked)
     }
 
-    /// Whether a marquee or Select All takes `e` on its own: [pickable](Self::pickable), and neither a cardinality
-    /// label (it goes with its line) nor a group (its members are taken instead).
+    /// Whether a marquee or Select All takes `element` on its own: [pickable](Self::pickable), and neither a
+    /// cardinality label (it goes with its line) nor a group (its members are taken instead).
     pub fn selectable(&self, element: &Element) -> bool {
         !matches!(
             element.kind,
@@ -250,7 +250,7 @@ impl Diagram {
         self.elements.retain(|e| !empty.contains(&e.id));
     }
 
-    /// The topmost shown container whose box holds `p`, ignoring the elements in `skip`.
+    /// The topmost shown container whose box holds `point`, ignoring the elements in `skip`.
     pub fn container_at(&self, point: Point, skip: &HashSet<ElementId>) -> Option<ElementId> {
         self.elements
             .iter()

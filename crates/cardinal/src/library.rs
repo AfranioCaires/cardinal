@@ -18,7 +18,7 @@ pub struct Item {
 }
 
 impl Item {
-    /// The elements `ids` of `d` and everything attached to or held by them, named `name`. `None` when nothing is picked.
+    /// The elements `ids` of `diagram` and everything attached to or held by them, named `name`. `None` when nothing is picked.
     pub fn from_selection(diagram: &Diagram, ids: &[ElementId], name: String) -> Option<Item> {
         let picked = layout::closure(diagram, ids);
         let els: Vec<Element> = diagram

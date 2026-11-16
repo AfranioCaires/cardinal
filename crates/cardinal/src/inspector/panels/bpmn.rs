@@ -12,7 +12,7 @@ use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, SharedStrin
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// The localized name of trigger `t`.
+/// The localized name of trigger `trigger`.
 fn trigger_label(trigger: Trigger) -> &'static str {
     match trigger {
         Trigger::None => tr!("inspector.bpmn.trigger_none"),
@@ -22,7 +22,7 @@ fn trigger_label(trigger: Trigger) -> &'static str {
     }
 }
 
-/// The localized name of gateway kind `g`.
+/// The localized name of gateway kind `gateway`.
 fn gateway_label(gateway: Gateway) -> &'static str {
     match gateway {
         Gateway::Exclusive => tr!("inspector.bpmn.exclusive"),
@@ -31,7 +31,7 @@ fn gateway_label(gateway: Gateway) -> &'static str {
     }
 }
 
-/// The localized name of task type `t`.
+/// The localized name of task type `task_type`.
 fn task_label(task_type: TaskType) -> &'static str {
     match task_type {
         TaskType::None => tr!("inspector.bpmn.task_none"),
@@ -92,7 +92,7 @@ impl Workspace {
         }
     }
 
-    /// Position and trigger pickers of BPMN event `e` at position `k`.
+    /// Position and trigger pickers of BPMN event `element` at position `k`.
     fn bpmn_event(
         &self,
         tokens: &Tokens,
@@ -167,7 +167,7 @@ impl Workspace {
         )
     }
 
-    /// Chips picking the type of BPMN task `e`.
+    /// Chips picking the type of BPMN task `element`.
     fn bpmn_task(
         &self,
         tokens: &Tokens,

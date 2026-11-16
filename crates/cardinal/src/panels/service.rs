@@ -14,7 +14,7 @@ fn unnamed(element: &Element, shape: &str) -> bool {
     element.text.is_empty() || element.text == default || element.text == product
 }
 
-/// The id of the shape `e` is, when it can stand for a service.
+/// The id of the shape `element` is, when it can stand for a service.
 pub(crate) fn service_shape(element: &Element) -> Option<&str> {
     match &element.kind {
         ElementKind::Shape { shape }
@@ -26,7 +26,7 @@ pub(crate) fn service_shape(element: &Element) -> Option<&str> {
     }
 }
 
-/// The service shape of `e` when a diagram of kind `kind` lets it pick a service: system design diagrams let any
+/// The service shape of `element` when a diagram of kind `kind` lets it pick a service: system design diagrams let any
 /// service shape, the others only one already bound to a service.
 pub(crate) fn bindable_shape(element: &Element, kind: DiagramKind) -> Option<&str> {
     service_shape(element).filter(|_| {

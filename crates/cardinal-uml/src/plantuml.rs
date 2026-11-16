@@ -369,7 +369,7 @@ enum Form {
     Lollipop,
 }
 
-/// A name at the start of `s`: its text, how it was written and what follows.
+/// A name at the start of `input`: its text, how it was written and what follows.
 fn take_name(input: &str) -> Option<(String, Form, &str)> {
     let input = input.trim_start();
     let closing = |open: char, close: char, form: Form| -> Option<(String, Form, &str)> {
@@ -458,7 +458,7 @@ fn quoted(input: &str) -> (String, &str) {
     (String::new(), input)
 }
 
-/// The arrow at the start of `s`, normalized, and what follows.
+/// The arrow at the start of `input`, normalized, and what follows.
 fn take_arrow(input: &str) -> Option<(String, &str)> {
     let text = input.trim_start();
     let mut out = String::new();
@@ -574,7 +574,7 @@ fn heads(arrow: &str) -> (&str, &str, bool) {
     )
 }
 
-/// `«a»` stereotypes in `s`, and `s` without them.
+/// `«a»` stereotypes in `text`, and `text` without them.
 fn stereotypes(text: &str) -> (Vec<String>, String) {
     let mut out = Vec::new();
     let mut rest = text.to_string();
@@ -1410,7 +1410,7 @@ impl Flow {
     }
 }
 
-/// `(text)` at the start of `s`, and what follows.
+/// `(text)` at the start of `input`, and what follows.
 fn paren(input: &str) -> (String, &str) {
     let text = input.trim();
     if let Some(inner) = text.strip_prefix('(') {

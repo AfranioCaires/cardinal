@@ -10,7 +10,7 @@ use cardinal_i18n::tr;
 
 use crate::graph;
 
-/// True when `s` is a plain DBML identifier (ASCII letters, digits and `_`, not starting with a digit).
+/// True when `text` is a plain DBML identifier (ASCII letters, digits and `_`, not starting with a digit).
 fn bare(text: &str) -> bool {
     let mut chars = text.chars();
     matches!(chars.next(), Some(first) if first.is_ascii_alphabetic() || first == '_')
@@ -117,7 +117,7 @@ fn cols(table: &Table, idx: &[usize]) -> String {
     }
 }
 
-/// Exports the logical tables of `d` as DBML.
+/// Exports the logical tables of `diagram` as DBML.
 ///
 /// Foreign keys whose parent is missing, or whose column counts differ, are skipped. A reference is
 /// many-to-one (`>`) when either end allows many, else one-to-one (`-`).
