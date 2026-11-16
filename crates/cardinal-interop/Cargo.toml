@@ -4,6 +4,7 @@ description = "Text exports (Mermaid, DBML, PlantUML, TikZ, Prisma, data diction
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

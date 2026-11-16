@@ -79,7 +79,7 @@ pub(super) fn table_el(w: &mut W, diagram: &Diagram, element: &Element, table: &
         let (source, target, code) = if c.kind == ConstraintKind::ForeignKey {
             let n = local.len().max(c.referenced_fields.len());
             let mut refs: Vec<i64> = c.referenced_fields.iter().map(|&i| i as i64).collect();
-            let mut loc = local.clone();
+            let mut loc = local;
             refs.resize(n, -1);
             loc.resize(n, -1);
             let code = match c

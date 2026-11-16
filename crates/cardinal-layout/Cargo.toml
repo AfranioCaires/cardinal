@@ -4,6 +4,7 @@ description = "Automatic layout of brModelo conceptual and logical diagrams"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

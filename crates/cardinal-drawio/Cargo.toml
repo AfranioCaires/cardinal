@@ -4,6 +4,7 @@ description = "draw.io (diagrams.net) and BPMN 2.0 import and export for Cardina
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

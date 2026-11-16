@@ -95,7 +95,7 @@ impl Workspace {
                             cx.listener(move |this, _, _, cx| this.fix_field_type(id, &f, ty, cx)),
                         ));
                     }
-                    let text = field.clone();
+                    let text = field;
                     fixes = fixes.child(
                         small(tr!("sql_panel.other"), format!("fix-{i}-other")).on_click(
                             cx.listener(move |this, _, window, cx| {

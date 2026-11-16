@@ -4,6 +4,7 @@ description = "Readers for the containers other tools save in: ZIP, SQLite, Jet,
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-i18n.workspace = true

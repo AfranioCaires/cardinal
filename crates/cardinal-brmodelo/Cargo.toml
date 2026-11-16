@@ -4,6 +4,7 @@ description = "Reader and writer for brModelo 3 files (.brM3 Java serialization,
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

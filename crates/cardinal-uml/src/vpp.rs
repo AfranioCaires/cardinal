@@ -396,7 +396,7 @@ fn read_model(
     }
     for (id, kind, ty, name, owner, def) in parsed {
         let mut e = El {
-            id: id.clone(),
+            id,
             kind: kind.clone(),
             name,
             owner,
@@ -599,7 +599,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
                     _ => "free_rectangle",
                 });
             }
-            index.insert(def.id.clone(), nodes.len());
+            index.insert(def.id, nodes.len());
             nodes.push(v);
         }
         if unparsed > 0 {

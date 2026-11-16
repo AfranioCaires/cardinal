@@ -4,6 +4,7 @@ description = "Excalidraw import and export for Cardinal diagrams"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

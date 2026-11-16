@@ -332,14 +332,14 @@ fn read_model(
                     _ => "none",
                 };
                 let mut src = End {
-                    participant: Some(start.clone()),
+                    participant: Some(start),
                     name: c.s("SourceRole"),
                     multiplicity: c.s("SourceCard"),
                     aggregation: agg(c.i("SourceIsAggregate")).into(),
                     navigable: nav("SourceIsNavigable", true),
                 };
                 let mut dst = End {
-                    participant: Some(end.clone()),
+                    participant: Some(end),
                     name: c.s("DestRole"),
                     multiplicity: c.s("DestCard"),
                     aggregation: agg(c.i("DestIsAggregate")).into(),

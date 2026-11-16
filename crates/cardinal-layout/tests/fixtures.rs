@@ -87,7 +87,7 @@ fn every_fixture_lays_out_without_overlaps() {
         }
         dump(&name, &d);
 
-        let mut diagram = src.clone();
+        let mut diagram = src;
         tidy(&mut diagram, &[]);
         let o = overlaps(&diagram);
         assert!(o.is_empty(), "tidy {name}: {o:#?}");

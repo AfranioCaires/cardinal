@@ -124,7 +124,7 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
         }
         let mut done: HashSet<Vec<usize>> = HashSet::new();
         done.insert({
-            let mut v = pk.clone();
+            let mut v = pk;
             v.sort_unstable();
             v
         });
@@ -185,7 +185,7 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
                 let up = text.to_uppercase();
                 let val = match sc.ty.base {
                     "Int" | "BigInt" | "Float" | "Decimal" if text.parse::<f64>().is_ok() => {
-                        Some(text.clone())
+                        Some(text)
                     }
                     "String" if text.starts_with('\'') => Some(quote(text.trim_matches('\''))),
                     "Boolean" if up == "TRUE" || up == "1" => Some("true".into()),

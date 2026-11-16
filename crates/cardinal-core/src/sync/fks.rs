@@ -133,7 +133,7 @@ pub(super) fn reconcile_fks(
             fields: local,
             referenced_fields: remote,
             on_update: tc.on_update.clone(),
-            on_delete: tc.on_delete.clone(),
+            on_delete: tc.on_delete,
             ..Default::default()
         };
         edit::add_foreign_key(result, child, parent, fk, Some((ca, cb)));

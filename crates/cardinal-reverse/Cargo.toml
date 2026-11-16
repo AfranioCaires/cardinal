@@ -4,6 +4,7 @@ description = "Reverse engineering into Cardinal models: SQL DDL, Prisma schemas
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [features]
 default = ["native"]

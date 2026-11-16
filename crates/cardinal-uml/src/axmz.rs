@@ -42,7 +42,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             .ok_or(None)
             .and_then(|b| xml::parse(&decode_text(&b)).map_err(Some));
         match doc {
-            Ok(doc) => files.push((e.name.clone(), doc)),
+            Ok(doc) => files.push((e.name, doc)),
             Err(_) if !is_xml_part(&e.name) => {}
             Err(None) => warnings.push(tr!(
                 "uml.warn.unreadable_part",

@@ -131,7 +131,7 @@ impl Out {
                         && Span {
                             start: s.start,
                             end: s.end,
-                            ..span.clone()
+                            ..span
                         } == *s =>
                 {
                     s.end = text.len()

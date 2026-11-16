@@ -4,6 +4,7 @@ description = "Dialect-aware SQL DDL generation and migrations for Cardinal logi
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 cardinal-core.workspace = true

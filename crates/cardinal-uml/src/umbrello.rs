@@ -40,7 +40,7 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             let rect = Rect::new(num(w, "x"), num(w, "y"), num(w, "width"), num(w, "height"));
             let id = w.attr("xmi.id").map(str::to_string);
             let mut node_view = NodeView {
-                model: id.clone().filter(|i| m.get(i).is_some()),
+                model: id.filter(|i| m.get(i).is_some()),
                 rect,
                 fill: (w.attr("usefillcolor") == Some("1"))
                     .then(|| build::color(w.attr("fillcolor").unwrap_or(""), &defaults))

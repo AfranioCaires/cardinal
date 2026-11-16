@@ -175,7 +175,7 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
                         arrow: ol.line_end.arrow,
                         ..Default::default()
                     },
-                    ..ol.clone()
+                    ..ol
                 };
             }
         }
