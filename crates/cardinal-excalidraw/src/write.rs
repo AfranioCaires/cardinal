@@ -26,21 +26,21 @@ pub fn write(diagram: &Diagram) -> String {
     let writer = Writer::new(diagram);
     let mut out = Vec::new();
     let mut files = Map::new();
-    for e in diagram.elements.iter().filter(|e| diagram.shown(e)) {
-        if let Some(pic) = &e.picture {
+    for element in diagram.elements.iter().filter(|e| diagram.shown(e)) {
+        if let Some(pic) = &element.picture {
             let file = file_id(pic);
-            out.extend(writer.image(e, &file));
+            out.extend(writer.image(element, &file));
             files.insert(
                 file.clone(),
                 json!({ "id": file, "mimeType": pic.mime(), "dataURL": pic.url(), "created": 1 }),
             );
             continue;
         }
-        match &e.kind {
+        match &element.kind {
             ElementKind::Group => {}
-            ElementKind::Line(l) => out.extend(writer.line(e, l)),
-            ElementKind::Text => out.push(writer.free_text(e)),
-            _ => out.extend(writer.shape(e)),
+            ElementKind::Line(line) => out.extend(writer.line(element, line)),
+            ElementKind::Text => out.push(writer.free_text(element)),
+            _ => out.extend(writer.shape(element)),
         }
     }
     let scene = json!({
@@ -83,23 +83,23 @@ impl<'a> Writer<'a> {
         let ids = diagram
             .elements
             .iter()
-            .map(|e| {
-                let id = e
+            .map(|element| {
+                let id = element
                     .extra
                     .get(keys::ID)
                     .cloned()
-                    .unwrap_or_else(|| format!("cardinal-{}", e.id.0));
-                (e.id, id)
+                    .unwrap_or_else(|| format!("cardinal-{}", element.id.0));
+                (element.id, id)
             })
             .collect();
         let mut arrows: HashMap<ElementId, Vec<ElementId>> = HashMap::new();
-        for e in &diagram.elements {
-            if let ElementKind::Line(line) = &e.kind {
+        for element in &diagram.elements {
+            if let ElementKind::Line(line) = &element.kind {
                 for end in [line.a.element, line.line_end.element]
                     .into_iter()
                     .flatten()
                 {
-                    arrows.entry(end).or_default().push(e.id);
+                    arrows.entry(end).or_default().push(element.id);
                 }
             }
         }
@@ -145,8 +145,8 @@ impl<'a> Writer<'a> {
             map.entry(k.clone()).or_insert_with(|| v.clone());
         }
         map.insert("angle".into(), json!(element.rotation.to_radians()));
-        if let Some(r) = extra::roughness(&element.extra) {
-            map.insert("roughness".into(), json!(r));
+        if let Some(roughness) = extra::roughness(&element.extra) {
+            map.insert("roughness".into(), json!(roughness));
         }
         if element.extra.contains_key(extra::FILL_STYLE) {
             map.insert(
@@ -268,10 +268,10 @@ impl<'a> Writer<'a> {
         };
         if let Some(shape) = foreign {
             let custom = map.entry("customData").or_insert_with(|| json!({}));
-            if let Some(c) = custom.as_object_mut() {
-                c.insert(keys::SHAPE.into(), json!(shape));
+            if let Some(object) = custom.as_object_mut() {
+                object.insert(keys::SHAPE.into(), json!(shape));
                 if let Some(icon) = element.extra.get(extra::ICON) {
-                    c.insert(keys::ICON.into(), json!(icon));
+                    object.insert(keys::ICON.into(), json!(icon));
                 }
             }
         }
@@ -330,8 +330,8 @@ impl<'a> Writer<'a> {
         map.insert("crop".into(), crop);
         map.insert("boundElements".into(), self.bound(element.id, None));
         let custom = map.entry("customData").or_insert_with(|| json!({}));
-        if let Some(c) = custom.as_object_mut() {
-            c.insert(keys::SHAPE.into(), json!(cardinal_core::shapes::IMAGE));
+        if let Some(object) = custom.as_object_mut() {
+            object.insert(keys::SHAPE.into(), json!(cardinal_core::shapes::IMAGE));
         }
         let mut out = vec![Value::Object(map)];
         if !element.text.trim().is_empty() {
@@ -436,14 +436,16 @@ impl<'a> Writer<'a> {
         value
     }
 
-    fn line(&self, element: &Element, l: &Line) -> Vec<Value> {
+    fn line(&self, element: &Element, line: &Line) -> Vec<Value> {
         let path = route(self.diagram, element);
         let Some(&first) = path.first() else {
             return Vec::new();
         };
         let freehand = extra::freehand(&element.extra);
-        let arrow =
-            l.a.arrow || l.line_end.arrow || !l.a.marker.is_none() || !l.line_end.marker.is_none();
+        let arrow = line.a.arrow
+            || line.line_end.arrow
+            || !line.a.marker.is_none()
+            || !line.line_end.marker.is_none();
         let kind = if freehand {
             "freedraw"
         } else {
@@ -464,8 +466,8 @@ impl<'a> Writer<'a> {
         let text_id = self.text_id(element);
         let has_text = !element.text.trim().is_empty();
         map.insert("points".into(), Value::Array(points));
-        map.insert("strokeWidth".into(), json!(stroke_width(l.width)));
-        let dash = match (StrokeStyle::of(&element.extra), l.dashed) {
+        map.insert("strokeWidth".into(), json!(stroke_width(line.width)));
+        let dash = match (StrokeStyle::of(&element.extra), line.dashed) {
             (StrokeStyle::Dotted, _) => StrokeStyle::Dotted,
             (_, true) => StrokeStyle::Dashed,
             _ => StrokeStyle::Solid,
@@ -481,22 +483,22 @@ impl<'a> Writer<'a> {
             return vec![Value::Object(map)];
         }
         map.insert("lastCommittedPoint".into(), Value::Null);
-        map.insert("startBinding".into(), binding(l.a.element));
-        map.insert("endBinding".into(), binding(l.line_end.element));
+        map.insert("startBinding".into(), binding(line.a.element));
+        map.insert("endBinding".into(), binding(line.line_end.element));
         map.insert(
             "startArrowhead".into(),
-            head(l.a.arrow, l.a.marker, l.open_arrow),
+            head(line.a.arrow, line.a.marker, line.open_arrow),
         );
         map.insert(
             "endArrowhead".into(),
-            head(l.line_end.arrow, l.line_end.marker, l.open_arrow),
+            head(line.line_end.arrow, line.line_end.marker, line.open_arrow),
         );
-        let curved = l.bends == Bends::Curved && l.path == LinePath::Straight;
+        let curved = line.bends == Bends::Curved && line.path == LinePath::Straight;
         map.insert(
             "roundness".into(),
             [Value::Null, json!({ "type": 2 })][curved as usize].clone(),
         );
-        map.insert("elbowed".into(), json!(l.path == LinePath::Orthogonal));
+        map.insert("elbowed".into(), json!(line.path == LinePath::Orthogonal));
         let mut out = vec![Value::Object(map)];
         if has_text {
             let mid = path[path.len() / 2];

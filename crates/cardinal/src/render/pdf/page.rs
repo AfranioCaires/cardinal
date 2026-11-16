@@ -11,8 +11,8 @@ use gpui::Rgba;
 use crate::render::scene::{Align, Stroke, TextPrim};
 
 pub(super) fn rgb(color: Rgba) -> (f32, f32, f32) {
-    let m = |x: f32| x * color.a + (1.0 - color.a);
-    (m(color.r), m(color.g), m(color.b))
+    let blend = |x: f32| x * color.a + (1.0 - color.a);
+    (blend(color.r), blend(color.g), blend(color.b))
 }
 
 /// PDF painting operator for a path: `b` fill and stroke, `f` fill, `s` close and stroke, `S` stroke, `n` neither. `stroke_closed` is `Some(closed)` when the path is stroked.
@@ -38,34 +38,34 @@ impl Page {
     /// Draws `source` in `r`: a service icon in the largest square centered in it, an image stretched over it.
     pub(super) fn image(&mut self, rect: &Rect, source: images::Source) {
         let square = matches!(source, images::Source::Icon(_));
-        let n = match self.images.iter().position(|i| *i == source) {
-            Some(n) => n,
+        let index = match self.images.iter().position(|i| *i == source) {
+            Some(index) => index,
             None => {
                 self.images.push(source);
                 self.images.len() - 1
             }
         };
-        let s = rect.w.min(rect.h);
-        let (w, h) = [(rect.w, rect.h), (s, s)][square as usize];
+        let side = rect.w.min(rect.h);
+        let (w, h) = [(rect.w, rect.h), (side, side)][square as usize];
         let (x, y) = (rect.x + (rect.w - w) / 2.0, rect.y + (rect.h - h) / 2.0);
         // The page is drawn y-down, so the picture is flipped back upright.
-        self.op(format!("q {w} 0 0 {} {x} {} cm /Im{n} Do Q", -h, y + h));
+        self.op(format!("q {w} 0 0 {} {x} {} cm /Im{index} Do Q", -h, y + h));
     }
 
-    pub(super) fn op(&mut self, s: impl AsRef<str>) {
-        self.ops.extend_from_slice(s.as_ref().as_bytes());
+    pub(super) fn op(&mut self, text: impl AsRef<str>) {
+        self.ops.extend_from_slice(text.as_ref().as_bytes());
         self.ops.push(b'\n');
     }
 
     pub(super) fn fill(&mut self, color: Rgba) {
-        let (r, g, b) = rgb(color);
-        self.op(format!("{r:.3} {g:.3} {b:.3} rg"));
+        let (red, green, blue) = rgb(color);
+        self.op(format!("{red:.3} {green:.3} {blue:.3} rg"));
     }
 
     pub(super) fn stroke(&mut self, stroke: &Stroke) {
-        let (r, g, b) = rgb(stroke.color);
+        let (red, green, blue) = rgb(stroke.color);
         self.op(format!(
-            "{r:.3} {g:.3} {b:.3} RG {:.2} w",
+            "{red:.3} {green:.3} {blue:.3} RG {:.2} w",
             stroke.width.max(0.5)
         ));
         self.op(match stroke.dash {
@@ -80,8 +80,8 @@ impl Page {
         if let Some(color) = fill {
             self.fill(color);
         }
-        if let Some(s) = stroke {
-            self.stroke(s);
+        if let Some(stroke) = stroke {
+            self.stroke(stroke);
         }
         self.op(paint_op(fill.is_some(), stroke.as_ref().map(|_| closed)));
     }

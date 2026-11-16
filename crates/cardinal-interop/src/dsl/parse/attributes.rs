@@ -12,12 +12,12 @@ impl P {
         let pos = self.pos();
         self.expect(Tok::LParen, tr!("interop.dsl.what.cardinality_open"))?;
         let min = match self.bump() {
-            Tok::Ident(s) => s,
+            Tok::Ident(word) => word,
             _ => String::new(),
         };
         self.expect(Tok::Comma, tr!("interop.dsl.what.cardinality_comma"))?;
         let max = match self.bump() {
-            Tok::Ident(s) => s,
+            Tok::Ident(word) => word,
             Tok::Star => "n".into(),
             _ => String::new(),
         };
@@ -28,8 +28,8 @@ impl P {
             _ => None,
         };
         match (min.as_str(), many) {
-            ("0", Some(m)) => Ok(Card::from_min_max(true, m)),
-            ("1", Some(m)) => Ok(Card::from_min_max(false, m)),
+            ("0", Some(many)) => Ok(Card::from_min_max(true, many)),
+            ("1", Some(many)) => Ok(Card::from_min_max(false, many)),
             _ => {
                 self.errs.push(ParseError::new(
                     pos.line,
@@ -43,8 +43,8 @@ impl P {
 
     /// Reads one side of a multivalued attribute's `(min,max)` as free text (a number, word or `*`).
     pub(super) fn card_part(&mut self) -> R<String> {
-        let v = match self.peek().clone() {
-            Tok::Ident(s) | Tok::Str(s) => s,
+        let value = match self.peek().clone() {
+            Tok::Ident(text) | Tok::Str(text) => text,
             Tok::Star => "*".into(),
             _ => {
                 let text = self.found();
@@ -52,30 +52,31 @@ impl P {
             }
         };
         self.bump();
-        Ok(v)
+        Ok(value)
     }
 
     /// Parses a data type: a quoted string, or a word with optional arguments such as `DECIMAL(10,2)`.
     pub(super) fn ty(&mut self) -> R<String> {
         match self.peek().clone() {
-            Tok::Str(s) => {
+            Tok::Str(text) => {
                 self.bump();
-                Ok(s)
+                Ok(text)
             }
-            Tok::Ident(s) => {
+            Tok::Ident(word) => {
                 self.bump();
-                let mut out = s;
+                let mut out = word;
                 if self.eat(Tok::LParen) {
                     let mut args = Vec::new();
                     loop {
                         match self.peek().clone() {
-                            Tok::Ident(a) | Tok::Str(a) => {
+                            Tok::Ident(arg) | Tok::Str(arg) => {
                                 self.bump();
-                                args.push(a)
+                                args.push(arg)
                             }
                             _ => {
-                                let f = self.found();
-                                return self.err(tr!("interop.dsl.expected_type_size", found = f));
+                                let found = self.found();
+                                return self
+                                    .err(tr!("interop.dsl.expected_type_size", found = found));
                             }
                         }
                         if !self.eat(Tok::Comma) {
@@ -113,11 +114,11 @@ impl P {
         let mut card = None;
         if *self.peek() == Tok::LParen {
             self.bump();
-            let a = self.card_part()?;
+            let min = self.card_part()?;
             self.expect(Tok::Comma, tr!("interop.dsl.what.attr_card_comma"))?;
-            let text = self.card_part()?;
+            let max = self.card_part()?;
             self.expect(Tok::RParen, tr!("interop.dsl.what.attr_card_close"))?;
-            card = Some((a, text));
+            card = Some((min, max));
         }
         let ty = if self.eat(Tok::Colon) {
             Some(self.ty()?)
@@ -159,10 +160,10 @@ impl P {
                 _ => {}
             }
             match self.attr() {
-                Ok(a) => {
-                    let had_block = !a.children.is_empty()
+                Ok(attribute) => {
+                    let had_block = !attribute.children.is_empty()
                         || matches!(self.t[self.i.saturating_sub(1)].tok, Tok::RBrace);
-                    out.push(a);
+                    out.push(attribute);
                     if !self.eat(Tok::Semi) && *self.peek() != Tok::RBrace && !had_block {
                         let text = self.found();
                         self.report(tr!("interop.dsl.expected_semi_attribute", found = text));

@@ -26,15 +26,15 @@ impl Workspace {
         let payload = format!("{CLIP_MARK}{json}");
         cx.write_to_clipboard(ClipboardItem::new_string(payload.clone()));
         self.clipboard_cache = Some(payload);
-        let n = els.len();
+        let count = els.len();
         if cut {
             if let Some(doc) = self.doc_mut() {
                 doc.field = None;
             }
             self.delete_selection(cx);
-            self.say(tr_n!("workspace.cut_n", n), Tone::Info);
+            self.say(tr_n!("workspace.cut_n", count), Tone::Info);
         } else {
-            self.say(tr_n!("workspace.copied_n", n), Tone::Info);
+            self.say(tr_n!("workspace.copied_n", count), Tone::Info);
         }
         cx.notify();
     }
@@ -66,7 +66,7 @@ impl Workspace {
                         return;
                     }
                     match text.or_else(|| this.clipboard_cache.clone()) {
-                        Some(t) => this.paste_text(t, offset, cx),
+                        Some(text) => this.paste_text(text, offset, cx),
                         None => {
                             this.say(tr!("workspace.clipboard_empty"), Tone::Info);
                             cx.notify();
@@ -98,9 +98,9 @@ impl Workspace {
                 .then(|| cardinal_interop::org::people_from_table(&text))
                 .flatten();
             if let Some(people) = people {
-                self.edit_doc(tr!("workspace.edit.paste_people"), cx, |d| {
-                    cardinal_interop::org::add_people(d, &people);
-                    cardinal_layout::keep_arranged(d);
+                self.edit_doc(tr!("workspace.edit.paste_people"), cx, |diagram| {
+                    cardinal_interop::org::add_people(diagram, &people);
+                    cardinal_layout::keep_arranged(diagram);
                 });
                 self.say(
                     tr!("workspace.pasted_people", count = people.len()),
@@ -128,9 +128,9 @@ impl Workspace {
     /// Adds draw.io clipboard content: into the open diagram as elements, or as a new document when none is open.
     fn paste_drawio(&mut self, text: &str, offset: f32, cx: &mut Context<Self>) {
         let pages = match cardinal_drawio::read(text) {
-            Ok(p) => p,
-            Err(e) => {
-                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+            Ok(pages) => pages,
+            Err(error) => {
+                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
                 cx.notify();
                 return;
             }
@@ -144,7 +144,7 @@ impl Workspace {
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }
-                Err(e) => self.say(tr!("workspace.import_failed", error = e), Tone::Error),
+                Err(error) => self.say(tr!("workspace.import_failed", error = error), Tone::Error),
             }
             cx.notify();
             return;
@@ -163,15 +163,15 @@ impl Workspace {
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }
-                Err(e) => self.say(tr!("workspace.import_failed", error = e), Tone::Error),
+                Err(error) => self.say(tr!("workspace.import_failed", error = error), Tone::Error),
             }
             cx.notify();
             return;
         }
         match cardinal_excalidraw::read(text) {
             Ok(scene) => self.paste_elements(scene.diagram.elements, offset, cx),
-            Err(e) => {
-                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+            Err(error) => {
+                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
                 cx.notify();
             }
         }
@@ -185,14 +185,14 @@ impl Workspace {
         if !ids.is_empty() {
             part.elements.retain(|e| ids.contains(&e.id));
         }
-        let n = part.elements.len();
+        let count = part.elements.len();
         let scene = cardinal_excalidraw::write(&part).replacen(
             "\"type\": \"excalidraw\"",
             "\"type\": \"excalidraw/clipboard\"",
             1,
         );
         cx.write_to_clipboard(ClipboardItem::new_string(scene));
-        self.say(tr_n!("workspace.copied_excalidraw_n", n), Tone::Info);
+        self.say(tr_n!("workspace.copied_excalidraw_n", count), Tone::Info);
         cx.notify();
     }
 
@@ -204,11 +204,11 @@ impl Workspace {
         if !ids.is_empty() {
             part.elements.retain(|e| ids.contains(&e.id));
         }
-        let n = part.elements.len();
+        let count = part.elements.len();
         let part = crate::render::services::drawio_ready(&part);
         let xml = cardinal_drawio::write(&[(part.name.as_str(), &part)]);
         cx.write_to_clipboard(ClipboardItem::new_string(xml));
-        self.say(tr_n!("workspace.copied_drawio_n", n), Tone::Info);
+        self.say(tr_n!("workspace.copied_drawio_n", count), Tone::Info);
         cx.notify();
     }
 
@@ -221,15 +221,15 @@ impl Workspace {
     ) {
         let Some(doc) = self.doc_mut() else { return };
         let mut new_ids = Vec::new();
-        doc.edit(tr!("workspace.edit.paste"), |d| {
-            let next = d.next_id().0;
+        doc.edit(tr!("workspace.edit.paste"), |diagram| {
+            let next = diagram.next_id().0;
             let fresh = layout::clone_remapped(&els, next, offset, offset);
             new_ids = fresh
                 .iter()
                 .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
                 .map(|e| e.id)
                 .collect();
-            d.elements.extend(fresh);
+            diagram.elements.extend(fresh);
         });
         doc.select(new_ids);
         self.inspector.invalidate();

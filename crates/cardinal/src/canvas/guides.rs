@@ -19,11 +19,11 @@ pub struct Snap {
     pub guides: Vec<(Point, Point)>,
 }
 
-fn stops(r: &Rect, vertical: bool) -> [f32; 3] {
+fn stops(rect: &Rect, vertical: bool) -> [f32; 3] {
     if vertical {
-        [r.y, r.y + r.h / 2.0, r.bottom()]
+        [rect.y, rect.y + rect.h / 2.0, rect.bottom()]
     } else {
-        [r.x, r.x + r.w / 2.0, r.right()]
+        [rect.x, rect.x + rect.w / 2.0, rect.right()]
     }
 }
 
@@ -97,8 +97,8 @@ pub fn snap_straight(moving: Rect, others: &[Rect], straight: &[Rect], tol: f32)
     let mut guides = lines(&at, others, false);
     guides.extend(lines(&at, others, true));
     let point = at.center();
-    for o in straight {
-        let oc = o.center();
+    for other in straight {
+        let oc = other.center();
         if (oc.x - point.x).abs() < 0.5 && (oc.y - point.y).abs() >= 0.5 {
             guides.push((oc, point));
         }
@@ -119,16 +119,16 @@ pub fn linked_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
             .is_none_or(|e| matches!(e.kind, ElementKind::Attribute(_)))
     };
     let mut out: Vec<ElementId> = Vec::new();
-    for e in &diagram.elements {
-        let Some(line) = e.line() else { continue };
-        let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
+    for element in &diagram.elements {
+        let Some(line) = element.line() else { continue };
+        let (Some(from), Some(to)) = (line.a.element, line.line_end.element) else {
             continue;
         };
-        if ids.contains(&a) == ids.contains(&element_id) {
+        if ids.contains(&from) == ids.contains(&to) {
             continue;
         }
-        let other = if ids.contains(&a) { element_id } else { a };
-        if attr(a) || attr(element_id) || out.contains(&other) {
+        let other = if ids.contains(&from) { to } else { from };
+        if attr(from) || attr(to) || out.contains(&other) {
             continue;
         }
         out.push(other);
@@ -231,8 +231,12 @@ pub fn arrange(rects: &[Rect], how: Arrange) -> Vec<(f32, f32)> {
         let mut out = vec![(0.0, 0.0); rects.len()];
         let mut at = if vertical { all.y } else { all.x };
         for i in order {
-            let d = at - pos(&rects[i]);
-            out[i] = if vertical { (0.0, d) } else { (d, 0.0) };
+            let offset = at - pos(&rects[i]);
+            out[i] = if vertical {
+                (0.0, offset)
+            } else {
+                (offset, 0.0)
+            };
             at += len(&rects[i]) + gap;
         }
         out
@@ -262,10 +266,10 @@ mod tests {
     #[test]
     fn edges_snap_within_tolerance_and_show_a_guide() {
         let other = [Rect::new(0.0, 0.0, 100.0, 50.0)];
-        let s = snap(Rect::new(3.0, 200.0, 80.0, 40.0), &other, 6.0);
-        assert_eq!((s.dx, s.dy), (-3.0, 0.0));
+        let snapped = snap(Rect::new(3.0, 200.0, 80.0, 40.0), &other, 6.0);
+        assert_eq!((snapped.dx, snapped.dy), (-3.0, 0.0));
         assert_eq!(
-            s.guides,
+            snapped.guides,
             vec![(Point::new(0.0, 0.0), Point::new(0.0, 240.0))]
         );
         let far = snap(Rect::new(200.0, 200.0, 70.0, 40.0), &other, 6.0);
@@ -276,8 +280,8 @@ mod tests {
     #[test]
     fn centres_line_up_too() {
         let other = [Rect::new(0.0, 0.0, 100.0, 100.0)];
-        let s = snap(Rect::new(300.0, 28.0, 50.0, 40.0), &other, 4.0);
-        assert_eq!(s.dy, 2.0);
+        let snapped = snap(Rect::new(300.0, 28.0, 50.0, 40.0), &other, 4.0);
+        assert_eq!(snapped.dy, 2.0);
     }
 
     #[test]

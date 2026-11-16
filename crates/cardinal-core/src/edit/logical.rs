@@ -6,7 +6,7 @@ use cardinal_i18n::tr;
 
 fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
     match diagram.get_mut(id).map(|e| &mut e.kind) {
-        Some(ElementKind::Table(t)) => Some(t),
+        Some(ElementKind::Table(table)) => Some(table),
         _ => None,
     }
 }
@@ -16,21 +16,21 @@ fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
 /// primary-key field is also added to the key constraint.
 pub fn add_field(diagram: &mut Diagram, table: ElementId, pk: bool, fk: bool) -> Option<usize> {
     let document = diagram.kind == DiagramKind::Document;
-    let t = table_mut(diagram, table)?;
+    let target = table_mut(diagram, table)?;
     let field = tr!("core.new_name.field");
     let base = [[field, field], ["id", "_id"]][pk as usize][document as usize];
     let types = [["VARCHAR(100)", "INTEGER"], ["String", super::OBJECT_ID]];
     let name = crate::codec::unique_name(base, "", |c| {
-        t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
+        target.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
     });
-    t.fields.push(Field {
+    target.fields.push(Field {
         name,
         data_type: types[document as usize][pk as usize].into(),
         primary_key: pk,
         foreign_key: fk,
         ..Field::default()
     });
-    let i = t.fields.len() - 1;
+    let i = target.fields.len() - 1;
     if pk {
         set_primary_key(diagram, table, i, true);
     }
@@ -39,25 +39,25 @@ pub fn add_field(diagram: &mut Diagram, table: ElementId, pk: bool, fk: bool) ->
 
 /// Sets or clears the primary-key flag of `field` and keeps the table's single primary-key constraint in sync, creating or removing it as needed. Out-of-range indices are ignored.
 pub fn set_primary_key(diagram: &mut Diagram, table: ElementId, field: usize, on: bool) {
-    let Some(t) = table_mut(diagram, table) else {
+    let Some(target) = table_mut(diagram, table) else {
         return;
     };
-    let Some(f) = t.fields.get_mut(field) else {
+    let Some(column) = target.fields.get_mut(field) else {
         return;
     };
-    f.primary_key = on;
-    let idx = t
+    column.primary_key = on;
+    let idx = target
         .constraints
         .iter()
         .position(|c| c.kind == ConstraintKind::PrimaryKey);
     match (idx, on) {
         (Some(i), true) => {
-            if !t.constraints[i].fields.contains(&field) {
-                t.constraints[i].fields.push(field);
-                t.constraints[i].fields.sort_unstable();
+            if !target.constraints[i].fields.contains(&field) {
+                target.constraints[i].fields.push(field);
+                target.constraints[i].fields.sort_unstable();
             }
         }
-        (None, true) => t.constraints.insert(
+        (None, true) => target.constraints.insert(
             0,
             Constraint {
                 kind: ConstraintKind::PrimaryKey,
@@ -66,9 +66,9 @@ pub fn set_primary_key(diagram: &mut Diagram, table: ElementId, field: usize, on
             },
         ),
         (Some(i), false) => {
-            t.constraints[i].fields.retain(|&x| x != field);
-            if t.constraints[i].fields.is_empty() {
-                t.constraints.remove(i);
+            target.constraints[i].fields.retain(|&x| x != field);
+            if target.constraints[i].fields.is_empty() {
+                target.constraints.remove(i);
             }
         }
         (None, false) => {}
@@ -77,27 +77,28 @@ pub fn set_primary_key(diagram: &mut Diagram, table: ElementId, field: usize, on
 
 /// Sets or clears the unique flag of `field` and adds or removes its single-column unique constraint.
 pub fn set_unique(diagram: &mut Diagram, table: ElementId, field: usize, on: bool) {
-    let Some(t) = table_mut(diagram, table) else {
+    let Some(target) = table_mut(diagram, table) else {
         return;
     };
-    let Some(f) = t.fields.get_mut(field) else {
+    let Some(column) = target.fields.get_mut(field) else {
         return;
     };
-    f.unique = on;
+    column.unique = on;
     if on {
-        if !t
+        if !target
             .constraints
             .iter()
             .any(|c| c.kind == ConstraintKind::Unique && c.fields == [field])
         {
-            t.constraints.push(Constraint {
+            target.constraints.push(Constraint {
                 kind: ConstraintKind::Unique,
                 fields: vec![field],
                 ..Default::default()
             });
         }
     } else {
-        t.constraints
+        target
+            .constraints
             .retain(|c| !(c.kind == ConstraintKind::Unique && c.fields == [field]));
     }
 }
@@ -109,7 +110,7 @@ pub fn set_unique(diagram: &mut Diagram, table: ElementId, field: usize, on: boo
 /// `field` shift down everywhere.
 pub fn remove_field(diagram: &mut Diagram, table: ElementId, field: usize) {
     let end = match diagram.get(table).and_then(|e| e.table()) {
-        Some(t) => super::subtree_end(&t.fields, field),
+        Some(target) => super::subtree_end(&target.fields, field),
         None => return,
     };
     for i in (field..=end).rev() {
@@ -118,43 +119,43 @@ pub fn remove_field(diagram: &mut Diagram, table: ElementId, field: usize) {
 }
 
 fn remove_one_field(diagram: &mut Diagram, table: ElementId, field: usize) {
-    let fix = |v: &mut Vec<usize>| {
-        v.retain(|&x| x != field);
-        for x in v.iter_mut() {
+    let fix = |indices: &mut Vec<usize>| {
+        indices.retain(|&x| x != field);
+        for x in indices.iter_mut() {
             if *x > field {
                 *x -= 1;
             }
         }
     };
-    if let Some(t) = table_mut(diagram, table) {
-        if field >= t.fields.len() {
+    if let Some(target) = table_mut(diagram, table) {
+        if field >= target.fields.len() {
             return;
         }
-        t.fields.remove(field);
-        for c in &mut t.constraints {
-            fix(&mut c.fields);
+        target.fields.remove(field);
+        for constraint in &mut target.constraints {
+            fix(&mut constraint.fields);
         }
-        t.constraints.retain(|c| !c.fields.is_empty());
+        target.constraints.retain(|c| !c.fields.is_empty());
     }
-    for e in diagram.elements.iter_mut() {
-        if let ElementKind::Table(t) = &mut e.kind {
-            for c in t
+    for element in diagram.elements.iter_mut() {
+        if let ElementKind::Table(referencing) = &mut element.kind {
+            for constraint in referencing
                 .constraints
                 .iter_mut()
                 .filter(|c| c.references == Some(table))
             {
-                let pairs: Vec<(usize, usize)> = c
+                let pairs: Vec<(usize, usize)> = constraint
                     .fields
                     .iter()
                     .copied()
-                    .zip(c.referenced_fields.iter().copied())
+                    .zip(constraint.referenced_fields.iter().copied())
                     .filter(|p| p.1 != field)
                     .map(|(a, b)| (a, if b > field { b - 1 } else { b }))
                     .collect();
-                c.fields = pairs.iter().map(|p| p.0).collect();
-                c.referenced_fields = pairs.iter().map(|p| p.1).collect();
+                constraint.fields = pairs.iter().map(|p| p.0).collect();
+                constraint.referenced_fields = pairs.iter().map(|p| p.1).collect();
             }
-            t.constraints.retain(|c| !c.fields.is_empty());
+            referencing.constraints.retain(|c| !c.fields.is_empty());
         }
     }
 }
@@ -178,34 +179,34 @@ pub fn move_field(
     field: usize,
     up: bool,
 ) -> Option<usize> {
-    let t = table_mut(diagram, table)?;
+    let target = table_mut(diagram, table)?;
     let other = if up {
         field.checked_sub(1)
     } else {
-        Some(field + 1).filter(|&o| o < t.fields.len())
+        Some(field + 1).filter(|&o| o < target.fields.len())
     };
-    let o = other?;
-    t.fields.swap(field, o);
+    let neighbor = other?;
+    target.fields.swap(field, neighbor);
     let sw = |x: &mut usize| match *x {
-        i if i == field => *x = o,
-        i if i == o => *x = field,
+        i if i == field => *x = neighbor,
+        i if i == neighbor => *x = field,
         _ => {}
     };
-    for c in &mut t.constraints {
-        c.fields.iter_mut().for_each(sw);
+    for constraint in &mut target.constraints {
+        constraint.fields.iter_mut().for_each(sw);
     }
-    for e in diagram.elements.iter_mut() {
-        if let ElementKind::Table(t) = &mut e.kind {
-            for c in t
+    for element in diagram.elements.iter_mut() {
+        if let ElementKind::Table(referencing) = &mut element.kind {
+            for constraint in referencing
                 .constraints
                 .iter_mut()
                 .filter(|c| c.references == Some(table))
             {
-                c.referenced_fields.iter_mut().for_each(sw);
+                constraint.referenced_fields.iter_mut().for_each(sw);
             }
         }
     }
-    Some(o)
+    Some(neighbor)
 }
 
 /// Creates a foreign key from `child` to `parent`.
@@ -275,21 +276,22 @@ pub fn connect_tables(
 /// arrow at the parent, labelled `cards` (child end, parent end), or [`Table::foreign_key_cards`] of the local
 /// fields when `None`. A self reference gets the constraint but no line. Returns the line and its two labels.
 pub fn add_foreign_key(
-    d: &mut Diagram,
+    diagram: &mut Diagram,
     child: ElementId,
     parent: ElementId,
     fk: Constraint,
     cards: Option<(Card, Card)>,
 ) -> Option<[ElementId; 3]> {
     let (child_card, parent_card) = cards.unwrap_or_else(|| {
-        d.get(child)
+        diagram
+            .get(child)
             .and_then(|e| e.table())
             .map_or((Card::ZeroMany, Card::OneOne), |t| {
                 t.foreign_key_cards(&fk.fields)
             })
     });
-    let ids = (child != parent).then(|| add_link(d, child, parent, child_card, parent_card));
-    if let Some(table) = table_mut(d, child) {
+    let ids = (child != parent).then(|| add_link(diagram, child, parent, child_card, parent_card));
+    if let Some(table) = table_mut(diagram, child) {
         for &i in &fk.fields {
             if let Some(field) = table.fields.get_mut(i) {
                 field.foreign_key = true;
@@ -315,7 +317,7 @@ pub fn delete(diagram: &mut Diagram, ids: &[ElementId]) {
     let mut ids: Vec<ElementId> = ids
         .iter()
         .map(|id| match diagram.get(*id).map(|e| &e.kind) {
-            Some(ElementKind::Cardinality(c)) => c.line.unwrap_or(*id),
+            Some(ElementKind::Cardinality(card_label)) => card_label.line.unwrap_or(*id),
             _ => *id,
         })
         .collect();
@@ -327,8 +329,8 @@ pub fn delete(diagram: &mut Diagram, ids: &[ElementId]) {
     let alive: std::collections::HashSet<ElementId> =
         diagram.elements.iter().map(|e| e.id).collect();
     let gone: std::collections::HashSet<ElementId> = before.difference(&alive).copied().collect();
-    for e in diagram.elements.iter_mut() {
-        if let ElementKind::Table(table) = &mut e.kind {
+    for element in diagram.elements.iter_mut() {
+        if let ElementKind::Table(table) = &mut element.kind {
             let dropped: Vec<Vec<usize>> = table
                 .constraints
                 .iter()
@@ -344,20 +346,20 @@ pub fn delete(diagram: &mut Diagram, ids: &[ElementId]) {
                     && (c.line.is_some_and(|l| gone.contains(&l))
                         || c.references.is_some_and(|r| gone.contains(&r))))
             });
-            for fs in dropped {
-                for f in fs {
+            for fields in dropped {
+                for index in fields {
                     let still = table
                         .constraints
                         .iter()
-                        .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&f));
-                    if let Some(field) = table.fields.get_mut(f) {
+                        .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&index));
+                    if let Some(field) = table.fields.get_mut(index) {
                         field.foreign_key = still;
                     }
                 }
             }
         }
         if let ElementKind::Specialization(specialization) | ElementKind::Union(specialization) =
-            &mut e.kind
+            &mut element.kind
         {
             if specialization.general.is_some_and(|g| gone.contains(&g)) {
                 specialization.general = None;

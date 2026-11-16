@@ -1,9 +1,9 @@
 use super::*;
 use cardinal_core::model::*;
 
-fn col(t: &str, text: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
+fn col(table: &str, text: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
     ColumnRow {
-        table: t.into(),
+        table: table.into(),
         name: text.into(),
         data_type: ty.into(),
         nullable,
@@ -13,27 +13,27 @@ fn col(t: &str, text: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
 }
 
 fn key(
-    t: &str,
-    n: &str,
+    table: &str,
+    name: &str,
     kind: KeyKind,
     text: &str,
     pos: i64,
-    r: Option<(&str, &str)>,
+    reference: Option<(&str, &str)>,
 ) -> ConstraintRow {
     ConstraintRow {
-        table: t.into(),
-        name: n.into(),
+        table: table.into(),
+        name: name.into(),
         kind,
         column: text.into(),
         position: pos,
-        ref_table: r.map(|x| x.0.to_string()),
-        ref_column: r.map(|x| x.1.to_string()),
-        on_delete: if r.is_some() {
+        ref_table: reference.map(|x| x.0.to_string()),
+        ref_column: reference.map(|x| x.1.to_string()),
+        on_delete: if reference.is_some() {
             "CASCADE".into()
         } else {
             String::new()
         },
-        on_update: if r.is_some() {
+        on_update: if reference.is_some() {
             "NO ACTION".into()
         } else {
             String::new()

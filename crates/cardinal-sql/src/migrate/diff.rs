@@ -19,36 +19,36 @@ pub fn diff(old: &Diagram, new: &Diagram) -> Vec<Change> {
         .iter()
         .map(|e| Change::TableRemoved { table: e.id })
         .collect();
-    for p in &analysis.pairs {
-        let table = p.ids();
-        if p.old.text.trim() != p.new.text.trim() {
+    for pair in &analysis.pairs {
+        let table = pair.ids();
+        if pair.old.text.trim() != pair.new.text.trim() {
             out.push(Change::TableRenamed {
                 table,
-                from: p.old.text.clone(),
-                to: p.new.text.clone(),
+                from: pair.old.text.clone(),
+                to: pair.new.text.clone(),
             });
         }
-        for &(i, j) in &p.cols.renamed {
+        for &(i, j) in &pair.cols.renamed {
             out.push(Change::ColumnRenamed {
                 table,
-                from: p.ot.fields[i].name.clone(),
-                to: p.nt.fields[j].name.clone(),
+                from: pair.ot.fields[i].name.clone(),
+                to: pair.nt.fields[j].name.clone(),
             });
         }
-        for &i in &p.cols.removed {
+        for &i in &pair.cols.removed {
             out.push(Change::ColumnRemoved {
                 table,
-                column: p.ot.fields[i].name.clone(),
+                column: pair.ot.fields[i].name.clone(),
             });
         }
-        for &j in &p.cols.added {
+        for &j in &pair.cols.added {
             out.push(Change::ColumnAdded {
                 table,
-                column: p.nt.fields[j].name.clone(),
+                column: pair.nt.fields[j].name.clone(),
             });
         }
-        for &(i, j) in &p.cols.pairs {
-            let (of, nf) = (&p.ot.fields[i], &p.nt.fields[j]);
+        for &(i, j) in &pair.cols.pairs {
+            let (of, nf) = (&pair.ot.fields[i], &pair.nt.fields[j]);
             if norm(&of.data_type) != norm(&nf.data_type) {
                 out.push(Change::ColumnTypeChanged {
                     table,
@@ -66,17 +66,17 @@ pub fn diff(old: &Diagram, new: &Diagram) -> Vec<Change> {
                 });
             }
         }
-        for &oi in &p.removed_cons {
+        for &oi in &pair.removed_cons {
             out.push(Change::ConstraintRemoved {
                 table,
-                kind: p.ot.constraints[oi].kind,
+                kind: pair.ot.constraints[oi].kind,
                 index: oi,
             });
         }
-        for &k in &p.added_cons {
+        for &k in &pair.added_cons {
             out.push(Change::ConstraintAdded {
                 table,
-                kind: p.nt.constraints[k].kind,
+                kind: pair.nt.constraints[k].kind,
                 index: k,
             });
         }

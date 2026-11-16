@@ -21,54 +21,59 @@ pub fn plantuml(diagram: &Diagram) -> String {
     out.push_str(&util::plantuml_title(diagram.name.trim()));
     out.push_str("hide circle\nskinparam linetype ortho\n\n");
     let ids = util::ident_map(graph::tables(diagram).map(|(e, _)| (e.id, e.text.as_str())));
-    for (e, t) in graph::tables(diagram) {
+    for (element, table) in graph::tables(diagram) {
         out.push_str(&format!(
             "entity \"{}\" as {} {{\n",
-            plain_quote(&e.text),
-            ids[&e.id]
+            plain_quote(&element.text),
+            ids[&element.id]
         ));
-        let pk = graph::pk_fields(t);
-        let row = |i: usize, f: &Field| -> String {
+        let pk = graph::pk_fields(table);
+        let row = |i: usize, field: &Field| -> String {
             let mut tags = Vec::new();
             if pk.contains(&i) {
                 tags.push("PK");
             }
-            if f.foreign_key
-                || t.constraints
+            if field.foreign_key
+                || table
+                    .constraints
                     .iter()
                     .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&i))
             {
                 tags.push("FK");
             }
-            if graph::is_unique_col(t, i) {
+            if graph::is_unique_col(table, i) {
                 tags.push("UQ");
             }
-            let star = if graph::not_null(t, i) { "* " } else { "  " };
-            let ty = if f.data_type.trim().is_empty() {
+            let star = if graph::not_null(table, i) {
+                "* "
+            } else {
+                "  "
+            };
+            let ty = if field.data_type.trim().is_empty() {
                 String::new()
             } else {
-                format!(" : {}", f.data_type.trim())
+                format!(" : {}", field.data_type.trim())
             };
             let tags = if tags.is_empty() {
                 String::new()
             } else {
                 format!(" <<{}>>", tags.join(","))
             };
-            let desc = graph::describe(&f.dictionary, &f.notes);
+            let desc = graph::describe(&field.dictionary, &field.notes);
             let desc = if desc.is_empty() {
                 String::new()
             } else {
                 format!(" -- {}", desc.replace('\n', " "))
             };
-            format!("  {star}{}{ty}{tags}{desc}\n", f.name)
+            format!("  {star}{}{ty}{tags}{desc}\n", field.name)
         };
         for &i in &pk {
-            if let Some(f) = t.fields.get(i) {
-                out.push_str(&row(i, f));
+            if let Some(field) = table.fields.get(i) {
+                out.push_str(&row(i, field));
             }
         }
         out.push_str("  --\n");
-        for (i, field) in t.fields.iter().enumerate() {
+        for (i, field) in table.fields.iter().enumerate() {
             if pk.contains(&i) {
                 continue;
             }
@@ -79,31 +84,32 @@ pub fn plantuml(diagram: &Diagram) -> String {
             out.push_str(&row(i, field));
         }
         out.push_str("}\n");
-        let desc = graph::describe(&e.dictionary, &e.notes);
+        let desc = graph::describe(&element.dictionary, &element.notes);
         if !desc.is_empty() {
             out.push_str(&format!(
                 "note bottom of {}\n{}\nend note\n",
-                ids[&e.id], desc
+                ids[&element.id], desc
             ));
         }
         out.push('\n');
     }
     for (element, table) in graph::tables(diagram) {
-        for c in table
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let Some(element_id) = c.references.filter(|p| ids.contains_key(p)) else {
+            let Some(element_id) = constraint.references.filter(|p| ids.contains_key(p)) else {
                 continue;
             };
-            let (child_card, parent_card) = graph::fk_cards(diagram, element.id, c);
+            let (child_card, parent_card) = graph::fk_cards(diagram, element.id, constraint);
             let pk = graph::pk_fields(table);
-            let identifying = !c.fields.is_empty() && c.fields.iter().all(|f| pk.contains(f));
-            let label = if c.name.trim().is_empty() {
+            let identifying =
+                !constraint.fields.is_empty() && constraint.fields.iter().all(|f| pk.contains(f));
+            let label = if constraint.name.trim().is_empty() {
                 String::new()
             } else {
-                format!(" : {}", c.name.trim())
+                format!(" : {}", constraint.name.trim())
             };
             out.push_str(&format!(
                 "{} {}{}{} {}{label}\n",

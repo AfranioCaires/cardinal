@@ -79,31 +79,39 @@ pub fn schema_from_rows(
         name: name.to_string(),
         tables: Vec::new(),
     };
-    for t in tables_sorted {
-        let mut cols: Vec<&ColumnRow> = columns.iter().filter(|c| c.table == t.name).collect();
+    for table_row in tables_sorted {
+        let mut cols: Vec<&ColumnRow> = columns
+            .iter()
+            .filter(|c| c.table == table_row.name)
+            .collect();
         cols.sort_by_key(|c| c.position);
         let mut st = SchemaTable {
-            name: t.name.clone(),
-            comment: t.comment.clone(),
+            name: table_row.name.clone(),
+            comment: table_row.comment.clone(),
             ..Default::default()
         };
-        for c in cols {
+        for column in cols {
             st.columns.push(SchemaColumn {
-                name: c.name.clone(),
-                data_type: c.data_type.clone(),
-                nullable: c.nullable,
-                default: c.default.clone().filter(|d| !d.trim().is_empty()),
-                extra: c.extra.trim().to_string(),
-                comment: c.comment.clone(),
+                name: column.name.clone(),
+                data_type: column.data_type.clone(),
+                nullable: column.nullable,
+                default: column.default.clone().filter(|d| !d.trim().is_empty()),
+                extra: column.extra.trim().to_string(),
+                comment: column.comment.clone(),
             });
         }
-        let mut cons: Vec<&ConstraintRow> =
-            constraints.iter().filter(|c| c.table == t.name).collect();
+        let mut cons: Vec<&ConstraintRow> = constraints
+            .iter()
+            .filter(|c| c.table == table_row.name)
+            .collect();
         cons.sort_by(|a, b| a.name.cmp(&b.name).then(a.position.cmp(&b.position)));
         let mut names: Vec<(&str, KeyKind)> = Vec::new();
-        for c in &cons {
-            if !names.iter().any(|n| n.0 == c.name && n.1 == c.kind) {
-                names.push((&c.name, c.kind));
+        for constraint in &cons {
+            if !names
+                .iter()
+                .any(|n| n.0 == constraint.name && n.1 == constraint.kind)
+            {
+                names.push((&constraint.name, constraint.kind));
             }
         }
         for (cname, kind) in names {

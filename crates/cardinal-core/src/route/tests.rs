@@ -18,16 +18,16 @@ fn table(diagram: &mut Diagram, x: f32, y: f32) -> ElementId {
     )
 }
 
-fn link(diagram: &mut Diagram, a: ElementId, element_id: ElementId) -> ElementId {
+fn link(diagram: &mut Diagram, source: ElementId, target: ElementId) -> ElementId {
     diagram.add(
         ElementKind::Line(Line {
             a: LineEnd {
-                element: Some(a),
+                element: Some(source),
                 arrow: false,
                 ..Default::default()
             },
             line_end: LineEnd {
-                element: Some(element_id),
+                element: Some(target),
                 arrow: false,
                 ..Default::default()
             },
@@ -41,21 +41,21 @@ fn link(diagram: &mut Diagram, a: ElementId, element_id: ElementId) -> ElementId
 #[test]
 fn a_clear_line_stays_straight() {
     let mut diagram = Diagram::new(DiagramKind::Logical, "t");
-    let a = table(&mut diagram, 0.0, 0.0);
-    let b = table(&mut diagram, 300.0, 0.0);
-    let element_id = link(&mut diagram, a, b);
-    let pts = lookup(&diagram, diagram.get(element_id).unwrap()).unwrap();
+    let source = table(&mut diagram, 0.0, 0.0);
+    let target = table(&mut diagram, 300.0, 0.0);
+    let line = link(&mut diagram, source, target);
+    let pts = lookup(&diagram, diagram.get(line).unwrap()).unwrap();
     assert_eq!(pts.len(), 2);
 }
 
 #[test]
 fn a_blocked_line_goes_around_through_a_corridor() {
     let mut diagram = Diagram::new(DiagramKind::Logical, "t");
-    let a = table(&mut diagram, 0.0, 0.0);
+    let source = table(&mut diagram, 0.0, 0.0);
     let _mid = table(&mut diagram, 250.0, 0.0);
-    let b = table(&mut diagram, 500.0, 0.0);
-    let element_id = link(&mut diagram, a, b);
-    let pts = lookup(&diagram, diagram.get(element_id).unwrap()).unwrap();
+    let target = table(&mut diagram, 500.0, 0.0);
+    let line = link(&mut diagram, source, target);
+    let pts = lookup(&diagram, diagram.get(line).unwrap()).unwrap();
     assert!(pts.len() > 2, "{pts:?}");
     let blocker = Rect::new(250.0, 0.0, 120.0, 60.0);
     assert!(
@@ -70,11 +70,11 @@ fn a_blocked_line_goes_around_through_a_corridor() {
 #[test]
 fn ends_on_one_side_get_their_own_slots() {
     let mut diagram = Diagram::new(DiagramKind::Logical, "t");
-    let a = table(&mut diagram, 0.0, 0.0);
-    let b = table(&mut diagram, 400.0, -200.0);
-    let element_id = table(&mut diagram, 400.0, 200.0);
-    let l1 = link(&mut diagram, a, b);
-    let l2 = link(&mut diagram, a, element_id);
+    let source = table(&mut diagram, 0.0, 0.0);
+    let upper = table(&mut diagram, 400.0, -200.0);
+    let lower = table(&mut diagram, 400.0, 200.0);
+    let l1 = link(&mut diagram, source, upper);
+    let l2 = link(&mut diagram, source, lower);
     let p1 = lookup(&diagram, diagram.get(l1).unwrap()).unwrap();
     let p2 = lookup(&diagram, diagram.get(l2).unwrap()).unwrap();
     assert!(p1[0].y < p2[0].y, "{p1:?} {p2:?}");
@@ -83,15 +83,15 @@ fn ends_on_one_side_get_their_own_slots() {
 #[test]
 fn hand_drawn_and_conceptual_lines_are_left_alone() {
     let mut diagram = Diagram::new(DiagramKind::Logical, "t");
-    let a = table(&mut diagram, 0.0, 0.0);
-    let b = table(&mut diagram, 300.0, 0.0);
-    let element_id = link(&mut diagram, a, b);
-    if let ElementKind::Line(line) = &mut diagram.get_mut(element_id).unwrap().kind {
+    let source = table(&mut diagram, 0.0, 0.0);
+    let target = table(&mut diagram, 300.0, 0.0);
+    let line_id = link(&mut diagram, source, target);
+    if let ElementKind::Line(line) = &mut diagram.get_mut(line_id).unwrap().kind {
         line.smart = false;
     }
-    assert!(lookup(&diagram, diagram.get(element_id).unwrap()).is_none());
+    assert!(lookup(&diagram, diagram.get(line_id).unwrap()).is_none());
     diagram.kind = DiagramKind::Conceptual;
-    assert!(lookup(&diagram, diagram.get(element_id).unwrap()).is_none());
+    assert!(lookup(&diagram, diagram.get(line_id).unwrap()).is_none());
 }
 
 fn boxed(diagram: &mut Diagram, x: f32, y: f32) -> ElementId {
@@ -104,8 +104,8 @@ fn boxed(diagram: &mut Diagram, x: f32, y: f32) -> ElementId {
     )
 }
 
-fn elbow(diagram: &mut Diagram, a: ElementId, element_id: ElementId) -> ElementId {
-    let id = link(diagram, a, element_id);
+fn elbow(diagram: &mut Diagram, source: ElementId, target: ElementId) -> ElementId {
+    let id = link(diagram, source, target);
     if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
         line.smart = true;
         line.path = LinePath::Orthogonal;
@@ -116,10 +116,10 @@ fn elbow(diagram: &mut Diagram, a: ElementId, element_id: ElementId) -> ElementI
 #[test]
 fn elbow_lines_on_free_boards_go_around_a_shape_in_the_way() {
     let mut diagram = Diagram::new(DiagramKind::Free, "t");
-    let a = boxed(&mut diagram, 0.0, 0.0);
+    let source = boxed(&mut diagram, 0.0, 0.0);
     let middle = boxed(&mut diagram, 250.0, 0.0);
-    let element_id = boxed(&mut diagram, 500.0, 0.0);
-    let line = elbow(&mut diagram, a, element_id);
+    let target = boxed(&mut diagram, 500.0, 0.0);
+    let line = elbow(&mut diagram, source, target);
     let pts = lookup(&diagram, diagram.get(line).unwrap()).expect("blocked elbow lines are routed");
     let wall = diagram.get(middle).unwrap().bounds;
     assert!(pts.len() > 2);
@@ -128,15 +128,15 @@ fn elbow_lines_on_free_boards_go_around_a_shape_in_the_way() {
 
 #[test]
 fn elbow_lines_with_a_clear_way_and_tree_kinds_are_left_alone() {
-    let mut d = Diagram::new(DiagramKind::Free, "t");
-    let a = boxed(&mut d, 0.0, 0.0);
-    let b = boxed(&mut d, 500.0, 0.0);
-    let line = elbow(&mut d, a, b);
-    assert!(lookup(&d, d.get(line).unwrap()).is_none());
+    let mut free = Diagram::new(DiagramKind::Free, "t");
+    let source = boxed(&mut free, 0.0, 0.0);
+    let target = boxed(&mut free, 500.0, 0.0);
+    let line = elbow(&mut free, source, target);
+    assert!(lookup(&free, free.get(line).unwrap()).is_none());
     let mut diagram = Diagram::new(DiagramKind::OrgChart, "t");
-    let a = boxed(&mut diagram, 0.0, 0.0);
+    let source = boxed(&mut diagram, 0.0, 0.0);
     boxed(&mut diagram, 250.0, 0.0);
-    let element_id = boxed(&mut diagram, 500.0, 0.0);
-    let line = elbow(&mut diagram, a, element_id);
+    let target = boxed(&mut diagram, 500.0, 0.0);
+    let line = elbow(&mut diagram, source, target);
     assert!(lookup(&diagram, diagram.get(line).unwrap()).is_none());
 }

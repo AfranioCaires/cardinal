@@ -147,7 +147,7 @@ pub(crate) fn arrow_name(end: End) -> (&'static str, Option<&'static str>) {
         Marker::None => {
             e.marker == Marker::None && e.arrow == end.arrow && (!e.arrow || e.open == end.open)
         }
-        m => e.marker == m,
+        marker => e.marker == marker,
     };
     ARROWS
         .iter()
@@ -171,14 +171,17 @@ pub(crate) fn decor(style_map: &StyleMap) -> (Decor, Vec<String>) {
             }
         })
     };
-    let a = end(a_name, fill("startFill"));
-    let b = end(b_name, fill("endFill"));
-    let open_arrow = [&b, &a].iter().find(|e| e.arrow).is_some_and(|e| e.open);
+    let source = end(a_name, fill("startFill"));
+    let target = end(b_name, fill("endFill"));
+    let open_arrow = [&target, &source]
+        .iter()
+        .find(|e| e.arrow)
+        .is_some_and(|e| e.open);
     let decor = Decor {
-        a_arrow: a.arrow,
-        a_marker: a.marker,
-        b_arrow: b.arrow,
-        b_marker: b.marker,
+        a_arrow: source.arrow,
+        a_marker: source.marker,
+        b_arrow: target.arrow,
+        b_marker: target.marker,
         open_arrow,
         dashed: style_map.flag("dashed"),
         width: style_map.num("strokeWidth").unwrap_or(1.0),
@@ -278,9 +281,9 @@ mod tests {
                 .map(mark)
                 .into_iter()
                 .chain([mark(Marker::None), arrow(true), arrow(false)]);
-        for e in ends {
-            let (name, fill) = arrow_name(e);
-            assert_eq!(read_end(name, fill != Some("0")), Some(e), "{name}");
+        for end in ends {
+            let (name, fill) = arrow_name(end);
+            assert_eq!(read_end(name, fill != Some("0")), Some(end), "{name}");
         }
     }
 

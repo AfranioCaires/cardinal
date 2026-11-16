@@ -17,7 +17,7 @@ pub fn sketch_level(extra: &BTreeMap<String, String>) -> Option<u8> {
 /// Draws the diagram hand-drawn at roughness `level`, capped at 2, or precisely again with `None`.
 pub fn set_sketch_level(extra: &mut BTreeMap<String, String>, level: Option<u8>) {
     match level {
-        Some(l) => extra.insert(SKETCH.into(), l.min(2).to_string()),
+        Some(level) => extra.insert(SKETCH.into(), level.min(2).to_string()),
         None => extra.remove(SKETCH),
     };
 }
@@ -43,8 +43,8 @@ pub fn roughness(extra: &BTreeMap<String, String>) -> Option<u8> {
     extra.get(ROUGHNESS)?.parse().ok()
 }
 
-pub fn set_roughness(extra: &mut BTreeMap<String, String>, r: u8) {
-    extra.insert(ROUGHNESS.into(), r.to_string());
+pub fn set_roughness(extra: &mut BTreeMap<String, String>, roughness: u8) {
+    extra.insert(ROUGHNESS.into(), roughness.to_string());
 }
 
 /// Line extra: `1` marks a freehand stroke drawn with the pen, whose points are the stroke itself rather than bends.

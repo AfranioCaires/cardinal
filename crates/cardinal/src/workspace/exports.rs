@@ -82,7 +82,7 @@ impl TextExport {
     /// Localized menu label.
     pub fn label(self) -> String {
         match self {
-            TextExport::Sql(d) => tr!("workspace.export_sql", dialect = d.label()),
+            TextExport::Sql(dialect) => tr!("workspace.export_sql", dialect = dialect.label()),
             TextExport::Prisma => tr!("workspace.export_prisma").into(),
             TextExport::Dbml => tr!("workspace.export_dbml").into(),
             TextExport::Mermaid => tr!("workspace.export_mermaid").into(),
@@ -127,14 +127,14 @@ impl TextExport {
         )
     }
 
-    /// Produces the export text for `d`.
-    pub fn render(self, d: &Diagram) -> String {
+    /// Produces the export text for `source`.
+    pub fn render(self, source: &Diagram) -> String {
         let logical;
         let diagram = if self.wants_tables() {
-            logical = crate::panels::sql::as_logical(d);
+            logical = crate::panels::sql::as_logical(source);
             &*logical
         } else {
-            d
+            source
         };
         match self {
             TextExport::Sql(dialect) => {
@@ -174,7 +174,9 @@ impl Workspace {
             move |this, path, cx| {
                 match crate::io::write_file(&path, text.as_bytes()) {
                     Ok(()) => this.say(tr!("workspace.exported", path = path.display()), Tone::Ok),
-                    Err(e) => this.say(tr!("workspace.export_failed", error = e), Tone::Error),
+                    Err(error) => {
+                        this.say(tr!("workspace.export_failed", error = error), Tone::Error)
+                    }
                 }
                 cx.notify();
             },
@@ -209,14 +211,17 @@ mod tests {
 
     #[test]
     fn every_offered_format_writes_something_for_its_kind() {
-        for k in DiagramKind::ALL {
-            let d = crate::templates::Template::ALL
+        for kind in DiagramKind::ALL {
+            let template = crate::templates::Template::ALL
                 .into_iter()
-                .find(|t| t.kind == k)
+                .find(|t| t.kind == kind)
                 .map(|t| t.build());
-            let Some(diagram) = d else { continue };
-            for f in TextExport::all(Some(k)) {
-                assert!(!f.render(&diagram).trim().is_empty(), "{k:?} {f:?}");
+            let Some(diagram) = template else { continue };
+            for export in TextExport::all(Some(kind)) {
+                assert!(
+                    !export.render(&diagram).trim().is_empty(),
+                    "{kind:?} {export:?}"
+                );
             }
         }
     }

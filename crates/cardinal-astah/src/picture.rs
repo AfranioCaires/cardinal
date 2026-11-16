@@ -30,8 +30,13 @@ fn png(w: u32, h: u32, argb: &[u32]) -> Vec<u8> {
     let mut raw = Vec::with_capacity((w as usize * 4 + 1) * h as usize);
     for row in argb.chunks(w as usize) {
         raw.push(0);
-        for p in row {
-            raw.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]);
+        for pixel in row {
+            raw.extend_from_slice(&[
+                (pixel >> 16) as u8,
+                (pixel >> 8) as u8,
+                *pixel as u8,
+                (pixel >> 24) as u8,
+            ]);
         }
     }
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -59,18 +64,18 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 
 fn crc32(bytes: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for b in bytes {
-        c ^= *b as u32;
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= *byte as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 {
-                0xEDB8_8320 ^ (c >> 1)
+            crc = if crc & 1 != 0 {
+                0xEDB8_8320 ^ (crc >> 1)
             } else {
-                c >> 1
+                crc >> 1
             };
         }
     }
-    !c
+    !crc
 }
 
 #[cfg(test)]
@@ -80,8 +85,8 @@ mod tests {
     #[test]
     fn png_has_valid_checksums() {
         assert_eq!(crc32(b"IEND"), 0xAE42_6082);
-        let p = png(2, 1, &[0xFF00_00FF, 0x8000_FF00]);
-        assert!(p.starts_with(b"\x89PNG\r\n\x1a\n"));
-        assert!(p.ends_with(&[0xAE, 0x42, 0x60, 0x82]));
+        let image = png(2, 1, &[0xFF00_00FF, 0x8000_FF00]);
+        assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(image.ends_with(&[0xAE, 0x42, 0x60, 0x82]));
     }
 }

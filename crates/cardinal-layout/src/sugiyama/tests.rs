@@ -17,16 +17,16 @@ fn parents_above_children_and_no_overlap() {
     let sizes = vec![(100.0, 50.0); 5];
     let edges = vec![(0, 1), (0, 2), (1, 3), (2, 3), (0, 4)];
     let pts = layout(&sizes, &edges, &params());
-    for &(a, b) in &edges {
-        assert!(pts[a].y + 50.0 <= pts[b].y, "{pts:?}");
+    for &(parent, child) in &edges {
+        assert!(pts[parent].y + 50.0 <= pts[child].y, "{pts:?}");
     }
     for i in 0..5 {
         for j in i + 1..5 {
-            let (a, point) = (pts[i], pts[j]);
-            let overlap = a.x < point.x + 100.0
-                && point.x < a.x + 100.0
-                && a.y < point.y + 50.0
-                && point.y < a.y + 50.0;
+            let (first, second) = (pts[i], pts[j]);
+            let overlap = first.x < second.x + 100.0
+                && second.x < first.x + 100.0
+                && first.y < second.y + 50.0
+                && second.y < first.y + 50.0;
             assert!(!overlap, "{i} {j} {pts:?}");
         }
     }

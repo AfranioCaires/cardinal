@@ -51,8 +51,8 @@ impl Diagram {
         let layer = (first != Some(to)).then_some(to);
         let mut all = ids.to_vec();
         all.extend(self.held_by(ids));
-        for e in self.elements.iter_mut().filter(|e| all.contains(&e.id)) {
-            e.layer = layer;
+        for element in self.elements.iter_mut().filter(|e| all.contains(&e.id)) {
+            element.layer = layer;
         }
     }
 
@@ -71,8 +71,8 @@ impl Diagram {
     /// Undoes [`Diagram::pin_layers`]: elements on the first layer go back to `None`.
     fn unpin_layers(&mut self) {
         let first = self.layers.first().map(|l| l.id);
-        for e in self.elements.iter_mut().filter(|e| e.layer == first) {
-            e.layer = None;
+        for element in self.elements.iter_mut().filter(|e| e.layer == first) {
+            element.layer = None;
         }
     }
 }
@@ -85,22 +85,22 @@ mod tests {
     #[test]
     fn layers_keep_their_elements_when_reordered_and_take_them_when_removed() {
         let mut diagram = Diagram::new(DiagramKind::Free, "t");
-        let a = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
-        let element_id = diagram.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
+        let on_base = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
+        let on_top = diagram.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
         let top = diagram.add_layer("Top", "Base");
-        diagram.move_to_layer(&[element_id], top);
+        diagram.move_to_layer(&[on_top], top);
         assert_eq!(diagram.layers.len(), 2);
-        assert_eq!(diagram.get(a).unwrap().layer, None);
+        assert_eq!(diagram.get(on_base).unwrap().layer, None);
         diagram.shift_layer(top, true);
         assert_eq!(diagram.layers[0].id, top);
-        assert_eq!(diagram.get(element_id).unwrap().layer, None);
-        assert_eq!(diagram.get(a).unwrap().layer, Some(LayerId(1)));
+        assert_eq!(diagram.get(on_top).unwrap().layer, None);
+        assert_eq!(diagram.get(on_base).unwrap().layer, Some(LayerId(1)));
         diagram.shift_layer(top, true);
         assert_eq!(diagram.layers[0].id, top);
         diagram.remove_layer(LayerId(1));
-        assert!(diagram.get(a).is_none());
+        assert!(diagram.get(on_base).is_none());
         assert_eq!(diagram.layers.len(), 1);
         diagram.remove_layer(top);
-        assert!(diagram.get(element_id).is_some());
+        assert!(diagram.get(on_top).is_some());
     }
 }

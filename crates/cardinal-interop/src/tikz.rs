@@ -27,30 +27,30 @@ pub fn tikz_standalone(diagram: &Diagram) -> String {
     )
 }
 
-/// Escapes LaTeX special characters in `s`; line breaks become spaces.
-fn latex_escape(s: &str) -> String {
-    let mut text = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
+/// Escapes LaTeX special characters in `source`; line breaks become spaces.
+fn latex_escape(source: &str) -> String {
+    let mut text = String::with_capacity(source.len());
+    for character in source.chars() {
+        match character {
             '\\' => text.push_str("\\textbackslash{}"),
             '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
                 text.push('\\');
-                text.push(c);
+                text.push(character);
             }
             '~' => text.push_str("\\textasciitilde{}"),
             '^' => text.push_str("\\textasciicircum{}"),
             '<' => text.push_str("\\textless{}"),
             '>' => text.push_str("\\textgreater{}"),
             '\n' | '\r' => text.push(' '),
-            _ => text.push(c),
+            _ => text.push(character),
         }
     }
     text
 }
 
 /// Formats a coordinate rounded to one decimal, without a trailing `.0`.
-fn n(v: f32) -> String {
-    cardinal_core::codec::number(v, 1)
+fn n(value: f32) -> String {
+    cardinal_core::codec::number(value, 1)
 }
 
 /// Formats a point as a TikZ `(x,y)` coordinate.
@@ -95,11 +95,11 @@ impl Out {
         if text.trim().is_empty() {
             return;
         }
-        let w = width
+        let wrap = width
             .map(|w| format!(", text width={}", self.pt(w.max(4.0))))
             .unwrap_or_default();
         self.line(&format!(
-            "\\node[{style}{w}] at {} {{{}}};",
+            "\\node[{style}{wrap}] at {} {{{}}};",
             p(at),
             latex_escape(text)
         ));
@@ -151,28 +151,28 @@ pub fn tikz(diagram: &Diagram) -> String {
         "\\begin{{tikzpicture}}[x={u}pt, y=-{u}pt, line join=round,\n  every node/.style={{font=\\sffamily\\footnotesize, inner sep=1pt}},\n  diagshape/.style={{draw, line width=0.8pt, fill=white}},\n  diagline/.style={{draw, line width=0.6pt}},\n  diaglabel/.style={{align=center}},\n  diagcard/.style={{fill=white, inner sep=0.5pt, font=\\sffamily\\scriptsize}}]\n",
         u = cardinal_core::codec::number(UNIT_PT, 3)
     ));
-    for e in diagram.elements.iter().filter(|e| e.line().is_some()) {
-        line(&mut out, diagram, e);
+    for connector in diagram.elements.iter().filter(|e| e.line().is_some()) {
+        line(&mut out, diagram, connector);
     }
-    for e in diagram
+    for shape in diagram
         .elements
         .iter()
         .filter(|e| !e.kind.is_line() && !matches!(e.kind, ElementKind::Cardinality(_)))
     {
-        element(&mut out, e);
+        element(&mut out, shape);
     }
-    for e in diagram
+    for cardinality in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
     {
-        let ElementKind::Cardinality(card_label) = &e.kind else {
+        let ElementKind::Cardinality(card_label) = &cardinality.kind else {
             continue;
         };
         if card_label.line.and_then(|l| diagram.get(l)).is_none() {
             continue;
         }
-        let rect = layout::card_rect(diagram, e);
+        let rect = layout::card_rect(diagram, cardinality);
         out.text(
             "diagcard",
             rect.center(),
@@ -186,17 +186,17 @@ pub fn tikz(diagram: &Diagram) -> String {
 
 /// Emits a connector along its routed path, with arrowheads, dash and width from the line style.
 fn line(out: &mut Out, diagram: &Diagram, element: &Element) {
-    let Some(l) = element.line() else { return };
+    let Some(line) = element.line() else { return };
     let pts = layout::route(diagram, element);
     if pts.len() < 2 {
         return;
     }
-    let tip = if l.open_arrow {
+    let tip = if line.open_arrow {
         "{Straight Barb[length=6pt]}"
     } else {
         "{Stealth[length=6pt]}"
     };
-    let (head, tail) = (l.a.arrow, l.line_end.arrow);
+    let (head, tail) = (line.a.arrow, line.line_end.arrow);
     let arrows = if head || tail {
         format!(
             ", {}-{}",
@@ -206,14 +206,14 @@ fn line(out: &mut Out, diagram: &Diagram, element: &Element) {
     } else {
         String::new()
     };
-    let text = if (l.width - 1.0).abs() > 0.01 {
-        format!(", line width={}", out.pt(l.width * 0.8))
+    let text = if (line.width - 1.0).abs() > 0.01 {
+        format!(", line width={}", out.pt(line.width * 0.8))
     } else {
         String::new()
     };
     let style = format!(
         "diagline{}{arrows}{text}",
-        if l.dashed { ", dashed" } else { "" }
+        if line.dashed { ", dashed" } else { "" }
     );
     out.poly(&style, &pts, false);
 }

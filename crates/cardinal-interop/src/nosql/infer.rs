@@ -53,8 +53,8 @@ pub fn collections_from_json(text: &str, name: &str) -> Result<Vec<Sampled>, Str
         .into_iter()
         .map(|(name, docs)| {
             let mut top = Vec::new();
-            for d in docs.iter().filter(|d| matches!(d, Json::Obj(_))) {
-                merge_object(&mut top, d);
+            for doc in docs.iter().filter(|d| matches!(d, Json::Obj(_))) {
+                merge_object(&mut top, doc);
             }
             Sampled {
                 name,
@@ -74,7 +74,7 @@ fn scalar_type(json: &Json) -> Option<&'static str> {
     match json {
         Json::Null => None,
         Json::Bool(_) => Some("Boolean"),
-        Json::Int(n) if i32::try_from(*n).is_ok() => Some("Int32"),
+        Json::Int(number) if i32::try_from(*number).is_ok() => Some("Int32"),
         Json::Int(_) => Some("Int64"),
         Json::Float(_) => Some("Double"),
         Json::Str(_) => Some("String"),
@@ -125,8 +125,8 @@ fn merge_value(seen: &mut Seen, json: &Json) {
             let objects = items
                 .iter()
                 .filter(|i| matches!(i, Json::Obj(_)) && scalar_type(i).is_none());
-            for o in objects {
-                merge_object(&mut seen.children, o);
+            for object in objects {
+                merge_object(&mut seen.children, object);
             }
             let scalar = items.iter().find_map(scalar_type);
             let ty = scalar
@@ -153,8 +153,8 @@ fn flatten(mut top: Vec<Seen>) -> Vec<Field> {
     if let Some(field) = out.first_mut() {
         field.primary_key = true;
     }
-    for s in top {
-        push(&mut out, s, 0);
+    for seen in top {
+        push(&mut out, seen, 0);
     }
     out
 }
@@ -166,7 +166,7 @@ fn push(out: &mut Vec<Field>, seen: Seen, depth: u8) {
         depth,
         ..Field::default()
     });
-    for c in seen.children {
-        push(out, c, depth.saturating_add(1));
+    for child in seen.children {
+        push(out, child, depth.saturating_add(1));
     }
 }

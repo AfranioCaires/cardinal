@@ -13,20 +13,20 @@ pub(super) struct Op {
 }
 
 /// Characters an edge body is made of: solid `-`, thick `=` and dotted `.`.
-fn is_body(c: char) -> bool {
-    matches!(c, '-' | '=' | '.')
+fn is_body(character: char) -> bool {
+    matches!(character, '-' | '=' | '.')
 }
 
 /// Splits a node id off the start of `s`. A `-` belongs to the id only when a letter, digit or `_` follows it.
 pub(super) fn id(text: &str) -> (&str, &str) {
     let mut end = 0;
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    for (i, c) in text.char_indices() {
-        let dash_in_id = c == '-' && text[i + 1..].chars().next().is_some_and(word);
-        if !(word(c) || dash_in_id) {
+    for (i, character) in text.char_indices() {
+        let dash_in_id = character == '-' && text[i + 1..].chars().next().is_some_and(word);
+        if !(word(character) || dash_in_id) {
             break;
         }
-        end = i + c.len_utf8();
+        end = i + character.len_utf8();
     }
     text.split_at(end)
 }
@@ -77,8 +77,8 @@ fn closed(inner: &str, close: &str) -> Option<(String, usize)> {
 }
 
 /// Reads an edge operator, with its `|label|` or `-- label -->` text, at the start of `s`.
-pub(super) fn op(s: &str) -> Option<(Op, &str)> {
-    if let Some(r) = s.strip_prefix("~~~") {
+pub(super) fn op(input: &str) -> Option<(Op, &str)> {
+    if let Some(remaining) = input.strip_prefix("~~~") {
         let invisible = Op {
             dashed: false,
             tail: false,
@@ -86,25 +86,27 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
             label: String::new(),
             invisible: true,
         };
-        return Some((invisible, r.trim_start_matches('~')));
+        return Some((invisible, remaining.trim_start_matches('~')));
     }
-    let mut r = s;
-    let marked = |r: &str| {
-        let mut chars = r.chars();
+    let mut remaining = input;
+    let marked = |candidate: &str| {
+        let mut chars = candidate.chars();
         matches!(chars.next(), Some('o' | 'x')) && chars.next().is_some_and(is_body)
     };
-    let tail = r.starts_with('<') || marked(r);
+    let tail = remaining.starts_with('<') || marked(remaining);
     if tail {
-        r = &r[1..];
+        remaining = &remaining[1..];
     }
-    let body_len = r.find(|c: char| !is_body(c)).unwrap_or(r.len());
-    let body = &r[..body_len];
+    let body_len = remaining
+        .find(|c: char| !is_body(c))
+        .unwrap_or(remaining.len());
+    let body = &remaining[..body_len];
     if body.len() < 2 {
         return None;
     }
-    r = &r[body_len..];
-    let (mut head, rest) = end_head(r);
-    r = rest;
+    remaining = &remaining[body_len..];
+    let (mut head, rest) = end_head(remaining);
+    remaining = rest;
     let mut label = String::new();
     let closer = match body {
         "--" => Some("--"),
@@ -112,18 +114,18 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
         "==" => Some("=="),
         _ => None,
     };
-    let texty = !head && r.starts_with(char::is_whitespace);
-    if let Some(at) = closer.filter(|_| texty).and_then(|c| r.find(c)) {
-        label = decode(r[..at].trim(), false);
-        let after = &r[at..];
-        let n = after.find(|c: char| !is_body(c)).unwrap_or(after.len());
-        (head, r) = end_head(&after[n..]);
+    let texty = !head && remaining.starts_with(char::is_whitespace);
+    if let Some(at) = closer.filter(|_| texty).and_then(|c| remaining.find(c)) {
+        label = decode(remaining[..at].trim(), false);
+        let after = &remaining[at..];
+        let body_end = after.find(|c: char| !is_body(c)).unwrap_or(after.len());
+        (head, remaining) = end_head(&after[body_end..]);
     }
-    let text = r.trim_start();
-    if let Some(p) = text.strip_prefix('|') {
-        let close = p.find('|')?;
-        label = decode(p[..close].trim(), false);
-        r = &p[close + 1..];
+    let text = remaining.trim_start();
+    if let Some(after_bar) = text.strip_prefix('|') {
+        let close = after_bar.find('|')?;
+        label = decode(after_bar[..close].trim(), false);
+        remaining = &after_bar[close + 1..];
     }
     let op = Op {
         dashed: body.contains('.'),
@@ -132,7 +134,7 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
         label,
         invisible: false,
     };
-    Some((op, r))
+    Some((op, remaining))
 }
 
 /// Reads the head closing an edge body: `>`, or `o` / `x` when no id character follows.
@@ -153,21 +155,21 @@ fn end_head(text: &str) -> (bool, &str) {
 ///
 /// `quoted` labels keep their spaces; unquoted ones are trimmed and lose a surrounding pair of quotes.
 pub(super) fn decode(raw: &str, quoted: bool) -> String {
-    let mut s = raw;
+    let mut label = raw;
     if !quoted {
-        s = s.trim();
-        if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-            s = &s[1..s.len() - 1];
+        label = label.trim();
+        if label.len() >= 2 && label.starts_with('"') && label.ends_with('"') {
+            label = &label[1..label.len() - 1];
         }
     }
-    if s.len() >= 2 && s.starts_with('`') && s.ends_with('`') {
-        s = &s[1..s.len() - 1];
+    if label.len() >= 2 && label.starts_with('`') && label.ends_with('`') {
+        label = &label[1..label.len() - 1];
     }
-    if !s.is_empty() && s.trim().is_empty() {
+    if !label.is_empty() && label.trim().is_empty() {
         return String::new();
     }
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
+    let mut out = String::with_capacity(label.len());
+    let mut rest = label;
     while let Some(i) = rest.find(['<', '#']) {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
@@ -198,9 +200,9 @@ fn token(text: &str) -> (String, usize) {
         "gt" => Some('>'),
         _ => None,
     };
-    let c = named.or_else(|| name.parse::<u32>().ok().and_then(char::from_u32));
-    match c {
-        Some(c) => (c.to_string(), end + 1),
+    let decoded = named.or_else(|| name.parse::<u32>().ok().and_then(char::from_u32));
+    match decoded {
+        Some(character) => (character.to_string(), end + 1),
         None => (text[..first].to_string(), first),
     }
 }

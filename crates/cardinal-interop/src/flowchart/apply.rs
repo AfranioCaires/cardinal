@@ -39,19 +39,19 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
     let origin = place::origin(existing);
     let mut el: HashMap<String, ElementId> = HashMap::new();
     let mut fresh = HashSet::new();
-    for n in &flow.nodes {
-        let id = match by_name.get(n.id.as_str()) {
+    for node in &flow.nodes {
+        let id = match by_name.get(node.id.as_str()) {
             Some(id) => {
-                update(&mut diagram, *id, n);
+                update(&mut diagram, *id, node);
                 *id
             }
             None => {
-                let id = create(&mut diagram, n);
+                let id = create(&mut diagram, node);
                 fresh.insert(id);
                 id
             }
         };
-        el.insert(n.id.clone(), id);
+        el.insert(node.id.clone(), id);
     }
     membership(&mut diagram, &flow, &el, &fresh);
     let pairs = connect(&mut diagram, existing, &old, &flow, &el);
@@ -114,9 +114,9 @@ fn membership(
     fresh: &HashSet<ElementId>,
 ) {
     let holders = holders(diagram);
-    for n in &flow.nodes {
-        let id = el[&n.id];
-        let want = n
+    for node in &flow.nodes {
+        let id = el[&node.id];
+        let want = node
             .parent
             .as_ref()
             .and_then(|p| el.get(p))
@@ -156,17 +156,17 @@ fn connect(
 ) -> Vec<(ElementId, ElementId)> {
     let mut pool: Vec<Option<Edge>> = edges(existing, old).into_iter().map(Some).collect();
     let mut pairs = Vec::new();
-    for e in &flow.edges {
-        let (Some(&a), Some(&b)) = (el.get(&e.from), el.get(&e.to)) else {
+    for edge in &flow.edges {
+        let (Some(&from), Some(&to)) = (el.get(&edge.from), el.get(&edge.to)) else {
             continue;
         };
-        pairs.push((a, b));
+        pairs.push((from, to));
         let slot = pool
             .iter_mut()
-            .find(|w| w.as_ref().is_some_and(|w| w.from == a && w.to == b));
+            .find(|w| w.as_ref().is_some_and(|w| w.from == from && w.to == to));
         match slot.and_then(Option::take) {
-            Some(w) => restyle(diagram, &w, e),
-            None => draw(diagram, a, b, e),
+            Some(existing_edge) => restyle(diagram, &existing_edge, edge),
+            None => draw(diagram, from, to, edge),
         }
     }
     let stale: Vec<ElementId> = pool.into_iter().flatten().map(|w| w.line).collect();
@@ -175,16 +175,16 @@ fn connect(
 }
 
 /// Brings a matched line in line with its edge, touching only what differs.
-fn restyle(diagram: &mut Diagram, w: &Edge, edge: &read::Edge) {
-    let Some(element) = diagram.get_mut(w.line) else {
+fn restyle(diagram: &mut Diagram, matched: &Edge, edge: &read::Edge) {
+    let Some(element) = diagram.get_mut(matched.line) else {
         return;
     };
     if element.text != edge.label {
         element.set_text(edge.label.clone());
     }
     let Some(Line {
-        a,
-        line_end: b,
+        a: first,
+        line_end: second,
         dashed,
         ..
     }) = element.line_mut()
@@ -192,9 +192,13 @@ fn restyle(diagram: &mut Diagram, w: &Edge, edge: &read::Edge) {
         return;
     };
     *dashed = edge.dashed;
-    let (from, to) = if w.reversed { (b, a) } else { (a, b) };
-    set_head(from, w.tail, edge.tail);
-    set_head(to, w.head, edge.head);
+    let (from, to) = if matched.reversed {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    set_head(from, matched.tail, edge.tail);
+    set_head(to, matched.head, edge.head);
 }
 
 /// Adds or removes the head at `end` when the written state `was` differs from `now`.
@@ -211,8 +215,8 @@ fn set_head(end: &mut LineEnd, was: bool, now: bool) {
 /// Draws a new line for an edge with no matching line.
 ///
 /// Uses [`edit::add_line`] rather than `connect_shapes`, which would put a bar between two WBS packages.
-fn draw(diagram: &mut Diagram, a: ElementId, element_id: ElementId, edge: &read::Edge) {
-    let id = edit::add_line(diagram, a, element_id, true);
+fn draw(diagram: &mut Diagram, from: ElementId, to: ElementId, edge: &read::Edge) {
+    let id = edit::add_line(diagram, from, to, true);
     let Some(element) = diagram.get_mut(id) else {
         return;
     };

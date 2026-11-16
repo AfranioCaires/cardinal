@@ -177,18 +177,18 @@ pub enum Flow {
 /// What line `line` of `d` stands for, judged by what it joins: data objects make a data association, ends in
 /// different pools a message flow, anything else a sequence flow.
 pub fn flow_of(diagram: &Diagram, line: &Line) -> Flow {
-    let (a, b) = (line.a.element, line.line_end.element);
-    let data = [a, b]
+    let (source, target) = (line.a.element, line.line_end.element);
+    let data = [source, target]
         .into_iter()
         .flatten()
         .any(|id| diagram.get(id).and_then(part_of) == Some(Bpmn::DataObject));
     if data {
         return Flow::Data;
     }
-    let (Some(a), Some(element_id)) = (a, b) else {
+    let (Some(source), Some(target)) = (source, target) else {
         return Flow::Sequence;
     };
-    let pools = (pool_of(diagram, a), pool_of(diagram, element_id));
+    let pools = (pool_of(diagram, source), pool_of(diagram, target));
     if pools.0.is_some() && pools.1.is_some() && pools.0 != pools.1 {
         return Flow::Message;
     }
@@ -254,9 +254,9 @@ mod tests {
         diagram.adopt(&[start, task, order, charge]);
         assert_eq!(pool_of(&diagram, task), Some(shop));
         assert_eq!(pool_of(&diagram, charge), Some(bank));
-        let line = |d: &mut Diagram, a, b| {
-            let element_id = connect_shapes(d, a, b).unwrap()[0];
-            d.get(element_id).unwrap().line().unwrap().clone()
+        let line = |diagram: &mut Diagram, source, target| {
+            let element_id = connect_shapes(diagram, source, target).unwrap()[0];
+            diagram.get(element_id).unwrap().line().unwrap().clone()
         };
         let seq = line(&mut diagram, start, task);
         assert_eq!(flow_of(&diagram, &seq), Flow::Sequence);
@@ -277,8 +277,11 @@ mod tests {
         assert_eq!(trigger(diagram.get(ev).unwrap()), Trigger::Error);
         set_extra(diagram.get_mut(ev).unwrap(), BPMN_TRIGGER, "", "");
         assert!(diagram.get(ev).unwrap().extra.is_empty());
-        let g = add(&mut diagram, "bpmn_gateway", 0.0, 0.0);
-        assert_eq!(gateway(diagram.get(g).unwrap()), Gateway::Exclusive);
+        let gateway_id = add(&mut diagram, "bpmn_gateway", 0.0, 0.0);
+        assert_eq!(
+            gateway(diagram.get(gateway_id).unwrap()),
+            Gateway::Exclusive
+        );
         let element_id = add(&mut diagram, "bpmn_task", 0.0, 0.0);
         set_extra(diagram.get_mut(element_id).unwrap(), BPMN_TASK, "user", "");
         assert_eq!(task_type(diagram.get(element_id).unwrap()), TaskType::User);

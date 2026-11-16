@@ -49,12 +49,12 @@ pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h:
         return;
     };
     let pad = 48.0;
-    let z = ((w - pad * 2.0) / rect.w.max(1.0))
+    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
         .min((h - pad * 2.0) / rect.h.max(1.0))
         .clamp(0.15, 1.25);
-    doc.zoom = z;
-    doc.ox = (w - rect.w * z) / 2.0 - rect.x * z;
-    doc.oy = (h - rect.h * z) / 2.0 - rect.y * z;
+    doc.zoom = zoom;
+    doc.ox = (w - rect.w * zoom) / 2.0 - rect.x * zoom;
+    doc.oy = (h - rect.h * zoom) / 2.0 - rect.y * zoom;
     doc.needs_fit = false;
 }
 
@@ -89,13 +89,13 @@ impl Workspace {
     /// Undoes (or, with `redo`, redoes) one step and reports its label in the status bar.
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let r = if redo { doc.redo() } else { doc.undo() };
-        match r {
-            Some(l) => self.say(
+        let undone = if redo { doc.redo() } else { doc.undo() };
+        match undone {
+            Some(label) => self.say(
                 if redo {
-                    tr!("workspace.redone", label = l)
+                    tr!("workspace.redone", label = label)
                 } else {
-                    tr!("workspace.undone", label = l)
+                    tr!("workspace.undone", label = label)
                 },
                 Tone::Info,
             ),
@@ -118,8 +118,8 @@ impl Workspace {
         let ids = doc.selection.clone();
         match (doc.field.filter(|(t, _)| ids == [*t]), ids.len()) {
             (Some((t, i)), _) => {
-                doc.edit(tr!("workspace.edit.delete_field"), |d| {
-                    edit::remove_field(d, t, i)
+                doc.edit(tr!("workspace.edit.delete_field"), |diagram| {
+                    edit::remove_field(diagram, t, i)
                 });
                 doc.field = None;
             }
@@ -130,9 +130,9 @@ impl Workspace {
                 } else {
                     tr!("workspace.edit.delete_elements")
                 };
-                doc.edit(label, |d| {
-                    edit::delete(d, &ids);
-                    cardinal_layout::keep_arranged(d);
+                doc.edit(label, |diagram| {
+                    edit::delete(diagram, &ids);
+                    cardinal_layout::keep_arranged(diagram);
                 });
                 doc.select(Vec::new());
             }
@@ -158,8 +158,8 @@ impl Workspace {
             let diagram = &doc.diagram;
             let mut ids: Vec<ElementId> = Vec::new();
             let pickable = diagram.elements.iter().filter(|e| diagram.selectable(e));
-            for e in pickable {
-                let top = diagram.pick_target(e.id, &[]);
+            for element in pickable {
+                let top = diagram.pick_target(element.id, &[]);
                 if !ids.contains(&top) {
                     ids.push(top);
                 }
@@ -177,15 +177,20 @@ impl Workspace {
             return;
         }
         let ids = doc.selection.clone();
-        doc.edit_coalesced("nudge", tr!("workspace.edit.move"), |d| {
-            layout::move_elements(d, &ids, dx, dy);
-            cardinal_layout::placed_by_hand(d);
+        doc.edit_coalesced("nudge", tr!("workspace.edit.move"), |diagram| {
+            layout::move_elements(diagram, &ids, dx, dy);
+            cardinal_layout::placed_by_hand(diagram);
         });
         cx.notify();
     }
 
-    /// Multiplies the zoom by `f`, clamped to 0.1..=4.0, keeping the point under `anchor` (default: canvas center) fixed.
-    pub fn zoom_by(&mut self, f: f32, anchor: Option<gpui::Point<Pixels>>, cx: &mut Context<Self>) {
+    /// Multiplies the zoom by `factor`, clamped to 0.1..=4.0, keeping the point under `anchor` (default: canvas center) fixed.
+    pub fn zoom_by(
+        &mut self,
+        factor: f32,
+        anchor: Option<gpui::Point<Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
         let bounds = self.canvas_bounds.get();
         let Some(doc) = self.doc_mut() else { return };
         let point = anchor.unwrap_or(bounds.center());
@@ -193,11 +198,11 @@ impl Workspace {
             f32::from(point.x - bounds.origin.x),
             f32::from(point.y - bounds.origin.y),
         );
-        let z = (doc.zoom * f).clamp(0.1, 4.0);
-        let k = z / doc.zoom;
-        doc.ox = ax - (ax - doc.ox) * k;
-        doc.oy = ay - (ay - doc.oy) * k;
-        doc.zoom = z;
+        let zoom = (doc.zoom * factor).clamp(0.1, 4.0);
+        let ratio = zoom / doc.zoom;
+        doc.ox = ax - (ax - doc.ox) * ratio;
+        doc.oy = ay - (ay - doc.oy) * ratio;
+        doc.zoom = zoom;
         cx.notify();
     }
 
@@ -206,10 +211,10 @@ impl Workspace {
         let bounds = self.canvas_bounds.get();
         let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let Some(doc) = self.doc_mut() else { return };
-        let Some((rect, locked)) = doc.diagram.get(id).map(|e| {
+        let Some((rect, locked)) = doc.diagram.get(id).map(|element| {
             (
-                cardinal_core::layout::element_rect(&doc.diagram, e),
-                e.locked,
+                cardinal_core::layout::element_rect(&doc.diagram, element),
+                element.locked,
             )
         }) else {
             return;
@@ -396,8 +401,8 @@ impl Workspace {
         if self.docs.is_empty() {
             return;
         }
-        let n = self.docs.len() as isize;
+        let count = self.docs.len() as isize;
         let i = self.active.unwrap_or(0) as isize;
-        self.activate(Some(((i + delta).rem_euclid(n)) as usize), cx);
+        self.activate(Some(((i + delta).rem_euclid(count)) as usize), cx);
     }
 }

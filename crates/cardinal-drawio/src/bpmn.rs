@@ -72,11 +72,14 @@ const TRIGGERS: &[(Trigger, &str)] = &[
     (Trigger::Error, "errorEventDefinition"),
 ];
 
-/// The tags of `v` in `table`.
-fn tags_of<T: PartialEq>(table: &[(T, &'static [&'static str])], v: T) -> &'static [&'static str] {
+/// The tags of `value` in `table`.
+fn tags_of<T: PartialEq>(
+    table: &[(T, &'static [&'static str])],
+    value: T,
+) -> &'static [&'static str] {
     table
         .iter()
-        .find(|(t, _)| *t == v)
+        .find(|(t, _)| *t == value)
         .map_or(&[], |(_, tags)| tags)
 }
 
@@ -86,7 +89,7 @@ fn tag(element: &Element, bpmn: Bpmn) -> &'static str {
         Bpmn::Task => tags_of(TASKS, task_type(element)),
         Bpmn::Gateway => tags_of(GATEWAYS, gateway(element)),
         Bpmn::Intermediate if trigger(element) != Trigger::None => &tags_of(NODES, bpmn)[1..],
-        k => tags_of(NODES, k),
+        other => tags_of(NODES, other),
     };
     tags[0]
 }
@@ -147,14 +150,14 @@ mod tests {
         let order = add(&mut diagram, "bpmn_data_object", 300.0, 200.0, "Order");
         let charge = add(&mut diagram, "bpmn_task", 300.0, 420.0, "Charge");
         diagram.adopt(&[start, task, gate, order, charge]);
-        for (a, b, text) in [
+        for (source, target, text) in [
             (start, task, ""),
             (task, gate, "checked"),
             (task, order, ""),
             (task, charge, "charge"),
         ] {
-            let element_id = connect_shapes(&mut diagram, a, b).unwrap()[0];
-            diagram.get_mut(element_id).unwrap().text = text.into();
+            let line = connect_shapes(&mut diagram, source, target).unwrap()[0];
+            diagram.get_mut(line).unwrap().text = text.into();
         }
         diagram
     }

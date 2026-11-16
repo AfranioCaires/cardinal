@@ -72,8 +72,8 @@ impl Workspace {
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(icon_label(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_one(tr!("inspector.ui_icon_label"), cx, |d, id| {
-                        if let Some(element) = d.get_mut(id) {
+                    this.edit_one(tr!("inspector.ui_icon_label"), cx, |diagram, id| {
+                        if let Some(element) = diagram.get_mut(id) {
                             element.extra.insert(UI_ICON.into(), name.into());
                         }
                     })

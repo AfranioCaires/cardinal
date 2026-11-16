@@ -45,9 +45,9 @@ impl Workspace {
         if ids.is_empty() {
             return;
         }
-        doc.edit(tr!("workspace.edit.paste_style"), |d| {
+        doc.edit(tr!("workspace.edit.paste_style"), |diagram| {
             for id in &ids {
-                if let Some(element) = d.get_mut(*id) {
+                if let Some(element) = diagram.get_mut(*id) {
                     element.style = Style {
                         sides: element.style.sides,
                         ..style.clone()

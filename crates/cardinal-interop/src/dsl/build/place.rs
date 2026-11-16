@@ -3,8 +3,8 @@
 use super::*;
 
 /// True when `r`, grown by `margin`, overlaps none of `occupied`.
-fn free(occupied: &[Rect], r: Rect, margin: f32) -> bool {
-    let rect = r.inflate(margin);
+fn free(occupied: &[Rect], bounds: Rect, margin: f32) -> bool {
+    let rect = bounds.inflate(margin);
     !occupied.iter().any(|o| o.intersects(&rect))
 }
 
@@ -12,15 +12,15 @@ fn free(occupied: &[Rect], r: Rect, margin: f32) -> bool {
 ///
 /// New shapes are laid out in rows below the existing content, wrapping at 1300 units (conceptual) or 1400 units (logical),
 /// with room reserved for each shape's attributes.
-pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
+pub fn place_new(diagram: &mut Diagram, new_ids: &[ElementId]) {
     let new: HashSet<ElementId> = new_ids.iter().copied().collect();
-    let is_shape = |k: &ElementKind| {
+    let is_shape = |kind: &ElementKind| {
         !matches!(
-            k,
+            kind,
             ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Attribute(_)
         )
     };
-    let mut occupied: Vec<Rect> = d
+    let mut occupied: Vec<Rect> = diagram
         .elements
         .iter()
         .filter(|e| !new.contains(&e.id) && !e.kind.is_connector())
@@ -32,7 +32,7 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
         .reduce(|a, b| a.union(&b))
         .map(|r| Point::new(r.x.max(40.0), r.bottom() + 80.0))
         .unwrap_or(Point::new(40.0, 40.0));
-    let logical = d.kind == DiagramKind::Logical;
+    let logical = diagram.kind == DiagramKind::Logical;
     let shelf_w = if logical { 1400.0 } else { 1300.0 };
     let mut attr_count: HashMap<ElementId, usize> = HashMap::new();
     fn count(diagram: &Diagram, id: ElementId, seen: &mut HashSet<ElementId>) -> usize {
@@ -48,21 +48,21 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
             .map(|c| 1 + count_children(c))
             .sum()
     }
-    for e in d
+    for element in diagram
         .elements
         .iter()
         .filter(|e| new.contains(&e.id) && is_shape(&e.kind))
     {
         let mut seen = HashSet::new();
-        attr_count.insert(e.id, count(d, e.id, &mut seen));
+        attr_count.insert(element.id, count(diagram, element.id, &mut seen));
     }
-    let shapes: Vec<ElementId> = d
+    let shapes: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| new.contains(&e.id) && is_shape(&e.kind))
         .map(|e| e.id)
         .collect();
-    let mut placed: HashSet<ElementId> = d
+    let mut placed: HashSet<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| !new.contains(&e.id))
@@ -70,60 +70,62 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
         .collect();
     let (mut x, mut y, mut row_h) = (origin.x, origin.y, 0.0f32);
     for id in shapes {
-        let Some(e) = d.get(id) else { continue };
-        let bounds = layout::drawn_bounds(e);
+        let Some(element) = diagram.get(id) else {
+            continue;
+        };
+        let bounds = layout::drawn_bounds(element);
         let n_attr = attr_count.get(&id).copied().unwrap_or(0);
         let (fw, fh) = (
             bounds.w + if n_attr > 0 { 190.0 } else { 0.0 },
             bounds.h.max(n_attr as f32 * 20.0),
         );
         let mut spot: Option<Point> = None;
-        match &e.kind {
+        match &element.kind {
             ElementKind::Relationship => {
-                let ends: Vec<Point> = graph::legs(d, id)
+                let ends: Vec<Point> = graph::legs(diagram, id)
                     .iter()
                     .filter(|l| placed.contains(&l.entity))
-                    .filter_map(|l| d.get(l.entity))
+                    .filter_map(|l| diagram.get(l.entity))
                     .map(|x| layout::drawn_bounds(x).center())
                     .collect();
                 if ends.len() >= 2 {
-                    let c = Point::new(
+                    let center = Point::new(
                         ends.iter().map(|p| p.x).sum::<f32>() / ends.len() as f32,
                         ends.iter().map(|p| p.y).sum::<f32>() / ends.len() as f32,
                     );
-                    let r = Rect::new(
-                        c.x - bounds.w / 2.0,
-                        c.y - bounds.h / 2.0,
+                    let candidate = Rect::new(
+                        center.x - bounds.w / 2.0,
+                        center.y - bounds.h / 2.0,
                         bounds.w,
                         bounds.h,
                     );
-                    if free(&occupied, r, 12.0) {
-                        spot = Some(Point::new(r.x, r.y));
+                    if free(&occupied, candidate, 12.0) {
+                        spot = Some(Point::new(candidate.x, candidate.y));
                     }
                 }
             }
             ElementKind::Specialization(_) | ElementKind::Union(_) => {
-                if let Some(g) = d
+                if let Some(general) = diagram
                     .triangle_general(id)
                     .filter(|g| placed.contains(g))
-                    .and_then(|g| d.get(g))
+                    .and_then(|g| diagram.get(g))
                 {
-                    let gb = layout::drawn_bounds(g);
-                    let r = Rect::new(
+                    let gb = layout::drawn_bounds(general);
+                    let candidate = Rect::new(
                         gb.center().x - bounds.w / 2.0,
                         gb.bottom() + 36.0,
                         bounds.w,
                         bounds.h,
                     );
-                    if free(&occupied, r, 6.0) {
-                        spot = Some(Point::new(r.x, r.y));
+                    if free(&occupied, candidate, 6.0) {
+                        spot = Some(Point::new(candidate.x, candidate.y));
                     }
                 }
             }
             _ => {}
         }
         let at = match spot {
-            Some(p) => p,
+            Some(point) => point,
             None => {
                 let mut guard = 0;
                 loop {
@@ -132,50 +134,54 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
                         y += row_h + 60.0;
                         row_h = 0.0;
                     }
-                    let r = Rect::new(x, y, fw, fh);
-                    if free(&occupied, r, 20.0) || guard > 2000 {
+                    let candidate = Rect::new(x, y, fw, fh);
+                    if free(&occupied, candidate, 20.0) || guard > 2000 {
                         break;
                     }
                     x += 40.0;
                     guard += 1;
                 }
-                let p = Point::new(x, y);
+                let point = Point::new(x, y);
                 x += fw + 60.0;
                 row_h = row_h.max(fh);
-                p
+                point
             }
         };
-        let Some(e) = d.get_mut(id) else { continue };
-        e.bounds.x = at.x.round();
-        e.bounds.y = at.y.round();
-        let rb = layout::drawn_bounds(e);
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
+        element.bounds.x = at.x.round();
+        element.bounds.y = at.y.round();
+        let rb = layout::drawn_bounds(element);
         occupied.push(rb);
         placed.insert(id);
     }
-    let attrs: Vec<ElementId> = d
+    let attrs: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| new.contains(&e.id) && matches!(e.kind, ElementKind::Attribute(_)))
         .map(|e| e.id)
         .collect();
     for id in attrs {
-        let owner = d
+        let owner = diagram
             .lines_of(id)
             .filter_map(|l| l.line())
             .find(|l| l.line_end.element == Some(id))
             .and_then(|l| l.a.element)
             .filter(|o| *o != id);
-        let ob = owner.and_then(|o| d.get(o)).map(|o| {
+        let ob = owner.and_then(|o| diagram.get(o)).map(|o| {
             (
                 layout::drawn_bounds(o),
                 matches!(o.kind, ElementKind::Attribute(_)),
             )
         });
-        let Some(e) = d.get(id) else { continue };
-        let (w, h) = (e.bounds.w, e.bounds.h.max(14.0));
+        let Some(element) = diagram.get(id) else {
+            continue;
+        };
+        let (w, h) = (element.bounds.w, element.bounds.h.max(14.0));
         let (sx, sy) = match ob {
-            Some((b, false)) => (b.right() + 28.0, b.y - 4.0),
-            Some((b, true)) => (b.right() + 18.0, b.y + 18.0),
+            Some((owner_bounds, false)) => (owner_bounds.right() + 28.0, owner_bounds.y - 4.0),
+            Some((owner_bounds, true)) => (owner_bounds.right() + 18.0, owner_bounds.y + 18.0),
             None => {
                 let point = Point::new(x, y);
                 x += w + 60.0;
@@ -190,7 +196,7 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
             rect.y += 20.0;
         }
         occupied.push(rect);
-        let Some(element) = d.get_mut(id) else {
+        let Some(element) = diagram.get_mut(id) else {
             continue;
         };
         element.bounds = rect;
@@ -198,7 +204,7 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
             attribute.direction = 0;
         }
     }
-    let lines: Vec<ElementId> = d
+    let lines: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| {
@@ -214,21 +220,24 @@ pub fn place_new(d: &mut Diagram, new_ids: &[ElementId]) {
         .map(|e| e.id)
         .collect();
     for id in lines {
-        let (a, b) = {
-            let Some(l) = d.get(id).and_then(|e| e.line()) else {
+        let (from, to) = {
+            let Some(line) = diagram.get(id).and_then(|e| e.line()) else {
                 continue;
             };
             (
-                l.a.element.and_then(|x| d.get(x)).map(layout::anchor),
-                l.line_end
+                line.a
                     .element
-                    .and_then(|x| d.get(x))
+                    .and_then(|x| diagram.get(x))
+                    .map(layout::anchor),
+                line.line_end
+                    .element
+                    .and_then(|x| diagram.get(x))
                     .map(layout::anchor),
             )
         };
-        if let (Some(a), Some(point)) = (a, b) {
-            if let Some(line) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                line.points = vec![a, point];
+        if let (Some(from), Some(to)) = (from, to) {
+            if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
+                line.points = vec![from, to];
             }
         }
     }

@@ -53,18 +53,18 @@ mod tests {
     #[test]
     fn lookups_follow_edits_made_straight_on_the_list() {
         let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "A");
-        let b = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "B");
-        assert_eq!(diagram.get(b).unwrap().text, "B");
+        let first = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "A");
+        let second = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "B");
+        assert_eq!(diagram.get(second).unwrap().text, "B");
         diagram.elements.remove(0);
-        assert!(diagram.get(a).is_none());
-        assert_eq!(diagram.get(b).unwrap().text, "B");
+        assert!(diagram.get(first).is_none());
+        assert_eq!(diagram.get(second).unwrap().text, "B");
         diagram.elements.swap(0, 0);
-        let element_id = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "C");
+        let third = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "C");
         diagram.elements.reverse();
-        assert_eq!(diagram.get(element_id).unwrap().text, "C");
-        diagram.get_mut(b).unwrap().text = "B2".into();
-        assert_eq!(diagram.get(b).unwrap().text, "B2");
-        assert_eq!(diagram.clone().get(element_id).unwrap().text, "C");
+        assert_eq!(diagram.get(third).unwrap().text, "C");
+        diagram.get_mut(second).unwrap().text = "B2".into();
+        assert_eq!(diagram.get(second).unwrap().text, "B2");
+        assert_eq!(diagram.clone().get(third).unwrap().text, "C");
     }
 }

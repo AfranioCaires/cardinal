@@ -37,38 +37,41 @@ pub fn dictionary_markdown(diagram: &Diagram) -> String {
         if part.sections.is_empty() {
             text.push_str(&format!("_{}_\n\n", tr!("interop.dict.no_items")));
         }
-        for s in &part.sections {
-            text.push_str(&format!("### {}", s.title));
-            if let Some(t) = &s.tag {
-                text.push_str(&format!(" _({t})_"));
+        for section in &part.sections {
+            text.push_str(&format!("### {}", section.title));
+            if let Some(tag) = &section.tag {
+                text.push_str(&format!(" _({tag})_"));
             }
             text.push_str("\n\n");
-            if !s.desc.is_empty() {
-                text.push_str(&format!("{}\n\n", md_text(&s.desc)));
+            if !section.desc.is_empty() {
+                text.push_str(&format!("{}\n\n", md_text(&section.desc)));
             }
-            for (k, v) in &s.facts {
+            for (k, v) in &section.facts {
                 text.push_str(&format!("- **{k}:** {v}\n"));
             }
-            if !s.facts.is_empty() {
+            if !section.facts.is_empty() {
                 text.push('\n');
             }
-            if !s.bullets.is_empty() {
-                text.push_str(&format!("**{}:**\n\n", s.bullets_title));
-                for b in &s.bullets {
-                    text.push_str(&format!("- {b}\n"));
+            if !section.bullets.is_empty() {
+                text.push_str(&format!("**{}:**\n\n", section.bullets_title));
+                for bullet in &section.bullets {
+                    text.push_str(&format!("- {bullet}\n"));
                 }
                 text.push('\n');
             }
-            if let Some(grid) = &s.grid {
+            if let Some(grid) = &section.grid {
                 text.push_str(&format!("| {} |\n", grid.headers.join(" | ")));
                 text.push_str(&format!(
                     "|{}\n",
                     grid.headers.iter().map(|_| " --- |").collect::<String>()
                 ));
-                for r in &grid.rows {
+                for row in &grid.rows {
                     text.push_str(&format!(
                         "| {} |\n",
-                        r.iter().map(|c| md_cell(c)).collect::<Vec<_>>().join(" | ")
+                        row.iter()
+                            .map(|c| md_cell(c))
+                            .collect::<Vec<_>>()
+                            .join(" | ")
                     ));
                 }
                 text.push('\n');

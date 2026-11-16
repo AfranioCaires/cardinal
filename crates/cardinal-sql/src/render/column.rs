@@ -30,7 +30,7 @@ impl<'a> Inline<'a> {
         match (yes, name) {
             (false, _) => Inline::No,
             (true, None) => Inline::Unnamed,
-            (true, Some(n)) => Inline::Named(n),
+            (true, Some(name)) => Inline::Named(name),
         }
     }
 
@@ -39,7 +39,7 @@ impl<'a> Inline<'a> {
         match self {
             Inline::No => String::new(),
             Inline::Unnamed => format!(" {kw}"),
-            Inline::Named(n) => format!(" CONSTRAINT {n} {kw}"),
+            Inline::Named(name) => format!(" CONSTRAINT {name} {kw}"),
         }
     }
 }
@@ -70,12 +70,12 @@ impl Ctx<'_> {
     pub fn column_def(
         &self,
         element: &Element,
-        f: &Field,
+        field: &Field,
         pk: Inline,
         unique: Inline,
         problems: &mut Vec<Problem>,
     ) -> String {
-        if crate::checks::untyped(f) {
+        if crate::checks::untyped(field) {
             problem_fix(
                 problems,
                 element.id,
@@ -83,14 +83,14 @@ impl Ctx<'_> {
                 tr!(
                     "sql.problem.field_no_type",
                     table = element.text,
-                    field = f.name
+                    field = field.name
                 ),
                 Fix::SetType {
-                    field: f.name.clone(),
+                    field: field.name.clone(),
                 },
             );
         }
-        let (ty, ty_text, comp) = self.field_type(f);
+        let (ty, ty_text, comp) = self.field_type(field);
         if !self.generic() {
             if let Some((sev, msg)) = ty.note(self.dialect) {
                 problem(
@@ -100,16 +100,16 @@ impl Ctx<'_> {
                     tr!(
                         "sql.problem.field_note",
                         table = element.text,
-                        field = f.name,
+                        field = field.name,
                         note = msg
                     ),
                 );
             }
         }
         let mut text = if self.generic() {
-            f.name.clone()
+            field.name.clone()
         } else {
-            self.col(&f.name)
+            self.col(&field.name)
         };
         for part in [ty_text.as_str(), comp.as_str()] {
             if !part.is_empty() {
@@ -126,7 +126,7 @@ impl Ctx<'_> {
                 tr!(
                     "sql.problem.sqlite_autoincrement",
                     table = element.text,
-                    field = f.name
+                    field = field.name
                 ),
             ),
             Inline::No => {}
@@ -138,9 +138,11 @@ impl Ctx<'_> {
             }
         }
         text.push_str(&unique.clause("UNIQUE"));
-        if self.dialect == Dialect::MySql && self.opts.include_comments && !f.dictionary.trim().is_empty()
+        if self.dialect == Dialect::MySql
+            && self.opts.include_comments
+            && !field.dictionary.trim().is_empty()
         {
-            text.push_str(&format!(" COMMENT {}", self.literal(&f.dictionary)));
+            text.push_str(&format!(" COMMENT {}", self.literal(&field.dictionary)));
         }
         text
     }

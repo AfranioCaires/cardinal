@@ -13,8 +13,8 @@ impl SqlType {
     /// as narrowing.
     pub fn is_narrowing(&self, new: &SqlType) -> bool {
         use SqlType::*;
-        let (a, sql_type) = (self.base(), new.base());
-        if a == sql_type {
+        let (from, to) = (self.base(), new.base());
+        if from == to {
             return false;
         }
         let int_rank = |t: &SqlType| match t {
@@ -28,7 +28,7 @@ impl SqlType {
             2 => 10,
             _ => 19,
         };
-        match (&a, &sql_type) {
+        match (&from, &to) {
             (Missing, _) | (_, Missing) | (Unknown(_), _) | (_, Unknown(_)) => false,
             (_, Text) | (_, Varchar(None)) => false,
             (x, y) if int_rank(x).is_some() && int_rank(y).is_some() => int_rank(y) < int_rank(x),
@@ -62,11 +62,13 @@ impl SqlType {
                     precision: None, ..
                 },
             ) => false,
-            (Char(n) | Varchar(n), Char(m) | Varchar(m)) => match (n, m) {
-                (_, None) => false,
-                (None, Some(_)) => true,
-                (Some(n), Some(m)) => m < n,
-            },
+            (Char(from_len) | Varchar(from_len), Char(to_len) | Varchar(to_len)) => {
+                match (from_len, to_len) {
+                    (_, None) => false,
+                    (None, Some(_)) => true,
+                    (Some(from_len), Some(to_len)) => to_len < from_len,
+                }
+            }
             (Date, Timestamp | TimestampTz) => false,
             (Timestamp, TimestampTz) | (TimestampTz, Timestamp) => false,
             (Boolean, x) if int_rank(x).is_some() => false,

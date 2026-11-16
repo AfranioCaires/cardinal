@@ -4,13 +4,13 @@ use super::*;
 impl Workspace {
     pub(super) fn review_header(
         tokens: &Tokens,
-        r: &Review,
+        review: &Review,
         tables: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let syncing = r.sync.is_some();
-        let ndec = r.conv.decisions.len();
-        let changed = r
+        let syncing = review.sync.is_some();
+        let ndec = review.conv.decisions.len();
+        let changed = review
             .conv
             .decisions
             .iter()

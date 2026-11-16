@@ -47,10 +47,10 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
     let tabs: Vec<Tab> = logical
         .elements
         .iter()
-        .filter_map(|e| {
-            let t = e.table()?;
-            let pk = t.primary_key();
-            let fks = t
+        .filter_map(|element| {
+            let table = element.table()?;
+            let pk = table.primary_key();
+            let fks = table
                 .constraints
                 .iter()
                 .filter(|c| {
@@ -60,8 +60,8 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
                 })
                 .collect();
             Some(Tab {
-                el: e,
-                table: t,
+                el: element,
+                table,
                 pk,
                 fks,
             })
@@ -87,35 +87,35 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
         .collect();
 
     let mut entity: HashMap<usize, ElementId> = HashMap::new();
-    for (i, t) in tabs.iter().enumerate() {
+    for (i, tab) in tabs.iter().enumerate() {
         if assoc[i] {
             continue;
         }
-        let e = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
-        if let Some(element) = diagram.get_mut(e) {
-            element.text = t.el.text.clone();
-            element.dictionary = t.el.dictionary.clone();
-            element.notes = t.el.notes.clone();
+        let entity_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
+        if let Some(element) = diagram.get_mut(entity_id) {
+            element.text = tab.el.text.clone();
+            element.dictionary = tab.el.dictionary.clone();
+            element.notes = tab.el.notes.clone();
         }
-        entity.insert(i, e);
-        let fk = t.fk_cols();
-        let attrs: Vec<(String, String, bool)> = t
+        entity.insert(i, entity_id);
+        let fk = tab.fk_cols();
+        let attrs: Vec<(String, String, bool)> = tab
             .table
             .fields
             .iter()
             .enumerate()
             .filter(|(fi, f)| !f.separator && !fk.contains(fi))
-            .map(|(fi, f)| (f.name.clone(), f.data_type.clone(), t.pk.contains(&fi)))
+            .map(|(fi, f)| (f.name.clone(), f.data_type.clone(), tab.pk.contains(&fi)))
             .collect();
         let ids: Vec<&str> = attrs.iter().filter(|a| a.2).map(|a| a.0.as_str()).collect();
         let mut note = tr!(
             "reverse.suggest.entity",
-            table = t.el.text,
-            entity = t.el.text,
+            table = tab.el.text,
+            entity = tab.el.text,
             count = attrs.len()
         );
         if ids.is_empty() {
-            if t.pk.is_empty() {
+            if tab.pk.is_empty() {
                 note.push_str(tr!("reverse.suggest.entity_no_pk"));
             } else {
                 note.push_str(tr!("reverse.suggest.entity_weak"));
@@ -127,30 +127,30 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
             ));
         }
         notes.push(note);
-        add_attributes(&mut diagram, e, &attrs);
+        add_attributes(&mut diagram, entity_id, &attrs);
     }
 
-    for t in tabs.iter().zip(&assoc).filter_map(|(t, &a)| a.then_some(t)) {
-        let ends: Vec<usize> = t
+    for tab in tabs.iter().zip(&assoc).filter_map(|(t, &a)| a.then_some(t)) {
+        let ends: Vec<usize> = tab
             .fks
             .iter()
             .filter_map(|c| c.references.and_then(|r| by_id.get(&r).copied()))
             .collect();
-        let (Some(&a), Some(&b)) = (
+        let (Some(&source), Some(&target)) = (
             ends.first().and_then(|x| entity.get(x)),
             ends.get(1).and_then(|x| entity.get(x)),
         ) else {
             continue;
         };
-        let Ok(made) = edit::connect_conceptual(&mut diagram, a, b) else {
+        let Ok(made) = edit::connect_conceptual(&mut diagram, source, target) else {
             continue;
         };
-        let r = made[0];
-        name_relationship(&mut diagram, r, &t.el.text);
+        let relationship = made[0];
+        name_relationship(&mut diagram, relationship, &tab.el.text);
         set_card(&mut diagram, made[2], Card::ZeroMany);
         set_card(&mut diagram, made[4], Card::ZeroMany);
-        let fk = t.fk_cols();
-        let attrs: Vec<(String, String, bool)> = t
+        let fk = tab.fk_cols();
+        let attrs: Vec<(String, String, bool)> = tab
             .table
             .fields
             .iter()
@@ -160,11 +160,16 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
             .collect();
         let (na, nb) = (&tabs[ends[0]].el.text, &tabs[ends[1]].el.text);
         if attrs.is_empty() {
-            notes.push(tr!("reverse.suggest.nn", table = t.el.text, a = na, b = nb));
+            notes.push(tr!(
+                "reverse.suggest.nn",
+                table = tab.el.text,
+                a = na,
+                b = nb
+            ));
         } else {
             notes.push(tr!(
                 "reverse.suggest.nn_attributes",
-                table = t.el.text,
+                table = tab.el.text,
                 a = na,
                 b = nb,
                 columns = attrs
@@ -173,41 +178,42 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
                     .collect::<Vec<_>>()
                     .join(", ")
             ));
-            add_attributes(&mut diagram, r, &attrs);
+            add_attributes(&mut diagram, relationship, &attrs);
         }
         notes.push(tr!("reverse.suggest.nn_cardinality").to_string());
     }
 
     for (i, tab) in tabs.iter().enumerate().filter(|(i, _)| !assoc[*i]) {
-        for c in &tab.fks {
-            let Some(pi) = c.references.and_then(|r| by_id.get(&r).copied()) else {
+        for constraint in &tab.fks {
+            let Some(pi) = constraint.references.and_then(|r| by_id.get(&r).copied()) else {
                 continue;
             };
             let (Some(&ec), Some(&ep)) = (entity.get(&i), entity.get(&pi)) else {
                 continue;
             };
             let parent = &tabs[pi];
-            let cols: Vec<&str> = c
+            let cols: Vec<&str> = constraint
                 .fields
                 .iter()
                 .filter_map(|f| tab.table.fields.get(*f))
                 .map(|f| f.name.as_str())
                 .collect();
-            let (child_card, parent_card) = tab.table.foreign_key_cards(&c.fields);
+            let (child_card, parent_card) = tab.table.foreign_key_cards(&constraint.fields);
             let optional = parent_card == Card::ZeroOne;
             let one_one = child_card == Card::ZeroOne;
-            let in_pk = c.fields.iter().all(|f| tab.pk.contains(f));
+            let in_pk = constraint.fields.iter().all(|f| tab.pk.contains(f));
             let self_rel = ec == ep;
             let Ok(made) = edit::connect_conceptual(&mut diagram, ec, ep) else {
                 continue;
             };
             let element_id = made[0];
-            let rname = (c.fields.len() == 1)
+            let rname = (constraint.fields.len() == 1)
                 .then(|| {
                     name_from_fk_column(
                         cols[0],
                         &parent.el.text,
-                        c.referenced_fields
+                        constraint
+                            .referenced_fields
                             .first()
                             .and_then(|&f| parent.table.fields.get(f))
                             .map(|f| f.name.as_str())
@@ -216,8 +222,9 @@ pub fn suggest_conceptual(logical: &Diagram) -> Suggestion {
                 })
                 .flatten()
                 .or_else(|| {
-                    (!c.name.is_empty() && !c.name.to_uppercase().starts_with("FK_"))
-                        .then(|| c.name.clone())
+                    (!constraint.name.is_empty()
+                        && !constraint.name.to_uppercase().starts_with("FK_"))
+                    .then(|| constraint.name.clone())
                 })
                 .unwrap_or_else(|| {
                     if self_rel {

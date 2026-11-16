@@ -51,24 +51,24 @@ fn draw(diagram: &cardinal_core::Diagram, tokens: &Tokens, fonts: &Arc<Database>
     pix
 }
 
-/// The share of pixels of `a` and `b` that differ, or `None` when their sizes do.
-fn changed(a: &Pixmap, pixmap: &Pixmap) -> Option<f32> {
-    if (a.width(), a.height()) != (pixmap.width(), pixmap.height()) {
+/// The share of pixels of `before` and `after` that differ, or `None` when their sizes do.
+fn changed(before: &Pixmap, after: &Pixmap) -> Option<f32> {
+    if (before.width(), before.height()) != (after.width(), after.height()) {
         return None;
     }
-    let off = a
+    let off = before
         .data()
         .as_chunks::<4>()
         .0
         .iter()
-        .zip(pixmap.data().as_chunks::<4>().0)
+        .zip(after.data().as_chunks::<4>().0)
         .filter(|(p, q)| {
             p.iter()
                 .zip(q.iter())
                 .any(|(x, y)| x.abs_diff(*y) > CHANNEL_SLACK)
         })
         .count();
-    Some(off as f32 / (a.width() * a.height()).max(1) as f32)
+    Some(off as f32 / (before.width() * before.height()).max(1) as f32)
 }
 
 #[test]

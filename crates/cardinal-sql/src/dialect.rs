@@ -140,12 +140,12 @@ impl Dialect {
         }
     }
 
-    /// Renders `s` as a quoted SQL string literal.
+    /// Renders `value` as a quoted SQL string literal.
     ///
     /// Single quotes are doubled. MySQL also doubles backslashes because it treats them
     /// as escapes by default, and SQL Server prefixes `N` to keep Unicode text intact.
-    pub fn string_literal(self, s: &str) -> String {
-        let mut v = s.replace('\'', "''");
+    pub fn string_literal(self, value: &str) -> String {
+        let mut v = value.replace('\'', "''");
         if self == Dialect::MySql {
             v = v.replace('\\', "\\\\");
         }

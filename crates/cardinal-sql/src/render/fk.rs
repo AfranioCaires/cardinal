@@ -164,13 +164,13 @@ impl Ctx<'_> {
     pub fn fk_parts(
         &self,
         element: &Element,
-        t: &Table,
+        table: &Table,
         ci: usize,
         constraint: &Constraint,
         problems: &mut Vec<Problem>,
     ) -> Option<FkParts> {
         let name = self.fk_name(&element.text, ci, constraint);
-        let Some((r, rt)) = crate::checks::fk_target(self.diagram, constraint) else {
+        let Some((target, rt)) = crate::checks::fk_target(self.diagram, constraint) else {
             problem(
                 problems,
                 element.id,
@@ -179,7 +179,7 @@ impl Ctx<'_> {
             );
             return self.generic().then(|| FkParts {
                 name,
-                cols: self.cols(t, &constraint.fields),
+                cols: self.cols(table, &constraint.fields),
                 refs: "??? (???)".into(),
                 actions: verbatim_actions(constraint),
                 dangling: true,
@@ -193,11 +193,11 @@ impl Ctx<'_> {
                 tr!(
                     "sql.problem.fk_field_count",
                     table = element.text,
-                    referenced = r.text
+                    referenced = target.text
                 ),
             );
         }
-        for (fa, fb) in crate::checks::fk_type_mismatches(t, rt, constraint) {
+        for (fa, fb) in crate::checks::fk_type_mismatches(table, rt, constraint) {
             problem(
                 problems,
                 element.id,
@@ -207,7 +207,7 @@ impl Ctx<'_> {
                     table = element.text,
                     field = fa.name,
                     field_type = fa.data_type,
-                    ref_table = r.text,
+                    ref_table = target.text,
                     ref_field = fb.name,
                     ref_type = fb.data_type
                 ),
@@ -222,10 +222,10 @@ impl Ctx<'_> {
         };
         Some(FkParts {
             name,
-            cols: self.cols(t, &constraint.fields),
+            cols: self.cols(table, &constraint.fields),
             refs: format!(
                 "{} {}",
-                self.table(&r.text),
+                self.table(&target.text),
                 self.cols(rt, &constraint.referenced_fields)
             ),
             actions,

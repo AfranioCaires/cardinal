@@ -22,9 +22,9 @@ impl Workspace {
             self.say(tr!("workspace.rotate_none"), Tone::Info);
             return;
         }
-        doc.edit(tr!("canvas.edit.rotate"), |d| {
+        doc.edit(tr!("canvas.edit.rotate"), |diagram| {
             for id in &ids {
-                if let Some(element) = d.get_mut(*id) {
+                if let Some(element) = diagram.get_mut(*id) {
                     element.rotation =
                         degrees.map_or(0.0, |by| (element.rotation + by).rem_euclid(360.0));
                 }

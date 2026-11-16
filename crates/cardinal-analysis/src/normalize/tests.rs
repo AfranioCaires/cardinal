@@ -13,14 +13,14 @@ fn fds(text: &str) -> Vec<Fd> {
 #[test]
 fn parse_and_print_roundtrip() {
     let text = "# example\nid -> name, email\n{a, b} → c\n\n// comment\n{} -> k";
-    let f = fds(text);
-    assert_eq!(f.len(), 3);
-    assert_eq!(f[0], Fd::new(["id"], ["name", "email"]));
-    assert_eq!(f[1], Fd::new(["a", "b"], ["c"]));
-    assert!(f[2].lhs.is_empty());
-    assert_eq!(format_fds(&f), "id -> email, name\n{a, b} -> c\n{} -> k");
-    assert_eq!(fds(&format_fds(&f)), f);
-    assert_eq!(f[1].to_string(), "{a, b} -> c");
+    let deps = fds(text);
+    assert_eq!(deps.len(), 3);
+    assert_eq!(deps[0], Fd::new(["id"], ["name", "email"]));
+    assert_eq!(deps[1], Fd::new(["a", "b"], ["c"]));
+    assert!(deps[2].lhs.is_empty());
+    assert_eq!(format_fds(&deps), "id -> email, name\n{a, b} -> c\n{} -> k");
+    assert_eq!(fds(&format_fds(&deps)), deps);
+    assert_eq!(deps[1].to_string(), "{a, b} -> c");
 }
 
 #[test]
@@ -62,17 +62,20 @@ fn parse_errors_have_line_numbers() {
 
 #[test]
 fn closure_and_keys() {
-    let f = fds("a -> b\nb -> c\n{c, d} -> e");
-    assert_eq!(closure(&set(&["a"]), &f), set(&["a", "b", "c"]));
+    let deps = fds("a -> b\nb -> c\n{c, d} -> e");
+    assert_eq!(closure(&set(&["a"]), &deps), set(&["a", "b", "c"]));
     let attrs = set(&["a", "b", "c", "d", "e"]);
-    assert_eq!(candidate_keys(&attrs, &f).unwrap(), vec![set(&["a", "d"])]);
-    let f = fds("a -> b\nb -> c\nc -> a");
     assert_eq!(
-        candidate_keys(&set(&["a", "b", "c"]), &f).unwrap(),
+        candidate_keys(&attrs, &deps).unwrap(),
+        vec![set(&["a", "d"])]
+    );
+    let deps = fds("a -> b\nb -> c\nc -> a");
+    assert_eq!(
+        candidate_keys(&set(&["a", "b", "c"]), &deps).unwrap(),
         vec![set(&["a"]), set(&["b"]), set(&["c"])]
     );
-    let f = fds("{A, B} -> C\nC -> D\nD -> B\nD -> E");
-    let k = candidate_keys(&set(&["A", "B", "C", "D", "E"]), &f).unwrap();
+    let deps = fds("{A, B} -> C\nC -> D\nD -> B\nD -> E");
+    let k = candidate_keys(&set(&["A", "B", "C", "D", "E"]), &deps).unwrap();
     assert_eq!(
         k,
         vec![set(&["A", "B"]), set(&["A", "C"]), set(&["A", "D"])]
@@ -90,15 +93,15 @@ fn closure_and_keys() {
 #[test]
 fn key_search_is_bounded() {
     let mut text = String::new();
-    let n = 16;
-    for i in 0..n {
+    let count = 16;
+    for i in 0..count {
         text.push_str(&format!(
             "{{x{i}, y{i}}} -> z{i}\nz{i} -> x{i}\nz{i} -> y{i}\n"
         ));
     }
-    let f = fds(&text);
-    let attrs = attributes_of(&f);
-    let normalize_error = candidate_keys_with_limit(&attrs, &f, 1000).unwrap_err();
+    let deps = fds(&text);
+    let attrs = attributes_of(&deps);
+    let normalize_error = candidate_keys_with_limit(&attrs, &deps, 1000).unwrap_err();
     assert_eq!(
         normalize_error,
         NormalizeError::LimitExceeded { limit: 1000 }
@@ -121,8 +124,8 @@ z{i} -> y{i}
 
 #[test]
 fn minimal_cover_textbook() {
-    let f = fds("A -> B, C\nB -> C\nA -> B\n{A, B} -> C");
-    assert_eq!(minimal_cover(&f), fds("A -> B\nB -> C"));
+    let deps = fds("A -> B, C\nB -> C\nA -> B\n{A, B} -> C");
+    assert_eq!(minimal_cover(&deps), fds("A -> B\nB -> C"));
     assert_eq!(
         minimal_cover(&fds("{A, B} -> C\nA -> B")),
         fds("A -> B\nA -> C")
@@ -132,42 +135,45 @@ fn minimal_cover_textbook() {
 
 #[test]
 fn normal_forms() {
-    let f = fds("{order, product} -> qty\nproduct -> description");
-    let r = normal_form(&attributes_of(&f), &f).unwrap();
-    assert_eq!(r.highest, NormalForm::First);
-    assert_eq!(r.violations.len(), 1);
-    assert_eq!(r.violations[0].breaks, NormalForm::Second);
-    assert_eq!(r.violations[0].fd, Fd::new(["product"], ["description"]));
-    assert!(r.violations[0].explanation.contains("2NF"));
-
-    let f = fds("emp -> name, dept\ndept -> dept_name");
-    let r = normal_form(&attributes_of(&f), &f).unwrap();
-    assert_eq!(r.highest, NormalForm::Second);
-    assert_eq!(r.violations.len(), 1);
-    assert_eq!(r.violations[0].breaks, NormalForm::Third);
-    assert!(r.violations[0].explanation.contains("transitive"));
-
-    let f = fds("{student, subject} -> teacher\nteacher -> subject");
-    let r = normal_form(&attributes_of(&f), &f).unwrap();
-    assert_eq!(r.highest, NormalForm::Third);
+    let deps = fds("{order, product} -> qty\nproduct -> description");
+    let report = normal_form(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(report.highest, NormalForm::First);
+    assert_eq!(report.violations.len(), 1);
+    assert_eq!(report.violations[0].breaks, NormalForm::Second);
     assert_eq!(
-        r.candidate_keys,
+        report.violations[0].fd,
+        Fd::new(["product"], ["description"])
+    );
+    assert!(report.violations[0].explanation.contains("2NF"));
+
+    let deps = fds("emp -> name, dept\ndept -> dept_name");
+    let report = normal_form(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(report.highest, NormalForm::Second);
+    assert_eq!(report.violations.len(), 1);
+    assert_eq!(report.violations[0].breaks, NormalForm::Third);
+    assert!(report.violations[0].explanation.contains("transitive"));
+
+    let deps = fds("{student, subject} -> teacher\nteacher -> subject");
+    let report = normal_form(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(report.highest, NormalForm::Third);
+    assert_eq!(
+        report.candidate_keys,
         vec![set(&["student", "subject"]), set(&["student", "teacher"])]
     );
-    assert_eq!(r.violations.len(), 1);
-    assert_eq!(r.violations[0].breaks, NormalForm::Bcnf);
-    assert_eq!(r.violations[0].fd, Fd::new(["teacher"], ["subject"]));
+    assert_eq!(report.violations.len(), 1);
+    assert_eq!(report.violations[0].breaks, NormalForm::Bcnf);
+    assert_eq!(report.violations[0].fd, Fd::new(["teacher"], ["subject"]));
 
-    let f = fds("id -> name, email");
-    let r = normal_form(&attributes_of(&f), &f).unwrap();
-    assert_eq!(r.highest, NormalForm::Bcnf);
-    assert!(r.violations.is_empty());
+    let deps = fds("id -> name, email");
+    let report = normal_form(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(report.highest, NormalForm::Bcnf);
+    assert!(report.violations.is_empty());
 
-    let f = fds("{a, b} -> e\na -> c\nc -> d");
-    let r = normal_form(&attributes_of(&f), &f).unwrap();
-    assert_eq!(r.highest, NormalForm::First);
-    assert_eq!(r.violations[0].fd, Fd::new(["a"], ["c", "d"]));
-    assert!(r
+    let deps = fds("{a, b} -> e\na -> c\nc -> d");
+    let report = normal_form(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(report.highest, NormalForm::First);
+    assert_eq!(report.violations[0].fd, Fd::new(["a"], ["c", "d"]));
+    assert!(report
         .violations
         .iter()
         .any(|v| v.breaks == NormalForm::Third && v.fd == Fd::new(["c"], ["d"])));
@@ -176,8 +182,8 @@ fn normal_forms() {
 #[test]
 fn synthesis_is_lossless_and_preserving() {
     let attrs = set(&["emp", "name", "dept", "dept_name", "project", "hours"]);
-    let f = fds("emp -> name, dept\ndept -> dept_name\n{emp, project} -> hours");
-    let rels = synthesize_3nf(&attrs, &f).unwrap();
+    let deps = fds("emp -> name, dept\ndept -> dept_name\n{emp, project} -> hours");
+    let rels = synthesize_3nf(&attrs, &deps).unwrap();
     let sets: Vec<Attrs> = rels.iter().map(|r| r.attrs.clone()).collect();
     assert_eq!(
         sets,
@@ -187,12 +193,12 @@ fn synthesis_is_lossless_and_preserving() {
             set(&["hours", "emp", "project"])
         ]
     );
-    assert!(is_lossless(&attrs, &sets, &f));
-    for r in &rels {
-        let sub: Vec<Fd> = r.fds.clone();
-        assert!(normal_form(&r.attrs, &sub).unwrap().highest >= NormalForm::Third);
+    assert!(is_lossless(&attrs, &sets, &deps));
+    for relation in &rels {
+        let sub: Vec<Fd> = relation.fds.clone();
+        assert!(normal_form(&relation.attrs, &sub).unwrap().highest >= NormalForm::Third);
     }
-    let cover = minimal_cover(&f);
+    let cover = minimal_cover(&deps);
     assert!(cover.iter().all(|d| preserved(d, &sets, &cover)));
 
     let attrs = set(&["a", "b", "c"]);
@@ -208,40 +214,45 @@ fn synthesis_is_lossless_and_preserving() {
 
 #[test]
 fn bcnf_decomposition_reports_lost_dependency() {
-    let f = fds("{student, subject} -> teacher\nteacher -> subject");
-    let attrs = attributes_of(&f);
-    let d = decompose_bcnf(&attrs, &f).unwrap();
-    let sets: Vec<Attrs> = d.relations.iter().map(|r| r.attrs.clone()).collect();
+    let deps = fds("{student, subject} -> teacher\nteacher -> subject");
+    let attrs = attributes_of(&deps);
+    let decomposition = decompose_bcnf(&attrs, &deps).unwrap();
+    let sets: Vec<Attrs> = decomposition
+        .relations
+        .iter()
+        .map(|r| r.attrs.clone())
+        .collect();
     assert_eq!(sets.len(), 2);
     assert!(sets.contains(&set(&["subject", "teacher"])));
     assert!(sets.contains(&set(&["student", "teacher"])));
-    assert!(is_lossless(&attrs, &sets, &f));
-    assert_eq!(d.lost, fds("{student, subject} -> teacher"));
-    for r in &d.relations {
+    assert!(is_lossless(&attrs, &sets, &deps));
+    assert_eq!(decomposition.lost, fds("{student, subject} -> teacher"));
+    for relation in &decomposition.relations {
         assert_eq!(
-            normal_form(&r.attrs, &r.fds).unwrap().highest,
+            normal_form(&relation.attrs, &relation.fds).unwrap().highest,
             NormalForm::Bcnf
         );
     }
 
-    let f = fds("emp -> name, dept\ndept -> dept_name");
-    let attrs = attributes_of(&f);
-    let d = decompose_bcnf(&attrs, &f).unwrap();
-    assert!(d.lost.is_empty());
-    assert_eq!(d.relations.len(), 2);
+    let deps = fds("emp -> name, dept\ndept -> dept_name");
+    let attrs = attributes_of(&deps);
+    let decomposition = decompose_bcnf(&attrs, &deps).unwrap();
+    assert!(decomposition.lost.is_empty());
+    assert_eq!(decomposition.relations.len(), 2);
     assert!(is_lossless(
         &attrs,
-        &d.relations
+        &decomposition
+            .relations
             .iter()
             .map(|r| r.attrs.clone())
             .collect::<Vec<_>>(),
-        &f
+        &deps
     ));
 
-    let f = fds("id -> name");
-    let d = decompose_bcnf(&attributes_of(&f), &f).unwrap();
-    assert_eq!(d.relations.len(), 1);
-    assert_eq!(d.relations[0].key, set(&["id"]));
+    let deps = fds("id -> name");
+    let decomposition = decompose_bcnf(&attributes_of(&deps), &deps).unwrap();
+    assert_eq!(decomposition.relations.len(), 1);
+    assert_eq!(decomposition.relations[0].key, set(&["id"]));
 }
 
 #[test]
@@ -254,35 +265,39 @@ b -> c"));
         Some(set(&["a"]))
     );
     let attrs = set(&["a", "b", "c", "d"]);
-    let d = decompose_bcnf(
+    let decomposition = decompose_bcnf(
         &attrs,
         &fds("a -> b
 b -> c"),
     )
     .unwrap();
-    let sets: Vec<Attrs> = d.relations.iter().map(|r| r.attrs.clone()).collect();
+    let sets: Vec<Attrs> = decomposition
+        .relations
+        .iter()
+        .map(|r| r.attrs.clone())
+        .collect();
     assert!(is_lossless(&attrs, &sets, &cover));
-    for r in &sets {
+    for relation in &sets {
         assert_eq!(
-            bcnf_violation(r, &cover, &mut w, DEFAULT_LIMIT).unwrap(),
+            bcnf_violation(relation, &cover, &mut w, DEFAULT_LIMIT).unwrap(),
             None,
-            "{r:?}"
+            "{relation:?}"
         );
     }
-    assert!(d.lost.is_empty());
+    assert!(decomposition.lost.is_empty());
 }
 
 #[test]
 fn lossless_check_detects_lossy() {
-    let f = fds("a -> b");
+    let deps = fds("a -> b");
     assert!(!is_lossless(
         &set(&["a", "b", "c"]),
         &[set(&["a", "b"]), set(&["b", "c"])],
-        &f
+        &deps
     ));
     assert!(is_lossless(
         &set(&["a", "b", "c"]),
         &[set(&["a", "b"]), set(&["a", "c"])],
-        &f
+        &deps
     ));
 }

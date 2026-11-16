@@ -68,30 +68,30 @@ pub(super) fn analyse_fds(text: &str) -> Result<FdReport, String> {
             .iter_mut()
             .find(|g| g.0 == v.fd.lhs && g.1 == v.breaks)
         {
-            Some(g) => g.2.extend(v.fd.rhs.iter().cloned()),
+            Some(group) => group.2.extend(v.fd.rhs.iter().cloned()),
             None => groups.push((v.fd.lhs.clone(), v.breaks, v.fd.rhs.clone())),
         }
     }
     out.problems = groups
         .into_iter()
         .map(|(lhs, breaks, rhs)| {
-            let l = out.ordered(&lhs).join(", ");
+            let lhs_text = out.ordered(&lhs).join(", ");
             let text = out.ordered(&rhs).join(", ");
             match breaks {
                 NormalForm::Second => Problem {
-                    chain: format!("{l} → {text}"),
+                    chain: format!("{lhs_text} → {text}"),
                     kind: tr!("check.partial_kind"),
-                    hint: tr!("check.partial_hint", key = key, l = l),
+                    hint: tr!("check.partial_hint", key = key, l = lhs_text),
                 },
                 NormalForm::Third => Problem {
-                    chain: format!("{key} → {l} → {text}"),
+                    chain: format!("{key} → {lhs_text} → {text}"),
                     kind: tr!("check.transitive_kind"),
-                    hint: tr!("check.transitive_hint", l = l),
+                    hint: tr!("check.transitive_hint", l = lhs_text),
                 },
                 _ => Problem {
-                    chain: format!("{l} → {text}"),
+                    chain: format!("{lhs_text} → {text}"),
                     kind: tr!("check.bcnf_kind"),
-                    hint: tr!("check.bcnf_hint", l = l),
+                    hint: tr!("check.bcnf_hint", l = lhs_text),
                 },
             }
         })

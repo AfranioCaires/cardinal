@@ -10,10 +10,15 @@ use super::*;
 /// The [`TextBox`] extra decides the frame, a square-cornered note box by default; on Excalidraw boards text without one
 /// is bare, as Excalidraw draws it.
 pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
-    let Style { tokens: t, tc, bounds: b, .. } = *style;
+    let Style {
+        tokens: t,
+        tc,
+        bounds: b,
+        ..
+    } = *style;
     let rounded = TextBox::of(&element.extra) == Some(TextBox::Rounded);
     if !cardinal_core::edit::bare_text(cx.diagram, element) {
-        let f = element
+        let paper = element
             .style
             .fill
             .filter(|_| !t.dark)
@@ -21,7 +26,7 @@ pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
             .unwrap_or(t.header_fill);
         cx.out.push(Prim::Rect {
             r: b,
-            fill: Some(f),
+            fill: Some(paper),
             stroke: Some(Stroke {
                 color: t.hairline_strong,
                 width: 1.0,
@@ -73,7 +78,13 @@ pub(super) fn legend(
     items: &[cardinal_core::LegendItem],
     style: &Style,
 ) {
-    let Style { tokens: t, ink, tc, bounds: b, .. } = *style;
+    let Style {
+        tokens: t,
+        ink,
+        tc,
+        bounds: b,
+        ..
+    } = *style;
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(t.shape_fill),
@@ -98,10 +109,10 @@ pub(super) fn legend(
         y += 18.0;
     }
     for it in items {
-        if let Some(c) = it.color {
+        if let Some(swatch) = it.color {
             cx.out.push(Prim::Rect {
                 r: Rect::new(b.x + 8.0, y + 3.0, 10.0, 10.0),
-                fill: Some(rgba(c)),
+                fill: Some(rgba(swatch)),
                 stroke: Some(Stroke {
                     color: ink,
                     width: 1.0,

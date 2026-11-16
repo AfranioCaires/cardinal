@@ -35,12 +35,12 @@ fn frame(diagram: &mut Diagram, id: &str, name: &str, rect: Rect) -> ElementId {
 
 /// A process in one pool with two lanes: a message starts it, a person does a task that reads a data object, a
 /// gateway either ends it with an error or lets a service task run, and the second lane does a manual task and
-/// waits for a time before it ends. `t` holds the pool, the two lanes, the start, the person's task, the data
+/// waits for a time before it ends. `texts` holds the pool, the two lanes, the start, the person's task, the data
 /// object, the gateway's question, the service task, the error end, the manual task, the wait, the end, and the
 /// yes and no answers.
-fn two_lanes(t: [&str; 14]) -> Diagram {
+fn two_lanes(texts: [&str; 14]) -> Diagram {
     let [pool, lane1, lane2, start, check, data, question, service, error, manual, wait, end, yes, no] =
-        t;
+        texts;
     let mut diagram = Diagram::new(DiagramKind::Bpmn, "");
     frame(
         &mut diagram,

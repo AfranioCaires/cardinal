@@ -31,36 +31,36 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn fresh(&mut self) -> u32 {
-        let v = self.next;
+        let id = self.next;
         self.next += 1;
-        v
+        id
     }
 }
 
-fn shape_content(w: &mut W, element: &Element, bounds: bool, dictionary: bool) {
+fn shape_content(xml: &mut W, element: &Element, bounds: bool, dictionary: bool) {
     if bounds {
-        w.rect("Bounds", element.bounds);
+        xml.rect("Bounds", element.bounds);
     }
-    w.val("DisablePainted", false);
-    w.text("Texto", &element.text);
-    w.text("Observacao", &element.notes);
+    xml.val("DisablePainted", false);
+    xml.text("Texto", &element.text);
+    xml.text("Observacao", &element.notes);
     if dictionary {
-        w.text("Dicionario", &element.dictionary);
+        xml.text("Dicionario", &element.dictionary);
     }
-    w.element_font(element);
+    xml.element_font(element);
     if let Some(color) = element.style.text_color {
-        w.val("ForeColor", color.to_brmodelo());
+        xml.val("ForeColor", color.to_brmodelo());
     }
-    w.val("Ancorado", false);
+    xml.val("Ancorado", false);
 }
 
-fn text_el(w: &mut W, element: &Element) {
-    w.open("Texto", &[("ID", element.id.0.to_string())]);
-    shape_content(w, element, true, true);
+fn text_el(xml: &mut W, element: &Element) {
+    xml.open("Texto", &[("ID", element.id.0.to_string())]);
+    shape_content(xml, element, true, true);
     if let Some(element_id) = element.parent {
-        w.empty("Tag", &[("LinhaMestre", element_id.0.to_string())]);
+        xml.empty("Tag", &[("LinhaMestre", element_id.0.to_string())]);
     }
-    w.text(
+    xml.text(
         "Titulo",
         element
             .extra
@@ -68,16 +68,16 @@ fn text_el(w: &mut W, element: &Element) {
             .map(String::as_str)
             .unwrap_or(""),
     );
-    w.val(
+    xml.val(
         "PaintTitulo",
         element
             .extra
             .get(cardinal_core::extra::TITLE)
             .is_some_and(|t| !t.is_empty()),
     );
-    w.val("Alinhamento", 0);
-    w.val("CentrarVertical", false);
-    w.val(
+    xml.val("Alinhamento", 0);
+    xml.val("CentrarVertical", false);
+    xml.val(
         "Tipo",
         element
             .extra
@@ -85,7 +85,7 @@ fn text_el(w: &mut W, element: &Element) {
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(1),
     );
-    w.val(
+    xml.val(
         "BackColor",
         element
             .style
@@ -93,28 +93,28 @@ fn text_el(w: &mut W, element: &Element) {
             .unwrap_or(Color(255, 255, 204, 255))
             .to_brmodelo(),
     );
-    w.val("Sombra", false);
-    w.val("CorSombra", "128,128,128,255");
-    w.val("Gradiente", false);
-    w.val("GradienteStartColor", "255,255,255,255");
-    w.val("GradienteEndColor", "204,204,204,255");
-    w.val("GradientePinteDetalhe", false);
-    w.val("GradienteCorDetalhe", "0,0,0,255");
-    w.val("GDirecao", 0);
-    w.val("Alfa", 100);
-    w.val("Autosize", false);
-    w.val("MovimentacaoManual", false);
-    w.close("Texto");
+    xml.val("Sombra", false);
+    xml.val("CorSombra", "128,128,128,255");
+    xml.val("Gradiente", false);
+    xml.val("GradienteStartColor", "255,255,255,255");
+    xml.val("GradienteEndColor", "204,204,204,255");
+    xml.val("GradientePinteDetalhe", false);
+    xml.val("GradienteCorDetalhe", "0,0,0,255");
+    xml.val("GDirecao", 0);
+    xml.val("Alfa", 100);
+    xml.val("Autosize", false);
+    xml.val("MovimentacaoManual", false);
+    xml.close("Texto");
 }
 
-fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
+fn element(xml: &mut W, cx: &mut Ctx, element: &Element) {
     let diagram = cx.diagram;
     let id = element.id.0.to_string();
     match &element.kind {
         ElementKind::Entity => {
-            w.open("Entidade", &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.val(
+            xml.open("Entidade", &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.val(
                 "AtributosOcultos",
                 element
                     .extra
@@ -122,12 +122,12 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
                     .cloned()
                     .unwrap_or_default(),
             );
-            w.close("Entidade");
+            xml.close("Entidade");
         }
         ElementKind::AssociativeEntity => {
-            w.open("EntidadeAssociativa", &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.val(
+            xml.open("EntidadeAssociativa", &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.val(
                 "AtributosOcultos",
                 element
                     .extra
@@ -136,9 +136,9 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
                     .unwrap_or_default(),
             );
             let inner = cx.inner[&element.id];
-            w.open("Relacionamento", &[("ID", inner.to_string())]);
-            w.val("DisablePainted", false);
-            w.text(
+            xml.open("Relacionamento", &[("ID", inner.to_string())]);
+            xml.val("DisablePainted", false);
+            xml.text(
                 "Texto",
                 element
                     .extra
@@ -146,53 +146,53 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
                     .map(String::as_str)
                     .unwrap_or(""),
             );
-            w.text("Observacao", "");
-            w.text("Dicionario", "");
-            w.element_font(element);
-            w.val("Ancorado", false);
-            w.close("Relacionamento");
-            w.close("EntidadeAssociativa");
+            xml.text("Observacao", "");
+            xml.text("Dicionario", "");
+            xml.element_font(element);
+            xml.val("Ancorado", false);
+            xml.close("Relacionamento");
+            xml.close("EntidadeAssociativa");
         }
         ElementKind::Relationship => {
-            w.open("Relacionamento", &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.close("Relacionamento");
+            xml.open("Relacionamento", &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.close("Relacionamento");
         }
-        ElementKind::Attribute(a) => {
-            w.open("Atributo", &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.val("DirecaoFromInspector", a.direction);
-            w.val("Autosize", true);
-            w.val("Identificador", a.identifier);
-            w.val("Opcional", a.optional);
-            w.val("Multivalorado", a.multivalued);
-            w.val("CardMinFromString", &a.card_min);
-            w.val("CardMaxFromString", &a.card_max);
-            w.val("TipoAtributo", &a.data_type);
-            w.close("Atributo");
+        ElementKind::Attribute(attribute) => {
+            xml.open("Atributo", &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.val("DirecaoFromInspector", attribute.direction);
+            xml.val("Autosize", true);
+            xml.val("Identificador", attribute.identifier);
+            xml.val("Opcional", attribute.optional);
+            xml.val("Multivalorado", attribute.multivalued);
+            xml.val("CardMinFromString", &attribute.card_min);
+            xml.val("CardMaxFromString", &attribute.card_max);
+            xml.val("TipoAtributo", &attribute.data_type);
+            xml.close("Atributo");
         }
-        ElementKind::Specialization(s) | ElementKind::Union(s) => {
+        ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
             let tag = if matches!(element.kind, ElementKind::Union(_)) {
                 "Uniao"
             } else {
                 "Especializacao"
             };
-            w.open(tag, &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.val("Direcao", s.direction.min(3));
-            let g = s
+            xml.open(tag, &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.val("Direcao", specialization.direction.min(3));
+            let general = specialization
                 .general
                 .filter(|g| diagram.get(*g).is_some())
                 .map(|g| g.0 as i64)
                 .unwrap_or(-1);
-            w.empty("Ocupado01", &[("ID", g.to_string())]);
-            w.empty("Ocupado02", &[("ID", "-1".into())]);
-            w.empty("Ocupado03", &[("ID", "-1".into())]);
-            w.val("Parcial", !s.total);
-            w.close(tag);
+            xml.empty("Ocupado01", &[("ID", general.to_string())]);
+            xml.empty("Ocupado02", &[("ID", "-1".into())]);
+            xml.empty("Ocupado03", &[("ID", "-1".into())]);
+            xml.val("Parcial", !specialization.total);
+            xml.close(tag);
         }
-        ElementKind::Table(t) => table_el(w, diagram, element, t),
-        ElementKind::Line(l) => line_el(w, cx, element, l),
+        ElementKind::Table(logical_table) => table_el(xml, diagram, element, logical_table),
+        ElementKind::Line(connection) => line_el(xml, cx, element, connection),
         ElementKind::Text => {
             let nested = element
                 .parent
@@ -202,17 +202,17 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
                     .get(crate::BRMODELO_CLASS)
                     .is_some_and(|c| NESTED_TEXTS.contains(&c.as_str()));
             if !nested {
-                text_el(w, element);
+                text_el(xml, element);
             }
         }
         ElementKind::Legend { items } => {
-            w.open("Legenda", &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.text("Diagrama", diagram.kind.label());
-            w.val("Tipo", 0);
-            w.open("Itens", &[]);
+            xml.open("Legenda", &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.text("Diagrama", diagram.kind.label());
+            xml.val("Tipo", 0);
+            xml.open("Itens", &[]);
             for it in items {
-                w.empty(
+                xml.empty(
                     "ItemLegenda",
                     &[
                         ("Cor", it.color.unwrap_or(Color::BLACK).to_brmodelo()),
@@ -221,8 +221,8 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
                     ],
                 );
             }
-            w.close("Itens");
-            w.close("Legenda");
+            xml.close("Itens");
+            xml.close("Legenda");
         }
         ElementKind::Shape { shape } => {
             let class = cardinal_core::shapes::brmodelo_class(shape);
@@ -233,23 +233,23 @@ fn element(w: &mut W, cx: &mut Ctx, element: &Element) {
             if tag.is_empty() {
                 return;
             }
-            w.open(&tag, &[("ID", id)]);
-            shape_content(w, element, true, true);
-            w.close(&tag);
+            xml.open(&tag, &[("ID", id)]);
+            shape_content(xml, element, true, true);
+            xml.close(&tag);
         }
         // The brModelo format has no groups; their members are written on their own.
         ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }
 
-fn hex_id(s: &str) -> String {
+fn hex_id(name: &str) -> String {
     // Deterministic stand-in for the brModelo random UniversalUnicID, which the old app regenerates on load.
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in s.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in name.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
     }
-    let text = format!("{h:016X}");
+    let text = format!("{hash:016X}");
     format!(
         "{}-{}-{}-{}-{}-{}-{}",
         &text[0..4],
@@ -269,57 +269,57 @@ pub fn to_xml(diagram: &Diagram) -> String {
         next: diagram.elements.iter().map(|e| e.id.0).max().unwrap_or(0) + 1,
         inner: HashMap::new(),
     };
-    for e in diagram
+    for entity in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::AssociativeEntity))
     {
         let id = cx.fresh();
-        cx.inner.insert(e.id, id);
+        cx.inner.insert(entity.id, id);
     }
     let info = cx.fresh();
-    let mut w = W {
+    let mut xml = W {
         text: String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>"),
         depth: 0,
     };
-    w.text.push_str(&format!(
+    xml.text.push_str(&format!(
         "<DIAGRAMA ID=\"{info}\" TIPO=\"{}\" UniversalUnicID=\"{}\">",
         diagram.kind.brmodelo_name(),
         hex_id(&diagram.name)
     ));
-    w.depth = 1;
-    w.open("InfoDiagrama", &[("ID", info.to_string())]);
-    w.val("Versao", "3.3.1");
-    w.text("Autores", &diagram.author);
-    w.text("Observacao", &diagram.notes);
+    xml.depth = 1;
+    xml.open("InfoDiagrama", &[("ID", info.to_string())]);
+    xml.val("Versao", "3.3.1");
+    xml.text("Autores", &diagram.author);
+    xml.text("Observacao", &diagram.notes);
     let ext = layout::extent(diagram).unwrap_or_default();
-    w.val("Width", int(ext.right().max(800.0) + 40.0));
-    w.val("Height", int(ext.bottom().max(600.0) + 40.0));
-    w.val("Alinhamento_v", 50);
-    w.val("Alinhamento_h", 60);
-    w.val("Zoom", 100);
+    xml.val("Width", int(ext.right().max(800.0) + 40.0));
+    xml.val("Height", int(ext.bottom().max(600.0) + 40.0));
+    xml.val("Alinhamento_v", 50);
+    xml.val("Alinhamento_h", 60);
+    xml.val("Zoom", 100);
     // Lines take this font when the old app creates them (their own XML has none).
-    w.font(&Font::default());
-    w.empty("Localizacao", &[("Left", "0".into()), ("Top", "0".into())]);
-    w.val("Realce", false);
+    xml.font(&Font::default());
+    xml.empty("Localizacao", &[("Left", "0".into()), ("Top", "0".into())]);
+    xml.val("Realce", false);
     if diagram.kind == DiagramKind::Logical {
-        w.val(
+        xml.val(
             "SeparatorSQL",
             cardinal_core::extra::statement_separator(&diagram.extra).to_string(),
         );
-        w.val(
+        xml.val(
             "Prefixo",
             cardinal_core::extra::schema_prefix(&diagram.extra).to_string(),
         );
     }
-    w.close("InfoDiagrama");
+    xml.close("InfoDiagrama");
     let mut seen = HashSet::new();
-    for e in &diagram.elements {
-        if seen.insert(e.id) {
-            element(&mut w, &mut cx, e);
+    for diagram_element in &diagram.elements {
+        if seen.insert(diagram_element.id) {
+            element(&mut xml, &mut cx, diagram_element);
         }
     }
-    w.depth = 0;
-    w.text.push_str("\n</DIAGRAMA>\n");
-    w.text
+    xml.depth = 0;
+    xml.text.push_str("\n</DIAGRAMA>\n");
+    xml.text
 }

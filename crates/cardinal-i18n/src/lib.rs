@@ -122,10 +122,11 @@ pub fn language() -> &'static str {
 }
 
 fn lookup(lang: usize, key: &str) -> Option<&'static str> {
-    let t = catalog::TABLES.get(lang)?;
-    t.binary_search_by(|(k, _)| (*k).cmp(key))
+    let table = catalog::TABLES.get(lang)?;
+    table
+        .binary_search_by(|(k, _)| (*k).cmp(key))
         .ok()
-        .map(|i| t[i].1)
+        .map(|i| table[i].1)
 }
 
 /// Looks `key` up in the active language, then in English, then returns `key` itself.
@@ -154,10 +155,14 @@ pub fn fill(text: &str, args: &[(&str, &dyn std::fmt::Display)]) -> String {
     out
 }
 
-/// Picks `key_one` when `n == 1` and `key_other` otherwise, then fills `{n}`. Only the one/other split is modeled, which suffices for the shipped languages.
-pub fn plural(key_one: &'static str, key_other: &'static str, n: i64) -> String {
-    let text = if n == 1 { get(key_one) } else { get(key_other) };
-    fill(text, &[("n", &n)])
+/// Picks `key_one` when `count == 1` and `key_other` otherwise, then fills `{n}`. Only the one/other split is modeled, which suffices for the shipped languages.
+pub fn plural(key_one: &'static str, key_other: &'static str, count: i64) -> String {
+    let text = if count == 1 {
+        get(key_one)
+    } else {
+        get(key_other)
+    };
+    fill(text, &[("n", &count)])
 }
 
 /// Translates a literal key, optionally filling `{name}` placeholders from `name = value` pairs.
@@ -219,19 +224,19 @@ mod tests {
 
     #[test]
     fn tables_are_sorted_for_binary_search() {
-        for t in catalog::TABLES {
-            assert!(t.windows(2).all(|w| w[0].0 < w[1].0));
+        for table in catalog::TABLES {
+            assert!(table.windows(2).all(|w| w[0].0 < w[1].0));
         }
     }
 
     #[test]
     fn every_language_has_every_english_key() {
         let en = catalog::TABLES[0];
-        for (code, t) in catalog::CODES.iter().zip(catalog::TABLES) {
+        for (code, table) in catalog::CODES.iter().zip(catalog::TABLES) {
             let missing: Vec<&str> = en
                 .iter()
                 .map(|(k, _)| *k)
-                .filter(|k| t.binary_search_by(|(x, _)| x.cmp(k)).is_err())
+                .filter(|k| table.binary_search_by(|(x, _)| x.cmp(k)).is_err())
                 .collect();
             assert!(missing.is_empty(), "{code} lacks {missing:?}");
         }
@@ -260,17 +265,17 @@ mod tests {
     #[test]
     fn placeholders_match_english() {
         let en = catalog::TABLES[0];
-        let holes = |s: &str| {
-            let mut v: Vec<String> = s
+        let holes = |text: &str| {
+            let mut names: Vec<String> = text
                 .split('{')
                 .skip(1)
                 .filter_map(|p| p.split_once('}').map(|(n, _)| n.to_string()))
                 .collect();
-            v.sort();
-            v
+            names.sort();
+            names
         };
-        for (code, t) in catalog::CODES.iter().zip(catalog::TABLES) {
-            for (k, text) in t.iter() {
+        for (code, table) in catalog::CODES.iter().zip(catalog::TABLES) {
+            for (k, text) in table.iter() {
                 if let Ok(i) = en.binary_search_by(|(x, _)| x.cmp(k)) {
                     assert_eq!(holes(text), holes(en[i].1), "{code}: {k}");
                 }

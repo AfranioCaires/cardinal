@@ -21,15 +21,15 @@ const BASES: [(&str, char); 16] = [
     ("Ý", 'Y'),
 ];
 
-/// The unaccented form of `c`, keeping case; characters with no entry (such as `ß`) are returned unchanged.
-pub fn base_letter(c: char) -> char {
-    if c.is_ascii() {
-        return c;
+/// The unaccented form of `character`, keeping case; characters with no entry (such as `ß`) are returned unchanged.
+pub fn base_letter(character: char) -> char {
+    if character.is_ascii() {
+        return character;
     }
     BASES
         .iter()
-        .find(|(set, _)| set.contains(c))
-        .map_or(c, |(_, base)| *base)
+        .find(|(set, _)| set.contains(character))
+        .map_or(character, |(_, base)| *base)
 }
 
 /// Lowercases `s` and strips accents so strings compare equal regardless of both.
@@ -62,9 +62,9 @@ pub fn replace_folded(text: &str, find: &str, with: &str) -> Option<String> {
     }
     let mut folded = Vec::new();
     let mut origin = Vec::new();
-    for (at, c) in text.char_indices() {
-        for f in fold(c.encode_utf8(&mut [0; 4])).chars() {
-            folded.push(f);
+    for (at, character) in text.char_indices() {
+        for lower in fold(character.encode_utf8(&mut [0; 4])).chars() {
+            folded.push(lower);
             origin.push(at);
         }
     }

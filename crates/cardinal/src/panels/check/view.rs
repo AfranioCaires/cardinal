@@ -80,16 +80,16 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
         return out;
     }
     out.push(sub_heading(tr!("check.problems")).into_any_element());
-    for p in &fd_report.problems {
+    for problem in &fd_report.problems {
         out.push(
             div()
                 .mb(px(8.0))
                 .pl(px(10.0))
                 .border_l_2()
                 .border_color(tokens.warning)
-                .child(mono(p.chain.clone(), tokens.text))
-                .child(small(p.kind.to_string(), tokens.warning))
-                .child(small(p.hint.clone(), tokens.text_muted))
+                .child(mono(problem.chain.clone(), tokens.text))
+                .child(small(problem.kind.to_string(), tokens.warning))
+                .child(small(problem.hint.clone(), tokens.text_muted))
                 .into_any_element(),
         );
     }

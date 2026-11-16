@@ -32,13 +32,13 @@ fn fit(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
     let rect = scene::bounds(diagram);
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let pad = 5.0;
-    let z = ((w - pad * 2.0) / rect.w.max(1.0))
+    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
         .min((h - pad * 2.0) / rect.h.max(1.0))
         .min(1.0);
     View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * z) / 2.0 - rect.x * z,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * z) / 2.0 - rect.y * z,
-        zoom: z,
+        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
+        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
+        zoom,
     }
 }
 
@@ -51,11 +51,11 @@ impl Workspace {
     /// Saves the selection as a new library item, named after its first text.
     pub fn save_to_library(&mut self, cx: &mut Context<Self>) {
         self.reload_library();
-        let n = self.library.len() + 1;
+        let number = self.library.len() + 1;
         let Some(doc) = self.doc() else { return };
         let diagram = &doc.diagram;
         let name = library::suggest_name(diagram, &doc.selection)
-            .unwrap_or_else(|| tr!("side.library_item_n", n = n));
+            .unwrap_or_else(|| tr!("side.library_item_n", n = number));
         let Some(item) = Item::from_selection(diagram, &doc.selection, name) else {
             self.say(tr!("side.library_pick_first"), Tone::Info);
             cx.notify();
@@ -83,8 +83,8 @@ impl Workspace {
         );
         let layer = doc.layer;
         let mut picked = Vec::new();
-        doc.edit(tr!("side.edit.insert_item"), |d| {
-            let fresh = layout::clone_remapped(&item.elements, d.next_id().0, dx, dy);
+        doc.edit(tr!("side.edit.insert_item"), |diagram| {
+            let fresh = layout::clone_remapped(&item.elements, diagram.next_id().0, dx, dy);
             picked = fresh
                 .iter()
                 .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
@@ -92,11 +92,11 @@ impl Workspace {
                 .map(|e| e.id)
                 .collect();
             let ids: Vec<_> = fresh.iter().map(|e| e.id).collect();
-            d.elements.extend(fresh.into_iter().map(|mut e| {
+            diagram.elements.extend(fresh.into_iter().map(|mut e| {
                 e.layer = layer;
                 e
             }));
-            d.adopt(&ids);
+            diagram.adopt(&ids);
         });
         doc.select(picked);
         self.inspector.invalidate();
@@ -190,9 +190,9 @@ impl Workspace {
     #[cfg(not(target_family = "wasm"))]
     fn add_library_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let entries = match cardinal_drawio::read_library(text) {
-            Ok(e) => e,
-            Err(e) => {
-                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+            Ok(read) => read,
+            Err(error) => {
+                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
                 cx.notify();
                 return;
             }
@@ -200,9 +200,9 @@ impl Workspace {
         self.reload_library();
         let mut added = 0;
         for (title, diagram) in entries {
-            let n = self.library.len() + 1;
+            let number = self.library.len() + 1;
             let name = if title.trim().is_empty() {
-                tr!("side.library_item_n", n = n)
+                tr!("side.library_item_n", n = number)
             } else {
                 title
             };
@@ -240,7 +240,9 @@ impl Workspace {
                 let pairs: Vec<_> = ds.iter().map(|(n, d)| (*n, d)).collect();
                 match std::fs::write(&path, cardinal_drawio::write_library(&pairs)) {
                     Ok(()) => this.say(tr!("side.library_exported"), Tone::Info),
-                    Err(e) => this.say(tr!("workspace.export_failed", error = e), Tone::Error),
+                    Err(error) => {
+                        this.say(tr!("workspace.export_failed", error = error), Tone::Error)
+                    }
                 }
                 cx.notify();
             },
@@ -334,9 +336,9 @@ impl Workspace {
         let hov = tokens.hover;
         let editing = self.library_rename.as_ref().filter(|r| r.index == i);
         let name: AnyElement = match editing {
-            Some(r) => div()
+            Some(draft) => div()
                 .flex_1()
-                .child(Input::new(&r.input).small())
+                .child(Input::new(&draft.input).small())
                 .into_any_element(),
             None => div()
                 .flex_1()
@@ -373,10 +375,10 @@ impl Workspace {
                     .child(
                         canvas(
                             |_, _, _| {},
-                            move |b, _, window, cx| {
-                                let view = fit(&diagram, b);
+                            move |bounds, _, window, cx| {
+                                let view = fit(&diagram, bounds);
                                 window.with_content_mask(
-                                    Some(gpui::ContentMask { bounds: b }),
+                                    Some(gpui::ContentMask { bounds }),
                                     |window| paint::paint(&prims, &view, window, cx),
                                 );
                             },

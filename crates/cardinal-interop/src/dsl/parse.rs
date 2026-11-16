@@ -48,8 +48,8 @@ impl P {
     fn peek(&self) -> &Tok {
         &self.t[self.i].tok
     }
-    fn peek_at(&self, k: usize) -> &Tok {
-        &self.t[(self.i + k).min(self.t.len() - 1)].tok
+    fn peek_at(&self, offset: usize) -> &Tok {
+        &self.t[(self.i + offset).min(self.t.len() - 1)].tok
     }
     fn pos(&self) -> Pos {
         let token = &self.t[self.i];
@@ -78,9 +78,9 @@ impl P {
     /// Describes the current token for "expected X, found Y" messages.
     fn found(&self) -> String {
         match self.peek() {
-            Tok::Ident(s) => format!("\"{s}\""),
-            Tok::Str(s) => tr!("interop.dsl.found_text", text = s),
-            Tok::Index(n) => format!("#{n}"),
+            Tok::Ident(word) => format!("\"{word}\""),
+            Tok::Str(text) => tr!("interop.dsl.found_text", text = text),
+            Tok::Index(index) => format!("#{index}"),
             Tok::LBrace => "'{'".into(),
             Tok::RBrace => "'}'".into(),
             Tok::LParen => "'('".into(),
@@ -106,10 +106,10 @@ impl P {
         }
     }
     fn is_kw(&self, kw: &str) -> bool {
-        matches!(self.peek(), Tok::Ident(s) if keyword(s) == kw)
+        matches!(self.peek(), Tok::Ident(word) if keyword(word) == kw)
     }
-    fn is_kw_at(&self, k: usize, kw: &str) -> bool {
-        matches!(self.peek_at(k), Tok::Ident(s) if keyword(s) == kw)
+    fn is_kw_at(&self, offset: usize, kw: &str) -> bool {
+        matches!(self.peek_at(offset), Tok::Ident(word) if keyword(word) == kw)
     }
     fn at_decl(&self) -> bool {
         DECL_KWS.iter().any(|k| self.is_kw(k))
@@ -126,9 +126,9 @@ impl P {
     fn name(&mut self, what: &str) -> R<Name> {
         let pos = self.pos();
         match self.peek().clone() {
-            Tok::Ident(s) | Tok::Str(s) => {
+            Tok::Ident(text) | Tok::Str(text) => {
                 self.bump();
-                Ok(Name { text: s, pos })
+                Ok(Name { text, pos })
             }
             _ => {
                 let text = self.found();
@@ -139,9 +139,9 @@ impl P {
     /// Reads a quoted string only.
     fn string(&mut self, what: &str) -> R<String> {
         match self.peek().clone() {
-            Tok::Str(s) => {
+            Tok::Str(text) => {
                 self.bump();
-                Ok(s)
+                Ok(text)
             }
             _ => {
                 let text = self.found();
@@ -156,9 +156,9 @@ impl P {
     /// Reads a bare word or a quoted string as plain text.
     fn word_or_string(&mut self, what: &str) -> R<String> {
         match self.peek().clone() {
-            Tok::Str(s) | Tok::Ident(s) => {
+            Tok::Str(text) | Tok::Ident(text) => {
                 self.bump();
-                Ok(s)
+                Ok(text)
             }
             _ => {
                 let text = self.found();
@@ -211,7 +211,7 @@ impl P {
     ) -> R<()> {
         loop {
             let kw = match self.peek() {
-                Tok::Ident(s) => keyword(s),
+                Tok::Ident(word) => keyword(word),
                 _ => return Ok(()),
             };
             match kw.as_str() {
@@ -223,8 +223,8 @@ impl P {
                     self.bump();
                     clauses.dictionary = Some(self.string(tr!("interop.dsl.what.description"))?);
                 }
-                k => {
-                    if !extra(self, k)? {
+                other => {
+                    if !extra(self, other)? {
                         return Ok(());
                     }
                 }
@@ -234,8 +234,8 @@ impl P {
 }
 
 /// Parses `#rrggbb` or `#rrggbbaa`. Returns `None` for any other text.
-pub(crate) fn parse_color(s: &str) -> Option<Color> {
-    let text = s.trim().strip_prefix('#')?;
+pub(crate) fn parse_color(value: &str) -> Option<Color> {
+    let text = value.trim().strip_prefix('#')?;
     Color::from_hex(text).filter(|_| matches!(text.len(), 6 | 8))
 }
 
@@ -243,23 +243,23 @@ pub(crate) fn parse_color(s: &str) -> Option<Color> {
 ///
 /// Always makes progress: if recovery does not consume a token, one is dropped.
 pub(crate) fn parse_tokens(tokens: Vec<Token>) -> (Model, Vec<ParseError>) {
-    let mut p = P {
+    let mut parser = P {
         t: tokens,
         i: 0,
         errs: Vec::new(),
     };
     let mut model = Model::default();
-    while *p.peek() != Tok::Eof {
-        if p.eat(Tok::Semi) {
+    while *parser.peek() != Tok::Eof {
+        if parser.eat(Tok::Semi) {
             continue;
         }
-        let before = p.i;
-        if p.decl(&mut model).is_err() {
-            p.recover(true);
-            if p.i == before {
-                p.bump();
+        let before = parser.i;
+        if parser.decl(&mut model).is_err() {
+            parser.recover(true);
+            if parser.i == before {
+                parser.bump();
             }
         }
     }
-    (model, p.errs)
+    (model, parser.errs)
 }

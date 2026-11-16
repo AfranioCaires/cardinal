@@ -59,8 +59,8 @@ impl Workspace {
 
     /// Opens a blank diagram of `kind`, numbered after the existing ones of that kind.
     pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
-        let n = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
-        let doc = Document::blank(self.new_doc_id(), kind, n);
+        let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
+        let doc = Document::blank(self.new_doc_id(), kind, number);
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_diagram", kind = kind.label().to_lowercase()),
@@ -101,9 +101,9 @@ impl Workspace {
         if let Some(kind) = crate::workspace::imports::kind_of(&file) {
             match std::fs::read(path) {
                 Ok(bytes) => self.import_bytes(kind, &file, bytes, cx),
-                Err(e) => {
+                Err(error) => {
                     self.say(
-                        tr!("workspace.read_failed", name = file, error = e),
+                        tr!("workspace.read_failed", name = file, error = error),
                         Tone::Error,
                     );
                     cx.notify();
@@ -158,28 +158,30 @@ impl Workspace {
     ) {
         match res {
             Ok(docs) => {
-                let n = docs.len();
+                let count = docs.len();
                 let first = docs.first().map(|d| (d.imported.clone(), d.diagram.kind));
-                for d in docs {
-                    self.docs.push(d);
+                for doc in docs {
+                    self.docs.push(doc);
                 }
-                self.activate(Some(self.docs.len() - n), cx);
+                self.activate(Some(self.docs.len() - count), cx);
                 if let Some((imported, kind)) = first {
                     if let Some(path) = path {
                         self.settings.push_recent(path, imported.is_some(), kind);
                     }
                     match imported {
-                        Some(l) if !l.warnings.is_empty() => self.say(
-                            tr_n!("workspace.imported_with_warnings", l.warnings.len())
-                                .replace("{label}", &l.label),
+                        Some(imported) if !imported.warnings.is_empty() => self.say(
+                            tr_n!("workspace.imported_with_warnings", imported.warnings.len())
+                                .replace("{label}", &imported.label),
                             Tone::Info,
                         ),
-                        Some(l) => self.say(tr!("workspace.imported", label = l.label), Tone::Ok),
+                        Some(imported) => {
+                            self.say(tr!("workspace.imported", label = imported.label), Tone::Ok)
+                        }
                         None => self.say(tr!("workspace.opened"), Tone::Ok),
                     }
                 }
             }
-            Err(e) => {
+            Err(error) => {
                 if let Some(path) = path {
                     self.settings.recent.retain(|r| r.path != path);
                     self.settings.save();
@@ -188,7 +190,7 @@ impl Workspace {
                     tr!(
                         "workspace.open_failed",
                         file = file,
-                        error = format!("{e:#}")
+                        error = format!("{error:#}")
                     ),
                     Tone::Error,
                 );
@@ -211,8 +213,8 @@ impl Workspace {
     ) {
         let Some(i) = self.active else { return };
         let id = self.docs[i].id;
-        if let (Some(p), false) = (self.docs[i].path.clone(), as_new) {
-            if self.write_doc(id, &p, cx) {
+        if let (Some(path), false) = (self.docs[i].path.clone(), as_new) {
+            if self.write_doc(id, &path, cx) {
                 after(self, cx);
             }
             return;
@@ -225,11 +227,11 @@ impl Workspace {
             &[ext],
             sug,
             cx,
-            move |this, p, cx| {
-                let path = if p.extension().is_none() {
-                    p.with_extension(ext)
+            move |this, path, cx| {
+                let path = if path.extension().is_none() {
+                    path.with_extension(ext)
                 } else {
-                    p
+                    path
                 };
                 if this.write_doc(id, &path, cx) {
                     after(this, cx);
@@ -260,8 +262,8 @@ impl Workspace {
                 self.say(msg, Tone::Ok);
                 true
             }
-            Err(e) => {
-                self.say(format!("{e:#}"), Tone::Error);
+            Err(error) => {
+                self.say(format!("{error:#}"), Tone::Error);
                 false
             }
         };
@@ -330,10 +332,10 @@ impl Workspace {
     /// Autosaves every document modified since its last autosave.
     pub fn autosave_tick(&mut self, cx: &mut Context<Self>) {
         let mut any = false;
-        for d in &mut self.docs {
-            if d.dirty && d.rev != d.autosaved_rev {
-                io::autosave(d);
-                d.autosaved_rev = d.rev;
+        for doc in &mut self.docs {
+            if doc.dirty && doc.rev != doc.autosaved_rev {
+                io::autosave(doc);
+                doc.autosaved_rev = doc.rev;
                 any = true;
             }
         }
@@ -345,11 +347,11 @@ impl Workspace {
 
     /// Autosaves dirty documents and clears the autosaves of clean ones.
     pub(crate) fn on_quit(&mut self) {
-        for d in &self.docs {
-            if d.dirty {
-                io::autosave(d);
+        for doc in &self.docs {
+            if doc.dirty {
+                io::autosave(doc);
             } else {
-                io::clear_autosave(d.id);
+                io::clear_autosave(doc.id);
             }
         }
     }
@@ -357,14 +359,14 @@ impl Workspace {
     /// Opens every autosaved document left by a previous session.
     pub fn recover(&mut self, cx: &mut Context<Self>) {
         let docs = io::recover(&mut self.next_id);
-        let n = docs.len();
-        for d in docs {
-            self.docs.push(d);
+        let count = docs.len();
+        for doc in docs {
+            self.docs.push(doc);
         }
         self.recovered = 0;
-        if n > 0 {
-            self.active = Some(self.docs.len() - n);
-            self.say(tr_n!("workspace.recovered", n), Tone::Ok);
+        if count > 0 {
+            self.active = Some(self.docs.len() - count);
+            self.say(tr_n!("workspace.recovered", count), Tone::Ok);
         }
         self.after_switch(cx);
     }

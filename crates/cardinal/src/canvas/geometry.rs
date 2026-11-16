@@ -15,19 +15,19 @@ pub(crate) const HIT_PX: f32 = 5.0;
 /// Side of a resize handle, in pixels.
 pub(crate) const HANDLE: f32 = 7.0;
 
-/// The eight resize handles of `r`, clockwise from the top-left corner: corners at even indices
+/// The eight resize handles of `rect`, clockwise from the top-left corner: corners at even indices
 /// 0, 2, 4, 6 and edge midpoints at odd ones. [`resize_cursor`] and the resize drag rely on this order.
-pub(crate) fn handles(r: Rect) -> [Point; 8] {
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+pub(crate) fn handles(rect: Rect) -> [Point; 8] {
+    let (cx, cy) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
     [
-        Point::new(r.x, r.y),
-        Point::new(cx, r.y),
-        Point::new(r.right(), r.y),
-        Point::new(r.right(), cy),
-        Point::new(r.right(), r.bottom()),
-        Point::new(cx, r.bottom()),
-        Point::new(r.x, r.bottom()),
-        Point::new(r.x, cy),
+        Point::new(rect.x, rect.y),
+        Point::new(cx, rect.y),
+        Point::new(rect.right(), rect.y),
+        Point::new(rect.right(), cy),
+        Point::new(rect.right(), rect.bottom()),
+        Point::new(cx, rect.bottom()),
+        Point::new(rect.x, rect.bottom()),
+        Point::new(rect.x, cy),
     ]
 }
 
@@ -78,15 +78,15 @@ fn resize_cursor(handle: usize) -> CursorStyle {
 pub(super) fn keep_ratio(
     orig: Rect,
     handle: usize,
-    (l, t, r, b): (f32, f32, f32, f32),
+    (left, top, right, bottom): (f32, f32, f32, f32),
 ) -> (f32, f32, f32, f32) {
     let (ow, oh) = (orig.w.max(1.0), orig.h.max(1.0));
-    let k = match handle {
-        1 | 5 => (b - t) / oh,
-        3 | 7 => (r - l) / ow,
-        _ => ((r - l) / ow).max((b - t) / oh),
+    let scale = match handle {
+        1 | 5 => (bottom - top) / oh,
+        3 | 7 => (right - left) / ow,
+        _ => ((right - left) / ow).max((bottom - top) / oh),
     };
-    let (w, h) = (ow * k, oh * k);
+    let (w, h) = (ow * scale, oh * scale);
     let (mx, my) = (orig.x + ow / 2.0, orig.y + oh / 2.0);
     match handle {
         0 => (
@@ -98,37 +98,37 @@ pub(super) fn keep_ratio(
         2 => (orig.x, orig.bottom() - h, orig.x + w, orig.bottom()),
         4 => (orig.x, orig.y, orig.x + w, orig.y + h),
         6 => (orig.right() - w, orig.y, orig.right(), orig.y + h),
-        1 | 5 => (mx - w / 2.0, t, mx + w / 2.0, b),
-        _ => (l, my - h / 2.0, r, my + h / 2.0),
+        1 | 5 => (mx - w / 2.0, top, mx + w / 2.0, bottom),
+        _ => (left, my - h / 2.0, right, my + h / 2.0),
     }
 }
 
 /// The edges `(left, top, right, bottom)` of box `orig` once handle `handle` is dragged by `(dx, dy)`.
 pub(super) fn dragged_edges(orig: Rect, handle: usize, dx: f32, dy: f32) -> (f32, f32, f32, f32) {
-    let (mut l, mut t, mut r, mut b) = (orig.x, orig.y, orig.right(), orig.bottom());
+    let (mut left, mut top, mut right, mut bottom) = (orig.x, orig.y, orig.right(), orig.bottom());
     match handle {
         0 => {
-            l += dx;
-            t += dy
+            left += dx;
+            top += dy
         }
-        1 => t += dy,
+        1 => top += dy,
         2 => {
-            r += dx;
-            t += dy
+            right += dx;
+            top += dy
         }
-        3 => r += dx,
+        3 => right += dx,
         4 => {
-            r += dx;
-            b += dy
+            right += dx;
+            bottom += dy
         }
-        5 => b += dy,
+        5 => bottom += dy,
         6 => {
-            l += dx;
-            b += dy
+            left += dx;
+            bottom += dy
         }
-        _ => l += dx,
+        _ => left += dx,
     }
-    (l, t, r, b)
+    (left, top, right, bottom)
 }
 
 /// Radius of a link port, in pixels.
@@ -149,26 +149,26 @@ pub(crate) fn connectable(kind: &ElementKind) -> bool {
     )
 }
 
-/// The four link ports (top, right, bottom, left) placed just outside `r`, at a fixed screen distance from it regardless of `zoom`.
-pub(crate) fn ports(r: Rect, zoom: f32) -> [Point; 4] {
-    let o = PORT_OUT / zoom;
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+/// The four link ports (top, right, bottom, left) placed just outside `rect`, at a fixed screen distance from it regardless of `zoom`.
+pub(crate) fn ports(rect: Rect, zoom: f32) -> [Point; 4] {
+    let offset = PORT_OUT / zoom;
+    let (cx, cy) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
     [
-        Point::new(cx, r.y - o),
-        Point::new(r.right() + o, cy),
-        Point::new(cx, r.bottom() + o),
-        Point::new(r.x - o, cy),
+        Point::new(cx, rect.y - offset),
+        Point::new(rect.right() + offset, cy),
+        Point::new(cx, rect.bottom() + offset),
+        Point::new(rect.x - offset, cy),
     ]
 }
 
-/// Appends the selection outline of `e` to `over`: a padded rounded rectangle, or for a line a thicker stroke along its routed path.
+/// Appends the selection outline of `element` to `over`: a padded rounded rectangle, or for a line a thicker stroke along its routed path.
 ///
-/// `s` is the base stroke; its width is scaled by 2.4 for lines so a thin line stays easy to see.
+/// `base` is the base stroke; its width is scaled by 2.4 for lines so a thin line stays easy to see.
 pub(crate) fn push_outline(
     over: &mut Vec<Prim>,
     diagram: &cardinal_core::Diagram,
     element: &cardinal_core::Element,
-    s: Stroke,
+    base: Stroke,
 ) {
     match &element.kind {
         ElementKind::Line(_) => {
@@ -178,8 +178,8 @@ pub(crate) fn push_outline(
                 closed: false,
                 fill: None,
                 stroke: Some(Stroke {
-                    width: s.width * 2.4,
-                    ..s
+                    width: base.width * 2.4,
+                    ..base
                 }),
             });
         }
@@ -190,7 +190,7 @@ pub(crate) fn push_outline(
                 pts,
                 closed: true,
                 fill: None,
-                stroke: Some(s),
+                stroke: Some(base),
             });
         }
         _ => {
@@ -198,7 +198,7 @@ pub(crate) fn push_outline(
             over.push(Prim::Rect {
                 r: rect,
                 fill: None,
-                stroke: Some(s),
+                stroke: Some(base),
                 radius: 3.0,
             });
         }

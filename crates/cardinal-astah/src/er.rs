@@ -23,9 +23,9 @@ fn constraint_names(object: Obj) -> Vec<String> {
 
 /// The indexes of `entity` that make `attr` part of a key (`isKey`) or a unique set (`isUnique`).
 fn in_index(entity: Obj, attr: Obj, flag: &str, single: bool) -> bool {
-    list(entity, "erIndexes").into_iter().any(|i| {
-        let cols = list(i, "erAttributes");
-        i.bool_field(flag) == Some(true)
+    list(entity, "erIndexes").into_iter().any(|index| {
+        let cols = list(index, "erAttributes");
+        index.bool_field(flag) == Some(true)
             && (!single || cols.len() == 1)
             && cols.iter().any(|a| a.handle == attr.handle)
     })
@@ -92,18 +92,18 @@ pub fn table(entity: Obj) -> Table {
             ..Constraint::default()
         });
     }
-    for i in list(entity, "erIndexes") {
-        let idx: Vec<usize> = list(i, "erAttributes")
+    for index in list(entity, "erIndexes") {
+        let idx: Vec<usize> = list(index, "erAttributes")
             .into_iter()
             .filter_map(pos)
             .collect();
-        if i.bool_field("isUnique") == Some(true)
-            && i.bool_field("isKey") != Some(true)
+        if index.bool_field("isUnique") == Some(true)
+            && index.bool_field("isKey") != Some(true)
             && idx.len() > 1
         {
             constraints.push(Constraint {
                 kind: ConstraintKind::Unique,
-                name: name(i).to_string(),
+                name: name(index).to_string(),
                 fields: idx,
                 ..Constraint::default()
             });
@@ -135,10 +135,13 @@ pub fn foreign_key(
     let parent_cols = columns(parent);
     let mut fields = Vec::new();
     let mut referenced = Vec::new();
-    for a in &fks {
+    for key_column in &fks {
         let (Some(i), Some(j)) = (
-            child_cols.iter().position(|c| c.handle == a.handle),
-            a.obj_field("referencedPrimaryKey")
+            child_cols
+                .iter()
+                .position(|c| c.handle == key_column.handle),
+            key_column
+                .obj_field("referencedPrimaryKey")
                 .and_then(|r| parent_cols.iter().position(|c| c.handle == r.handle)),
         ) else {
             continue;

@@ -89,16 +89,16 @@ impl Workspace {
                     .child(tr!("inspector.no_fields")),
             );
         }
-        for (i, f) in tb.fields.iter().enumerate() {
+        for (i, field) in tb.fields.iter().enumerate() {
             let sel = selected == Some(i);
             let hov = tokens.hover;
-            let tag = crate::render::scene::key_tag(f);
+            let tag = crate::render::scene::key_tag(field);
             list = list.child(
                 div()
                     .id(SharedString::from(format!("field-{i}")))
                     .h(px(28.0))
                     .pr(px(8.0))
-                    .pl(px(8.0 + f.depth as f32 * 12.0))
+                    .pl(px(8.0 + field.depth as f32 * 12.0))
                     .flex()
                     .items_center()
                     .gap(px(8.0))
@@ -124,7 +124,7 @@ impl Workspace {
                             .flex_none()
                             .font_family(MONO_FONT)
                             .text_size(px(10.0))
-                            .text_color(if f.primary_key {
+                            .text_color(if field.primary_key {
                                 tokens.accent_text
                             } else {
                                 tokens.text_muted
@@ -138,10 +138,10 @@ impl Workspace {
                             .overflow_hidden()
                             .text_ellipsis()
                             .whitespace_nowrap()
-                            .child(SharedString::from(if f.name.is_empty() {
+                            .child(SharedString::from(if field.name.is_empty() {
                                 "—".to_string()
                             } else {
-                                f.name.clone()
+                                field.name.clone()
                             })),
                     )
                     .child(
@@ -152,14 +152,14 @@ impl Workspace {
                             .font_family(MONO_FONT)
                             .text_size(px(11.0))
                             .text_color(tokens.text_muted)
-                            .child(SharedString::from(f.data_type.clone())),
+                            .child(SharedString::from(field.data_type.clone())),
                     ),
             );
         }
         col = col.child(list);
         if let Some(i) = selected.filter(|i| *i < tb.fields.len()) {
             let field = tb.fields[i].clone();
-            let n = tb.fields.len();
+            let count = tb.fields.len();
             let row = |label: &str, el: AnyElement| {
                 div()
                     .flex()
@@ -201,8 +201,8 @@ impl Workspace {
                     true,
                     cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
-                            doc.edit(tr!("inspector.primary_key"), |d| {
-                                edit::set_primary_key(d, table, i, !field.primary_key)
+                            doc.edit(tr!("inspector.primary_key"), |diagram| {
+                                edit::set_primary_key(diagram, table, i, !field.primary_key)
                             });
                         }
                         cx.notify();
@@ -218,8 +218,8 @@ impl Workspace {
                     true,
                     cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
-                            doc.edit(tr!("inspector.unique"), |d| {
-                                edit::set_unique(d, table, i, !field.unique)
+                            doc.edit(tr!("inspector.unique"), |diagram| {
+                                edit::set_unique(diagram, table, i, !field.unique)
                             });
                         }
                         cx.notify();
@@ -246,9 +246,9 @@ impl Workspace {
                             "f-down",
                             tr!("inspector.move_down"),
                             Kind::Quiet,
-                            i + 1 < n,
+                            i + 1 < count,
                         )
-                        .when(i + 1 < n, |d| {
+                        .when(i + 1 < count, |d| {
                             d.on_click(cx.listener(move |this, _, _, cx| {
                                 this.move_field(table, i, false, cx)
                             }))
@@ -259,8 +259,8 @@ impl Workspace {
                         ui::button(tokens, "f-del", tr!("inspector.delete_field"), Kind::Danger)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(doc) = this.doc_mut() {
-                                    doc.edit(tr!("inspector.delete_field"), |d| {
-                                        edit::remove_field(d, table, i)
+                                    doc.edit(tr!("inspector.delete_field"), |diagram| {
+                                        edit::remove_field(diagram, table, i)
                                     });
                                     doc.field = None;
                                 }
@@ -309,11 +309,11 @@ impl Workspace {
     ) {
         let Some(doc) = self.doc_mut() else { return };
         let mut moved = doc.diagram.clone();
-        let Some(n) = edit::reorder_field(&mut moved, table, i, up) else {
+        let Some(index) = edit::reorder_field(&mut moved, table, i, up) else {
             return;
         };
         doc.edit(tr!("inspector.edit.move_field"), |d| *d = moved);
-        doc.field = Some((table, n));
+        doc.field = Some((table, index));
         self.inspector.invalidate();
         cx.notify();
     }

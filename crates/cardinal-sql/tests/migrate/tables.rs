@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn no_changes() {
-    let b = base();
-    assert!(diff(&b.d, &b.d).is_empty());
+    let start = base();
+    assert!(diff(&start.d, &start.d).is_empty());
     for dialect in Dialect::ALL {
-        let ddl = migration_script(&[], &b.d, &b.d, dialect, &Options::default());
+        let ddl = migration_script(&[], &start.d, &start.d, dialect, &Options::default());
         assert_eq!(ddl.text, "");
         assert!(ddl.problems.is_empty());
     }
@@ -13,8 +13,8 @@ fn no_changes() {
 
 #[test]
 fn table_added() {
-    let b = base();
-    let mut new = b.d.clone();
+    let start = base();
+    let mut new = start.d.clone();
     let item = table(
         &mut new,
         "Item",
@@ -23,16 +23,16 @@ fn table_added() {
     );
     table_mut(&mut new, item)
         .constraints
-        .push(fk(&[0], b.order, &[0]));
+        .push(fk(&[0], start.order, &[0]));
     check(
         "table_added",
-        &b.d,
+        &start.d,
         &new,
         &[Change::TableAdded { table: item }],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -46,18 +46,18 @@ fn table_added() {
 
 #[test]
 fn table_removed() {
-    let b = base();
-    let mut new = b.d.clone();
-    new.remove(&[b.order]);
+    let start = base();
+    let mut new = start.d.clone();
+    new.remove(&[start.order]);
     check(
         "table_removed",
-        &b.d,
+        &start.d,
         &new,
-        &[Change::TableRemoved { table: b.order }],
+        &[Change::TableRemoved { table: start.order }],
     );
     let ddl = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::MySql,
         &Options::default(),
@@ -72,22 +72,22 @@ fn table_removed() {
 
 #[test]
 fn table_renamed() {
-    let b = base();
-    let mut new = b.d.clone();
-    new.get_mut(b.customer).unwrap().text = "Customers".into();
+    let start = base();
+    let mut new = start.d.clone();
+    new.get_mut(start.customer).unwrap().text = "Customers".into();
     check(
         "table_renamed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::TableRenamed {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             from: "Customer".into(),
             to: "Customers".into(),
         }],
     );
     let ms = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::SqlServer,
         &Options::default(),

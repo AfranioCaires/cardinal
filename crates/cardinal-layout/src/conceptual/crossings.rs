@@ -6,15 +6,15 @@ use cardinal_core::geom::{Point, Rect};
 
 use super::*;
 
-/// True when the segment `p`-`q` intersects `r` (Liang-Barsky clipping).
-pub(super) fn crosses(p: Point, point: Point, rect: &Rect) -> bool {
+/// True when the segment `from`-`to` intersects `rect` (Liang-Barsky clipping).
+pub(super) fn crosses(from: Point, to: Point, rect: &Rect) -> bool {
     let (mut t0, mut t1) = (0.0f32, 1.0f32);
-    let (dx, dy) = (point.x - p.x, point.y - p.y);
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
     for (pp, qq) in [
-        (-dx, p.x - rect.x),
-        (dx, rect.right() - p.x),
-        (-dy, p.y - rect.y),
-        (dy, rect.bottom() - p.y),
+        (-dx, from.x - rect.x),
+        (dx, rect.right() - from.x),
+        (-dy, from.y - rect.y),
+        (dy, rect.bottom() - from.y),
     ] {
         if pp.abs() < 1e-6 {
             if qq < 0.0 {
@@ -22,11 +22,11 @@ pub(super) fn crosses(p: Point, point: Point, rect: &Rect) -> bool {
             }
             continue;
         }
-        let t = qq / pp;
+        let ratio = qq / pp;
         if pp < 0.0 {
-            t0 = t0.max(t);
+            t0 = t0.max(ratio);
         } else {
-            t1 = t1.min(t);
+            t1 = t1.min(ratio);
         }
         if t0 > t1 {
             return false;
@@ -56,21 +56,21 @@ pub(super) fn text_hits(diagram: &Diagram, horizontal: bool) -> Vec<(ElementId, 
             continue;
         }
         let pts = cardinal_core::layout::route(diagram, le);
-        for (a, rect) in &attrs {
-            if ends.contains(&Some(a.id)) {
+        for (attr, rect) in &attrs {
+            if ends.contains(&Some(attr.id)) {
                 continue;
             }
             let hit = pts.windows(2).any(|w| crosses(w[0], w[1], rect));
             if !hit {
                 continue;
             }
-            let Some(owner) = diagram.attribute_root(a.id) else {
+            let Some(owner) = diagram.attribute_root(attr.id) else {
                 continue;
             };
             let Some(element) = diagram.get(owner) else {
                 continue;
             };
-            let (ac, oc) = (a.bounds.center(), element.bounds.center());
+            let (ac, oc) = (attr.bounds.center(), element.bounds.center());
             let left = if horizontal { ac.y > oc.y } else { ac.x > oc.x };
             if !out.iter().any(|(x, _)| *x == owner) {
                 out.push((owner, left));

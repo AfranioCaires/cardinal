@@ -77,9 +77,9 @@ impl Workspace {
                     &labels,
                     at,
                     cx,
-                    |e, i| {
+                    |element, i| {
                         set_extra(
-                            e,
+                            element,
                             BPMN_GATEWAY,
                             Gateway::ALL[i].name(),
                             Gateway::Exclusive.name(),
@@ -113,8 +113,8 @@ impl Workspace {
             &positions,
             at,
             cx,
-            |e, i| {
-                e.kind = ElementKind::Shape {
+            |element, i| {
+                element.kind = ElementKind::Shape {
                     shape: POSITIONS[i].1.into(),
                 };
             },
@@ -156,8 +156,8 @@ impl Workspace {
             ui::segmented(tokens, id, labels, at, move |i, _, cx| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
-                        this.edit_one(label, cx, |d, id| {
-                            if let Some(element) = d.get_mut(id) {
+                        this.edit_one(label, cx, |diagram, id| {
+                            if let Some(element) = diagram.get_mut(id) {
                                 apply(element, i);
                             }
                         })
@@ -193,8 +193,8 @@ impl Workspace {
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(task_label(k))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_one(tr!("inspector.bpmn.task"), cx, |d, id| {
-                        if let Some(element) = d.get_mut(id) {
+                    this.edit_one(tr!("inspector.bpmn.task"), cx, |diagram, id| {
+                        if let Some(element) = diagram.get_mut(id) {
                             set_extra(element, BPMN_TASK, k.name(), "");
                         }
                     })

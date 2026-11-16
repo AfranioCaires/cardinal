@@ -72,9 +72,9 @@ fn shop() -> Diagram {
     diagram.get_mut(orders).unwrap().text = "orders".into();
     diagram.get_mut(clients).unwrap().text = "clients".into();
     let items = edit::add_field(&mut diagram, orders, false, false).unwrap();
-    if let Some(ElementKind::Table(t)) = diagram.get_mut(orders).map(|e| &mut e.kind) {
-        t.fields[items].name = "items".into();
-        t.fields[items].data_type = "Array".into();
+    if let Some(ElementKind::Table(table)) = diagram.get_mut(orders).map(|e| &mut e.kind) {
+        table.fields[items].name = "items".into();
+        table.fields[items].data_type = "Array".into();
     }
     let sku = edit::add_nested_field(&mut diagram, orders, items).unwrap();
     if let Some(ElementKind::Table(table)) = diagram.get_mut(orders).map(|e| &mut e.kind) {

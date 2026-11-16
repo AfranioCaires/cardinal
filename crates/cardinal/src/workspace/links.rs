@@ -10,9 +10,14 @@ use crate::doc::Document;
 
 /// The link badge of an element whose drawn box is `b`: a square of 14 pixels inside its bottom-right corner.
 pub fn badge_rect(bounds: Rect, zoom: f32) -> Rect {
-    let s = 14.0 / zoom;
-    let m = 3.0 / zoom;
-    Rect::new(bounds.right() - s - m, bounds.bottom() - s - m, s, s)
+    let side = 14.0 / zoom;
+    let margin = 3.0 / zoom;
+    Rect::new(
+        bounds.right() - side - margin,
+        bounds.bottom() - side - margin,
+        side,
+        side,
+    )
 }
 
 /// The page id that links to model `id` use: the one it was read with, else its model id.
@@ -43,8 +48,8 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
         .is_some_and(|d| !d.extra.contains_key(PAGE_ID))
     {
         let wanted = page.clone();
-        doc.edit_project(|p| {
-            if let Some(model) = p.model_mut(id) {
+        doc.edit_project(|project| {
+            if let Some(model) = project.model_mut(id) {
                 model.diagram.extra.insert(PAGE_ID.into(), wanted);
             }
         });
@@ -102,8 +107,8 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let [id] = doc.selection[..] else { return };
         let page = ensure_page(doc, &target);
-        doc.edit(tr!("inspector.link"), |d| {
-            if let Some(element) = d.get_mut(id) {
+        doc.edit(tr!("inspector.link"), |diagram| {
+            if let Some(element) = diagram.get_mut(id) {
                 element.link = page_link(&page);
             }
         });

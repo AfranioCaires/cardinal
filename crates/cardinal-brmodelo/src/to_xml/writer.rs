@@ -4,11 +4,11 @@
 
 use cardinal_core::*;
 
-/// Escapes `s` for a double-quoted attribute, encoding line breaks and tabs as character references so they survive attribute-value normalization.
-pub(super) fn esc_attr(s: &str) -> String {
-    let mut text = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
+/// Escapes `input` for a double-quoted attribute, encoding line breaks and tabs as character references so they survive attribute-value normalization.
+pub(super) fn esc_attr(input: &str) -> String {
+    let mut text = String::with_capacity(input.len());
+    for character in input.chars() {
+        match character {
             '&' => text.push_str("&amp;"),
             '<' => text.push_str("&lt;"),
             '>' => text.push_str("&gt;"),
@@ -16,34 +16,34 @@ pub(super) fn esc_attr(s: &str) -> String {
             '\n' => text.push_str("&#10;"),
             '\r' => text.push_str("&#13;"),
             '\t' => text.push_str("&#9;"),
-            c if (c as u32) < 0x20 => {}
-            _ => text.push(c),
+            character if (character as u32) < 0x20 => {}
+            _ => text.push(character),
         }
     }
     text
 }
 
-/// Escapes `s` for element content. Carriage returns are encoded to survive line-ending normalization.
-pub(super) fn esc_text(s: &str) -> String {
-    let mut text = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
+/// Escapes `input` for element content. Carriage returns are encoded to survive line-ending normalization.
+pub(super) fn esc_text(input: &str) -> String {
+    let mut text = String::with_capacity(input.len());
+    for character in input.chars() {
+        match character {
             '&' => text.push_str("&amp;"),
             '<' => text.push_str("&lt;"),
             '>' => text.push_str("&gt;"),
             '\r' => text.push_str("&#13;"),
-            '\n' | '\t' => text.push(c),
-            c if (c as u32) < 0x20 => {}
-            _ => text.push(c),
+            '\n' | '\t' => text.push(character),
+            character if (character as u32) < 0x20 => {}
+            _ => text.push(character),
         }
     }
     text
 }
 
 /// Rounds to the nearest integer; non-finite values become 0.
-pub(super) fn int(v: f32) -> i64 {
-    if v.is_finite() {
-        v.round() as i64
+pub(super) fn int(value: f32) -> i64 {
+    if value.is_finite() {
+        value.round() as i64
     } else {
         0
     }
@@ -97,8 +97,8 @@ impl W {
         }
     }
     /// Writes `<tag Valor="v"/>`, the shape of every scalar property.
-    pub(super) fn val(&mut self, tag: &str, v: impl ToString) {
-        self.empty(tag, &[("Valor", v.to_string())]);
+    pub(super) fn val(&mut self, tag: &str, value: impl ToString) {
+        self.empty(tag, &[("Valor", value.to_string())]);
     }
     /// Writes the `Height`, `Left`, `Top` and `Width` attributes brModelo 3's loader expects.
     pub(super) fn rect(&mut self, tag: &str, rect: Rect) {

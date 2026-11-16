@@ -107,9 +107,9 @@ pub(crate) fn import_commands() -> Vec<(String, crate::commands::Cmd)> {
         .filter(|(n, _)| n != crate::formats::CARDINAL_NAME)
         .map(|(n, exts)| {
             let mut shown: Vec<String> = Vec::new();
-            for e in exts.iter().map(|e| e.to_lowercase()) {
-                if !shown.contains(&e) {
-                    shown.push(e);
+            for extension in exts.iter().map(|e| e.to_lowercase()) {
+                if !shown.contains(&extension) {
+                    shown.push(extension);
                 }
             }
             (format!("{n} (.{})", shown.join(", .")), Cmd::OpenFormat(n))
@@ -223,10 +223,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let text = match String::from_utf8(bytes) {
-            Ok(t) => t,
-            Err(e) => {
+            Ok(text) => text,
+            Err(error) => {
                 self.say(
-                    tr!("workspace.read_failed", name = name, error = e),
+                    tr!("workspace.read_failed", name = name, error = error),
                     Tone::Error,
                 );
                 cx.notify();
@@ -304,8 +304,8 @@ impl Workspace {
         };
         match res {
             Ok(imp) => self.open_imported(imp, &stem, cx),
-            Err(e) => {
-                self.say(tr!("workspace.import_failed", error = e), Tone::Error);
+            Err(error) => {
+                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
                 cx.notify();
             }
         }
@@ -362,15 +362,15 @@ impl Workspace {
             return;
         }
         let suggestion = cardinal_reverse::suggest_conceptual(&doc.diagram);
-        let mut d = suggestion.diagram;
-        cardinal_layout::arrange(&mut d, &Default::default());
+        let mut diagram = suggestion.diagram;
+        cardinal_layout::arrange(&mut diagram, &Default::default());
         if !suggestion.notes.is_empty() {
-            d.notes = tr!(
+            diagram.notes = tr!(
                 "workspace.deduced_note",
                 list = suggestion.notes.join("\n- ")
             );
         }
-        doc.add_model(d);
+        doc.add_model(diagram);
         doc.needs_fit = true;
         self.say(tr!("workspace.suggested"), Tone::Ok);
         self.after_switch(cx);

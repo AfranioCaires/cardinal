@@ -13,7 +13,7 @@ use crate::graph;
 /// True when `s` is a plain DBML identifier (ASCII letters, digits and `_`, not starting with a digit).
 fn bare(text: &str) -> bool {
     let mut chars = text.chars();
-    matches!(chars.next(), Some(f) if f.is_ascii_alphabetic() || f == '_')
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic() || first == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -28,8 +28,8 @@ fn name(text: &str) -> String {
 
 /// Renders a column type. An empty type becomes `varchar`; `NAME` or `NAME(1, 2)` stays bare with spaces removed;
 /// anything else (such as `DOUBLE PRECISION`) is quoted.
-fn ty(s: &str) -> String {
-    let text = s.trim();
+fn ty(data_type: &str) -> String {
+    let text = data_type.trim();
     if text.is_empty() {
         return "varchar".into();
     }
@@ -95,25 +95,25 @@ pub(crate) fn default_of(complement: &str) -> Option<String> {
 
 /// True when the field is auto-numbered: `AUTO_INCREMENT`, `AUTOINCREMENT` or `IDENTITY` in the complement, or a `SERIAL` / `IDENTITY` type.
 pub(crate) fn is_increment(field: &Field) -> bool {
-    let c = field.complement.to_uppercase();
+    let complement = field.complement.to_uppercase();
     let text = field.data_type.to_uppercase();
-    c.contains("AUTO_INCREMENT")
-        || c.contains("AUTOINCREMENT")
-        || c.contains("IDENTITY")
+    complement.contains("AUTO_INCREMENT")
+        || complement.contains("AUTOINCREMENT")
+        || complement.contains("IDENTITY")
         || text.contains("SERIAL")
         || text.contains("IDENTITY")
 }
 
 /// Renders a column list for a `Ref`: bare for one column, parenthesized for several.
 fn cols(table: &Table, idx: &[usize]) -> String {
-    let v: Vec<String> = graph::col_names(table, idx)
+    let names: Vec<String> = graph::col_names(table, idx)
         .iter()
         .map(|n| name(n))
         .collect();
-    if v.len() == 1 {
-        v[0].clone()
+    if names.len() == 1 {
+        names[0].clone()
     } else {
-        format!("({})", v.join(", "))
+        format!("({})", names.join(", "))
     }
 }
 
@@ -137,34 +137,39 @@ pub fn dbml(diagram: &Diagram) -> String {
         }
         out.push_str("}\n");
     }
-    for (e, t) in graph::tables(diagram) {
-        out.push_str(&format!("\nTable {} {{\n", name(&e.text)));
-        let pk = graph::pk_fields(t);
+    for (element, table) in graph::tables(diagram) {
+        out.push_str(&format!("\nTable {} {{\n", name(&element.text)));
+        let pk = graph::pk_fields(table);
         let single_pk = (pk.len() == 1).then(|| pk[0]);
-        for (i, field) in t.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
-            let mut s = Vec::new();
+        for (i, field) in table
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.separator)
+        {
+            let mut parts = Vec::new();
             if single_pk == Some(i) {
-                s.push("pk".to_string());
+                parts.push("pk".to_string());
             }
             if is_increment(field) {
-                s.push("increment".into());
+                parts.push("increment".into());
             }
-            if graph::is_unique_col(t, i) && single_pk != Some(i) {
-                s.push("unique".into());
+            if graph::is_unique_col(table, i) && single_pk != Some(i) {
+                parts.push("unique".into());
             }
-            if graph::not_null(t, i) && single_pk != Some(i) {
-                s.push("not null".into());
+            if graph::not_null(table, i) && single_pk != Some(i) {
+                parts.push("not null".into());
             }
-            if let Some(v) = default_of(&field.complement) {
-                let v = if v.starts_with('\'')
-                    || v.parse::<f64>().is_ok()
-                    || matches!(v.to_lowercase().as_str(), "true" | "false" | "null")
+            if let Some(default) = default_of(&field.complement) {
+                let default = if default.starts_with('\'')
+                    || default.parse::<f64>().is_ok()
+                    || matches!(default.to_lowercase().as_str(), "true" | "false" | "null")
                 {
-                    v
+                    default
                 } else {
-                    format!("`{v}`")
+                    format!("`{default}`")
                 };
-                s.push(format!("default: {v}"));
+                parts.push(format!("default: {default}"));
             }
             let desc = graph::describe(&field.dictionary, &field.notes);
             let extra = if field.complement.trim().is_empty() {
@@ -178,12 +183,12 @@ pub fn dbml(diagram: &Diagram) -> String {
                 .collect::<Vec<_>>()
                 .join("\n");
             if !text.is_empty() {
-                s.push(format!("note: {}", note(&text)));
+                parts.push(format!("note: {}", note(&text)));
             }
-            let settings = if s.is_empty() {
+            let settings = if parts.is_empty() {
                 String::new()
             } else {
-                format!(" [{}]", s.join(", "))
+                format!(" [{}]", parts.join(", "))
             };
             out.push_str(&format!(
                 "  {} {}{}\n",
@@ -193,84 +198,95 @@ pub fn dbml(diagram: &Diagram) -> String {
             ));
         }
         let mut idx = Vec::new();
-        for c in &t.constraints {
-            let named = if c.name.trim().is_empty() {
+        for constraint in &table.constraints {
+            let named = if constraint.name.trim().is_empty() {
                 String::new()
             } else {
-                format!(", name: {}", note(c.name.trim()))
+                format!(", name: {}", note(constraint.name.trim()))
             };
-            match c.kind {
+            match constraint.kind {
                 ConstraintKind::PrimaryKey
-                    if c.fields.len() > 1
-                        || (!c.name.trim().is_empty() && !c.fields.is_empty()) =>
+                    if constraint.fields.len() > 1
+                        || (!constraint.name.trim().is_empty()
+                            && !constraint.fields.is_empty()) =>
                 {
-                    if c.fields.len() > 1 {
-                        idx.push(format!("    {} [pk{named}]", cols_paren(t, &c.fields)));
+                    if constraint.fields.len() > 1 {
+                        idx.push(format!(
+                            "    {} [pk{named}]",
+                            cols_paren(table, &constraint.fields)
+                        ));
                     }
                 }
-                ConstraintKind::Unique if c.fields.len() > 1 || !c.name.trim().is_empty() => {
-                    idx.push(format!("    {} [unique{named}]", cols_paren(t, &c.fields)));
+                ConstraintKind::Unique
+                    if constraint.fields.len() > 1 || !constraint.name.trim().is_empty() =>
+                {
+                    idx.push(format!(
+                        "    {} [unique{named}]",
+                        cols_paren(table, &constraint.fields)
+                    ));
                 }
                 _ => {}
             }
         }
         if !idx.is_empty() {
             out.push_str("\n  indexes {\n");
-            for l in idx {
-                out.push_str(&l);
+            for line in idx {
+                out.push_str(&line);
                 out.push('\n');
             }
             out.push_str("  }\n");
         }
-        let desc = graph::describe(&e.dictionary, &e.notes);
+        let desc = graph::describe(&element.dictionary, &element.notes);
         if !desc.is_empty() {
             out.push_str(&format!("\n  Note: {}\n", note(&desc)));
         }
         out.push_str("}\n");
     }
     let mut refs = String::new();
-    for (e, table) in graph::tables(diagram) {
-        for c in table
+    for (element, table) in graph::tables(diagram) {
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let Some(element) = c.references.and_then(|p| diagram.get(p)) else {
+            let Some(parent) = constraint.references.and_then(|p| diagram.get(p)) else {
                 continue;
             };
-            let Some(pt) = element.table() else { continue };
-            if c.fields.is_empty() || c.fields.len() != c.referenced_fields.len() {
+            let Some(pt) = parent.table() else { continue };
+            if constraint.fields.is_empty()
+                || constraint.fields.len() != constraint.referenced_fields.len()
+            {
                 continue;
             }
-            let (child_card, parent_card) = graph::fk_cards(diagram, e.id, c);
+            let (child_card, parent_card) = graph::fk_cards(diagram, element.id, constraint);
             let rel = if child_card.is_many() || parent_card.is_many() {
                 ">"
             } else {
                 "-"
             };
-            let mut s = Vec::new();
-            if let Some(a) = action(&c.on_delete) {
-                s.push(format!("delete: {a}"));
+            let mut parts = Vec::new();
+            if let Some(on_delete) = action(&constraint.on_delete) {
+                parts.push(format!("delete: {on_delete}"));
             }
-            if let Some(text) = action(&c.on_update) {
-                s.push(format!("update: {text}"));
+            if let Some(on_update) = action(&constraint.on_update) {
+                parts.push(format!("update: {on_update}"));
             }
-            let settings = if s.is_empty() {
+            let settings = if parts.is_empty() {
                 String::new()
             } else {
-                format!(" [{}]", s.join(", "))
+                format!(" [{}]", parts.join(", "))
             };
-            let label = if c.name.trim().is_empty() {
+            let label = if constraint.name.trim().is_empty() {
                 String::new()
             } else {
-                format!(" {}", name(c.name.trim()))
+                format!(" {}", name(constraint.name.trim()))
             };
             refs.push_str(&format!(
                 "Ref{label}: {}.{} {rel} {}.{}{settings}\n",
-                name(&e.text),
-                cols(table, &c.fields),
                 name(&element.text),
-                cols(pt, &c.referenced_fields)
+                cols(table, &constraint.fields),
+                name(&parent.text),
+                cols(pt, &constraint.referenced_fields)
             ));
         }
     }
@@ -283,11 +299,11 @@ pub fn dbml(diagram: &Diagram) -> String {
 
 /// Renders a column list always parenthesized, as DBML `indexes` require.
 fn cols_paren(table: &Table, idx: &[usize]) -> String {
-    let v: Vec<String> = graph::col_names(table, idx)
+    let names: Vec<String> = graph::col_names(table, idx)
         .iter()
         .map(|n| name(n))
         .collect();
-    format!("({})", v.join(", "))
+    format!("({})", names.join(", "))
 }
 
 #[cfg(test)]

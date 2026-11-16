@@ -52,12 +52,12 @@ pub(crate) fn glyph_style(glyph: Glyph) -> StyleMap {
         Glyph::Service => {
             "shape=image;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;imageAspect=0;html=1;"
         }
-        Glyph::Ui(w) => widget_style(w),
-        Glyph::C4(k) => c4_style(k),
-        Glyph::Dfd(k) => dfd_style(k),
-        Glyph::Sticky(k) => return sticky_style(k),
-        Glyph::Bpmn(k) => bpmn_style(k),
-        Glyph::Device(d) => device_style(d),
+        Glyph::Ui(widget) => widget_style(widget),
+        Glyph::C4(kind) => c4_style(kind),
+        Glyph::Dfd(kind) => dfd_style(kind),
+        Glyph::Sticky(kind) => return sticky_style(kind),
+        Glyph::Bpmn(kind) => bpmn_style(kind),
+        Glyph::Device(device) => device_style(device),
         Glyph::Zone => "rounded=1;arcSize=4;dashed=1;container=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;",
         Glyph::Feature => "rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=24;",
         Glyph::Person => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;align=left;spacingLeft=48;",
@@ -203,10 +203,10 @@ fn written_names() -> &'static HashMap<String, &'static str> {
             .iter()
             .filter(|d| d.kind != DiagramKind::Free);
         let mut out = HashMap::new();
-        for d in free.chain(rest) {
-            let name = shape_name(&glyph_style(d.glyph));
+        for definition in free.chain(rest) {
+            let name = shape_name(&glyph_style(definition.glyph));
             if !name.is_empty() {
-                out.entry(name).or_insert(d.id);
+                out.entry(name).or_insert(definition.id);
             }
         }
         out

@@ -67,16 +67,22 @@ impl Workspace {
             add!(tr!("palette.edit_as_mermaid"), Cmd::SideMermaid);
             add!(tr!("palette.comments"), Cmd::Side(Side::Comments));
         }
-        for k in DiagramKind::ALL {
+        for diagram_kind in DiagramKind::ALL {
             add!(
-                &tr!("palette.new_diagram_kind", kind = in_sentence(k.label())),
-                Cmd::New(k),
+                &tr!(
+                    "palette.new_diagram_kind",
+                    kind = in_sentence(diagram_kind.label())
+                ),
+                Cmd::New(diagram_kind),
             );
         }
         add!(tr!("palette.gallery"), Cmd::Gallery);
         add!(tr!("palette.insert_picture"), Cmd::InsertPicture);
-        for s in crate::templates::Template::ALL {
-            add!(&tr!("palette.template", name = s.label()), Cmd::Template(s),);
+        for template in crate::templates::Template::ALL {
+            add!(
+                &tr!("palette.template", name = template.label()),
+                Cmd::Template(template),
+            );
         }
         add!(tr!("palette.open"), Cmd::Open);
         for (label, cmd) in crate::workspace::imports::import_commands() {
@@ -102,8 +108,8 @@ impl Workspace {
             if doc.is_some_and(|d| d.diagram.kind == DiagramKind::Logical) {
                 add!(tr!("palette.suggest_conceptual"), Cmd::SuggestConceptual,);
             }
-            for f in crate::workspace::exports::TextExport::all(doc.map(|d| d.diagram.kind)) {
-                add!(&format!("{}…", f.label()), Cmd::ExportText(f));
+            for export in crate::workspace::exports::TextExport::all(doc.map(|d| d.diagram.kind)) {
+                add!(&format!("{}…", export.label()), Cmd::ExportText(export));
             }
             add!(tr!("palette.undo"), Cmd::Undo);
             add!(tr!("palette.redo"), Cmd::Redo);
@@ -142,11 +148,15 @@ impl Workspace {
             add!(tr!("palette.organize"), Cmd::Organize);
             add!(tr!("palette.tidy"), Cmd::Tidy);
             let picked = doc.map_or(0, |d| d.selection.len());
-            for a in crate::canvas::guides::Arrange::ALL
+            for arrange in crate::canvas::guides::Arrange::ALL
                 .into_iter()
                 .filter(|a| picked >= a.needs())
             {
-                add_noted(a.label(), tr!("palette.hint_selection"), Cmd::Arrange(a));
+                add_noted(
+                    arrange.label(),
+                    tr!("palette.hint_selection"),
+                    Cmd::Arrange(arrange),
+                );
             }
             add!(
                 if self.settings.side_hidden {
@@ -167,9 +177,9 @@ impl Workspace {
                 }
             }
         }
-        if let Some(d) = doc {
-            for (id, kind, name) in d.models() {
-                if id != d.active_model {
+        if let Some(doc) = doc {
+            for (id, kind, name) in doc.models() {
+                if id != doc.active_model {
                     add_noted(
                         &tr!("palette.go_to_model", name = name),
                         (crate::kinds::ui(kind).chip)(),
@@ -178,24 +188,27 @@ impl Workspace {
                 }
             }
             add!(tr!("palette.new_view"), Cmd::NewView);
-            let model = d.project_ref().model(&d.active_model);
+            let model = doc.project_ref().model(&doc.active_model);
             for v in model.map(|m| m.views.as_slice()).unwrap_or_default() {
                 add!(
                     &tr!("palette.view", name = v.name),
                     Cmd::View(Some(v.id.clone())),
                 );
             }
-            if d.view.is_some() {
+            if doc.view.is_some() {
                 add!(tr!("palette.show_whole_diagram"), Cmd::View(None));
                 add!(tr!("palette.remove_view"), Cmd::RemoveView);
             }
-            for k in DiagramKind::ALL {
+            for diagram_kind in DiagramKind::ALL {
                 add!(
-                    &tr!("palette.add_kind_to_project", kind = in_sentence(k.label())),
-                    Cmd::AddModel(k),
+                    &tr!(
+                        "palette.add_kind_to_project",
+                        kind = in_sentence(diagram_kind.label())
+                    ),
+                    Cmd::AddModel(diagram_kind),
                 );
             }
-            if d.models().len() > 1 {
+            if doc.models().len() > 1 {
                 add!(tr!("palette.remove_model"), Cmd::RemoveModel);
             }
         }
@@ -208,28 +221,28 @@ impl Workspace {
             Cmd::Theme,
         );
         let look = self.theme.appearance.clone();
-        for f in crate::themes::FAMILIES
+        for family in crate::themes::FAMILIES
             .iter()
             .filter(|f| f.id != look.family)
         {
             add!(
-                &tr!("palette.theme_family", name = f.name),
-                Cmd::Family(f.id),
+                &tr!("palette.theme_family", name = family.name),
+                Cmd::Family(family.id),
             );
         }
-        for m in crate::themes::Mode::ALL
+        for mode in crate::themes::Mode::ALL
             .into_iter()
             .filter(|m| *m != look.mode)
         {
             add!(
-                &tr!("palette.theme_mode", mode = m.name().to_lowercase()),
-                Cmd::Mode(m),
+                &tr!("palette.theme_mode", mode = mode.name().to_lowercase()),
+                Cmd::Mode(mode),
             );
         }
-        for a in look.family().accents.iter().filter(|a| a.id != look.accent) {
+        for accent in look.family().accents.iter().filter(|a| a.id != look.accent) {
             add!(
-                &tr!("palette.accent", name = a.label().to_lowercase()),
-                Cmd::Accent(a.id),
+                &tr!("palette.accent", name = accent.label().to_lowercase()),
+                Cmd::Accent(accent.id),
             );
         }
         add!(tr!("palette.about"), Cmd::About);
@@ -243,13 +256,16 @@ impl Workspace {
             Cmd::Snap,
         );
         let current = self.settings.background();
-        for b in crate::io::Background::ALL
+        for background in crate::io::Background::ALL
             .into_iter()
             .filter(|b| *b != current)
         {
             add!(
-                &tr!("palette.background", name = b.label().to_lowercase()),
-                Cmd::Background(b),
+                &tr!(
+                    "palette.background",
+                    name = background.label().to_lowercase()
+                ),
+                Cmd::Background(background),
             );
         }
         add!(
@@ -300,31 +316,31 @@ impl Workspace {
         if self.recovered > 0 {
             add!(tr!("palette.recover"), Cmd::Recover);
         }
-        for r in &self.settings.recent {
-            let name = r
+        for recent in &self.settings.recent {
+            let name = recent
                 .path
                 .file_name()
                 .map(|f| f.to_string_lossy().to_string())
                 .unwrap_or_default();
             add_noted(
                 &tr!("palette.open_recent", name = name),
-                if r.imported { "brModelo 3" } else { "" },
-                Cmd::OpenRecent(r.path.clone()),
+                if recent.imported { "brModelo 3" } else { "" },
+                Cmd::OpenRecent(recent.path.clone()),
             );
         }
         v
     }
 
     pub(super) fn filtered(&self, cx: &gpui::App) -> Vec<Item> {
-        let q = self
+        let query = self
             .palette
             .as_ref()
             .map(|p| p.input.read(cx).value().to_string())
             .unwrap_or_default();
-        let q = cardinal_core::text::fold(&q);
-        let words: Vec<&str> = q.split_whitespace().collect();
+        let query = cardinal_core::text::fold(&query);
+        let words: Vec<&str> = query.split_whitespace().collect();
         let mut items = self.palette_items();
-        if q.trim().chars().count() > 1 {
+        if query.trim().chars().count() > 1 {
             items.extend(self.element_items());
         }
         items

@@ -150,23 +150,23 @@ impl Cells {
     }
 
     fn classify(&self, i: usize, root_id: Option<&str>) -> Role {
-        let c = &self.list[i];
-        let Some(parent) = c.parent.as_deref() else {
+        let cell = &self.list[i];
+        let Some(parent) = cell.parent.as_deref() else {
             return Role::Root;
         };
         if Some(parent) == root_id {
             return Role::Layer;
         }
-        if c.edge {
+        if cell.edge {
             return Role::Edge;
         }
-        if !c.vertex {
+        if !cell.vertex {
             return Role::Structural;
         }
         if self.get(parent).is_some_and(|p| p.edge) {
             return Role::EdgeLabel;
         }
-        if c.style_map().has("group") {
+        if cell.style_map().has("group") {
             return Role::Group;
         }
         Role::Vertex
@@ -221,8 +221,8 @@ impl Cells {
             .filter(|p| !p.edge && p.parent.is_some());
         let origin = self.origin_at(parent, depth + 1);
         match (cell.relative(), parent_vertex) {
-            (true, Some(p)) => {
-                let pr = self.bounds_at(p, depth + 1);
+            (true, Some(vertex)) => {
+                let pr = self.bounds_at(vertex, depth + 1);
                 let off = cell.geometry_point("offset").unwrap_or_default();
                 Rect::new(pr.x + x * pr.w + off.x, pr.y + y * pr.h + off.y, w, h)
             }

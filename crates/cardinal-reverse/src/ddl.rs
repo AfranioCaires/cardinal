@@ -82,18 +82,18 @@ pub(crate) fn parse_schema(
             continue;
         }
         let stmts = match Parser::parse_sql(dia.as_ref(), &chunk.text) {
-            Ok(s) => s,
-            Err(e) => {
-                let msg = e.to_string();
+            Ok(parsed) => parsed,
+            Err(error) => {
+                let msg = error.to_string();
                 let msg = msg.trim_start_matches("sql parser error: ").to_string();
                 let (line, msg) = match msg.find(" at Line: ") {
-                    Some(p) => {
-                        let rel: usize = msg[p + 10..]
+                    Some(offset) => {
+                        let rel: usize = msg[offset + 10..]
                             .split(',')
                             .next()
                             .and_then(|n| n.trim().parse().ok())
                             .unwrap_or(1);
-                        (chunk.line + rel - 1, msg[..p].to_string())
+                        (chunk.line + rel - 1, msg[..offset].to_string())
                     }
                     None => (chunk.line, msg),
                 };

@@ -197,14 +197,14 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
         .child(SharedString::from(text.to_string()))
 }
 
-/// A labelled on/off switch row. `on` is the current state; `f` runs on click and is not attached when `enabled` is false, in which case the row is dimmed.
+/// A labelled on/off switch row. `on` is the current state; `handler` runs on click and is not attached when `enabled` is false, in which case the row is dimmed.
 pub fn toggle(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     label: &str,
     on: bool,
     enabled: bool,
-    f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let hov = tokens.hover;
     let track = if on {
@@ -230,7 +230,9 @@ pub fn toggle(
             tokens.text_faint
         })
         .when(enabled, |d| {
-            d.cursor_pointer().hover(move |s| s.bg(hov)).on_click(f)
+            d.cursor_pointer()
+                .hover(move |s| s.bg(hov))
+                .on_click(handler)
         })
         .child(
             div()
@@ -281,7 +283,7 @@ pub fn segmented(
         .border_1()
         .border_color(tokens.hairline)
         .children(options.iter().enumerate().map(|(i, o)| {
-            let f = on_pick.clone();
+            let pick = on_pick.clone();
             let sel = i == selected;
             div()
                 .id(SharedString::from(format!("{id}-{i}")))
@@ -302,7 +304,7 @@ pub fn segmented(
                 .when(!sel, |d| {
                     d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
                 })
-                .on_click(move |_, w, cx| f(i, w, cx))
+                .on_click(move |_, w, cx| pick(i, w, cx))
                 .child(
                     div()
                         .min_w(px(0.0))

@@ -67,9 +67,9 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer;
         let mut made = None;
-        doc.edit(tr!("side.edit.insert_icon"), |d| {
-            let id = edit::create_shape(d, def, mid);
-            if let Some(element) = d.get_mut(id) {
+        doc.edit(tr!("side.edit.insert_icon"), |diagram| {
+            let id = edit::create_shape(diagram, def, mid);
+            if let Some(element) = diagram.get_mut(id) {
                 element.text = icon.label.to_string();
                 element.extra.insert(extra::ICON.into(), icon.id.into());
                 element.layer = layer;

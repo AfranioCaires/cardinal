@@ -22,7 +22,7 @@ use cardinal_core::edit::add_foreign_key;
 /// and is skipped with a warning if the parent has none or the column counts differ.
 pub fn schema_to_imported(schema: &Schema) -> Imported {
     let mut warnings = Vec::new();
-    let mut d = Diagram::new(
+    let mut diagram = Diagram::new(
         DiagramKind::Logical,
         if schema.name.is_empty() {
             tr!("reverse.imported_model").to_string()
@@ -31,21 +31,21 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
         },
     );
     let mut ids: Vec<ElementId> = Vec::new();
-    let resolve = |t: &SchemaTable,
+    let resolve = |table: &SchemaTable,
                    cols: &[String],
                    what: &str,
                    warnings: &mut Vec<String>|
      -> Option<Vec<usize>> {
         let mut out = Vec::new();
-        for c in cols {
-            match t.column(c) {
+        for column in cols {
+            match table.column(column) {
                 Some(i) => out.push(i),
                 None => {
                     warnings.push(tr!(
                         "reverse.schema.missing_column",
-                        table = t.name,
+                        table = table.name,
                         what = what,
-                        column = c
+                        column = column
                     ));
                     return None;
                 }
@@ -54,17 +54,24 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
         (!out.is_empty()).then_some(out)
     };
 
-    for t in &schema.tables {
-        let pk: Vec<usize> = t
+    for table in &schema.tables {
+        let pk: Vec<usize> = table
             .primary_key
             .as_ref()
-            .and_then(|k| resolve(t, &k.columns, tr!("reverse.schema.what_pk"), &mut warnings))
+            .and_then(|k| {
+                resolve(
+                    table,
+                    &k.columns,
+                    tr!("reverse.schema.what_pk"),
+                    &mut warnings,
+                )
+            })
             .unwrap_or_default();
         let mut constraints = Vec::new();
         if !pk.is_empty() {
             constraints.push(Constraint {
                 kind: ConstraintKind::PrimaryKey,
-                name: t
+                name: table
                     .primary_key
                     .as_ref()
                     .map(|k| k.name.clone())
@@ -74,10 +81,10 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
             });
         }
         let mut single_unique = Vec::new();
-        for u in &t.uniques {
+        for unique in &table.uniques {
             let Some(cols) = resolve(
-                t,
-                &u.columns,
+                table,
+                &unique.columns,
                 tr!("reverse.schema.what_unique"),
                 &mut warnings,
             ) else {
@@ -91,12 +98,12 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
             }
             constraints.push(Constraint {
                 kind: ConstraintKind::Unique,
-                name: u.name.clone(),
+                name: unique.name.clone(),
                 fields: cols,
                 ..Default::default()
             });
         }
-        let fields: Vec<Field> = t
+        let fields: Vec<Field> = table
             .columns
             .iter()
             .enumerate()
@@ -119,18 +126,18 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
                 }
             })
             .collect();
-        let (w, h) = cardinal_core::convert::estimate_table_size(&t.name, &fields);
-        let id = d.add(
+        let (w, h) = cardinal_core::convert::estimate_table_size(&table.name, &fields);
+        let id = diagram.add(
             ElementKind::Table(Table {
                 fields,
                 constraints,
                 show_constraints: true,
             }),
             Rect::new(0.0, 0.0, w, h),
-            t.name.clone(),
+            table.name.clone(),
         );
-        if let Some(element) = d.get_mut(id) {
-            element.dictionary = t.comment.clone();
+        if let Some(element) = diagram.get_mut(id) {
+            element.dictionary = table.comment.clone();
         }
         ids.push(id);
     }
@@ -196,11 +203,8 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
                 on_delete: fk.on_delete.clone(),
                 ..Default::default()
             };
-            add_foreign_key(&mut d, ids[ti], ids[pi], constraint, None);
+            add_foreign_key(&mut diagram, ids[ti], ids[pi], constraint, None);
         }
     }
-    Imported {
-        diagram: d,
-        warnings,
-    }
+    Imported { diagram, warnings }
 }

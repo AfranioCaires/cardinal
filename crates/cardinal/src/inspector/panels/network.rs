@@ -84,10 +84,12 @@ impl Workspace {
             move |i, _, cx| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
-                        this.edit_one(tr!("inspector.cable"), cx, |d, id| {
-                            let Some(e) = d.get_mut(id) else { return };
-                            e.style.border = [None, Some(FIBER), None][i];
-                            if let Some(line) = e.line_mut() {
+                        this.edit_one(tr!("inspector.cable"), cx, |diagram, id| {
+                            let Some(element) = diagram.get_mut(id) else {
+                                return;
+                            };
+                            element.style.border = [None, Some(FIBER), None][i];
+                            if let Some(line) = element.line_mut() {
                                 line.dashed = CABLES[i] == "wireless";
                             }
                         })
@@ -107,8 +109,8 @@ impl Workspace {
             move |i, _, cx| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
-                        this.edit_one(tr!("inspector.cable_speed"), cx, |d, id| {
-                            if let Some(element) = d.get_mut(id) {
+                        this.edit_one(tr!("inspector.cable_speed"), cx, |diagram, id| {
+                            if let Some(element) = diagram.get_mut(id) {
                                 element.set_text(SPEEDS[i].to_string());
                             }
                         })

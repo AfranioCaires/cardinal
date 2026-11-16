@@ -43,8 +43,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Stream(e) => f.write_str(&tr!("brmodelo.error.corrupt", detail = e)),
-            Error::Xml(e) => std::fmt::Display::fmt(e, f),
+            Error::Stream(error) => f.write_str(&tr!("brmodelo.error.corrupt", detail = error)),
+            Error::Xml(error) => std::fmt::Display::fmt(error, f),
             Error::NotADiagram(why) => f.write_str(&tr!("brmodelo.error.not_a_diagram", why = why)),
         }
     }
@@ -53,8 +53,8 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Error::Stream(e) => Some(e),
-            Error::Xml(e) => Some(e),
+            Error::Stream(error) => Some(error),
+            Error::Xml(error) => Some(error),
             Error::NotADiagram(_) => None,
         }
     }
@@ -116,11 +116,14 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, Error> {
         return Err(Error::NotADiagram(root.class_name().to_string()));
     }
     let (inner_bytes, version) = if wrapped {
-        let b = root
+        let diagram_bytes = root
             .obj_field("diagrama")
             .and_then(|o| o.bytes())
             .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.no_diagram").into()))?;
-        (b, root.str_field("versaoDiagrama").map(str::to_string))
+        (
+            diagram_bytes,
+            root.str_field("versaoDiagrama").map(str::to_string),
+        )
     } else {
         (bytes.to_vec(), None)
     };
@@ -176,10 +179,10 @@ fn sql_options(diagram: &mut Diagram, sep: Option<String>, prefix: Option<String
     if diagram.kind != DiagramKind::Logical {
         return;
     }
-    if let Some(s) = sep.filter(|s| s != ";") {
+    if let Some(separator) = sep.filter(|s| s != ";") {
         diagram
             .extra
-            .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), s);
+            .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), separator);
     }
     if let Some(text) = prefix.filter(|p| !p.is_empty()) {
         diagram
@@ -219,8 +222,8 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
         .ok_or_else(|| Error::NotADiagram(root.class_name().into()))?;
     let mut out = Vec::new();
     let mut warnings = Vec::new();
-    for v in list.list() {
-        let Some(handle) = v.as_handle() else {
+    for value in list.list() {
+        let Some(handle) = value.as_handle() else {
             continue;
         };
         let part = stream.obj(handle);
@@ -228,8 +231,12 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
         let xml = part.str_field("XMLCopiado").unwrap_or("");
         let imp = match open_xml(xml, &title) {
             Ok(imp) => imp,
-            Err(e) => {
-                warnings.push(tr!("brmodelo.template_skipped", title = title, error = e));
+            Err(error) => {
+                warnings.push(tr!(
+                    "brmodelo.template_skipped",
+                    title = title,
+                    error = error
+                ));
                 continue;
             }
         };
@@ -269,22 +276,23 @@ pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, Error> {
         return Ok(Recovered::default());
     };
     let mut out = Recovered::default();
-    for v in root.list() {
-        let Some(b) = v.as_handle().and_then(|h| stream.obj(h).bytes()) else {
+    for value in root.list() {
+        let Some(payload) = value.as_handle().and_then(|h| stream.obj(h).bytes()) else {
             continue;
         };
-        let tag = javaser::parse(&b)
+        let tag = javaser::parse(&payload)
             .ok()
             .and_then(|o| {
                 o.root()
                     .and_then(|r| r.str_field("Tag").map(str::to_string))
             })
             .unwrap_or_default();
-        match open_brm3(&b, &tag) {
+        match open_brm3(&payload, &tag) {
             Ok(imp) => out.diagrams.push(imp),
-            Err(e) => out
-                .warnings
-                .push(tr!("brmodelo.autosave_skipped", name = tag, error = e)),
+            Err(error) => {
+                out.warnings
+                    .push(tr!("brmodelo.autosave_skipped", name = tag, error = error))
+            }
         }
     }
     Ok(out)

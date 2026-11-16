@@ -76,9 +76,9 @@ impl Workspace {
             if let Some(this) = this.upgrade() {
                 this.update(cx, |this, cx| {
                     this.update = match found {
-                        Ok(Some(r)) => State::Available(r),
+                        Ok(Some(release)) => State::Available(release),
                         Ok(None) => State::Current,
-                        Err(e) if manual => State::Failed(format!("{e:#}")),
+                        Err(error) if manual => State::Failed(format!("{error:#}")),
                         Err(_) => State::Idle,
                     };
                     cx.notify();
@@ -114,8 +114,8 @@ impl Workspace {
                 .await;
             let done = std::fs::metadata(&watched).map_or(0, |m| m.len());
             let still = this.update(cx, |this, cx| match &mut this.update {
-                State::Downloading { done: d, .. } => {
-                    *d = done;
+                State::Downloading { done: current, .. } => {
+                    *current = done;
                     cx.notify();
                     true
                 }
@@ -127,14 +127,14 @@ impl Workspace {
         })
         .detach();
         let target = path.clone();
-        let r = release.clone();
+        let remote = release.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     std::fs::create_dir_all(&dir)?;
-                    let expected = github::checksum(&r.checksum_url)?;
-                    github::download(&r.url, &target)?;
+                    let expected = github::checksum(&remote.checksum_url)?;
+                    github::download(&remote.url, &target)?;
                     install::verify(&target, &expected)
                 })
                 .await;
@@ -142,7 +142,7 @@ impl Workspace {
                 this.update(cx, |this, cx| {
                     this.update = match result {
                         Ok(()) => State::Ready { release, path },
-                        Err(e) => State::Failed(format!("{e:#}")),
+                        Err(error) => State::Failed(format!("{error:#}")),
                     };
                     cx.notify();
                 });
@@ -165,8 +165,8 @@ impl Workspace {
                 self.on_quit();
                 cx.quit();
             }
-            Err(e) => {
-                self.update = State::Failed(format!("{e:#}"));
+            Err(error) => {
+                self.update = State::Failed(format!("{error:#}"));
                 cx.notify();
             }
         }

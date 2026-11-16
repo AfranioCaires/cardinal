@@ -49,11 +49,11 @@ fn checkers(bounds: Bounds<Pixels>, window: &mut Window) {
     const CELL: f32 = 8.0;
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (cols, rows) = ((w / CELL).ceil() as usize, (h / CELL).ceil() as usize);
-    for (r, c) in (0..rows).flat_map(|r| (0..cols).map(move |c| (r, c))) {
-        if (r + c) % 2 == 0 {
+    for (row, column) in (0..rows).flat_map(|r| (0..cols).map(move |c| (r, c))) {
+        if (row + column) % 2 == 0 {
             continue;
         }
-        let origin = bounds.origin + point(px(c as f32 * CELL), px(r as f32 * CELL));
+        let origin = bounds.origin + point(px(column as f32 * CELL), px(row as f32 * CELL));
         window.paint_quad(fill(
             Bounds::new(origin, size(px(CELL), px(CELL))),
             gpui::rgb(0xe6e7eb),
@@ -116,8 +116,8 @@ impl Workspace {
     }
 
     /// Changes one of the remembered choices and redraws the preview.
-    fn set_export_pref(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut ExportPrefs)) {
-        f(&mut self.export_prefs);
+    fn set_export_pref(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ExportPrefs)) {
+        change(&mut self.export_prefs);
         self.refresh_export_preview();
         cx.notify();
     }
@@ -153,8 +153,8 @@ impl Workspace {
                         tr!("workspace.image_exported", path = path.display()),
                         Tone::Ok,
                     ),
-                    Err(e) => this.say(
-                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                    Err(error) => this.say(
+                        tr!("workspace.export_failed", error = format!("{error:#}")),
                         Tone::Error,
                     ),
                 }
@@ -196,8 +196,8 @@ impl Workspace {
                 crate::render::dib::add_to_clipboard(&crate::render::dib::encode(&_pix));
                 self.say(tr!("workspace.image_copied"), Tone::Ok);
             }
-            Err(e) => self.say(
-                tr!("workspace.export_failed", error = format!("{e:#}")),
+            Err(error) => self.say(
+                tr!("workspace.export_failed", error = format!("{error:#}")),
                 Tone::Error,
             ),
         }
@@ -220,10 +220,10 @@ impl Workspace {
             .map(|d| export::png_size(&d.diagram, &image_options, prefs.scale as f32))
             .unwrap_or_default();
         let ent = cx.entity();
-        let pick = |f: fn(&mut Workspace, usize, &mut Context<Workspace>)| {
+        let pick = |set: fn(&mut Workspace, usize, &mut Context<Workspace>)| {
             let ent = ent.clone();
             move |i: usize, _: &mut Window, cx: &mut gpui::App| {
-                ent.update(cx, |this, cx| f(this, i, cx));
+                ent.update(cx, |this, cx| set(this, i, cx));
             }
         };
         let whole = tr!("canvas.export_whole").to_string();

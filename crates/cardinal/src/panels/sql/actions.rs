@@ -16,13 +16,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let (field, ty) = (field.to_string(), ty.to_string());
-        self.edit_doc(tr!("sql_panel.edit_set_type"), cx, move |d| {
-            if let Some(tb) = d.get_mut(table).and_then(|e| match &mut e.kind {
+        self.edit_doc(tr!("sql_panel.edit_set_type"), cx, move |diagram| {
+            if let Some(tb) = diagram.get_mut(table).and_then(|e| match &mut e.kind {
                 cardinal_core::ElementKind::Table(tb) => Some(tb),
                 _ => None,
             }) {
-                if let Some(f) = tb.fields.iter_mut().find(|f| f.name == field) {
-                    f.data_type = ty;
+                if let Some(column) = tb.fields.iter_mut().find(|f| f.name == field) {
+                    column.data_type = ty;
                 }
             }
         });
@@ -57,8 +57,8 @@ impl Workspace {
 
     pub(super) fn set_project_setting(&mut self, key: &str, value: &str, cx: &mut Context<Self>) {
         if let Some(doc) = self.doc_mut() {
-            doc.edit_project(|p| {
-                p.settings.insert(key.into(), value.into());
+            doc.edit_project(|project| {
+                project.settings.insert(key.into(), value.into());
             });
         }
         cx.notify();
@@ -66,8 +66,10 @@ impl Workspace {
 
     pub(super) fn set_target(&mut self, target: Target, cx: &mut Context<Self>) {
         if let Some(doc) = self.doc_mut() {
-            doc.edit_project(|p| {
-                p.settings.insert(DIALECT_KEY.into(), target.name().into());
+            doc.edit_project(|project| {
+                project
+                    .settings
+                    .insert(DIALECT_KEY.into(), target.name().into());
             });
         }
         cx.notify();
@@ -78,10 +80,10 @@ impl Workspace {
         let diagram = doc.diagram.clone();
         let model = doc.active_model.clone();
         let mut label = String::new();
-        doc.edit_project(|p| {
-            let id = p.next_snapshot_id();
+        doc.edit_project(|project| {
+            let id = project.next_snapshot_id();
             label = tr!("sql_panel.version_label", id = id);
-            p.snapshots.push(Snapshot {
+            project.snapshots.push(Snapshot {
                 id,
                 model,
                 label: label.clone(),
@@ -105,10 +107,12 @@ impl Workspace {
             &[ext],
             sug,
             cx,
-            move |this, p, cx| {
-                match crate::io::write_file(&p, text.as_bytes()) {
-                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = p.display()), Tone::Ok),
-                    Err(e) => this.say(tr!("sql_panel.save_failed", error = e), Tone::Error),
+            move |this, path, cx| {
+                match crate::io::write_file(&path, text.as_bytes()) {
+                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = path.display()), Tone::Ok),
+                    Err(error) => {
+                        this.say(tr!("sql_panel.save_failed", error = error), Tone::Error)
+                    }
                 }
                 cx.notify();
             },

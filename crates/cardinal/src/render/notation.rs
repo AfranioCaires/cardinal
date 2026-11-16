@@ -136,9 +136,10 @@ mod tests {
             .elements
             .iter()
             .filter_map(|e| match &e.kind {
-                ElementKind::Cardinality(c) => {
-                    Some((c.card, card_text(c, Notation::Chen).unwrap()))
-                }
+                ElementKind::Cardinality(cardinality) => Some((
+                    cardinality.card,
+                    card_text(cardinality, Notation::Chen).unwrap(),
+                )),
                 _ => None,
             })
             .collect();

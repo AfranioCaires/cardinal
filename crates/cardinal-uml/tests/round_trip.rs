@@ -85,8 +85,11 @@ fn c4_plantuml_reads_into_a_c4_diagram() {
         .unwrap();
     let shop = diagram.elements.iter().find(|e| e.text == "Shop").unwrap();
     assert_eq!(web.extra.get("tech").map(String::as_str), Some("React"));
-    let (s, rect) = (shop.bounds, web.bounds);
+    let (outer, inner) = (shop.bounds, web.bounds);
     assert!(
-        s.x <= rect.x && s.y <= rect.y && s.right() >= rect.right() && s.bottom() >= rect.bottom()
+        outer.x <= inner.x
+            && outer.y <= inner.y
+            && outer.right() >= inner.right()
+            && outer.bottom() >= inner.bottom()
     );
 }

@@ -7,12 +7,12 @@ const LOCAL: u32 = 0x0403_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
 const END: u32 = 0x0605_4b50;
 
-fn u16_at(bytes: &[u8], i: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(i..i + 2)?.try_into().ok()?))
+fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
 }
 
-fn u32_at(bytes: &[u8], i: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(i..i + 4)?.try_into().ok()?))
+fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
 }
 
 /// Whether `bytes` starts like a ZIP archive.
@@ -46,7 +46,15 @@ pub fn entries(bytes: &[u8]) -> Vec<Entry> {
         if u32_at(bytes, at) != Some(CENTRAL) {
             break;
         }
-        let (Some(method), Some(compressed), Some(size), Some(n), Some(x), Some(c), Some(local)) = (
+        let (
+            Some(method),
+            Some(compressed),
+            Some(size),
+            Some(name_len),
+            Some(extra_len),
+            Some(comment_len),
+            Some(local),
+        ) = (
             u16_at(bytes, at + 10),
             u32_at(bytes, at + 20),
             u32_at(bytes, at + 24),
@@ -54,11 +62,12 @@ pub fn entries(bytes: &[u8]) -> Vec<Entry> {
             u16_at(bytes, at + 30),
             u16_at(bytes, at + 32),
             u32_at(bytes, at + 42),
-        ) else {
+        )
+        else {
             break;
         };
         let name = bytes
-            .get(at + 46..at + 46 + n as usize)
+            .get(at + 46..at + 46 + name_len as usize)
             .map(|s| String::from_utf8_lossy(s).into_owned())
             .unwrap_or_default();
         out.push(Entry {
@@ -68,7 +77,7 @@ pub fn entries(bytes: &[u8]) -> Vec<Entry> {
             size: size as usize,
             local: local as usize,
         });
-        at += 46 + n as usize + x as usize + c as usize;
+        at += 46 + name_len as usize + extra_len as usize + comment_len as usize;
     }
     out
 }
@@ -78,9 +87,9 @@ pub fn extract(bytes: &[u8], entry: &Entry) -> Option<Vec<u8>> {
     if u32_at(bytes, entry.local)? != LOCAL {
         return None;
     }
-    let n = u16_at(bytes, entry.local + 26)? as usize;
-    let x = u16_at(bytes, entry.local + 28)? as usize;
-    let start = entry.local + 30 + n + x;
+    let name_len = u16_at(bytes, entry.local + 26)? as usize;
+    let extra_len = u16_at(bytes, entry.local + 28)? as usize;
+    let start = entry.local + 30 + name_len + extra_len;
     let data = bytes.get(start..start.checked_add(entry.compressed)?)?;
     match entry.method {
         0 => Some(data.to_vec()),
@@ -98,42 +107,42 @@ mod tests {
 
     /// A one-entry stored archive built by hand.
     fn stored(name: &str, data: &[u8]) -> Vec<u8> {
-        let mut z = Vec::new();
-        let n = name.len() as u16;
+        let mut archive = Vec::new();
+        let name_len = name.len() as u16;
         let len = data.len() as u32;
-        z.extend(LOCAL.to_le_bytes());
-        z.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        z.extend(len.to_le_bytes());
-        z.extend(len.to_le_bytes());
-        z.extend(n.to_le_bytes());
-        z.extend(0u16.to_le_bytes());
-        z.extend(name.as_bytes());
-        z.extend(data);
-        let cd = z.len() as u32;
-        z.extend(CENTRAL.to_le_bytes());
-        z.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        z.extend(len.to_le_bytes());
-        z.extend(len.to_le_bytes());
-        z.extend(n.to_le_bytes());
-        z.extend([0; 12]);
-        z.extend(0u32.to_le_bytes());
-        z.extend(name.as_bytes());
-        let cd_len = z.len() as u32 - cd;
-        z.extend(END.to_le_bytes());
-        z.extend([0, 0, 0, 0, 1, 0, 1, 0]);
-        z.extend(cd_len.to_le_bytes());
-        z.extend(cd.to_le_bytes());
-        z.extend([0, 0]);
-        z
+        archive.extend(LOCAL.to_le_bytes());
+        archive.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        archive.extend(len.to_le_bytes());
+        archive.extend(len.to_le_bytes());
+        archive.extend(name_len.to_le_bytes());
+        archive.extend(0u16.to_le_bytes());
+        archive.extend(name.as_bytes());
+        archive.extend(data);
+        let cd = archive.len() as u32;
+        archive.extend(CENTRAL.to_le_bytes());
+        archive.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        archive.extend(len.to_le_bytes());
+        archive.extend(len.to_le_bytes());
+        archive.extend(name_len.to_le_bytes());
+        archive.extend([0; 12]);
+        archive.extend(0u32.to_le_bytes());
+        archive.extend(name.as_bytes());
+        let cd_len = archive.len() as u32 - cd;
+        archive.extend(END.to_le_bytes());
+        archive.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+        archive.extend(cd_len.to_le_bytes());
+        archive.extend(cd.to_le_bytes());
+        archive.extend([0, 0]);
+        archive
     }
 
     #[test]
     fn reads_a_stored_entry() {
-        let z = stored("project/EntityStore", b"hello");
-        assert!(is_zip(&z));
-        let es = entries(&z);
+        let archive = stored("project/EntityStore", b"hello");
+        assert!(is_zip(&archive));
+        let es = entries(&archive);
         assert_eq!(es.len(), 1);
         assert_eq!(es[0].name, "project/EntityStore");
-        assert_eq!(extract(&z, &es[0]).as_deref(), Some(&b"hello"[..]));
+        assert_eq!(extract(&archive, &es[0]).as_deref(), Some(&b"hello"[..]));
     }
 }

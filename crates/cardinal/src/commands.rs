@@ -145,8 +145,8 @@ impl Workspace {
     /// Side-panel commands also unhide the side panel.
     pub fn run_cmd(&mut self, cmd: Cmd, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            Cmd::New(k) => self.new_doc(k, cx),
-            Cmd::Template(s) => self.new_from_template(s, cx),
+            Cmd::New(kind) => self.new_doc(kind, cx),
+            Cmd::Template(template) => self.new_from_template(template, cx),
             Cmd::Gallery => self.open_gallery(cx),
             Cmd::SaveTemplate => self.save_as_template(cx),
             Cmd::InsertPicture => self.pick_pictures(cx),
@@ -154,7 +154,7 @@ impl Workspace {
             Cmd::AddModel(k) => self.add_model(k, cx),
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
-            Cmd::OpenRecent(p) => self.open_path(&p, cx),
+            Cmd::OpenRecent(path) => self.open_path(&path, cx),
             Cmd::OpenFormat(name) => self.open_format_dialog(&name, cx),
             Cmd::Save => {
                 self.save(false, cx);
@@ -171,8 +171,8 @@ impl Workspace {
             Cmd::Redo => self.undo(true, cx),
             Cmd::Primary if self.review.is_some() => self.apply_review(cx),
             Cmd::Primary => self.primary_action(cx),
-            Cmd::Side(s) => {
-                self.side = s;
+            Cmd::Side(side) => {
+                self.side = side;
                 self.settings.side_hidden = false;
             }
             Cmd::SideMermaid => {
@@ -212,21 +212,21 @@ impl Workspace {
             }
             Cmd::Fit => self.zoom_fit(cx),
             Cmd::Organize => self.organize(cx),
-            Cmd::ExportText(f) => self.export_text(f, cx),
-            Cmd::Import(k) => self.import_dialog(k, cx),
+            Cmd::ExportText(format) => self.export_text(format, cx),
+            Cmd::Import(kind) => self.import_dialog(kind, cx),
             Cmd::SuggestConceptual => self.suggest_conceptual(cx),
             Cmd::Tidy => self.tidy(cx),
-            Cmd::Arrange(a) => self.arrange(a, cx),
+            Cmd::Arrange(arrange) => self.arrange(arrange, cx),
             Cmd::Theme => self.toggle_theme(window, cx),
             Cmd::About => self.open_about(window, cx),
-            Cmd::RevealFile(p) => crate::io::reveal(&p),
-            Cmd::CopyPath(p) => {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(p.display().to_string()));
+            Cmd::RevealFile(path) => crate::io::reveal(&path),
+            Cmd::CopyPath(path) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.display().to_string()));
                 self.say(tr!("workspace.path_copied"), crate::workspace::Tone::Ok);
                 cx.notify();
             }
-            Cmd::ForgetRecent(p) => {
-                self.settings.recent.retain(|r| r.path != p);
+            Cmd::ForgetRecent(path) => {
+                self.settings.recent.retain(|r| r.path != path);
                 self.settings.save();
                 cx.notify();
             }
@@ -258,7 +258,7 @@ impl Workspace {
             Cmd::Unlock(id) => self.unlock(id, cx),
             Cmd::Snap => self.toggle_snap(cx),
             Cmd::Family(id) => self.set_family(id, window, cx),
-            Cmd::Mode(m) => self.set_mode(m, window, cx),
+            Cmd::Mode(mode) => self.set_mode(mode, window, cx),
             Cmd::Accent(id) => self.set_accent(id, window, cx),
             Cmd::Minimap => self.toggle_minimap(cx),
             Cmd::Compare => self.open_compare(cx),
@@ -274,16 +274,16 @@ impl Workspace {
                 self.settings.save();
                 cx.notify();
             }
-            Cmd::Background(b) => self.settings.set_background(b),
-            Cmd::Tool(t) => self.set_tool(t, cx),
+            Cmd::Background(background) => self.settings.set_background(background),
+            Cmd::Tool(tool) => self.set_tool(tool, cx),
             Cmd::SelectAll => self.select_all(cx),
             Cmd::Delete => self.delete_selection(cx),
             Cmd::Recover => self.recover(cx),
             Cmd::ZoomIn => self.zoom_by(1.2, None, cx),
             Cmd::ZoomOut => self.zoom_by(1.0 / 1.2, None, cx),
             Cmd::ZoomReset => {
-                let f = self.doc().map(|d| 1.0 / d.zoom).unwrap_or(1.0);
-                self.zoom_by(f, None, cx)
+                let factor = self.doc().map(|d| 1.0 / d.zoom).unwrap_or(1.0);
+                self.zoom_by(factor, None, cx)
             }
             Cmd::NextTab(by) => self.switch_tab(by.into(), cx),
             Cmd::Cancel => self.cancel(window, cx),
@@ -297,7 +297,7 @@ impl Workspace {
             }
             Cmd::Format(flag) => self.toggle_format(flag, cx),
             Cmd::AppMenu => self.toggle_app_menu(window, cx),
-            Cmd::ToggleSide(s) => self.toggle_side(s, cx),
+            Cmd::ToggleSide(side) => self.toggle_side(side, cx),
             Cmd::Quit => {
                 self.on_quit();
                 window.remove_window();

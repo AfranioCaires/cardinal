@@ -18,20 +18,20 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
     let (dx, dy) = (tip.x - from.x, tip.y - from.y);
     let len = (dx * dx + dy * dy).sqrt().max(1e-3);
     let (ux, uy) = (dx / len, dy / len);
-    let (s, w) = (10.0, 4.5);
-    let base = Point::new(tip.x - ux * s, tip.y - uy * s);
-    let l = Point::new(base.x - uy * w, base.y + ux * w);
-    let point = Point::new(base.x + uy * w, base.y - ux * w);
+    let (length, w) = (10.0, 4.5);
+    let base = Point::new(tip.x - ux * length, tip.y - uy * length);
+    let left = Point::new(base.x - uy * w, base.y + ux * w);
+    let right = Point::new(base.x + uy * w, base.y - ux * w);
     if open {
         cx.out.push(Prim::Path {
-            pts: vec![l, tip, point],
+            pts: vec![left, tip, right],
             closed: false,
             fill: None,
             stroke: cx.stroke(color),
         });
     } else {
         cx.out.push(Prim::Path {
-            pts: vec![l, tip, point],
+            pts: vec![left, tip, right],
             closed: true,
             fill: Some(color),
             stroke: cx.stroke(color),
@@ -84,7 +84,7 @@ pub(super) fn line(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
             dash: super::line_dash(element, line.dashed),
         }),
     });
-    let n = pts.len();
+    let count = pts.len();
     if matches!(Notation::of(diagram), Notation::CrowsFoot | Notation::Uml) {
         return;
     }
@@ -100,8 +100,8 @@ pub(super) fn line(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
         ),
         (
             &line.line_end,
-            pts[n - 1],
-            back_along(pts[n - 1], pts.iter().rev().skip(1), reach),
+            pts[count - 1],
+            back_along(pts[count - 1], pts.iter().rev().skip(1), reach),
         ),
     ];
     for (end, tip, from) in ends {
@@ -128,12 +128,12 @@ fn trim_start(pts: &mut Vec<Point>) {
     }
     let mut left = GAP;
     while pts.len() > 1 {
-        let (a, point) = (pts[0], pts[1]);
-        let len = (point.x - a.x).hypot(point.y - a.y);
+        let (from, to) = (pts[0], pts[1]);
+        let len = (to.x - from.x).hypot(to.y - from.y);
         if len > left {
             pts[0] = Point::new(
-                a.x + (point.x - a.x) / len * left,
-                a.y + (point.y - a.y) / len * left,
+                from.x + (to.x - from.x) / len * left,
+                from.y + (to.y - from.y) / len * left,
             );
             return;
         }
@@ -146,9 +146,9 @@ fn trim_start(pts: &mut Vec<Point>) {
 /// when `reach` is zero; the last point when the line is shorter.
 fn back_along<'a>(tip: Point, pts: impl Iterator<Item = &'a Point>, reach: f32) -> Point {
     let mut last = tip;
-    for p in pts {
-        last = *p;
-        if (p.x - tip.x).hypot(p.y - tip.y) >= reach {
+    for point in pts {
+        last = *point;
+        if (point.x - tip.x).hypot(point.y - tip.y) >= reach {
             return last;
         }
     }
@@ -185,8 +185,8 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
     let (size, angle) = [(15.0f32, 25.0f32), (25.0, 20.0)][open as usize];
     let (dx, dy) = (tip.x - from.x, tip.y - from.y);
     let len = (dx * dx + dy * dy).sqrt().max(1e-3);
-    let s = size.min(len * 0.5);
-    let back = (-dx / len * s, -dy / len * s);
+    let length = size.min(len * 0.5);
+    let back = (-dx / len * length, -dy / len * length);
     let side = |deg: f32| {
         let (sin, cos) = deg.to_radians().sin_cos();
         Point::new(
@@ -194,16 +194,16 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
             tip.y + back.0 * sin + back.1 * cos,
         )
     };
-    let (l, point) = (side(-angle), side(angle));
+    let (left, right) = (side(-angle), side(angle));
     let stroke = Some(Stroke {
         color,
         width,
         dash: None,
     });
     if open {
-        for p in [l, point] {
+        for wing in [left, right] {
             cx.out.push(Prim::Path {
-                pts: vec![p, tip],
+                pts: vec![wing, tip],
                 closed: false,
                 fill: None,
                 stroke,
@@ -212,7 +212,7 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
         return;
     }
     cx.out.push(Prim::Path {
-        pts: vec![tip, l, point],
+        pts: vec![tip, left, right],
         closed: true,
         fill: Some(color),
         stroke,
@@ -223,8 +223,8 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
 fn axes(tip: Point, from: Point) -> ((f32, f32), (f32, f32)) {
     let (dx, dy) = (tip.x - from.x, tip.y - from.y);
     let len = (dx * dx + dy * dy).sqrt().max(1e-3);
-    let u = (dx / len, dy / len);
-    (u, (-u.1, u.0))
+    let unit = (dx / len, dy / len);
+    (unit, (-unit.1, unit.0))
 }
 
 /// The crow's-foot pieces of an ER marker: whether it has a fork, where its bars cross the line, and where its
@@ -260,11 +260,11 @@ fn crow_marker(
         cx.out
             .push(open(vec![at(0.0, -7.0), at(12.0, 0.0), at(0.0, 7.0)]));
     }
-    for &d in bars {
-        cx.out.push(open(vec![at(d, -7.0), at(d, 7.0)]));
+    for &offset in bars {
+        cx.out.push(open(vec![at(offset, -7.0), at(offset, 7.0)]));
     }
-    if let Some(d) = circle {
-        let point = at(d, 0.0);
+    if let Some(offset) = circle {
+        let point = at(offset, 0.0);
         cx.out.push(Prim::Ellipse {
             r: Rect::new(point.x - 4.0, point.y - 4.0, 8.0, 8.0),
             fill: Some(cx.paint.tokens.sheet),
@@ -276,11 +276,11 @@ fn crow_marker(
 /// Appends an end marker with its point at `tip`: a 14-unit hollow triangle, an 18-unit diamond that is hollow or
 /// filled, or a crow's-foot cardinality.
 fn marker(cx: &mut Ctx, tip: Point, from: Point, marker: Marker, color: Rgba) {
-    let (u, n) = axes(tip, from);
+    let (along, across) = axes(tip, from);
     let at = move |back: f32, side: f32| {
         Point::new(
-            tip.x - u.0 * back + n.0 * side,
-            tip.y - u.1 * back + n.1 * side,
+            tip.x - along.0 * back + across.0 * side,
+            tip.y - along.1 * back + across.1 * side,
         )
     };
     if let Some(parts) = crow_parts(marker) {
@@ -318,10 +318,10 @@ fn end_label(cx: &mut Ctx, text: &str, tip: Point, from: Point, color: Rgba) {
     if text.trim().is_empty() {
         return;
     }
-    let (u, n) = axes(tip, from);
+    let (along, across) = axes(tip, from);
     let point = Point::new(
-        tip.x - u.0 * 22.0 + n.0 * 11.0,
-        tip.y - u.1 * 22.0 + n.1 * 11.0,
+        tip.x - along.0 * 22.0 + across.0 * 11.0,
+        tip.y - along.1 * 22.0 + across.1 * 11.0,
     );
     let rect = Rect::new(point.x - 50.0, point.y - 7.0, 100.0, 14.0);
     cx.text(rect, text.trim(), 11.0, color, Align::Center, false, false);
@@ -338,12 +338,12 @@ fn middle_label(cx: &mut Ctx, element: &Element, pts: &[Point], color: Rgba) {
             left -= len;
             continue;
         }
-        let (u, _) = axes(w[1], w[0]);
-        let mid = Point::new(w[0].x + u.0 * left, w[0].y + u.1 * left);
+        let (along, _) = axes(w[1], w[0]);
+        let mid = Point::new(w[0].x + along.0 * left, w[0].y + along.1 * left);
         let text = element.text.replace('\n', " ");
-        if u.0.abs() < 0.5 {
-            let r = Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0);
-            cx.label(element, r, &text, color, 11.5, false, Align::Left);
+        if along.0.abs() < 0.5 {
+            let label_rect = Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0);
+            cx.label(element, label_rect, &text, color, 11.5, false, Align::Left);
             return;
         }
         let rect = Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0);
@@ -394,18 +394,21 @@ pub(super) fn crows_foot(
     if at_b {
         path.reverse();
     }
-    let at = |a: f32, s: f32| {
-        let mut left = a;
+    let at = |distance: f32, offset: f32| {
+        let mut left = distance;
         let last = path.len() - 2;
-        for (i, w) in path.windows(2).enumerate() {
-            let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+        for (i, segment) in path.windows(2).enumerate() {
+            let (dx, dy) = (segment[1].x - segment[0].x, segment[1].y - segment[0].y);
             let len = (dx * dx + dy * dy).sqrt();
             if len < 1e-3 {
                 continue;
             }
             let (ux, uy) = (dx / len, dy / len);
             if left <= len || i == last {
-                return Point::new(w[0].x + ux * left - uy * s, w[0].y + uy * left + ux * s);
+                return Point::new(
+                    segment[0].x + ux * left - uy * offset,
+                    segment[0].y + uy * left + ux * offset,
+                );
             }
             left -= len;
         }

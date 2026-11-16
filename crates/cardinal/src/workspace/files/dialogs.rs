@@ -70,21 +70,21 @@ impl Workspace {
             .and_then(|p| p.parent().map(|p| p.to_path_buf()))
             .or_else(dirs::document_dir)
         {
-            Some(d) => dlg.set_directory(d),
+            Some(dir) => dlg.set_directory(dir),
             None => dlg,
         };
         cx.spawn(async move |this, cx| {
             let Some(files) = dlg.pick_files().await else {
                 return;
             };
-            for f in files {
+            for file in files {
                 #[cfg(not(target_family = "wasm"))]
                 if let Some(this) = this.upgrade() {
-                    this.update(cx, |this, cx| this.open_path(f.path(), cx));
+                    this.update(cx, |this, cx| this.open_path(file.path(), cx));
                 }
                 #[cfg(target_family = "wasm")]
                 {
-                    let (name, bytes) = (f.file_name(), f.read().await);
+                    let (name, bytes) = (file.file_name(), file.read().await);
                     if let Some(this) = this.upgrade() {
                         this.update(cx, |this, cx| this.open_bytes(bytes, &name, cx));
                     }

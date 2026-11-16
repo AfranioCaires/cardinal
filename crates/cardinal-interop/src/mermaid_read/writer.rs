@@ -53,18 +53,18 @@ fn attr_lines(attrs: &[(Vec<&str>, &Attr)], depth: usize, out: &mut String) {
         let (path, attr) = &attrs[i];
         if path.len() > 1 {
             let head = path[0];
-            let n = attrs[i..]
+            let count = attrs[i..]
                 .iter()
                 .take_while(|(p, _)| p.len() > 1 && p[0] == head)
                 .count();
-            let inner: Vec<(Vec<&str>, &Attr)> = attrs[i..i + n]
+            let inner: Vec<(Vec<&str>, &Attr)> = attrs[i..i + count]
                 .iter()
                 .map(|(p, a)| (p[1..].to_vec(), *a))
                 .collect();
             out.push_str(&format!("{pad}{} {{\n", q(head)));
             attr_lines(&inner, depth + 1, out);
             out.push_str(&format!("{pad}}}\n"));
-            i += n;
+            i += count;
             continue;
         }
         let star = if attr.pk { "*" } else { "" };
@@ -95,15 +95,15 @@ pub(super) fn conceptual(model: &Model, out: &mut String) {
         .iter()
         .filter(|r| triangle(&r.label).is_none())
         .collect();
-    let legs_of = |x: &str| -> Option<Vec<&Rel>> {
+    let legs_of = |entity: &str| -> Option<Vec<&Rel>> {
         let touching: Vec<&Rel> = plain
             .iter()
             .copied()
-            .filter(|r| r.a == x || r.text == x)
+            .filter(|r| r.a == entity || r.text == entity)
             .collect();
         let legs = touching
             .iter()
-            .all(|r| r.text == x && r.a != x && split_roles(&r.label).0 == x);
+            .all(|r| r.text == entity && r.a != entity && split_roles(&r.label).0 == entity);
         (legs && touching.len() >= 2).then_some(touching)
     };
     let boxes: HashMap<&str, Vec<&Rel>> = model
@@ -113,13 +113,13 @@ pub(super) fn conceptual(model: &Model, out: &mut String) {
         .collect();
     let attrs_of =
         |e: &str| -> Vec<&Attr> { model.attrs[e].iter().filter(|a| !a.fk || a.pk).collect() };
-    for e in model
+    for entity in model
         .order
         .iter()
         .filter(|e| !boxes.contains_key(e.as_str()))
     {
-        out.push_str(&format!("entity {}", q(e)));
-        attr_block(&attrs_of(e), out);
+        out.push_str(&format!("entity {}", q(entity)));
+        attr_block(&attrs_of(entity), out);
     }
     let role = |r: &str| {
         if r.is_empty() {
@@ -128,66 +128,70 @@ pub(super) fn conceptual(model: &Model, out: &mut String) {
             format!(" as {}", q(r))
         }
     };
-    for r in plain
+    for rel in plain
         .iter()
         .filter(|r| !boxes.contains_key(r.text.as_str()))
     {
-        let (name, roles) = split_roles(&r.label);
+        let (name, roles) = split_roles(&rel.label);
         let name = if name.is_empty() { "R" } else { name };
         let (ra, rb) = match roles.as_slice() {
-            [a, b] => (role(a), role(b)),
+            [first, second] => (role(first), role(second)),
             _ => Default::default(),
         };
         out.push_str(&format!(
             "relationship {} ({} {}{ra}, {} {}{rb});\n",
             q(name),
-            q(&r.a),
-            r.ca,
-            q(&r.text),
-            r.cb
+            q(&rel.a),
+            rel.ca,
+            q(&rel.text),
+            rel.cb
         ));
     }
-    for x in model
+    for entity in model
         .order
         .iter()
         .filter(|e| boxes.contains_key(e.as_str()))
     {
-        let legs = &boxes[x.as_str()];
+        let legs = &boxes[entity.as_str()];
         let parts: Vec<String> = legs
             .iter()
             .enumerate()
-            .map(|(i, r)| {
+            .map(|(i, rel)| {
                 let card = if legs.len() == 2 {
                     legs[1 - i].cb
                 } else {
-                    r.cb
+                    rel.cb
                 };
-                let roles = split_roles(&r.label).1;
+                let roles = split_roles(&rel.label).1;
                 format!(
                     "{} {card}{}",
-                    q(&r.a),
+                    q(&rel.a),
                     role(roles.first().copied().unwrap_or(""))
                 )
             })
             .collect();
-        out.push_str(&format!("relationship {} ({})", q(x), parts.join(", ")));
-        attr_block(&attrs_of(x), out);
+        out.push_str(&format!(
+            "relationship {} ({})",
+            q(entity),
+            parts.join(", ")
+        ));
+        attr_block(&attrs_of(entity), out);
     }
     let mut groups: Vec<(bool, &str, &str, Vec<&str>)> = Vec::new();
-    for r in &model.rels {
-        let Some((union, flags)) = triangle(&r.label) else {
+    for rel in &model.rels {
+        let Some((union, flags)) = triangle(&rel.label) else {
             continue;
         };
         let (general, child) = if union {
-            (&r.text, &r.a)
+            (&rel.text, &rel.a)
         } else {
-            (&r.a, &r.text)
+            (&rel.a, &rel.text)
         };
         match groups
             .iter_mut()
             .find(|g| g.0 == union && g.1 == general && g.2 == flags)
         {
-            Some(g) => g.3.push(child),
+            Some(group) => group.3.push(child),
             None => groups.push((union, general, flags, vec![child])),
         }
     }
@@ -214,24 +218,24 @@ fn child_side(rel: &Rel) -> bool {
 pub(super) fn logical(model: &Model, out: &mut String) {
     let mut fks: HashMap<&str, Vec<(Vec<String>, &str, &str, &str)>> = HashMap::new();
     let mut free = Vec::new();
-    for r in &model.rels {
-        let (child, parent, cc, pc) = if child_side(r) {
-            (&r.a, &r.text, r.ca, r.cb)
+    for rel in &model.rels {
+        let (child, parent, cc, pc) = if child_side(rel) {
+            (&rel.a, &rel.text, rel.ca, rel.cb)
         } else {
-            (&r.text, &r.a, r.cb, r.ca)
+            (&rel.text, &rel.a, rel.cb, rel.ca)
         };
         let pkeys: Vec<String> = model.attrs[parent]
             .iter()
             .filter(|a| a.pk)
             .map(|a| a.name.to_lowercase())
             .collect();
-        let p = parent.to_lowercase();
+        let parent_name = parent.to_lowercase();
         let cols: Vec<String> = model.attrs[child]
             .iter()
             .filter(|a| a.fk)
-            .filter(|a| {
-                let text = a.name.to_lowercase();
-                text.contains(&p)
+            .filter(|attr| {
+                let text = attr.name.to_lowercase();
+                text.contains(&parent_name)
                     || pkeys
                         .iter()
                         .any(|k| text == *k || text.ends_with(&format!("_{k}")))
@@ -246,24 +250,24 @@ pub(super) fn logical(model: &Model, out: &mut String) {
                 .push((cols, parent, cc, pc));
         }
     }
-    for t in &model.order {
-        out.push_str(&format!("table {} {{\n", q(t)));
-        for a in &model.attrs[t] {
-            out.push_str(&format!("  {}", q(&a.name)));
-            if !a.ty.is_empty() {
-                out.push_str(&format!(": {}", q(&a.ty)));
+    for table in &model.order {
+        out.push_str(&format!("table {} {{\n", q(table)));
+        for attr in &model.attrs[table] {
+            out.push_str(&format!("  {}", q(&attr.name)));
+            if !attr.ty.is_empty() {
+                out.push_str(&format!(": {}", q(&attr.ty)));
             }
-            for (on, w) in [(a.pk, " pk"), (a.fk, " fk"), (a.uk, " unique")] {
+            for (on, suffix) in [(attr.pk, " pk"), (attr.fk, " fk"), (attr.uk, " unique")] {
                 if on {
-                    out.push_str(w);
+                    out.push_str(suffix);
                 }
             }
-            if !a.comment.is_empty() {
-                out.push_str(&format!(" description {}", q(&a.comment)));
+            if !attr.comment.is_empty() {
+                out.push_str(&format!(" description {}", q(&attr.comment)));
             }
             out.push_str(";\n");
         }
-        for (cols, parent, cc, pc) in fks.get(t.as_str()).into_iter().flatten() {
+        for (cols, parent, cc, pc) in fks.get(table.as_str()).into_iter().flatten() {
             let cols: Vec<String> = cols.iter().map(|c| q(c)).collect();
             out.push_str(&format!(
                 "  fk ({}) -> {} cardinality {cc} {pc};\n",
@@ -273,11 +277,11 @@ pub(super) fn logical(model: &Model, out: &mut String) {
         }
         out.push_str("}\n");
     }
-    for (a, text, ca, cb) in free {
+    for (parent, child, ca, cb) in free {
         out.push_str(&format!(
             "link {} -- {} cardinality {ca} {cb};\n",
-            q(a),
-            q(text)
+            q(parent),
+            q(child)
         ));
     }
 }

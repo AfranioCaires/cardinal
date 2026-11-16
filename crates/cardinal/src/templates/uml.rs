@@ -88,9 +88,9 @@ pub fn bank() -> Diagram {
 }
 
 /// A system boundary holding four use cases, the first including the second: the main actor uses the first,
-/// third and fourth, a helper actor the fourth. `t` holds the system, the four use cases and the two actors.
-fn boundary(t: [&str; 7]) -> Diagram {
-    let [system, first, included, third, fourth, actor, helper] = t;
+/// third and fourth, a helper actor the fourth. `texts` holds the system, the four use cases and the two actors.
+fn boundary(texts: [&str; 7]) -> Diagram {
+    let [system, first, included, third, fourth, actor, helper] = texts;
     let mut diagram = Diagram::new(DiagramKind::UseCase, "");
     boxed(
         &mut diagram,

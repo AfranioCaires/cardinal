@@ -23,7 +23,7 @@ const CONSTRAINTS: &str = "SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, t.CONSTRAINT_
 fn s(row: &Row, i: usize) -> Option<String> {
     match row.as_ref(i)? {
         Value::NULL => None,
-        Value::Bytes(b) => Some(String::from_utf8_lossy(b).into_owned()),
+        Value::Bytes(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
         Value::Int(v) => Some(v.to_string()),
         Value::UInt(v) => Some(v.to_string()),
         v => Some(format!("{v:?}")),
@@ -41,7 +41,7 @@ fn int(row: &Row, i: usize) -> i64 {
 /// MySQL 8 reports literal defaults unquoted while MariaDB quotes them. Text, date and binary
 /// types get quotes (unless already quoted, an expression such as `CURRENT_TIMESTAMP`, or
 /// flagged `DEFAULT_GENERATED`); numbers are left as they are.
-pub(crate) fn quote_default(d: &str, data_type: &str, extra: &str) -> String {
+pub(crate) fn quote_default(value: &str, data_type: &str, extra: &str) -> String {
     let ty = data_type.to_ascii_lowercase();
     let textual = [
         "char",
@@ -64,12 +64,12 @@ pub(crate) fn quote_default(d: &str, data_type: &str, extra: &str) -> String {
     .any(|t| ty == *t || ty.starts_with(&format!("{t}(")));
     if textual
         && !extra.to_ascii_uppercase().contains("DEFAULT_GENERATED")
-        && !d.starts_with('\'')
-        && !d.to_ascii_uppercase().starts_with("CURRENT_TIMESTAMP")
+        && !value.starts_with('\'')
+        && !value.to_ascii_uppercase().starts_with("CURRENT_TIMESTAMP")
     {
-        format!("'{}'", d.replace('\'', "''"))
+        format!("'{}'", value.replace('\'', "''"))
     } else {
-        d.to_string()
+        value.to_string()
     }
 }
 
@@ -103,18 +103,18 @@ pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
         .tcp_connect_timeout(Some(connect_params.timeout()));
     let mut conn = Conn::new(opts).map_err(|e| map_err(connect_params, e))?;
     let db = connect_params.database.clone();
-    let mut q = |sql: &str| -> Result<Vec<Row>, ReverseError> {
+    let mut query = |sql: &str| -> Result<Vec<Row>, ReverseError> {
         conn.exec(sql, (db.clone(),))
             .map_err(|e| ReverseError::Query(e.to_string()))
     };
-    let tables: Vec<TableRow> = q(TABLES)?
+    let tables: Vec<TableRow> = query(TABLES)?
         .iter()
         .map(|r| TableRow {
             name: st(r, 0),
             comment: st(r, 1),
         })
         .collect();
-    let columns: Vec<ColumnRow> = q(COLUMNS)?
+    let columns: Vec<ColumnRow> = query(COLUMNS)?
         .iter()
         .map(|r| {
             let extra = st(r, 5);
@@ -135,7 +135,7 @@ pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
             }
         })
         .collect();
-    let constraints: Vec<ConstraintRow> = q(CONSTRAINTS)?
+    let constraints: Vec<ConstraintRow> = query(CONSTRAINTS)?
         .iter()
         .map(|r| ConstraintRow {
             table: st(r, 0),

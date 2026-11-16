@@ -16,15 +16,15 @@ use cardinal_i18n::tr;
 /// the general entity when the triangle has none yet.
 pub fn connect_conceptual(
     diagram: &mut Diagram,
-    a: ElementId,
-    b: ElementId,
+    source: ElementId,
+    target: ElementId,
 ) -> Result<Vec<ElementId>, String> {
     let (ka, ra) = diagram
-        .get(a)
+        .get(source)
         .map(|e| (e.kind.clone(), e.bounds))
         .ok_or(tr!("core.link.missing_element"))?;
     let (kb, rb) = diagram
-        .get(b)
+        .get(target)
         .map(|e| (e.kind.clone(), e.bounds))
         .ok_or(tr!("core.link.missing_element"))?;
     use ElementKind as K;
@@ -43,42 +43,47 @@ pub fn connect_conceptual(
         return Err(tr!("core.link.no_links").into());
     }
     match (&ka, &kb) {
-        (x, y) if x.is_entity() && y.is_entity() => {
-            if a == b {
-                return Ok(self_relationship(diagram, a));
+        (source_kind, target_kind) if source_kind.is_entity() && target_kind.is_entity() => {
+            if source == target {
+                return Ok(self_relationship(diagram, source));
             }
             let mid = Point::new(
                 (ra.center().x + rb.center().x) / 2.0,
                 (ra.center().y + rb.center().y) / 2.0,
             );
-            let r = create(diagram, K::Relationship, mid);
-            let l1 = add_line(diagram, a, r, true);
+            let relationship = create(diagram, K::Relationship, mid);
+            let l1 = add_line(diagram, source, relationship, true);
             let c1 = add_card(diagram, l1, Card::ZeroMany, false);
-            let l2 = add_line(diagram, b, r, true);
+            let l2 = add_line(diagram, target, relationship, true);
             let c2 = add_card(diagram, l2, Card::ZeroMany, false);
-            Ok(vec![r, l1, c1, l2, c2])
+            Ok(vec![relationship, l1, c1, l2, c2])
         }
-        (x, K::Relationship) | (K::Relationship, x) if x.is_entity() => {
-            let (e, r) = if ka.is_entity() { (a, b) } else { (b, a) };
+        (other, K::Relationship) | (K::Relationship, other) if other.is_entity() => {
+            let (entity, relationship) = if ka.is_entity() {
+                (source, target)
+            } else {
+                (target, source)
+            };
             let already = diagram
-                .lines_of(r)
+                .lines_of(relationship)
                 .filter(|l| {
-                    l.line()
-                        .is_some_and(|l| l.a.element == Some(e) || l.line_end.element == Some(e))
+                    l.line().is_some_and(|l| {
+                        l.a.element == Some(entity) || l.line_end.element == Some(entity)
+                    })
                 })
                 .count();
             let others = diagram
-                .neighbors(r)
+                .neighbors(relationship)
                 .into_iter()
-                .filter(|n| *n != e && diagram.get(*n).is_some_and(|x| x.kind.is_entity()))
+                .filter(|n| *n != entity && diagram.get(*n).is_some_and(|x| x.kind.is_entity()))
                 .count();
             if already >= 2 || (already == 1 && others > 0) {
                 return Err(tr!("core.link.already_in_relationship").into());
             }
-            let l = add_line(diagram, e, r, true);
+            let line = add_line(diagram, entity, relationship, true);
             let element_id = add_card(
                 diagram,
-                l,
+                line,
                 if already == 1 {
                     Card::ZeroOne
                 } else {
@@ -86,11 +91,11 @@ pub fn connect_conceptual(
                 },
                 false,
             );
-            Ok(vec![l, element_id])
+            Ok(vec![line, element_id])
         }
         (K::Relationship, K::Relationship) => Err(tr!("core.link.relationship_to_entities").into()),
         (K::Attribute(_), _) | (_, K::Attribute(_)) => {
-            if a == b {
+            if source == target {
                 return Err(tr!("core.link.attribute_self").into());
             }
             if matches!(ka, K::Specialization(_) | K::Union(_))
@@ -99,61 +104,63 @@ pub fn connect_conceptual(
                 return Err(tr!("core.link.attribute_targets").into());
             }
             let (attr, owner) = if matches!(ka, K::Attribute(_)) {
-                (a, b)
+                (source, target)
             } else {
-                (b, a)
+                (target, source)
             };
             Ok(vec![add_line(diagram, owner, attr, true)])
         }
-        (x, K::Specialization(_) | K::Union(_)) | (K::Specialization(_) | K::Union(_), x) => {
-            if !matches!(x, K::Entity) {
+        (other, K::Specialization(_) | K::Union(_))
+        | (K::Specialization(_) | K::Union(_), other) => {
+            if !matches!(other, K::Entity) {
                 return Err(tr!("core.link.specialization_entities").into());
             }
-            let (e, element_id) = if matches!(ka, K::Entity) {
-                (a, b)
+            let (entity, triangle) = if matches!(ka, K::Entity) {
+                (source, target)
             } else {
-                (b, a)
+                (target, source)
             };
-            if diagram.lines_of(element_id).any(|l| {
-                l.line()
-                    .is_some_and(|l| l.a.element == Some(e) || l.line_end.element == Some(e))
+            if diagram.lines_of(triangle).any(|l| {
+                l.line().is_some_and(|l| {
+                    l.a.element == Some(entity) || l.line_end.element == Some(entity)
+                })
             }) {
                 return Err(tr!("core.link.already_specialized").into());
             }
-            let has_general = diagram.triangle_general(element_id).is_some();
+            let has_general = diagram.triangle_general(triangle).is_some();
             if let Some(K::Specialization(specialization) | K::Union(specialization)) =
-                diagram.get_mut(element_id).map(|x| &mut x.kind)
+                diagram.get_mut(triangle).map(|x| &mut x.kind)
             {
                 if !has_general {
-                    specialization.general = Some(e);
+                    specialization.general = Some(entity);
                 }
             }
-            Ok(vec![add_line(diagram, e, element_id, false)])
+            Ok(vec![add_line(diagram, entity, triangle, false)])
         }
         _ => Err(tr!("core.link.not_in_notation").into()),
     }
 }
 
-/// Adds a relationship from entity `e` back to itself, placed to its right with `(0,1)` and `(0,n)` labels. Adds
-/// nothing if `e` does not exist.
-pub fn self_relationship(diagram: &mut Diagram, e: ElementId) -> Vec<ElementId> {
-    let Some(bounds) = diagram.get(e).map(|x| x.bounds) else {
+/// Adds a relationship from entity `entity` back to itself, placed to its right with `(0,1)` and `(0,n)` labels. Adds
+/// nothing if `entity` does not exist.
+pub fn self_relationship(diagram: &mut Diagram, entity: ElementId) -> Vec<ElementId> {
+    let Some(bounds) = diagram.get(entity).map(|x| x.bounds) else {
         return Vec::new();
     };
-    let element_id = create(
+    let relationship = create(
         diagram,
         ElementKind::Relationship,
         Point::new(bounds.right() + 50.0 + 55.0, bounds.center().y),
     );
-    if let Some(element) = diagram.get_mut(element_id) {
+    if let Some(element) = diagram.get_mut(relationship) {
         element.text = tr!("core.new_name.self_relationship").into();
         element.bounds.w = diamond_width(&element.text, element.bounds.w);
     }
-    let l1 = add_line(diagram, e, element_id, true);
+    let l1 = add_line(diagram, entity, relationship, true);
     let c1 = add_card(diagram, l1, Card::ZeroOne, false);
-    let l2 = add_line(diagram, e, element_id, true);
+    let l2 = add_line(diagram, entity, relationship, true);
     let c2 = add_card(diagram, l2, Card::ZeroMany, false);
-    vec![element_id, l1, c1, l2, c2]
+    vec![relationship, l1, c1, l2, c2]
 }
 
 /// Adds an attribute near `owner` and links it, or floats it at `at` when `owner` is `None` or cannot own attributes.
@@ -169,14 +176,14 @@ pub fn attach_attribute(
         identifier,
         ..Attribute::default()
     });
-    let Some(o) = owner
+    let Some(found) = owner
         .and_then(|o| diagram.get(o))
         .map(|o| (o.id, layout::drawn_bounds(o), o.kind.clone()))
     else {
         let id = create(diagram, attr, at);
         return vec![id];
     };
-    let (oid, ob, okind) = o;
+    let (oid, ob, okind) = found;
     if !okind.takes_attributes() {
         return vec![create(diagram, attr, at)];
     }
@@ -216,7 +223,7 @@ pub fn add_attribute(diagram: &mut Diagram, owner: ElementId, text: &str) -> Vec
         None => (text.trim(), false),
     };
     let (name, data_type) = match text.split_once(':') {
-        Some((n, ty)) => (n.trim(), ty.trim()),
+        Some((name, ty)) => (name.trim(), ty.trim()),
         None => (text, ""),
     };
     let Some((ob, ok)) = diagram
@@ -230,9 +237,9 @@ pub fn add_attribute(diagram: &mut Diagram, owner: ElementId, text: &str) -> Vec
     }
     let center = ob.center().x;
     let (mut left_n, mut right_n) = (0, 0);
-    for n in diagram.neighbors(owner) {
+    for neighbor in diagram.neighbors(owner) {
         if let Some(element) = diagram
-            .get(n)
+            .get(neighbor)
             .filter(|e| matches!(e.kind, ElementKind::Attribute(_)))
         {
             if element.bounds.center().x < center {
@@ -310,7 +317,7 @@ pub fn specialize(diagram: &mut Diagram, general: ElementId) -> Vec<ElementId> {
     let Some(bounds) = diagram.get(general).map(|e| e.bounds) else {
         return Vec::new();
     };
-    let t = create(
+    let triangle = create(
         diagram,
         ElementKind::Specialization(Specialization {
             general: Some(general),
@@ -319,7 +326,7 @@ pub fn specialize(diagram: &mut Diagram, general: ElementId) -> Vec<ElementId> {
         }),
         Point::new(bounds.center().x, bounds.bottom() + 40.0),
     );
-    let element_id = add_line(diagram, general, t, false);
+    let element_id = add_line(diagram, general, triangle, false);
     let child = create(
         diagram,
         ElementKind::Entity,
@@ -328,6 +335,6 @@ pub fn specialize(diagram: &mut Diagram, general: ElementId) -> Vec<ElementId> {
             bounds.bottom() + 40.0 + 16.0 + 30.0 + 29.0,
         ),
     );
-    let l2 = add_line(diagram, child, t, false);
-    vec![t, element_id, child, l2]
+    let l2 = add_line(diagram, child, triangle, false);
+    vec![triangle, element_id, child, l2]
 }

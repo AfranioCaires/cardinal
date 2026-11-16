@@ -98,8 +98,8 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
     };
     if let (Glyph::Rect, Some(sides)) = (glyph, element.style.sides) {
         partial_rect(cx, b, sides, ink, fill);
-        if let Some(r) = label {
-            stacked(cx, element, r, tc, false, Align::Center);
+        if let Some(area) = label {
+            stacked(cx, element, area, tc, false, Align::Center);
         }
         return;
     }
@@ -215,7 +215,7 @@ fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
 
 /// Fills `b` and borders only the chosen sides of it.
 fn partial_rect(cx: &mut Ctx, bounds: Rect, sides: cardinal_core::Sides, ink: Rgba, fill: Rgba) {
-    let p = Point::new;
+    let at = Point::new;
     cx.out.push(Prim::Rect {
         r: bounds,
         fill: Some(fill),
@@ -225,23 +225,23 @@ fn partial_rect(cx: &mut Ctx, bounds: Rect, sides: cardinal_core::Sides, ink: Rg
     let edges = [
         (
             sides.top,
-            p(bounds.x, bounds.y),
-            p(bounds.right(), bounds.y),
+            at(bounds.x, bounds.y),
+            at(bounds.right(), bounds.y),
         ),
         (
             sides.right,
-            p(bounds.right(), bounds.y),
-            p(bounds.right(), bounds.bottom()),
+            at(bounds.right(), bounds.y),
+            at(bounds.right(), bounds.bottom()),
         ),
         (
             sides.bottom,
-            p(bounds.x, bounds.bottom()),
-            p(bounds.right(), bounds.bottom()),
+            at(bounds.x, bounds.bottom()),
+            at(bounds.right(), bounds.bottom()),
         ),
         (
             sides.left,
-            p(bounds.x, bounds.y),
-            p(bounds.x, bounds.bottom()),
+            at(bounds.x, bounds.y),
+            at(bounds.x, bounds.bottom()),
         ),
     ];
     for (_, from, to) in edges.into_iter().filter(|(on, _, _)| *on) {

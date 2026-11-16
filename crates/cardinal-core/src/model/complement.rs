@@ -44,37 +44,37 @@ fn tokens(text: &str) -> Vec<String> {
     let mut cur = String::new();
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
-    for c in text.chars() {
+    for character in text.chars() {
         match quote {
-            Some(q) => {
-                cur.push(c);
-                if c == q {
+            Some(open) => {
+                cur.push(character);
+                if character == open {
                     quote = None;
                 }
             }
-            None => match c {
+            None => match character {
                 '\'' | '"' | '`' => {
-                    quote = Some(c);
-                    cur.push(c);
+                    quote = Some(character);
+                    cur.push(character);
                 }
                 '[' => {
                     quote = Some(']');
-                    cur.push(c);
+                    cur.push(character);
                 }
                 '(' => {
                     depth += 1;
-                    cur.push(c);
+                    cur.push(character);
                 }
                 ')' => {
                     depth -= 1;
-                    cur.push(c);
+                    cur.push(character);
                 }
-                c if c.is_whitespace() && depth <= 0 => {
+                character if character.is_whitespace() && depth <= 0 => {
                     if !cur.is_empty() {
                         out.push(std::mem::take(&mut cur));
                     }
                 }
-                c => cur.push(c),
+                character => cur.push(character),
             },
         }
     }
@@ -98,8 +98,8 @@ impl Complement {
     /// assert!(!c.auto_increment);
     /// assert_eq!(c.rest, ["CHECK", "(x > 0)"]);
     /// ```
-    pub fn parse(s: &str) -> Complement {
-        let toks = tokens(s);
+    pub fn parse(source: &str) -> Complement {
+        let toks = tokens(source);
         let mut complement = Complement::default();
         let mut i = 0;
         let up = |i: usize| {
@@ -123,9 +123,9 @@ impl Complement {
                     i += 2;
                 }
                 _ => match auto_clause_len(&toks, i) {
-                    Some(n) => {
+                    Some(len) => {
                         complement.auto_increment = true;
-                        i += n;
+                        i += len;
                     }
                     None => {
                         complement.rest.push(toks[i].clone());
@@ -150,7 +150,7 @@ impl Complement {
         let mut i = 0;
         while i < toks.len() {
             match auto_clause_len(&toks, i) {
-                Some(n) => i += n,
+                Some(len) => i += len,
                 None => {
                     out.push(toks[i].clone());
                     i += 1;

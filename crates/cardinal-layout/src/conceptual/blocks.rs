@@ -55,16 +55,16 @@ pub(super) fn attr_tree(
             .then(a.id.cmp(&b.id))
     });
     found.dedup_by_key(|e| e.id);
-    for e in &found {
-        claimed.insert(e.id);
+    for element in &found {
+        claimed.insert(element.id);
     }
     found
         .into_iter()
-        .map(|e| {
-            let w = e.bounds.w.max(attribute_width(&e.text));
-            let children = attr_tree(diagram, e.id, claimed);
+        .map(|element| {
+            let w = element.bounds.w.max(attribute_width(&element.text));
+            let children = attr_tree(diagram, element.id, claimed);
             AttrNode {
-                id: e.id,
+                id: element.id,
                 w,
                 children,
             }
@@ -94,12 +94,12 @@ pub(super) fn place_column(
     }
     let mut first_last = (0usize, 0usize);
     let mut row = 0usize;
-    for (i, n) in nodes.iter().enumerate() {
+    for (i, node) in nodes.iter().enumerate() {
         match i {
             0 => first_last = (row, row),
             _ => first_last.1 = row,
         }
-        row += n.rows();
+        row += node.rows();
     }
     let span = (first_last.0 + first_last.1) as f32 * ROW / 2.0;
     let mut y = (core.1 / 2.0 - ATTR_H / 2.0 - span).round();
@@ -121,18 +121,18 @@ pub(super) fn place_column(
             if right { 0 } else { 1 },
         ));
         *y += ROW;
-        for c in &attr_node.children {
-            let a = if right {
+        for child in &attr_node.children {
+            let child_anchor = if right {
                 x_anchor + INDENT
             } else {
                 x_anchor - INDENT
             };
-            walk(c, a, right, y, out);
+            walk(child, child_anchor, right, y, out);
         }
     }
     let anchor = if right { core.0 + SIDE_GAP } else { -SIDE_GAP };
-    for n in nodes {
-        walk(n, anchor, right, &mut y, out);
+    for node in nodes {
+        walk(node, anchor, right, &mut y, out);
     }
 }
 
@@ -157,12 +157,12 @@ pub(super) fn place_stack(
     fn walk(attr_node: &AttrNode, x: f32, y: &mut f32, out: &mut Vec<(ElementId, Rect, u8)>) {
         out.push((attr_node.id, Rect::new(x, *y, attr_node.w, ATTR_H), 0));
         *y += ROW;
-        for c in &attr_node.children {
-            walk(c, x + INDENT, y, out);
+        for child in &attr_node.children {
+            walk(child, x + INDENT, y, out);
         }
     }
-    for n in nodes {
-        walk(n, x0, &mut y, out);
+    for node in nodes {
+        walk(node, x0, &mut y, out);
     }
 }
 
@@ -184,12 +184,14 @@ pub(super) fn make_block(
     }
     let cx = core.bounds.center().x;
     let (mut left, mut right): (Vec<&AttrNode>, Vec<&AttrNode>) = (Vec::new(), Vec::new());
-    for n in &tree {
-        let on_left = diagram.get(n.id).is_some_and(|a| a.bounds.center().x < cx);
+    for node in &tree {
+        let on_left = diagram
+            .get(node.id)
+            .is_some_and(|a| a.bounds.center().x < cx);
         if on_left {
-            left.push(n);
+            left.push(node);
         } else {
-            right.push(n);
+            right.push(node);
         }
     }
     let forced = if sats.is_empty() {
@@ -205,10 +207,10 @@ pub(super) fn make_block(
     }
     let rows = |v: &Vec<&AttrNode>| v.iter().map(|n| n.rows()).sum::<usize>();
     while forced.is_none() && rows(&right) > rows(&left) + 2 {
-        let Some(n) = right.pop() else {
+        let Some(attr_node) = right.pop() else {
             break;
         };
-        left.push(n);
+        left.push(attr_node);
     }
     while forced.is_none() && rows(&left) > rows(&right) + 2 {
         let Some(attr_node) = left.pop() else {

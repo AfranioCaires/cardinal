@@ -39,11 +39,11 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(ent) = ent.upgrade() {
                             ent.update(cx, |this, cx| {
-                                this.edit_one(tr!("inspector.cardinality"), cx, |d, id| {
-                                    if let Some(ElementKind::Cardinality(c)) =
-                                        d.get_mut(id).map(|e| &mut e.kind)
+                                this.edit_one(tr!("inspector.cardinality"), cx, |diagram, id| {
+                                    if let Some(ElementKind::Cardinality(cardinality)) =
+                                        diagram.get_mut(id).map(|e| &mut e.kind)
                                     {
-                                        c.card = Card::ALL[i];
+                                        cardinality.card = Card::ALL[i];
                                     }
                                 })
                             });
@@ -59,15 +59,21 @@ impl Workspace {
                 card_label.manual,
                 true,
                 cx.listener(|this, _, _, cx| {
-                    this.edit_one(tr!("inspector.edit.cardinality_position"), cx, |d, id| {
-                        let r = d.get(id).map(|e| cardinal_core::layout::card_rect(d, e));
-                        if let (Some(rect), Some(element)) = (r, d.get_mut(id)) {
-                            if let ElementKind::Cardinality(card_label) = &mut element.kind {
-                                card_label.manual = !card_label.manual;
-                                element.bounds = rect;
+                    this.edit_one(
+                        tr!("inspector.edit.cardinality_position"),
+                        cx,
+                        |diagram, id| {
+                            let current = diagram
+                                .get(id)
+                                .map(|e| cardinal_core::layout::card_rect(diagram, e));
+                            if let (Some(rect), Some(element)) = (current, diagram.get_mut(id)) {
+                                if let ElementKind::Cardinality(card_label) = &mut element.kind {
+                                    card_label.manual = !card_label.manual;
+                                    element.bounds = rect;
+                                }
                             }
-                        }
-                    })
+                        },
+                    )
                 }),
             ),
         ]
@@ -83,12 +89,12 @@ impl Workspace {
         is_spec: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let pick = |label: &'static str, f: fn(&mut cardinal_core::Specialization, usize)| {
+        let pick = |label: &'static str, apply: fn(&mut cardinal_core::Specialization, usize)| {
             let ent = cx.entity().downgrade();
             move |i: usize, _: &mut Window, cx: &mut gpui::App| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
-                        this.edit_one(label, cx, |d, id| set_spec(d, id, |s| f(s, i)))
+                        this.edit_one(label, cx, |d, id| set_spec(d, id, |s| apply(s, i)))
                     });
                 }
             }
@@ -144,8 +150,8 @@ impl Workspace {
             muted(
                 tokens,
                 match general {
-                    Some(g) if is_spec => tr!("inspector.specialization_from", name = g),
-                    Some(g) => tr!("inspector.union_in", name = g),
+                    Some(parent) if is_spec => tr!("inspector.specialization_from", name = parent),
+                    Some(parent) => tr!("inspector.union_in", name = parent),
                     None => tr!("inspector.link_generic").to_string(),
                 },
             )
@@ -184,9 +190,13 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(ent) = ent.upgrade() {
                             ent.update(cx, |this, cx| {
-                                this.edit_one(tr!("inspector.nested.relation"), cx, |d, id| {
-                                    cardinal_core::edit::set_embedded(d, id, i == 1)
-                                })
+                                this.edit_one(
+                                    tr!("inspector.nested.relation"),
+                                    cx,
+                                    |diagram, id| {
+                                        cardinal_core::edit::set_embedded(diagram, id, i == 1)
+                                    },
+                                )
                             });
                         }
                     },
@@ -199,11 +209,11 @@ impl Workspace {
             );
         }
         let connector = self.section_connector(tokens, line, cx);
-        let flip = |label: &'static str, f: fn(&mut cardinal_core::Line)| {
+        let flip = |label: &'static str, toggle: fn(&mut cardinal_core::Line)| {
             cx.listener(move |this, _, _, cx| {
-                this.edit_one(label, cx, |d, id| {
-                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                        f(l);
+                this.edit_one(label, cx, |diagram, id| {
+                    if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
+                        toggle(line);
                     }
                 })
             })
@@ -262,11 +272,13 @@ impl Workspace {
                         )
                         .on_click(flip(
                             tr!("inspector.remove_bends"),
-                            |l| {
-                                if let (Some(&a), Some(&b)) = (l.points.first(), l.points.last()) {
-                                    l.points = vec![a, b];
+                            |line| {
+                                if let (Some(&first), Some(&last)) =
+                                    (line.points.first(), line.points.last())
+                                {
+                                    line.points = vec![first, last];
                                 }
-                                l.smart = true;
+                                line.smart = true;
                             },
                         )),
                     )
@@ -305,16 +317,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let choices = Relation::for_kind(diagram.kind);
-        let Some(e) = diagram.get(id).filter(|_| !choices.is_empty()) else {
+        let Some(element) = diagram.get(id).filter(|_| !choices.is_empty()) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         if choices.len() > 1 {
-            let current = Relation::of(e, choices);
+            let current = Relation::of(element, choices);
             let hov = tokens.hover;
             out.push(ui::section_label(tokens, tr!("inspector.uml_relation")).into_any_element());
-            for (i, &r) in choices.iter().enumerate() {
-                let on = current == Some(r);
+            for (i, &relation) in choices.iter().enumerate() {
+                let on = current == Some(relation);
                 out.push(
                     div()
                         .id(SharedString::from(format!("rel-{i}")))
@@ -330,13 +342,13 @@ impl Workspace {
                         .hover(move |s| s.bg(hov))
                         .when(on, |s| s.text_color(tokens.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_one(r.label(), cx, |d, id| {
-                                if let Some(e) = d.get_mut(id) {
-                                    r.apply(e);
+                            this.edit_one(relation.label(), cx, |diagram, id| {
+                                if let Some(element) = diagram.get_mut(id) {
+                                    relation.apply(element);
                                 }
                             });
                         }))
-                        .child(SharedString::from(r.label()))
+                        .child(SharedString::from(relation.label()))
                         .when(on, |s| s.child("✓"))
                         .into_any_element(),
                 );

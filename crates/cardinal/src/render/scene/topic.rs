@@ -11,7 +11,7 @@ pub(super) fn folded(cx: &mut Ctx, element: &Element, style: &Style) {
     let Some(rect) = mind::fold_badge(cx.diagram, &links, element.id) else {
         return;
     };
-    let n = mind::folded_count(cx.diagram, element.id);
+    let count = mind::folded_count(cx.diagram, element.id);
     cx.out.push(Prim::Ellipse {
         r: rect,
         fill: Some(style.ink),
@@ -19,7 +19,7 @@ pub(super) fn folded(cx: &mut Ctx, element: &Element, style: &Style) {
     });
     cx.text(
         rect,
-        n.to_string(),
+        count.to_string(),
         rect.h * 0.62,
         gpui::rgb(COUNT_INK),
         Align::Center,

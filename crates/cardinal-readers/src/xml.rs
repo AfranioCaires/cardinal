@@ -70,7 +70,7 @@ impl std::error::Error for XmlError {}
 ///
 /// Unclosed elements are closed at the end of input rather than rejected. Closing tag names are not checked against their opening tags.
 pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
-    let mut p = P {
+    let mut parser = P {
         s: src.as_bytes(),
         i: 0,
     };
@@ -79,97 +79,97 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
         ..Default::default()
     };
     let mut stack: Vec<XmlNode> = Vec::new();
-    while p.i < p.s.len() {
-        if p.starts("<?") {
-            p.skip_past("?>")?;
+    while parser.i < parser.s.len() {
+        if parser.starts("<?") {
+            parser.skip_past("?>")?;
             continue;
         }
-        if p.starts("<!--") {
-            p.skip_past("-->")?;
+        if parser.starts("<!--") {
+            parser.skip_past("-->")?;
             continue;
         }
-        if p.starts("<![CDATA[") {
-            let start = p.i + 9;
-            p.skip_past("]]>")?;
+        if parser.starts("<![CDATA[") {
+            let start = parser.i + 9;
+            parser.skip_past("]]>")?;
             top(&mut stack, &mut doc)
                 .text
-                .push_str(&src[start..p.i - 3]);
+                .push_str(&src[start..parser.i - 3]);
             continue;
         }
-        if p.starts("<!") {
-            p.skip_past(">")?;
+        if parser.starts("<!") {
+            parser.skip_past(">")?;
             continue;
         }
-        if p.starts("</") {
-            p.i += 2;
-            let _name = p.name()?;
-            p.skip_past(">")?;
+        if parser.starts("</") {
+            parser.i += 2;
+            let _name = parser.name()?;
+            parser.skip_past(">")?;
             let Some(node) = stack.pop() else {
-                return Err(p.err(XmlErrorKind::CloseWithoutOpen));
+                return Err(parser.err(XmlErrorKind::CloseWithoutOpen));
             };
             top(&mut stack, &mut doc).children.push(node);
             continue;
         }
-        if p.peek() == b'<' {
-            p.i += 1;
-            let name = p.name()?;
+        if parser.peek() == b'<' {
+            parser.i += 1;
+            let name = parser.name()?;
             let mut node = XmlNode {
                 name,
                 ..Default::default()
             };
             loop {
-                p.ws();
-                match p.peek() {
+                parser.ws();
+                match parser.peek() {
                     b'/' => {
-                        p.i += 1;
-                        p.expect(b'>')?;
+                        parser.i += 1;
+                        parser.expect(b'>')?;
                         top(&mut stack, &mut doc).children.push(node);
                         break;
                     }
                     b'>' => {
-                        p.i += 1;
+                        parser.i += 1;
                         stack.push(node);
                         break;
                     }
-                    0 => return Err(p.err(XmlErrorKind::UnexpectedEnd)),
+                    0 => return Err(parser.err(XmlErrorKind::UnexpectedEnd)),
                     _ => {
-                        let k = p.name()?;
-                        p.ws();
-                        p.expect(b'=')?;
-                        p.ws();
-                        let q = p.peek();
-                        if q != b'"' && q != b'\'' {
-                            return Err(p.err(XmlErrorKind::UnquotedAttribute));
+                        let key = parser.name()?;
+                        parser.ws();
+                        parser.expect(b'=')?;
+                        parser.ws();
+                        let quote = parser.peek();
+                        if quote != b'"' && quote != b'\'' {
+                            return Err(parser.err(XmlErrorKind::UnquotedAttribute));
                         }
-                        p.i += 1;
-                        let start = p.i;
-                        while p.i < p.s.len() && p.s[p.i] != q {
-                            p.i += 1;
+                        parser.i += 1;
+                        let start = parser.i;
+                        while parser.i < parser.s.len() && parser.s[parser.i] != quote {
+                            parser.i += 1;
                         }
-                        let v = unescape(&src[start..p.i]);
-                        p.i += 1;
-                        node.attrs.push((k, v));
+                        let value = unescape(&src[start..parser.i]);
+                        parser.i += 1;
+                        node.attrs.push((key, value));
                     }
                 }
             }
             continue;
         }
-        let start = p.i;
-        while p.i < p.s.len() && p.s[p.i] != b'<' {
-            p.i += 1;
+        let start = parser.i;
+        while parser.i < parser.s.len() && parser.s[parser.i] != b'<' {
+            parser.i += 1;
         }
         top(&mut stack, &mut doc)
             .text
-            .push_str(&unescape(&src[start..p.i]));
+            .push_str(&unescape(&src[start..parser.i]));
     }
     while let Some(node) = stack.pop() {
         top(&mut stack, &mut doc).children.push(node);
     }
-    fn trim(n: &mut XmlNode) {
-        if !n.children.is_empty() && n.text.trim().is_empty() {
-            n.text.clear();
+    fn trim(node: &mut XmlNode) {
+        if !node.children.is_empty() && node.text.trim().is_empty() {
+            node.text.clear();
         }
-        n.children.iter_mut().for_each(trim);
+        node.children.iter_mut().for_each(trim);
     }
     trim(&mut doc);
     Ok(doc)
@@ -192,19 +192,19 @@ impl P<'_> {
     fn peek(&self) -> u8 {
         self.s.get(self.i).copied().unwrap_or(0)
     }
-    fn starts(&self, t: &str) -> bool {
-        self.s[self.i..].starts_with(t.as_bytes())
+    fn starts(&self, text: &str) -> bool {
+        self.s[self.i..].starts_with(text.as_bytes())
     }
     fn err(&self, kind: XmlErrorKind) -> XmlError {
         XmlError { pos: self.i, kind }
     }
-    fn skip_past(&mut self, t: &str) -> Result<(), XmlError> {
+    fn skip_past(&mut self, pattern: &str) -> Result<(), XmlError> {
         match self.s[self.i..]
-            .windows(t.len())
-            .position(|w| w == t.as_bytes())
+            .windows(pattern.len())
+            .position(|w| w == pattern.as_bytes())
         {
-            Some(n) => {
-                self.i += n + t.len();
+            Some(offset) => {
+                self.i += offset + pattern.len();
                 Ok(())
             }
             None => Err(self.err(XmlErrorKind::UnclosedBlock)),
@@ -215,8 +215,8 @@ impl P<'_> {
             self.i += 1;
         }
     }
-    fn expect(&mut self, c: u8) -> Result<(), XmlError> {
-        if self.peek() == c {
+    fn expect(&mut self, byte: u8) -> Result<(), XmlError> {
+        if self.peek() == byte {
             self.i += 1;
             Ok(())
         } else {
@@ -226,8 +226,8 @@ impl P<'_> {
     fn name(&mut self) -> Result<String, XmlError> {
         let start = self.i;
         while self.i < self.s.len() {
-            let c = self.s[self.i];
-            if c.is_ascii_whitespace() || matches!(c, b'>' | b'/' | b'=') {
+            let byte = self.s[self.i];
+            if byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/' | b'=') {
                 break;
             }
             self.i += 1;
@@ -239,29 +239,29 @@ impl P<'_> {
     }
 }
 
-/// `s` with the predefined entities and numeric character references replaced; unknown entities stay as written.
-pub fn unescape(s: &str) -> String {
-    unescape_with(s, |_| None)
+/// `text` with the predefined entities and numeric character references replaced; unknown entities stay as written.
+pub fn unescape(text: &str) -> String {
+    unescape_with(text, |_| None)
 }
 
 /// [`unescape`] that also resolves the entity names `extra` knows, such as the HTML ones (`nbsp`).
-pub fn unescape_with<'a>(s: &str, extra: impl Fn(&str) -> Option<&'a str>) -> String {
-    if !s.contains('&') {
-        return s.to_string();
+pub fn unescape_with<'a>(input: &str, extra: impl Fn(&str) -> Option<&'a str>) -> String {
+    if !input.contains('&') {
+        return input.to_string();
     }
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find('&') {
-        out.push_str(&rest[..i]);
-        rest = &rest[i..];
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
         let Some(end) = rest.find(';').filter(|&e| e <= 10) else {
             out.push('&');
             rest = &rest[1..];
             continue;
         };
         let name = &rest[1..end];
-        if let Some(c) = entity(name) {
-            out.push(c);
+        if let Some(character) = entity(name) {
+            out.push(character);
         } else if let Some(text) = extra(name) {
             out.push_str(text);
         } else {
@@ -300,8 +300,9 @@ mod tests {
 
     #[test]
     fn parses_basic() {
-        let d = parse(r#"<?xml version="1.0"?><A x="1&amp;2"><B/><C>t&lt;x</C></A>"#).unwrap();
-        let node = &d.children[0];
+        let document =
+            parse(r#"<?xml version="1.0"?><A x="1&amp;2"><B/><C>t&lt;x</C></A>"#).unwrap();
+        let node = &document.children[0];
         assert_eq!(node.attr("x"), Some("1&2"));
         assert_eq!(node.child("C").unwrap().text, "t<x");
     }

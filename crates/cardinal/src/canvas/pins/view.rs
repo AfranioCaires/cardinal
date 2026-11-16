@@ -50,11 +50,11 @@ impl Workspace {
 
         let mut pins = Vec::new();
         let mut cards = Vec::new();
-        for c in threads {
+        for thread in threads {
             let at = dragged
-                .filter(|(id, _)| *id == c.id)
+                .filter(|(id, _)| *id == thread.id)
                 .map(|(_, p)| p)
-                .or_else(|| tip(doc, c));
+                .or_else(|| tip(doc, thread));
             let Some((x, y)) = at.map(screen) else {
                 continue;
             };
@@ -63,14 +63,16 @@ impl Workspace {
             }
             let replies: Vec<&Comment> = comments
                 .iter()
-                .filter(|r| r.reply_to == Some(c.id))
+                .filter(|r| r.reply_to == Some(thread.id))
                 .collect();
-            let open = self.pins.open == Some(c.id);
-            pins.push(self.pin(tokens, c, x, y, open, cx));
-            let hovered = self.pins.hover == Some(c.id) && dragged.is_none();
+            let open = self.pins.open == Some(thread.id);
+            pins.push(self.pin(tokens, thread, x, y, open, cx));
+            let hovered = self.pins.hover == Some(thread.id) && dragged.is_none();
             let card = open
-                .then(|| self.thread_card(tokens, doc, c, &replies, (x, y, w, h), cx))
-                .or_else(|| hovered.then(|| preview_card(tokens, c, replies.len(), (x, y, w, h))));
+                .then(|| self.thread_card(tokens, doc, thread, &replies, (x, y, w, h), cx))
+                .or_else(|| {
+                    hovered.then(|| preview_card(tokens, thread, replies.len(), (x, y, w, h)))
+                });
             cards.extend(card);
         }
         if let Some(draft) = self.pins.draft {
@@ -324,7 +326,7 @@ pub(super) fn pin_shape(
     bg: gpui::Rgba,
     ring: gpui::Rgba,
 ) -> gpui::Div {
-    let r = px(PIN / 2.0);
+    let radius = px(PIN / 2.0);
     div()
         .absolute()
         .left(px(x))
@@ -333,9 +335,9 @@ pub(super) fn pin_shape(
         .flex()
         .items_center()
         .justify_center()
-        .rounded_tl(r)
-        .rounded_tr(r)
-        .rounded_br(r)
+        .rounded_tl(radius)
+        .rounded_tr(radius)
+        .rounded_br(radius)
         .rounded_bl(px(2.0))
         .bg(bg)
         .border_2()

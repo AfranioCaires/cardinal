@@ -72,15 +72,15 @@ impl Workspace {
             if !doc.selection.contains(&element_id)
                 && matches!(self.drag, Drag::None | Drag::Link { .. })
             {
-                if let Some(e) = doc.diagram.get(element_id) {
-                    let mut c = tokens.selection;
-                    c.a = 0.45;
+                if let Some(element) = doc.diagram.get(element_id) {
+                    let mut outline = tokens.selection;
+                    outline.a = 0.45;
                     push_outline(
                         &mut over,
                         &doc.diagram,
-                        e,
+                        element,
                         Stroke {
-                            color: c,
+                            color: outline,
                             width: 1.0 / zoom,
                             dash: None,
                         },
@@ -88,31 +88,35 @@ impl Workspace {
                 }
             }
         }
-        for e in doc
+        for element in doc
             .diagram
             .elements
             .iter()
             .filter(|e| e.locked && !e.kind.is_line())
         {
-            lock_badge(&mut over, layout::drawn_bounds(e), zoom, tokens);
+            lock_badge(&mut over, layout::drawn_bounds(element), zoom, tokens);
         }
         let show_ports = matches!(self.drag, Drag::None);
-        if let Some(e) = self
+        if let Some(owner) = self
             .port_owner
             .filter(|_| show_ports)
             .and_then(|id| doc.diagram.get(id))
         {
             // Arrows pointing away from the shape: click one for a linked copy on that side, drag it for a link.
-            let s = PORT_R * 1.5 / zoom;
+            let size = PORT_R * 1.5 / zoom;
             let out = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
-            for (q, (ux, uy)) in ports(layout::drawn_bounds(e), zoom).into_iter().zip(out) {
-                let p = |x, y| layout::to_world(e, cardinal_core::Point::new(x, y));
-                let base = cardinal_core::Point::new(q.x - ux * s * 0.6, q.y - uy * s * 0.6);
+            for (port, (ux, uy)) in ports(layout::drawn_bounds(owner), zoom)
+                .into_iter()
+                .zip(out)
+            {
+                let world = |x, y| layout::to_world(owner, cardinal_core::Point::new(x, y));
+                let base =
+                    cardinal_core::Point::new(port.x - ux * size * 0.6, port.y - uy * size * 0.6);
                 over.push(Prim::Path {
                     pts: vec![
-                        p(q.x + ux * s, q.y + uy * s),
-                        p(base.x - uy * s, base.y + ux * s),
-                        p(base.x + uy * s, base.y - ux * s),
+                        world(port.x + ux * size, port.y + uy * size),
+                        world(base.x - uy * size, base.y + ux * size),
+                        world(base.x + uy * size, base.y - ux * size),
                     ],
                     closed: true,
                     fill: Some(tokens.accent),
@@ -125,27 +129,27 @@ impl Workspace {
             }
         }
         for id in &doc.selection {
-            if let Some(e) = doc.diagram.get(*id) {
-                let group = matches!(e.kind, cardinal_core::ElementKind::Group);
-                let s = Stroke {
+            if let Some(element) = doc.diagram.get(*id) {
+                let group = matches!(element.kind, cardinal_core::ElementKind::Group);
+                let stroke = Stroke {
                     dash: group.then_some(DASH),
                     ..sel_stroke
                 };
-                push_outline(&mut over, &doc.diagram, e, s);
+                push_outline(&mut over, &doc.diagram, element, stroke);
             }
         }
         fold_buttons(&mut over, doc, zoom, tokens);
-        for e in doc.diagram.elements.iter().filter(|e| {
+        for element in doc.diagram.elements.iter().filter(|e| {
             !e.link.is_empty()
                 && !matches!(e.kind, cardinal_core::ElementKind::Line(_))
                 && doc.diagram.shown(e)
         }) {
-            link_badge(&mut over, layout::drawn_bounds(e), zoom, tokens);
+            link_badge(&mut over, layout::drawn_bounds(element), zoom, tokens);
         }
-        for (h, bend) in self.bend_handles() {
+        for (handle, bend) in self.bend_handles() {
             let split = matches!(bend, super::bends::Bend::Split(_));
-            let s = [7.0, 6.0][split as usize] / zoom;
-            let r = Rect::new(h.x - s / 2.0, h.y - s / 2.0, s, s);
+            let size = [7.0, 6.0][split as usize] / zoom;
+            let rect = Rect::new(handle.x - size / 2.0, handle.y - size / 2.0, size, size);
             let stroke = Some(Stroke {
                 color: tokens.selection,
                 width: 1.25 / zoom,
@@ -153,22 +157,22 @@ impl Workspace {
             });
             if split {
                 over.push(Prim::Ellipse {
-                    r,
+                    r: rect,
                     fill: Some(tokens.sheet),
                     stroke,
                 });
             } else {
                 over.push(Prim::Rect {
-                    r,
+                    r: rect,
                     fill: Some(tokens.selection),
                     stroke,
                     radius: 1.0 / zoom,
                 });
             }
         }
-        for (a, point) in &self.guides {
+        for (start, point) in &self.guides {
             over.push(Prim::Path {
-                pts: vec![*a, *point],
+                pts: vec![*start, *point],
                 closed: false,
                 fill: None,
                 stroke: Some(Stroke {
@@ -179,13 +183,13 @@ impl Workspace {
             });
         }
         if let Some((tid, i)) = doc.field {
-            let row = doc.diagram.get(tid).and_then(|e| {
-                let r = e.table()?.rows().iter().position(|&r| r == i)?;
-                Some((e, r))
+            let row = doc.diagram.get(tid).and_then(|element| {
+                let index = element.table()?.rows().iter().position(|&r| r == i)?;
+                Some((element, index))
             });
-            if let Some((e, r)) = row {
-                let bounds = layout::drawn_bounds(e);
-                let y = layout::row_top(bounds, r);
+            if let Some((element, index)) = row {
+                let bounds = layout::drawn_bounds(element);
+                let y = layout::row_top(bounds, index);
                 over.insert(
                     0,
                     Prim::Rect {
@@ -199,20 +203,20 @@ impl Workspace {
         }
         self.crop_prims(&mut over, tokens, zoom);
         if doc.selection.len() == 1 && self.tool == Tool::Select {
-            if let Some(e) = doc
+            if let Some(element) = doc
                 .diagram
                 .get(doc.selection[0])
                 .filter(|e| e.kind.is_box())
             {
-                let s = HANDLE / zoom;
-                let pts = handle_points(e, zoom);
-                if let Some(&k) = pts.get(KNOB) {
-                    let top = layout::to_world(e, {
-                        let rect = layout::drawn_bounds(e).inflate(3.0);
+                let size = HANDLE / zoom;
+                let pts = handle_points(element, zoom);
+                if let Some(&knob) = pts.get(KNOB) {
+                    let top = layout::to_world(element, {
+                        let rect = layout::drawn_bounds(element).inflate(3.0);
                         cardinal_core::Point::new(rect.x + rect.w / 2.0, rect.y)
                     });
                     over.push(Prim::Path {
-                        pts: vec![top, k],
+                        pts: vec![top, knob],
                         closed: false,
                         fill: None,
                         stroke: Some(Stroke {
@@ -222,7 +226,12 @@ impl Workspace {
                         }),
                     });
                     over.push(Prim::Ellipse {
-                        r: Rect::new(k.x - s * 0.7, k.y - s * 0.7, s * 1.4, s * 1.4),
+                        r: Rect::new(
+                            knob.x - size * 0.7,
+                            knob.y - size * 0.7,
+                            size * 1.4,
+                            size * 1.4,
+                        ),
                         fill: Some(tokens.sheet),
                         stroke: Some(Stroke {
                             color: tokens.selection,
@@ -231,9 +240,9 @@ impl Workspace {
                         }),
                     });
                 }
-                for &h in pts.iter().take(8) {
+                for &handle in pts.iter().take(8) {
                     over.push(Prim::Rect {
-                        r: Rect::new(h.x - s / 2.0, h.y - s / 2.0, s, s),
+                        r: Rect::new(handle.x - size / 2.0, handle.y - size / 2.0, size, size),
                         fill: Some(tokens.sheet),
                         stroke: Some(Stroke {
                             color: tokens.selection,
@@ -337,7 +346,7 @@ impl Workspace {
             .filter(|e| layout::turns(e))
             .map_or(0.0, |e| e.rotation);
         match (resizing, &self.drag, self.tool) {
-            (Some(h), _, _) => handle_cursor(h, degrees),
+            (Some(handle), _, _) => handle_cursor(handle, degrees),
             (_, Drag::Link { .. }, _) => CursorStyle::Crosshair,
             _ if on_port => CursorStyle::Crosshair,
             (_, Drag::None, Tool::Select) if self.over_link => CursorStyle::PointingHand,
@@ -377,18 +386,18 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, tokens: &Tokens
             .get(**id)
             .is_some_and(|e| !cardinal_core::extra::collapsed(&e.extra))
     });
-    for r in open.filter_map(|id| cardinal_core::mind::fold_badge(diagram, &links, *id)) {
+    for rect in open.filter_map(|id| cardinal_core::mind::fold_badge(diagram, &links, *id)) {
         let stroke = Some(Stroke {
             color: tokens.selection,
             width: 1.25 / zoom,
             dash: None,
         });
         over.push(Prim::Ellipse {
-            r,
+            r: rect,
             fill: Some(tokens.raised),
             stroke,
         });
-        let point = r.center();
+        let point = rect.center();
         over.push(Prim::Path {
             pts: vec![
                 cardinal_core::Point::new(point.x - 3.5, point.y),
@@ -404,10 +413,10 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, tokens: &Tokens
 /// The link badge of a box `b`: a small square with an arrow leaving its corner, the same size on screen at any zoom.
 fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     let rect = crate::workspace::links::badge_rect(bounds, zoom);
-    let u = 1.0 / zoom;
+    let unit = 1.0 / zoom;
     let stroke = Some(Stroke {
         color: tokens.accent_text,
-        width: 1.3 * u,
+        width: 1.3 * unit,
         dash: None,
     });
     over.push(Prim::Rect {
@@ -415,13 +424,17 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
         fill: Some(tokens.raised),
         stroke: Some(Stroke {
             color: tokens.hairline_strong,
-            width: u,
+            width: unit,
             dash: None,
         }),
-        radius: 3.0 * u,
+        radius: 3.0 * unit,
     });
-    let p = cardinal_core::Point::new;
-    let (x, y, s) = (rect.x + 3.5 * u, rect.y + 3.5 * u, rect.w - 7.0 * u);
+    let point = cardinal_core::Point::new;
+    let (x, y, side) = (
+        rect.x + 3.5 * unit,
+        rect.y + 3.5 * unit,
+        rect.w - 7.0 * unit,
+    );
     let open = |pts| Prim::Path {
         pts,
         closed: false,
@@ -429,47 +442,50 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
         stroke,
     };
     over.push(open(vec![
-        p(x + s * 0.45, y),
-        p(x, y),
-        p(x, y + s),
-        p(x + s, y + s),
-        p(x + s, y + s * 0.55),
+        point(x + side * 0.45, y),
+        point(x, y),
+        point(x, y + side),
+        point(x + side, y + side),
+        point(x + side, y + side * 0.55),
     ]));
-    over.push(open(vec![p(x + s * 0.4, y + s * 0.6), p(x + s, y)]));
     over.push(open(vec![
-        p(x + s * 0.6, y),
-        p(x + s, y),
-        p(x + s, y + s * 0.4),
+        point(x + side * 0.4, y + side * 0.6),
+        point(x + side, y),
+    ]));
+    over.push(open(vec![
+        point(x + side * 0.6, y),
+        point(x + side, y),
+        point(x + side, y + side * 0.4),
     ]));
 }
 
 /// A small padlock inside the top-right corner of `b`, the same size on screen at any zoom.
 fn lock_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
-    let u = 1.0 / zoom;
-    let (x, y) = (bounds.right() - 15.0 * u, bounds.y + 4.0 * u);
+    let unit = 1.0 / zoom;
+    let (x, y) = (bounds.right() - 15.0 * unit, bounds.y + 4.0 * unit);
     let mut ink = tokens.text_faint;
     ink.a = 0.85;
-    let p = cardinal_core::Point::new;
+    let point = cardinal_core::Point::new;
     over.push(Prim::Path {
         pts: vec![
-            p(x + 2.5 * u, y + 5.0 * u),
-            p(x + 2.5 * u, y + 2.5 * u),
-            p(x + 5.0 * u, y),
-            p(x + 7.5 * u, y + 2.5 * u),
-            p(x + 7.5 * u, y + 5.0 * u),
+            point(x + 2.5 * unit, y + 5.0 * unit),
+            point(x + 2.5 * unit, y + 2.5 * unit),
+            point(x + 5.0 * unit, y),
+            point(x + 7.5 * unit, y + 2.5 * unit),
+            point(x + 7.5 * unit, y + 5.0 * unit),
         ],
         closed: false,
         fill: None,
         stroke: Some(Stroke {
             color: ink,
-            width: 1.4 * u,
+            width: 1.4 * unit,
             dash: None,
         }),
     });
     over.push(Prim::Rect {
-        r: Rect::new(x, y + 5.0 * u, 10.0 * u, 7.5 * u),
+        r: Rect::new(x, y + 5.0 * unit, 10.0 * unit, 7.5 * unit),
         fill: Some(ink),
         stroke: None,
-        radius: 1.5 * u,
+        radius: 1.5 * unit,
     });
 }

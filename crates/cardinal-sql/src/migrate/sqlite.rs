@@ -39,9 +39,9 @@ pub(super) fn sqlite_script(
     let (old, new) = (co.diagram, cn.diagram);
 
     let mut rebuild: BTreeSet<TablePair> = BTreeSet::new();
-    for (p, cc) in &per {
-        let ot = old.get(p.old).and_then(|e| e.table());
-        let nt = new.get(p.new).and_then(|e| e.table());
+    for (table_pair, cc) in &per {
+        let ot = old.get(table_pair.old).and_then(|e| e.table());
+        let nt = new.get(table_pair.new).and_then(|e| e.table());
         let (Some(ot), Some(nt)) = (ot, nt) else {
             continue;
         };
@@ -49,14 +49,14 @@ pub(super) fn sqlite_script(
             t.constraints.iter().any(|c| c.fields.contains(&i))
                 || t.fields.get(i).is_some_and(|f| f.primary_key || f.unique)
         };
-        let referenced_by_others = |id: ElementId, i: usize, d: &Diagram| {
-            d.elements.iter().filter_map(|e| e.table()).any(|t| {
+        let referenced_by_others = |id: ElementId, i: usize, diagram: &Diagram| {
+            diagram.elements.iter().filter_map(|e| e.table()).any(|t| {
                 t.constraints
                     .iter()
                     .any(|c| c.references == Some(id) && c.referenced_fields.contains(&i))
             })
         };
-        let pair = analysis.pair_by_new(p.new);
+        let pair = analysis.pair_by_new(table_pair.new);
         let alter_needs_rebuild = cc.alters.iter().any(|(name, (ty, comp))| {
             let Some((j, nf)) = field_named(nt, name) else {
                 return false;
@@ -73,8 +73,9 @@ pub(super) fn sqlite_script(
             || !cc.removed_cons.is_empty()
             || !cc.added_cons.is_empty()
             || cc.drops.iter().any(|n| {
-                field_named(ot, n)
-                    .is_some_and(|(i, _)| in_cons(ot, i) || referenced_by_others(p.old, i, old))
+                field_named(ot, n).is_some_and(|(i, _)| {
+                    in_cons(ot, i) || referenced_by_others(table_pair.old, i, old)
+                })
             })
             || cc.adds.iter().any(|n| {
                 field_named(nt, n).is_some_and(|(i, f)| {
@@ -87,7 +88,7 @@ pub(super) fn sqlite_script(
                 })
             });
         if needs {
-            rebuild.insert(*p);
+            rebuild.insert(*table_pair);
         }
     }
     if !rebuild.is_empty() {
@@ -95,68 +96,74 @@ pub(super) fn sqlite_script(
         out.stmts.push("BEGIN TRANSACTION".into());
     }
     for id in &removed {
-        if let Some(e) = old.get(*id) {
-            out.stmts.push(format!("DROP TABLE {}", co.table(&e.text)));
+        if let Some(element) = old.get(*id) {
+            out.stmts
+                .push(format!("DROP TABLE {}", co.table(&element.text)));
         }
     }
-    for (p, from, to) in &renamed {
-        if !rebuild.contains(p) {
+    for (table_pair, from, to) in &renamed {
+        if !rebuild.contains(table_pair) {
             out.stmts.push(rename_table(co, cn, from, to));
         }
     }
     let table_of = |p: &TablePair| new.get(p.new).and_then(|e| e.table().map(|t| (e, t)));
     for (table_pair, cc) in per.iter().filter(|(p, _)| !rebuild.contains(p)) {
-        let Some((e, t)) = table_of(table_pair) else {
+        let Some((element, table)) = table_of(table_pair) else {
             continue;
         };
         for (from, to) in &cc.renames {
-            out.stmts.push(rename_column(cn, &e.text, from, to));
+            out.stmts.push(rename_column(cn, &element.text, from, to));
         }
         for name in &cc.adds {
-            if let Some((_, field)) = field_named(t, name) {
-                let text = add_column(cn, e, field, &mut out.problems);
+            if let Some((_, field)) = field_named(table, name) {
+                let text = add_column(cn, element, field, &mut out.problems);
                 out.stmts.push(text);
             }
         }
         for name in &cc.drops {
             out.stmts.push(format!(
                 "ALTER TABLE {} DROP COLUMN {}",
-                cn.table(&e.text),
+                cn.table(&element.text),
                 cn.col(name)
             ));
         }
         for name in cc.alters.keys() {
             problem(
                 &mut out.problems,
-                e.id,
+                element.id,
                 Severity::Info,
                 tr!(
                     "sql.problem.sqlite_same_affinity",
-                    table = e.text,
+                    table = element.text,
                     column = name
                 ),
             );
         }
     }
-    for p in &rebuild {
-        let (Some((e, t)), Some(oe)) = (table_of(p), old.get(p.old)) else {
+    for table_pair in &rebuild {
+        let (Some((element, table)), Some(oe)) = (table_of(table_pair), old.get(table_pair.old))
+        else {
             continue;
         };
         problem(
             &mut out.problems,
-            e.id,
+            element.id,
             Severity::Info,
-            tr!("sql.problem.sqlite_rebuild", table = e.text),
+            tr!("sql.problem.sqlite_rebuild", table = element.text),
         );
-        let tmp_raw = format!("new_{}", cn.raw_table(&e.text));
+        let tmp_raw = format!("new_{}", cn.raw_table(&element.text));
         let tmp = match cn.schema() {
-            Some(s) => format!("{}.{}", cn.dialect.ident(s), cn.dialect.ident(&tmp_raw)),
+            Some(schema) => format!(
+                "{}.{}",
+                cn.dialect.ident(schema),
+                cn.dialect.ident(&tmp_raw)
+            ),
             None => cn.dialect.ident(&tmp_raw),
         };
-        let td = cn.table_ddl_as(e, t, &tmp, &mut out.problems);
+        let td = cn.table_ddl_as(element, table, &tmp, &mut out.problems);
         out.stmts.push(td.create);
-        let pair = analysis.pair_by_old(p.old);
-        let copied: Vec<(String, String)> = t
+        let pair = analysis.pair_by_old(table_pair.old);
+        let copied: Vec<(String, String)> = table
             .fields
             .iter()
             .enumerate()
@@ -167,20 +174,20 @@ pub(super) fn sqlite_script(
             })
             .collect();
         if !copied.is_empty() {
-            let (n, o): (Vec<String>, Vec<String>) = copied.into_iter().unzip();
+            let (new_columns, old_columns): (Vec<String>, Vec<String>) = copied.into_iter().unzip();
             out.stmts.push(format!(
                 "INSERT INTO {tmp} ({}) SELECT {} FROM {}",
-                n.join(", "),
-                o.join(", "),
+                new_columns.join(", "),
+                old_columns.join(", "),
                 co.table(&oe.text)
             ));
         }
         out.stmts.push(format!("DROP TABLE {}", co.table(&oe.text)));
         out.stmts.push(format!(
             "ALTER TABLE {tmp} RENAME TO {}",
-            cn.bare_table(&e.text)
+            cn.bare_table(&element.text)
         ));
-        out.stmts.extend(cn.fk_indexes(e, t));
+        out.stmts.extend(cn.fk_indexes(element, table));
     }
     for id in &added {
         let Some(element) = new.get(*id) else {

@@ -14,13 +14,13 @@ fn foreign_keys_delete_by_how_optional_the_link_is() {
     use crate::edit;
     let on_delete = |customer: Card, order: Card| {
         let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-        let c = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
-        let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(400.0, 0.0));
-        diagram.get_mut(c).unwrap().text = "Customer".into();
-        diagram.get_mut(element_id).unwrap().text = "Order".into();
-        edit::add_attribute(&mut diagram, c, "*id: INT");
-        edit::add_attribute(&mut diagram, element_id, "*number: INT");
-        let made = edit::connect_conceptual(&mut diagram, c, element_id).unwrap();
+        let customer_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
+        let order_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(400.0, 0.0));
+        diagram.get_mut(customer_id).unwrap().text = "Customer".into();
+        diagram.get_mut(order_id).unwrap().text = "Order".into();
+        edit::add_attribute(&mut diagram, customer_id, "*id: INT");
+        edit::add_attribute(&mut diagram, order_id, "*number: INT");
+        let made = edit::connect_conceptual(&mut diagram, customer_id, order_id).unwrap();
         for (label, card) in [(made[2], customer), (made[4], order)] {
             if let Some(ElementKind::Cardinality(card_label)) =
                 diagram.get_mut(label).map(|e| &mut e.kind)
@@ -51,9 +51,9 @@ fn sql_hints_reach_the_logical_field() {
     diagram.get_mut(element_id).unwrap().text = "Customer".into();
     let id = edit::add_attribute(&mut diagram, element_id, "*id: INT")[0];
     let email = edit::add_attribute(&mut diagram, element_id, "email: VARCHAR(80)")[0];
-    let hint = |d: &mut Diagram, at, f: fn(&mut SqlHints)| {
-        if let Some(ElementKind::Attribute(attribute)) = d.get_mut(at).map(|x| &mut x.kind) {
-            f(&mut attribute.sql);
+    let hint = |diagram: &mut Diagram, at, apply: fn(&mut SqlHints)| {
+        if let Some(ElementKind::Attribute(attribute)) = diagram.get_mut(at).map(|x| &mut x.kind) {
+            apply(&mut attribute.sql);
         }
     };
     hint(&mut diagram, id, |h| h.auto_increment = true);

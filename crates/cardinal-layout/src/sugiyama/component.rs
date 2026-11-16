@@ -22,14 +22,14 @@ pub(super) fn layout_component(
     edges: &[(usize, usize)],
     params: &Params,
 ) -> (Vec<Point>, f32, f32) {
-    let n = sizes.len();
-    if n == 1 {
+    let count = sizes.len();
+    if count == 1 {
         return (vec![Point::default()], sizes[0].0, sizes[0].1);
     }
-    let dag = acyclic(n, edges);
-    let layer = layering(n, &dag);
+    let dag = acyclic(count, edges);
+    let layer = layering(count, &dag);
 
-    let mut nodes: Vec<VNode> = (0..n)
+    let mut nodes: Vec<VNode> = (0..count)
         .map(|v| VNode {
             l: anchors[v],
             r: sizes[v].0 - anchors[v],
@@ -39,28 +39,28 @@ pub(super) fn layout_component(
         })
         .collect();
     let mut vedges: Vec<(usize, usize)> = Vec::new();
-    for &(u, v) in &dag {
-        let mut prev = u;
-        for l in layer[u] + 1..layer[v] {
+    for &(from, to) in &dag {
+        let mut prev = from;
+        for rank in layer[from] + 1..layer[to] {
             nodes.push(VNode {
                 l: 0.0,
                 r: 0.0,
                 h: 0.0,
                 real: false,
-                layer: l,
+                layer: rank,
             });
-            let d = nodes.len() - 1;
-            vedges.push((prev, d));
-            prev = d;
+            let dummy = nodes.len() - 1;
+            vedges.push((prev, dummy));
+            prev = dummy;
         }
-        vedges.push((prev, v));
+        vedges.push((prev, to));
     }
-    let m = nodes.len();
-    let mut preds = vec![Vec::new(); m];
-    let mut succs = vec![Vec::new(); m];
-    for &(u, v) in &vedges {
-        succs[u].push(v);
-        preds[v].push(u);
+    let node_count = nodes.len();
+    let mut preds = vec![Vec::new(); node_count];
+    let mut succs = vec![Vec::new(); node_count];
+    for &(from, to) in &vedges {
+        succs[from].push(to);
+        preds[to].push(from);
     }
     let nl = nodes.iter().map(|x| x.layer).max().unwrap_or(0) + 1;
     let mut layers: Vec<Vec<usize>> = vec![Vec::new(); nl];
@@ -68,24 +68,25 @@ pub(super) fn layout_component(
         layers[nd.layer].push(i);
     }
 
-    order_layers(&mut layers, &preds, &succs, m);
+    order_layers(&mut layers, &preds, &succs, node_count);
 
-    let sep = |a: &VNode, b: &VNode| {
-        a.r + b.l
-            + if a.real && b.real {
+    let sep = |left: &VNode, right: &VNode| {
+        left.r
+            + right.l
+            + if left.real && right.real {
                 params.h_gap
             } else {
                 params.h_gap / 2.0
             }
     };
-    let mut x = vec![0.0f32; m];
-    for l in &layers {
+    let mut x = vec![0.0f32; node_count];
+    for row in &layers {
         let mut cx = 0.0;
-        for (i, &v) in l.iter().enumerate() {
+        for (i, &node) in row.iter().enumerate() {
             if i > 0 {
-                cx += sep(&nodes[l[i - 1]], &nodes[v]);
+                cx += sep(&nodes[row[i - 1]], &nodes[node]);
             }
-            x[v] = cx;
+            x[node] = cx;
         }
     }
     for it in 0..12 {
@@ -95,12 +96,12 @@ pub(super) fn layout_component(
             (0..nl).rev().collect()
         };
         for li in order {
-            let l = &layers[li];
-            if l.is_empty() {
+            let row = &layers[li];
+            if row.is_empty() {
                 continue;
             }
             let sweep_preds = (it < 8).then_some(it % 2 == 0);
-            let desired: Vec<f32> = l
+            let desired: Vec<f32> = row
                 .iter()
                 .map(|&v| {
                     let nb: Vec<usize> = match sweep_preds {
@@ -115,27 +116,27 @@ pub(super) fn layout_component(
                     }
                 })
                 .collect();
-            let weights: Vec<f32> = l
+            let weights: Vec<f32> = row
                 .iter()
                 .map(|&v| if nodes[v].real { 1.0 } else { 3.0 })
                 .collect();
-            let mut offs = vec![0.0f32; l.len()];
-            for i in 1..l.len() {
-                offs[i] = offs[i - 1] + sep(&nodes[l[i - 1]], &nodes[l[i]]);
+            let mut offs = vec![0.0f32; row.len()];
+            for i in 1..row.len() {
+                offs[i] = offs[i - 1] + sep(&nodes[row[i - 1]], &nodes[row[i]]);
             }
-            let z: Vec<f32> = desired.iter().zip(&offs).map(|(d, o)| d - o).collect();
-            let y = isotonic(&z, &weights);
-            for (i, &v) in l.iter().enumerate() {
-                x[v] = y[i] + offs[i];
+            let targets: Vec<f32> = desired.iter().zip(&offs).map(|(d, o)| d - o).collect();
+            let y = isotonic(&targets, &weights);
+            for (i, &node) in row.iter().enumerate() {
+                x[node] = y[i] + offs[i];
             }
         }
     }
     straighten(&layers, &preds, &succs, &mut x, &sep, &nodes);
-    let min_left = (0..m)
+    let min_left = (0..node_count)
         .filter(|&v| nodes[v].real)
         .map(|v| x[v] - nodes[v].l)
         .fold(f32::INFINITY, f32::min);
-    let max_right = (0..m)
+    let max_right = (0..node_count)
         .filter(|&v| nodes[v].real)
         .map(|v| x[v] + nodes[v].r)
         .fold(f32::NEG_INFINITY, f32::max);
@@ -150,16 +151,16 @@ pub(super) fn layout_component(
         })
         .collect();
     let mut tops = vec![0.0f32; nl];
-    for l in 1..nl {
-        tops[l] = tops[l - 1]
-            + layer_h[l - 1]
-            + if layer_h[l - 1] > 0.0 {
+    for i in 1..nl {
+        tops[i] = tops[i - 1]
+            + layer_h[i - 1]
+            + if layer_h[i - 1] > 0.0 {
                 params.v_gap
             } else {
                 params.v_gap / 2.0
             };
     }
-    let pts: Vec<Point> = (0..n)
+    let pts: Vec<Point> = (0..count)
         .map(|v| {
             let nd = &nodes[v];
             let dy = if params.align_top {

@@ -27,8 +27,8 @@ impl Workspace {
     /// Adds an empty model of `kind`, named after its kind and a running number, and switches to it.
     pub fn add_model(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let n = doc.models().iter().filter(|m| m.1 == kind).count() + 1;
-        doc.add_model(Diagram::new(kind, format!("{}_{n}", kind.label())));
+        let number = doc.models().iter().filter(|m| m.1 == kind).count() + 1;
+        doc.add_model(Diagram::new(kind, format!("{}_{number}", kind.label())));
         self.say(
             tr!("shell.model_added", kind = kind.label().to_lowercase()),
             Tone::Info,

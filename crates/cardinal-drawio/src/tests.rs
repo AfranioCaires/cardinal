@@ -40,8 +40,8 @@ fn shape_of(element: &Element) -> &str {
     }
 }
 
-fn line_of(e: &Element) -> &Line {
-    e.line().expect("element should be a line")
+fn line_of(element: &Element) -> &Line {
+    element.line().expect("element should be a line")
 }
 
 const BOXES: &str = r#"
@@ -180,18 +180,18 @@ fn html_labels_become_plain_text() {
   <mxGeometry width="100" height="40" as="geometry" />
 </mxCell>"#;
     let page = one_page(&file(cells));
-    let a = by_id(&page.diagram, "a");
-    assert_eq!(a.text, "Hello\nWorld & more");
-    assert!(a.extra[keys::VALUE_HTML].contains("<b>more</b>"));
-    let b = by_id(&page.diagram, "b");
-    assert_eq!(b.text, "first\nsecond line");
-    assert_eq!(shape_of(b), "free_text");
-    let element = by_id(&page.diagram, "c");
+    let rich = by_id(&page.diagram, "a");
+    assert_eq!(rich.text, "Hello\nWorld & more");
+    assert!(rich.extra[keys::VALUE_HTML].contains("<b>more</b>"));
+    let divs = by_id(&page.diagram, "b");
+    assert_eq!(divs.text, "first\nsecond line");
+    assert_eq!(shape_of(divs), "free_text");
+    let plain = by_id(&page.diagram, "c");
     assert_eq!(
-        element.text, "a < b",
+        plain.text, "a < b",
         "without html=1 the value is plain text"
     );
-    assert!(!element.extra.contains_key(keys::VALUE_HTML));
+    assert!(!plain.extra.contains_key(keys::VALUE_HTML));
 }
 
 const EDGES: &str = r#"
@@ -234,13 +234,13 @@ fn edges_keep_ends_waypoints_arrows_and_labels() {
         6,
         "edge labels are folded into their line"
     );
-    let (s, element_id) = (by_id(diagram, "s").id, by_id(diagram, "t").id);
+    let (source, target) = (by_id(diagram, "s").id, by_id(diagram, "t").id);
 
     let e1 = by_id(diagram, "e1");
     let line = line_of(e1);
     assert_eq!(
         (line.a.element, line.line_end.element),
-        (Some(s), Some(element_id))
+        (Some(source), Some(target))
     );
     assert_eq!(line.line_end.marker, Marker::Triangle);
     assert_eq!(line.a.marker, Marker::FilledDiamond);

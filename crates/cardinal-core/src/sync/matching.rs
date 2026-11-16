@@ -13,11 +13,11 @@ pub(super) fn keys(
     trace: &BTreeMap<ElementId, Vec<ElementId>>,
 ) -> BTreeMap<String, ElementId> {
     let mut out = BTreeMap::new();
-    for e in &diagram.elements {
-        if e.table().is_none() {
+    for element in &diagram.elements {
+        if element.table().is_none() {
             continue;
         }
-        let k = match trace.get(&e.id).filter(|s| !s.is_empty()) {
+        let k = match trace.get(&element.id).filter(|s| !s.is_empty()) {
             Some(src) => {
                 let mut src = src.clone();
                 src.sort_unstable();
@@ -29,31 +29,31 @@ pub(super) fn keys(
                         .join(",")
                 )
             }
-            None => format!("name:{}", norm(&e.text)),
+            None => format!("name:{}", norm(&element.text)),
         };
         let text = if out.contains_key(&k) {
-            format!("{k}|{}", norm(&e.text))
+            format!("{k}|{}", norm(&element.text))
         } else {
             k
         };
-        out.insert(text, e.id);
+        out.insert(text, element.id);
     }
     out
 }
 
-pub(super) fn field_eq(a: &Field, field: &Field) -> bool {
-    norm(&a.name) == norm(&field.name)
-        && a.data_type == field.data_type
-        && a.complement == field.complement
-        && a.primary_key == field.primary_key
-        && a.unique == field.unique
+pub(super) fn field_eq(first: &Field, second: &Field) -> bool {
+    norm(&first.name) == norm(&second.name)
+        && first.data_type == second.data_type
+        && first.complement == second.complement
+        && first.primary_key == second.primary_key
+        && first.unique == second.unique
 }
 
-pub(super) fn table_eq(a: &Element, element: &Element) -> bool {
-    let (Some(ta), Some(tb)) = (a.table(), element.table()) else {
+pub(super) fn table_eq(first: &Element, second: &Element) -> bool {
+    let (Some(ta), Some(tb)) = (first.table(), second.table()) else {
         return false;
     };
-    norm(&a.text) == norm(&element.text)
+    norm(&first.text) == norm(&second.text)
         && ta.fields.len() == tb.fields.len()
         && ta
             .fields
@@ -74,9 +74,11 @@ pub(super) fn fk_sigs(
     key_of: &HashMap<ElementId, String>,
 ) -> BTreeMap<FkSig, (ElementId, usize)> {
     let mut out = BTreeMap::new();
-    for e in &diagram.elements {
-        let Some(table) = e.table() else { continue };
-        let Some(tk) = key_of.get(&e.id) else {
+    for element in &diagram.elements {
+        let Some(table) = element.table() else {
+            continue;
+        };
+        let Some(tk) = key_of.get(&element.id) else {
             continue;
         };
         for (ci, constraint) in table.constraints.iter().enumerate() {
@@ -99,7 +101,7 @@ pub(super) fn fk_sigs(
                     fields,
                     parent_key: pk.clone(),
                 },
-                (e.id, ci),
+                (element.id, ci),
             );
         }
     }

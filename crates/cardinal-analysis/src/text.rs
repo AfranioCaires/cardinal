@@ -13,17 +13,17 @@ pub use cardinal_core::text::fold;
 ///
 /// assert_eq!(key("  Natural_Persón "), "natural person");
 /// ```
-pub fn key(s: &str) -> String {
-    let text = fold(s);
+pub fn key(name: &str) -> String {
+    let text = fold(name);
     let mut out = String::with_capacity(text.len());
-    for w in text
+    for word in text
         .split(|c: char| c.is_whitespace() || matches!(c, '_' | '-' | '.'))
         .filter(|w| !w.is_empty())
     {
         if !out.is_empty() {
             out.push(' ');
         }
-        out.push_str(w);
+        out.push_str(word);
     }
     out
 }
@@ -32,8 +32,8 @@ pub fn key(s: &str) -> String {
 ///
 /// Words of three letters or fewer, and words not ending in `s`, are returned unchanged. The rules are heuristics meant to make two spellings of one name compare equal, not to produce correct dictionary forms.
 pub fn singular_word(text: &str) -> String {
-    let n = text.chars().count();
-    if n <= 3 || !text.ends_with('s') {
+    let count = text.chars().count();
+    if count <= 3 || !text.ends_with('s') {
         return text.to_string();
     }
     for (suf, rep) in [
@@ -76,21 +76,21 @@ pub fn singular_key(text: &str) -> String {
         .join(" ")
 }
 
-/// Edit distance between `a` and `b`, counted in `char`s (insertions, deletions and substitutions).
-pub fn levenshtein(a: &str, text: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = text.chars().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut cur = vec![0; b.len() + 1];
-    for i in 1..=a.len() {
+/// Edit distance between `from` and `to`, counted in `char`s (insertions, deletions and substitutions).
+pub fn levenshtein(from: &str, to: &str) -> usize {
+    let from: Vec<char> = from.chars().collect();
+    let to: Vec<char> = to.chars().collect();
+    let mut prev: Vec<usize> = (0..=to.len()).collect();
+    let mut cur = vec![0; to.len() + 1];
+    for i in 1..=from.len() {
         cur[0] = i;
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
+        for j in 1..=to.len() {
+            let cost = usize::from(from[i - 1] != to[j - 1]);
             cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
         }
         std::mem::swap(&mut prev, &mut cur);
     }
-    prev[b.len()]
+    prev[to.len()]
 }
 
 /// True when `name`, sanitized the way the SQL generator does, is a word that makes a poor identifier in some dialect.
@@ -101,9 +101,9 @@ pub fn is_reserved(name: &str) -> bool {
 
 pub use cardinal_sql::is_portable;
 
-/// `s` trimmed and wrapped in double quotes for use in a message, or the localized word for "unnamed" when it is blank.
-pub fn quoted(s: &str) -> String {
-    let text = s.trim();
+/// `name` trimmed and wrapped in double quotes for use in a message, or the localized word for "unnamed" when it is blank.
+pub fn quoted(name: &str) -> String {
+    let text = name.trim();
     if text.is_empty() {
         cardinal_i18n::tr!("analysis.unnamed").into()
     } else {

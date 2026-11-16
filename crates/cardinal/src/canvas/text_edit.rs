@@ -50,10 +50,10 @@ fn halfway(pts: &[Point]) -> Point {
     for w in pts.windows(2) {
         let len = w[0].distance(w[1]);
         if left <= len && len > 0.0 {
-            let t = left / len;
+            let progress = left / len;
             return Point::new(
-                w[0].x + (w[1].x - w[0].x) * t,
-                w[0].y + (w[1].y - w[0].y) * t,
+                w[0].x + (w[1].x - w[0].x) * progress,
+                w[0].y + (w[1].y - w[0].y) * progress,
             );
         }
         left -= len;
@@ -171,43 +171,45 @@ impl Workspace {
         };
         let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
         let blank = text.trim().is_empty();
-        let fit = |e: &mut cardinal_core::Element| {
-            let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
-            let (w, h) = edit::text_size(&e.text, size);
-            e.bounds = Rect::new(e.bounds.x, e.bounds.y, w, h);
+        let fit = |element: &mut cardinal_core::Element| {
+            let size = element.style.font.as_ref().map_or(12.0, |f| f.size);
+            let (w, h) = edit::text_size(&element.text, size);
+            element.bounds = Rect::new(element.bounds.x, element.bounds.y, w, h);
         };
         match draft.id {
             None if blank => {}
             None => {
                 let mut made = None;
-                doc.edit(tr!("canvas.edit.write_text"), |d| {
-                    let id = edit::create(d, ElementKind::Text, draft.at);
-                    if let Some(e) = d.get_mut(id) {
-                        e.text = text.clone();
-                        e.layer = layer;
-                        e.bounds.x = draft.at.x;
-                        e.bounds.y = draft.at.y;
-                        cardinal_core::extra::TextBox::None.store(&mut e.extra);
-                        fit(e);
+                doc.edit(tr!("canvas.edit.write_text"), |diagram| {
+                    let id = edit::create(diagram, ElementKind::Text, draft.at);
+                    if let Some(element) = diagram.get_mut(id) {
+                        element.text = text.clone();
+                        element.layer = layer;
+                        element.bounds.x = draft.at.x;
+                        element.bounds.y = draft.at.y;
+                        cardinal_core::extra::TextBox::None.store(&mut element.extra);
+                        fit(element);
                     }
-                    d.adopt(&[id]);
+                    diagram.adopt(&[id]);
                     made = Some(id);
                 });
                 doc.select(made.into_iter().collect());
             }
             Some(id) => {
-                let Some(e) = doc.diagram.get(id) else { return };
-                if e.text == text {
+                let Some(current) = doc.diagram.get(id) else {
+                    return;
+                };
+                if current.text == text {
                     cx.notify();
                     return;
                 }
-                let bare = edit::bare_text(&doc.diagram, e);
-                doc.edit(tr!("canvas.edit.write_text"), |d| {
+                let bare = edit::bare_text(&doc.diagram, current);
+                doc.edit(tr!("canvas.edit.write_text"), |diagram| {
                     if bare && blank {
-                        edit::delete(d, &[id]);
+                        edit::delete(diagram, &[id]);
                         return;
                     }
-                    if let Some(element) = d.get_mut(id) {
+                    if let Some(element) = diagram.get_mut(id) {
                         element.set_text(text.clone());
                         if bare {
                             fit(element);
@@ -230,20 +232,20 @@ impl Workspace {
         let doc = self
             .doc()
             .filter(|d| d.id == draft.doc && d.active_model == draft.model)?;
-        let z = doc.zoom;
-        let (x, y) = (doc.ox + draft.at.x * z, doc.oy + draft.at.y * z);
+        let zoom = doc.zoom;
+        let (x, y) = (doc.ox + draft.at.x * zoom, doc.oy + draft.at.y * zoom);
         Some(
             crate::workspace::actions::shield_canvas_keys(div())
                 .absolute()
                 .left(px(x))
                 .top(px(y))
-                .w(px((draft.width * z).max(MIN_EDITOR_W)))
+                .w(px((draft.width * zoom).max(MIN_EDITOR_W)))
                 .rounded(px(3.0))
                 .bg(tokens.sheet)
                 .border_1()
                 .border_color(tokens.accent)
                 .text_color(tokens.ink)
-                .text_size(px(draft.size * z))
+                .text_size(px(draft.size * zoom))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .capture_action(cx.listener(|this, _: &Escape, window, cx| {

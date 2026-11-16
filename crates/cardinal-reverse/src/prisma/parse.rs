@@ -78,27 +78,27 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
         let mut body: Vec<(usize, String)> = Vec::new();
         let mut closed = false;
         while i < lines.len() {
-            let l = lines[i].trim();
-            let n = i + 1;
+            let trimmed = lines[i].trim();
+            let line_number = i + 1;
             i += 1;
             if !opened {
-                if l == "{" {
+                if trimmed == "{" {
                     opened = true;
                     continue;
                 }
-                if l.is_empty() {
+                if trimmed.is_empty() {
                     continue;
                 }
                 return Err(syntax(
-                    n,
+                    line_number,
                     tr!("reverse.prisma.expected_brace", kw = kw, name = name),
                 ));
             }
-            if strip_comment(l).trim() == "}" {
+            if strip_comment(trimmed).trim() == "}" {
                 closed = true;
                 break;
             }
-            body.push((n, l.to_string()));
+            body.push((line_number, trimmed.to_string()));
         }
         if !closed {
             return Err(syntax(
@@ -109,9 +109,9 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
         let block_doc = std::mem::take(&mut doc).join("\n");
         match kw {
             "datasource" => {
-                for (_, l) in &body {
-                    let l = strip_comment(l);
-                    if let Some((k, v)) = l.split_once('=') {
+                for (_, text) in &body {
+                    let text = strip_comment(text);
+                    if let Some((k, v)) = text.split_once('=') {
                         if k.trim() == "provider" {
                             parsed.provider = unquote(v);
                         }
@@ -126,8 +126,8 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
             )),
             "enum" => {
                 let mut values = Vec::new();
-                for (_, l) in &body {
-                    let text = strip_comment(l).trim();
+                for (_, raw) in &body {
+                    let text = strip_comment(raw).trim();
                     if text.is_empty() || text.starts_with("@@") {
                         continue;
                     }
@@ -151,13 +151,13 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                 let mut fdoc: Vec<String> = Vec::new();
                 let mut j = 0;
                 while j < body.len() {
-                    let (n, l) = (body[j].0, body[j].1.clone());
+                    let (line_number, raw) = (body[j].0, body[j].1.clone());
                     j += 1;
-                    if l.starts_with("///") {
-                        fdoc.push(l.trim_start_matches('/').trim().to_string());
+                    if raw.starts_with("///") {
+                        fdoc.push(raw.trim_start_matches('/').trim().to_string());
                         continue;
                     }
-                    let mut code = strip_comment(&l).trim().to_string();
+                    let mut code = strip_comment(&raw).trim().to_string();
                     let depth = |s: &str| {
                         s.chars().filter(|c| matches!(c, '(' | '[')).count() as i64
                             - s.chars().filter(|c| matches!(c, ')' | ']')).count() as i64
@@ -171,8 +171,8 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                         continue;
                     }
                     if code.starts_with("@@") {
-                        for t in split_top(&code, char::is_whitespace) {
-                            block.push(parse_attr(&t));
+                        for token in split_top(&code, char::is_whitespace) {
+                            block.push(parse_attr(&token));
                         }
                         fdoc.clear();
                         continue;
@@ -180,15 +180,15 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                     let toks = split_top(&code, char::is_whitespace);
                     if toks.len() < 2 {
                         return Err(syntax(
-                            n,
+                            line_number,
                             tr!("reverse.prisma.field_no_type", field = toks[0], name = name),
                         ));
                     }
                     let mut ty = toks[1].clone();
                     let mut optional = false;
                     let mut list = false;
-                    if let Some(t) = ty.strip_suffix('?') {
-                        ty = t.to_string();
+                    if let Some(stripped) = ty.strip_suffix('?') {
+                        ty = stripped.to_string();
                         optional = true;
                     }
                     if let Some(text) = ty.strip_suffix("[]") {
@@ -207,7 +207,7 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                         list,
                         attrs,
                         doc: std::mem::take(&mut fdoc).join("\n"),
-                        line: n,
+                        line: line_number,
                     });
                 }
                 parsed.models.push(PModel {

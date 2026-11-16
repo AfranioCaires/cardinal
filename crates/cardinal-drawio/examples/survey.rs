@@ -19,8 +19,8 @@ fn main() -> ExitCode {
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "drawio" || x == "xml"))
             .collect(),
-        Err(e) => {
-            eprintln!("{}: {e}", dir.display());
+        Err(error) => {
+            eprintln!("{}: {error}", dir.display());
             return ExitCode::FAILURE;
         }
     };
@@ -33,17 +33,17 @@ fn main() -> ExitCode {
     for path in &files {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) => {
-                println!("{name:<70} read error: {e}");
+            Ok(text) => text,
+            Err(error) => {
+                println!("{name:<70} read error: {error}");
                 failures += 1;
                 continue;
             }
         };
         let pages = match cardinal_drawio::read(&text) {
-            Ok(p) => p,
-            Err(e) => {
-                println!("{name:<70} ERROR: {e}");
+            Ok(pages) => pages,
+            Err(error) => {
+                println!("{name:<70} ERROR: {error}");
                 failures += 1;
                 continue;
             }
@@ -69,18 +69,18 @@ fn main() -> ExitCode {
         }
         let again = cardinal_drawio::read(&written);
         let trip = match &again {
-            Ok(b) if *b == pages => "identical".to_string(),
-            Ok(b)
-                if count(b, false) == count(&pages, false)
-                    && count(b, true) == count(&pages, true) =>
+            Ok(back) if *back == pages => "identical".to_string(),
+            Ok(back)
+                if count(back, false) == count(&pages, false)
+                    && count(back, true) == count(&pages, true) =>
             {
                 format!(
                     "counts ok, {} page(s) differ",
-                    b.iter().zip(&pages).filter(|(x, y)| x != y).count()
+                    back.iter().zip(&pages).filter(|(x, y)| x != y).count()
                 )
             }
-            Ok(b) => format!("MISMATCH {}/{}", count(b, false), count(b, true)),
-            Err(e) => format!("ERROR {e}"),
+            Ok(back) => format!("MISMATCH {}/{}", count(back, false), count(back, true)),
+            Err(error) => format!("ERROR {error}"),
         };
         if !trip.starts_with("identical") && !trip.starts_with("counts ok") {
             failures += 1;
@@ -93,9 +93,9 @@ fn main() -> ExitCode {
             warnings
         );
         if std::env::var("SURVEY_VERBOSE").is_ok() {
-            for p in &pages {
-                for w in &p.warnings {
-                    println!("    [{}] {w}", p.name);
+            for page in &pages {
+                for warning in &page.warnings {
+                    println!("    [{}] {warning}", page.name);
                 }
             }
         }

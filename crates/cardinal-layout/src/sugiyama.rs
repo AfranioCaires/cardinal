@@ -44,22 +44,22 @@ pub fn layout_anchored(
     edges: &[(usize, usize)],
     params: &Params,
 ) -> Vec<Point> {
-    let n = sizes.len();
-    let mut out = vec![Point::default(); n];
-    if n == 0 {
+    let count = sizes.len();
+    let mut out = vec![Point::default(); count];
+    if count == 0 {
         return out;
     }
-    let mut parent: Vec<usize> = (0..n).collect();
-    fn find(p: &mut [usize], mut x: usize) -> usize {
-        while p[x] != x {
-            p[x] = p[p[x]];
-            x = p[x];
+    let mut parent: Vec<usize> = (0..count).collect();
+    fn find(parents: &mut [usize], mut x: usize) -> usize {
+        while parents[x] != x {
+            parents[x] = parents[parents[x]];
+            x = parents[x];
         }
         x
     }
-    for &(a, b) in edges {
-        if a < n && b < n {
-            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+    for &(from, to) in edges {
+        if from < count && to < count {
+            let (ra, rb) = (find(&mut parent, from), find(&mut parent, to));
             if ra != rb {
                 let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
                 parent[hi] = lo;
@@ -67,13 +67,13 @@ pub fn layout_anchored(
         }
     }
     let mut comps: Vec<Vec<usize>> = Vec::new();
-    let mut comp_of_root: Vec<Option<usize>> = vec![None; n];
-    for v in 0..n {
-        let r = find(&mut parent, v);
-        match comp_of_root[r] {
-            Some(c) => comps[c].push(v),
+    let mut comp_of_root: Vec<Option<usize>> = vec![None; count];
+    for v in 0..count {
+        let root = find(&mut parent, v);
+        match comp_of_root[root] {
+            Some(slot) => comps[slot].push(v),
             None => {
-                comp_of_root[r] = Some(comps.len());
+                comp_of_root[root] = Some(comps.len());
                 comps.push(vec![v]);
             }
         }
@@ -82,7 +82,7 @@ pub fn layout_anchored(
 
     let mut placed: Vec<(Vec<usize>, Vec<Point>, f32, f32)> = Vec::new();
     for comp in comps {
-        let mut local = vec![usize::MAX; n];
+        let mut local = vec![usize::MAX; count];
         for (i, &v) in comp.iter().enumerate() {
             local[v] = i;
         }
@@ -91,7 +91,9 @@ pub fn layout_anchored(
         let canchors: Vec<f32> = comp.iter().map(|&v| anchors[v]).collect();
         let cedges: Vec<(usize, usize)> = edges
             .iter()
-            .filter(|(a, b)| *a < n && *b < n && local[*a] != usize::MAX && local[*b] != usize::MAX)
+            .filter(|(a, b)| {
+                *a < count && *b < count && local[*a] != usize::MAX && local[*b] != usize::MAX
+            })
             .map(|&(a, b)| (local[a], local[b]))
             .collect();
         let (pts, w, h) = layout_component(&csizes, &canchors, &cedges, params);

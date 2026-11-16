@@ -17,8 +17,8 @@ pub(crate) fn looks_like(lines: &[String]) -> bool {
     })
 }
 
-fn macro_name(l: &str) -> &str {
-    let text = l.trim();
+fn macro_name(line: &str) -> &str {
+    let text = line.trim();
     match text.find('(') {
         Some(i)
             if text[..i]
@@ -34,8 +34,8 @@ fn macro_name(l: &str) -> &str {
 /// The element kind a C4 macro draws, and for a boundary whether it frames a container. Besides the macros
 /// [`MACROS`](cardinal_core::c4::MACROS) lists, it reads their variants: `_Ext` and `Db` ones, deployment nodes.
 fn kind_of(name: &str) -> Option<(C4, bool)> {
-    if let Some(k) = from_macro(name) {
-        return Some(k);
+    if let Some(found) = from_macro(name) {
+        return Some(found);
     }
     let ext = name.contains("_Ext");
     let db = name.contains("Db");
@@ -72,19 +72,19 @@ fn args(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut quote, mut depth) = (false, 0);
-    for c in inner.chars() {
-        match c {
+    for character in inner.chars() {
+        match character {
             '"' => quote = !quote,
             '(' if !quote => {
                 depth += 1;
-                cur.push(c);
+                cur.push(character);
             }
             ')' if !quote => {
                 depth -= 1;
-                cur.push(c);
+                cur.push(character);
             }
             ',' if !quote && depth == 0 => out.push(std::mem::take(&mut cur)),
-            _ => cur.push(c),
+            _ => cur.push(character),
         }
     }
     out.push(cur);
@@ -122,50 +122,50 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     let mut nodes: Vec<Node> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
     let mut rels: Vec<(String, String, String, bool, bool)> = Vec::new();
-    for l in lines {
-        let l = l.trim();
-        if l.starts_with('}') {
+    for line in lines {
+        let line = line.trim();
+        if line.starts_with('}') {
             stack.pop();
             continue;
         }
-        let m = macro_name(l);
-        if m.starts_with("Rel") || m.starts_with("BiRel") {
-            let a = args(l);
-            if a.len() >= 2 {
-                let mut label = a.get(2).cloned().unwrap_or_default();
-                if let Some(t) = a.get(3).filter(|t| !t.is_empty()) {
-                    label = format!("{label}\n[{t}]");
+        let call = macro_name(line);
+        if call.starts_with("Rel") || call.starts_with("BiRel") {
+            let arguments = args(line);
+            if arguments.len() >= 2 {
+                let mut label = arguments.get(2).cloned().unwrap_or_default();
+                if let Some(tech) = arguments.get(3).filter(|t| !t.is_empty()) {
+                    label = format!("{label}\n[{tech}]");
                 }
                 rels.push((
-                    a[0].clone(),
-                    a[1].clone(),
+                    arguments[0].clone(),
+                    arguments[1].clone(),
                     label,
-                    m.contains("Back"),
-                    m.starts_with("BiRel"),
+                    call.contains("Back"),
+                    call.starts_with("BiRel"),
                 ));
             }
             continue;
         }
-        let Some((kind, container)) = kind_of(m) else {
+        let Some((kind, container)) = kind_of(call) else {
             continue;
         };
-        let a = args(l);
-        let Some(alias) = a.first().cloned() else {
+        let arguments = args(line);
+        let Some(alias) = arguments.first().cloned() else {
             continue;
         };
-        let label = a.get(1).cloned().unwrap_or_else(|| alias.clone());
+        let label = arguments.get(1).cloned().unwrap_or_else(|| alias.clone());
         // Containers and components take a technology before the description.
         let with_tech = matches!(kind, C4::Container | C4::Component | C4::Database)
-            && !m.starts_with("System");
+            && !call.starts_with("System");
         let (tech, desc) = if with_tech {
             (
-                a.get(2).cloned().unwrap_or_default(),
-                a.get(3).cloned().unwrap_or_default(),
+                arguments.get(2).cloned().unwrap_or_default(),
+                arguments.get(3).cloned().unwrap_or_default(),
             )
         } else if kind == C4::Boundary {
             (String::new(), String::new())
         } else {
-            (String::new(), a.get(2).cloned().unwrap_or_default())
+            (String::new(), arguments.get(2).cloned().unwrap_or_default())
         };
         let text = if desc.is_empty() {
             label
@@ -181,7 +181,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             parent: stack.last().copied(),
             rect: Rect::default(),
         });
-        if l.trim_end().ends_with('{') {
+        if line.trim_end().ends_with('{') {
             stack.push(nodes.len() - 1);
         }
     }
@@ -191,9 +191,13 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     let find = |a: &str| nodes.iter().position(|n| n.alias == a);
     let lines: Vec<RelLine> = rels
         .iter()
-        .filter_map(|(a, b, text, back, both)| {
-            let (a, b) = (find(a)?, find(b)?);
-            let (from, to) = if *back { (b, a) } else { (a, b) };
+        .filter_map(|(source, target, text, back, both)| {
+            let (source, target) = (find(source)?, find(target)?);
+            let (from, to) = if *back {
+                (target, source)
+            } else {
+                (source, target)
+            };
             Some(RelLine {
                 from,
                 to,
@@ -202,16 +206,21 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             })
         })
         .collect();
-    for n in nodes.iter_mut() {
-        let longest = n.text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-        let rows = n.text.lines().count().max(1) as f32;
+    for node in nodes.iter_mut() {
+        let longest = node
+            .text
+            .lines()
+            .map(|l| l.chars().count())
+            .max()
+            .unwrap_or(0) as f32;
+        let rows = node.text.lines().count().max(1) as f32;
         let w = (longest * 7.0 + 40.0).clamp(160.0, 300.0);
         let wraps = (longest * 7.0 + 40.0) / 300.0;
         let h = 70.0
             + rows * 18.0
             + wraps.floor() * 18.0
-            + if n.kind == C4::Person { 40.0 } else { 0.0 };
-        n.rect = Rect::new(0.0, 0.0, w, h);
+            + if node.kind == C4::Person { 40.0 } else { 0.0 };
+        node.rect = Rect::new(0.0, 0.0, w, h);
     }
     layout(&mut nodes, &lines, None);
     place(&mut nodes, None, 40.0, 40.0);
@@ -220,13 +229,13 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     let mut ids: Vec<Option<ElementId>> = vec![None; nodes.len()];
     // Outer boundaries first so they sit behind what they hold.
     let depth = |i: usize| {
-        let mut n = 0;
+        let mut count = 0;
         let mut at = nodes[i].parent;
-        while let Some(p) = at {
-            n += 1;
-            at = nodes[p].parent;
+        while let Some(parent) = at {
+            count += 1;
+            at = nodes[parent].parent;
         }
-        n
+        count
     };
     let mut order: Vec<usize> = (0..nodes.len()).collect();
     order.sort_by_key(|&i| (nodes[i].kind != C4::Boundary, depth(i)));
@@ -251,15 +260,15 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         }
         ids[i] = Some(id);
     }
-    for r in &lines {
+    for rel in &lines {
         let mut line = Line::default();
-        line.a.element = ids[r.from];
-        line.line_end.element = ids[r.to];
+        line.a.element = ids[rel.from];
+        line.line_end.element = ids[rel.to];
         line.line_end.arrow = true;
-        line.a.arrow = r.both;
+        line.a.arrow = rel.both;
         line.smart = true;
         line.dashed = true;
-        diagram.add(ElementKind::Line(line), Rect::default(), r.text.clone());
+        diagram.add(ElementKind::Line(line), Rect::default(), rel.text.clone());
     }
     Some(diagram)
 }
@@ -280,23 +289,23 @@ fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
     let kids: Vec<usize> = (0..nodes.len())
         .filter(|&i| nodes[i].parent == parent)
         .collect();
-    for &k in &kids {
-        if nodes[k].kind == C4::Boundary {
-            layout(nodes, lines, Some(k));
+    for &child in &kids {
+        if nodes[child].kind == C4::Boundary {
+            layout(nodes, lines, Some(child));
         }
     }
     let index = |i: usize| kids.iter().position(|&k| k == i);
     let mut edges = Vec::new();
-    for r in lines {
-        let (Some(a), Some(b)) = (
-            top_under(nodes, parent, r.from),
-            top_under(nodes, parent, r.to),
+    for rel in lines {
+        let (Some(source), Some(target)) = (
+            top_under(nodes, parent, rel.from),
+            top_under(nodes, parent, rel.to),
         ) else {
             continue;
         };
-        if let (Some(a), Some(b)) = (index(a), index(b)) {
-            if a != b && !edges.contains(&(a, b)) {
-                edges.push((a, b));
+        if let (Some(source), Some(target)) = (index(source), index(target)) {
+            if source != target && !edges.contains(&(source, target)) {
+                edges.push((source, target));
             }
         }
     }
@@ -315,18 +324,18 @@ fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
             horizontal: false,
         },
     );
-    for (&k, point) in kids.iter().zip(&pos) {
-        nodes[k].rect.x = point.x;
-        nodes[k].rect.y = point.y;
+    for (&child, point) in kids.iter().zip(&pos) {
+        nodes[child].rect.x = point.x;
+        nodes[child].rect.y = point.y;
     }
-    if let Some(b) = parent {
+    if let Some(boundary) = parent {
         let (mut w, mut h) = (220.0f32, 80.0f32);
-        for &k in &kids {
-            w = w.max(nodes[k].rect.right() + 2.0 * PAD);
-            h = h.max(nodes[k].rect.bottom() + PAD + FOOT);
+        for &child in &kids {
+            w = w.max(nodes[child].rect.right() + 2.0 * PAD);
+            h = h.max(nodes[child].rect.bottom() + PAD + FOOT);
         }
-        nodes[b].rect.w = w;
-        nodes[b].rect.h = h;
+        nodes[boundary].rect.w = w;
+        nodes[boundary].rect.h = h;
     }
 }
 
@@ -335,12 +344,12 @@ fn place(nodes: &mut [Node], parent: Option<usize>, x: f32, y: f32) {
     let kids: Vec<usize> = (0..nodes.len())
         .filter(|&i| nodes[i].parent == parent)
         .collect();
-    for k in kids {
-        nodes[k].rect.x += x;
-        nodes[k].rect.y += y;
-        if nodes[k].kind == C4::Boundary {
-            let (bx, by) = (nodes[k].rect.x + PAD, nodes[k].rect.y + PAD);
-            place(nodes, Some(k), bx, by);
+    for child in kids {
+        nodes[child].rect.x += x;
+        nodes[child].rect.y += y;
+        if nodes[child].kind == C4::Boundary {
+            let (bx, by) = (nodes[child].rect.x + PAD, nodes[child].rect.y + PAD);
+            place(nodes, Some(child), bx, by);
         }
     }
 }

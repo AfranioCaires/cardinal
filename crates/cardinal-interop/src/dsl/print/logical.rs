@@ -9,7 +9,7 @@ use crate::graph;
 ///
 /// Separator rows are ignored. A table whose constraints equal these is printed with flags on its fields and no constraint lines, and the builder recreates them.
 pub(crate) fn derived_constraints(fields: &[Field]) -> Vec<Constraint> {
-    let mut v = Vec::new();
+    let mut constraints = Vec::new();
     let pk: Vec<usize> = fields
         .iter()
         .enumerate()
@@ -17,7 +17,7 @@ pub(crate) fn derived_constraints(fields: &[Field]) -> Vec<Constraint> {
         .map(|(i, _)| i)
         .collect();
     if !pk.is_empty() {
-        v.push(Constraint {
+        constraints.push(Constraint {
             kind: ConstraintKind::PrimaryKey,
             fields: pk,
             ..Default::default()
@@ -25,30 +25,30 @@ pub(crate) fn derived_constraints(fields: &[Field]) -> Vec<Constraint> {
     }
     for (i, field) in fields.iter().enumerate() {
         if field.unique && !field.separator {
-            v.push(Constraint {
+            constraints.push(Constraint {
                 kind: ConstraintKind::Unique,
                 fields: vec![i],
                 ..Default::default()
             });
         }
     }
-    v
+    constraints
 }
 
 /// Writes field `i` by name, or as `#i` when the name is empty, a separator or not unique in the table.
 fn col_ref(table: &Table, i: usize) -> String {
     match table.fields.get(i) {
-        Some(f)
-            if !f.separator
-                && !f.name.is_empty()
+        Some(field)
+            if !field.separator
+                && !field.name.is_empty()
                 && table
                     .fields
                     .iter()
-                    .filter(|x| !x.separator && x.name == f.name)
+                    .filter(|x| !x.separator && x.name == field.name)
                     .count()
                     == 1 =>
         {
-            field_name(&f.name)
+            field_name(&field.name)
         }
         _ => format!("#{i}"),
     }
@@ -81,23 +81,24 @@ fn fk_lines(diagram: &Diagram) -> HashSet<ElementId> {
 pub(super) fn logical(diagram: &Diagram) -> String {
     let mut text = String::new();
     header(&mut text, diagram, "logical");
-    for (e, t) in graph::tables(diagram) {
+    for (element, table) in graph::tables(diagram) {
         text.push('\n');
-        text.push_str(&format!("table {}", name(&e.text)));
-        clauses(&mut text, &e.notes, &e.dictionary);
-        let derived = t.constraints == derived_constraints(&t.fields);
-        if t.fields.is_empty() && derived {
+        text.push_str(&format!("table {}", name(&element.text)));
+        clauses(&mut text, &element.notes, &element.dictionary);
+        let derived = table.constraints == derived_constraints(&table.fields);
+        if table.fields.is_empty() && derived {
             text.push_str(";\n");
             continue;
         }
         text.push_str(" {\n");
-        let covered = |i: usize, k: ConstraintKind| {
+        let covered = |i: usize, kind: ConstraintKind| {
             !derived
-                && t.constraints
+                && table
+                    .constraints
                     .iter()
-                    .any(|c| c.kind == k && c.fields.contains(&i))
+                    .any(|c| c.kind == kind && c.fields.contains(&i))
         };
-        for (i, field) in t.fields.iter().enumerate() {
+        for (i, field) in table.fields.iter().enumerate() {
             if field.separator {
                 text.push_str("  separator;\n");
                 continue;
@@ -122,65 +123,73 @@ pub(super) fn logical(diagram: &Diagram) -> String {
             text.push_str(";\n");
         }
         if !derived {
-            let has_pk = t
+            let has_pk = table
                 .constraints
                 .iter()
                 .any(|c| c.kind == ConstraintKind::PrimaryKey);
-            let derives = t.fields.iter().enumerate().any(|(i, f)| {
-                !f.separator
-                    && ((f.primary_key && !has_pk)
-                        || (f.unique && !covered(i, ConstraintKind::Unique)))
+            let derives = table.fields.iter().enumerate().any(|(i, field)| {
+                !field.separator
+                    && ((field.primary_key && !has_pk)
+                        || (field.unique && !covered(i, ConstraintKind::Unique)))
             });
-            if t.constraints.is_empty() {
+            if table.constraints.is_empty() {
                 text.push_str("  no constraints;\n");
             }
-            if !t.constraints.is_empty() && derives {
+            if !table.constraints.is_empty() && derives {
                 text.push_str("  explicit constraints;\n");
             }
-            for c in &t.constraints {
-                match c.kind {
+            for constraint in &table.constraints {
+                match constraint.kind {
                     ConstraintKind::PrimaryKey => {
-                        text.push_str(&format!("  pk {}", cols(t, &c.fields)))
+                        text.push_str(&format!("  pk {}", cols(table, &constraint.fields)))
                     }
                     ConstraintKind::Unique => {
-                        text.push_str(&format!("  unique {}", cols(t, &c.fields)))
+                        text.push_str(&format!("  unique {}", cols(table, &constraint.fields)))
                     }
                     ConstraintKind::ForeignKey => {
-                        text.push_str(&format!("  fk {}", cols(t, &c.fields)));
-                        let target = c.references.and_then(|r| diagram.get(r));
-                        if let Some((p, pt)) = target.and_then(|p| Some((p, p.table()?))) {
-                            text.push_str(&format!(" -> {}", name(&p.text)));
-                            if !c.referenced_fields.is_empty() {
-                                text.push_str(&format!(" {}", cols(pt, &c.referenced_fields)));
+                        text.push_str(&format!("  fk {}", cols(table, &constraint.fields)));
+                        let target = constraint.references.and_then(|r| diagram.get(r));
+                        if let Some((referenced, pt)) = target.and_then(|p| Some((p, p.table()?))) {
+                            text.push_str(&format!(" -> {}", name(&referenced.text)));
+                            if !constraint.referenced_fields.is_empty() {
+                                text.push_str(&format!(
+                                    " {}",
+                                    cols(pt, &constraint.referenced_fields)
+                                ));
                             }
                         }
-                        if !c.on_delete.is_empty() {
-                            text.push_str(&format!(" on delete {}", quote(&c.on_delete)));
+                        if !constraint.on_delete.is_empty() {
+                            text.push_str(&format!(" on delete {}", quote(&constraint.on_delete)));
                         }
-                        if !c.on_update.is_empty() {
-                            text.push_str(&format!(" on update {}", quote(&c.on_update)));
+                        if !constraint.on_update.is_empty() {
+                            text.push_str(&format!(" on update {}", quote(&constraint.on_update)));
                         }
                     }
                 }
-                if !c.name.is_empty() {
-                    text.push_str(&format!(" name {}", quote(&c.name)));
+                if !constraint.name.is_empty() {
+                    text.push_str(&format!(" name {}", quote(&constraint.name)));
                 }
-                if c.kind == ConstraintKind::ForeignKey {
-                    if let Some(element_id) = c
+                if constraint.kind == ConstraintKind::ForeignKey {
+                    if let Some(element_id) = constraint
                         .references
                         .filter(|r| diagram.get(*r).is_some_and(|x| x.table().is_some()))
                     {
-                        if element_id != e.id {
-                            let has_line = c
+                        if element_id != element.id {
+                            let has_line = constraint
                                 .line
                                 .and_then(|l| diagram.get(l))
                                 .is_some_and(|l| l.line().is_some());
                             if !has_line {
                                 text.push_str(" no link");
                             } else {
-                                let (a, b) = graph::fk_cards(diagram, e.id, c);
-                                if (a, b) != (Card::ZeroMany, Card::OneOne) {
-                                    text.push_str(&format!(" cardinality {} {}", card(a), card(b)));
+                                let (child_card, parent_card) =
+                                    graph::fk_cards(diagram, element.id, constraint);
+                                if (child_card, parent_card) != (Card::ZeroMany, Card::OneOne) {
+                                    text.push_str(&format!(
+                                        " cardinality {} {}",
+                                        card(child_card),
+                                        card(parent_card)
+                                    ));
                                 }
                             }
                         }
@@ -199,25 +208,21 @@ pub(super) fn logical(diagram: &Diagram) -> String {
         .filter(|e| e.line().is_some() && !used.contains(&e.id))
     {
         let Some(line) = le.line() else { continue };
-        let (Some(a), Some(element)) = (
+        let (Some(from), Some(to)) = (
             line.a.element.and_then(|x| diagram.get(x)),
             line.line_end.element.and_then(|x| diagram.get(x)),
         ) else {
             continue;
         };
-        if a.table().is_none() || element.table().is_none() {
+        if from.table().is_none() || to.table().is_none() {
             continue;
         }
         if first {
             text.push('\n');
             first = false;
         }
-        text.push_str(&format!(
-            "link {} -- {}",
-            name(&a.text),
-            name(&element.text)
-        ));
-        let (ca, cb) = graph::line_cards(diagram, le.id, a.id);
+        text.push_str(&format!("link {} -- {}", name(&from.text), name(&to.text)));
+        let (ca, cb) = graph::line_cards(diagram, le.id, from.id);
         if ca.is_some() || cb.is_some() {
             text.push_str(&format!(
                 " cardinality {} {}",

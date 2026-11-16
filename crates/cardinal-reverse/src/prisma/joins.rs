@@ -21,46 +21,47 @@ pub(super) fn add_implicit_joins(parsed: &Parsed, schema: &mut Schema, warnings:
             .map(unquote)
     };
     let mut joins: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for m in &parsed.models {
-        for f in m.fields.iter().filter(|f| {
-            f.list
-                && f.attr("relation")
+    for p_model in &parsed.models {
+        for p_field in p_model.fields.iter().filter(|p_field| {
+            p_field.list
+                && p_field
+                    .attr("relation")
                     .and_then(|a| a.arg("fields", None))
                     .is_none()
         }) {
-            let Some(other) = model(&f.ty) else {
+            let Some(other) = model(&p_field.ty) else {
                 continue;
             };
-            let name = rel_name(f);
+            let name = rel_name(p_field);
             let back = other.fields.iter().find(|g| {
                 g.list
-                    && g.ty == m.name
+                    && g.ty == p_model.name
                     && rel_name(g) == name
-                    && !(other.name == m.name && g.name == f.name)
+                    && !(other.name == p_model.name && g.name == p_field.name)
             });
             if back.is_none() {
                 continue;
             }
-            let (a, b) = if m.name <= other.name {
-                (m.name.clone(), other.name.clone())
+            let (first, second) = if p_model.name <= other.name {
+                (p_model.name.clone(), other.name.clone())
             } else {
-                (other.name.clone(), m.name.clone())
+                (other.name.clone(), p_model.name.clone())
             };
-            let rname = name.unwrap_or_else(|| format!("{a}To{b}"));
-            joins.entry(rname).or_insert((a, b));
+            let rname = name.unwrap_or_else(|| format!("{first}To{second}"));
+            joins.entry(rname).or_insert((first, second));
         }
     }
-    for (rname, (a, text)) in joins {
-        let (Some(ma), Some(mb)) = (model(&a), model(&text)) else {
+    for (rname, (first, second)) in joins {
+        let (Some(ma), Some(mb)) = (model(&first), model(&second)) else {
             continue;
         };
-        let id_of = |m: &PModel| -> Option<(String, String)> {
-            let p_field = m.fields.iter().find(|f| f.attr("id").is_some())?;
-            let schema_table = schema.tables.iter().find(|t| t.name == m.db_name())?;
-            let c = schema_table.column(&p_field.db_name())?;
+        let id_of = |p_model: &PModel| -> Option<(String, String)> {
+            let p_field = p_model.fields.iter().find(|f| f.attr("id").is_some())?;
+            let schema_table = schema.tables.iter().find(|t| t.name == p_model.db_name())?;
+            let index = schema_table.column(&p_field.db_name())?;
             Some((
-                schema_table.columns[c].name.clone(),
-                cardinal_core::model::referencing_type(&schema_table.columns[c].data_type),
+                schema_table.columns[index].name.clone(),
+                cardinal_core::model::referencing_type(&schema_table.columns[index].data_type),
             ))
         };
         let (Some((ida, ta)), Some((idb, tb))) = (id_of(ma), id_of(mb)) else {
@@ -70,8 +71,8 @@ pub(super) fn add_implicit_joins(parsed: &Parsed, schema: &mut Schema, warnings:
         let name = format!("_{rname}");
         warnings.push(tr!(
             "reverse.prisma.implicit_join",
-            a = a,
-            b = text,
+            a = first,
+            b = second,
             name = name
         ));
         schema.tables.push(SchemaTable {

@@ -21,15 +21,18 @@ fn rules(diagram: &Diagram) -> Vec<(RuleId, String)> {
 #[test]
 fn rich_conceptual() {
     let diagram = open("rich.brM3");
-    let f = validate(&diagram, &Config::default());
-    for x in &f {
+    let findings = validate(&diagram, &Config::default());
+    for x in &findings {
         eprintln!("{:?} {:?} {}", x.severity, x.rule, x.message);
     }
-    let r: Vec<RuleId> = f.iter().map(|x| x.rule).collect();
-    assert!(!r.contains(&RuleId::EntityWithoutIdentifier));
-    assert!(r.contains(&RuleId::MultivaluedAttribute));
-    assert!(r.contains(&RuleId::ManyToManyWithAttributes));
-    assert!(f.iter().all(|x| x.severity != Severity::Error), "{f:#?}");
+    let rule_ids: Vec<RuleId> = findings.iter().map(|x| x.rule).collect();
+    assert!(!rule_ids.contains(&RuleId::EntityWithoutIdentifier));
+    assert!(rule_ids.contains(&RuleId::MultivaluedAttribute));
+    assert!(rule_ids.contains(&RuleId::ManyToManyWithAttributes));
+    assert!(
+        findings.iter().all(|x| x.severity != Severity::Error),
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -39,12 +42,13 @@ fn small_conceptual_files() {
         "{:?}",
         rules(&open("conceitual_pessoa.brM3"))
     );
-    let r = rules(&open("conceitual_relacionamento.brM3"));
+    let found = rules(&open("conceitual_relacionamento.brM3"));
     assert!(
-        r.iter()
+        found
+            .iter()
             .all(|(id, _)| *id != RuleId::RelationshipFewLinks
                 && *id != RuleId::LinkWithoutCardinality),
-        "{r:?}"
+        "{found:?}"
     );
     assert!(rules(&open("conceitual_legenda.brM3")).is_empty());
 }
@@ -52,14 +56,16 @@ fn small_conceptual_files() {
 #[test]
 fn logical_file() {
     for name in ["logico_funcionario.brM3", "template1.xml"] {
-        let r = rules(&open(name));
-        eprintln!("{name}: {r:#?}");
-        assert!(r
+        let found = rules(&open(name));
+        eprintln!("{name}: {found:#?}");
+        assert!(found
             .iter()
             .any(|(id, m)| *id == RuleId::TableWithoutPrimaryKey && m.contains("Dependente")));
-        assert!(r
+        assert!(found
             .iter()
             .any(|(id, m)| *id == RuleId::NonPortableName && m.contains("Funcionário")));
-        assert!(r.iter().all(|(id, _)| *id != RuleId::ForeignKeyMismatch));
+        assert!(found
+            .iter()
+            .all(|(id, _)| *id != RuleId::ForeignKeyMismatch));
     }
 }

@@ -48,8 +48,8 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
     let landscape = bounds.w > bounds.h;
     let (pw, ph) = if landscape { (A4.1, A4.0) } else { A4 };
     let (aw, ah) = (pw - 2.0 * MARGIN, ph - 2.0 * MARGIN - HEADER);
-    let s = (aw / bounds.w.max(1.0)).min(ah / bounds.h.max(1.0)).min(PX);
-    let ox = MARGIN + (aw - bounds.w * s) / 2.0;
+    let scale = (aw / bounds.w.max(1.0)).min(ah / bounds.h.max(1.0)).min(PX);
+    let ox = MARGIN + (aw - bounds.w * scale) / 2.0;
     let oy = MARGIN + HEADER;
 
     let mut page = Page {
@@ -92,12 +92,12 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
 
     page.op("q");
     page.op(format!(
-        "{s} 0 0 {s} {} {} cm",
-        ox - bounds.x * s,
-        oy - bounds.y * s
+        "{scale} 0 0 {scale} {} {} cm",
+        ox - bounds.x * scale,
+        oy - bounds.y * scale
     ));
-    for p in &prims {
-        match p {
+    for prim in &prims {
+        match prim {
             Prim::Rect {
                 r,
                 fill,
@@ -121,9 +121,9 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
                 page.paint(fill, stroke, *closed);
             }
             Prim::Text(tp) => page.label(tp),
-            Prim::Clip(Some(r)) => {
+            Prim::Clip(Some(clip)) => {
                 page.op("q");
-                page.rect(r, 0.0);
+                page.rect(clip, 0.0);
                 page.op("W n");
             }
             Prim::Clip(None) => page.op("Q"),
@@ -172,11 +172,11 @@ fn assemble(pw: f32, ph: f32, content: &[u8], title: &str, images: &[images::Sou
     stream.extend_from_slice(content);
     stream.extend_from_slice(b"\nendstream");
     objs.push(stream);
-    for f in Font::ALL {
+    for font in Font::ALL {
         objs.push(
             format!(
                 "<< /Type /Font /Subtype /Type1 /BaseFont /{} /Encoding /WinAnsiEncoding >>",
-                f.2
+                font.2
             )
             .into_bytes(),
         );
@@ -190,18 +190,18 @@ fn assemble(pw: f32, ph: f32, content: &[u8], title: &str, images: &[images::Sou
 
     let mut out = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offsets = Vec::new();
-    for (i, o) in objs.iter().enumerate() {
+    for (i, object) in objs.iter().enumerate() {
         offsets.push(out.len());
         out.extend(format!("{} 0 obj\n", i + 1).into_bytes());
-        out.extend_from_slice(o);
+        out.extend_from_slice(object);
         out.extend_from_slice(b"\nendobj\n");
     }
     let xref = out.len();
     // Writing to a String cannot fail.
     let mut tail = String::new();
     write!(tail, "xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).ok();
-    for o in offsets {
-        writeln!(tail, "{o:010} 00000 n ").ok();
+    for offset in offsets {
+        writeln!(tail, "{offset:010} 00000 n ").ok();
     }
     write!(
         tail,

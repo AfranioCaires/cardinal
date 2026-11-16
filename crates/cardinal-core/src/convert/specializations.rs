@@ -143,10 +143,12 @@ pub(super) fn convert_one_specialization(
     match choice {
         0 => {
             let mut res = vec![pt];
-            for c in children {
-                let Some(ct) = cx.table_of(*c) else { continue };
-                let l = cx.link(pt, ct, Card::OneOne, Card::ZeroOne, true);
-                cx.import_keys(pt, ct, true, Some(l));
+            for child in children {
+                let Some(ct) = cx.table_of(*child) else {
+                    continue;
+                };
+                let link = cx.link(pt, ct, Card::OneOne, Card::ZeroOne, true);
+                cx.import_keys(pt, ct, true, Some(link));
                 res.push(ct);
             }
             cx.step(
@@ -157,16 +159,16 @@ pub(super) fn convert_one_specialization(
             );
         }
         1 => {
-            for c in children {
-                if let Some(ct) = cx.table_of(*c) {
+            for child in children {
+                if let Some(ct) = cx.table_of(*child) {
                     cx.merge(pt, ct);
                 }
-                cx.of_entity.insert(*c, vec![pt]);
+                cx.of_entity.insert(*child, vec![pt]);
             }
             if exclusive {
-                let mut f = cx.plain(&format!("{gname}_TIPO"), "INT", false, None);
-                f.notes = tr!("convert.specialization.type_field_note", general = gname);
-                cx.add_field(pt, f);
+                let mut type_field = cx.plain(&format!("{gname}_TIPO"), "INT", false, None);
+                type_field.notes = tr!("convert.specialization.type_field_note", general = gname);
+                cx.add_field(pt, type_field);
             }
             cx.step(
                 if exclusive {
@@ -185,8 +187,8 @@ pub(super) fn convert_one_specialization(
             let child_tables: Vec<usize> =
                 children.iter().filter_map(|c| cx.table_of(*c)).collect();
             for &ct in &child_tables {
-                for f in general_fields.iter().rev() {
-                    let mut w_field = f.clone();
+                for field in general_fields.iter().rev() {
+                    let mut w_field = field.clone();
                     w_field.fk = None;
                     cx.tables[ct].fields.insert(0, w_field);
                 }
@@ -211,13 +213,14 @@ pub(super) fn convert_unions(cx: &mut Ctx) {
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Union(_)))
         .collect();
-    for u in unions {
-        let Some(general) = src.triangle_general(u.id) else {
-            cx.errors.push(tr!("convert.error.union", id = u.id.0));
+    for triangle in unions {
+        let Some(general) = src.triangle_general(triangle.id) else {
+            cx.errors
+                .push(tr!("convert.error.union", id = triangle.id.0));
             continue;
         };
         let members: Vec<ElementId> = src
-            .neighbors(u.id)
+            .neighbors(triangle.id)
             .into_iter()
             .filter(|n| *n != general && src.get(*n).is_some_and(|x| x.kind.is_entity()))
             .collect();
@@ -225,7 +228,7 @@ pub(super) fn convert_unions(cx: &mut Ctx) {
             continue;
         };
         let gname = src.get(general).map(|e| e.text.clone()).unwrap_or_default();
-        let key = DecisionKey::Union(u.id);
+        let key = DecisionKey::Union(triangle.id);
         let choice = cx.decide(
             key,
             tr!("convert.union.title", general = gname),
@@ -235,34 +238,36 @@ pub(super) fn convert_unions(cx: &mut Ctx) {
                 opt(tr!("convert.union.option_single")),
             ],
             0,
-            std::iter::once(u.id)
+            std::iter::once(triangle.id)
                 .chain(members.iter().copied())
                 .collect(),
         );
         if choice == 0 {
             let mut res = vec![gt];
-            for m in &members {
-                let Some(mt) = cx.table_of(*m) else { continue };
-                let l = cx.link(gt, mt, Card::ZeroMany, Card::OneOne, true);
-                cx.import_keys(gt, mt, false, Some(l));
+            for member in &members {
+                let Some(mt) = cx.table_of(*member) else {
+                    continue;
+                };
+                let link = cx.link(gt, mt, Card::ZeroMany, Card::OneOne, true);
+                cx.import_keys(gt, mt, false, Some(link));
                 res.push(mt);
             }
             cx.step(
                 tr!("convert.step.union_each", general = gname),
-                vec![u.id],
+                vec![triangle.id],
                 res,
                 Some(key),
             );
         } else {
-            for m in &members {
-                if let Some(mt) = cx.table_of(*m) {
+            for member in &members {
+                if let Some(mt) = cx.table_of(*member) {
                     cx.merge(gt, mt);
                 }
-                cx.of_entity.insert(*m, vec![gt]);
+                cx.of_entity.insert(*member, vec![gt]);
             }
             cx.step(
                 tr!("convert.step.union_single", table = cx.tables[gt].name),
-                vec![u.id],
+                vec![triangle.id],
                 vec![gt],
                 Some(key),
             );

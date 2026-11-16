@@ -104,8 +104,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Json(e) => f.write_str(&tr!("uml.error.json", detail = e)),
-            Error::Xml(e) => e.fmt(f),
+            Error::Json(error) => f.write_str(&tr!("uml.error.json", detail = error)),
+            Error::Xml(error) => error.fmt(f),
             Error::Unreadable => f.write_str(tr!("uml.error.unreadable")),
             Error::Missing(part) => f.write_str(&tr!("uml.error.missing", part = part)),
             Error::Empty => f.write_str(tr!("uml.error.empty")),
@@ -116,8 +116,8 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Error::Json(e) => Some(e),
-            Error::Xml(e) => Some(e),
+            Error::Json(error) => Some(error),
+            Error::Xml(error) => Some(error),
             _ => None,
         }
     }

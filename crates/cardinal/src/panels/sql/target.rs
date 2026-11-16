@@ -19,15 +19,15 @@ pub(super) fn prisma_options(
     cardinal_interop::PrismaProvider,
     cardinal_interop::PrismaVersion,
 ) {
-    let s = &doc.project_ref().settings;
-    let provider = setting(s, PRISMA_PROVIDER_KEY)
+    let settings = &doc.project_ref().settings;
+    let provider = setting(settings, PRISMA_PROVIDER_KEY)
         .and_then(|n| {
             cardinal_interop::PrismaProvider::ALL
                 .into_iter()
                 .find(|p| p.name() == n)
         })
         .unwrap_or(cardinal_interop::PrismaProvider::Postgresql);
-    let version = match setting(s, PRISMA_VERSION_KEY) {
+    let version = match setting(settings, PRISMA_VERSION_KEY) {
         Some("6") => cardinal_interop::PrismaVersion::V6,
         _ => cardinal_interop::PrismaVersion::V7,
     };
@@ -61,14 +61,14 @@ impl Target {
 
     pub(super) fn name(self) -> &'static str {
         match self {
-            Target::Sql(d) => d.name(),
+            Target::Sql(dialect) => dialect.name(),
             Target::Prisma => "prisma",
         }
     }
 
     pub(super) fn label(self) -> &'static str {
         match self {
-            Target::Sql(d) => d.label(),
+            Target::Sql(dialect) => dialect.label(),
             Target::Prisma => "Prisma",
         }
     }
@@ -146,7 +146,7 @@ pub(super) fn script(doc: &Document, migration: bool) -> cardinal_sql::Ddl {
     let opts = cardinal_sql::Options::default();
     let new = as_logical(&doc.diagram);
     let dialect = match target_of(doc) {
-        Target::Sql(d) => d,
+        Target::Sql(dialect) => dialect,
         Target::Prisma => {
             let (provider, version) = prisma_options(doc);
             let text = cardinal_interop::prisma_for(&new, provider, version);
@@ -157,8 +157,8 @@ pub(super) fn script(doc: &Document, migration: bool) -> cardinal_sql::Ddl {
         }
     };
     match last_snapshot(doc).filter(|_| migration) {
-        Some(s) => {
-            let old = as_logical(&s.diagram);
+        Some(snapshot) => {
+            let old = as_logical(&snapshot.diagram);
             let changes = cardinal_sql::diff(&old, &new);
             cardinal_sql::migration_script(&changes, &old, &new, dialect, &opts)
         }

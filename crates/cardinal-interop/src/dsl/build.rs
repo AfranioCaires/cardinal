@@ -40,20 +40,26 @@ impl B {
         self.errs.push(ParseError::new(pos.line, pos.col, msg));
     }
     /// Resolves an entity or associative entity by name, reporting an error if it is not declared.
-    fn entity(&mut self, n: &Name) -> Option<ElementId> {
-        let r = self.entities.get(&n.text).copied();
-        if r.is_none() {
-            self.err(n.pos, tr!("interop.dsl.entity_not_declared", name = n.text));
+    fn entity(&mut self, name: &Name) -> Option<ElementId> {
+        let found = self.entities.get(&name.text).copied();
+        if found.is_none() {
+            self.err(
+                name.pos,
+                tr!("interop.dsl.entity_not_declared", name = name.text),
+            );
         }
-        r
+        found
     }
     /// Resolves a table by name, reporting an error if it is not declared.
-    fn table(&mut self, n: &Name) -> Option<ElementId> {
-        let r = self.tables.get(&n.text).copied();
-        if r.is_none() {
-            self.err(n.pos, tr!("interop.dsl.table_not_declared", name = n.text));
+    fn table(&mut self, name: &Name) -> Option<ElementId> {
+        let found = self.tables.get(&name.text).copied();
+        if found.is_none() {
+            self.err(
+                name.pos,
+                tr!("interop.dsl.table_not_declared", name = name.text),
+            );
         }
-        r
+        found
     }
     /// Sets the notes and dictionary of `id` from its clauses, clearing them when the clause is absent.
     fn describe(&mut self, id: ElementId, clauses: &Clauses) {
@@ -74,21 +80,18 @@ impl B {
 }
 
 /// Adds a connector between two elements, anchored at their default points. `smart` enables automatic routing.
-fn add_line(diagram: &mut Diagram, a: ElementId, element_id: ElementId, smart: bool) -> ElementId {
-    let pa = diagram.get(a).map(layout::anchor).unwrap_or_default();
-    let pb = diagram
-        .get(element_id)
-        .map(layout::anchor)
-        .unwrap_or_default();
+fn add_line(diagram: &mut Diagram, from: ElementId, to: ElementId, smart: bool) -> ElementId {
+    let pa = diagram.get(from).map(layout::anchor).unwrap_or_default();
+    let pb = diagram.get(to).map(layout::anchor).unwrap_or_default();
     diagram.add(
         ElementKind::Line(Line {
             a: LineEnd {
-                element: Some(a),
+                element: Some(from),
                 arrow: false,
                 ..Default::default()
             },
             line_end: LineEnd {
-                element: Some(element_id),
+                element: Some(to),
                 arrow: false,
                 ..Default::default()
             },
@@ -117,14 +120,14 @@ fn add_card(diagram: &mut Diagram, line: ElementId, card: Card, at_b: bool) -> E
 }
 
 /// Creates the attribute `a` under `owner` (or free-standing when `None`), then its sub-attributes, recursively.
-fn attach(b: &mut B, owner: Option<ElementId>, attr_decl: &AttrDecl) {
+fn attach(builder: &mut B, owner: Option<ElementId>, attr_decl: &AttrDecl) {
     let at = owner
-        .and_then(|o| b.diagram.get(o))
+        .and_then(|o| builder.diagram.get(o))
         .map(|o| Point::new(o.bounds.right() + 60.0, o.bounds.center().y))
         .unwrap_or_default();
-    let made = edit::attach_attribute(&mut b.diagram, owner, at, attr_decl.identifier);
+    let made = edit::attach_attribute(&mut builder.diagram, owner, at, attr_decl.identifier);
     let id = made[0];
-    if let Some(element) = b.diagram.get_mut(id) {
+    if let Some(element) = builder.diagram.get_mut(id) {
         element.text = attr_decl.name.text.clone();
         element.bounds.w = edit::attribute_width(&attr_decl.name.text);
         element.notes = attr_decl.clauses.notes.clone().unwrap_or_default();
@@ -140,13 +143,13 @@ fn attach(b: &mut B, owner: Option<ElementId>, attr_decl: &AttrDecl) {
             attribute.data_type = attr_decl.ty.clone().unwrap_or_default();
         }
     }
-    for c in &attr_decl.children {
-        attach(b, Some(id), c);
+    for child in &attr_decl.children {
+        attach(builder, Some(id), child);
     }
 }
 
 /// Creates text notes and legends, which are valid in both model kinds.
-fn build_accessories(b: &mut B, model: &Model) {
+fn build_accessories(builder: &mut B, model: &Model) {
     for (decl, _) in &model.decls {
         match decl {
             Decl::Text {
@@ -154,21 +157,21 @@ fn build_accessories(b: &mut B, model: &Model) {
                 title,
                 clauses,
             } => {
-                let id = edit::create(&mut b.diagram, ElementKind::Text, Point::default());
-                if let Some(element) = b.diagram.get_mut(id) {
+                let id = edit::create(&mut builder.diagram, ElementKind::Text, Point::default());
+                if let Some(element) = builder.diagram.get_mut(id) {
                     element.text = text.clone();
                     let lines = text.lines().count().max(1) as f32;
                     element.bounds.h = element
                         .bounds
                         .h
                         .max(16.0 * lines + 12.0 + if title.is_some() { 19.0 } else { 0.0 });
-                    if let Some(t) = title {
+                    if let Some(title) = title {
                         element
                             .extra
-                            .insert(cardinal_core::extra::TITLE.into(), t.clone());
+                            .insert(cardinal_core::extra::TITLE.into(), title.clone());
                     }
                 }
-                b.describe(id, clauses);
+                builder.describe(id, clauses);
             }
             Decl::Legend {
                 title,
@@ -177,7 +180,7 @@ fn build_accessories(b: &mut B, model: &Model) {
             } => {
                 let h =
                     12.0 + 18.0 * (items.len() as f32 + if title.is_empty() { 0.0 } else { 1.0 });
-                let id = b.diagram.add(
+                let id = builder.diagram.add(
                     ElementKind::Legend {
                         items: items
                             .iter()
@@ -190,7 +193,7 @@ fn build_accessories(b: &mut B, model: &Model) {
                     Rect::new(0.0, 0.0, 150.0, h.max(30.0)),
                     title.clone(),
                 );
-                b.describe(id, clauses);
+                builder.describe(id, clauses);
             }
             _ => {}
         }
@@ -236,26 +239,26 @@ pub(crate) fn build(model: &Model, existing: Option<&Diagram>) -> Result<Diagram
     let mut diagram = Diagram::new(kind, name);
     diagram.author = model.header.author.clone().unwrap_or_default();
     diagram.notes = model.header.notes.clone().unwrap_or_default();
-    if let Some(e) = existing.filter(|e| e.kind == kind) {
-        diagram.extra = e.extra.clone();
+    if let Some(existing) = existing.filter(|e| e.kind == kind) {
+        diagram.extra = existing.extra.clone();
     }
-    let mut b = B {
+    let mut builder = B {
         diagram,
         errs,
         entities: HashMap::new(),
         tables: HashMap::new(),
     };
-    if b.errs.is_empty() {
+    if builder.errs.is_empty() {
         match kind {
-            DiagramKind::Logical => build_logical(&mut b, model),
-            _ => build_conceptual(&mut b, model),
+            DiagramKind::Logical => build_logical(&mut builder, model),
+            _ => build_conceptual(&mut builder, model),
         }
-        build_accessories(&mut b, model);
+        build_accessories(&mut builder, model);
     }
-    if b.errs.is_empty() {
-        Ok(b.diagram)
+    if builder.errs.is_empty() {
+        Ok(builder.diagram)
     } else {
-        b.errs.sort_by_key(|e| (e.line, e.col));
-        Err(b.errs)
+        builder.errs.sort_by_key(|e| (e.line, e.col));
+        Err(builder.errs)
     }
 }

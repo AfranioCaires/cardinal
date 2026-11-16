@@ -22,78 +22,80 @@ pub(super) fn straighten(
             .filter(|&(u, v)| same(x[u], x[v]))
             .count()
     };
-    let column = |x: &[f32], v: usize| {
-        let mut seen = vec![v];
+    let column = |x: &[f32], start: usize| {
+        let mut seen = vec![start];
         let mut i = 0;
         while i < seen.len() {
-            let u = seen[i];
-            for &w in preds[u].iter().chain(&succs[u]) {
-                if same(x[w], x[u]) && !seen.contains(&w) {
-                    seen.push(w);
+            let node = seen[i];
+            for &neighbor in preds[node].iter().chain(&succs[node]) {
+                if same(x[neighbor], x[node]) && !seen.contains(&neighbor) {
+                    seen.push(neighbor);
                 }
             }
             i += 1;
         }
         seen
     };
-    let settle = |t: &mut [f32], moved: &[usize]| {
-        for l in layers {
-            for j in 1..l.len() {
-                let min = t[l[j - 1]] + sep(&nodes[l[j - 1]], &nodes[l[j]]);
-                if !moved.contains(&l[j]) || t[l[j]] < min {
-                    t[l[j]] = t[l[j]].max(min);
+    let settle = |positions: &mut [f32], moved: &[usize]| {
+        for row in layers {
+            for j in 1..row.len() {
+                let min = positions[row[j - 1]] + sep(&nodes[row[j - 1]], &nodes[row[j]]);
+                if !moved.contains(&row[j]) || positions[row[j]] < min {
+                    positions[row[j]] = positions[row[j]].max(min);
                 }
             }
-            for j in (0..l.len().saturating_sub(1)).rev() {
-                let max = t[l[j + 1]] - sep(&nodes[l[j]], &nodes[l[j + 1]]);
-                if !moved.contains(&l[j]) {
-                    t[l[j]] = t[l[j]].min(max);
+            for j in (0..row.len().saturating_sub(1)).rev() {
+                let max = positions[row[j + 1]] - sep(&nodes[row[j]], &nodes[row[j + 1]]);
+                if !moved.contains(&row[j]) {
+                    positions[row[j]] = positions[row[j]].min(max);
                 }
             }
-            for j in 1..l.len() {
-                let min = t[l[j - 1]] + sep(&nodes[l[j - 1]], &nodes[l[j]]);
-                t[l[j]] = t[l[j]].max(min);
+            for j in 1..row.len() {
+                let min = positions[row[j - 1]] + sep(&nodes[row[j - 1]], &nodes[row[j]]);
+                positions[row[j]] = positions[row[j]].max(min);
             }
         }
     };
     let mut score = straight(x);
     for _ in 0..8 {
         let mut moved_any = false;
-        for l in layers {
-            for &v in l {
-                let mut cands: Vec<f32> = preds[v]
+        for row in layers {
+            for &node in row {
+                let mut cands: Vec<f32> = preds[node]
                     .iter()
-                    .chain(&succs[v])
+                    .chain(&succs[node])
                     .map(|&u| x[u])
-                    .filter(|&c| !same(c, x[v]))
+                    .filter(|&c| !same(c, x[node]))
                     .collect();
                 cands.sort_by(f32::total_cmp);
                 cands.dedup_by(|a, b| same(*a, *b));
                 if cands.is_empty() {
                     continue;
                 }
-                let col = column(x, v);
+                let col = column(x, node);
                 let mut best: Option<(usize, f32, Vec<f32>)> = None;
-                for c in cands {
-                    let dx = c - x[v];
-                    let mut t = x.clone();
-                    for &u in &col {
-                        t[u] += dx;
+                for candidate in cands {
+                    let dx = candidate - x[node];
+                    let mut trial = x.clone();
+                    for &member in &col {
+                        trial[member] += dx;
                     }
-                    settle(&mut t, &col);
-                    let k = straight(&t);
-                    let shift: f32 = t.iter().zip(x.iter()).map(|(a, b)| (a - b).abs()).sum();
+                    settle(&mut trial, &col);
+                    let straight_edges = straight(&trial);
+                    let shift: f32 = trial.iter().zip(x.iter()).map(|(a, b)| (a - b).abs()).sum();
                     let better = match &best {
-                        None => k > score,
-                        Some((bk, bs, _)) => k > *bk || (k == *bk && shift < *bs),
+                        None => straight_edges > score,
+                        Some((bk, bs, _)) => {
+                            straight_edges > *bk || (straight_edges == *bk && shift < *bs)
+                        }
                     };
                     if better {
-                        best = Some((k, shift, t));
+                        best = Some((straight_edges, shift, trial));
                     }
                 }
-                if let Some((k, _, t)) = best {
-                    *x = t;
-                    score = k;
+                if let Some((best_score, _, best_positions)) = best {
+                    *x = best_positions;
+                    score = best_score;
                     moved_any = true;
                 }
             }

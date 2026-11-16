@@ -116,22 +116,22 @@ fn renders_per_dialect() {
 
 #[test]
 fn narrowing() {
-    let n = |a: &str, b: &str| SqlType::parse(a).is_narrowing(&SqlType::parse(b));
-    assert!(n("VARCHAR(80)", "VARCHAR(40)"));
-    assert!(!n("VARCHAR(40)", "VARCHAR(80)"));
-    assert!(n("TEXT", "VARCHAR(100)"));
-    assert!(!n("VARCHAR(100)", "TEXT"));
-    assert!(n("BIGINT", "INT"));
-    assert!(!n("INT", "BIGINT"));
-    assert!(!n("INT", "INTEGER"));
-    assert!(!n("SERIAL", "INT"));
-    assert!(n("DECIMAL(10,2)", "DECIMAL(8,2)"));
-    assert!(n("DECIMAL(10,2)", "DECIMAL(10,1)"));
-    assert!(!n("DECIMAL(10,2)", "DECIMAL(12,2)"));
-    assert!(n("VARCHAR(10)", "INT"));
-    assert!(n("DATETIME", "DATE"));
-    assert!(!n("DATE", "DATETIME"));
-    assert!(!n("INT", "DOUBLE"));
+    let narrows = |a: &str, b: &str| SqlType::parse(a).is_narrowing(&SqlType::parse(b));
+    assert!(narrows("VARCHAR(80)", "VARCHAR(40)"));
+    assert!(!narrows("VARCHAR(40)", "VARCHAR(80)"));
+    assert!(narrows("TEXT", "VARCHAR(100)"));
+    assert!(!narrows("VARCHAR(100)", "TEXT"));
+    assert!(narrows("BIGINT", "INT"));
+    assert!(!narrows("INT", "BIGINT"));
+    assert!(!narrows("INT", "INTEGER"));
+    assert!(!narrows("SERIAL", "INT"));
+    assert!(narrows("DECIMAL(10,2)", "DECIMAL(8,2)"));
+    assert!(narrows("DECIMAL(10,2)", "DECIMAL(10,1)"));
+    assert!(!narrows("DECIMAL(10,2)", "DECIMAL(12,2)"));
+    assert!(narrows("VARCHAR(10)", "INT"));
+    assert!(narrows("DATETIME", "DATE"));
+    assert!(!narrows("DATE", "DATETIME"));
+    assert!(!narrows("INT", "DOUBLE"));
 }
 
 #[test]

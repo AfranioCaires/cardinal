@@ -63,10 +63,10 @@ impl Workspace {
     pub(crate) fn uncrop_selected(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         let ids = doc.selection.clone();
-        doc.edit(tr!("canvas.edit.crop"), |d| {
-            for e in d.elements.iter_mut().filter(|e| ids.contains(&e.id)) {
-                if let Some(crop) = e.crop.take() {
-                    e.bounds = crop.whole(e.bounds);
+        doc.edit(tr!("canvas.edit.crop"), |diagram| {
+            for element in diagram.elements.iter_mut().filter(|e| ids.contains(&e.id)) {
+                if let Some(crop) = element.crop.take() {
+                    element.bounds = crop.whole(element.bounds);
                 }
             }
         });
@@ -86,13 +86,16 @@ impl Workspace {
         point: Point,
     ) {
         let Some(doc) = self.doc_mut() else { return };
-        let Some(e) = doc.diagram.get(id) else { return };
-        let Some(crop) = crop_of(e) else { return };
-        let whole = crop.whole(e.bounds);
-        let (l, t, r, b) = dragged_edges(orig, handle, point.x - start.x, point.y - start.y);
-        let (l, t) = (l.max(whole.x), t.max(whole.y));
-        let (r, b) = (r.min(whole.right()), b.min(whole.bottom()));
-        let shown = Rect::new(l, t, (r - l).max(4.0), (b - t).max(4.0));
+        let Some(cropped) = doc.diagram.get(id) else {
+            return;
+        };
+        let Some(crop) = crop_of(cropped) else { return };
+        let whole = crop.whole(cropped.bounds);
+        let (left, top, right, bottom) =
+            dragged_edges(orig, handle, point.x - start.x, point.y - start.y);
+        let (left, top) = (left.max(whole.x), top.max(whole.y));
+        let (right, bottom) = (right.min(whole.right()), bottom.min(whole.bottom()));
+        let shown = Rect::new(left, top, (right - left).max(4.0), (bottom - top).max(4.0));
         let next = crop.showing(shown, whole);
         if let Some(element) = doc.diagram.get_mut(id) {
             element.bounds = shown;
@@ -119,15 +122,15 @@ impl Workspace {
         });
         let mut veil = tokens.sheet;
         veil.a = 0.65;
-        for r in [
+        for band in [
             Rect::new(w.x, w.y, w.w, rect.y - w.y),
             Rect::new(w.x, rect.bottom(), w.w, w.bottom() - rect.bottom()),
             Rect::new(w.x, rect.y, rect.x - w.x, rect.h),
             Rect::new(rect.right(), rect.y, w.right() - rect.right(), rect.h),
         ] {
-            if r.w > 0.0 && r.h > 0.0 {
+            if band.w > 0.0 && band.h > 0.0 {
                 over.push(Prim::Rect {
-                    r,
+                    r: band,
                     fill: Some(veil),
                     stroke: None,
                     radius: 0.0,

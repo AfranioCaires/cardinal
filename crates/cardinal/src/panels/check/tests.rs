@@ -30,15 +30,15 @@ fn every_offered_repair_clears_its_finding() {
         parse("model conceptual \"m\"\nentity client { name; }\n"),
     ];
     let mut repaired = 0;
-    for mut d in models {
+    for mut diagram in models {
         loop {
-            let findings = validate(&d, &Config::default());
+            let findings = validate(&diagram, &Config::default());
             let Some(finding) = findings.iter().find(|f| f.fix.is_some()) else {
                 break;
             };
             let (fix, target) = (finding.fix.unwrap(), finding.elements[0]);
-            super::fixes::repair(&mut d, target, fix, "INTEGER");
-            let again = validate(&d, &Config::default());
+            super::fixes::repair(&mut diagram, target, fix, "INTEGER");
+            let again = validate(&diagram, &Config::default());
             assert!(
                 !again
                     .iter()

@@ -196,9 +196,9 @@ impl Inspector {
             ));
             inputs.insert(k, st);
         }
-        for a in [Area::Notes, Area::Dict, Area::Hidden, Area::Body] {
+        for area in [Area::Notes, Area::Dict, Area::Hidden, Area::Body] {
             let st = cx.new(|cx| {
-                TextareaState::new(window, cx).placeholder(match a {
+                TextareaState::new(window, cx).placeholder(match area {
                     Area::Notes => tr!("inspector.ph.notes"),
                     Area::Dict => tr!("inspector.ph.dict"),
                     Area::Hidden => tr!("inspector.ph.hidden"),
@@ -211,11 +211,11 @@ impl Inspector {
                 move |ws: &mut Workspace, st, ev: &InputEvent, _w, cx| {
                     if let InputEvent::Change = ev {
                         let text = st.read(cx).value().to_string();
-                        ws.apply_area(a, text, cx);
+                        ws.apply_area(area, text, cx);
                     }
                 },
             ));
-            areas.insert(a, st);
+            areas.insert(area, st);
         }
         Self {
             inputs,
@@ -344,25 +344,26 @@ impl Inspector {
                 );
                 self.set_area(Area::Notes, &diagram.notes, window, cx);
             }
-            Some(e) => {
-                self.set(Key::Name, &e.text, window, cx);
-                self.set(Key::Link, &e.link, window, cx);
-                let area = e.extra.get(cardinal_core::extra::AREA);
+            Some(element) => {
+                self.set(Key::Name, &element.text, window, cx);
+                self.set(Key::Link, &element.link, window, cx);
+                let area = element.extra.get(cardinal_core::extra::AREA);
                 self.set(Key::Area, area.map_or("", String::as_str), window, cx);
-                let ip = e.extra.get(cardinal_core::extra::IP);
+                let ip = element.extra.get(cardinal_core::extra::IP);
                 self.set(Key::Ip, ip.map_or("", String::as_str), window, cx);
-                let cidr = e.extra.get(cardinal_core::extra::CIDR);
+                let cidr = element.extra.get(cardinal_core::extra::CIDR);
                 self.set(Key::Cidr, cidr.map_or("", String::as_str), window, cx);
-                let tech = e.extra.get(cardinal_core::extra::TECH);
+                let tech = element.extra.get(cardinal_core::extra::TECH);
                 self.set(Key::Tech, tech.map_or("", String::as_str), window, cx);
-                let number = e.extra.get(cardinal_core::extra::NUMBER);
+                let number = element.extra.get(cardinal_core::extra::NUMBER);
                 self.set(Key::Number, number.map_or("", String::as_str), window, cx);
-                self.set_area(Area::Body, &e.text, window, cx);
-                self.set_area(Area::Notes, &e.notes, window, cx);
-                self.set_area(Area::Dict, &e.dictionary, window, cx);
+                self.set_area(Area::Body, &element.text, window, cx);
+                self.set_area(Area::Notes, &element.notes, window, cx);
+                self.set_area(Area::Dict, &element.dictionary, window, cx);
                 self.set_area(
                     Area::Hidden,
-                    e.extra
+                    element
+                        .extra
                         .get(cardinal_core::extra::HIDDEN_ATTRIBUTES)
                         .map(String::as_str)
                         .unwrap_or(""),
@@ -371,26 +372,29 @@ impl Inspector {
                 );
                 self.set(
                     Key::RelName,
-                    e.extra
+                    element
+                        .extra
                         .get(cardinal_core::extra::RELATIONSHIP)
                         .map(String::as_str)
                         .unwrap_or(""),
                     window,
                     cx,
                 );
-                match &e.kind {
-                    ElementKind::Attribute(a) => {
-                        self.set(Key::DataType, &a.data_type, window, cx);
-                        self.set(Key::SqlDefault, &a.sql.default, window, cx);
-                        self.set(Key::CardMin, &a.card_min, window, cx);
-                        self.set(Key::CardMax, &a.card_max, window, cx);
+                match &element.kind {
+                    ElementKind::Attribute(attribute) => {
+                        self.set(Key::DataType, &attribute.data_type, window, cx);
+                        self.set(Key::SqlDefault, &attribute.sql.default, window, cx);
+                        self.set(Key::CardMin, &attribute.card_min, window, cx);
+                        self.set(Key::CardMax, &attribute.card_max, window, cx);
                     }
-                    ElementKind::Cardinality(c) => self.set(Key::Role, &c.role, window, cx),
-                    ElementKind::Table(t) => {
+                    ElementKind::Cardinality(cardinality) => {
+                        self.set(Key::Role, &cardinality.role, window, cx)
+                    }
+                    ElementKind::Table(table) => {
                         if let Some(field) = doc
                             .field
-                            .filter(|(id, _)| *id == e.id)
-                            .and_then(|(_, i)| t.fields.get(i))
+                            .filter(|(id, _)| *id == element.id)
+                            .and_then(|(_, i)| table.fields.get(i))
                         {
                             self.set(Key::FieldName, &field.name, window, cx);
                             self.set(Key::FieldType, &field.data_type, window, cx);
@@ -399,10 +403,10 @@ impl Inspector {
                             self.set_area(Area::Notes, &field.notes, window, cx);
                         }
                     }
-                    ElementKind::Line(l) => {
-                        self.set(Key::EndA, &l.a.label, window, cx);
-                        self.set(Key::EndB, &l.line_end.label, window, cx);
-                        if let Some((constraint, _)) = fk_of_line(diagram, e.id) {
+                    ElementKind::Line(line) => {
+                        self.set(Key::EndA, &line.a.label, window, cx);
+                        self.set(Key::EndB, &line.line_end.label, window, cx);
+                        if let Some((constraint, _)) = fk_of_line(diagram, element.id) {
                             self.set(Key::OnDelete, &constraint.on_delete, window, cx);
                             self.set(Key::OnUpdate, &constraint.on_update, window, cx);
                         }

@@ -44,7 +44,7 @@ pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> u
 /// The width of the outline of `e`, in diagram units.
 pub(super) fn width_of(element: &Element) -> f32 {
     match element.line() {
-        Some(l) => l.width,
+        Some(line) => line.width,
         None => extra::stroke_width(&element.extra).unwrap_or(1.0),
     }
 }
@@ -67,7 +67,7 @@ pub(super) fn set_dash(element: &mut Element, dash: StrokeStyle) {
 /// Sets the outline width of `e`.
 pub(super) fn set_width(element: &mut Element, w: f32) {
     match element.line_mut() {
-        Some(l) => l.width = w,
+        Some(line) => line.width = w,
         None => {
             element
                 .extra
@@ -121,8 +121,8 @@ impl Workspace {
                 ],
                 index_of(&FillStyle::ALL, &fill, 2),
                 cx,
-                |e, i| {
-                    FillStyle::ALL[i].store(&mut e.extra);
+                |element, i| {
+                    FillStyle::ALL[i].store(&mut element.extra);
                 },
             ));
         }
@@ -165,8 +165,8 @@ impl Workspace {
                 ],
                 rough,
                 cx,
-                |e, i| {
-                    extra::set_roughness(&mut e.extra, i as u8);
+                |element, i| {
+                    extra::set_roughness(&mut element.extra, i as u8);
                 },
             ));
         }
@@ -182,17 +182,17 @@ impl Workspace {
                 ],
                 round as usize,
                 cx,
-                |e, i| {
-                    extra::set_rounded(&mut e.extra, i == 1);
+                |element, i| {
+                    extra::set_rounded(&mut element.extra, i == 1);
                 },
             ));
         }
         let freehand = extra::freehand(&element.extra);
-        if let Some(l) = element.line().filter(|_| !freehand) {
-            let kind = if l.path == LinePath::Orthogonal {
+        if let Some(line) = element.line().filter(|_| !freehand) {
+            let kind = if line.path == LinePath::Orthogonal {
                 2
             } else {
-                (l.bends == Bends::Curved) as usize
+                (line.bends == Bends::Curved) as usize
             };
             out.push(self.sketch_pick(
                 tokens,
@@ -205,13 +205,14 @@ impl Workspace {
                 ],
                 kind,
                 cx,
-                |e, i| {
-                    if let Some(l) = e.line_mut() {
-                        l.path = [LinePath::Straight, LinePath::Straight, LinePath::Orthogonal][i];
-                        l.bends = [Bends::Sharp, Bends::Curved, Bends::Sharp][i];
+                |element, i| {
+                    if let Some(line) = element.line_mut() {
+                        line.path =
+                            [LinePath::Straight, LinePath::Straight, LinePath::Orthogonal][i];
+                        line.bends = [Bends::Sharp, Bends::Curved, Bends::Sharp][i];
                         if i == 2 {
-                            l.points.truncate(2);
-                            l.smart = true;
+                            line.points.truncate(2);
+                            line.smart = true;
                         }
                     }
                 },
@@ -285,28 +286,28 @@ impl Workspace {
         div()
             .flex()
             .gap(px(2.0))
-            .children(colors.iter().copied().enumerate().map(|(i, c)| {
-                let shown = Some(c).filter(|c| c.3 > 0);
-                let stored = (!(stroke && i == 0)).then_some(c);
+            .children(colors.iter().copied().enumerate().map(|(i, color)| {
+                let shown = Some(color).filter(|c| c.3 > 0);
+                let stored = (!(stroke && i == 0)).then_some(color);
                 swatch(
                     tokens,
                     format!("{id}-{i}"),
                     shown,
                     None,
-                    picked(i, c),
+                    picked(i, color),
                     20.0,
                     false,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.restyle_each(cx, move |e| {
+                    this.restyle_each(cx, move |element| {
                         if !stroke {
-                            e.style.fill = stored;
+                            element.style.fill = stored;
                             return;
                         }
-                        if matches!(e.kind, ElementKind::Text) {
-                            e.style.text_color = stored;
+                        if matches!(element.kind, ElementKind::Text) {
+                            element.style.text_color = stored;
                         } else {
-                            e.style.border = stored;
+                            element.style.border = stored;
                         }
                     })
                 }))
@@ -314,19 +315,19 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Runs `f` on every selected element as one undoable edit.
+    /// Runs `change` on every selected element as one undoable edit.
     pub(super) fn restyle_each(
         &mut self,
         cx: &mut Context<Self>,
-        f: impl Fn(&mut Element) + 'static,
+        change: impl Fn(&mut Element) + 'static,
     ) {
         let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
             return;
         };
-        self.edit_doc(tr!("inspector.edit.look"), cx, move |d| {
+        self.edit_doc(tr!("inspector.edit.look"), cx, move |diagram| {
             for id in &ids {
-                if let Some(element) = d.get_mut(*id) {
-                    f(element);
+                if let Some(element) = diagram.get_mut(*id) {
+                    change(element);
                 }
             }
         });

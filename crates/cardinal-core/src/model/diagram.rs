@@ -97,8 +97,8 @@ impl Diagram {
     /// Elements on the other end of every line attached to `id`, in list order. Dangling ends are skipped; duplicates are kept.
     pub fn neighbors(&self, id: ElementId) -> Vec<ElementId> {
         self.lines_of(id)
-            .filter_map(|e| {
-                let line = e.line()?;
+            .filter_map(|element| {
+                let line = element.line()?;
                 if line.a.element == Some(id) {
                     line.line_end.element
                 } else {
@@ -112,7 +112,7 @@ impl Diagram {
     pub fn card_of_line(&self, line: ElementId) -> Option<&Element> {
         self.elements
             .iter()
-            .find(|e| matches!(&e.kind, ElementKind::Cardinality(c) if c.line == Some(line)))
+            .find(|e| matches!(&e.kind, ElementKind::Cardinality(card_label) if card_label.line == Some(line)))
     }
 
     /// The lines joining relationship `rel` to entities, in list order. Lines to anything else and self-loops are
@@ -120,17 +120,17 @@ impl Diagram {
     pub fn legs(&self, rel: ElementId) -> Vec<Leg> {
         self.lines_of(rel)
             .filter_map(|le| {
-                let l = le.line()?;
-                let other = if l.a.element == Some(rel) {
-                    l.line_end.element?
+                let line = le.line()?;
+                let other = if line.a.element == Some(rel) {
+                    line.line_end.element?
                 } else {
-                    l.a.element?
+                    line.a.element?
                 };
                 if other == rel || !self.get(other)?.kind.is_entity() {
                     return None;
                 }
                 let card = match self.card_of_line(le.id).map(|c| &c.kind) {
-                    Some(ElementKind::Cardinality(c)) => Some(c.card),
+                    Some(ElementKind::Cardinality(card_label)) => Some(card_label.card),
                     _ => None,
                 };
                 Some(Leg {
@@ -161,13 +161,15 @@ impl Diagram {
         let mut seen = vec![id];
         let mut i = 0;
         while i < seen.len() {
-            for n in self.neighbors(seen[i]) {
-                let Some(element) = self.get(n) else { continue };
+            for neighbor in self.neighbors(seen[i]) {
+                let Some(element) = self.get(neighbor) else {
+                    continue;
+                };
                 if !matches!(element.kind, ElementKind::Attribute(_)) {
-                    return Some(n);
+                    return Some(neighbor);
                 }
-                if !seen.contains(&n) {
-                    seen.push(n);
+                if !seen.contains(&neighbor) {
+                    seen.push(neighbor);
                 }
             }
             i += 1;
@@ -183,19 +185,21 @@ impl Diagram {
         let mut doomed: std::collections::HashSet<ElementId> = ids.iter().copied().collect();
         loop {
             let before = doomed.len();
-            for e in &self.elements {
-                let held = e.owner.is_some_and(|o| doomed.contains(&o));
+            for element in &self.elements {
+                let held = element.owner.is_some_and(|o| doomed.contains(&o));
                 let hit = held
-                    || match &e.kind {
-                        ElementKind::Line(l) => [l.a.element, l.line_end.element]
+                    || match &element.kind {
+                        ElementKind::Line(line) => [line.a.element, line.line_end.element]
                             .iter()
                             .flatten()
                             .any(|x| doomed.contains(x)),
-                        ElementKind::Cardinality(c) => c.line.is_some_and(|l| doomed.contains(&l)),
-                        _ => e.parent.is_some_and(|p| doomed.contains(&p)),
+                        ElementKind::Cardinality(card_label) => {
+                            card_label.line.is_some_and(|l| doomed.contains(&l))
+                        }
+                        _ => element.parent.is_some_and(|p| doomed.contains(&p)),
                     };
                 if hit {
-                    doomed.insert(e.id);
+                    doomed.insert(element.id);
                 }
             }
             if doomed.len() == before {
@@ -223,7 +227,9 @@ impl Diagram {
     pub fn triangle_general(&self, id: ElementId) -> Option<ElementId> {
         let element = self.get(id)?;
         let sp = match &element.kind {
-            ElementKind::Specialization(s) | ElementKind::Union(s) => s,
+            ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
+                specialization
+            }
             _ => return None,
         };
         if let Some(element_id) = sp.general.filter(|g| self.get(*g).is_some()) {
@@ -254,9 +260,9 @@ impl Diagram {
     /// Bounding box of `e`: the stored polyline for lines with points, otherwise `bounds`.
     pub fn visual_bounds(&self, element: &Element) -> Rect {
         match &element.kind {
-            ElementKind::Line(l) if !l.points.is_empty() => {
-                let first = Rect::new(l.points[0].x, l.points[0].y, 0.0, 0.0);
-                l.points
+            ElementKind::Line(line) if !line.points.is_empty() => {
+                let first = Rect::new(line.points[0].x, line.points[0].y, 0.0, 0.0);
+                line.points
                     .iter()
                     .fold(first, |r, p| r.union(&Rect::new(p.x, p.y, 0.0, 0.0)))
             }

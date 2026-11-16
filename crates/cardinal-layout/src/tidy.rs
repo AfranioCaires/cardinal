@@ -49,19 +49,20 @@ pub fn tidy(diagram: &mut Diagram, selection: &[ElementId]) {
     for (id, orig) in order {
         let mut rect = orig;
         for _ in 0..10_000 {
-            let Some(o) = placed.iter().find(|o| {
-                o.inflate(margin / 2.0)
+            let Some(obstacle) = placed.iter().find(|obstacle| {
+                obstacle
+                    .inflate(margin / 2.0)
                     .intersects(&rect.inflate(margin / 2.0))
             }) else {
                 break;
             };
-            let (oc, rc) = (o.center(), orig.center());
-            let rx = (rc.x - oc.x) / (o.w + rect.w).max(1.0);
-            let ry = (rc.y - oc.y) / (o.h + rect.h).max(1.0);
+            let (oc, rc) = (obstacle.center(), orig.center());
+            let rx = (rc.x - oc.x) / (obstacle.w + rect.w).max(1.0);
+            let ry = (rc.y - oc.y) / (obstacle.h + rect.h).max(1.0);
             if rx > ry {
-                rect.x = up(o.right() + margin);
+                rect.x = up(obstacle.right() + margin);
             } else {
-                rect.y = up(o.bottom() + margin);
+                rect.y = up(obstacle.bottom() + margin);
             }
         }
         placed.push(rect);
@@ -89,12 +90,12 @@ pub fn tidy(diagram: &mut Diagram, selection: &[ElementId]) {
 
 /// For each of `nodes`, the smallest other node whose bounds hold it entirely, if any.
 fn hosts(nodes: &[(ElementId, Rect)]) -> Vec<Option<ElementId>> {
-    let holds = |o: &Rect, r: &Rect| {
-        o.w * o.h > r.w * r.h
-            && r.x >= o.x - 0.5
-            && r.y >= o.y - 0.5
-            && r.right() <= o.right() + 0.5
-            && r.bottom() <= o.bottom() + 0.5
+    let holds = |outer: &Rect, inner: &Rect| {
+        outer.w * outer.h > inner.w * inner.h
+            && inner.x >= outer.x - 0.5
+            && inner.y >= outer.y - 0.5
+            && inner.right() <= outer.right() + 0.5
+            && inner.bottom() <= outer.bottom() + 0.5
     };
     nodes
         .iter()

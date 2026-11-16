@@ -18,8 +18,8 @@ fn ids(diagram: &Diagram) -> HashMap<ElementId, String> {
         .elements
         .iter()
         .filter(|e| kind_of(e).is_some())
-        .map(|e| {
-            let mut base: String = name(e)
+        .map(|element| {
+            let mut base: String = name(element)
                 .chars()
                 .map(|c| [c.to_ascii_lowercase(), '_'][!c.is_ascii_alphanumeric() as usize])
                 .collect::<String>()
@@ -30,7 +30,7 @@ fn ids(diagram: &Diagram) -> HashMap<ElementId, String> {
             if base.is_empty() || base.starts_with(|c: char| c.is_ascii_digit()) {
                 base.insert_str(0, "e_");
             }
-            (e.id, namer.unique(&base))
+            (element.id, namer.unique(&base))
         })
         .collect()
 }
@@ -53,13 +53,13 @@ fn relations<'a>(
     diagram: &'a Diagram,
     ids: &'a HashMap<ElementId, String>,
 ) -> impl Iterator<Item = (&'a str, &'a str, &'a Element)> {
-    diagram.elements.iter().filter_map(move |e| {
-        let line = e.line()?;
-        let (a, text) = (
+    diagram.elements.iter().filter_map(move |element| {
+        let line = element.line()?;
+        let (source, target) = (
             ids.get(&line.a.element?)?,
             ids.get(&line.line_end.element?)?,
         );
-        Some((a.as_str(), text.as_str(), e))
+        Some((source.as_str(), target.as_str(), element))
     })
 }
 
@@ -73,9 +73,9 @@ pub fn mermaid_c4(diagram: &Diagram) -> String {
     let header = ["C4Context", "C4Container", "C4Component"][level];
     let mut out = format!("{header}\ntitle {}\n", one_line(&diagram.name));
     mermaid_level(diagram, &ids, None, 1, &mut out);
-    for (a, text, element) in relations(diagram, &ids) {
+    for (source, target, element) in relations(diagram, &ids) {
         let label = quoted(element.text.trim());
-        let _ = writeln!(out, "Rel({a}, {text}, {label})");
+        let _ = writeln!(out, "Rel({source}, {target}, {label})");
     }
     out
 }
@@ -89,21 +89,25 @@ fn mermaid_level(
     out: &mut String,
 ) {
     let pad = "  ".repeat(depth - 1);
-    for e in held(diagram, holder) {
-        let (Some(c4), Some(id)) = (kind_of(e), ids.get(&e.id)) else {
+    for element in held(diagram, holder) {
+        let (Some(c4), Some(id)) = (kind_of(element), ids.get(&element.id)) else {
             continue;
         };
-        let (n, desc, t) = (quoted(name(e)), quoted(&description(e)), quoted(tech(e)));
-        let container = cardinal_core::extra::container_boundary(&e.extra);
+        let (title, desc, technology) = (
+            quoted(name(element)),
+            quoted(&description(element)),
+            quoted(tech(element)),
+        );
+        let container = cardinal_core::extra::container_boundary(&element.extra);
         let text = macro_name(c4, container);
         let line = match c4 {
-            C4::Person | C4::System | C4::External => format!("{text}({id}, {n}, {desc})"),
+            C4::Person | C4::System | C4::External => format!("{text}({id}, {title}, {desc})"),
             C4::Container | C4::Database | C4::Component => {
-                format!("{text}({id}, {n}, {t}, {desc})")
+                format!("{text}({id}, {title}, {technology}, {desc})")
             }
             C4::Boundary => {
-                let _ = writeln!(out, "{pad}{text}({id}, {n}) {{");
-                mermaid_level(diagram, ids, Some(e.id), depth + 1, out);
+                let _ = writeln!(out, "{pad}{text}({id}, {title}) {{");
+                mermaid_level(diagram, ids, Some(element.id), depth + 1, out);
                 let _ = writeln!(out, "{pad}}}");
                 continue;
             }
@@ -119,14 +123,18 @@ pub fn structurizr(diagram: &Diagram) -> String {
     let ids = ids(diagram);
     let mut out = String::from("workspace {\n    model {\n");
     let mut view = String::from("systemLandscape");
-    for e in held(diagram, None) {
-        let (Some(c4), Some(id)) = (kind_of(e), ids.get(&e.id)) else {
+    for element in held(diagram, None) {
+        let (Some(c4), Some(id)) = (kind_of(element), ids.get(&element.id)) else {
             continue;
         };
-        let (n, desc, t) = (quoted(name(e)), quoted(&description(e)), quoted(tech(e)));
+        let (title, desc, technology) = (
+            quoted(name(element)),
+            quoted(&description(element)),
+            quoted(tech(element)),
+        );
         match c4 {
             C4::Person => {
-                let _ = writeln!(out, "        {id} = person {n} {desc}");
+                let _ = writeln!(out, "        {id} = person {title} {desc}");
             }
             C4::System | C4::External => {
                 let tag = [
@@ -134,33 +142,51 @@ pub fn structurizr(diagram: &Diagram) -> String {
                     " {\n            tags \"External\"\n        }".into(),
                 ][(c4 == C4::External) as usize]
                     .clone();
-                let _ = writeln!(out, "        {id} = softwareSystem {n} {desc}{tag}");
+                let _ = writeln!(out, "        {id} = softwareSystem {title} {desc}{tag}");
             }
             C4::Container | C4::Database | C4::Component => {
-                let _ = writeln!(out, "        {id} = softwareSystem {n} {desc} {{");
-                let _ = writeln!(out, "            {id}_part = container {n} {desc} {t}");
+                let _ = writeln!(out, "        {id} = softwareSystem {title} {desc} {{");
+                let _ = writeln!(
+                    out,
+                    "            {id}_part = container {title} {desc} {technology}"
+                );
                 let _ = writeln!(out, "        }}");
             }
-            C4::Boundary if cardinal_core::extra::container_boundary(&e.extra) => {
-                let _ = writeln!(out, "        {id}_system = softwareSystem {n} {{");
-                let _ = writeln!(out, "            {id} = container {n} {desc} {t} {{");
-                for c in held(diagram, Some(e.id)) {
-                    let Some(cid) = ids.get(&c.id) else { continue };
-                    let (cn, cd, ct) = (quoted(name(c)), quoted(&description(c)), quoted(tech(c)));
+            C4::Boundary if cardinal_core::extra::container_boundary(&element.extra) => {
+                let _ = writeln!(out, "        {id}_system = softwareSystem {title} {{");
+                let _ = writeln!(
+                    out,
+                    "            {id} = container {title} {desc} {technology} {{"
+                );
+                for child in held(diagram, Some(element.id)) {
+                    let Some(cid) = ids.get(&child.id) else {
+                        continue;
+                    };
+                    let (cn, cd, ct) = (
+                        quoted(name(child)),
+                        quoted(&description(child)),
+                        quoted(tech(child)),
+                    );
                     let _ = writeln!(out, "                {cid} = component {cn} {cd} {ct}");
                 }
                 let _ = writeln!(out, "            }}\n        }}");
                 view = format!("component {id}");
             }
             C4::Boundary => {
-                let _ = writeln!(out, "        {id} = softwareSystem {n} {desc} {{");
-                for c in held(diagram, Some(e.id)) {
-                    let Some(cid) = ids.get(&c.id) else { continue };
-                    let (cn, cd, ct) = (quoted(name(c)), quoted(&description(c)), quoted(tech(c)));
+                let _ = writeln!(out, "        {id} = softwareSystem {title} {desc} {{");
+                for child in held(diagram, Some(element.id)) {
+                    let Some(cid) = ids.get(&child.id) else {
+                        continue;
+                    };
+                    let (cn, cd, ct) = (
+                        quoted(name(child)),
+                        quoted(&description(child)),
+                        quoted(tech(child)),
+                    );
                     let db = [
                         String::new(),
                         " {\n                tags \"Database\"\n            }".into(),
-                    ][(kind_of(c) == Some(C4::Database)) as usize]
+                    ][(kind_of(child) == Some(C4::Database)) as usize]
                         .clone();
                     let _ = writeln!(out, "            {cid} = container {cn} {cd} {ct}{db}");
                 }
@@ -170,8 +196,12 @@ pub fn structurizr(diagram: &Diagram) -> String {
         }
     }
     out.push('\n');
-    for (a, text, element) in relations(diagram, &ids) {
-        let _ = writeln!(out, "        {a} -> {text} {}", quoted(element.text.trim()));
+    for (source, target, element) in relations(diagram, &ids) {
+        let _ = writeln!(
+            out,
+            "        {source} -> {target} {}",
+            quoted(element.text.trim())
+        );
     }
     out.push_str("    }\n\n    views {\n");
     let _ = writeln!(
@@ -208,10 +238,10 @@ mod tests {
 
     #[test]
     fn a_context_diagram_writes_people_systems_and_relations() {
-        let m = mermaid_c4(&shop());
-        assert!(m.starts_with("C4Context\ntitle Shop\n"));
-        assert!(m.contains("Person(customer, \"Customer\", \"Buys things\")"));
-        assert!(m.contains("Rel(customer, online_shop, \"Uses\")"));
+        let mermaid = mermaid_c4(&shop());
+        assert!(mermaid.starts_with("C4Context\ntitle Shop\n"));
+        assert!(mermaid.contains("Person(customer, \"Customer\", \"Buys things\")"));
+        assert!(mermaid.contains("Rel(customer, online_shop, \"Uses\")"));
         let text = structurizr(&shop());
         assert!(text.contains("customer = person \"Customer\" \"Buys things\""));
         assert!(text.contains("customer -> online_shop \"Uses\""));
@@ -238,9 +268,9 @@ mod tests {
             .extra
             .insert("tech".into(), "React".into());
         inner.adopt(&[web]);
-        let m = mermaid_c4(&inner);
-        assert!(m.starts_with("C4Container"));
-        assert!(m.contains("System_Boundary(online_shop, \"Online shop\") {\n  Container(web_app, \"Web app\", \"React\", \"\")\n}"));
+        let mermaid = mermaid_c4(&inner);
+        assert!(mermaid.starts_with("C4Container"));
+        assert!(mermaid.contains("System_Boundary(online_shop, \"Online shop\") {\n  Container(web_app, \"Web app\", \"React\", \"\")\n}"));
         let text = structurizr(&inner);
         assert!(text.contains("web_app = container \"Web app\" \"\" \"React\""));
         assert!(text.contains("container online_shop {"));

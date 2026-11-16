@@ -1,11 +1,11 @@
 use std::path::Path;
 
 fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    for e in rd.flatten() {
-        let path = e.path();
+    for entry in entries.flatten() {
+        let path = entry.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if path.is_dir() && name != "target" && name != "node_modules" {
             sources(&path, out);
@@ -41,15 +41,17 @@ fn every_used_key_exists() {
     sources(&crates, &mut files);
     let mut missing = Vec::new();
     let mut used = 0;
-    for f in files {
-        if f.ends_with("cardinal-i18n/src/lib.rs") || f.ends_with("cardinal-i18n/tests/keys.rs") {
+    for file in files {
+        if file.ends_with("cardinal-i18n/src/lib.rs")
+            || file.ends_with("cardinal-i18n/tests/keys.rs")
+        {
             continue;
         }
-        let text = std::fs::read_to_string(&f).unwrap_or_default();
-        for k in keys_in(&text) {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        for key in keys_in(&text) {
             used += 1;
-            if !cardinal_i18n::has(&k) {
-                missing.push(format!("{}: {k}", f.display()));
+            if !cardinal_i18n::has(&key) {
+                missing.push(format!("{}: {key}", file.display()));
             }
         }
     }

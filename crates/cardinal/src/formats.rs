@@ -24,8 +24,8 @@ pub fn registry() -> &'static Registry {
         registry.register(Box::new(TemplatePack));
         // Before the brModelo importer: Astah projects are Java serialization streams too.
         registry.register(Box::new(Astah));
-        for f in UML {
-            registry.register(Box::new(f));
+        for format in UML {
+            registry.register(Box::new(format));
         }
         registry.register(Box::new(BrModelo));
         registry
@@ -445,10 +445,10 @@ pub fn excalidraw_project(text: &str, name: &str) -> Result<Project, String> {
 pub fn drawio_project(text: &str, name: &str) -> Result<Project, String> {
     let pages = cardinal_drawio::read(text).map_err(|e| e.to_string())?;
     let mut project = Project::new(name);
-    for p in pages {
-        let mut diagram = p.diagram;
+    for page in pages {
+        let mut diagram = page.diagram;
         if diagram.name.trim().is_empty() {
-            diagram.name = p.name;
+            diagram.name = page.name;
         }
         project.add_model(diagram);
     }
@@ -475,9 +475,9 @@ pub fn readable_extensions() -> Vec<String> {
             .flat_map(|k| k.spec().files)
             .map(|e| e.to_string()),
     );
-    for e in all {
-        if !out.contains(&e) {
-            out.push(e);
+    for extension in all {
+        if !out.contains(&extension) {
+            out.push(extension);
         }
     }
     out
@@ -498,15 +498,15 @@ pub fn tool_for_extension(ext: &str) -> Option<String> {
 /// One file dialog filter per format name, Cardinal's own first, with the extensions of every format of that name.
 pub fn dialog_filters() -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    for f in registry().all() {
-        let name = f.name();
+    for format in registry().all() {
+        let name = format.name();
         let at = out.iter().position(|(n, _)| *n == name).unwrap_or_else(|| {
             out.push((name, Vec::new()));
             out.len() - 1
         });
-        for e in f.extensions() {
-            if !out[at].1.contains(&e) {
-                out[at].1.push(e);
+        for extension in format.extensions() {
+            if !out[at].1.contains(&extension) {
+                out[at].1.push(extension);
             }
         }
     }
@@ -520,20 +520,23 @@ mod tests {
 
     #[test]
     fn files_are_recognized_by_the_right_format() {
-        let r = registry();
+        let registry = registry();
         let scene = br#"{"type": "excalidraw", "elements": []}"#;
-        assert_eq!(r.detect(scene, "").map(|f| f.id()), Some("excalidraw"));
+        assert_eq!(
+            registry.detect(scene, "").map(|f| f.id()),
+            Some("excalidraw")
+        );
         let native = format::write(&Project::new("p")).unwrap();
         assert_eq!(
-            r.detect(native.as_bytes(), "").map(|f| f.id()),
+            registry.detect(native.as_bytes(), "").map(|f| f.id()),
             Some("cardinal")
         );
         assert_eq!(
-            r.detect(b"??", "chc").map(|f| f.id()),
+            registry.detect(b"??", "chc").map(|f| f.id()),
             Some("brmodelo-recovery")
         );
-        assert_eq!(r.detect(b"??", "").map(|f| f.id()), Some("brmodelo"));
-        assert_eq!(r.writer("drawio").map(|f| f.id()), Some("drawio"));
-        assert!(r.writer("xml").is_none());
+        assert_eq!(registry.detect(b"??", "").map(|f| f.id()), Some("brmodelo"));
+        assert_eq!(registry.writer("drawio").map(|f| f.id()), Some("drawio"));
+        assert!(registry.writer("xml").is_none());
     }
 }

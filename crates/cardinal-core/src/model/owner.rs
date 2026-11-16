@@ -30,8 +30,8 @@ pub struct Layer {
     pub extra: BTreeMap<String, String>,
 }
 
-fn is_false(b: &bool) -> bool {
-    !*b
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Layer {
@@ -110,12 +110,12 @@ impl Diagram {
         let mut out: HashSet<ElementId> = HashSet::new();
         loop {
             let before = out.len();
-            for e in &self.elements {
-                let under = e
+            for element in &self.elements {
+                let under = element
                     .parent
                     .is_some_and(|p| ids.contains(&p) || out.contains(&p));
-                if under && !ids.contains(&e.id) {
-                    out.insert(e.id);
+                if under && !ids.contains(&element.id) {
+                    out.insert(element.id);
                 }
             }
             if out.len() == before {
@@ -130,9 +130,9 @@ impl Diagram {
         let mut set: HashSet<ElementId> = ids.iter().copied().collect();
         loop {
             let before = set.len();
-            for e in &self.elements {
-                if e.owner.is_some_and(|o| set.contains(&o)) {
-                    set.insert(e.id);
+            for element in &self.elements {
+                if element.owner.is_some_and(|o| set.contains(&o)) {
+                    set.insert(element.id);
                 }
             }
             if set.len() == before {
@@ -193,8 +193,8 @@ impl Diagram {
         element.owner = shared;
         element.layer = self.elements[first].layer;
         self.elements.insert(first, element);
-        for e in self.elements.iter_mut().filter(|e| members.contains(&e.id)) {
-            e.owner = Some(id);
+        for element in self.elements.iter_mut().filter(|e| members.contains(&e.id)) {
+            element.owner = Some(id);
         }
         self.refit_groups();
         Some(id)
@@ -210,13 +210,13 @@ impl Diagram {
             .collect();
         let mut freed = Vec::new();
         for (element_id, up) in &groups {
-            for e in self
+            for element in self
                 .elements
                 .iter_mut()
                 .filter(|e| e.owner == Some(*element_id))
             {
-                e.owner = *up;
-                freed.push(e.id);
+                element.owner = *up;
+                freed.push(element.id);
             }
         }
         self.elements
@@ -243,7 +243,7 @@ impl Diagram {
                 .map(drawn_bounds)
                 .reduce(|a, b| a.union(&b));
             match (around, self.get_mut(element_id)) {
-                (Some(r), Some(e)) => e.bounds = r,
+                (Some(bounds), Some(group)) => group.bounds = bounds,
                 _ => empty.push(element_id),
             }
         }
@@ -283,9 +283,9 @@ impl Diagram {
             .map(|e| e.id)
             .collect();
         for id in movers {
-            let Some(e) = self.get(id) else { continue };
-            let target = self.container_at(drawn_bounds(e).center(), &skip);
-            if target == e.owner {
+            let Some(mover) = self.get(id) else { continue };
+            let target = self.container_at(drawn_bounds(mover).center(), &skip);
+            if target == mover.owner {
                 continue;
             }
             if let Some(element) = self.get_mut(id) {
@@ -325,58 +325,58 @@ mod tests {
 
     fn sheet() -> (Diagram, ElementId, ElementId, ElementId) {
         let mut diagram = Diagram::new(DiagramKind::Free, "t");
-        let a = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
-        let b = diagram.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
-        let element_id = diagram.add(ElementKind::Text, Rect::new(100.0, 0.0, 10.0, 10.0), "c");
-        (diagram, a, b, element_id)
+        let first = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
+        let second = diagram.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
+        let third = diagram.add(ElementKind::Text, Rect::new(100.0, 0.0, 10.0, 10.0), "c");
+        (diagram, first, second, third)
     }
 
     #[test]
     fn groups_fit_their_members_and_clicks_go_in_one_level_at_a_time() {
-        let (mut diagram, a, b, element_id) = sheet();
-        let inner = diagram.group(&[a, b]).unwrap();
+        let (mut diagram, first, second, third) = sheet();
+        let inner = diagram.group(&[first, second]).unwrap();
         assert_eq!(
             diagram.get(inner).unwrap().bounds,
             Rect::new(0.0, 0.0, 30.0, 10.0)
         );
-        let outer = diagram.group(&[inner, element_id]).unwrap();
-        assert_eq!(diagram.pick_target(a, &[]), outer);
-        assert_eq!(diagram.pick_target(a, &[outer]), inner);
-        assert_eq!(diagram.pick_target(a, &[inner]), a);
-        assert_eq!(diagram.pick_target(element_id, &[outer]), element_id);
+        let outer = diagram.group(&[inner, third]).unwrap();
+        assert_eq!(diagram.pick_target(first, &[]), outer);
+        assert_eq!(diagram.pick_target(first, &[outer]), inner);
+        assert_eq!(diagram.pick_target(first, &[inner]), first);
+        assert_eq!(diagram.pick_target(third, &[outer]), third);
         assert_eq!(diagram.held_by(&[outer]).len(), 4);
     }
 
     #[test]
     fn ungrouping_hands_members_to_the_outer_group_and_empty_groups_vanish() {
-        let (mut diagram, a, b, element_id) = sheet();
-        let inner = diagram.group(&[a, b]).unwrap();
-        let outer = diagram.group(&[inner, element_id]).unwrap();
+        let (mut diagram, first, second, third) = sheet();
+        let inner = diagram.group(&[first, second]).unwrap();
+        let outer = diagram.group(&[inner, third]).unwrap();
         diagram.ungroup(&[inner]);
-        assert_eq!(diagram.get(a).unwrap().owner, Some(outer));
-        diagram.remove(&[a, b, element_id]);
+        assert_eq!(diagram.get(first).unwrap().owner, Some(outer));
+        diagram.remove(&[first, second, third]);
         diagram.refit_groups();
         assert!(diagram.get(outer).is_none());
     }
 
     #[test]
     fn dropping_into_a_container_adopts_and_raises_and_leaving_releases() {
-        let (mut diagram, a, element_id, _) = sheet();
+        let (mut diagram, first, third, _) = sheet();
         let frame = diagram.add(
             ElementKind::Text,
             Rect::new(-10.0, -10.0, 60.0, 40.0),
             "frame",
         );
         diagram.get_mut(frame).unwrap().container = true;
-        diagram.adopt(&[a, element_id]);
-        assert_eq!(diagram.get(a).unwrap().owner, Some(frame));
+        diagram.adopt(&[first, third]);
+        assert_eq!(diagram.get(first).unwrap().owner, Some(frame));
         let order: Vec<ElementId> = diagram.elements.iter().map(|e| e.id).collect();
-        assert!(order.iter().position(|x| *x == frame) < order.iter().position(|x| *x == a));
-        diagram.get_mut(a).unwrap().bounds = Rect::new(500.0, 0.0, 10.0, 10.0);
-        diagram.adopt(&[a]);
-        assert_eq!(diagram.get(a).unwrap().owner, None);
+        assert!(order.iter().position(|x| *x == frame) < order.iter().position(|x| *x == first));
+        diagram.get_mut(first).unwrap().bounds = Rect::new(500.0, 0.0, 10.0, 10.0);
+        diagram.adopt(&[first]);
+        assert_eq!(diagram.get(first).unwrap().owner, None);
         diagram.remove(&[frame]);
-        assert!(diagram.get(element_id).is_none());
+        assert!(diagram.get(third).is_none());
     }
 
     #[test]

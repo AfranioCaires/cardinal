@@ -8,10 +8,11 @@ use super::shape_content;
 use super::writer::{esc_attr, W};
 
 /// Formats field indexes as the brModelo list syntax, for example `[0, 1]`.
-pub(super) fn idx_list(v: &[i64]) -> String {
+pub(super) fn idx_list(indexes: &[i64]) -> String {
     format!(
         "[{}]",
-        v.iter()
+        indexes
+            .iter()
             .map(|i| i.to_string())
             .collect::<Vec<_>>()
             .join(", ")
@@ -19,81 +20,85 @@ pub(super) fn idx_list(v: &[i64]) -> String {
 }
 
 /// Writes a `Tabela` element with its fields (separator rows only carry a flag) and constraints.
-pub(super) fn table_el(w: &mut W, diagram: &Diagram, element: &Element, table: &Table) {
-    w.open("Tabela", &[("ID", element.id.0.to_string())]);
-    shape_content(w, element, true, true);
-    let drawer = |w: &mut W| {
-        w.val("Gradiente", true);
-        w.val("GradienteStartColor", "0,0,0,255");
-        w.val("GradienteEndColor", "204,204,204,255");
+pub(super) fn table_el(xml: &mut W, diagram: &Diagram, element: &Element, table: &Table) {
+    xml.open("Tabela", &[("ID", element.id.0.to_string())]);
+    shape_content(xml, element, true, true);
+    let drawer = |xml: &mut W| {
+        xml.val("Gradiente", true);
+        xml.val("GradienteStartColor", "0,0,0,255");
+        xml.val("GradienteEndColor", "204,204,204,255");
     };
-    w.val("Delimite", true);
-    w.val("Roundrect", 22);
-    drawer(w);
-    w.val("CorBorda", "0,0,0,255");
-    w.val("GDirecao", 0);
-    w.val("Alfa", 25);
-    w.val("Autosize", true);
-    drawer(w);
-    w.val("GDirecao", 0);
-    w.val("Alfa", 25);
-    w.val("ShowDDL", false);
-    w.val("ShowInPlain", false);
-    w.val("MostrarConstraints", table.show_constraints);
-    w.val("PlainIR", false);
-    w.open("Campos", &[]);
-    for f in &table.fields {
-        w.open("Campo", &[]);
-        if f.separator {
-            w.val("Separador", true);
+    xml.val("Delimite", true);
+    xml.val("Roundrect", 22);
+    drawer(xml);
+    xml.val("CorBorda", "0,0,0,255");
+    xml.val("GDirecao", 0);
+    xml.val("Alfa", 25);
+    xml.val("Autosize", true);
+    drawer(xml);
+    xml.val("GDirecao", 0);
+    xml.val("Alfa", 25);
+    xml.val("ShowDDL", false);
+    xml.val("ShowInPlain", false);
+    xml.val("MostrarConstraints", table.show_constraints);
+    xml.val("PlainIR", false);
+    xml.open("Campos", &[]);
+    for field in &table.fields {
+        xml.open("Campo", &[]);
+        if field.separator {
+            xml.val("Separador", true);
         } else {
-            w.text("Texto", &f.name);
-            w.text("Tipo", &f.data_type);
-            w.text("Complemento", &f.complement);
-            w.text("Dicionario", &f.dictionary);
-            w.text("Observacao", &f.notes);
-            w.val("Key", f.primary_key);
-            w.val("Fkey", f.foreign_key);
-            w.val("Unique", f.unique);
+            xml.text("Texto", &field.name);
+            xml.text("Tipo", &field.data_type);
+            xml.text("Complemento", &field.complement);
+            xml.text("Dicionario", &field.dictionary);
+            xml.text("Observacao", &field.notes);
+            xml.val("Key", field.primary_key);
+            xml.val("Fkey", field.foreign_key);
+            xml.val("Unique", field.unique);
         }
-        w.close("Campo");
+        xml.close("Campo");
     }
-    w.close("Campos");
-    w.open("Constraints", &[]);
-    for c in &table.constraints {
-        w.open("Constraint", &[]);
-        w.val("Nome", &c.name);
-        w.val("Nomeada", !c.name.is_empty());
-        w.val("Tipo", c.kind.brmodelo());
-        w.text("Dicionario", "");
-        w.text("Observacao", "");
-        w.text("DdlOnUpdate", &c.on_update);
-        w.text("DdlOnDelete", &c.on_delete);
-        let line = c
+    xml.close("Campos");
+    xml.open("Constraints", &[]);
+    for constraint in &table.constraints {
+        xml.open("Constraint", &[]);
+        xml.val("Nome", &constraint.name);
+        xml.val("Nomeada", !constraint.name.is_empty());
+        xml.val("Tipo", constraint.kind.brmodelo());
+        xml.text("Dicionario", "");
+        xml.text("Observacao", "");
+        xml.text("DdlOnUpdate", &constraint.on_update);
+        xml.text("DdlOnDelete", &constraint.on_delete);
+        let line = constraint
             .line
             .filter(|l| diagram.get(*l).is_some_and(|x| x.line().is_some()))
             .map(|l| l.0 as i64)
             .unwrap_or(-1);
-        w.empty("LigacaoParaOrigem", &[("ID", line.to_string())]);
-        let local: Vec<i64> = c.fields.iter().map(|&i| i as i64).collect();
-        let (source, target, code) = if c.kind == ConstraintKind::ForeignKey {
-            let n = local.len().max(c.referenced_fields.len());
-            let mut refs: Vec<i64> = c.referenced_fields.iter().map(|&i| i as i64).collect();
+        xml.empty("LigacaoParaOrigem", &[("ID", line.to_string())]);
+        let local: Vec<i64> = constraint.fields.iter().map(|&i| i as i64).collect();
+        let (source, target, code) = if constraint.kind == ConstraintKind::ForeignKey {
+            let len = local.len().max(constraint.referenced_fields.len());
+            let mut refs: Vec<i64> = constraint
+                .referenced_fields
+                .iter()
+                .map(|&i| i as i64)
+                .collect();
             let mut loc = local;
-            refs.resize(n, -1);
-            loc.resize(n, -1);
-            let code = match c
+            refs.resize(len, -1);
+            loc.resize(len, -1);
+            let code = match constraint
                 .references
                 .and_then(|r| diagram.get(r))
                 .and_then(|p| p.table().map(|pt| (p.id, pt)))
             {
                 Some((pid, pt)) => {
-                    let mut want = c.referenced_fields.clone();
+                    let mut want = constraint.referenced_fields.clone();
                     want.sort_unstable();
-                    let same = |k: &Constraint| {
-                        let mut f = k.fields.clone();
-                        f.sort_unstable();
-                        f == want
+                    let same = |candidate: &Constraint| {
+                        let mut fields = candidate.fields.clone();
+                        fields.sort_unstable();
+                        fields == want
                     };
                     let idx = pt
                         .constraints
@@ -114,15 +119,15 @@ pub(super) fn table_el(w: &mut W, diagram: &Diagram, element: &Element, table: &
         } else {
             (local.clone(), vec![-1; local.len().max(1)], "-1,-1".into())
         };
-        w.pad();
-        w.text.push_str(&format!(
+        xml.pad();
+        xml.text.push_str(&format!(
             "<ConstraintOrigem CamposDestino=\"{}\" CamposOrigem=\"{}\" ID=\"{}\"/>",
             esc_attr(&idx_list(&target)),
             esc_attr(&idx_list(&source)),
             esc_attr(&code)
         ));
-        w.close("Constraint");
+        xml.close("Constraint");
     }
-    w.close("Constraints");
-    w.close("Tabela");
+    xml.close("Constraints");
+    xml.close("Tabela");
 }

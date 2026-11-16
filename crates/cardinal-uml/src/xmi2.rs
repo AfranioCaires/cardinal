@@ -27,9 +27,9 @@ pub(crate) fn id(node: &XmlNode) -> Option<&str> {
 
 /// The metaclass: `xmi:type="uml:Class"`, or the tag of a root element (`uml:Model`).
 fn metaclass(node: &XmlNode) -> Option<&str> {
-    let t = node.attr("xmi:type").or_else(|| node.attr("xsi:type"));
-    match t {
-        Some(t) => t
+    let type_attr = node.attr("xmi:type").or_else(|| node.attr("xsi:type"));
+    match type_attr {
+        Some(type_attr) => type_attr
             .split_once(':')
             .filter(|(ns, _)| ns.eq_ignore_ascii_case("uml"))
             .map(|(_, k)| k),
@@ -75,8 +75,8 @@ fn text(node: &XmlNode, key: &str) -> String {
 }
 
 /// The value of a value specification child (`defaultValue`, `lowerValue`, `specification`).
-fn value(n: &XmlNode, key: &str) -> Option<String> {
-    let node = n.child(key)?;
+fn value(parent: &XmlNode, key: &str) -> Option<String> {
+    let node = parent.child(key)?;
     node.attr("value")
         .map(str::to_string)
         .or_else(|| node.child("body").map(|b| b.text.trim().to_string()))
@@ -97,8 +97,10 @@ fn multiplicity(node: &XmlNode) -> String {
 /// A type reference: an id in the model, or the name at the end of a library `href`.
 fn type_of(node: &XmlNode) -> (Option<String>, String) {
     match first(node, "type") {
-        Some(t) if t.contains('#') => (None, t.rsplit('#').next().unwrap_or("").to_string()),
-        Some(t) => (Some(t), String::new()),
+        Some(reference) if reference.contains('#') => {
+            (None, reference.rsplit('#').next().unwrap_or("").to_string())
+        }
+        Some(reference) => (Some(reference), String::new()),
         None => (None, String::new()),
     }
 }
@@ -122,9 +124,9 @@ struct Pass {
 
 /// Reads the UML model of an XMI 2 document.
 pub fn read_model(doc: &XmlNode) -> Model {
-    let mut m = Model::default();
+    let mut model = Model::default();
     let mut pass = Pass::default();
-    walk(doc, None, &mut m, &mut pass);
+    walk(doc, None, &mut model, &mut pass);
     let Pass {
         props,
         covered,
@@ -133,31 +135,33 @@ pub fn read_model(doc: &XmlNode) -> Model {
         events,
         represents,
     } = pass;
-    let type_names: HashMap<String, String> = m
+    let type_names: HashMap<String, String> = model
         .elems
         .iter()
         .map(|(k, e)| (k.clone(), e.name.clone()))
         .collect();
-    for e in m.elems.values_mut() {
-        if let Some(st) = stereotypes.get(&e.id) {
-            for s in st {
-                if !e.stereotypes.contains(s) {
-                    e.stereotypes.push(s.clone());
+    for element in model.elems.values_mut() {
+        if let Some(st) = stereotypes.get(&element.id) {
+            for stereotype in st {
+                if !element.stereotypes.contains(stereotype) {
+                    element.stereotypes.push(stereotype.clone());
                 }
             }
         }
-        if e.kind == "Association" || e.kind == "AssociationClass" || e.kind == "CommunicationPath"
+        if element.kind == "Association"
+            || element.kind == "AssociationClass"
+            || element.kind == "CommunicationPath"
         {
-            let member: Vec<String> = e
+            let member: Vec<String> = element
                 .ends
                 .iter()
                 .filter_map(|x| x.participant.clone())
                 .collect();
-            e.ends = member
+            element.ends = member
                 .iter()
                 .map(|p| match props.get(p) {
-                    Some((t, name, mult, agg, owned_by_class)) => End {
-                        participant: t.clone(),
+                    Some((participant, name, mult, agg, owned_by_class)) => End {
+                        participant: participant.clone(),
                         name: name.clone(),
                         multiplicity: mult.clone(),
                         aggregation: agg.clone(),
@@ -167,46 +171,54 @@ pub fn read_model(doc: &XmlNode) -> Model {
                 })
                 .collect();
         }
-        if e.kind == "Message" {
-            e.source = e.source.as_ref().and_then(|s| covered.get(s)).cloned();
-            e.target = e.target.as_ref().and_then(|s| covered.get(s)).cloned();
+        if element.kind == "Message" {
+            element.source = element
+                .source
+                .as_ref()
+                .and_then(|s| covered.get(s))
+                .cloned();
+            element.target = element
+                .target
+                .as_ref()
+                .and_then(|s| covered.get(s))
+                .cloned();
         }
-        if e.kind == "Lifeline" {
-            if let Some(p) = represents.get(&e.id) {
-                e.classifier = props
-                    .get(p)
+        if element.kind == "Lifeline" {
+            if let Some(property) = represents.get(&element.id) {
+                element.classifier = props
+                    .get(property)
                     .and_then(|x| x.0.clone())
-                    .or_else(|| Some(p.clone()));
+                    .or_else(|| Some(property.clone()));
             }
         }
-        if let Some(t) = e.trigger.strip_prefix('#') {
-            e.trigger = events.get(t).cloned().unwrap_or_default();
+        if let Some(trigger) = element.trigger.strip_prefix('#') {
+            element.trigger = events.get(trigger).cloned().unwrap_or_default();
         }
         // Types outside the model (tool libraries) are named by their id: `EAJava_int`, `String_id`.
-        let fix = |r: &mut Option<String>, name: &mut String| {
-            if let Some(text) = r.as_ref() {
+        let fix = |type_ref: &mut Option<String>, name: &mut String| {
+            if let Some(text) = type_ref.as_ref() {
                 if !type_names.contains_key(text) && name.is_empty() {
                     *name = ea_xmi::library_type(text).to_string();
                     if name.len() > 30 || name.starts_with('_') {
                         name.clear();
                     }
-                    *r = None;
+                    *type_ref = None;
                 }
             }
         };
-        for f in e.attributes.iter_mut() {
-            fix(&mut f.type_ref, &mut f.type_name);
+        for attribute in element.attributes.iter_mut() {
+            fix(&mut attribute.type_ref, &mut attribute.type_name);
         }
-        for o in e.operations.iter_mut() {
-            for p in o.params.iter_mut() {
-                fix(&mut p.type_ref, &mut p.type_name);
+        for operation in element.operations.iter_mut() {
+            for param in operation.params.iter_mut() {
+                fix(&mut param.type_ref, &mut param.type_name);
             }
         }
     }
-    m
+    model
 }
 
-fn walk(node: &XmlNode, owner: Option<&str>, m: &mut Model, pass: &mut Pass) {
+fn walk(node: &XmlNode, owner: Option<&str>, model: &mut Model, pass: &mut Pass) {
     // Applied stereotypes: `<Profile:Name base_Class="id"/>`.
     if !node.name.starts_with("uml:") && !node.name.starts_with("xmi:") && node.name.contains(':') {
         let st = node.name.rsplit(':').next().unwrap_or("").to_string();
@@ -220,19 +232,19 @@ fn walk(node: &XmlNode, owner: Option<&str>, m: &mut Model, pass: &mut Pass) {
         }
     }
     let mut here = owner.map(str::to_string);
-    if let (Some(i), Some(kind)) = (id(node), metaclass(node)) {
-        let i = i.to_string();
+    if let (Some(element_id), Some(kind)) = (id(node), metaclass(node)) {
+        let element_id = element_id.to_string();
         let kind = kind.to_string();
         match kind.as_str() {
             "Property" | "Port" | "ExtensionEnd" => {
-                let (t, _) = type_of(node);
-                let owned_by_class = owner.and_then(|o| m.get(o)).is_some_and(|o| {
+                let (participant, _) = type_of(node);
+                let owned_by_class = owner.and_then(|o| model.get(o)).is_some_and(|o| {
                     !matches!(o.kind.as_str(), "Association" | "AssociationClass")
                 }) || node.name == "ownedAttribute";
                 pass.props.insert(
-                    i.clone(),
+                    element_id.clone(),
                     (
-                        t,
+                        participant,
                         text(node, "name"),
                         multiplicity(node),
                         node.attr("aggregation").unwrap_or("none").to_string(),
@@ -245,11 +257,11 @@ fn walk(node: &XmlNode, owner: Option<&str>, m: &mut Model, pass: &mut Pass) {
             | "ExecutionOccurrenceSpecification"
             | "DestructionOccurrenceSpecification"
             | "Gate" => {
-                if let Some(c) = first(node, "covered") {
-                    pass.covered.insert(i.clone(), c);
+                if let Some(lifeline) = first(node, "covered") {
+                    pass.covered.insert(element_id.clone(), lifeline);
                 }
             }
-            k if k.ends_with("Event") => {
+            event if event.ends_with("Event") => {
                 let name = text(node, "name");
                 let name = if name.is_empty() {
                     first(node, "operation")
@@ -258,32 +270,32 @@ fn walk(node: &XmlNode, owner: Option<&str>, m: &mut Model, pass: &mut Pass) {
                 } else {
                     name
                 };
-                pass.events.insert(i.clone(), name);
+                pass.events.insert(element_id.clone(), name);
             }
             "Lifeline" => {
                 if let Some(text) = first(node, "represents") {
-                    pass.represents.insert(i.clone(), text);
+                    pass.represents.insert(element_id.clone(), text);
                 }
             }
             _ => {}
         }
-        if let Some(el) = element(node, &i, &kind, owner) {
+        if let Some(el) = element(node, &element_id, &kind, owner) {
             if kind == "Association" {
                 pass.navigable.extend(refs(node, "navigableOwnedEnd"));
             }
-            here = Some(i.clone());
-            m.add(el);
+            here = Some(element_id.clone());
+            model.add(el);
         }
     }
-    for c in &node.children {
+    for child in &node.children {
         // Extensions hold tool data, including diagrams, not model elements.
-        if c.name == "xmi:Extension"
-            || c.name.starts_with("umldi:")
-            || c.name.starts_with("notation:")
+        if child.name == "xmi:Extension"
+            || child.name.starts_with("umldi:")
+            || child.name.starts_with("notation:")
         {
             continue;
         }
-        walk(c, here.as_deref(), m, pass);
+        walk(child, here.as_deref(), model, pass);
     }
 }
 
@@ -303,11 +315,11 @@ fn feature(node: &XmlNode) -> Feature {
             .children
             .iter()
             .filter(|c| c.name == "ownedParameter")
-            .map(|p| {
-                let (type_ref, type_name) = type_of(p);
+            .map(|param| {
+                let (type_ref, type_name) = type_of(param);
                 Param {
-                    direction: p.attr("direction").unwrap_or("in").to_string(),
-                    name: text(p, "name"),
+                    direction: param.attr("direction").unwrap_or("in").to_string(),
+                    name: text(param, "name"),
                     type_ref,
                     type_name,
                 }
@@ -317,7 +329,7 @@ fn feature(node: &XmlNode) -> Feature {
 }
 
 /// The model element for a tag, or `None` for kinds that are only read as parts of others.
-fn element(node: &XmlNode, i: &str, kind: &str, owner: Option<&str>) -> Option<El> {
+fn element(node: &XmlNode, element_id: &str, kind: &str, owner: Option<&str>) -> Option<El> {
     let skip = matches!(
         kind,
         "Property"
@@ -356,34 +368,36 @@ fn element(node: &XmlNode, i: &str, kind: &str, owner: Option<&str>) -> Option<E
         return None;
     }
     let mut el = El {
-        id: i.to_string(),
+        id: element_id.to_string(),
         kind: match kind {
             "Model" | "Profile" => "Package".to_string(),
-            k => k.to_string(),
+            other => other.to_string(),
         },
         name: text(node, "name"),
         owner: owner.map(str::to_string),
         is_abstract: node.attr("isAbstract") == Some("true"),
         ..El::default()
     };
-    for c in &node.children {
-        match c.name.as_str() {
-            "ownedAttribute" if metaclass(c).unwrap_or("Property") == "Property" => {
+    for child in &node.children {
+        match child.name.as_str() {
+            "ownedAttribute" if metaclass(child).unwrap_or("Property") == "Property" => {
                 // Association ends owned by the class are drawn as the association, not as attributes.
-                if c.attr("association").is_none() {
-                    el.attributes.push(feature(c));
+                if child.attr("association").is_none() {
+                    el.attributes.push(feature(child));
                 }
             }
-            "ownedOperation" => el.operations.push(feature(c)),
-            "ownedLiteral" => el.literals.push(text(c, "name")),
-            "ownedComment" if el.doc.is_empty() && kind != "Comment" => el.doc = text(c, "body"),
+            "ownedOperation" => el.operations.push(feature(child)),
+            "ownedLiteral" => el.literals.push(text(child, "name")),
+            "ownedComment" if el.doc.is_empty() && kind != "Comment" => {
+                el.doc = text(child, "body")
+            }
             "slot" => {
-                let name = first(c, "definingFeature").unwrap_or_default();
-                let v = value(c, "value").unwrap_or_default();
-                el.slots.push(if v.is_empty() {
+                let name = first(child, "definingFeature").unwrap_or_default();
+                let slot_value = value(child, "value").unwrap_or_default();
+                el.slots.push(if slot_value.is_empty() {
                     name
                 } else {
-                    format!("{name} = {v}")
+                    format!("{name} = {slot_value}")
                 });
             }
             _ => {}
@@ -440,10 +454,10 @@ fn element(node: &XmlNode, i: &str, kind: &str, owner: Option<&str>) -> Option<E
                     value(g, "specification").or_else(|| g.attr("body").map(str::to_string))
                 });
             el.guard = rule.unwrap_or_default();
-            if let Some(t) = node.children.iter().find(|c| c.name == "trigger") {
-                el.trigger = first(t, "event")
+            if let Some(trigger) = node.children.iter().find(|c| c.name == "trigger") {
+                el.trigger = first(trigger, "event")
                     .map(|ev| format!("#{ev}"))
-                    .unwrap_or_else(|| text(t, "name"));
+                    .unwrap_or_else(|| text(trigger, "name"));
             }
             if let Some(eff) = node.child("effect") {
                 el.effect = text(eff, "name");
@@ -495,11 +509,11 @@ pub(crate) fn find_tags<'a>(
     pred: &dyn Fn(&XmlNode) -> bool,
     out: &mut Vec<&'a XmlNode>,
 ) {
-    for c in &node.children {
-        if pred(c) {
-            out.push(c);
+    for child in &node.children {
+        if pred(child) {
+            out.push(child);
         } else {
-            find_tags(c, pred, out);
+            find_tags(child, pred, out);
         }
     }
 }
@@ -510,7 +524,7 @@ fn num(node: &XmlNode, text: &str) -> f32 {
 
 /// A UML DI diagram: `UMLShape`s with `bounds` and `UMLEdge`s with `waypoint`s, both pointing at their model
 /// element.
-fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
+fn di_page(dg: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Page {
     let name = dg.attr("name").unwrap_or("").to_string();
     let kind = build::kind_from_name(dg.attr("xmi:type").unwrap_or(&dg.name))
         .unwrap_or(DiagramKind::Class);
@@ -519,33 +533,34 @@ fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let mut edges_raw = Vec::new();
     let mut all = Vec::new();
     fn nested<'a>(node: &'a XmlNode, out: &mut Vec<&'a XmlNode>) {
-        for c in &node.children {
-            if c.attr("xmi:type")
+        for child in &node.children {
+            if child
+                .attr("xmi:type")
                 .is_some_and(|t| t == "umldi:UMLShape" || t == "umldi:UMLEdge")
             {
-                out.push(c);
+                out.push(child);
             }
-            nested(c, out);
+            nested(child, out);
         }
     }
     nested(dg, &mut all);
-    for s in all {
-        if s.attr("xmi:type") == Some("umldi:UMLEdge") {
-            edges_raw.push(s);
+    for shape in all {
+        if shape.attr("xmi:type") == Some("umldi:UMLEdge") {
+            edges_raw.push(shape);
             continue;
         }
-        let Some(node) = s.child("bounds") else {
+        let Some(node) = shape.child("bounds") else {
             continue;
         };
-        let model = first(s, "modelElement").filter(|i| m.get(i).is_some());
-        if model.is_none() {
+        let element_id = first(shape, "modelElement").filter(|i| model.get(i).is_some());
+        if element_id.is_none() {
             continue;
         }
-        if let Some(text) = id(s) {
+        if let Some(text) = id(shape) {
             index.insert(text.to_string(), nodes.len());
         }
         nodes.push(NodeView {
-            model,
+            model: element_id,
             rect: Rect::new(
                 num(node, "x"),
                 num(node, "y"),
@@ -558,7 +573,7 @@ fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let edges = edges_raw
         .into_iter()
         .map(|e| EdgeView {
-            model: first(e, "modelElement").filter(|i| m.get(i).is_some()),
+            model: first(e, "modelElement").filter(|i| model.get(i).is_some()),
             from: first(e, "source").and_then(|s| index.get(&s).copied()),
             to: first(e, "target").and_then(|s| index.get(&s).copied()),
             points: e
@@ -572,6 +587,6 @@ fn di_page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
         .collect::<Vec<_>>();
     Page {
         name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
+        diagram: draw(model, kind, &name, &nodes, &edges, warnings),
     }
 }

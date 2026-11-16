@@ -71,26 +71,30 @@ fn every_fixture_lays_out_without_overlaps() {
     let all = fixtures();
     assert!(all.len() >= 5, "fixtures found: {}", all.len());
     for (name, src) in all {
-        let mut d = src.clone();
-        auto(&mut d);
-        let o = overlaps(&d);
-        assert!(o.is_empty(), "{name} ({:?}): {o:#?}", d.kind);
+        let mut laid_out = src.clone();
+        auto(&mut laid_out);
+        let overlapping = overlaps(&laid_out);
+        assert!(
+            overlapping.is_empty(),
+            "{name} ({:?}): {overlapping:#?}",
+            laid_out.kind
+        );
         let mut again = src.clone();
         auto(&mut again);
-        assert_eq!(d, again, "{name}: deterministic");
-        for e in &d.elements {
-            if let Some(line) = e.line() {
+        assert_eq!(laid_out, again, "{name}: deterministic");
+        for element in &laid_out.elements {
+            if let Some(line) = element.line() {
                 if line.a.element.is_some() && line.line_end.element.is_some() {
                     assert_eq!(line.points.len(), 2, "{name}");
                 }
             }
         }
-        dump(&name, &d);
+        dump(&name, &laid_out);
 
         let mut diagram = src;
         tidy(&mut diagram, &[]);
-        let o = overlaps(&diagram);
-        assert!(o.is_empty(), "tidy {name}: {o:#?}");
+        let overlapping = overlaps(&diagram);
+        assert!(overlapping.is_empty(), "tidy {name}: {overlapping:#?}");
     }
 }
 
@@ -102,8 +106,8 @@ fn converted_logical_models_lay_out_without_overlaps() {
     {
         let mut diagram = convert::convert(&src, &Default::default()).logical;
         arrange(&mut diagram, &LayoutOptions::default());
-        let o = overlaps(&diagram);
-        assert!(o.is_empty(), "{name} (logical): {o:#?}");
+        let overlapping = overlaps(&diagram);
+        assert!(overlapping.is_empty(), "{name} (logical): {overlapping:#?}");
         dump(&format!("{name}_logical"), &diagram);
     }
 }

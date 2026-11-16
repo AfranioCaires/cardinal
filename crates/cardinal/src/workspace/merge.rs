@@ -96,9 +96,9 @@ fn join(handle: AnyWindowHandle, grab: Point<Pixels>, cx: &mut App) {
         return;
     };
     let docs = source.update(cx, |w, cx| w.hand_over(cx));
-    target.update(cx, |w, cx| {
-        for d in docs {
-            w.adopt(d, cx);
+    target.update(cx, |workspace, cx| {
+        for doc in docs {
+            workspace.adopt(doc, cx);
         }
     });
     // Either window may have closed meanwhile, which leaves nothing to remove or bring forward.
@@ -110,8 +110,8 @@ impl Workspace {
     /// Gives up every open document, for a window that is about to close into another.
     fn hand_over(&mut self, cx: &mut Context<Self>) -> Vec<crate::doc::Document> {
         let docs = std::mem::take(&mut self.docs);
-        for d in &docs {
-            io::clear_autosave(d.id);
+        for doc in &docs {
+            io::clear_autosave(doc.id);
         }
         self.active = None;
         cx.notify();

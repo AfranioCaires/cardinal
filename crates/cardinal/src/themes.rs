@@ -400,12 +400,12 @@ impl Appearance {
     }
 }
 
-fn mix(c: u32, base: u32, t: f32) -> Rgba {
-    let (a, color) = (rgb(c), rgb(base));
+fn mix(color: u32, base: u32, amount: f32) -> Rgba {
+    let (from, to) = (rgb(color), rgb(base));
     Rgba {
-        r: a.r * t + color.r * (1.0 - t),
-        g: a.g * t + color.g * (1.0 - t),
-        b: a.b * t + color.b * (1.0 - t),
+        r: from.r * amount + to.r * (1.0 - amount),
+        g: from.g * amount + to.g * (1.0 - amount),
+        b: from.b * amount + to.b * (1.0 - amount),
         a: 1.0,
     }
 }
@@ -451,11 +451,11 @@ mod tests {
 
     #[test]
     fn family_switch_keeps_the_accent_by_name() {
-        let a = Appearance {
+        let violet = Appearance {
             accent: "violet",
             ..Default::default()
         };
-        assert_eq!(a.with_family("solarized").accent, "violet");
+        assert_eq!(violet.with_family("solarized").accent, "violet");
         let appearance = Appearance {
             accent: "teal",
             ..Default::default()

@@ -26,8 +26,8 @@ pub(crate) fn mermaid_to_dsl(
     text: &str,
     kind: Option<DiagramKind>,
 ) -> Result<String, Vec<ParseError>> {
-    let m = read(text)?;
-    let has_fk = m.attrs.values().flatten().any(|a| a.fk);
+    let model = read(text)?;
+    let has_fk = model.attrs.values().flatten().any(|a| a.fk);
     let logical_model = kind.map_or(has_fk, |k| k == DiagramKind::Logical);
     let mut out = format!(
         "model {} {}\n\n",
@@ -36,12 +36,12 @@ pub(crate) fn mermaid_to_dsl(
         } else {
             "conceptual"
         },
-        q(&m.title)
+        q(&model.title)
     );
     if logical_model {
-        logical(&m, &mut out);
+        logical(&model, &mut out);
     } else {
-        conceptual(&m, &mut out);
+        conceptual(&model, &mut out);
     }
     Ok(out)
 }

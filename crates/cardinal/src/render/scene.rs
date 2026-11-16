@@ -220,12 +220,12 @@ fn lum(color: Rgba) -> f32 {
     0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 
-fn mix(a: Rgba, color: Rgba, t: f32) -> Rgba {
+fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
     Rgba {
-        r: a.r + (color.r - a.r) * t,
-        g: a.g + (color.g - a.g) * t,
-        b: a.b + (color.b - a.b) * t,
-        a: a.a + (color.a - a.a) * t,
+        r: from.r + (to.r - from.r) * amount,
+        g: from.g + (to.g - from.g) * amount,
+        b: from.b + (to.b - from.b) * amount,
+        a: from.a + (to.a - from.a) * amount,
     }
 }
 
@@ -355,9 +355,9 @@ impl Ctx<'_> {
         let tokens = self.paint.tokens;
         match element.style.fill.map(rgba) {
             // A see-through fill stays see-through rather than being toned toward the theme fill.
-            Some(c) if c.a == 0.0 => c,
-            Some(c) if tokens.dark && lum(c) > 0.45 => mix(c, tokens.shape_fill, 0.72),
-            Some(c) => c,
+            Some(color) if color.a == 0.0 => color,
+            Some(color) if tokens.dark && lum(color) > 0.45 => mix(color, tokens.shape_fill, 0.72),
+            Some(color) => color,
             None => tokens.shape_fill,
         }
     }
@@ -409,7 +409,7 @@ impl Ctx<'_> {
     fn label(
         &mut self,
         element: &Element,
-        r: Rect,
+        rect: Rect,
         text: &str,
         color: Rgba,
         size: f32,
@@ -420,18 +420,18 @@ impl Ctx<'_> {
             return;
         }
         let (size, bold, italic, family) = match &element.style.font {
-            Some(f) => (
-                f.size.clamp(7.0, 40.0),
-                f.bold,
-                f.italic,
-                Some(f.family.clone())
+            Some(font) => (
+                font.size.clamp(7.0, 40.0),
+                font.bold,
+                font.italic,
+                Some(font.family.clone())
                     .filter(|f| !DEFAULT_FAMILIES.iter().any(|d| f.eq_ignore_ascii_case(d))),
             ),
             None => (size, bold, false, None),
         };
         let runs = self.rich_runs(element, text);
         self.out.push(Prim::Text(TextPrim {
-            rect: r,
+            rect,
             text: text.to_string(),
             size,
             bold,
@@ -471,24 +471,24 @@ impl Ctx<'_> {
         let plain = self.plain(element);
         let mut runs = Vec::new();
         let mut at = start;
-        for s in spans.iter().filter(|s| s.end > start && s.start < end) {
-            let (a, b) = (s.start.max(start), s.end.min(end));
-            if a > at {
+        for span in spans.iter().filter(|s| s.end > start && s.start < end) {
+            let (from, to) = (span.start.max(start), span.end.min(end));
+            if from > at {
                 runs.push(Run {
-                    len: a - at,
+                    len: from - at,
                     ..Run::default()
                 });
             }
             runs.push(Run {
-                len: b - a,
-                bold: s.bold,
-                italic: s.italic,
-                underline: s.underline.unwrap_or(false),
-                strike: s.strike.unwrap_or(false),
-                color: s.color.filter(|_| plain).map(|c| self.adapt(rgba(c))),
-                highlight: s.highlight.filter(|_| plain).map(|c| self.wash(rgba(c))),
+                len: to - from,
+                bold: span.bold,
+                italic: span.italic,
+                underline: span.underline.unwrap_or(false),
+                strike: span.strike.unwrap_or(false),
+                color: span.color.filter(|_| plain).map(|c| self.adapt(rgba(c))),
+                highlight: span.highlight.filter(|_| plain).map(|c| self.wash(rgba(c))),
             });
-            at = b;
+            at = to;
         }
         if end > at {
             runs.push(Run {
@@ -501,7 +501,7 @@ impl Ctx<'_> {
 
     fn text(
         &mut self,
-        r: Rect,
+        rect: Rect,
         text: impl Into<String>,
         size: f32,
         color: Rgba,
@@ -510,7 +510,7 @@ impl Ctx<'_> {
         bold: bool,
     ) {
         self.out.push(Prim::Text(TextPrim {
-            rect: r,
+            rect,
             text: text.into(),
             size,
             bold,
@@ -604,18 +604,22 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
     let excalidraw = diagram.kind.spec().whiteboard;
     let rough = cardinal_core::extra::sketch_level(&diagram.extra).unwrap_or(1) as f32;
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
-    let drawn = |cx: &mut Vec<Prim>, e: &Element, from: usize| {
-        pen(&mut cx[from..], e, excalidraw);
-        let frame = cardinal_core::shapes::is_frame(e);
-        if sketchy && !frame && !extra::freehand(&e.extra) {
-            sketch::roughen(cx, from, sketch::Look::of(e, rough));
+    let drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
+        pen(&mut cx[from..], element, excalidraw);
+        let frame = cardinal_core::shapes::is_frame(element);
+        if sketchy && !frame && !extra::freehand(&element.extra) {
+            sketch::roughen(cx, from, sketch::Look::of(element, rough));
         }
-        let angle = layout::turn(e);
+        let angle = layout::turn(element);
         if angle != 0.0 {
-            turn::turn(&mut cx[from..], layout::drawn_bounds(e).center(), angle);
+            turn::turn(
+                &mut cx[from..],
+                layout::drawn_bounds(element).center(),
+                angle,
+            );
         }
-        if let Some(f) = frame_of(diagram, e) {
-            cx.insert(from, Prim::Clip(Some(layout::drawn_bounds(f))));
+        if let Some(container) = frame_of(diagram, element) {
+            cx.insert(from, Prim::Clip(Some(layout::drawn_bounds(container))));
             cx.push(Prim::Clip(None));
         }
     };
@@ -625,31 +629,31 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
             .iter()
             .filter(|e| diagram.layer_index(e) == layer && diagram.shown(e))
             .collect();
-        for e in on.iter().filter(|e| is_background(e)) {
+        for item in on.iter().filter(|e| is_background(e)) {
             let from = cx.out.len();
-            element(&mut cx, e);
-            drawn(&mut cx.out, e, from);
+            element(&mut cx, item);
+            drawn(&mut cx.out, item, from);
         }
-        for e in on.iter().filter(|e| e.line().is_some()) {
+        for item in on.iter().filter(|e| e.line().is_some()) {
             let from = cx.out.len();
-            line(&mut cx, diagram, e);
-            drawn(&mut cx.out, e, from);
+            line(&mut cx, diagram, item);
+            drawn(&mut cx.out, item, from);
         }
-        for e in on
+        for item in on
             .iter()
             .filter(|e| !e.kind.is_connector() && !is_background(e))
         {
             let from = cx.out.len();
-            element(&mut cx, e);
-            drawn(&mut cx.out, e, from);
+            element(&mut cx, item);
+            drawn(&mut cx.out, item, from);
         }
-        for e in on
+        for item in on
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
         {
             let from = cx.out.len();
-            card(&mut cx, diagram, e);
-            drawn(&mut cx.out, e, from);
+            card(&mut cx, diagram, item);
+            drawn(&mut cx.out, item, from);
         }
     }
     cx.out
@@ -678,8 +682,8 @@ fn pen(out: &mut [Prim], element: &Element, excalidraw: bool) {
         StrokeStyle::Solid => None,
     };
     let round = extra::rounded(&element.extra);
-    for p in out {
-        let stroke = match p {
+    for prim in out {
+        let stroke = match prim {
             Prim::Rect {
                 r, stroke, radius, ..
             } => {
@@ -691,16 +695,16 @@ fn pen(out: &mut [Prim], element: &Element, excalidraw: bool) {
             Prim::Ellipse { stroke, .. } | Prim::Path { stroke, .. } => stroke,
             _ => continue,
         };
-        if let Some(s) = stroke {
-            s.width = width.unwrap_or(s.width);
-            s.dash = dash.or(s.dash);
+        if let Some(stroke) = stroke {
+            stroke.width = width.unwrap_or(stroke.width);
+            stroke.dash = dash.or(stroke.dash);
         }
     }
 }
 
-/// The dash of line `e`: dotted when its [`cardinal_core::extra::STROKE_STYLE`] says so, else dashed when `dashed`.
-pub(super) fn line_dash(e: &Element, dashed: bool) -> Option<[f32; 2]> {
-    match StrokeStyle::of(&e.extra) {
+/// The dash of line `element`: dotted when its [`cardinal_core::extra::STROKE_STYLE`] says so, else dashed when `dashed`.
+pub(super) fn line_dash(element: &Element, dashed: bool) -> Option<[f32; 2]> {
+    match StrokeStyle::of(&element.extra) {
         StrokeStyle::Dotted => Some(DOT),
         _ => dashed.then_some(DASH),
     }
@@ -758,17 +762,20 @@ pub fn bounds_of(diagram: &Diagram, prims: &[Prim]) -> Rect {
     };
     let mut clips: Vec<Rect> = Vec::new();
     let mut out = elements;
-    for p in prims {
-        match p {
-            Prim::Clip(Some(r)) => {
-                clips.push(clips.last().and_then(|c| c.intersection(r)).unwrap_or(*r))
-            }
+    for prim in prims {
+        match prim {
+            Prim::Clip(Some(clip)) => clips.push(
+                clips
+                    .last()
+                    .and_then(|c| c.intersection(clip))
+                    .unwrap_or(*clip),
+            ),
             Prim::Clip(None) => {
                 clips.pop();
             }
             _ => {
-                let seen = drawn_extent(p).and_then(|r| match clips.last() {
-                    Some(c) => r.intersection(c),
+                let seen = drawn_extent(prim).and_then(|r| match clips.last() {
+                    Some(clip) => r.intersection(clip),
                     None => Some(r),
                 });
                 if let Some(rect) = seen {
@@ -854,9 +861,9 @@ mod clip_tests {
 
     #[test]
     fn a_clip_ends_at_its_own_closing_marker() {
-        let r = Some(Rect::new(0.0, 0.0, 1.0, 1.0));
+        let clip = Some(Rect::new(0.0, 0.0, 1.0, 1.0));
         let inner = [
-            Prim::Clip(r),
+            Prim::Clip(clip),
             Prim::Clip(None),
             Prim::Clip(None),
             Prim::Clip(None),
@@ -880,7 +887,10 @@ mod clip_tests {
             "",
         );
         diagram.get_mut(big).unwrap().owner = Some(element_id);
-        let b = bounds(&diagram);
-        assert!(b.right() < 150.0 && b.bottom() < 150.0, "{b:?}");
+        let extent = bounds(&diagram);
+        assert!(
+            extent.right() < 150.0 && extent.bottom() < 150.0,
+            "{extent:?}"
+        );
     }
 }

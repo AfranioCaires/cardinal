@@ -55,11 +55,11 @@ impl Workspace {
             if !title.is_empty() {
                 col = col.child(muted(tokens, title));
             }
-            let mut r = div().flex().gap(px(6.0));
+            let mut row = div().flex().gap(px(6.0));
             for (arrange, label) in items {
-                r = r.child(btn(arrange, label, cx));
+                row = row.child(btn(arrange, label, cx));
             }
-            col = col.child(r);
+            col = col.child(row);
         }
         col.child(
             div()
@@ -167,7 +167,7 @@ impl Workspace {
             }
         }
         out.push(ui::section_label(tokens, tr!("inspector.content")).into_any_element());
-        for (label, n) in count_summary(diagram) {
+        for (label, count) in count_summary(diagram) {
             out.push(
                 div()
                     .h(px(24.0))
@@ -180,7 +180,7 @@ impl Workspace {
                         div()
                             .font_family(MONO_FONT)
                             .text_color(tokens.text_muted)
-                            .child(SharedString::from(n.to_string())),
+                            .child(SharedString::from(count.to_string())),
                     )
                     .into_any_element(),
             );

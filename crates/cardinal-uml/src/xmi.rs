@@ -18,15 +18,15 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let doc = xml::parse(&text)?;
     let mut warnings = Vec::new();
     let v1 = text.contains("xmi.version=\"1.") || text.contains("<XMI ") || text.contains("<XMI>");
-    let (m, pages) = if v1 {
-        let m = xmi1::read_model(&doc);
-        let pages = umbrello::pages(&doc, &m, &mut warnings);
-        (m, pages)
+    let (model, pages) = if v1 {
+        let model = xmi1::read_model(&doc);
+        let pages = umbrello::pages(&doc, &model, &mut warnings);
+        (model, pages)
     } else {
         let model = xmi2::read_model(&doc);
         let mut pages = xmi2::diagram_pages(&doc, &model, &mut warnings);
         pages.extend(ea_xmi::pages(&doc, &model, &mut warnings));
         (model, pages)
     };
-    model::finish(&m, pages, warnings)
+    model::finish(&model, pages, warnings)
 }

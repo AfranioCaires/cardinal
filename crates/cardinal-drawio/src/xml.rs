@@ -37,7 +37,7 @@ impl Node {
     pub fn set(&mut self, key: &str, value: impl Into<String>) {
         let value = value.into();
         match self.attrs.iter_mut().find(|(k, _)| k == key) {
-            Some(a) => a.1 = value,
+            Some(entry) => entry.1 = value,
             None => self.attrs.push((key.to_string(), value)),
         }
     }
@@ -78,8 +78,8 @@ impl Node {
         escape_into(out, &self.text);
         if !self.children.is_empty() {
             out.push('\n');
-            for c in &self.children {
-                c.write(out, depth + 1);
+            for child in &self.children {
+                child.write(out, depth + 1);
             }
             out.push_str(&pad);
         }
@@ -104,9 +104,9 @@ pub(crate) fn escape_into(out: &mut String, text: &str) {
             '\n' => out.push_str("&#xa;"),
             '\t' => out.push_str("&#9;"),
             '\r' => {}
-            c => match cardinal_core::codec::xml_entity(c) {
-                Some(e) => out.push_str(e),
-                None => out.push(c),
+            other => match cardinal_core::codec::xml_entity(other) {
+                Some(entity) => out.push_str(entity),
+                None => out.push(other),
             },
         }
     }
@@ -120,9 +120,9 @@ pub(crate) fn parse(xml: &str) -> Result<Node, Error> {
     loop {
         let event = reader.read_event().map_err(|e| err(&e))?;
         match event {
-            Event::Start(s) => stack.push(start(&s)?),
-            Event::Empty(s) => {
-                let node = start(&s)?;
+            Event::Start(tag) => stack.push(start(&tag)?),
+            Event::Empty(tag) => {
+                let node = start(&tag)?;
                 top(&mut stack).children.push(node);
             }
             Event::End(_) => {
@@ -134,14 +134,14 @@ pub(crate) fn parse(xml: &str) -> Result<Node, Error> {
                 }
                 top(&mut stack).children.push(node);
             }
-            Event::Text(t) => top(&mut stack)
+            Event::Text(text) => top(&mut stack)
                 .text
-                .push_str(&t.xml_content(XmlVersion::Implicit1_0)),
-            Event::CData(c) => top(&mut stack)
+                .push_str(&text.xml_content(XmlVersion::Implicit1_0)),
+            Event::CData(data) => top(&mut stack)
                 .text
-                .push_str(&c.xml_content(XmlVersion::Implicit1_0)),
-            Event::GeneralRef(r) => {
-                let name = r.into_inner();
+                .push_str(&data.xml_content(XmlVersion::Implicit1_0)),
+            Event::GeneralRef(reference) => {
+                let name = reference.into_inner();
                 let resolved = cardinal_readers::xml::entity(&name)
                     .ok_or_else(|| Error::Xml(format!("unknown entity &{name};")))?;
                 top(&mut stack).text.push(resolved);
@@ -168,8 +168,8 @@ fn top(stack: &mut [Node]) -> &mut Node {
 
 fn start(bytes_start: &BytesStart<'_>) -> Result<Node, Error> {
     let mut node = Node::new(bytes_start.name().as_ref());
-    for a in bytes_start.attributes() {
-        let attribute = a.map_err(|e| Error::Xml(e.to_string()))?;
+    for parsed in bytes_start.attributes() {
+        let attribute = parsed.map_err(|e| Error::Xml(e.to_string()))?;
         let value = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(|e| Error::Xml(e.to_string()))?;

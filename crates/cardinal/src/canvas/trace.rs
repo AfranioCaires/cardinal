@@ -37,10 +37,10 @@ impl Workspace {
         if matches!(self.drag, Drag::Erase { .. }) {
             let samples = (step / ERASE_REACH_PX).ceil().max(1.0) as usize;
             for i in 1..=samples {
-                let t = i as f32 / samples as f32;
+                let progress = i as f32 / samples as f32;
                 self.catch_at(Point::new(
-                    last.x + (point.x - last.x) * t,
-                    last.y + (point.y - last.y) * t,
+                    last.x + (point.x - last.x) * progress,
+                    last.y + (point.y - last.y) * progress,
                 ));
             }
         }
@@ -66,9 +66,9 @@ impl Workspace {
         if doomed.is_empty() {
             return;
         }
-        doc.edit(tr!("canvas.edit.erase"), |d| {
-            edit::delete(d, &doomed);
-            cardinal_layout::keep_arranged(d);
+        doc.edit(tr!("canvas.edit.erase"), |diagram| {
+            edit::delete(diagram, &doomed);
+            cardinal_layout::keep_arranged(diagram);
         });
         doc.selection.retain(|id| !doomed.contains(id));
         self.inspector.invalidate();
@@ -109,9 +109,9 @@ impl Workspace {
                 let Some(doc) = self.doc() else { return };
                 let mut wash = tokens.sheet;
                 wash.a = 0.7;
-                for e in doomed.iter().filter_map(|id| doc.diagram.get(*id)) {
+                for element in doomed.iter().filter_map(|id| doc.diagram.get(*id)) {
                     over.push(Prim::Rect {
-                        r: layout::element_rect(&doc.diagram, e).inflate(2.0),
+                        r: layout::element_rect(&doc.diagram, element).inflate(2.0),
                         fill: Some(wash),
                         stroke: None,
                         radius: 2.0,
@@ -172,9 +172,9 @@ fn inside(poly: &[Point], point: Point) -> bool {
     let mut on = false;
     let mut j = poly.len() - 1;
     for i in 0..poly.len() {
-        let (a, b) = (poly[i], poly[j]);
-        if (a.y > point.y) != (b.y > point.y)
-            && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x
+        let (from, to) = (poly[i], poly[j]);
+        if (from.y > point.y) != (to.y > point.y)
+            && point.x < (to.x - from.x) * (point.y - from.y) / (to.y - from.y) + from.x
         {
             on = !on;
         }

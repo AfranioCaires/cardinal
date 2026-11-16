@@ -92,7 +92,7 @@ impl SqlType {
         let n1 = |nums: &Option<Vec<u32>>| -> Result<Option<u32>, ()> {
             match nums.as_deref() {
                 _ if args.is_empty() => Ok(None),
-                Some([n]) => Ok(Some(*n)),
+                Some([value]) => Ok(Some(*value)),
                 _ => Err(()),
             }
         };
@@ -108,26 +108,26 @@ impl SqlType {
                     precision: None,
                     scale: None,
                 },
-                Some([p]) => SqlType::Decimal {
-                    precision: Some(*p),
+                Some([precision]) => SqlType::Decimal {
+                    precision: Some(*precision),
                     scale: None,
                 },
-                Some([p, s]) => SqlType::Decimal {
-                    precision: Some(*p),
-                    scale: Some(*s),
+                Some([precision, scale]) => SqlType::Decimal {
+                    precision: Some(*precision),
+                    scale: Some(*scale),
                 },
                 _ => return unknown(),
             },
             "REAL" | "FLOAT4" | "BINARY_FLOAT" => SqlType::Real,
             "FLOAT" => match n1(&nums) {
-                Ok(Some(p)) if p <= 24 => SqlType::Real,
+                Ok(Some(precision)) if precision <= 24 => SqlType::Real,
                 Ok(_) => SqlType::Double,
                 Err(()) => return unknown(),
             },
             "DOUBLE" | "DOUBLE PRECISION" | "FLOAT8" | "BINARY_DOUBLE" => SqlType::Double,
             "MONEY" | "SMALLMONEY" => SqlType::Money,
             "CHAR" | "CHARACTER" | "NCHAR" => match n1(&nums) {
-                Ok(n) => SqlType::Char(n),
+                Ok(length) => SqlType::Char(length),
                 Err(()) => return unknown(),
             },
             "VARCHAR" | "CHARACTER VARYING" | "CHAR VARYING" | "NVARCHAR" | "VARCHAR2"
@@ -136,7 +136,7 @@ impl SqlType {
                     SqlType::Text
                 } else {
                     match n1(&nums) {
-                        Ok(n) => SqlType::Varchar(n),
+                        Ok(length) => SqlType::Varchar(length),
                         Err(()) => return unknown(),
                     }
                 }

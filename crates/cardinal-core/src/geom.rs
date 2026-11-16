@@ -58,23 +58,23 @@ impl Rect {
     }
     /// Corners of the inscribed diamond, clockwise from the top.
     pub fn diamond(&self) -> [Point; 4] {
-        let c = self.center();
+        let center = self.center();
         [
-            Point::new(c.x, self.y),
-            Point::new(self.right(), c.y),
-            Point::new(c.x, self.bottom()),
-            Point::new(self.x, c.y),
+            Point::new(center.x, self.y),
+            Point::new(self.right(), center.y),
+            Point::new(center.x, self.bottom()),
+            Point::new(self.x, center.y),
         ]
     }
-    /// `n` points evenly spaced around the inscribed ellipse, clockwise from the right.
-    pub fn ellipse_points(&self, n: usize) -> Vec<Point> {
+    /// `count` points evenly spaced around the inscribed ellipse, clockwise from the right.
+    pub fn ellipse_points(&self, count: usize) -> Vec<Point> {
         let point = self.center();
-        (0..n)
+        (0..count)
             .map(|i| {
-                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let angle = i as f32 / count as f32 * std::f32::consts::TAU;
                 Point::new(
-                    point.x + self.w / 2.0 * a.cos(),
-                    point.y + self.h / 2.0 * a.sin(),
+                    point.x + self.w / 2.0 * angle.cos(),
+                    point.y + self.h / 2.0 * angle.sin(),
                 )
             })
             .collect()
@@ -89,11 +89,11 @@ impl Rect {
     /// The area `self` and `o` share, or `None` when they don't overlap.
     pub fn intersection(&self, rect: &Rect) -> Option<Rect> {
         let (x, y) = (self.x.max(rect.x), self.y.max(rect.y));
-        let (r, b) = (
+        let (right, bottom) = (
             self.right().min(rect.right()),
             self.bottom().min(rect.bottom()),
         );
-        (r >= x && b >= y).then(|| Rect::new(x, y, r - x, b - y))
+        (right >= x && bottom >= y).then(|| Rect::new(x, y, right - x, bottom - y))
     }
 
     /// Whether the interiors overlap; rectangles that only touch do not intersect.
@@ -121,17 +121,22 @@ impl Rect {
             self.bottom().max(rect.bottom()) - y,
         )
     }
-    /// Grows the rectangle by `d` on every side; a negative `d` shrinks it.
-    pub fn inflate(&self, d: f32) -> Rect {
-        Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)
+    /// Grows the rectangle by `margin` on every side; a negative `margin` shrinks it.
+    pub fn inflate(&self, margin: f32) -> Rect {
+        Rect::new(
+            self.x - margin,
+            self.y - margin,
+            self.w + 2.0 * margin,
+            self.h + 2.0 * margin,
+        )
     }
     /// Rectangle spanning two opposite corners given in any order.
-    pub fn from_points(a: Point, point: Point) -> Rect {
+    pub fn from_points(corner: Point, opposite: Point) -> Rect {
         Rect::new(
-            a.x.min(point.x),
-            a.y.min(point.y),
-            (a.x - point.x).abs(),
-            (a.y - point.y).abs(),
+            corner.x.min(opposite.x),
+            corner.y.min(opposite.y),
+            (corner.x - opposite.x).abs(),
+            (corner.y - opposite.y).abs(),
         )
     }
 }
@@ -147,12 +152,17 @@ impl Color {
     /// Parses brModelo 3 `"r,g,b[,a]"` text. Channels are clamped to 0..=255 and a missing alpha is opaque; `None` if r, g or b is not a number.
     pub fn parse_brmodelo(text: &str) -> Option<Color> {
         let mut it = text.split(',').map(|p| p.trim().parse::<i32>().ok());
-        let r = it.next()??;
-        let g = it.next()??;
-        let b = it.next()??;
-        let a = it.next().flatten().unwrap_or(255);
-        let c = |v: i32| v.clamp(0, 255) as u8;
-        Some(Color(c(r), c(g), c(b), c(a)))
+        let red = it.next()??;
+        let green = it.next()??;
+        let blue = it.next()??;
+        let alpha = it.next().flatten().unwrap_or(255);
+        let channel = |v: i32| v.clamp(0, 255) as u8;
+        Some(Color(
+            channel(red),
+            channel(green),
+            channel(blue),
+            channel(alpha),
+        ))
     }
 
     /// Formats as brModelo 3 `"r,g,b,a"` text, the inverse of [`Color::parse_brmodelo`].
@@ -161,9 +171,14 @@ impl Color {
     }
 
     /// Unpacks a `java.awt.Color.getRGB()` value, laid out `0xAARRGGBB`.
-    pub fn from_argb(v: i32) -> Color {
-        let v = v as u32;
-        Color((v >> 16) as u8, (v >> 8) as u8, v as u8, (v >> 24) as u8)
+    pub fn from_argb(argb: i32) -> Color {
+        let bits = argb as u32;
+        Color(
+            (bits >> 16) as u8,
+            (bits >> 8) as u8,
+            bits as u8,
+            (bits >> 24) as u8,
+        )
     }
 
     /// Parses `#rgb`, `#rrggbb` or `#rrggbbaa`, with or without the `#`; a missing alpha is opaque.
@@ -175,8 +190,8 @@ impl Color {
     /// assert_eq!(Color::from_hex("FF000080"), Some(Color(255, 0, 0, 128)));
     /// assert_eq!(Color::from_hex("red"), None);
     /// ```
-    pub fn from_hex(s: &str) -> Option<Color> {
-        let text = s.trim();
+    pub fn from_hex(code: &str) -> Option<Color> {
+        let text = code.trim();
         let hex = text.strip_prefix('#').unwrap_or(text);
         let digit = |i: usize, n: usize| u8::from_str_radix(hex.get(i..i + n)?, 16).ok();
         match hex.len() {

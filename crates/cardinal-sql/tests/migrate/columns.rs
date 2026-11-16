@@ -2,23 +2,23 @@ use super::*;
 
 #[test]
 fn column_added() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer)
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer)
         .fields
         .push(fc("phone", "VARCHAR(20)", "DEFAULT ''"));
     check(
         "column_added",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnAdded {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "phone".into(),
         }],
     );
     let ora = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::Oracle,
         &Options::default(),
@@ -32,30 +32,30 @@ fn column_added() {
 
 #[test]
 fn column_added_with_key_rebuilds_on_sqlite() {
-    let b = base();
-    let mut new = b.d.clone();
-    let t = table_mut(&mut new, b.customer);
-    t.fields.push(fc("tax_id", "CHAR(11)", "NOT NULL"));
-    t.constraints.push(uq(&[3]));
+    let start = base();
+    let mut new = start.d.clone();
+    let customer = table_mut(&mut new, start.customer);
+    customer.fields.push(fc("tax_id", "CHAR(11)", "NOT NULL"));
+    customer.constraints.push(uq(&[3]));
     check(
         "column_added_unique",
-        &b.d,
+        &start.d,
         &new,
         &[
             Change::ColumnAdded {
-                table: pair(&b, b.customer),
+                table: pair(&start, start.customer),
                 column: "tax_id".into(),
             },
             Change::ConstraintAdded {
-                table: pair(&b, b.customer),
+                table: pair(&start, start.customer),
                 kind: ConstraintKind::Unique,
                 index: 2,
             },
         ],
     );
     let ddl = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::Sqlite,
         &Options::default(),
@@ -72,23 +72,23 @@ fn column_added_with_key_rebuilds_on_sqlite() {
 
 #[test]
 fn column_removed() {
-    let b = base();
-    let mut new = b.d.clone();
-    let t = table_mut(&mut new, b.customer);
-    t.fields.remove(1);
-    t.constraints[1].fields = vec![1];
+    let start = base();
+    let mut new = start.d.clone();
+    let customer = table_mut(&mut new, start.customer);
+    customer.fields.remove(1);
+    customer.constraints[1].fields = vec![1];
     check(
         "column_removed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnRemoved {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "name".into(),
         }],
     );
     let ddl = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -105,22 +105,22 @@ fn column_removed() {
 
 #[test]
 fn column_renamed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[2].name = "e_mail".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[2].name = "e_mail".into();
     check(
         "column_renamed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnRenamed {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             from: "email".into(),
             to: "e_mail".into(),
         }],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -131,44 +131,44 @@ fn column_renamed() {
 
 #[test]
 fn rename_with_type_change_is_drop_and_add() {
-    let b = base();
-    let mut new = b.d.clone();
-    let fl = &mut table_mut(&mut new, b.customer).fields[2];
+    let start = base();
+    let mut new = start.d.clone();
+    let fl = &mut table_mut(&mut new, start.customer).fields[2];
     fl.name = "e_mail".into();
     fl.data_type = "TEXT".into();
-    let changes = diff(&b.d, &new);
+    let changes = diff(&start.d, &new);
     assert!(
         changes.contains(&Change::ColumnRemoved {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "email".into()
         }),
         "{changes:?}"
     );
     assert!(changes.contains(&Change::ColumnAdded {
-        table: pair(&b, b.customer),
+        table: pair(&start, start.customer),
         column: "e_mail".into()
     }));
 }
 
 #[test]
 fn column_type_widened() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[1].data_type = "VARCHAR(120)".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[1].data_type = "VARCHAR(120)".into();
     check(
         "column_type_widened",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnTypeChanged {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "name".into(),
             from: "VARCHAR(80)".into(),
             to: "VARCHAR(120)".into(),
         }],
     );
     let ddl = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -182,22 +182,28 @@ fn column_type_widened() {
 
 #[test]
 fn column_type_narrowed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[1].data_type = "VARCHAR(40)".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[1].data_type = "VARCHAR(40)".into();
     check(
         "column_type_narrowed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnTypeChanged {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "name".into(),
             from: "VARCHAR(80)".into(),
             to: "VARCHAR(40)".into(),
         }],
     );
     for dialect in Dialect::ALL {
-        let ddl = migration_script(&diff(&b.d, &new), &b.d, &new, dialect, &Options::default());
+        let ddl = migration_script(
+            &diff(&start.d, &new),
+            &start.d,
+            &new,
+            dialect,
+            &Options::default(),
+        );
         let warned = ddl
             .problems
             .iter()
@@ -208,8 +214,8 @@ fn column_type_narrowed() {
         }
     }
     let ms = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::SqlServer,
         &Options::default(),
@@ -223,12 +229,12 @@ fn column_type_narrowed() {
 
 #[test]
 fn sqlite_rebuilds_on_affinity_change() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[1].data_type = "INT".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[1].data_type = "INT".into();
     let ddl = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::Sqlite,
         &Options::default(),
@@ -250,23 +256,23 @@ fn sqlite_rebuilds_on_affinity_change() {
 
 #[test]
 fn key_column_type_changed_recreates_fks() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[0].data_type = "BIGINT".into();
-    table_mut(&mut new, b.order).fields[1].data_type = "BIGINT".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[0].data_type = "BIGINT".into();
+    table_mut(&mut new, start.order).fields[1].data_type = "BIGINT".into();
     check(
         "key_type_changed",
-        &b.d,
+        &start.d,
         &new,
         &[
             Change::ColumnTypeChanged {
-                table: pair(&b, b.customer),
+                table: pair(&start, start.customer),
                 column: "code".into(),
                 from: "INT".into(),
                 to: "BIGINT".into(),
             },
             Change::ColumnTypeChanged {
-                table: pair(&b, b.order),
+                table: pair(&start, start.order),
                 column: "customer".into(),
                 from: "INT".into(),
                 to: "BIGINT".into(),
@@ -274,8 +280,8 @@ fn key_column_type_changed_recreates_fks() {
         ],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -292,23 +298,23 @@ fn key_column_type_changed_recreates_fks() {
 
 #[test]
 fn column_complement_changed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).fields[1].complement = "NOT NULL DEFAULT 'x'".into();
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).fields[1].complement = "NOT NULL DEFAULT 'x'".into();
     check(
         "column_complement_changed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ColumnComplementChanged {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             column: "name".into(),
             from: "".into(),
             to: "NOT NULL DEFAULT 'x'".into(),
         }],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),

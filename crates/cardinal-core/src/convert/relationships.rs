@@ -31,8 +31,8 @@ pub(super) fn convert_associative(cx: &mut Ctx) {
             let Some(et) = cx.table_of(*element_id) else {
                 continue;
             };
-            let l = cx.link(et, at, *card, Card::ZeroMany, false);
-            cx.import_keys(et, at, true, Some(l));
+            let link = cx.link(et, at, *card, Card::ZeroMany, false);
+            cx.import_keys(et, at, true, Some(link));
             res.push(et);
         }
         cx.step(
@@ -44,10 +44,10 @@ pub(super) fn convert_associative(cx: &mut Ctx) {
     }
 }
 
-pub(super) fn rel_attributes(cx: &mut Ctx, element: &Element, t: usize) {
+pub(super) fn rel_attributes(cx: &mut Ctx, element: &Element, table: usize) {
     let mut seen = HashSet::new();
     let tree = attr_tree(cx.src, element.id, &mut seen);
-    convert_attributes(cx, element, t, &tree);
+    convert_attributes(cx, element, table, &tree);
 }
 
 pub(super) fn convert_relationship(cx: &mut Ctx, element: &Element) {
@@ -69,10 +69,10 @@ pub(super) fn convert_relationship(cx: &mut Ctx, element: &Element) {
         let tabs: Vec<usize> = legs.iter().filter_map(|l| cx.table_of(l.0)).collect();
         let first = tabs[0];
         let mut name = cx.tables[first].name.clone();
-        for &t in &tabs[1..] {
-            if t != first {
-                name = format!("{name}_{}", cx.tables[t].name);
-                cx.merge(first, t);
+        for &other in &tabs[1..] {
+            if other != first {
+                name = format!("{name}_{}", cx.tables[other].name);
+                cx.merge(first, other);
             }
         }
         cx.tables[first].name = name;
@@ -99,8 +99,8 @@ pub(super) fn convert_relationship(cx: &mut Ctx, element: &Element) {
         let mut res = vec![nt];
         for (element_id, card, _) in &legs {
             for et in cx.of_entity.get(element_id).cloned().unwrap_or_default() {
-                let l = cx.link(et, nt, *card, Card::ZeroMany, false);
-                cx.import_keys(et, nt, true, Some(l));
+                let link = cx.link(et, nt, *card, Card::ZeroMany, false);
+                cx.import_keys(et, nt, true, Some(link));
                 res.push(et);
             }
         }
@@ -172,8 +172,8 @@ pub(super) fn convert_relationship(cx: &mut Ctx, element: &Element) {
             let mut res = Vec::new();
             for &t1 in &t1s {
                 for &t2 in &t2s {
-                    let l = cx.link(t1, t2, c1, c2, true);
-                    cx.import_keys(t1, t2, false, Some(l));
+                    let link = cx.link(t1, t2, c1, c2, true);
+                    cx.import_keys(t1, t2, false, Some(link));
                     res.extend([t1, t2]);
                 }
             }
@@ -223,17 +223,17 @@ pub(super) fn convert_relationship(cx: &mut Ctx, element: &Element) {
             let mut res = vec![nt];
             for (es, card) in [(&t1s, c1), (&t2s, c2)] {
                 for &et in es {
-                    let l = cx.link(et, nt, card, Card::ZeroMany, false);
+                    let link = cx.link(et, nt, card, Card::ZeroMany, false);
                     let as_pk = many_many
                         || card.is_many()
                         || (c1 == Card::ZeroOne && c2 == Card::ZeroOne && et == t1s[0]);
-                    cx.import_keys(et, nt, as_pk, Some(l));
+                    cx.import_keys(et, nt, as_pk, Some(link));
                     res.push(et);
                 }
             }
             if cx.keys(nt).is_empty() {
-                for f in &mut cx.tables[nt].fields {
-                    f.pk = true;
+                for field in &mut cx.tables[nt].fields {
+                    field.pk = true;
                 }
             }
             rel_attributes(cx, element, nt);
@@ -267,10 +267,10 @@ pub(super) fn convert_self(
     } else {
         (cb, ca)
     };
-    let Some(t) = cx.table_of(element_id) else {
+    let Some(table) = cx.table_of(element_id) else {
         return;
     };
-    let ename = cx.tables[t].name.clone();
+    let ename = cx.tables[table].name.clone();
     let key = DecisionKey::SelfRelationship(element.id);
     let forced = [
         (!c1.is_many() && !c2.is_many(), 0),
@@ -307,20 +307,20 @@ pub(super) fn convert_self(
         )
     });
     if choice == 0 {
-        let l = cx.link(t, t, c1, c2, true);
-        let added = cx.import_keys(t, t, false, Some(l));
+        let link = cx.link(table, table, c1, c2, true);
+        let added = cx.import_keys(table, table, false, Some(link));
         for i in added {
-            let f = &mut cx.tables[t].fields[i];
-            f.base = format!(
+            let field = &mut cx.tables[table].fields[i];
+            field.base = format!(
                 "{}_{}",
                 cx.src
                     .get(element.id)
                     .map(|x| x.text.as_str())
                     .unwrap_or("rel"),
-                f.base
+                field.base
             );
         }
-        rel_attributes(cx, element, t);
+        rel_attributes(cx, element, table);
         cx.step(
             tr!(
                 "convert.step.self_fk",
@@ -328,7 +328,7 @@ pub(super) fn convert_self(
                 entity = ename
             ),
             vec![element.id],
-            vec![t],
+            vec![table],
             Some(key),
         );
     } else {
@@ -337,10 +337,10 @@ pub(super) fn convert_self(
             Point::new(element.bounds.x, element.bounds.y),
             vec![element.id],
         );
-        let la = cx.link(t, nt, c1, Card::ZeroMany, false);
-        let lb = cx.link(t, nt, c2, Card::ZeroMany, false);
-        for (l, suffix) in [(la, "A"), (lb, "B")] {
-            let added = cx.import_keys(t, nt, true, Some(l));
+        let la = cx.link(table, nt, c1, Card::ZeroMany, false);
+        let lb = cx.link(table, nt, c2, Card::ZeroMany, false);
+        for (link, suffix) in [(la, "A"), (lb, "B")] {
+            let added = cx.import_keys(table, nt, true, Some(link));
             for i in added {
                 let w_field = &mut cx.tables[nt].fields[i];
                 w_field.base = format!("{}_{suffix}", w_field.base);
@@ -355,7 +355,7 @@ pub(super) fn convert_self(
                 entity = ename
             ),
             vec![element.id],
-            vec![nt, t],
+            vec![nt, table],
             Some(key),
         );
     }
@@ -370,11 +370,11 @@ pub(super) fn rename_fks(cx: &mut Ctx) {
         for fi in 0..cx.tables[ti].fields.len() {
             let w_field = cx.tables[ti].fields[fi].clone();
             let new = match &w_field.fk {
-                Some(r) => {
-                    let ot = &cx.tables[r.table];
+                Some(reference) => {
+                    let ot = &cx.tables[reference.table];
                     let of = ot
                         .fields
-                        .get(r.field)
+                        .get(reference.field)
                         .map(|x| x.base.clone())
                         .unwrap_or_default();
                     let pf = if is_upper(&ot.name) { "FK_" } else { "fk_" };

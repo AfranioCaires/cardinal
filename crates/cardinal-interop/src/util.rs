@@ -67,9 +67,9 @@ impl Namer {
         name
     }
 
-    /// Marks `s` as used without returning it, so later [`Namer::unique`] calls avoid it.
-    pub fn reserve(&mut self, s: &str) {
-        let text = self.key(s);
+    /// Marks `name` as used without returning it, so later [`Namer::unique`] calls avoid it.
+    pub fn reserve(&mut self, name: &str) {
+        let text = self.key(name);
         self.used.insert(text);
     }
 }

@@ -39,11 +39,11 @@ impl Tone {
 
 /// The tone of fill `c`: near white stays paper, dark becomes ink, anything between becomes the tint.
 fn fill_tone(color: Rgba) -> Tone {
-    let l = lum(color);
-    if l > 0.93 {
+    let luma = lum(color);
+    if luma > 0.93 {
         return Tone::Paper;
     }
-    [Tone::Ink, Tone::Tint][(l > 0.45) as usize]
+    [Tone::Ink, Tone::Tint][(luma > 0.45) as usize]
 }
 
 /// The tone of text or an outline `c`: light marks stay light so they still read on the ink fills they sit on.
@@ -51,14 +51,14 @@ fn mark_tone(color: Rgba) -> Tone {
     [Tone::Ink, Tone::Paper][(lum(color) > 0.62) as usize]
 }
 
-fn recolor_stroke(s: &mut Option<Stroke>, tones: &Tones) {
-    if let Some(stroke) = s {
+fn recolor_stroke(slot: &mut Option<Stroke>, tones: &Tones) {
+    if let Some(stroke) = slot {
         stroke.color = mark_tone(stroke.color).pick(tones, stroke.color.a);
     }
 }
 
-fn recolor_fill(f: &mut Option<Rgba>, tones: &Tones) {
-    if let Some(color) = f {
+fn recolor_fill(slot: &mut Option<Rgba>, tones: &Tones) {
+    if let Some(color) = slot {
         *color = fill_tone(*color).pick(tones, color.a);
     }
 }
@@ -66,8 +66,8 @@ fn recolor_fill(f: &mut Option<Rgba>, tones: &Tones) {
 /// Redraws `prims`, built with the light theme, in the three tones `k`: every hue is dropped, fills keep only
 /// whether they were blank, pale or dark, and service icons become plain outlined squares.
 pub fn monochrome(prims: &mut [Prim], tones: &Tones) {
-    for p in prims.iter_mut() {
-        match p {
+    for prim in prims.iter_mut() {
+        match prim {
             Prim::Rect { fill, stroke, .. }
             | Prim::Ellipse { fill, stroke, .. }
             | Prim::Path { fill, stroke, .. } => {
@@ -75,17 +75,21 @@ pub fn monochrome(prims: &mut [Prim], tones: &Tones) {
                 recolor_stroke(stroke, tones);
             }
             Prim::Clip(_) => {}
-            Prim::Text(t) => {
-                t.color = mark_tone(t.color).pick(tones, t.color.a);
-                for run in t.runs.iter_mut() {
+            Prim::Text(text) => {
+                text.color = mark_tone(text.color).pick(tones, text.color.a);
+                for run in text.runs.iter_mut() {
                     run.color = run.color.map(|c| mark_tone(c).pick(tones, c.a));
                 }
             }
             Prim::Image { r, .. } => {
-                let s = r.w.min(r.h);
-                let square =
-                    cardinal_core::Rect::new(r.x + (r.w - s) / 2.0, r.y + (r.h - s) / 2.0, s, s);
-                *p = Prim::Rect {
+                let side = r.w.min(r.h);
+                let square = cardinal_core::Rect::new(
+                    r.x + (r.w - side) / 2.0,
+                    r.y + (r.h - side) / 2.0,
+                    side,
+                    side,
+                );
+                *prim = Prim::Rect {
                     r: square,
                     fill: Some(tones.tint),
                     stroke: Some(Stroke {
@@ -93,11 +97,11 @@ pub fn monochrome(prims: &mut [Prim], tones: &Tones) {
                         width: 1.2,
                         dash: None,
                     }),
-                    radius: s * 0.2,
+                    radius: side * 0.2,
                 };
             }
             Prim::Picture { frame, .. } => {
-                *p = Prim::Rect {
+                *prim = Prim::Rect {
                     r: *frame,
                     fill: Some(tones.tint),
                     stroke: Some(Stroke {

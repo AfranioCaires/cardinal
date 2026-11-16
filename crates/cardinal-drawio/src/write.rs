@@ -43,11 +43,11 @@ pub fn write(pages: &[(&str, &Diagram)]) -> String {
         .with("type", "device")
         .with("pages", pages.len().to_string());
     let mut page_ids = HashSet::new();
-    for (i, (name, d)) in pages.iter().enumerate() {
-        let wanted = d.extra.get(keys::PAGE_ID).cloned();
+    for (i, (name, diagram)) in pages.iter().enumerate() {
+        let wanted = diagram.extra.get(keys::PAGE_ID).cloned();
         let id = unique(&mut page_ids, wanted, format!("page-{}", i + 1));
         let mut page = Node::new("diagram").with("id", id).with("name", *name);
-        page.children.push(model(d));
+        page.children.push(model(diagram));
         file.children.push(page);
     }
     let mut out = String::new();
@@ -128,11 +128,11 @@ impl Ctx<'_> {
                 .as_deref()
                 .and_then(|p| self.frame_rect(p, depth + 1)),
             Frame::Structural { parent, rect } => {
-                let o = parent
+                let origin = parent
                     .as_deref()
                     .and_then(|p| self.frame_rect(p, depth + 1))
                     .unwrap_or_default();
-                Some(rect.translate(o.x, o.y))
+                Some(rect.translate(origin.x, origin.y))
             }
         }
     }
@@ -156,7 +156,7 @@ impl Ctx<'_> {
             return layer.clone();
         }
         match preserved {
-            Some((p, Frame::Zero)) => p.clone(),
+            Some((parent, Frame::Zero)) => parent.clone(),
             _ => self.default_layer.clone(),
         }
     }
@@ -194,11 +194,13 @@ pub(crate) fn model(diagram: &Diagram) -> Node {
     };
     let mut used = HashSet::from([root_id.clone()]);
     let mut layer_ids = Vec::new();
-    for (i, l) in diagram.layers.iter().enumerate() {
-        let cell = fragments(l.extra.get(keys::LAYER_CELL)).into_iter().next();
+    for (i, layer) in diagram.layers.iter().enumerate() {
+        let cell = fragments(layer.extra.get(keys::LAYER_CELL))
+            .into_iter()
+            .next();
         let wanted = cell.as_ref().map(|c| cell_id(c).to_string());
         let id = unique(&mut used, wanted, format!("layer-{}", i + 1));
-        layers.push(layer_cell(cell, &id, &root_id, l));
+        layers.push(layer_cell(cell, &id, &root_id, layer));
         layer_ids.push(id);
     }
     if layers.is_empty() {
@@ -211,34 +213,34 @@ pub(crate) fn model(diagram: &Diagram) -> Node {
     let structural = fragments(diagram.extra.get(keys::STRUCTURAL));
 
     let mut frames = HashMap::from([(root_id.clone(), Frame::Zero)]);
-    for l in &layers {
-        let id = cell_id(l).to_string();
+    for layer in &layers {
+        let id = cell_id(layer).to_string();
         used.insert(id.clone());
         frames.insert(id, Frame::Zero);
     }
-    for s in &structural {
-        let id = cell_id(s).to_string();
+    for cell in &structural {
+        let id = cell_id(cell).to_string();
         used.insert(id.clone());
-        let inner = unwrap(s).map_or(s, |(c, _)| c);
-        let g = inner.child("mxGeometry");
-        let rect = g.map_or_else(Rect::default, |g| {
+        let inner = unwrap(cell).map_or(cell, |(c, _)| c);
+        let geometry = inner.child("mxGeometry");
+        let rect = geometry.map_or_else(Rect::default, |g| {
             Rect::new(g.num("x"), g.num("y"), g.num("width"), g.num("height"))
         });
         let parent = inner.attr("parent").map(str::to_string);
         frames.insert(id, Frame::Structural { parent, rect });
     }
     let mut ids = HashMap::new();
-    for e in &diagram.elements {
-        let wanted = e.extra.get(keys::ID).cloned();
-        let id = unique(&mut used, wanted, format!("c{}", e.id.0));
-        let frame = match e.line() {
+    for element in &diagram.elements {
+        let wanted = element.extra.get(keys::ID).cloned();
+        let id = unique(&mut used, wanted, format!("c{}", element.id.0));
+        let frame = match element.line() {
             Some(_) => Frame::Edge {
-                parent: e.extra.get(keys::PARENT).cloned(),
+                parent: element.extra.get(keys::PARENT).cloned(),
             },
-            None => Frame::Element(e.id),
+            None => Frame::Element(element.id),
         };
         frames.insert(id.clone(), frame);
-        ids.insert(e.id, id);
+        ids.insert(element.id, id);
     }
     let default_layer = cell_id(&layers[0]).to_string();
     let mut ctx = Ctx {
@@ -254,8 +256,8 @@ pub(crate) fn model(diagram: &Diagram) -> Node {
     root.children.push(Node::new("mxCell").with("id", root_id));
     root.children.extend(layers);
     root.children.extend(structural);
-    for e in &diagram.elements {
-        root.children.extend(cells::element(&mut ctx, e));
+    for element in &diagram.elements {
+        root.children.extend(cells::element(&mut ctx, element));
     }
     node.children.push(root);
     node

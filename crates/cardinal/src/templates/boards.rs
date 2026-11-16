@@ -11,14 +11,14 @@ pub(super) fn hold(diagram: &mut Diagram, holder: ElementId, held: &[ElementId])
     diagram.adopt(held);
 }
 
-/// Links `a` to `b` with an orthogonal, rounded line.
-fn wire(diagram: &mut Diagram, a: ElementId, element_id: ElementId, text: &str) {
-    let Some(line) = link(diagram, a, element_id, text) else {
+/// Links `from` to `to` with an orthogonal, rounded line.
+fn wire(diagram: &mut Diagram, from: ElementId, to: ElementId, text: &str) {
+    let Some(line) = link(diagram, from, to, text) else {
         return;
     };
     square(diagram, line);
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
-        l.bends = Bends::Rounded;
+    if let Some(connector) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        connector.bends = Bends::Rounded;
     }
 }
 

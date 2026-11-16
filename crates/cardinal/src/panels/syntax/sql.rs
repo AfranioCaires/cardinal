@@ -130,7 +130,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
     let mut i = 0;
     while i < bytes.len() {
         let rest = &text[i..];
-        let Some(c) = rest.chars().next() else {
+        let Some(character) = rest.chars().next() else {
             break;
         };
         if rest.starts_with("--") || rest.starts_with("//") {
@@ -145,7 +145,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i = end;
             continue;
         }
-        match c {
+        match character {
             '\'' => {
                 let end = quoted_end(text, i, b'\'');
                 out.push((i..end, Kind::Str));
@@ -153,7 +153,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
                 continue;
             }
             '"' | '`' => {
-                i = quoted_end(text, i, c as u8);
+                i = quoted_end(text, i, character as u8);
                 continue;
             }
             '[' => {
@@ -162,7 +162,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             }
             _ => {}
         }
-        if c.is_ascii_digit() {
+        if character.is_ascii_digit() {
             let len = rest
                 .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
                 .unwrap_or(rest.len());
@@ -170,7 +170,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i += len;
             continue;
         }
-        if is_word(c) {
+        if is_word(character) {
             let len = word_len(rest);
             let up = rest[..len].to_ascii_uppercase();
             let kind = classify(
@@ -187,7 +187,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i += len;
             continue;
         }
-        i += c.len_utf8();
+        i += character.len_utf8();
     }
     out
 }
@@ -196,34 +196,34 @@ pub(super) const PRISMA_KEYWORDS: &[&str] =
     &["model", "enum", "datasource", "generator", "type", "view"];
 
 pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
-    let b = text.as_bytes();
+    let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
     let mut depth = 0usize;
     let mut nth = 0usize;
-    while i < b.len() {
+    while i < bytes.len() {
         let rest = &text[i..];
-        let Some(c) = rest.chars().next() else {
+        let Some(character) = rest.chars().next() else {
             break;
         };
-        if c == '\n' {
+        if character == '\n' {
             nth = 0;
             i += 1;
             continue;
         }
         if rest.starts_with("//") {
-            let end = rest.find('\n').map_or(b.len(), |e| i + e);
+            let end = rest.find('\n').map_or(bytes.len(), |e| i + e);
             out.push((i..end, Kind::Comment));
             i = end;
             continue;
         }
-        if c == '"' {
+        if character == '"' {
             let end = quoted_end(text, i, b'"');
             out.push((i..end, Kind::Str));
             i = end;
             continue;
         }
-        if c == '@' {
+        if character == '@' {
             let at = rest.bytes().take_while(|x| *x == b'@').count();
             let len = at + word_len(&rest[at..]);
             let len = len + rest[len..].strip_prefix('.').map_or(0, |r| 1 + word_len(r));
@@ -232,7 +232,7 @@ pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i += len;
             continue;
         }
-        if c.is_ascii_digit() {
+        if character.is_ascii_digit() {
             let len = rest
                 .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
                 .unwrap_or(rest.len());
@@ -240,7 +240,7 @@ pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i += len;
             continue;
         }
-        if is_word(c) {
+        if is_word(character) {
             let len = word_len(rest);
             let w = &rest[..len];
             if depth > 0 && nth == 1 {
@@ -264,12 +264,12 @@ pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i += len;
             continue;
         }
-        match c {
+        match character {
             '{' => depth += 1,
             '}' => depth = depth.saturating_sub(1),
             _ => {}
         }
-        i += c.len_utf8();
+        i += character.len_utf8();
     }
     out
 }

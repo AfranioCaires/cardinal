@@ -81,8 +81,8 @@ impl Look {
             Mark::Set(Flag::Italic, on) => self.italic = Some(on),
             Mark::Set(Flag::Underline, on) => self.underline = Some(on),
             Mark::Set(Flag::Strike, on) => self.strike = Some(on),
-            Mark::Color(c) => self.color = c,
-            Mark::Highlight(c) => self.highlight = c,
+            Mark::Color(color) => self.color = color,
+            Mark::Highlight(color) => self.highlight = color,
         }
     }
 }
@@ -116,10 +116,10 @@ impl RichText {
 
     fn looks(&self) -> Vec<Look> {
         let mut out = vec![Look::default(); self.text.len()];
-        for s in &self.spans {
-            let end = s.end.min(out.len());
-            for l in out.iter_mut().take(end).skip(s.start) {
-                *l = Look::of(s);
+        for span in &self.spans {
+            let end = span.end.min(out.len());
+            for look in out.iter_mut().take(end).skip(span.start) {
+                *look = Look::of(span);
             }
         }
         out
@@ -151,40 +151,40 @@ impl RichText {
         }
     }
 
-    /// `r` clamped to the text and widened to whole characters.
+    /// `range` clamped to the text and widened to whole characters.
     fn clamp(&self, range: Range<usize>) -> Range<usize> {
-        let mut a = range.start.min(self.text.len());
-        let mut b = range.end.clamp(a, self.text.len());
-        while !self.text.is_char_boundary(a) {
-            a -= 1;
+        let mut start = range.start.min(self.text.len());
+        let mut end = range.end.clamp(start, self.text.len());
+        while !self.text.is_char_boundary(start) {
+            start -= 1;
         }
-        while !self.text.is_char_boundary(b) {
-            b += 1;
+        while !self.text.is_char_boundary(end) {
+            end += 1;
         }
-        a..b
+        start..end
     }
 
-    /// Applies `m` to the bytes of `r`.
-    pub fn mark(&mut self, r: Range<usize>, mark: Mark) {
-        let range = self.clamp(r);
+    /// Applies `mark` to `bytes`.
+    pub fn mark(&mut self, bytes: Range<usize>, mark: Mark) {
+        let range = self.clamp(bytes);
         let mut looks = self.looks();
         looks[range].iter_mut().for_each(|l| l.apply(mark));
         self.set_looks(&looks);
     }
 
-    /// Removes every stretch style from the bytes of `r`.
-    pub fn clear(&mut self, r: Range<usize>) {
-        let range = self.clamp(r);
+    /// Removes every stretch style from `bytes`.
+    pub fn clear(&mut self, bytes: Range<usize>) {
+        let range = self.clamp(bytes);
         let mut looks = self.looks();
         looks[range].fill(Look::default());
         self.set_looks(&looks);
     }
 
-    /// Whether `f` is on for every character of `r`, where `base` is what the element's font says for unstyled text.
+    /// Whether `flag` is on for every character of `bytes`, where `base` is what the element's font says for unstyled text.
     ///
     /// An empty range looks at the character before it, the one that typing would continue.
-    pub fn has(&self, r: Range<usize>, flag: Flag, base: bool) -> bool {
-        let range = self.clamp(r);
+    pub fn has(&self, bytes: Range<usize>, flag: Flag, base: bool) -> bool {
+        let range = self.clamp(bytes);
         let looks = self.looks();
         let at = |i: usize| looks.get(i).and_then(|l| l.flag(flag)).unwrap_or(base);
         if range.is_empty() {
@@ -193,9 +193,9 @@ impl RichText {
         range.filter(|i| self.text.is_char_boundary(*i)).all(at)
     }
 
-    /// The text color of the first character of `r` when every character of `r` shares it.
-    pub fn color(&self, r: Range<usize>) -> Option<Color> {
-        let range = self.clamp(r);
+    /// The text color of the first character of `bytes` when every character of `bytes` shares it.
+    pub fn color(&self, bytes: Range<usize>) -> Option<Color> {
+        let range = self.clamp(bytes);
         let looks = self.looks();
         let first = looks.get(range.start)?.color;
         looks[range]

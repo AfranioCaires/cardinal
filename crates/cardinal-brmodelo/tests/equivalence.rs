@@ -13,43 +13,55 @@ fn fixture(name: &str) -> Vec<u8> {
 }
 
 fn signature(diagram: &Diagram, with_points: bool) -> Vec<String> {
-    let mut v: Vec<String> = diagram
+    let mut lines: Vec<String> = diagram
         .elements
         .iter()
-        .map(|e| {
-            let mut text = format!("#{} {} {:?}", e.id.0, e.kind.label(), e.text);
-            match &e.kind {
-                ElementKind::Line(l) => {
+        .map(|element| {
+            let mut text = format!(
+                "#{} {} {:?}",
+                element.id.0,
+                element.kind.label(),
+                element.text
+            );
+            match &element.kind {
+                ElementKind::Line(line) => {
                     text += &format!(
                         " a={:?} b={:?} pts={:?} arrows={}/{}",
-                        l.a.element,
-                        l.line_end.element,
+                        line.a.element,
+                        line.line_end.element,
                         if with_points {
-                            format!("{:?}", l.points)
+                            format!("{:?}", line.points)
                         } else {
-                            l.points.len().to_string()
+                            line.points.len().to_string()
                         },
-                        l.a.arrow,
-                        l.line_end.arrow
+                        line.a.arrow,
+                        line.line_end.arrow
                     )
                 }
-                ElementKind::Cardinality(c) => {
-                    text += &format!(" {:?} line={:?} at_b={}", c.card, c.line, c.at_b)
+                ElementKind::Cardinality(card_label) => {
+                    text += &format!(
+                        " {:?} line={:?} at_b={}",
+                        card_label.card, card_label.line, card_label.at_b
+                    )
                 }
-                ElementKind::Attribute(a) => text += &format!(" {a:?}"),
-                ElementKind::Table(t) => text += &format!(" {:?} {:?}", t.fields, t.constraints),
+                ElementKind::Attribute(attribute) => text += &format!(" {attribute:?}"),
+                ElementKind::Table(table) => {
+                    text += &format!(" {:?} {:?}", table.fields, table.constraints)
+                }
                 ElementKind::Legend { items } => text += &format!(" {items:?}"),
                 _ => {}
             }
-            if with_points && !e.kind.is_connector() || !with_points && !e.kind.is_connector() {
-                text += &format!(" bounds={:?}", e.bounds);
+            if with_points && !element.kind.is_connector()
+                || !with_points && !element.kind.is_connector()
+            {
+                text += &format!(" bounds={:?}", element.bounds);
             }
-            text += &format!(" parent={:?} style={:?}", e.parent, e.style);
+            text += &format!(" parent={:?} style={:?}", element.parent, element.style);
             text
         })
         .collect();
-    v.sort();
-    v
+    lines.sort();
+    lines
 }
 
 fn check(xml: &str, binary: &str) -> Diagram {
@@ -57,30 +69,34 @@ fn check(xml: &str, binary: &str) -> Diagram {
 }
 
 fn check_with(xml: &str, binary: &str, with_points: bool) -> Diagram {
-    let a = cardinal_brmodelo::open(&fixture(xml), "x").unwrap();
+    let xml_imported = cardinal_brmodelo::open(&fixture(xml), "x").unwrap();
     let imported = cardinal_brmodelo::open(&fixture(binary), "x").unwrap();
-    assert_eq!(a.format, cardinal_brmodelo::FileFormat::Xml);
+    assert_eq!(xml_imported.format, cardinal_brmodelo::FileFormat::Xml);
     assert_eq!(imported.format, cardinal_brmodelo::FileFormat::Serialized);
-    assert_eq!(a.diagram.kind, imported.diagram.kind);
+    assert_eq!(xml_imported.diagram.kind, imported.diagram.kind);
     let (sa, sb) = (
-        signature(&a.diagram, with_points),
+        signature(&xml_imported.diagram, with_points),
         signature(&imported.diagram, with_points),
     );
     if sa != sb {
-        for l in &sa {
-            if !sb.contains(l) {
-                eprintln!("only XML : {l}");
+        for line in &sa {
+            if !sb.contains(line) {
+                eprintln!("only XML : {line}");
             }
         }
-        for l in &sb {
-            if !sa.contains(l) {
-                eprintln!("only binary: {l}");
+        for line in &sb {
+            if !sa.contains(line) {
+                eprintln!("only binary: {line}");
             }
         }
         panic!("{xml} vs {binary} differ");
     }
-    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
-    a.diagram
+    assert!(
+        xml_imported.warnings.is_empty(),
+        "{:?}",
+        xml_imported.warnings
+    );
+    xml_imported.diagram
 }
 
 #[test]
@@ -152,9 +168,9 @@ fn templates_load() {
     .unwrap();
     let pack = cardinal_brmodelo::read_templates(&bytes).unwrap();
     assert!(pack.warnings.is_empty(), "{:?}", pack.warnings);
-    let t = pack.templates;
-    assert_eq!(t.len(), 4);
-    assert!(t
+    let templates = pack.templates;
+    assert_eq!(templates.len(), 4);
+    assert!(templates
         .iter()
         .all(|t| !t.thumbnail.is_empty() && !t.diagram.elements.is_empty()));
 }

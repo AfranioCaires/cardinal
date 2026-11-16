@@ -65,16 +65,25 @@ impl Workspace {
                     self.input(Key::RelName),
                 ));
             }
-            ElementKind::Attribute(a) => out.extend(self.section_attribute(tokens, a, cx)),
-            ElementKind::Cardinality(c) => out.extend(self.section_cardinality(tokens, c, cx)),
-            ElementKind::Specialization(s) | ElementKind::Union(s) => {
-                let is_spec = matches!(element.kind, ElementKind::Specialization(_));
-                out.extend(
-                    self.section_specialization(tokens, diagram, element.id, s, is_spec, cx),
-                );
+            ElementKind::Attribute(attribute) => {
+                out.extend(self.section_attribute(tokens, attribute, cx))
             }
-            ElementKind::Line(l) => {
-                out.extend(self.section_line(tokens, diagram, element.id, l, cx))
+            ElementKind::Cardinality(cardinality) => {
+                out.extend(self.section_cardinality(tokens, cardinality, cx))
+            }
+            ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
+                let is_spec = matches!(element.kind, ElementKind::Specialization(_));
+                out.extend(self.section_specialization(
+                    tokens,
+                    diagram,
+                    element.id,
+                    specialization,
+                    is_spec,
+                    cx,
+                ));
+            }
+            ElementKind::Line(line) => {
+                out.extend(self.section_line(tokens, diagram, element.id, line, cx))
             }
             ElementKind::Table(tb) => {
                 let field = doc.field.filter(|(x, _)| *x == element.id).map(|f| f.1);

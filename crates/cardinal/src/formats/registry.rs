@@ -72,11 +72,11 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// Adds `f`, tried after the formats already there. A format whose id is taken replaces the earlier one in place.
-    pub fn register(&mut self, f: Box<dyn Format>) {
-        match self.formats.iter().position(|o| o.id() == f.id()) {
-            Some(i) => self.formats[i] = f,
-            None => self.formats.push(f),
+    /// Adds `format`, tried after the formats already there. A format whose id is taken replaces the earlier one in place.
+    pub fn register(&mut self, format: Box<dyn Format>) {
+        match self.formats.iter().position(|o| o.id() == format.id()) {
+            Some(i) => self.formats[i] = format,
+            None => self.formats.push(format),
         }
     }
 

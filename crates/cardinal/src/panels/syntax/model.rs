@@ -53,25 +53,25 @@ pub(super) const MERMAID_KEYWORDS: &[&str] =
 pub(super) const MERMAID_KEYS: &[&str] = &["PK", "FK", "UK"];
 
 pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)> {
-    let b = text.as_bytes();
+    let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
     let mut depth = 0usize;
     let mut line_start = true;
     let mut after_colon = false;
-    while i < b.len() {
+    while i < bytes.len() {
         let rest = &text[i..];
-        let Some(c) = rest.chars().next() else {
+        let Some(character) = rest.chars().next() else {
             break;
         };
-        let n = c.len_utf8();
-        if c == '\n' {
+        let width = character.len_utf8();
+        if character == '\n' {
             line_start = true;
             i += 1;
             continue;
         }
-        if c.is_whitespace() {
-            i += n;
+        if character.is_whitespace() {
+            i += width;
             continue;
         }
         let comment = if mermaid {
@@ -80,29 +80,29 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
             rest.starts_with("//")
         };
         if comment {
-            let end = rest.find('\n').map_or(b.len(), |e| i + e);
+            let end = rest.find('\n').map_or(bytes.len(), |e| i + e);
             out.push((i..end, Kind::Comment));
             i = end;
             continue;
         }
         if !mermaid && rest.starts_with("/*") {
-            let end = rest[2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
+            let end = rest[2..].find("*/").map_or(bytes.len(), |e| i + 2 + e + 2);
             out.push((i..end, Kind::Comment));
             i = end;
             continue;
         }
         let first = std::mem::replace(&mut line_start, false);
-        if c == '"' {
+        if character == '"' {
             let mut j = i + 1;
-            while j < b.len() && b[j] != b'"' && b[j] != b'\n' {
-                j += if b[j] == b'\\' && !mermaid { 2 } else { 1 };
+            while j < bytes.len() && bytes[j] != b'"' && bytes[j] != b'\n' {
+                j += if bytes[j] == b'\\' && !mermaid { 2 } else { 1 };
             }
-            let end = (j + 1).min(b.len());
+            let end = (j + 1).min(bytes.len());
             out.push((i..end, Kind::Str));
             i = end;
             continue;
         }
-        if is_word(c) {
+        if is_word(character) {
             let len = rest.find(|ch: char| !is_word(ch)).unwrap_or(rest.len());
             let w = &rest[..len];
             let mut end = i + len;
@@ -128,14 +128,17 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
                         .unwrap_or(text.len() - end);
                     Some(Kind::Type)
                 } else {
-                    let f = cardinal_interop::dsl::keyword(w);
+                    let keyword = cardinal_interop::dsl::keyword(w);
                     let next = text[end..].trim_start().chars().next();
                     let as_name = matches!(next, Some(':' | ';' | '{' | '('))
-                        && !DSL_STATEMENT_ENDS.contains(&f.as_str());
+                        && !DSL_STATEMENT_ENDS.contains(&keyword.as_str());
                     if as_name {
                         None
                     } else {
-                        classify(&f, &[(DSL_KEYWORDS, Kind::Keyword), (DSL_KEYS, Kind::Key)])
+                        classify(
+                            &keyword,
+                            &[(DSL_KEYWORDS, Kind::Keyword), (DSL_KEYS, Kind::Key)],
+                        )
                     }
                 }
             };
@@ -145,7 +148,7 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
             i = end;
             continue;
         }
-        if mermaid && (c == '|' || c == '}') {
+        if mermaid && (character == '|' || character == '}') {
             let len = rest
                 .find(|ch: char| !"|o}{.-".contains(ch))
                 .unwrap_or(rest.len());
@@ -156,11 +159,11 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
                 continue;
             }
         }
-        if !mermaid && c == '(' {
+        if !mermaid && character == '(' {
             let close = rest.find(')').filter(|e| *e <= 6);
-            if let Some(e) = close.filter(|e| rest[1..*e].contains(',')) {
-                out.push((i..i + e + 1, Kind::Card));
-                i += e + 1;
+            if let Some(end) = close.filter(|e| rest[1..*e].contains(',')) {
+                out.push((i..i + end + 1, Kind::Card));
+                i += end + 1;
                 continue;
             }
         }
@@ -169,18 +172,18 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
             i += 2;
             continue;
         }
-        if !mermaid && (c == '*' || c == '?') {
+        if !mermaid && (character == '*' || character == '?') {
             out.push((i..i + 1, Kind::Key));
             i += 1;
             continue;
         }
-        match c {
+        match character {
             '{' => depth += 1,
             '}' => depth = depth.saturating_sub(1),
             ':' if !mermaid => after_colon = true,
             _ => {}
         }
-        i += n;
+        i += width;
     }
     out
 }
@@ -188,9 +191,9 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
 pub(super) fn folds(text: &str) -> Vec<FoldRange> {
     let mut stack = Vec::new();
     let mut out = Vec::new();
-    for (line, l) in text.lines().enumerate() {
-        for c in l.chars() {
-            match c {
+    for (line, content) in text.lines().enumerate() {
+        for character in content.chars() {
+            match character {
                 '{' => stack.push(line),
                 '}' => {
                     if let Some(start) = stack.pop().filter(|s| *s < line) {

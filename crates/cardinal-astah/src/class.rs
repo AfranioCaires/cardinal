@@ -144,21 +144,21 @@ pub fn is_enumeration(object: Obj) -> bool {
         .any(|s| s.eq_ignore_ascii_case("enumeration"))
 }
 
-/// Text of the class box presentation `p` of classifier `c` in `diagram`.
-pub fn text(c: Obj, object: Obj, diagram: Obj) -> String {
+/// Text of the class box presentation `object` of `classifier` in `diagram`.
+pub fn text(classifier: Obj, object: Obj, diagram: Obj) -> String {
     let show = Show::of(object, diagram);
     let hidden = hidden(object);
     let shown = |f: &Obj| f.str_field("id").is_none_or(|id| !hidden.contains(&id));
     let mut lines: Vec<String> = Vec::new();
     if show.stereotypes {
-        lines.extend(stereotypes(c).iter().map(|s| format!("«{s}»")));
+        lines.extend(stereotypes(classifier).iter().map(|s| format!("«{s}»")));
     }
-    lines.push(name(c).to_string());
-    let features = list(c, "structuralFeature");
+    lines.push(name(classifier).to_string());
+    let features = list(classifier, "structuralFeature");
     let mut compartments: Vec<Vec<String>> = Vec::new();
-    if is_enumeration(c) {
+    if is_enumeration(classifier) {
         // Astah keeps enumeration literals as attributes of the enumeration (typed `int`).
-        let literals: Vec<String> = list(c, "enumerationLiteral")
+        let literals: Vec<String> = list(classifier, "enumerationLiteral")
             .into_iter()
             .chain(features.iter().copied().filter(|f| f.is_a("UAttributeImp")))
             .filter(shown)
@@ -178,7 +178,7 @@ pub fn text(c: Obj, object: Obj, diagram: Obj) -> String {
     }
     if show.operations {
         compartments.push(
-            list(c, "behavioralFeature")
+            list(classifier, "behavioralFeature")
                 .into_iter()
                 .filter(|o| shown(o) && visible(diagram, "operation", visibility(*o)))
                 .map(|o| operation(o, &show))
@@ -186,9 +186,9 @@ pub fn text(c: Obj, object: Obj, diagram: Obj) -> String {
         );
     }
     // Empty compartments stay, as Astah draws them.
-    for c in compartments {
+    for compartment in compartments {
         lines.push(SEPARATOR.to_string());
-        lines.extend(c);
+        lines.extend(compartment);
     }
     lines.join("\n")
 }

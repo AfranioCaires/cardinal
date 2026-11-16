@@ -59,8 +59,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(tr!("side.edit.bind_service"), |d| {
-            let Some(element) = d.get_mut(id) else { return };
+        doc.edit(tr!("side.edit.bind_service"), |diagram| {
+            let Some(element) = diagram.get_mut(id) else {
+                return;
+            };
             let Some(shape) = service_shape(element).map(str::to_string) else {
                 return;
             };
@@ -77,13 +79,17 @@ impl Workspace {
     /// Takes the service off the shape `id`, which goes back to its own drawing and, while unnamed, its default text.
     pub fn unbind_service(&mut self, id: ElementId, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(tr!("side.edit.unbind_service"), |d| {
-            let Some(element) = d.get_mut(id) else { return };
+        doc.edit(tr!("side.edit.unbind_service"), |diagram| {
+            let Some(element) = diagram.get_mut(id) else {
+                return;
+            };
             let Some(shape) = service_shape(element).map(str::to_string) else {
                 return;
             };
             if unnamed(element, &shape) {
-                element.text = shapes::def(&shape).map_or("", |d| d.text()).to_string();
+                element.text = shapes::def(&shape)
+                    .map_or("", |diagram| diagram.text())
+                    .to_string();
             }
             element.extra.remove(extra::ICON);
         });
@@ -95,8 +101,10 @@ impl Workspace {
     /// keeping its center, name and links.
     pub fn show_service_as(&mut self, id: ElementId, card: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(tr!("side.edit.service_look"), |d| {
-            let Some(element) = d.get_mut(id) else { return };
+        doc.edit(tr!("side.edit.service_look"), |diagram| {
+            let Some(element) = diagram.get_mut(id) else {
+                return;
+            };
             let Some(icon) = services::bound(element) else {
                 return;
             };

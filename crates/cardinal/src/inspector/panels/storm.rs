@@ -24,7 +24,7 @@ impl Workspace {
         let hov = tokens.hover;
         let chips = Sticky::ALL.into_iter().map(|k| {
             let on = k == current;
-            let c = color(k);
+            let fill = color(k);
             let label = cardinal_core::shapes::def(shape_id(k)).map_or("", |d| d.label());
             div()
                 .id(SharedString::from(format!("sticky-{}", shape_id(k))))
@@ -41,12 +41,12 @@ impl Workspace {
                 .cursor_pointer()
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(div().size(px(10.0)).rounded(px(2.0)).bg(gpui::rgb(
-                    (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32,
+                    (fill.0 as u32) << 16 | (fill.1 as u32) << 8 | fill.2 as u32,
                 )))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_one(tr!("inspector.sticky_kind"), cx, |d, id| {
-                        if let Some(element) = d.get_mut(id) {
+                    this.edit_one(tr!("inspector.sticky_kind"), cx, |diagram, id| {
+                        if let Some(element) = diagram.get_mut(id) {
                             set_kind(element, k);
                         }
                     })

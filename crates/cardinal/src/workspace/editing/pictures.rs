@@ -57,12 +57,16 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer;
         let mut made = Vec::new();
-        doc.edit(tr!("workspace.edit.insert_picture"), |d| {
+        doc.edit(tr!("workspace.edit.insert_picture"), |diagram| {
             for (i, (pic, size)) in read.into_iter().enumerate() {
                 let shift = i as f32 * STEP;
-                let id =
-                    edit::create_picture(d, pic, Point::new(mid.x + shift, mid.y + shift), size);
-                if let Some(element) = d.get_mut(id) {
+                let id = edit::create_picture(
+                    diagram,
+                    pic,
+                    Point::new(mid.x + shift, mid.y + shift),
+                    size,
+                );
+                if let Some(element) = diagram.get_mut(id) {
                     element.layer = layer;
                 }
                 made.push(id);
@@ -110,10 +114,10 @@ impl Workspace {
                         cx.notify();
                         return;
                     };
-                    this.edit_pictures(tr!("workspace.edit.replace_picture"), cx, |e| {
-                        let h = (e.bounds.w * size.1 / size.0).round();
-                        e.bounds.h = h.max(8.0);
-                        e.picture = Some(pic.clone());
+                    this.edit_pictures(tr!("workspace.edit.replace_picture"), cx, |element| {
+                        let h = (element.bounds.w * size.1 / size.0).round();
+                        element.bounds.h = h.max(8.0);
+                        element.picture = Some(pic.clone());
                     });
                 });
             }
@@ -123,10 +127,10 @@ impl Workspace {
 
     /// Gives the selected image shapes the proportions of their images back, keeping their width.
     pub fn restore_picture_shape(&mut self, cx: &mut Context<Self>) {
-        self.edit_pictures(tr!("workspace.edit.restore_picture"), cx, |e| {
-            let size = match e.crop {
-                Some(c) => Some((c.w, c.h)),
-                None => e
+        self.edit_pictures(tr!("workspace.edit.restore_picture"), cx, |element| {
+            let size = match element.crop {
+                Some(crop) => Some((crop.w, crop.h)),
+                None => element
                     .picture
                     .as_ref()
                     .and_then(|p| p.bytes())
@@ -134,7 +138,7 @@ impl Workspace {
                     .map(|(w, h)| (w as f32, h as f32)),
             };
             if let Some((w, h)) = size.filter(|(w, h)| *w > 0.0 && *h > 0.0) {
-                e.bounds.h = (e.bounds.w * h / w).round().max(8.0);
+                element.bounds.h = (element.bounds.w * h / w).round().max(8.0);
             }
         });
     }
@@ -148,10 +152,10 @@ impl Workspace {
     ) {
         let Some(doc) = self.doc_mut() else { return };
         let ids = doc.selection.clone();
-        doc.edit(label, |d| {
-            for e in d.elements.iter_mut() {
-                if ids.contains(&e.id) && e.picture.is_some() {
-                    change(e);
+        doc.edit(label, |diagram| {
+            for element in diagram.elements.iter_mut() {
+                if ids.contains(&element.id) && element.picture.is_some() {
+                    change(element);
                 }
             }
         });

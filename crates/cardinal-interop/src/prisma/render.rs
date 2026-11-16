@@ -23,8 +23,8 @@ pub(super) fn render(
         "interop.generated_prisma",
         name = diagram.name.replace('\n', " ")
     );
-    for s in skipped {
-        out.push_str(&tr!("interop.prisma_skipped_table", name = s));
+    for name in skipped {
+        out.push_str(&tr!("interop.prisma_skipped_table", name = name));
     }
     let (url, generator) = match version {
         PrismaVersion::V6 => (
@@ -43,36 +43,40 @@ pub(super) fn render(
         "\ndatasource db {{\n  provider = \"{}\"\n{url}}}\n\ngenerator client {{\n{generator}}}\n",
         provider.name()
     ));
-    for (mi, m) in models.iter().enumerate() {
+    for (mi, model) in models.iter().enumerate() {
         out.push('\n');
         doc_lines(
             &mut out,
             "",
-            &graph::describe(&m.el.dictionary, &m.el.notes),
+            &graph::describe(&model.el.dictionary, &model.el.notes),
         );
-        out.push_str(&format!("model {} {{\n", m.name));
+        out.push_str(&format!("model {} {{\n", model.name));
         let mut rows: Vec<(String, String, String, String)> = Vec::new();
-        for s in &m.scalars {
-            let mut attrs = s.attrs.clone();
-            if let Some(n) = &s.ty.native {
-                attrs.push(format!("@db.{n}"));
+        for scalar in &model.scalars {
+            let mut attrs = scalar.attrs.clone();
+            if let Some(native) = &scalar.ty.native {
+                attrs.push(format!("@db.{native}"));
             }
-            if s.name != s.column {
-                attrs.push(format!("@map({})", quote(&s.column)));
+            if scalar.name != scalar.column {
+                attrs.push(format!("@map({})", quote(&scalar.column)));
             }
-            let ty = format!("{}{}", s.ty.base, if s.optional { "?" } else { "" });
-            let mut doc = s.doc.clone();
-            if !s.comment.is_empty() {
+            let ty = format!(
+                "{}{}",
+                scalar.ty.base,
+                if scalar.optional { "?" } else { "" }
+            );
+            let mut doc = scalar.doc.clone();
+            if !scalar.comment.is_empty() {
                 doc = if doc.is_empty() {
-                    s.comment.clone()
+                    scalar.comment.clone()
                 } else {
-                    format!("{doc}\n{}", s.comment)
+                    format!("{doc}\n{}", scalar.comment)
                 };
             }
-            rows.push((s.name.clone(), ty, attrs.join(" "), doc));
+            rows.push((scalar.name.clone(), ty, attrs.join(" "), doc));
         }
-        for r in rels.iter().filter(|r| r.child == mi) {
-            let pm = &models[r.parent];
+        for rel in rels.iter().filter(|r| r.child == mi) {
+            let pm = &models[rel.parent];
             let names = |m: &Model, idx: &[usize]| {
                 idx.iter()
                     .map(|&i| m.scalars[i].name.clone())
@@ -80,48 +84,48 @@ pub(super) fn render(
                     .join(", ")
             };
             let mut args = Vec::new();
-            if let Some(n) = &r.name {
-                args.push(quote(n));
+            if let Some(name) = &rel.name {
+                args.push(quote(name));
             }
-            args.push(format!("fields: [{}]", names(m, &r.fields)));
-            args.push(format!("references: [{}]", names(pm, &r.refs)));
-            if let Some(a) = r.on_delete {
-                args.push(format!("onDelete: {a}"));
+            args.push(format!("fields: [{}]", names(model, &rel.fields)));
+            args.push(format!("references: [{}]", names(pm, &rel.refs)));
+            if let Some(action) = rel.on_delete {
+                args.push(format!("onDelete: {action}"));
             }
-            if let Some(text) = r.on_update {
+            if let Some(text) = rel.on_update {
                 args.push(format!("onUpdate: {text}"));
             }
-            if let Some(mp) = &r.map {
+            if let Some(mp) = &rel.map {
                 args.push(format!("map: {}", quote(mp)));
             }
-            let ignore = if pm.ignored && !m.ignored {
+            let ignore = if pm.ignored && !model.ignored {
                 " @ignore"
             } else {
                 ""
             };
             rows.push((
-                r.child_field.clone(),
-                format!("{}{}", pm.name, if r.optional { "?" } else { "" }),
+                rel.child_field.clone(),
+                format!("{}{}", pm.name, if rel.optional { "?" } else { "" }),
                 format!("@relation({}){ignore}", args.join(", ")),
                 String::new(),
             ));
         }
-        for r in rels.iter().filter(|r| r.parent == mi) {
-            let cm = &models[r.child];
-            let ty = if r.one_to_one {
+        for rel in rels.iter().filter(|r| r.parent == mi) {
+            let cm = &models[rel.child];
+            let ty = if rel.one_to_one {
                 format!("{}?", cm.name)
             } else {
                 format!("{}[]", cm.name)
             };
-            let mut attrs = r
+            let mut attrs = rel
                 .name
                 .as_ref()
                 .map(|n| format!("@relation({})", quote(n)))
                 .unwrap_or_default();
-            if cm.ignored && !m.ignored {
+            if cm.ignored && !model.ignored {
                 attrs = format!("{attrs} @ignore").trim().to_string();
             }
-            rows.push((r.parent_field.clone(), ty, attrs, String::new()));
+            rows.push((rel.parent_field.clone(), ty, attrs, String::new()));
         }
         let wn = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
         let wt = rows.iter().map(|r| r.1.len()).max().unwrap_or(0);
@@ -131,18 +135,18 @@ pub(super) fn render(
             out.push_str(line.trim_end());
             out.push('\n');
         }
-        let mut block = m.block.clone();
-        if m.name != m.el.text {
-            block.push(format!("@@map({})", quote(&m.el.text)));
+        let mut block = model.block.clone();
+        if model.name != model.el.text {
+            block.push(format!("@@map({})", quote(&model.el.text)));
         }
-        if m.ignored {
+        if model.ignored {
             out.push_str(tr!("interop.prisma_ignored"));
             block.push("@@ignore".into());
         }
         if !block.is_empty() {
             out.push('\n');
-            for b in block {
-                out.push_str(&format!("  {b}\n"));
+            for attribute in block {
+                out.push_str(&format!("  {attribute}\n"));
             }
         }
         out.push_str("}\n");

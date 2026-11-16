@@ -34,11 +34,12 @@ impl Workspace {
                 .cursor_pointer()
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_doc(tr!("sql_panel.edit_set_type"), cx, |d| {
-                        if let Some(ElementKind::Table(tb)) = d.get_mut(table).map(|e| &mut e.kind)
+                    this.edit_doc(tr!("sql_panel.edit_set_type"), cx, |diagram| {
+                        if let Some(ElementKind::Table(tb)) =
+                            diagram.get_mut(table).map(|e| &mut e.kind)
                         {
-                            if let Some(f) = tb.fields.get_mut(i) {
-                                f.data_type = ty.into();
+                            if let Some(field) = tb.fields.get_mut(i) {
+                                field.data_type = ty.into();
                             }
                         }
                     })
@@ -65,8 +66,8 @@ impl Workspace {
                 )
                 .when(field.depth > 0, |d| {
                     d.on_click(cx.listener(move |this, _, _, cx| {
-                        this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
-                            edit::indent_field(d, table, i, false)
+                        this.edit_doc(tr!("inspector.nested.outdent"), cx, |diagram| {
+                            edit::indent_field(diagram, table, i, false)
                         })
                     }))
                 }),
@@ -74,8 +75,8 @@ impl Workspace {
             .child(
                 small("f-indent", tr!("inspector.nested.indent"), i > 0).when(i > 0, |d| {
                     d.on_click(cx.listener(move |this, _, _, cx| {
-                        this.edit_doc(tr!("inspector.nested.indent"), cx, |d| {
-                            edit::indent_field(d, table, i, true)
+                        this.edit_doc(tr!("inspector.nested.indent"), cx, |diagram| {
+                            edit::indent_field(diagram, table, i, true)
                         })
                     }))
                 }),
@@ -85,11 +86,11 @@ impl Workspace {
                     .when(!nests, |d| d.opacity(0.7))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let mut made = None;
-                        this.edit_doc(tr!("inspector.nested.add_inside"), cx, |d| {
-                            made = edit::add_nested_field(d, table, i)
+                        this.edit_doc(tr!("inspector.nested.add_inside"), cx, |diagram| {
+                            made = edit::add_nested_field(diagram, table, i)
                         });
-                        if let (Some(doc), Some(n)) = (this.doc_mut(), made) {
-                            doc.field = Some((table, n));
+                        if let (Some(doc), Some(field)) = (this.doc_mut(), made) {
+                            doc.field = Some((table, field));
                         }
                         this.inspector.invalidate();
                         this.inspector.focus_name_next(window, cx);

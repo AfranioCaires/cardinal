@@ -60,13 +60,13 @@ pub fn extract(bytes: &[u8]) -> Option<Embedded> {
 /// Percent-encodes `s` the way JavaScript's `encodeURIComponent` does, which is how draw.io stores text in PNG chunks.
 fn percent_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for b in text.bytes() {
-        let keep = b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b);
+    for byte in text.bytes() {
+        let keep = byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte);
         if keep {
-            out.push(b as char);
+            out.push(byte as char);
             continue;
         }
-        out.push_str(&format!("%{b:02X}"));
+        out.push_str(&format!("%{byte:02X}"));
     }
     out
 }
@@ -82,8 +82,8 @@ fn percent_decode(text: &str) -> String {
             .flatten()
             .and_then(|h| u8::from_str_radix(h, 16).ok());
         match hex {
-            Some(b) => {
-                out.push(b);
+            Some(byte) => {
+                out.push(byte);
                 i += 3;
             }
             None => {
@@ -98,8 +98,8 @@ fn percent_decode(text: &str) -> String {
 /// CRC-32 as PNG chunks use it (ISO 3309, reflected, polynomial `0xEDB88320`).
 fn crc32(parts: &[&[u8]]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
-    for b in parts.iter().flat_map(|p| p.iter()) {
-        crc ^= *b as u32;
+    for byte in parts.iter().flat_map(|p| p.iter()) {
+        crc ^= *byte as u32;
         for _ in 0..8 {
             let mask = (crc & 1).wrapping_neg();
             crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
@@ -182,9 +182,9 @@ fn xml_escape(text: &str) -> String {
 }
 
 /// Reverses [`xml_escape`], plus any other numeric character reference.
-fn xml_unescape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
+fn xml_unescape(escaped: &str) -> String {
+    let mut out = String::with_capacity(escaped.len());
+    let mut rest = escaped;
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
@@ -207,8 +207,8 @@ fn xml_unescape(s: &str) -> String {
             char::from_u32(code)
         };
         match named.or_else(numeric) {
-            Some(c) => {
-                out.push(c);
+            Some(character) => {
+                out.push(character);
                 rest = &rest[end + 1..];
             }
             None => {
@@ -321,9 +321,9 @@ mod tests {
         png.extend(0u32.to_be_bytes());
         png.extend(b"IEND");
         png.extend(crc32(&[b"IEND"]).to_be_bytes());
-        let p = payload();
-        let out = png_embed(&png, &p);
-        assert_eq!(extract(&out), Some(Embedded::Native(p.native)));
+        let sample = payload();
+        let out = png_embed(&png, &sample);
+        assert_eq!(extract(&out), Some(Embedded::Native(sample.native)));
         let kinds: Vec<&[u8]> = chunks(&out).into_iter().map(|(k, _)| k).collect();
         assert_eq!(kinds, [b"IHDR", b"tEXt", b"tEXt", b"IEND"]);
         assert_eq!(extract(&png), None);
@@ -331,17 +331,17 @@ mod tests {
 
     #[test]
     fn svg_payload_comes_back_and_draw_io_content_is_a_fallback() {
-        let p = payload();
-        let (attr, meta) = svg_parts(&p);
+        let sample = payload();
+        let (attr, meta) = svg_parts(&sample);
         let full = format!("<svg xmlns=\"x\"{attr}>\n{meta}<rect/></svg>");
         assert_eq!(
             extract(full.as_bytes()),
-            Some(Embedded::Native(p.native.clone()))
+            Some(Embedded::Native(sample.native.clone()))
         );
         let drawio_only = format!("<?xml version=\"1.0\"?>\n<svg{attr}><rect/></svg>");
         assert_eq!(
             extract(drawio_only.as_bytes()),
-            Some(Embedded::Drawio(p.drawio))
+            Some(Embedded::Drawio(sample.drawio))
         );
         assert_eq!(extract(b"<svg><rect/></svg>"), None);
     }

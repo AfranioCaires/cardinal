@@ -21,21 +21,21 @@ fn clips_to_diamond() {
 #[test]
 fn routes_entity_relationship_border_to_border() {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-    let a = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
-    let r = diagram.add(
+    let entity = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
+    let relationship = diagram.add(
         ElementKind::Relationship,
         Rect::new(300.0, 5.0, 100.0, 50.0),
         "R",
     );
-    let element_id = diagram.add(
+    let line = diagram.add(
         ElementKind::Line(Line {
             a: LineEnd {
-                element: Some(a),
+                element: Some(entity),
                 arrow: false,
                 ..Default::default()
             },
             line_end: LineEnd {
-                element: Some(r),
+                element: Some(relationship),
                 arrow: false,
                 ..Default::default()
             },
@@ -44,27 +44,27 @@ fn routes_entity_relationship_border_to_border() {
         Rect::default(),
         "",
     );
-    let pts = route(&diagram, diagram.get(element_id).unwrap());
+    let pts = route(&diagram, diagram.get(line).unwrap());
     assert!((pts[0].x - 120.0).abs() < 0.5, "{pts:?}");
     assert!((pts[1].x - 300.0).abs() < 0.5, "{pts:?}");
-    move_elements(&mut diagram, &[a], 10.0, 0.0);
-    let pts = route(&diagram, diagram.get(element_id).unwrap());
+    move_elements(&mut diagram, &[entity], 10.0, 0.0);
+    let pts = route(&diagram, diagram.get(line).unwrap());
     assert!((pts[0].x - 130.0).abs() < 0.5);
     assert_eq!(
         hit(&diagram, Point::new(200.0, 30.0), 4.0),
-        Some(Hit::Element(element_id))
+        Some(Hit::Element(line))
     );
     assert_eq!(
         hit(&diagram, Point::new(40.0, 30.0), 4.0),
-        Some(Hit::Element(a))
+        Some(Hit::Element(entity))
     );
 }
 
 #[test]
 fn self_relationship_lines_do_not_overlap() {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-    let a = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
-    let element_id = diagram.add(
+    let entity = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
+    let relationship = diagram.add(
         ElementKind::Relationship,
         Rect::new(300.0, 5.0, 100.0, 50.0),
         "R",
@@ -73,12 +73,12 @@ fn self_relationship_lines_do_not_overlap() {
         d.add(
             ElementKind::Line(Line {
                 a: LineEnd {
-                    element: Some(a),
+                    element: Some(entity),
                     arrow: false,
                     ..Default::default()
                 },
                 line_end: LineEnd {
-                    element: Some(element_id),
+                    element: Some(relationship),
                     arrow: false,
                     ..Default::default()
                 },

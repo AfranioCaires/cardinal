@@ -87,20 +87,20 @@ pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
     if lines.first().is_some_and(|l| l.trim() == "---") {
         let close = lines[1..].iter().position(|l| l.trim() == "---");
         let end = close.map_or(lines.len(), |c| c + 1);
-        for l in &lines[1..end] {
-            if let Some(t) = l.trim().strip_prefix("title:") {
-                flow.title = Some(decode(t, false));
+        for line in &lines[1..end] {
+            if let Some(title) = line.trim().strip_prefix("title:") {
+                flow.title = Some(decode(title, false));
             }
         }
         start = end + 1;
     }
     for (i, raw) in lines.iter().enumerate().skip(start) {
-        let n = i + 1;
-        let t = raw.trim();
-        if t.is_empty() || t.starts_with("%%") {
+        let line_number = i + 1;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with("%%") {
             continue;
         }
-        for (off, seg) in statements(t) {
+        for (off, seg) in statements(trimmed) {
             let col = raw.len() - raw.trim_start().len() + off + 1;
             let seg = seg.trim_end();
             let lead = seg.len() - seg.trim_start().len();
@@ -110,14 +110,14 @@ pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
             }
             if !header {
                 header = true;
-                if let Err(c) = heading(seg, &mut flow) {
-                    errors.push(ParseError::new(n, col + c, unknown(t)));
+                if let Err(offset) = heading(seg, &mut flow) {
+                    errors.push(ParseError::new(line_number, col + offset, unknown(trimmed)));
                 }
                 continue;
             }
-            let res = statement(seg, n, &mut flow, &mut stack);
-            if let Err(c) = res {
-                errors.push(ParseError::new(n, col + c, unknown(t)));
+            let res = statement(seg, line_number, &mut flow, &mut stack);
+            if let Err(offset) = res {
+                errors.push(ParseError::new(line_number, col + offset, unknown(trimmed)));
             }
         }
     }
@@ -146,8 +146,8 @@ fn unknown(line: &str) -> String {
 fn statements(line: &str) -> Vec<(usize, &str)> {
     let mut out = Vec::new();
     let (mut from, mut quoted, mut entity) = (0, false, false);
-    for (i, c) in line.char_indices() {
-        match c {
+    for (i, character) in line.char_indices() {
+        match character {
             '"' => (quoted, entity) = (!quoted, false),
             '#' => entity = true,
             ';' if entity => entity = false,
@@ -155,7 +155,7 @@ fn statements(line: &str) -> Vec<(usize, &str)> {
                 out.push((from, &line[from..i]));
                 from = i + 1;
             }
-            c if c.is_ascii_alphanumeric() => {}
+            character if character.is_ascii_alphanumeric() => {}
             _ => entity = false,
         }
     }
@@ -180,7 +180,7 @@ fn heading(text: &str, flow: &mut Flow) -> Result<(), usize> {
 /// Reads one statement. On failure returns the byte offset in `s` where reading stopped.
 fn statement(
     text: &str,
-    n: usize,
+    line_number: usize,
     flow: &mut Flow,
     stack: &mut Vec<(String, usize)>,
 ) -> Result<(), usize> {
@@ -198,7 +198,7 @@ fn statement(
             if let Some(i) = flow.index.get(&id) {
                 flow.nodes[*i].subgraph = true;
             }
-            stack.push((id, n));
+            stack.push((id, line_number));
             Ok(())
         }
         "end" if text == "end" => stack.pop().map(|_| ()).ok_or(0),
@@ -235,20 +235,20 @@ fn subgraph(rest: &str) -> Option<(String, String)> {
 
 /// Reads `a --> b & c -.-> d ...`, registering every node and the edges between consecutive groups.
 fn chain(text: &str, flow: &mut Flow, parent: Option<String>) -> Result<(), usize> {
-    let at = |r: &str| text.len() - r.len();
-    let (mut group, mut r) = nodes(text, flow, parent.as_ref()).ok_or(0usize)?;
+    let at = |remaining: &str| text.len() - remaining.len();
+    let (mut group, mut remaining) = nodes(text, flow, parent.as_ref()).ok_or(0usize)?;
     loop {
-        r = r.trim_start();
-        if r.is_empty() {
+        remaining = remaining.trim_start();
+        if remaining.is_empty() {
             return Ok(());
         }
-        let (op, rest) = lex::op(r).ok_or(at(r))?;
+        let (op, rest) = lex::op(remaining).ok_or(at(remaining))?;
         let (next, rest) = nodes(rest, flow, parent.as_ref()).ok_or(at(rest))?;
-        for a in group.iter().filter(|_| !op.invisible) {
-            for b in &next {
+        for from in group.iter().filter(|_| !op.invisible) {
+            for to in &next {
                 flow.edges.push(Edge {
-                    from: a.clone(),
-                    to: b.clone(),
+                    from: from.clone(),
+                    to: to.clone(),
                     label: op.label.clone(),
                     dashed: op.dashed,
                     tail: op.tail,
@@ -256,18 +256,18 @@ fn chain(text: &str, flow: &mut Flow, parent: Option<String>) -> Result<(), usiz
                 });
             }
         }
-        (group, r) = (next, rest);
+        (group, remaining) = (next, rest);
     }
 }
 
 /// Reads `node (& node)*`, returning the ids and the rest of the statement.
 fn nodes<'a>(
-    s: &'a str,
+    input: &'a str,
     flow: &mut Flow,
     parent: Option<&String>,
 ) -> Option<(Vec<String>, &'a str)> {
     let mut ids = Vec::new();
-    let mut text = s;
+    let mut text = input;
     loop {
         let (id, rest) = lex::id(text.trim_start());
         if id.is_empty() {
@@ -277,8 +277,8 @@ fn nodes<'a>(
             Some((label, form, tail)) => (Some((label, form)), tail),
             None => (None, rest),
         };
-        if let Some(c) = rest.strip_prefix(":::") {
-            rest = lex::id(c).1;
+        if let Some(class_suffix) = rest.strip_prefix(":::") {
+            rest = lex::id(class_suffix).1;
         }
         flow.mention(id, decl, parent);
         ids.push(id.to_string());

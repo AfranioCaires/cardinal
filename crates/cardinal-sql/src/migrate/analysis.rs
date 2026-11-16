@@ -93,12 +93,12 @@ pub(super) fn tables(diagram: &Diagram) -> Vec<(&Element, &Table)> {
 }
 
 /// Whether two fields differ at most by name: same type, complement and key flags.
-pub(super) fn similar(a: &Field, field: &Field) -> bool {
-    norm(&a.data_type) == norm(&field.data_type)
-        && norm(&a.complement) == norm(&field.complement)
-        && a.primary_key == field.primary_key
-        && a.foreign_key == field.foreign_key
-        && a.unique == field.unique
+pub(super) fn similar(from: &Field, to: &Field) -> bool {
+    norm(&from.data_type) == norm(&to.data_type)
+        && norm(&from.complement) == norm(&to.complement)
+        && from.primary_key == to.primary_key
+        && from.foreign_key == to.foreign_key
+        && from.unique == to.unique
 }
 
 /// Pairs the columns of `ot` and `nt`.
@@ -126,8 +126,8 @@ pub(super) fn match_columns(ot: &Table, nt: &Table) -> ColMatch {
             col_match.renamed.push((j, j));
         }
     }
-    for (j, o) in new_match.iter().enumerate() {
-        match o {
+    for (j, matched) in new_match.iter().enumerate() {
+        match matched {
             Some(i) => col_match.pairs.push((*i, j)),
             None if is_col(nt, j) => col_match.added.push(j),
             None => {}
@@ -170,8 +170,8 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
                 .map(|f| f.name.trim().to_lowercase())
                 .collect::<BTreeSet<_>>()
         };
-        let (a, b) = (cols(x), cols(y));
-        (a.is_empty() && b.is_empty()) || !a.is_disjoint(&b)
+        let (left, right) = (cols(x), cols(y));
+        (left.is_empty() && right.is_empty()) || !left.is_disjoint(&right)
     };
     let passes: [&dyn Fn(usize, usize) -> bool; 3] = [
         &|i, j| ots[i].0.id == nts[j].0.id && same_name(ots[i].0, nts[j].0),
@@ -179,13 +179,13 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
         &|i, j| ots[i].0.id == nts[j].0.id && shares_column(ots[i].1, nts[j].1),
     ];
     for pass in passes {
-        for (j, m) in matched.iter_mut().enumerate() {
-            if m.is_some() {
+        for (j, slot) in matched.iter_mut().enumerate() {
+            if slot.is_some() {
                 continue;
             }
             if let Some(i) = (0..ots.len()).find(|&i| !used[i] && pass(i, j)) {
                 used[i] = true;
-                *m = Some(i);
+                *slot = Some(i);
             }
         }
     }
@@ -194,8 +194,8 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
         removed: Vec::new(),
         added: Vec::new(),
     };
-    for (j, m) in matched.iter().enumerate() {
-        match m {
+    for (j, slot) in matched.iter().enumerate() {
+        match slot {
             Some(i) => {
                 let (oe, ot) = ots[*i];
                 let (ne, nt) = nts[j];
@@ -248,63 +248,66 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
         del: norm(&c.on_delete),
         upd: norm(&c.on_update),
     };
-    let sig_old = |c: &Constraint, own: &[Option<usize>]| -> Option<Sig> {
-        let cols: Option<Vec<usize>> = c
+    let sig_old = |constraint: &Constraint, own: &[Option<usize>]| -> Option<Sig> {
+        let cols: Option<Vec<usize>> = constraint
             .fields
             .iter()
             .map(|&i| own.get(i).copied().flatten())
             .collect();
-        let (refs, ref_cols) = if c.kind == ConstraintKind::ForeignKey {
-            match c.references {
-                Some(r) => {
-                    let (nid, rmap) = maps.get(&r)?;
-                    let rc: Option<Vec<usize>> = c
+        let (refs, ref_cols) = if constraint.kind == ConstraintKind::ForeignKey {
+            match constraint.references {
+                Some(referenced) => {
+                    let (nid, rmap) = maps.get(&referenced)?;
+                    let rc: Option<Vec<usize>> = constraint
                         .referenced_fields
                         .iter()
                         .map(|&i| rmap.get(i).copied().flatten())
                         .collect();
                     (Some(*nid), rc?)
                 }
-                None => (None, c.referenced_fields.clone()),
+                None => (None, constraint.referenced_fields.clone()),
             }
         } else {
             (None, vec![])
         };
         Some(Sig {
-            kind: c.kind,
-            name: c.name.trim().to_string(),
+            kind: constraint.kind,
+            name: constraint.name.trim().to_string(),
             cols: cols?,
             refs,
             ref_cols,
-            del: norm(&c.on_delete),
-            upd: norm(&c.on_update),
+            del: norm(&constraint.on_delete),
+            upd: norm(&constraint.on_update),
         })
     };
-    for p in &mut analysis.pairs {
-        let own: Vec<Option<usize>> = (0..p.ot.fields.len()).map(|i| p.cols.new_of(i)).collect();
-        let new_sigs: Vec<Option<Sig>> =
-            p.nt.constraints
-                .iter()
-                .map(|c| (!c.fields.is_empty()).then(|| sig_new(c)))
-                .collect();
+    for pair in &mut analysis.pairs {
+        let own: Vec<Option<usize>> = (0..pair.ot.fields.len())
+            .map(|i| pair.cols.new_of(i))
+            .collect();
+        let new_sigs: Vec<Option<Sig>> = pair
+            .nt
+            .constraints
+            .iter()
+            .map(|c| (!c.fields.is_empty()).then(|| sig_new(c)))
+            .collect();
         let mut new_used = vec![false; new_sigs.len()];
-        for (oi, constraint) in p.ot.constraints.iter().enumerate() {
+        for (oi, constraint) in pair.ot.constraints.iter().enumerate() {
             if constraint.fields.is_empty() {
                 continue;
             }
-            let s = sig_old(constraint, &own);
-            let hit = s.and_then(|s| {
-                (0..new_sigs.len()).find(|&k| !new_used[k] && new_sigs[k].as_ref() == Some(&s))
+            let sig = sig_old(constraint, &own);
+            let hit = sig.and_then(|sig| {
+                (0..new_sigs.len()).find(|&k| !new_used[k] && new_sigs[k].as_ref() == Some(&sig))
             });
             match hit {
                 Some(k) => {
                     new_used[k] = true;
-                    p.cons.push((oi, k));
+                    pair.cons.push((oi, k));
                 }
-                None => p.removed_cons.push(oi),
+                None => pair.removed_cons.push(oi),
             }
         }
-        p.added_cons = (0..new_sigs.len())
+        pair.added_cons = (0..new_sigs.len())
             .filter(|&k| !new_used[k] && new_sigs[k].is_some())
             .collect();
     }

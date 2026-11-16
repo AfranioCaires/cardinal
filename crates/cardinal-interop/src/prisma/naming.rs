@@ -3,7 +3,7 @@
 /// True when `s` is a valid Prisma identifier: starts with an ASCII letter, then letters, digits or `_`.
 pub(super) fn is_ident(text: &str) -> bool {
     let mut chars = text.chars();
-    matches!(chars.next(), Some(f) if f.is_ascii_alphabetic())
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -19,8 +19,8 @@ pub(super) fn pascal(text: &str) -> String {
     {
         let all_upper = part.chars().all(|c| !c.is_ascii_lowercase());
         let mut cs = part.chars();
-        if let Some(f) = cs.next() {
-            out.push(f.to_ascii_uppercase());
+        if let Some(first) = cs.next() {
+            out.push(first.to_ascii_uppercase());
             let rest: String = cs.collect();
             out.push_str(&if all_upper {
                 rest.to_ascii_lowercase()
@@ -39,7 +39,7 @@ pub(super) fn pascal(text: &str) -> String {
 pub(super) fn lcfirst(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
-        Some(f) => f.to_ascii_lowercase().to_string() + chars.as_str(),
+        Some(first) => first.to_ascii_lowercase().to_string() + chars.as_str(),
         None => String::new(),
     }
 }
@@ -59,11 +59,11 @@ pub(super) fn plural(text: &str) -> String {
 }
 
 /// Converts a column name to a Prisma field name, keeping a valid name as is. Falls back to a `c` prefix when no letter leads.
-pub(super) fn field_ident(s: &str) -> String {
-    if is_ident(s) {
-        return s.to_string();
+pub(super) fn field_ident(column: &str) -> String {
+    if is_ident(column) {
+        return column.to_string();
     }
-    let mut text = cardinal_core::convert::sanitize(s)
+    let mut text = cardinal_core::convert::sanitize(column)
         .trim_matches('_')
         .to_string();
     text.retain(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -95,7 +95,7 @@ pub(super) use crate::dsl::quote;
 
 /// Writes each non-blank line of `text` as a `///` documentation comment at `indent`.
 pub(super) fn doc_lines(out: &mut String, indent: &str, text: &str) {
-    for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        out.push_str(&format!("{indent}/// {l}\n"));
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        out.push_str(&format!("{indent}/// {line}\n"));
     }
 }

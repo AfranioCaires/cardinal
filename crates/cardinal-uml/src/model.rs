@@ -106,8 +106,9 @@ impl Model {
     }
 
     /// The name of the type `r` refers to, or `name` when it is not in the model.
-    pub fn type_text(&self, r: Option<&String>, name: &str) -> String {
-        r.and_then(|r| self.get(r))
+    pub fn type_text(&self, type_ref: Option<&String>, name: &str) -> String {
+        type_ref
+            .and_then(|r| self.get(r))
             .map(|e| e.name.clone())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| name.to_string())
@@ -165,9 +166,9 @@ impl Model {
         let meta = metaclass::of(&el.kind);
         let mut stereos: Vec<&str> = Vec::new();
         stereos.extend(meta.stereotype);
-        for s in &el.stereotypes {
-            if !stereos.iter().any(|x| x.eq_ignore_ascii_case(s)) {
-                stereos.push(s);
+        for stereotype in &el.stereotypes {
+            if !stereos.iter().any(|x| x.eq_ignore_ascii_case(stereotype)) {
+                stereos.push(stereotype);
             }
         }
         let name = if meta.instance {
@@ -231,7 +232,7 @@ impl Model {
 /// The Cardinal shape for model element `e` on a diagram of kind `kind`.
 pub fn shape_for(kind: DiagramKind, el: &El) -> &'static str {
     match metaclass::of(&el.kind).node {
-        Some(n) => n.shape(kind, el.is_abstract, &el.sort),
+        Some(node) => node.shape(kind, el.is_abstract, &el.sort),
         None => match kind {
             DiagramKind::UseCase => "uml_use_case",
             DiagramKind::State => "uml_state",
@@ -333,7 +334,7 @@ pub fn draw(
             continue;
         };
         let text = match el {
-            Some(e) => model.node_text(e, shape),
+            Some(model_element) => model.node_text(model_element, shape),
             None => node_view.text.clone(),
         };
         let ek = if shape == "free_text" {
@@ -357,46 +358,48 @@ pub fn draw(
             );
         }
         let id = diagram.add(ek, rect, text);
-        let Some(e) = diagram.get_mut(id) else {
+        let Some(element) = diagram.get_mut(id) else {
             continue;
         };
-        let before = e.bounds.h;
-        build::fit(e);
+        let before = element.bounds.h;
+        build::fit(element);
         if build::is_class_shape(shape) && before > 0.0 {
-            grown = grown.max((e.bounds.h / before).min(2.0));
+            grown = grown.max((element.bounds.h / before).min(2.0));
         }
         if build::is_container(shape) {
-            e.container = true;
+            element.container = true;
         }
-        e.style.fill = node_view.fill;
-        e.style.border = node_view.border;
-        e.style.text_color = node_view.text_color;
+        element.style.fill = node_view.fill;
+        element.style.border = node_view.border;
+        element.style.text_color = node_view.text_color;
         if let Some(el) = el {
-            e.extra.insert(keys::ID.into(), el.id.clone());
-            e.extra.insert(keys::METACLASS.into(), el.kind.clone());
+            element.extra.insert(keys::ID.into(), el.id.clone());
+            element
+                .extra
+                .insert(keys::METACLASS.into(), el.kind.clone());
             if !el.doc.is_empty() && el.kind != "Comment" {
-                e.notes = el.doc.clone();
+                element.notes = el.doc.clone();
             }
             by_model.entry(el.id.as_str()).or_insert(id);
         }
         ids[i] = Some(id);
     }
     let mut loose = 0;
-    for v in edges {
-        let synthetic = v.sort.map(|s| El {
+    for edge_view in edges {
+        let synthetic = edge_view.sort.map(|s| El {
             kind: "Message".into(),
             sort: s.into(),
-            name: v.text.clone(),
+            name: edge_view.text.clone(),
             ..El::default()
         });
-        let el = v
+        let el = edge_view
             .model
             .as_ref()
             .and_then(|id| model.get(id))
             .or(synthetic.as_ref());
-        let mut from = v.from.and_then(|i| ids.get(i).copied().flatten());
-        let mut to = v.to.and_then(|i| ids.get(i).copied().flatten());
-        let mut points = v.points.clone();
+        let mut from = edge_view.from.and_then(|i| ids.get(i).copied().flatten());
+        let mut to = edge_view.to.and_then(|i| ids.get(i).copied().flatten());
+        let mut points = edge_view.points.clone();
         let lid = diagram.add(ElementKind::Line(Line::default()), Rect::default(), "");
         let mut element =
             Element::new(lid, ElementKind::Line(Line::default()), Rect::default(), "");
@@ -416,7 +419,7 @@ pub fn draw(
         let mut line = element.line().cloned().unwrap_or_default();
         match el {
             None => {
-                line.dashed = v.dashed;
+                line.dashed = edge_view.dashed;
                 line.a.arrow = false;
                 line.line_end.arrow = false;
             }
@@ -486,7 +489,7 @@ pub fn draw(
         }
         element.kind = ElementKind::Line(line);
         element.text = text;
-        element.style.border = v.color;
+        element.style.border = edge_view.color;
         if let Some(el) = el.filter(|el| !el.id.is_empty()) {
             element.extra.insert(keys::ID.into(), el.id.clone());
             element
@@ -598,7 +601,7 @@ fn owned_by(model: &Model, el: &El, owner: &str) -> bool {
     let mut at = el.owner.clone();
     for _ in 0..32 {
         match at {
-            Some(ref o) if o == owner => return true,
+            Some(ref current) if current == owner => return true,
             Some(ref text) => at = model.get(text).and_then(|x| x.owner.clone()),
             None => return false,
         }
@@ -607,7 +610,7 @@ fn owned_by(model: &Model, el: &El, owner: &str) -> bool {
 }
 
 /// The nodes `members` and the relations between them, placed by the layered layout.
-fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
+fn laid_out(model: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
     let index: HashMap<&str, usize> = members
         .iter()
         .enumerate()
@@ -615,27 +618,27 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
         .collect();
     let mut nodes: Vec<NodeView> = members
         .iter()
-        .map(|e| {
-            let shape = shape_for(kind, e);
-            let text = m.node_text(e, shape);
+        .map(|element| {
+            let shape = shape_for(kind, element);
+            let text = model.node_text(element, shape);
             let (w, h) = match shape {
-                s if build::is_class_shape(s) => {
+                other if build::is_class_shape(other) => {
                     let (w, h) = uml::class_size(&text);
                     (w.max(120.0), h)
                 }
                 "uml_actor" => (40.0, 70.0),
                 "uml_use_case" => (
-                    (e.name.chars().count() as f32 * 7.5 + 40.0).max(120.0),
+                    (element.name.chars().count() as f32 * 7.5 + 40.0).max(120.0),
                     50.0,
                 ),
-                s if build::is_unlabelled(s) => (24.0, 24.0),
+                other if build::is_unlabelled(other) => (24.0, 24.0),
                 _ => (
-                    (e.name.chars().count() as f32 * 7.5 + 30.0).max(100.0),
+                    (element.name.chars().count() as f32 * 7.5 + 30.0).max(100.0),
                     50.0,
                 ),
             };
             NodeView {
-                model: Some(e.id.clone()),
+                model: Some(element.id.clone()),
                 rect: Rect::new(0.0, 0.0, w, h),
                 ..NodeView::default()
             }
@@ -643,33 +646,40 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
         .collect();
     let mut edges = Vec::new();
     let mut graph = Vec::new();
-    for e in m
+    for relation in model
         .order
         .iter()
-        .filter_map(|id| m.get(id))
+        .filter_map(|id| model.get(id))
         .filter(|e| is_relation(&e.kind))
     {
-        let (a, b) = if e.ends.len() >= 2 {
-            (e.ends[0].participant.clone(), e.ends[1].participant.clone())
+        let (source, target) = if relation.ends.len() >= 2 {
+            (
+                relation.ends[0].participant.clone(),
+                relation.ends[1].participant.clone(),
+            )
         } else {
-            (e.source.clone(), e.target.clone())
+            (relation.source.clone(), relation.target.clone())
         };
-        let (Some(a), Some(b)) = (
-            a.as_deref().and_then(|x| index.get(x)).copied(),
-            b.as_deref().and_then(|x| index.get(x)).copied(),
+        let (Some(source), Some(target)) = (
+            source.as_deref().and_then(|x| index.get(x)).copied(),
+            target.as_deref().and_then(|x| index.get(x)).copied(),
         ) else {
             continue;
         };
         // Parents above children: generalizations and realizations point up.
         let up = matches!(
-            metaclass::of(&e.kind).line,
+            metaclass::of(&relation.kind).line,
             Some(metaclass::Line::Generalization | metaclass::Line::Realization)
         );
-        graph.push(if up { (b, a) } else { (a, b) });
+        graph.push(if up {
+            (target, source)
+        } else {
+            (source, target)
+        });
         edges.push(EdgeView {
-            model: Some(e.id.clone()),
-            from: Some(a),
-            to: Some(b),
+            model: Some(relation.id.clone()),
+            from: Some(source),
+            to: Some(target),
             ..EdgeView::default()
         });
     }
@@ -689,8 +699,8 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
         node_view.rect.x = point.x + 40.0;
         node_view.rect.y = point.y + 40.0;
     }
-    let mut w = Vec::new();
-    let diagram = draw(m, kind, name, &nodes, &edges, &mut w);
+    let mut warnings = Vec::new();
+    let diagram = draw(model, kind, name, &nodes, &edges, &mut warnings);
     Page {
         name: name.to_string(),
         diagram,
@@ -698,11 +708,11 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
 }
 
 /// An interaction as a sequence diagram: its lifelines side by side and its messages one under another.
-fn sequence_page(m: &Model, inter: &El) -> Page {
-    let lifelines: Vec<&El> = m
+fn sequence_page(model: &Model, inter: &El) -> Page {
+    let lifelines: Vec<&El> = model
         .order
         .iter()
-        .filter_map(|id| m.get(id))
+        .filter_map(|id| model.get(id))
         .filter(|e| {
             metaclass::of(&e.kind)
                 .node
@@ -710,10 +720,10 @@ fn sequence_page(m: &Model, inter: &El) -> Page {
                 && e.owner.as_deref() == Some(&inter.id)
         })
         .collect();
-    let messages: Vec<&El> = m
+    let messages: Vec<&El> = model
         .order
         .iter()
-        .filter_map(|id| m.get(id))
+        .filter_map(|id| model.get(id))
         .filter(|e| e.kind == "Message" && e.owner.as_deref() == Some(&inter.id))
         .collect();
     let index: HashMap<&str, usize> = lifelines
@@ -735,13 +745,21 @@ fn sequence_page(m: &Model, inter: &El) -> Page {
     let edges: Vec<EdgeView> = messages
         .iter()
         .enumerate()
-        .map(|(i, e)| {
+        .map(|(i, message)| {
             let y = 110.0 + i as f32 * 40.0;
-            let from = e.source.as_deref().and_then(|s| index.get(s)).copied();
-            let to = e.target.as_deref().and_then(|s| index.get(s)).copied();
+            let from = message
+                .source
+                .as_deref()
+                .and_then(|s| index.get(s))
+                .copied();
+            let to = message
+                .target
+                .as_deref()
+                .and_then(|s| index.get(s))
+                .copied();
             let x = |n: Option<usize>| n.map(|n| nodes[n].rect.center().x).unwrap_or(20.0);
             EdgeView {
-                model: Some(e.id.clone()),
+                model: Some(message.id.clone()),
                 from,
                 to,
                 points: vec![Point::new(x(from), y), Point::new(x(to), y)],
@@ -749,16 +767,16 @@ fn sequence_page(m: &Model, inter: &El) -> Page {
             }
         })
         .collect();
-    let mut w = Vec::new();
+    let mut warnings = Vec::new();
     Page {
         name: inter.name.clone(),
         diagram: draw(
-            m,
+            model,
             DiagramKind::Sequence,
             &inter.name,
             &nodes,
             &edges,
-            &mut w,
+            &mut warnings,
         ),
     }
 }

@@ -100,7 +100,7 @@ impl Workspace {
             .map(|p| p.sel.min(items.len().saturating_sub(1)))
             .unwrap_or(0);
         let input = self.palette.as_ref().map(|p| p.input.clone());
-        let n = items.len();
+        let count = items.len();
         let mut list = div().flex().flex_col().p(px(4.0));
         if items.is_empty() {
             list = list.child(
@@ -192,7 +192,7 @@ impl Workspace {
                             match key {
                                 "down" => {
                                     palette_state.sel =
-                                        (palette_state.sel + 1).min(n.saturating_sub(1));
+                                        (palette_state.sel + 1).min(count.saturating_sub(1));
                                     cx.stop_propagation();
                                     cx.notify();
                                 }

@@ -43,7 +43,7 @@ pub fn subtree_end(fields: &[Field], i: usize) -> usize {
 
 fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
     match diagram.get_mut(id).map(|e| &mut e.kind) {
-        Some(ElementKind::Table(t)) => Some(t),
+        Some(ElementKind::Table(table)) => Some(table),
         _ => None,
     }
 }
@@ -51,24 +51,24 @@ fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
 /// Adds a field nested under field `parent` of collection `table`, after the fields already nested there, and
 /// returns its index. The parent opens and becomes an `Object` if it held no nested fields.
 pub fn add_nested_field(diagram: &mut Diagram, table: ElementId, parent: usize) -> Option<usize> {
-    let t = table_mut(diagram, table)?;
-    let field = t.fields.get_mut(parent)?;
+    let target = table_mut(diagram, table)?;
+    let field = target.fields.get_mut(parent)?;
     field.collapsed = false;
     if !nests(&field.data_type) {
         field.data_type = OBJECT.into();
     }
     let depth = field.depth.saturating_add(1);
-    let at = subtree_end(&t.fields, parent) + 1;
+    let at = subtree_end(&target.fields, parent) + 1;
     let name = crate::codec::unique_name(tr!("core.new_name.field"), "", |c| {
-        t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
+        target.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
     });
-    t.fields.push(Field {
+    target.fields.push(Field {
         name,
         data_type: "String".into(),
         depth,
         ..Field::default()
     });
-    let mut i = t.fields.len() - 1;
+    let mut i = target.fields.len() - 1;
     while i > at {
         move_field(diagram, table, i, true);
         i -= 1;
@@ -79,24 +79,25 @@ pub fn add_nested_field(diagram: &mut Diagram, table: ElementId, parent: usize) 
 /// Moves field `i` of `table`, with everything nested under it, one level deeper (under the field above it) or one
 /// level out. Does nothing when there is no field above to nest under or the field is already at the top.
 pub fn indent_field(diagram: &mut Diagram, table: ElementId, i: usize, deeper: bool) {
-    let Some(t) = table_mut(diagram, table) else {
+    let Some(target) = table_mut(diagram, table) else {
         return;
     };
-    let Some(depth) = t.fields.get(i).map(|f| f.depth) else {
+    let Some(depth) = target.fields.get(i).map(|f| f.depth) else {
         return;
     };
-    let above = i.checked_sub(1).map(|j| t.fields[j].depth);
+    let above = i.checked_sub(1).map(|j| target.fields[j].depth);
     let possible = [depth > 0, above.is_some_and(|a| a >= depth)][deeper as usize];
     if !possible {
         return;
     }
-    let end = subtree_end(&t.fields, i);
-    for f in &mut t.fields[i..=end] {
-        f.depth = [f.depth.saturating_sub(1), f.depth.saturating_add(1)][deeper as usize];
+    let end = subtree_end(&target.fields, i);
+    for field in &mut target.fields[i..=end] {
+        field.depth =
+            [field.depth.saturating_sub(1), field.depth.saturating_add(1)][deeper as usize];
     }
-    let parent = (0..i).rev().find(|&j| t.fields[j].depth < depth + 1);
-    if let Some(p) = parent.filter(|_| deeper) {
-        let field = &mut t.fields[p];
+    let parent = (0..i).rev().find(|&j| target.fields[j].depth < depth + 1);
+    if let Some(index) = parent.filter(|_| deeper) {
+        let field = &mut target.fields[index];
         field.collapsed = false;
         if !nests(&field.data_type) {
             field.data_type = OBJECT.into();
@@ -112,21 +113,21 @@ pub fn move_field_block(
     i: usize,
     up: bool,
 ) -> Option<usize> {
-    let t = diagram.get(table)?.table()?;
-    let depth = t.fields.get(i)?.depth;
-    let end = subtree_end(&t.fields, i);
+    let target = diagram.get(table)?.table()?;
+    let depth = target.fields.get(i)?.depth;
+    let end = subtree_end(&target.fields, i);
     let sibling_above = (0..i)
         .rev()
-        .take_while(|&j| t.fields[j].depth >= depth)
-        .find(|&j| t.fields[j].depth == depth);
+        .take_while(|&j| target.fields[j].depth >= depth)
+        .find(|&j| target.fields[j].depth == depth);
     let sibling_below =
-        Some(end + 1).filter(|&n| t.fields.get(n).is_some_and(|f| f.depth == depth));
+        Some(end + 1).filter(|&n| target.fields.get(n).is_some_and(|f| f.depth == depth));
     let (block, before) = if up {
         (i, sibling_above?)
     } else {
         (sibling_below?, i)
     };
-    let block_end = subtree_end(&t.fields, block);
+    let block_end = subtree_end(&target.fields, block);
     for k in 0..=(block_end - block) {
         let mut at = block + k;
         while at > before + k {
@@ -206,11 +207,11 @@ pub fn set_embedded(diagram: &mut Diagram, line: ElementId, on: bool) {
     else {
         return;
     };
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
-        l.dashed = !on;
-        l.open_arrow = true;
-        l.line_end.arrow = !on;
-        l.a.marker = [Marker::None, Marker::FilledDiamond][on as usize];
+    if let Some(link) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        link.dashed = !on;
+        link.open_arrow = true;
+        link.line_end.arrow = !on;
+        link.a.marker = [Marker::None, Marker::FilledDiamond][on as usize];
     }
     let Some(table) = table_mut(diagram, child) else {
         return;
@@ -220,7 +221,7 @@ pub fn set_embedded(diagram: &mut Diagram, line: ElementId, on: bool) {
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey && c.line == Some(line))
         .and_then(|c| c.fields.first().copied());
-    if let Some(f) = field.and_then(|i| table.fields.get_mut(i)) {
-        f.data_type = [OBJECT_ID, OBJECT][on as usize].into();
+    if let Some(column) = field.and_then(|i| table.fields.get_mut(i)) {
+        column.data_type = [OBJECT_ID, OBJECT][on as usize].into();
     }
 }

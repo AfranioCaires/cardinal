@@ -146,13 +146,13 @@ impl Project {
 
     /// Next free `m<N>` id, one above the highest in use.
     pub fn next_model_id(&self) -> ModelId {
-        let n = self
+        let highest = self
             .models
             .iter()
             .filter_map(|m| m.id.0.strip_prefix('m')?.parse::<u32>().ok())
             .max()
             .unwrap_or(0);
-        ModelId(format!("m{}", n + 1))
+        ModelId(format!("m{}", highest + 1))
     }
 
     /// Appends a model and returns its new id.

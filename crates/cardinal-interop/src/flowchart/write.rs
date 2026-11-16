@@ -37,16 +37,16 @@ pub fn flowchart(diagram: &Diagram) -> String {
         holders: &holders,
     };
     writer.block(None, 1, &mut out);
-    for e in edges(diagram, &ids) {
-        let op = OPS[e.dashed as usize][e.head as usize + e.tail as usize];
-        let label = if e.label.is_empty() {
+    for edge in edges(diagram, &ids) {
+        let op = OPS[edge.dashed as usize][edge.head as usize + edge.tail as usize];
+        let label = if edge.label.is_empty() {
             String::new()
         } else {
-            format!("|{}|", label(&e.label))
+            format!("|{}|", label(&edge.label))
         };
         out.push_str(&format!(
             "    {} {op}{label} {}\n",
-            ids[&e.from], ids[&e.to]
+            ids[&edge.from], ids[&edge.to]
         ));
     }
     out
@@ -64,22 +64,22 @@ impl Writer<'_> {
     /// Writes the nodes held directly by `owner` (the top level for `None`), recursing into subgraphs.
     fn block(&self, owner: Option<ElementId>, depth: usize, out: &mut String) {
         let pad = "    ".repeat(depth);
-        for e in self.nodes.iter().filter(|e| self.parent[&e.id] == owner) {
-            let id = &self.ids[&e.id];
-            if !self.holders.contains(&e.id) {
-                let form = &FORMS[form_of(e)];
+        for element in self.nodes.iter().filter(|e| self.parent[&e.id] == owner) {
+            let id = &self.ids[&element.id];
+            if !self.holders.contains(&element.id) {
+                let form = &FORMS[form_of(element)];
                 out.push_str(&format!(
                     "{pad}{id}{}{}{}\n",
                     form.open,
-                    label(&e.text),
+                    label(&element.text),
                     form.close
                 ));
                 continue;
             }
-            out.push_str(&format!("{pad}subgraph {id} [{}]\n", label(&e.text)));
+            out.push_str(&format!("{pad}subgraph {id} [{}]\n", label(&element.text)));
             // The depth bound stops an owner cycle in a corrupted file from recursing forever.
             if depth < 64 {
-                self.block(Some(e.id), depth + 1, out);
+                self.block(Some(element.id), depth + 1, out);
             }
             out.push_str(&format!("{pad}end\n"));
         }
@@ -100,17 +100,17 @@ pub(super) fn label(text: &str) -> String {
     if edges_clean && text.chars().all(safe) {
         return text;
     }
-    let mut s = String::with_capacity(text.len() + 2);
-    s.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => s.push_str("#quot;"),
-            '#' => s.push_str("#35;"),
-            '|' => s.push_str("#124;"),
-            '\n' => s.push_str("<br>"),
-            _ => s.push(c),
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => quoted.push_str("#quot;"),
+            '#' => quoted.push_str("#35;"),
+            '|' => quoted.push_str("#124;"),
+            '\n' => quoted.push_str("<br>"),
+            _ => quoted.push(character),
         }
     }
-    s.push('"');
-    s
+    quoted.push('"');
+    quoted
 }

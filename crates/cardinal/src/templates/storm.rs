@@ -20,11 +20,11 @@ fn sticky(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> Elemen
 
 /// A story told left to right across two bounded contexts: an actor gives a command to an aggregate, its event
 /// sets off a policy that commands an external system in the second context, and that event updates a read
-/// model, with a hotspot left open. `t` holds the two contexts, the actor, command, aggregate, event, policy,
+/// model, with a hotspot left open. `texts` holds the two contexts, the actor, command, aggregate, event, policy,
 /// read model, second command, external system, second event and hotspot.
-fn two_contexts(t: [&str; 12]) -> Diagram {
+fn two_contexts(texts: [&str; 12]) -> Diagram {
     let [first, second, actor, command, aggregate, event, policy, read, command2, external, event2, hotspot] =
-        t;
+        texts;
     let mut diagram = Diagram::new(DiagramKind::EventStorming, "");
     context(&mut diagram, first, Rect::new(20.0, 20.0, 1480.0, 230.0));
     context(&mut diagram, second, Rect::new(20.0, 270.0, 1480.0, 230.0));

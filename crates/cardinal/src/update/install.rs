@@ -10,11 +10,11 @@ pub fn sha256(path: &Path) -> Result<String> {
     let mut core_wrapper = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
+        let count = file.read(&mut buf)?;
+        if count == 0 {
             break;
         }
-        core_wrapper.update(&buf[..n]);
+        core_wrapper.update(&buf[..count]);
     }
     Ok(core_wrapper
         .finalize()
@@ -59,10 +59,10 @@ pub fn replace_and_restart(new: &Path) -> Result<()> {
     // A stale build moved aside earlier may or may not be there; the rename below reports what matters.
     std::fs::remove_file(&old).ok();
     std::fs::rename(&exe, &old).context("move the running build aside")?;
-    if let Err(e) = std::fs::copy(new, &exe) {
+    if let Err(error) = std::fs::copy(new, &exe) {
         // Putting the old build back is a best-effort rollback; the copy error is the one to report.
         std::fs::rename(&old, &exe).ok();
-        return Err(e).context("copy the new build");
+        return Err(error).context("copy the new build");
     }
     #[cfg(unix)]
     {

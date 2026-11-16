@@ -18,57 +18,57 @@ pub fn move_elements(diagram: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32)
     let lines_whole: HashSet<ElementId> = diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let line = e.line()?;
+        .filter_map(|element| {
+            let line = element.line()?;
             let ends = [line.a.element, line.line_end.element];
-            (set.contains(&e.id) || ends.iter().all(|x| x.is_some_and(|x| set.contains(&x))))
-                .then_some(e.id)
+            (set.contains(&element.id) || ends.iter().all(|x| x.is_some_and(|x| set.contains(&x))))
+                .then_some(element.id)
         })
         .collect();
-    for e in diagram.elements.iter_mut() {
-        match &mut e.kind {
-            ElementKind::Line(l) => {
-                if lines_whole.contains(&e.id) {
-                    for p in &mut l.points {
-                        *p = p.offset(dx, dy);
+    for element in diagram.elements.iter_mut() {
+        match &mut element.kind {
+            ElementKind::Line(line) => {
+                if lines_whole.contains(&element.id) {
+                    for point in &mut line.points {
+                        *point = point.offset(dx, dy);
                     }
                     continue;
                 }
-                let n = l.points.len();
-                if n < 2 {
+                let count = line.points.len();
+                if count < 2 {
                     continue;
                 }
                 for (end, near, el) in [
-                    (0usize, 1usize, l.a.element),
-                    (n - 1, n - 2, l.line_end.element),
+                    (0usize, 1usize, line.a.element),
+                    (count - 1, count - 2, line.line_end.element),
                 ] {
                     if !el.is_some_and(|x| set.contains(&x)) {
                         continue;
                     }
-                    let old = l.points[end];
-                    l.points[end] = old.offset(dx, dy);
-                    if n > 2 && near != end && near != 0 && near != n - 1 {
-                        let point = l.points[near];
+                    let old = line.points[end];
+                    line.points[end] = old.offset(dx, dy);
+                    if count > 2 && near != end && near != 0 && near != count - 1 {
+                        let point = line.points[near];
                         if (point.y - old.y).abs() < 0.5 {
-                            l.points[near].y += dy;
+                            line.points[near].y += dy;
                             continue;
                         }
                         if (point.x - old.x).abs() < 0.5 {
-                            l.points[near].x += dx;
+                            line.points[near].x += dx;
                         }
                     }
                 }
             }
-            ElementKind::Cardinality(c) => {
-                if c.manual && c.line.is_some_and(|l| lines_whole.contains(&l))
-                    || set.contains(&e.id)
+            ElementKind::Cardinality(card_label) => {
+                if card_label.manual && card_label.line.is_some_and(|l| lines_whole.contains(&l))
+                    || set.contains(&element.id)
                 {
-                    e.bounds = e.bounds.translate(dx, dy);
+                    element.bounds = element.bounds.translate(dx, dy);
                 }
             }
             _ => {
-                if set.contains(&e.id) {
-                    e.bounds = e.bounds.translate(dx, dy);
+                if set.contains(&element.id) {
+                    element.bounds = element.bounds.translate(dx, dy);
                 }
             }
         }
@@ -84,20 +84,20 @@ pub fn closure(diagram: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
     moved.extend(diagram.held_by(ids));
     let mut set: HashSet<ElementId> = moved.iter().copied().collect();
     set.extend(diagram.descendants(&moved));
-    for e in &diagram.elements {
-        if let Some(line) = e.line() {
+    for element in &diagram.elements {
+        if let Some(line) = element.line() {
             if [line.a.element, line.line_end.element]
                 .iter()
                 .all(|x| x.is_some_and(|x| set.contains(&x)))
             {
-                set.insert(e.id);
+                set.insert(element.id);
             }
         }
     }
-    for e in &diagram.elements {
-        if let ElementKind::Cardinality(card_label) = &e.kind {
+    for element in &diagram.elements {
+        if let ElementKind::Cardinality(card_label) = &element.kind {
             if card_label.line.is_some_and(|l| set.contains(&l)) {
-                set.insert(e.id);
+                set.insert(element.id);
             }
         }
     }
@@ -120,29 +120,32 @@ pub fn clone_remapped(src: &[Element], next: u32, dx: f32, dy: f32) -> Vec<Eleme
         .enumerate()
         .map(|(i, e)| (e.id, ElementId(next + i as u32)))
         .collect();
-    let m = |id: Option<ElementId>| id.and_then(|i| map.get(&i).copied());
+    let remap = |id: Option<ElementId>| id.and_then(|i| map.get(&i).copied());
     src.iter()
-        .map(|e| {
-            let mut element = e.clone();
+        .map(|original| {
+            let mut element = original.clone();
             element.id = map[&element.id];
-            element.parent = m(element.parent);
-            element.owner = m(element.owner);
+            element.parent = remap(element.parent);
+            element.owner = remap(element.owner);
             element.bounds = element.bounds.translate(dx, dy);
             match &mut element.kind {
-                ElementKind::Line(l) => {
-                    l.a.element = m(l.a.element);
-                    l.line_end.element = m(l.line_end.element);
-                    for p in &mut l.points {
-                        *p = p.offset(dx, dy);
+                ElementKind::Line(line) => {
+                    line.a.element = remap(line.a.element);
+                    line.line_end.element = remap(line.line_end.element);
+                    for point in &mut line.points {
+                        *point = point.offset(dx, dy);
                     }
                 }
-                ElementKind::Cardinality(c) => c.line = m(c.line),
-                ElementKind::Specialization(s) | ElementKind::Union(s) => s.general = m(s.general),
-                ElementKind::Table(t) => {
-                    for c in &mut t.constraints {
-                        c.references =
-                            m(c.references).or(c.references.filter(|r| !map.contains_key(r)));
-                        c.line = m(c.line);
+                ElementKind::Cardinality(card_label) => card_label.line = remap(card_label.line),
+                ElementKind::Specialization(specialization)
+                | ElementKind::Union(specialization) => {
+                    specialization.general = remap(specialization.general)
+                }
+                ElementKind::Table(table) => {
+                    for constraint in &mut table.constraints {
+                        constraint.references = remap(constraint.references)
+                            .or(constraint.references.filter(|r| !map.contains_key(r)));
+                        constraint.line = remap(constraint.line);
                     }
                 }
                 _ => {}

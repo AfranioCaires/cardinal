@@ -244,9 +244,9 @@ impl Workspace {
         let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
             return;
         };
-        self.edit_doc(tr!("inspector.edit.look"), cx, move |d| {
+        self.edit_doc(tr!("inspector.edit.look"), cx, move |diagram| {
             for id in &ids {
-                let Some(element) = d.get_mut(*id) else {
+                let Some(element) = diagram.get_mut(*id) else {
                     continue;
                 };
                 element.style.corner_radius = None;
@@ -291,7 +291,9 @@ impl Workspace {
                     .enumerate()
                     .map(|(i, look)| {
                         let on = match look {
-                            Some(l) => (Some(l.0), Some(l.1)) == (style.fill, style.border),
+                            Some(look) => {
+                                (Some(look.0), Some(look.1)) == (style.fill, style.border)
+                            }
                             None => style.fill.is_none() && style.border.is_none(),
                         };
                         swatch(
@@ -405,19 +407,19 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Runs `f` on every selected line, as one undoable edit.
+    /// Runs `apply` on every selected line, as one undoable edit.
     fn edit_lines(
         &mut self,
         cx: &mut Context<Self>,
-        f: impl Fn(&mut cardinal_core::Line) + 'static,
+        apply: impl Fn(&mut cardinal_core::Line) + 'static,
     ) {
         let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
             return;
         };
-        self.edit_doc(tr!("canvas.format.line"), cx, move |d| {
+        self.edit_doc(tr!("canvas.format.line"), cx, move |diagram| {
             for id in &ids {
-                if let Some(line) = d.get_mut(*id).and_then(|e| e.line_mut()) {
-                    f(line);
+                if let Some(line) = diagram.get_mut(*id).and_then(|e| e.line_mut()) {
+                    apply(line);
                 }
             }
         });

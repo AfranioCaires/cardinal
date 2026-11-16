@@ -48,7 +48,9 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     for (name, text) in get(&|n| n.ends_with(".argo")).iter().take(1) {
         match xml::parse(text) {
             Ok(argo) => collect_members(&argo, &mut order),
-            Err(e) => warnings.push(tr!("uml.warn.unreadable_part", part = name, error = e)),
+            Err(error) => {
+                warnings.push(tr!("uml.warn.unreadable_part", part = name, error = error))
+            }
         }
     }
     let mut pgml = get(&|n| n.ends_with(".pgml"));
@@ -57,8 +59,8 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     for (name, text) in pgml {
         let doc = match xml::parse(&text) {
             Ok(doc) => doc,
-            Err(e) => {
-                warnings.push(tr!("uml.warn.unreadable_part", part = name, error = e));
+            Err(error) => {
+                warnings.push(tr!("uml.warn.unreadable_part", part = name, error = error));
                 continue;
             }
         };
@@ -75,8 +77,8 @@ fn collect_members(node: &XmlNode, out: &mut Vec<String>) {
             out.push(name.to_string());
         }
     }
-    for c in &node.children {
-        collect_members(c, out);
+    for child in &node.children {
+        collect_members(child, out);
     }
 }
 
@@ -87,18 +89,18 @@ fn figure(desc: &str) -> (&str, Option<Rect>) {
     let class = class.rsplit('$').next().unwrap_or(class);
     let rect = desc.find('[').and_then(|i| {
         let inner = &desc[i + 1..desc[i..].find(']')? + i];
-        let v: Vec<f32> = inner
+        let values: Vec<f32> = inner
             .split(',')
             .filter_map(|x| x.trim().parse().ok())
             .collect();
-        (v.len() == 4).then(|| Rect::new(v[0], v[1], v[2], v[3]))
+        (values.len() == 4).then(|| Rect::new(values[0], values[1], values[2], values[3]))
     });
     (class, rect)
 }
 
 /// `key="value"` from the `<private>` text of an edge figure.
-fn private(n: &XmlNode, key: &str) -> Option<String> {
-    let node = n.child("private")?;
+fn private(group: &XmlNode, key: &str) -> Option<String> {
+    let node = group.child("private")?;
     let text = &node.text;
     let i = text.find(&format!("{key}=\""))? + key.len() + 2;
     let j = text[i..].find('"')? + i;
@@ -108,10 +110,10 @@ fn private(n: &XmlNode, key: &str) -> Option<String> {
 fn path_points(node: &XmlNode) -> Vec<Point> {
     let mut out = Vec::new();
     let path = node.children.iter().find(|c| c.name == "path");
-    for p in path.map(|p| p.children.as_slice()).unwrap_or(&[]) {
+    for point in path.map(|p| p.children.as_slice()).unwrap_or(&[]) {
         if let (Some(x), Some(y)) = (
-            p.attr("x").and_then(|v| v.parse().ok()),
-            p.attr("y").and_then(|v| v.parse().ok()),
+            point.attr("x").and_then(|v| v.parse().ok()),
+            point.attr("y").and_then(|v| v.parse().ok()),
         ) {
             out.push(Point::new(x, y));
         }
@@ -119,7 +121,7 @@ fn path_points(node: &XmlNode) -> Vec<Point> {
     out
 }
 
-fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
+fn page(root: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Page {
     let name = root.attr("name").unwrap_or("").to_string();
     // The description starts with the Java class of the diagram, such as `...UMLUseCaseDiagram`.
     let class = root
@@ -132,13 +134,13 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let mut nodes = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut edges_raw = Vec::new();
-    for g in &root.children {
-        let desc = g.attr("description").unwrap_or("");
+    for group in &root.children {
+        let desc = group.attr("description").unwrap_or("");
         let (class, rect) = figure(desc);
-        let is_edge = g.name == "group"
+        let is_edge = group.name == "group"
             && (class.starts_with("FigEdge")
-                || private(g, "sourceFigNode").is_some()
-                || class.contains("Association") && private(g, "destFigNode").is_some()
+                || private(group, "sourceFigNode").is_some()
+                || class.contains("Association") && private(group, "destFigNode").is_some()
                 || matches!(
                     class,
                     "FigGeneralization"
@@ -153,35 +155,43 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                         | "FigPermission"
                 ));
         if is_edge {
-            edges_raw.push(g);
+            edges_raw.push(group);
             continue;
         }
-        let model = g
+        let element = group
             .attr("href")
-            .filter(|h| m.get(h).is_some())
+            .filter(|h| model.get(h).is_some())
             .map(str::to_string);
-        let rect = match (g.name.as_str(), rect) {
-            (_, Some(r)) => r,
+        let rect = match (group.name.as_str(), rect) {
+            (_, Some(bounds)) => bounds,
             ("text", _) | ("rectangle", _) => {
-                let n = |k: &str| g.attr(k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-                Rect::new(n("x"), n("y"), n("width"), n("height"))
+                let number = |k: &str| {
+                    group
+                        .attr(k)
+                        .and_then(|v| v.parse::<f32>().ok())
+                        .unwrap_or(0.0)
+                };
+                Rect::new(number("x"), number("y"), number("width"), number("height"))
             }
             _ => continue,
         };
         let mut node_view = NodeView {
-            model,
+            model: element,
             rect,
-            fill: (g.attr("fill") != Some("0"))
-                .then(|| color(g.attr("fillcolor").unwrap_or(""), &["white", "#ffffff"]))
+            fill: (group.attr("fill") != Some("0"))
+                .then(|| color(group.attr("fillcolor").unwrap_or(""), &["white", "#ffffff"]))
                 .flatten(),
-            border: color(g.attr("strokecolor").unwrap_or(""), &["black", "#000000"]),
+            border: color(
+                group.attr("strokecolor").unwrap_or(""),
+                &["black", "#000000"],
+            ),
             ..NodeView::default()
         };
         match class {
             "FigComment" | "FigNote" => {
                 node_view.shape = Some(build::note_shape(kind));
                 if node_view.model.is_none() {
-                    node_view.text = g.text.trim().to_string();
+                    node_view.text = group.text.trim().to_string();
                 }
             }
             "FigClassifierRole" if kind == DiagramKind::Sequence => {
@@ -190,7 +200,7 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             "FigText" | "FigTextEditor" => {
                 node_view.model = None;
                 node_view.shape = Some("free_text");
-                node_view.text = g.text.trim().to_string();
+                node_view.text = group.text.trim().to_string();
             }
             "FigRect" | "FigRRect" => {
                 node_view.model = None;
@@ -203,41 +213,44 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             _ if node_view.model.is_none() => continue,
             _ => {}
         }
-        if g.name == "text" {
+        if group.name == "text" {
             node_view.model = None;
             node_view.shape = Some("free_text");
-            node_view.text = g.text.trim().to_string();
+            node_view.text = group.text.trim().to_string();
         }
-        if let Some(text) = g.attr("name") {
+        if let Some(text) = group.attr("name") {
             index.insert(text.to_string(), nodes.len());
         }
         nodes.push(node_view);
     }
     let mut edges = Vec::new();
-    for g in edges_raw {
-        let (class, _) = figure(g.attr("description").unwrap_or(""));
-        let from = private(g, "sourceFigNode")
-            .or_else(|| private(g, "sourcePortFig"))
+    for group in edges_raw {
+        let (class, _) = figure(group.attr("description").unwrap_or(""));
+        let from = private(group, "sourceFigNode")
+            .or_else(|| private(group, "sourcePortFig"))
             .and_then(|f| index.get(&f).copied());
-        let to = private(g, "destFigNode")
-            .or_else(|| private(g, "destPortFig"))
+        let to = private(group, "destFigNode")
+            .or_else(|| private(group, "destPortFig"))
             .and_then(|f| index.get(&f).copied());
-        let model = g
+        let element = group
             .attr("href")
-            .filter(|h| m.get(h).is_some())
+            .filter(|h| model.get(h).is_some())
             .map(str::to_string);
         edges.push(EdgeView {
-            dashed: model.is_none() || class.contains("Note") || class.contains("Comment"),
-            model,
+            dashed: element.is_none() || class.contains("Note") || class.contains("Comment"),
+            model: element,
             from,
             to,
-            points: path_points(g),
-            color: color(g.attr("strokecolor").unwrap_or(""), &["black", "#000000"]),
+            points: path_points(group),
+            color: color(
+                group.attr("strokecolor").unwrap_or(""),
+                &["black", "#000000"],
+            ),
             ..EdgeView::default()
         });
     }
     Page {
         name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
+        diagram: draw(model, kind, &name, &nodes, &edges, warnings),
     }
 }

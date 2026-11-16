@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn tables_fall_back_to_name_matching() {
-    let b = base();
+    let start = base();
     let mut new = diagram();
     new.add(
         cardinal_core::ElementKind::Text,
@@ -35,13 +35,13 @@ fn tables_fall_back_to_name_matching() {
         "CASCADE",
         "",
     ));
-    assert_ne!(order, b.order);
-    let changes = diff(&b.d, &new);
+    assert_ne!(order, start.order);
+    let changes = diff(&start.d, &new);
     assert_eq!(
         changes,
         vec![Change::TableRenamed {
             table: TablePair {
-                old: b.customer,
+                old: start.customer,
                 new: customer
             },
             from: "Customer".into(),
@@ -52,19 +52,19 @@ fn tables_fall_back_to_name_matching() {
 
 #[test]
 fn several_changes_in_safe_order() {
-    let b = base();
-    let mut new = b.d.clone();
-    new.get_mut(b.customer).unwrap().text = "Customers".into();
-    let t = table_mut(&mut new, b.customer);
-    t.fields[2].name = "e_mail".into();
-    t.fields.push(f("phone", "VARCHAR(20)"));
-    let table = table_mut(&mut new, b.order);
+    let start = base();
+    let mut new = start.d.clone();
+    new.get_mut(start.customer).unwrap().text = "Customers".into();
+    let customer = table_mut(&mut new, start.customer);
+    customer.fields[2].name = "e_mail".into();
+    customer.fields.push(f("phone", "VARCHAR(20)"));
+    let table = table_mut(&mut new, start.order);
     table.constraints.remove(1);
     table.fields.remove(1);
-    snapshot("mig_several", &scripts(&b.d, &new));
+    snapshot("mig_several", &scripts(&start.d, &new));
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -82,32 +82,35 @@ fn several_changes_in_safe_order() {
 
 #[test]
 fn describe_and_destructive() {
-    let b = base();
-    let mut new = b.d.clone();
-    new.remove(&[b.order]);
-    let ch = diff(&b.d, &new);
-    assert_eq!(ch[0].describe(&b.d, &new), "Table \"Purchase\" dropped.");
+    let start = base();
+    let mut new = start.d.clone();
+    new.remove(&[start.order]);
+    let ch = diff(&start.d, &new);
+    assert_eq!(
+        ch[0].describe(&start.d, &new),
+        "Table \"Purchase\" dropped."
+    );
     assert!(ch[0].is_destructive());
     let widen = Change::ColumnTypeChanged {
-        table: pair(&b, b.customer),
+        table: pair(&start, start.customer),
         column: "name".into(),
         from: "VARCHAR(80)".into(),
         to: "TEXT".into(),
     };
     assert!(!widen.is_destructive());
     assert_eq!(
-        widen.describe(&b.d, &b.d),
+        widen.describe(&start.d, &start.d),
         "Type of \"Customer.name\" changed from VARCHAR(80) to TEXT."
     );
 }
 
 #[test]
 fn changes_serialize() {
-    let c = Change::TableAdded {
+    let change = Change::TableAdded {
         table: ElementId(3),
     };
     assert_eq!(
-        serde_json::to_string(&c).unwrap(),
+        serde_json::to_string(&change).unwrap(),
         r#"{"change":"table_added","table":3}"#
     );
 }

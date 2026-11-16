@@ -113,7 +113,7 @@ fn words_aliases_and_errors() {
     )
     .unwrap();
     assert!(diagram.elements.iter().any(|e| e.text == "Pessoa Física"));
-    let e = parse_mermaid("erDiagram\n  A <-> B\n  C {\n    int\n").unwrap_err();
-    assert_eq!(e.len(), 3, "{e:?}");
-    assert_eq!(e[0].line, 2);
+    let errors = parse_mermaid("erDiagram\n  A <-> B\n  C {\n    int\n").unwrap_err();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert_eq!(errors[0].line, 2);
 }

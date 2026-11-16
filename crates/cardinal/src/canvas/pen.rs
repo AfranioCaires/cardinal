@@ -30,8 +30,8 @@ impl Workspace {
         }
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
-        doc.edit(tr!("canvas.edit.draw"), |d| {
-            let id = d.next_id();
+        doc.edit(tr!("canvas.edit.draw"), |diagram| {
+            let id = diagram.next_id();
             let bounds = pts
                 .iter()
                 .skip(1)
@@ -47,7 +47,7 @@ impl Workspace {
             let mut element = Element::new(id, ElementKind::Line(line), bounds, "");
             element.extra.insert(extra::FREEHAND.into(), "1".into());
             element.layer = layer;
-            d.elements.push(element);
+            diagram.elements.push(element);
         });
         cx.notify();
     }

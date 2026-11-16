@@ -28,12 +28,12 @@ fn logical_fixtures() -> Vec<(String, Diagram)> {
         .collect();
     names.sort();
     let mut out = Vec::new();
-    for n in names {
-        let diagram = fixture(&n);
+    for name in names {
+        let diagram = fixture(&name);
         match diagram.kind {
-            DiagramKind::Logical => out.push((n, diagram)),
+            DiagramKind::Logical => out.push((name, diagram)),
             DiagramKind::Conceptual => {
-                out.push((n, convert(&diagram, &ConvOptions::default()).logical))
+                out.push((name, convert(&diagram, &ConvOptions::default()).logical))
             }
             _ => {}
         }

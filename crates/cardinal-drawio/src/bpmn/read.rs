@@ -47,8 +47,8 @@ fn index<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
     if let Some(id) = node.attr("id") {
         out.insert(id, node);
     }
-    for c in &node.children {
-        index(c, out);
+    for child in &node.children {
+        index(child, out);
     }
 }
 
@@ -57,8 +57,8 @@ fn all<'a>(node: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
     if local(&node.name) == name {
         out.push(node);
     }
-    for c in &node.children {
-        all(c, name, out);
+    for child in &node.children {
+        all(child, name, out);
     }
 }
 
@@ -125,14 +125,14 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
             def,
             Point::new(rect.center().x, rect.center().y),
         );
-        if let Some(x) = diagram.get_mut(element_id) {
-            x.bounds = rect;
-            x.text = el.attr("name").unwrap_or("").to_string();
-            x.container = glyph.is_container();
+        if let Some(element) = diagram.get_mut(element_id) {
+            element.bounds = rect;
+            element.text = el.attr("name").unwrap_or("").to_string();
+            element.container = glyph.is_container();
             if let Some((key, name)) = variant {
-                set_extra(x, key, name, "");
+                set_extra(element, key, name, "");
             }
-            set_extra(x, BPMN_TRIGGER, trigger_of(el).name(), "");
+            set_extra(element, BPMN_TRIGGER, trigger_of(el).name(), "");
         }
         placed.insert(el.attr("id").unwrap_or("").to_string(), element_id);
     }
@@ -155,11 +155,16 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
     for kind in ["sequenceFlow", "messageFlow", "association"] {
         let mut found = Vec::new();
         all(&root, kind, &mut found);
-        for f in found {
-            let (Some(a), Some(b)) = (f.attr("sourceRef"), f.attr("targetRef")) else {
+        for flow in found {
+            let (Some(source), Some(target)) = (flow.attr("sourceRef"), flow.attr("targetRef"))
+            else {
                 continue;
             };
-            flows.push((a.into(), b.into(), f.attr("name").unwrap_or("").into()));
+            flows.push((
+                source.into(),
+                target.into(),
+                flow.attr("name").unwrap_or("").into(),
+            ));
         }
     }
     for (kind, inward) in [
@@ -168,24 +173,24 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
     ] {
         let mut found = Vec::new();
         all(&root, kind, &mut found);
-        for f in found {
+        for association in found {
             let owner = by_id
                 .values()
-                .find(|n| n.children.iter().any(|c| std::ptr::eq(c, f)))
+                .find(|n| n.children.iter().any(|c| std::ptr::eq(c, association)))
                 .and_then(|n| n.attr("id"));
-            let other = child_text(f, ["targetRef", "sourceRef"][inward as usize]);
+            let other = child_text(association, ["targetRef", "sourceRef"][inward as usize]);
             let (Some(owner), Some(other)) = (owner, other) else {
                 continue;
             };
-            let (a, b) = [(owner, other), (other, owner)][inward as usize];
-            flows.push((a.into(), b.into(), String::new()));
+            let (source, target) = [(owner, other), (other, owner)][inward as usize];
+            flows.push((source.into(), target.into(), String::new()));
         }
     }
-    for (a, b, text) in flows {
-        let (Some(a), Some(element_id)) = (placed.get(&a), placed.get(&b)) else {
+    for (source, target, text) in flows {
+        let (Some(from), Some(to)) = (placed.get(&source), placed.get(&target)) else {
             continue;
         };
-        let line = connect_shapes(&mut diagram, *a, *element_id)
+        let line = connect_shapes(&mut diagram, *from, *to)
             .ok()
             .and_then(|l| l.last().copied());
         if let Some(element) = line.and_then(|l| diagram.get_mut(l)) {

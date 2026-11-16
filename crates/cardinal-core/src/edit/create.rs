@@ -70,27 +70,24 @@ pub fn create(diagram: &mut Diagram, kind: ElementKind, at: Point) -> ElementId 
     id
 }
 
-/// Adds a plain line from `a` to `b` without arrowheads, starting between their anchors. No check is made that the ends exist or may be connected; see [`connect_conceptual`].
+/// Adds a plain line from `source` to `target` without arrowheads, starting between their anchors. No check is made that the ends exist or may be connected; see [`connect_conceptual`].
 pub fn add_line(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    source: ElementId,
+    target: ElementId,
     smart: bool,
 ) -> ElementId {
-    let pa = diagram.get(a).map(layout::anchor).unwrap_or_default();
-    let pb = diagram
-        .get(element_id)
-        .map(layout::anchor)
-        .unwrap_or_default();
+    let pa = diagram.get(source).map(layout::anchor).unwrap_or_default();
+    let pb = diagram.get(target).map(layout::anchor).unwrap_or_default();
     diagram.add(
         ElementKind::Line(Line {
             a: LineEnd {
-                element: Some(a),
+                element: Some(source),
                 arrow: false,
                 ..Default::default()
             },
             line_end: LineEnd {
-                element: Some(element_id),
+                element: Some(target),
                 arrow: false,
                 ..Default::default()
             },
@@ -184,19 +181,21 @@ fn dress(diagram: &mut Diagram, id: ElementId) {
     }
 }
 
-/// Checks that `a` and `b` can be linked as shapes: both exist, neither is a line, and they differ outside UML
+/// Checks that `source` and `target` can be linked as shapes: both exist, neither is a line, and they differ outside UML
 /// diagrams, where a self-link is a self-message or self-transition. Returns the localized reason when not.
-fn check_shape_ends(diagram: &Diagram, a: ElementId, element_id: ElementId) -> Result<(), String> {
+fn check_shape_ends(diagram: &Diagram, source: ElementId, target: ElementId) -> Result<(), String> {
     let (ea, eb) = (
-        diagram.get(a).ok_or(tr!("core.link.missing_element"))?,
         diagram
-            .get(element_id)
+            .get(source)
+            .ok_or(tr!("core.link.missing_element"))?,
+        diagram
+            .get(target)
             .ok_or(tr!("core.link.missing_element"))?,
     );
     if [ea, eb].iter().any(|e| e.kind.is_line()) {
         return Err(tr!("core.link.shapes_only").into());
     }
-    if a == element_id && !diagram.kind.is_uml() {
+    if source == target && !diagram.kind.is_uml() {
         return Err(tr!("core.link.two_different").into());
     }
     Ok(())
@@ -207,13 +206,13 @@ fn check_shape_ends(diagram: &Diagram, a: ElementId, element_id: ElementId) -> R
 /// or as [`link_shapes`] does in data diagrams.
 pub fn connect_shapes(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    source: ElementId,
+    target: ElementId,
 ) -> Result<Vec<ElementId>, String> {
     let spec = diagram.kind.spec();
     match spec.family {
-        crate::kinds::Family::Data => link_shapes(diagram, a, element_id),
-        _ => (spec.connect)(diagram, a, element_id),
+        crate::kinds::Family::Data => link_shapes(diagram, source, target),
+        _ => (spec.connect)(diagram, source, target),
     }
 }
 
@@ -225,11 +224,11 @@ pub fn connect_shapes(
 /// [`crate::uml::Relation::for_kind`]; elsewhere it starts out as the kind's [`NewLine`] says.
 pub fn link_shapes(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    source: ElementId,
+    target: ElementId,
 ) -> Result<Vec<ElementId>, String> {
-    check_shape_ends(diagram, a, element_id)?;
-    let line = add_line(diagram, a, element_id, true);
+    check_shape_ends(diagram, source, target)?;
+    let line = add_line(diagram, source, target, true);
     if let Some(relation) = crate::uml::Relation::default_for(diagram.kind) {
         if let Some(element) = diagram.get_mut(line) {
             relation.apply(element);
@@ -237,17 +236,17 @@ pub fn link_shapes(
         return Ok(vec![line]);
     }
     let new_line = diagram.kind.spec().new_line;
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+    if let Some(created) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
         match new_line {
             NewLine::Plain => {}
-            NewLine::Orthogonal => l.path = LinePath::Orthogonal,
+            NewLine::Orthogonal => created.path = LinePath::Orthogonal,
             NewLine::Curved => {
-                l.path = LinePath::Orthogonal;
-                l.bends = Bends::Curved;
+                created.path = LinePath::Orthogonal;
+                created.bends = Bends::Curved;
             }
             NewLine::Arrow => {
-                l.line_end.arrow = true;
-                l.open_arrow = false;
+                created.line_end.arrow = true;
+                created.open_arrow = false;
             }
         }
     }
@@ -259,17 +258,17 @@ pub fn link_shapes(
 /// then the two lines); anything else as [`link_shapes`] does.
 pub fn connect_wbs(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    source: ElementId,
+    target: ElementId,
 ) -> Result<Vec<ElementId>, String> {
-    check_shape_ends(diagram, a, element_id)?;
+    check_shape_ends(diagram, source, target)?;
     let package = |id: ElementId| matches!(diagram.get(id).map(|e| &e.kind), Some(ElementKind::Shape { shape }) if shape == "wbs_package");
-    if !(package(a) && package(element_id)) {
-        return link_shapes(diagram, a, element_id);
+    if !(package(source) && package(target)) {
+        return link_shapes(diagram, source, target);
     }
     let (Some(ra), Some(rb), Some(bar)) = (
-        diagram.get(a).map(|e| e.bounds),
-        diagram.get(element_id).map(|e| e.bounds),
+        diagram.get(source).map(|e| e.bounds),
+        diagram.get(target).map(|e| e.bounds),
         crate::shapes::def("wbs_bar"),
     ) else {
         return Err(tr!("core.link.missing_element").into());
@@ -279,8 +278,8 @@ pub fn connect_wbs(
         (ra.center().y + rb.center().y) / 2.0,
     );
     let bar = create_shape(diagram, bar, mid);
-    let l1 = add_line(diagram, a, bar, true);
-    let l2 = add_line(diagram, bar, element_id, true);
+    let l1 = add_line(diagram, source, bar, true);
+    let l2 = add_line(diagram, bar, target, true);
     Ok(vec![bar, l1, l2])
 }
 
@@ -288,11 +287,11 @@ pub fn connect_wbs(
 /// when it is the first, no when it is the second.
 pub fn connect_tree(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    source: ElementId,
+    target: ElementId,
 ) -> Result<Vec<ElementId>, String> {
-    let ids = link_shapes(diagram, a, element_id)?;
-    if let Some(answer) = branch_answer(diagram, a, ids[0]) {
+    let ids = link_shapes(diagram, source, target)?;
+    if let Some(answer) = branch_answer(diagram, source, ids[0]) {
         if let Some(element) = diagram.get_mut(ids[0]) {
             element.text = answer.into();
         }
@@ -326,35 +325,35 @@ fn branch_answer(
         .copied()
 }
 
-/// Draws a line from `a` to `b` the way the arrow and line tools do. Each end is glued to the element given with
-/// its point, or left free at that point. `arrow` puts an arrowhead at `b`. Returns `None` when both ends are on
+/// Draws a line from `start` to `end` the way the arrow and line tools do. Each end is glued to the element given with
+/// its point, or left free at that point. `arrow` puts an arrowhead at `end`. Returns `None` when both ends are on
 /// the same element.
 pub fn draw_line(
     diagram: &mut Diagram,
-    a: (Point, Option<ElementId>),
-    b: (Point, Option<ElementId>),
+    start: (Point, Option<ElementId>),
+    end: (Point, Option<ElementId>),
     arrow: bool,
 ) -> Option<ElementId> {
-    if a.1.is_some() && a.1 == b.1 {
+    if start.1.is_some() && start.1 == end.1 {
         return None;
     }
     let line = diagram.add(
         ElementKind::Line(Line {
             a: LineEnd {
-                element: a.1,
+                element: start.1,
                 ..Default::default()
             },
             line_end: LineEnd {
-                element: b.1,
+                element: end.1,
                 arrow,
                 ..Default::default()
             },
-            points: vec![a.0, b.0],
+            points: vec![start.0, end.0],
             smart: false,
             open_arrow: false,
             ..Line::default()
         }),
-        Rect::from_points(a.0, b.0),
+        Rect::from_points(start.0, end.0),
         "",
     );
     dress(diagram, line);
@@ -376,22 +375,22 @@ pub fn add_card(diagram: &mut Diagram, line: ElementId, card: Card, at_b: bool) 
     )
 }
 
-/// Adds a smart line from `a` to `b` with its arrow at `b`, labelled `card_a` at `a` and `card_b` at `b`.
+/// Adds a smart line from `source` to `target` with its arrow at `target`, labelled `card_a` at `source` and `card_b` at `target`.
 ///
-/// Returns the line, the label at `a` and the label at `b`.
+/// Returns the line, the label at `source` and the label at `target`.
 pub fn add_link(
-    d: &mut Diagram,
-    a: ElementId,
-    b: ElementId,
+    diagram: &mut Diagram,
+    source: ElementId,
+    target: ElementId,
     card_a: Card,
     card_b: Card,
 ) -> [ElementId; 3] {
-    let line = add_line(d, a, b, true);
-    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
-        l.line_end.arrow = true;
+    let line = add_line(diagram, source, target, true);
+    if let Some(created) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        created.line_end.arrow = true;
     }
-    let ca = add_card(d, line, card_a, false);
-    let cb = add_card(d, line, card_b, true);
+    let ca = add_card(diagram, line, card_a, false);
+    let cb = add_card(diagram, line, card_b, true);
     [line, ca, cb]
 }
 

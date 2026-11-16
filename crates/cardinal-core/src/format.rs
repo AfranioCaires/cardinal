@@ -47,17 +47,17 @@ struct Header {
 const LAYOUT_KEYS: [&str; 2] = ["bounds", "points"];
 
 /// Serializes a project to the file text, ending with a newline.
-pub fn write(p: &Project) -> Result<String, FormatError> {
-    let mut project = serde_json::to_value(p)?;
-    if let Some(models) = project.get_mut("models").and_then(Value::as_array_mut) {
-        for m in models {
-            if let Some(d) = m.get_mut("diagram") {
-                split_layout(d);
+pub fn write(project: &Project) -> Result<String, FormatError> {
+    let mut tree = serde_json::to_value(project)?;
+    if let Some(models) = tree.get_mut("models").and_then(Value::as_array_mut) {
+        for model in models {
+            if let Some(diagram) = model.get_mut("diagram") {
+                split_layout(diagram);
             }
         }
     }
     for key in ["links", "snapshots"] {
-        if let Some(items) = project.get_mut(key).and_then(Value::as_array_mut) {
+        if let Some(items) = tree.get_mut(key).and_then(Value::as_array_mut) {
             for it in items {
                 for field in ["baseline", "diagram"] {
                     if let Some(value) = it.get_mut(field).filter(|d| d.is_object()) {
@@ -74,7 +74,7 @@ pub fn write(p: &Project) -> Result<String, FormatError> {
         "app".into(),
         concat!("Cardinal ", env!("CARGO_PKG_VERSION")).into(),
     );
-    env.insert("project".into(), project);
+    env.insert("project".into(), tree);
     let mut text = serde_json::to_string_pretty(&Value::Object(env))?;
     text.push('\n');
     Ok(text)
@@ -94,9 +94,9 @@ pub fn read(text: &str) -> Result<Project, FormatError> {
                 .map(Value::take)
                 .ok_or_else(|| FormatError::Corrupt(tr!("core.format.missing_project").into()))?;
             if let Some(models) = project.get_mut("models").and_then(Value::as_array_mut) {
-                for m in models {
-                    if let Some(d) = m.get_mut("diagram") {
-                        join_layout(d)?;
+                for model in models {
+                    if let Some(diagram) = model.get_mut("diagram") {
+                        join_layout(diagram)?;
                     }
                 }
             }
@@ -139,8 +139,8 @@ fn split_layout(value: &mut Value) {
         return;
     };
     let mut layout = Map::new();
-    for e in elems.iter_mut() {
-        let Some(obj) = e.as_object_mut() else {
+    for element in elems.iter_mut() {
+        let Some(obj) = element.as_object_mut() else {
             continue;
         };
         let Some(id) = obj.get("id").and_then(Value::as_u64) else {
@@ -163,7 +163,7 @@ fn split_layout(value: &mut Value) {
 
 fn join_layout(value: &mut Value) -> Result<(), FormatError> {
     let layout = match value.as_object_mut().and_then(|o| o.remove("layout")) {
-        Some(Value::Object(m)) => m,
+        Some(Value::Object(layout)) => layout,
         Some(_) => {
             return Err(FormatError::Corrupt(
                 tr!("core.format.layout_not_object").into(),
@@ -181,8 +181,8 @@ fn join_layout(value: &mut Value) -> Result<(), FormatError> {
         }
     }
     if let Some(elems) = value.get_mut("elements").and_then(Value::as_array_mut) {
-        for e in elems.iter_mut() {
-            let Some(obj) = e.as_object_mut() else {
+        for element in elems.iter_mut() {
+            let Some(obj) = element.as_object_mut() else {
                 continue;
             };
             let Some(id) = obj.get("id").and_then(Value::as_u64) else {
@@ -215,12 +215,12 @@ mod tests {
 
     fn sample() -> Diagram {
         let mut diagram = Diagram::new(DiagramKind::Conceptual, "School");
-        let a = diagram.add(
+        let student = diagram.add(
             ElementKind::Entity,
             Rect::new(10.0, 20.0, 120.0, 56.0),
             "Student",
         );
-        let element_id = diagram.add(
+        let enrolls = diagram.add(
             ElementKind::Relationship,
             Rect::new(200.0, 20.0, 110.0, 56.0),
             "Enrolls",
@@ -228,12 +228,12 @@ mod tests {
         diagram.add(
             ElementKind::Line(Line {
                 a: LineEnd {
-                    element: Some(a),
+                    element: Some(student),
                     arrow: false,
                     ..Default::default()
                 },
                 line_end: LineEnd {
-                    element: Some(element_id),
+                    element: Some(enrolls),
                     arrow: false,
                     ..Default::default()
                 },
@@ -248,18 +248,18 @@ mod tests {
 
     #[test]
     fn v2_round_trip_and_layout_is_separate() {
-        let mut p = Project::single(sample());
+        let mut project = Project::single(sample());
         let logical = Diagram::new(DiagramKind::Logical, "School (logical)");
-        let lid = p.add_model(logical.clone());
-        p.links.push(ModelLink {
-            from: p.models[0].id.clone(),
+        let lid = project.add_model(logical.clone());
+        project.links.push(ModelLink {
+            from: project.models[0].id.clone(),
             to: lid.clone(),
             choices: vec![],
             trace: Default::default(),
             baseline: Some(logical),
             baseline_trace: Default::default(),
         });
-        p.comments.push(Comment {
+        project.comments.push(Comment {
             id: 1,
             model: lid,
             element: None,
@@ -270,7 +270,7 @@ mod tests {
             reply_to: None,
             at: None,
         });
-        let text = write(&p).unwrap();
+        let text = write(&project).unwrap();
         let value: Value = serde_json::from_str(&text).unwrap();
         let first = &value["project"]["models"][0]["diagram"];
         assert!(
@@ -279,7 +279,7 @@ mod tests {
         );
         assert_eq!(first["layout"]["1"]["bounds"]["x"], 10.0);
         assert!(first["layout"]["3"].get("points").is_some());
-        assert_eq!(read(&text).unwrap(), p);
+        assert_eq!(read(&text).unwrap(), project);
     }
 
     #[test]

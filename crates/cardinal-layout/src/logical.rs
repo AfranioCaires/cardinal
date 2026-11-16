@@ -28,22 +28,25 @@ pub(crate) fn layout_logical(diagram: &mut Diagram, opts: &LayoutOptions) {
         .collect();
     let mut edges: Vec<(usize, usize)> = Vec::new();
     let mut covered: HashSet<(ElementId, ElementId)> = HashSet::new();
-    for e in &diagram.elements {
-        let Some(table) = e.table() else { continue };
-        let Some(&ci) = index.get(&e.id) else {
+    for element in &diagram.elements {
+        let Some(table) = element.table() else {
             continue;
         };
-        for c in table
+        let Some(&ci) = index.get(&element.id) else {
+            continue;
+        };
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            if let Some((element_id, &pi)) =
-                c.references.and_then(|r| index.get(&r).map(|i| (r, i)))
+            if let Some((target, &pi)) = constraint
+                .references
+                .and_then(|r| index.get(&r).map(|i| (r, i)))
             {
                 edges.push((pi, ci));
-                covered.insert((element_id, e.id));
-                covered.insert((e.id, element_id));
+                covered.insert((target, element.id));
+                covered.insert((element.id, target));
             }
         }
     }
@@ -73,27 +76,27 @@ fn side_by_side(
     // Worked out as if layers ran top to bottom, so with horizontal layers every size and point is transposed
     // on the way in and out and side tables land above and below their hub.
     let flip = opts.horizontal;
-    let t = |s: (f32, f32)| [s, (s.1, s.0)][flip as usize];
+    let transpose = |s: (f32, f32)| [s, (s.1, s.0)][flip as usize];
     let tp = |p: Point| [p, Point::new(p.y, p.x)][flip as usize];
     let finals = sizes;
-    let local: Vec<(f32, f32)> = sizes.iter().map(|s| t(*s)).collect();
+    let local: Vec<(f32, f32)> = sizes.iter().map(|s| transpose(*s)).collect();
     let sizes = &local[..];
-    let n = sizes.len();
-    let mut nb: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for &(a, b) in edges {
-        if a != b && a < n && b < n {
-            if !nb[a].contains(&b) {
-                nb[a].push(b);
+    let count = sizes.len();
+    let mut nb: Vec<Vec<usize>> = vec![Vec::new(); count];
+    for &(from, to) in edges {
+        if from != to && from < count && to < count {
+            if !nb[from].contains(&to) {
+                nb[from].push(to);
             }
-            if !nb[b].contains(&a) {
-                nb[b].push(a);
+            if !nb[to].contains(&from) {
+                nb[to].push(from);
             }
         }
     }
-    let mut sides: Vec<(Option<usize>, Option<usize>)> = vec![(None, None); n];
-    let mut is_side = vec![false; n];
+    let mut sides: Vec<(Option<usize>, Option<usize>)> = vec![(None, None); count];
+    let mut is_side = vec![false; count];
     let child = |h: usize, v: usize| edges.contains(&(h, v));
-    for v in 0..n {
+    for v in 0..count {
         let [h] = nb[v][..] else { continue };
         if nb[h].len() < 2 || is_side[h] {
             continue;
@@ -116,16 +119,16 @@ fn side_by_side(
         return layout(finals, &anchors, edges);
     }
     let gap = H_GAP.max(CORRIDOR) + 20.0;
-    let keep: Vec<usize> = (0..n).filter(|&v| !is_side[v]).collect();
-    let mut index = vec![usize::MAX; n];
+    let keep: Vec<usize> = (0..count).filter(|&v| !is_side[v]).collect();
+    let mut index = vec![usize::MAX; count];
     for (i, &v) in keep.iter().enumerate() {
         index[v] = i;
     }
     let block = |v: usize| {
-        let (r, l) = sides[v];
-        let lw = l.map(|l| sizes[l].0 + gap).unwrap_or(0.0);
-        let rw = r.map(|r| sizes[r].0 + gap).unwrap_or(0.0);
-        let h = [Some(v), r, l]
+        let (right, left) = sides[v];
+        let lw = left.map(|l| sizes[l].0 + gap).unwrap_or(0.0);
+        let rw = right.map(|r| sizes[r].0 + gap).unwrap_or(0.0);
+        let h = [Some(v), right, left]
             .into_iter()
             .flatten()
             .map(|x| sizes[x].1)
@@ -142,23 +145,23 @@ fn side_by_side(
         .iter()
         .map(|&v| block(v).0 + sizes[v].0 / 2.0)
         .collect();
-    let bfinal: Vec<(f32, f32)> = bsizes.iter().map(|s| t(*s)).collect();
+    let bfinal: Vec<(f32, f32)> = bsizes.iter().map(|s| transpose(*s)).collect();
     let bpts: Vec<Point> = layout(&bfinal, &anchors, &bedges)
         .into_iter()
         .map(tp)
         .collect();
-    let mut out = vec![Point::new(0.0, 0.0); n];
+    let mut out = vec![Point::new(0.0, 0.0); count];
     for (i, &v) in keep.iter().enumerate() {
         let (lw, (_, bh)) = block(v);
         let at = bpts[i];
         let y = |x: usize| at.y + (bh - sizes[x].1) / 2.0;
         out[v] = Point::new(at.x + lw, y(v));
-        let (r, l) = sides[v];
-        if let Some(l) = l {
-            out[l] = Point::new(at.x, y(l));
+        let (right, left) = sides[v];
+        if let Some(left) = left {
+            out[left] = Point::new(at.x, y(left));
         }
-        if let Some(r) = r {
-            out[r] = Point::new(at.x + lw + sizes[v].0 + gap, y(r));
+        if let Some(right) = right {
+            out[right] = Point::new(at.x + lw + sizes[v].0 + gap, y(right));
         }
     }
     out.into_iter().map(tp).collect()

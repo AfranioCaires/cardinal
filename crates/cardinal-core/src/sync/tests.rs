@@ -9,20 +9,20 @@ use crate::project::ModelId;
 
 fn conceptual() -> (Diagram, ElementId, ElementId) {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "Loja");
-    let c = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
-    diagram.get_mut(c).unwrap().text = "Customer".into();
-    let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(500.0, 100.0));
-    diagram.get_mut(element_id).unwrap().text = "Order".into();
+    let customer = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
+    diagram.get_mut(customer).unwrap().text = "Customer".into();
+    let order = edit::create(&mut diagram, ElementKind::Entity, Point::new(500.0, 100.0));
+    diagram.get_mut(order).unwrap().text = "Order".into();
     for (owner, name, id) in [
-        (c, "code", true),
-        (c, "name", false),
-        (element_id, "number", true),
+        (customer, "code", true),
+        (customer, "name", false),
+        (order, "number", true),
     ] {
         let made = edit::attach_attribute(&mut diagram, Some(owner), Point::new(0.0, 0.0), id);
         diagram.get_mut(made[0]).unwrap().text = name.into();
     }
-    edit::connect_conceptual(&mut diagram, c, element_id).unwrap();
-    (diagram, c, element_id)
+    edit::connect_conceptual(&mut diagram, customer, order).unwrap();
+    (diagram, customer, order)
 }
 
 fn start() -> (Diagram, Diagram, ModelLink) {
@@ -44,40 +44,52 @@ fn table<'a>(diagram: &'a Diagram, name: &str) -> &'a Table {
 
 #[test]
 fn unchanged_is_noop() {
-    let (c, diagram, link) = start();
-    let sync_plan = plan(&c, &diagram, &link);
+    let (conceptual_diagram, diagram, link) = start();
+    let sync_plan = plan(&conceptual_diagram, &diagram, &link);
     assert!(sync_plan.is_noop(), "{:?}", sync_plan.changes);
 }
 
 #[test]
 fn new_attribute_flows_and_manual_type_survives() {
-    let (mut c, mut diagram, link) = start();
+    let (mut conceptual_diagram, mut diagram, link) = start();
     let cid = diagram
         .elements
         .iter()
         .find(|e| e.text == "Customer")
         .unwrap()
         .id;
-    if let Some(ElementKind::Table(t)) = diagram.get_mut(cid).map(|e| &mut e.kind) {
-        t.fields
+    if let Some(ElementKind::Table(customer)) = diagram.get_mut(cid).map(|e| &mut e.kind) {
+        customer
+            .fields
             .iter_mut()
             .find(|f| f.name == "name")
             .unwrap()
             .data_type = "VARCHAR(80)".into();
     }
-    let ent = c.elements.iter().find(|e| e.text == "Customer").unwrap().id;
-    let made = edit::attach_attribute(&mut c, Some(ent), Point::new(0.0, 0.0), false);
-    c.get_mut(made[0]).unwrap().text = "email".into();
+    let ent = conceptual_diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "Customer")
+        .unwrap()
+        .id;
+    let made = edit::attach_attribute(
+        &mut conceptual_diagram,
+        Some(ent),
+        Point::new(0.0, 0.0),
+        false,
+    );
+    conceptual_diagram.get_mut(made[0]).unwrap().text = "email".into();
 
-    let sync_plan = plan(&c, &diagram, &link);
-    let t = table(&sync_plan.result, "Customer");
+    let sync_plan = plan(&conceptual_diagram, &diagram, &link);
+    let customer = table(&sync_plan.result, "Customer");
     assert!(
-        t.fields.iter().any(|f| f.name == "email"),
+        customer.fields.iter().any(|f| f.name == "email"),
         "{:?}",
         sync_plan.changes
     );
     assert_eq!(
-        t.fields
+        customer
+            .fields
             .iter()
             .find(|f| f.name == "name")
             .unwrap()
@@ -89,15 +101,29 @@ fn new_attribute_flows_and_manual_type_survives() {
 
 #[test]
 fn new_entity_and_relationship_add_table_and_fk() {
-    let (mut c, diagram, link) = start();
-    let cli = c.elements.iter().find(|e| e.text == "Customer").unwrap().id;
-    let cid = edit::create(&mut c, ElementKind::Entity, Point::new(100.0, 400.0));
-    c.get_mut(cid).unwrap().text = "Cidade".into();
-    let made = edit::attach_attribute(&mut c, Some(cid), Point::new(0.0, 0.0), true);
-    c.get_mut(made[0]).unwrap().text = "id_cidade".into();
-    edit::connect_conceptual(&mut c, cli, cid).unwrap();
+    let (mut conceptual_diagram, diagram, link) = start();
+    let cli = conceptual_diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "Customer")
+        .unwrap()
+        .id;
+    let cid = edit::create(
+        &mut conceptual_diagram,
+        ElementKind::Entity,
+        Point::new(100.0, 400.0),
+    );
+    conceptual_diagram.get_mut(cid).unwrap().text = "Cidade".into();
+    let made = edit::attach_attribute(
+        &mut conceptual_diagram,
+        Some(cid),
+        Point::new(0.0, 0.0),
+        true,
+    );
+    conceptual_diagram.get_mut(made[0]).unwrap().text = "id_cidade".into();
+    edit::connect_conceptual(&mut conceptual_diagram, cli, cid).unwrap();
 
-    let sync_plan = plan(&c, &diagram, &link);
+    let sync_plan = plan(&conceptual_diagram, &diagram, &link);
     assert!(
         sync_plan
             .result
@@ -112,10 +138,11 @@ fn new_entity_and_relationship_add_table_and_fk() {
         .elements
         .iter()
         .filter_map(|e| e.table())
-        .map(|t| {
-            t.constraints
+        .map(|customer| {
+            customer
+                .constraints
                 .iter()
-                .filter(|c| c.kind == ConstraintKind::ForeignKey)
+                .filter(|conceptual_diagram| conceptual_diagram.kind == ConstraintKind::ForeignKey)
                 .count()
         })
         .sum();
@@ -123,37 +150,44 @@ fn new_entity_and_relationship_add_table_and_fk() {
         .elements
         .iter()
         .filter_map(|e| e.table())
-        .map(|t| {
-            t.constraints
+        .map(|customer| {
+            customer
+                .constraints
                 .iter()
-                .filter(|c| c.kind == ConstraintKind::ForeignKey)
+                .filter(|conceptual_diagram| conceptual_diagram.kind == ConstraintKind::ForeignKey)
                 .count()
         })
         .sum();
     assert_eq!(fks, before + 2, "{:?}", sync_plan.changes);
-    let again = plan(&c, &sync_plan.result, &sync_plan.link);
+    let again = plan(&conceptual_diagram, &sync_plan.result, &sync_plan.link);
     assert!(again.is_noop(), "{:?}", again.changes);
 }
 
 #[test]
 fn removed_attribute_edited_in_logical_is_a_conflict() {
-    let (mut c, mut diagram, link) = start();
+    let (mut conceptual_diagram, mut diagram, link) = start();
     let cid = diagram
         .elements
         .iter()
         .find(|e| e.text == "Customer")
         .unwrap()
         .id;
-    if let Some(ElementKind::Table(t)) = diagram.get_mut(cid).map(|e| &mut e.kind) {
-        t.fields
+    if let Some(ElementKind::Table(customer)) = diagram.get_mut(cid).map(|e| &mut e.kind) {
+        customer
+            .fields
             .iter_mut()
             .find(|f| f.name == "name")
             .unwrap()
             .data_type = "TEXT".into();
     }
-    let attr = c.elements.iter().find(|e| e.text == "name").unwrap().id;
-    edit::delete(&mut c, &[attr]);
-    let sync_plan = plan(&c, &diagram, &link);
+    let attr = conceptual_diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "name")
+        .unwrap()
+        .id;
+    edit::delete(&mut conceptual_diagram, &[attr]);
+    let sync_plan = plan(&conceptual_diagram, &diagram, &link);
     assert_eq!(sync_plan.conflicts(), 1, "{:?}", sync_plan.changes);
     assert!(table(&sync_plan.result, "Customer")
         .fields
@@ -163,10 +197,14 @@ fn removed_attribute_edited_in_logical_is_a_conflict() {
 
 #[test]
 fn renamed_entity_renames_table() {
-    let (mut c, diagram, link) = start();
-    let element = c.elements.iter_mut().find(|e| e.text == "Order").unwrap();
+    let (mut conceptual_diagram, diagram, link) = start();
+    let element = conceptual_diagram
+        .elements
+        .iter_mut()
+        .find(|e| e.text == "Order")
+        .unwrap();
     element.text = "Encomenda".into();
-    let sync_plan = plan(&c, &diagram, &link);
+    let sync_plan = plan(&conceptual_diagram, &diagram, &link);
     assert!(
         sync_plan
             .result

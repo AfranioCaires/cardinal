@@ -109,23 +109,31 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             let size = fitting_size(&element.text, room.w, 11.5);
             cx.label(element, room, &element.text, tc, size, false, Align::Center);
         }
-        ElementKind::Attribute(a) => {
+        ElementKind::Attribute(attribute) => {
             let circle = layout::attribute_circle(element);
             let stroke = Some(Stroke {
                 color: ink,
                 width: 1.3,
-                dash: a.optional.then_some(DASH),
+                dash: attribute.optional.then_some(DASH),
             });
             cx.out.push(Prim::Ellipse {
                 r: circle,
-                fill: Some(if a.identifier { ink } else { tokens.sheet }),
+                fill: Some(if attribute.identifier {
+                    ink
+                } else {
+                    tokens.sheet
+                }),
                 stroke,
             });
             let mut name = element.text.clone();
-            if a.multivalued {
-                name.push_str(&format!(" ({}, {})", a.card_min.trim(), a.card_max.trim()));
+            if attribute.multivalued {
+                name.push_str(&format!(
+                    " ({}, {})",
+                    attribute.card_min.trim(),
+                    attribute.card_max.trim()
+                ));
             }
-            let rect = if a.direction != 0 {
+            let rect = if attribute.direction != 0 {
                 Rect::new(
                     bounds.x - 200.0,
                     bounds.y - 3.0,
@@ -147,22 +155,22 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
                 tc,
                 11.5,
                 false,
-                if a.direction != 0 {
+                if attribute.direction != 0 {
                     Align::Right
                 } else {
                     Align::Left
                 },
             );
         }
-        ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            let tri = layout::triangle(bounds, s.direction);
+        ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
+            let tri = layout::triangle(bounds, specialization.direction);
             cx.out.push(Prim::Path {
                 pts: tri.to_vec(),
                 closed: true,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),
             });
-            let mark = match (&element.kind, s.total) {
+            let mark = match (&element.kind, specialization.total) {
                 (ElementKind::Union(_), _) => "u",
                 (_, true) => "t",
                 (_, false) => "p",

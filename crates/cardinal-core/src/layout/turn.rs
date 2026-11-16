@@ -17,11 +17,14 @@ pub fn turn(element: &Element) -> f32 {
     [0.0, element.rotation.to_radians()][(turns(element) && element.rotation != 0.0) as usize]
 }
 
-/// `p` turned by `angle` radians clockwise about `c`.
-pub fn spin(p: Point, point: Point, angle: f32) -> Point {
-    let (s, k) = angle.sin_cos();
-    let (dx, dy) = (p.x - point.x, p.y - point.y);
-    Point::new(point.x + dx * k - dy * s, point.y + dx * s + dy * k)
+/// `point` turned by `angle` radians clockwise about `center`.
+pub fn spin(point: Point, center: Point, angle: f32) -> Point {
+    let (sin, cos) = angle.sin_cos();
+    let (dx, dy) = (point.x - center.x, point.y - center.y);
+    Point::new(
+        center.x + dx * cos - dy * sin,
+        center.y + dx * sin + dy * cos,
+    )
 }
 
 /// A point of the page in the upright frame of `e`, where its outline is axis aligned.
@@ -48,22 +51,22 @@ pub fn turned_box(rect: Rect, angle: f32) -> Rect {
     ]
     .map(|p| spin(p, point, angle));
     let (mut lo, mut hi) = (corners[0], corners[0]);
-    for p in corners {
-        lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
-        hi = Point::new(hi.x.max(p.x), hi.y.max(p.y));
+    for corner in corners {
+        lo = Point::new(lo.x.min(corner.x), lo.y.min(corner.y));
+        hi = Point::new(hi.x.max(corner.x), hi.y.max(corner.y));
     }
     Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y)
 }
 
-/// The four corners of `r` turned with `e`, clockwise from the top left.
-pub fn turned_corners(e: &Element, r: Rect) -> [Point; 4] {
+/// The four corners of `rect` turned with `element`, clockwise from the top left.
+pub fn turned_corners(element: &Element, rect: Rect) -> [Point; 4] {
     [
-        Point::new(r.x, r.y),
-        Point::new(r.right(), r.y),
-        Point::new(r.right(), r.bottom()),
-        Point::new(r.x, r.bottom()),
+        Point::new(rect.x, rect.y),
+        Point::new(rect.right(), rect.y),
+        Point::new(rect.right(), rect.bottom()),
+        Point::new(rect.x, rect.bottom()),
     ]
-    .map(|p| to_world(e, p))
+    .map(|p| to_world(element, p))
 }
 
 /// Like [`clip`] on the outline of `e`, with the outline turned as drawn.

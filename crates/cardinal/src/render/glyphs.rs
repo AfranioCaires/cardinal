@@ -62,20 +62,20 @@ fn fragment_tag(rect: Rect, chars: usize) -> (f32, f32) {
 }
 
 /// The parts of a combined fragment whose tag holds `chars` characters, and the rectangle of the tag text.
-pub fn fragment(r: Rect, chars: usize) -> (Vec<Part>, Rect) {
-    let (tw, th) = fragment_tag(r, chars);
+pub fn fragment(bounds: Rect, chars: usize) -> (Vec<Part>, Rect) {
+    let (tw, th) = fragment_tag(bounds, chars);
     let cut = th * 0.4;
-    let p = Point::new;
+    let at = Point::new;
     let parts = vec![
-        part(rect(r), true, false),
+        part(rect(bounds), true, false),
         stroke_only(vec![
-            p(r.x, r.y + th),
-            p(r.x + tw - cut, r.y + th),
-            p(r.x + tw, r.y + th - cut),
-            p(r.x + tw, r.y),
+            at(bounds.x, bounds.y + th),
+            at(bounds.x + tw - cut, bounds.y + th),
+            at(bounds.x + tw, bounds.y + th - cut),
+            at(bounds.x + tw, bounds.y),
         ]),
     ];
-    (parts, Rect::new(r.x + 6.0, r.y, tw - 10.0, th))
+    (parts, Rect::new(bounds.x + 6.0, bounds.y, tw - 10.0, th))
 }
 
 pub(super) fn ellipse(rect: Rect) -> Vec<Point> {
@@ -106,8 +106,8 @@ pub(super) fn rounded(rect: Rect, rad: f32) -> Vec<Point> {
         .iter()
         .flat_map(|&(cx, cy, start)| {
             (0..=6).map(move |i| {
-                let a = (start + i as f32 * 15.0).to_radians();
-                Point::new(cx + rad * a.cos(), cy + rad * a.sin())
+                let angle = (start + i as f32 * 15.0).to_radians();
+                Point::new(cx + rad * angle.cos(), cy + rad * angle.sin())
             })
         })
         .collect()
@@ -124,8 +124,8 @@ fn cylinder(rect: Rect) -> Vec<Part> {
     let (rx, cx) = (rect.w / 2.0, rect.x + rect.w / 2.0);
     let arc = |cy: f32, from: f32, to: f32| {
         (0..=16).map(move |i| {
-            let a = from + (to - from) * i as f32 / 16.0;
-            Point::new(cx + rx * a.cos(), cy + ry * a.sin())
+            let angle = from + (to - from) * i as f32 / 16.0;
+            Point::new(cx + rx * angle.cos(), cy + ry * angle.sin())
         })
     };
     let pi = std::f32::consts::PI;
@@ -136,14 +136,14 @@ fn cylinder(rect: Rect) -> Vec<Part> {
 }
 
 fn hexagon(rect: Rect) -> Vec<Point> {
-    let s = (rect.w * 0.2).min(rect.h * 0.5);
+    let inset = (rect.w * 0.2).min(rect.h * 0.5);
     let cy = rect.y + rect.h / 2.0;
     vec![
-        Point::new(rect.x + s, rect.y),
-        Point::new(rect.right() - s, rect.y),
+        Point::new(rect.x + inset, rect.y),
+        Point::new(rect.right() - inset, rect.y),
         Point::new(rect.right(), cy),
-        Point::new(rect.right() - s, rect.bottom()),
-        Point::new(rect.x + s, rect.bottom()),
+        Point::new(rect.right() - inset, rect.bottom()),
+        Point::new(rect.x + inset, rect.bottom()),
         Point::new(rect.x, cy),
     ]
 }
@@ -154,12 +154,17 @@ fn component_jetty(rect: Rect) -> (f32, f32) {
 }
 
 /// A UML component: the body, then two tabs centered on its left edge at a third and two thirds of its height.
-fn component(r: Rect) -> Vec<Part> {
-    let (jw, jh) = component_jetty(r);
-    let body = Rect::new(r.x + jw / 2.0, r.y, r.w - jw / 2.0, r.h);
+fn component(bounds: Rect) -> Vec<Part> {
+    let (jw, jh) = component_jetty(bounds);
+    let body = Rect::new(bounds.x + jw / 2.0, bounds.y, bounds.w - jw / 2.0, bounds.h);
     let tab = |k: f32| {
         part(
-            rect(Rect::new(r.x, r.y + r.h * k - jh / 2.0, jw, jh)),
+            rect(Rect::new(
+                bounds.x,
+                bounds.y + bounds.h * k - jh / 2.0,
+                jw,
+                jh,
+            )),
             true,
             false,
         )
@@ -178,21 +183,25 @@ fn cube_depth(rect: Rect) -> f32 {
 
 /// A cube: the outline of front, top and right faces, then the three edges that meet at the near top-right corner.
 fn cube(rect: Rect) -> Vec<Part> {
-    let d = cube_depth(rect);
-    let p = Point::new;
+    let depth = cube_depth(rect);
+    let at = Point::new;
     let outline = vec![
-        p(rect.x, rect.y + d),
-        p(rect.x + d, rect.y),
-        p(rect.right(), rect.y),
-        p(rect.right(), rect.bottom() - d),
-        p(rect.right() - d, rect.bottom()),
-        p(rect.x, rect.bottom()),
+        at(rect.x, rect.y + depth),
+        at(rect.x + depth, rect.y),
+        at(rect.right(), rect.y),
+        at(rect.right(), rect.bottom() - depth),
+        at(rect.right() - depth, rect.bottom()),
+        at(rect.x, rect.bottom()),
     ];
-    let corner = p(rect.right() - d, rect.y + d);
+    let corner = at(rect.right() - depth, rect.y + depth);
     vec![
         part(outline, true, false),
-        stroke_only(vec![p(rect.x, rect.y + d), corner, p(rect.right(), rect.y)]),
-        stroke_only(vec![corner, p(rect.right() - d, rect.bottom())]),
+        stroke_only(vec![
+            at(rect.x, rect.y + depth),
+            corner,
+            at(rect.right(), rect.y),
+        ]),
+        stroke_only(vec![corner, at(rect.right() - depth, rect.bottom())]),
     ]
 }
 
@@ -201,11 +210,11 @@ fn cloud(rect: Rect) -> Vec<Point> {
     let point = rect.center();
     (0..96)
         .map(|i| {
-            let a = i as f32 / 96.0 * std::f32::consts::TAU;
-            let k = 0.86 + 0.14 * (a * 4.0).sin().abs();
+            let angle = i as f32 / 96.0 * std::f32::consts::TAU;
+            let scale = 0.86 + 0.14 * (angle * 4.0).sin().abs();
             Point::new(
-                point.x + rect.w / 2.0 * k * a.cos(),
-                point.y + rect.h / 2.0 * k * a.sin(),
+                point.x + rect.w / 2.0 * scale * angle.cos(),
+                point.y + rect.h / 2.0 * scale * angle.sin(),
             )
         })
         .collect()
@@ -216,21 +225,21 @@ fn document(rect: Rect) -> Vec<Point> {
     let base = rect.bottom() - amp;
     let mut pts = vec![Point::new(rect.x, rect.y), Point::new(rect.right(), rect.y)];
     pts.extend((0..=16).map(|i| {
-        let t = i as f32 / 16.0;
-        let x = rect.right() - t * rect.w;
-        Point::new(x, base - amp * (t * std::f32::consts::TAU).sin())
+        let progress = i as f32 / 16.0;
+        let x = rect.right() - progress * rect.w;
+        Point::new(x, base - amp * (progress * std::f32::consts::TAU).sin())
     }));
     pts
 }
 
 /// Where a tile's icon sits: a square centered near the top of the tile, with the label below it.
 pub(crate) fn tile_icon(rect: Rect) -> Rect {
-    let s = (rect.h * 0.42).min(rect.w * 0.5).min(32.0);
+    let side = (rect.h * 0.42).min(rect.w * 0.5).min(32.0);
     Rect::new(
-        rect.center().x - s / 2.0,
+        rect.center().x - side / 2.0,
         rect.y + (rect.h * 0.1).min(10.0),
-        s,
-        s,
+        side,
+        side,
     )
 }
 
@@ -239,36 +248,36 @@ pub(crate) const BARE_TILE: f32 = 24.0;
 
 /// The avatar circle of an org chart card filling `r`, at its left end.
 pub fn avatar(rect: Rect) -> Rect {
-    let s = 32.0f32.min(rect.h - 12.0).max(rect.h * 0.5);
+    let side = 32.0f32.min(rect.h - 12.0).max(rect.h * 0.5);
     Rect::new(
         rect.x + 10.0f32.min(rect.w * 0.08),
-        rect.center().y - s / 2.0,
-        s,
-        s,
+        rect.center().y - side / 2.0,
+        side,
+        side,
     )
 }
 
 /// The head of a C4 person filling `r`, centered at its top.
 pub fn c4_head(rect: Rect) -> Rect {
-    let d = (rect.w.min(rect.h) * 0.36).min(56.0);
-    Rect::new(rect.center().x - d / 2.0, rect.y, d, d)
+    let diameter = (rect.w.min(rect.h) * 0.36).min(56.0);
+    Rect::new(rect.center().x - diameter / 2.0, rect.y, diameter, diameter)
 }
 
-/// The box of a C4 person filling `r`, below its head and overlapped by it.
-fn c4_body(r: Rect) -> Rect {
-    let rect = c4_head(r);
+/// The box of a C4 person filling `bounds`, below its head and overlapped by it.
+fn c4_body(bounds: Rect) -> Rect {
+    let rect = c4_head(bounds);
     let top = rect.y + rect.h * 0.78;
-    Rect::new(r.x, top, r.w, r.bottom() - top)
+    Rect::new(bounds.x, top, bounds.w, bounds.bottom() - top)
 }
 
 /// The status dot of a feature tree node filling `r`, near its left end.
 pub fn status_dot(rect: Rect) -> Rect {
-    let s = 10.0f32.min(rect.h * 0.4);
+    let side = 10.0f32.min(rect.h * 0.4);
     Rect::new(
         rect.x + 10.0f32.min(rect.w * 0.1),
-        rect.center().y - s / 2.0,
-        s,
-        s,
+        rect.center().y - side / 2.0,
+        side,
+        side,
     )
 }
 
@@ -277,91 +286,111 @@ pub fn card_radius(rect: Rect) -> f32 {
     6.0f32.min(rect.h * 0.15)
 }
 
-/// Expands glyph `g` into polylines that fit `r`.
-pub fn parts(glyph: Glyph, r: Rect) -> Vec<Part> {
-    let p = Point::new;
+/// Expands glyph `g` into polylines that fit `bounds`.
+pub fn parts(glyph: Glyph, bounds: Rect) -> Vec<Part> {
+    let at = Point::new;
     match glyph {
-        Glyph::Sticky(_) => vec![part(rect(r), true, false)],
-        Glyph::Frame => vec![part(rect(r), false, false)],
-        Glyph::Bpmn(b) => {
+        Glyph::Sticky(_) => vec![part(rect(bounds), true, false)],
+        Glyph::Frame => vec![part(rect(bounds), false, false)],
+        Glyph::Bpmn(bpmn) => {
             use cardinal_core::shapes::Bpmn;
-            let pts = match b {
-                Bpmn::Start | Bpmn::Intermediate | Bpmn::End => ellipse(r),
-                Bpmn::Gateway => diamond(r),
-                Bpmn::Task | Bpmn::Subprocess => rounded(r, 10.0f32.min(r.h * 0.2)),
-                Bpmn::DataObject | Bpmn::Pool | Bpmn::Lane => rect(r),
+            let pts = match bpmn {
+                Bpmn::Start | Bpmn::Intermediate | Bpmn::End => ellipse(bounds),
+                Bpmn::Gateway => diamond(bounds),
+                Bpmn::Task | Bpmn::Subprocess => rounded(bounds, 10.0f32.min(bounds.h * 0.2)),
+                Bpmn::DataObject | Bpmn::Pool | Bpmn::Lane => rect(bounds),
             };
             vec![part(pts, true, false)]
         }
         Glyph::Dfd(cardinal_core::shapes::Dfd::Process) => {
-            vec![part(rounded(r, 10.0f32.min(r.h * 0.15)), true, false)]
+            vec![part(
+                rounded(bounds, 10.0f32.min(bounds.h * 0.15)),
+                true,
+                false,
+            )]
         }
-        Glyph::Dfd(cardinal_core::shapes::Dfd::Bubble) => vec![part(ellipse(r), true, false)],
-        Glyph::Dfd(_) => vec![part(rect(r), true, false)],
+        Glyph::Dfd(cardinal_core::shapes::Dfd::Bubble) => vec![part(ellipse(bounds), true, false)],
+        Glyph::Dfd(_) => vec![part(rect(bounds), true, false)],
         Glyph::C4(cardinal_core::shapes::C4::Person) => vec![
-            part(rounded(c4_body(r), 16.0f32.min(r.h * 0.15)), true, false),
-            part(ellipse(c4_head(r)), true, false),
+            part(
+                rounded(c4_body(bounds), 16.0f32.min(bounds.h * 0.15)),
+                true,
+                false,
+            ),
+            part(ellipse(c4_head(bounds)), true, false),
         ],
-        Glyph::C4(cardinal_core::shapes::C4::Database) => cylinder(r),
+        Glyph::C4(cardinal_core::shapes::C4::Database) => cylinder(bounds),
         Glyph::C4(cardinal_core::shapes::C4::Boundary) => {
-            let mut frame = part(rect(r), true, false);
+            let mut frame = part(rect(bounds), true, false);
             frame.dashed = true;
             vec![frame]
         }
-        Glyph::C4(_) => vec![part(rounded(r, 8.0f32.min(r.h * 0.1)), true, false)],
-        Glyph::Device(d) => super::devices::parts(d, r),
-        Glyph::Zone => super::devices::zone(r),
+        Glyph::C4(_) => vec![part(
+            rounded(bounds, 8.0f32.min(bounds.h * 0.1)),
+            true,
+            false,
+        )],
+        Glyph::Device(device) => super::devices::parts(device, bounds),
+        Glyph::Zone => super::devices::zone(bounds),
         Glyph::Feature => vec![
-            part(rounded(r, rounded_radius(r)), true, false),
-            part(ellipse(status_dot(r)), true, true),
+            part(rounded(bounds, rounded_radius(bounds)), true, false),
+            part(ellipse(status_dot(bounds)), true, true),
         ],
         Glyph::Person => vec![
-            part(rounded(r, card_radius(r)), true, false),
-            part(ellipse(avatar(r)), true, false),
+            part(rounded(bounds, card_radius(bounds)), true, false),
+            part(ellipse(avatar(bounds)), true, false),
         ],
         Glyph::Ui(w) => super::widgets::parts(
             w,
-            r,
+            bounds,
             [super::widgets::SAMPLE_TABS, super::widgets::SAMPLE_TABLE]
                 [(w == cardinal_core::shapes::Widget::Table) as usize],
             cardinal_core::shapes::UI_ICONS[0],
         ),
-        Glyph::Tile(i) if r.w <= BARE_TILE => super::icons::icon(i, r),
+        Glyph::Tile(i) if bounds.w <= BARE_TILE => super::icons::icon(i, bounds),
         Glyph::Tile(i) => {
-            let mut out = vec![part(rounded(r, (r.h * 0.12).min(10.0)), true, false)];
-            out.extend(super::icons::icon(i, tile_icon(r)));
+            let mut out = vec![part(
+                rounded(bounds, (bounds.h * 0.12).min(10.0)),
+                true,
+                false,
+            )];
+            out.extend(super::icons::icon(i, tile_icon(bounds)));
             out
         }
-        Glyph::Service => vec![part(rounded(r, (r.h * 0.12).min(8.0)), true, false)],
+        Glyph::Service => vec![part(
+            rounded(bounds, (bounds.h * 0.12).min(8.0)),
+            true,
+            false,
+        )],
         Glyph::Rect | Glyph::Bare => vec![part(
             vec![
-                p(r.x, r.y),
-                p(r.right(), r.y),
-                p(r.right(), r.bottom()),
-                p(r.x, r.bottom()),
+                at(bounds.x, bounds.y),
+                at(bounds.right(), bounds.y),
+                at(bounds.right(), bounds.bottom()),
+                at(bounds.x, bounds.bottom()),
             ],
             true,
             false,
         )],
-        Glyph::Rounded => vec![part(rounded(r, rounded_radius(r)), true, false)],
-        Glyph::Stadium => vec![part(rounded(r, r.h / 2.0), true, false)],
-        Glyph::Ellipse => vec![part(ellipse(r), true, false)],
-        Glyph::Dot => vec![part(ellipse(r), true, true)],
+        Glyph::Rounded => vec![part(rounded(bounds, rounded_radius(bounds)), true, false)],
+        Glyph::Stadium => vec![part(rounded(bounds, bounds.h / 2.0), true, false)],
+        Glyph::Ellipse => vec![part(ellipse(bounds), true, false)],
+        Glyph::Dot => vec![part(ellipse(bounds), true, true)],
         Glyph::Bullseye => {
-            let inner = r.inflate(-r.w.min(r.h) * 0.22);
+            let inner = bounds.inflate(-bounds.w.min(bounds.h) * 0.22);
             vec![
-                part(ellipse(r), true, false),
+                part(ellipse(bounds), true, false),
                 part(ellipse(inner), true, true),
             ]
         }
         Glyph::Diamond => {
-            let point = r.center();
+            let point = bounds.center();
             vec![part(
                 vec![
-                    p(point.x, r.y),
-                    p(r.right(), point.y),
-                    p(point.x, r.bottom()),
-                    p(r.x, point.y),
+                    at(point.x, bounds.y),
+                    at(bounds.right(), point.y),
+                    at(point.x, bounds.bottom()),
+                    at(bounds.x, point.y),
                 ],
                 true,
                 false,
@@ -369,31 +398,31 @@ pub fn parts(glyph: Glyph, r: Rect) -> Vec<Part> {
         }
         Glyph::Triangle => vec![part(
             vec![
-                p(r.center().x, r.y),
-                p(r.right(), r.bottom()),
-                p(r.x, r.bottom()),
+                at(bounds.center().x, bounds.y),
+                at(bounds.right(), bounds.bottom()),
+                at(bounds.x, bounds.bottom()),
             ],
             true,
             false,
         )],
-        Glyph::Document => vec![part(document(r), true, false)],
-        Glyph::Cylinder => cylinder(r),
-        Glyph::Hexagon => vec![part(hexagon(r), true, false)],
-        Glyph::Cloud => vec![part(cloud(r), true, false)],
-        Glyph::Component => component(r),
-        Glyph::Cube => cube(r),
+        Glyph::Document => vec![part(document(bounds), true, false)],
+        Glyph::Cylinder => cylinder(bounds),
+        Glyph::Hexagon => vec![part(hexagon(bounds), true, false)],
+        Glyph::Cloud => vec![part(cloud(bounds), true, false)],
+        Glyph::Component => component(bounds),
+        Glyph::Cube => cube(bounds),
         Glyph::Line => vec![stroke_only(vec![
-            p(r.x, r.center().y),
-            p(r.right(), r.center().y),
+            at(bounds.x, bounds.center().y),
+            at(bounds.right(), bounds.center().y),
         ])],
         Glyph::Documents => {
-            let o = (r.w.min(r.h) * 0.08).max(2.0);
+            let offset = (bounds.w.min(bounds.h) * 0.08).max(2.0);
             let shrink = |k: f32| {
                 Rect::new(
-                    r.x + o * k,
-                    r.y + o * (2.0 - k),
-                    r.w - o * 2.0,
-                    r.h - o * 2.0,
+                    bounds.x + offset * k,
+                    bounds.y + offset * (2.0 - k),
+                    bounds.w - offset * 2.0,
+                    bounds.h - offset * 2.0,
                 )
             };
             vec![
@@ -403,24 +432,24 @@ pub fn parts(glyph: Glyph, r: Rect) -> Vec<Part> {
             ]
         }
         Glyph::Note => {
-            let f = (r.w.min(r.h) * 0.22).min(14.0);
+            let fold = (bounds.w.min(bounds.h) * 0.22).min(14.0);
             vec![
                 part(
                     vec![
-                        p(r.x, r.y),
-                        p(r.right() - f, r.y),
-                        p(r.right(), r.y + f),
-                        p(r.right(), r.bottom()),
-                        p(r.x, r.bottom()),
+                        at(bounds.x, bounds.y),
+                        at(bounds.right() - fold, bounds.y),
+                        at(bounds.right(), bounds.y + fold),
+                        at(bounds.right(), bounds.bottom()),
+                        at(bounds.x, bounds.bottom()),
                     ],
                     true,
                     false,
                 ),
                 part(
                     vec![
-                        p(r.right() - f, r.y),
-                        p(r.right() - f, r.y + f),
-                        p(r.right(), r.y + f),
+                        at(bounds.right() - fold, bounds.y),
+                        at(bounds.right() - fold, bounds.y + fold),
+                        at(bounds.right(), bounds.y + fold),
                     ],
                     false,
                     false,
@@ -429,79 +458,105 @@ pub fn parts(glyph: Glyph, r: Rect) -> Vec<Part> {
         }
         Glyph::Bar => vec![part(
             vec![
-                p(r.x, r.y),
-                p(r.right(), r.y),
-                p(r.right(), r.bottom()),
-                p(r.x, r.bottom()),
+                at(bounds.x, bounds.y),
+                at(bounds.right(), bounds.y),
+                at(bounds.right(), bounds.bottom()),
+                at(bounds.x, bounds.bottom()),
             ],
             true,
             true,
         )],
         Glyph::Class => vec![
-            part(rect(r), true, false),
-            stroke_only(vec![p(r.x, r.y + r.h * 0.3), p(r.right(), r.y + r.h * 0.3)]),
+            part(rect(bounds), true, false),
             stroke_only(vec![
-                p(r.x, r.y + r.h * 0.62),
-                p(r.right(), r.y + r.h * 0.62),
+                at(bounds.x, bounds.y + bounds.h * 0.3),
+                at(bounds.right(), bounds.y + bounds.h * 0.3),
+            ]),
+            stroke_only(vec![
+                at(bounds.x, bounds.y + bounds.h * 0.62),
+                at(bounds.right(), bounds.y + bounds.h * 0.62),
             ]),
         ],
         Glyph::Actor => {
-            let f = Rect::new(r.x, r.y, r.w, r.h - actor_band(r));
-            let head = f.w.min(f.h * 0.28);
-            let c = f.center().x;
-            let neck = f.y + head;
-            let hip = f.y + f.h * 0.62;
-            let arms = f.y + f.h * 0.4;
+            let figure = Rect::new(bounds.x, bounds.y, bounds.w, bounds.h - actor_band(bounds));
+            let head = figure.w.min(figure.h * 0.28);
+            let center = figure.center().x;
+            let neck = figure.y + head;
+            let hip = figure.y + figure.h * 0.62;
+            let arms = figure.y + figure.h * 0.4;
             vec![
                 part(
-                    ellipse(Rect::new(c - head / 2.0, f.y, head, head)),
+                    ellipse(Rect::new(center - head / 2.0, figure.y, head, head)),
                     true,
                     false,
                 ),
-                stroke_only(vec![p(c, neck), p(c, hip)]),
-                stroke_only(vec![p(f.x, arms), p(f.right(), arms)]),
+                stroke_only(vec![at(center, neck), at(center, hip)]),
+                stroke_only(vec![at(figure.x, arms), at(figure.right(), arms)]),
                 stroke_only(vec![
-                    p(f.x, f.bottom()),
-                    p(c, hip),
-                    p(f.right(), f.bottom()),
+                    at(figure.x, figure.bottom()),
+                    at(center, hip),
+                    at(figure.right(), figure.bottom()),
                 ]),
             ]
         }
         Glyph::Package => {
-            let tab = package_tab(r);
+            let tab = package_tab(bounds);
             vec![
-                part(rect(Rect::new(r.x, r.y, r.w * 0.4, tab)), true, false),
-                part(rect(Rect::new(r.x, r.y + tab, r.w, r.h - tab)), true, false),
+                part(
+                    rect(Rect::new(bounds.x, bounds.y, bounds.w * 0.4, tab)),
+                    true,
+                    false,
+                ),
+                part(
+                    rect(Rect::new(
+                        bounds.x,
+                        bounds.y + tab,
+                        bounds.w,
+                        bounds.h - tab,
+                    )),
+                    true,
+                    false,
+                ),
             ]
         }
-        Glyph::Boundary => vec![part(rect(r), true, false)],
+        Glyph::Boundary => vec![part(rect(bounds), true, false)],
         Glyph::Lifeline => {
-            let head = lifeline_head(r);
-            let c = r.center().x;
+            let head = lifeline_head(bounds);
+            let center = bounds.center().x;
             vec![
-                part(rect(Rect::new(r.x, r.y, r.w, head)), true, false),
+                part(
+                    rect(Rect::new(bounds.x, bounds.y, bounds.w, head)),
+                    true,
+                    false,
+                ),
                 Part {
                     dashed: true,
-                    ..stroke_only(vec![p(c, r.y + head), p(c, r.bottom())])
+                    ..stroke_only(vec![
+                        at(center, bounds.y + head),
+                        at(center, bounds.bottom()),
+                    ])
                 },
             ]
         }
-        Glyph::Fragment => fragment(r, 3).0,
+        Glyph::Fragment => fragment(bounds, 3).0,
         Glyph::Lane => {
-            let strip = LANE_STRIP.min(r.h / 3.0);
+            let strip = LANE_STRIP.min(bounds.h / 3.0);
             vec![
                 part(
                     vec![
-                        p(r.x, r.y),
-                        p(r.right(), r.y),
-                        p(r.right(), r.bottom()),
-                        p(r.x, r.bottom()),
+                        at(bounds.x, bounds.y),
+                        at(bounds.right(), bounds.y),
+                        at(bounds.right(), bounds.bottom()),
+                        at(bounds.x, bounds.bottom()),
                     ],
                     true,
                     false,
                 ),
                 part(
-                    vec![p(r.x, r.y + strip), p(r.right(), r.y + strip)],
+                    vec![
+                        at(bounds.x, bounds.y + strip),
+                        at(bounds.right(), bounds.y + strip),
+                    ],
                     false,
                     false,
                 ),
@@ -516,107 +571,145 @@ pub const LANE_STRIP: f32 = 26.0;
 /// The area where the shape's label goes, or `None` for glyphs that carry no text (dots, bullseyes and bars).
 ///
 /// An actor's name sits in a band at the bottom of its bounds, wider than the figure so that long names fit.
-pub fn label_rect(glyph: Glyph, r: Rect) -> Option<Rect> {
+pub fn label_rect(glyph: Glyph, bounds: Rect) -> Option<Rect> {
     match glyph {
         Glyph::Dot | Glyph::Bullseye | Glyph::Bar => None,
         Glyph::Lane => Some(Rect::new(
-            r.x + 8.0,
-            r.y,
-            r.w - 16.0,
-            LANE_STRIP.min(r.h / 3.0),
+            bounds.x + 8.0,
+            bounds.y,
+            bounds.w - 16.0,
+            LANE_STRIP.min(bounds.h / 3.0),
         )),
-        Glyph::Diamond => Some(r.inflate(-r.w * 0.15)),
+        Glyph::Diamond => Some(bounds.inflate(-bounds.w * 0.15)),
         Glyph::Actor => {
-            let band = actor_band(r);
-            Some(Rect::new(r.x - 40.0, r.bottom() - band, r.w + 80.0, band))
-        }
-        Glyph::Service => Some(Rect::new(r.x - 40.0, r.bottom() + 4.0, r.w + 80.0, 18.0)),
-        Glyph::Package => Some(Rect::new(
-            r.x + 8.0,
-            r.y + package_tab(r) + 4.0,
-            r.w - 16.0,
-            18.0,
-        )),
-        Glyph::Boundary => Some(Rect::new(r.x + 8.0, r.y + 4.0, r.w - 16.0, 22.0)),
-        Glyph::Lifeline => Some(Rect::new(r.x, r.y, r.w, lifeline_head(r)).inflate(-4.0)),
-        Glyph::Fragment => Some(fragment(r, 3).1),
-        Glyph::Document | Glyph::Documents => {
-            Some(Rect::new(r.x + 4.0, r.y + 2.0, r.w - 8.0, r.h * 0.8 - 4.0))
-        }
-        Glyph::Cylinder => {
-            let cap = cylinder_cap(r);
+            let band = actor_band(bounds);
             Some(Rect::new(
-                r.x + 4.0,
-                r.y + cap + 2.0,
-                r.w - 8.0,
-                r.h - cap - 6.0,
+                bounds.x - 40.0,
+                bounds.bottom() - band,
+                bounds.w + 80.0,
+                band,
             ))
         }
-        Glyph::Hexagon => Some(r.inflate(-r.w * 0.12)),
-        Glyph::Cloud => Some(r.inflate(-r.w * 0.15)),
+        Glyph::Service => Some(Rect::new(
+            bounds.x - 40.0,
+            bounds.bottom() + 4.0,
+            bounds.w + 80.0,
+            18.0,
+        )),
+        Glyph::Package => Some(Rect::new(
+            bounds.x + 8.0,
+            bounds.y + package_tab(bounds) + 4.0,
+            bounds.w - 16.0,
+            18.0,
+        )),
+        Glyph::Boundary => Some(Rect::new(
+            bounds.x + 8.0,
+            bounds.y + 4.0,
+            bounds.w - 16.0,
+            22.0,
+        )),
+        Glyph::Lifeline => {
+            Some(Rect::new(bounds.x, bounds.y, bounds.w, lifeline_head(bounds)).inflate(-4.0))
+        }
+        Glyph::Fragment => Some(fragment(bounds, 3).1),
+        Glyph::Document | Glyph::Documents => Some(Rect::new(
+            bounds.x + 4.0,
+            bounds.y + 2.0,
+            bounds.w - 8.0,
+            bounds.h * 0.8 - 4.0,
+        )),
+        Glyph::Cylinder => {
+            let cap = cylinder_cap(bounds);
+            Some(Rect::new(
+                bounds.x + 4.0,
+                bounds.y + cap + 2.0,
+                bounds.w - 8.0,
+                bounds.h - cap - 6.0,
+            ))
+        }
+        Glyph::Hexagon => Some(bounds.inflate(-bounds.w * 0.12)),
+        Glyph::Cloud => Some(bounds.inflate(-bounds.w * 0.15)),
         Glyph::Component => {
-            let (jw, _) = component_jetty(r);
-            Some(Rect::new(r.x + jw, r.y, r.w - jw, r.h).inflate(-4.0))
+            let (jw, _) = component_jetty(bounds);
+            Some(Rect::new(bounds.x + jw, bounds.y, bounds.w - jw, bounds.h).inflate(-4.0))
         }
         Glyph::Cube => {
-            let d = cube_depth(r);
-            Some(Rect::new(r.x, r.y + d, r.w - d, r.h - d).inflate(-4.0))
+            let depth = cube_depth(bounds);
+            Some(
+                Rect::new(
+                    bounds.x,
+                    bounds.y + depth,
+                    bounds.w - depth,
+                    bounds.h - depth,
+                )
+                .inflate(-4.0),
+            )
         }
-        Glyph::Ui(w) => Some(super::widgets::label_rect(w, r)),
-        Glyph::Dfd(_) | Glyph::Sticky(_) => Some(r.inflate(-8.0)),
-        Glyph::Bpmn(b) => {
+        Glyph::Ui(w) => Some(super::widgets::label_rect(w, bounds)),
+        Glyph::Dfd(_) | Glyph::Sticky(_) => Some(bounds.inflate(-8.0)),
+        Glyph::Bpmn(bpmn) => {
             use cardinal_core::shapes::Bpmn;
-            Some(match b {
-                Bpmn::Start | Bpmn::Intermediate | Bpmn::End | Bpmn::DataObject => {
-                    Rect::new(r.x - 42.0, r.bottom() + 4.0, r.w + 84.0, 32.0)
+            Some(match bpmn {
+                Bpmn::Start | Bpmn::Intermediate | Bpmn::End | Bpmn::DataObject => Rect::new(
+                    bounds.x - 42.0,
+                    bounds.bottom() + 4.0,
+                    bounds.w + 84.0,
+                    32.0,
+                ),
+                Bpmn::Gateway => Rect::new(bounds.x - 45.0, bounds.y - 38.0, bounds.w + 90.0, 32.0),
+                Bpmn::Task | Bpmn::Subprocess => bounds.inflate(-10.0),
+                Bpmn::Pool | Bpmn::Lane => {
+                    Rect::new(bounds.x, bounds.y, BPMN_BAND.min(bounds.w / 3.0), bounds.h)
                 }
-                Bpmn::Gateway => Rect::new(r.x - 45.0, r.y - 38.0, r.w + 90.0, 32.0),
-                Bpmn::Task | Bpmn::Subprocess => r.inflate(-10.0),
-                Bpmn::Pool | Bpmn::Lane => Rect::new(r.x, r.y, BPMN_BAND.min(r.w / 3.0), r.h),
             })
         }
-        Glyph::C4(cardinal_core::shapes::C4::Person) => Some(c4_body(r).inflate(-8.0)),
+        Glyph::C4(cardinal_core::shapes::C4::Person) => Some(c4_body(bounds).inflate(-8.0)),
         Glyph::C4(cardinal_core::shapes::C4::Database) => {
-            let cap = cylinder_cap(r);
+            let cap = cylinder_cap(bounds);
             Some(Rect::new(
-                r.x + 8.0,
-                r.y + cap + 4.0,
-                r.w - 16.0,
-                r.h - cap * 1.5 - 8.0,
+                bounds.x + 8.0,
+                bounds.y + cap + 4.0,
+                bounds.w - 16.0,
+                bounds.h - cap * 1.5 - 8.0,
             ))
         }
         Glyph::C4(cardinal_core::shapes::C4::Boundary) => Some(Rect::new(
-            r.x + 10.0,
-            r.bottom() - 38.0,
-            (r.w - 20.0).max(0.0),
+            bounds.x + 10.0,
+            bounds.bottom() - 38.0,
+            (bounds.w - 20.0).max(0.0),
             32.0,
         )),
-        Glyph::C4(_) => Some(r.inflate(-8.0)),
-        Glyph::Device(_) => Some(super::devices::device_label(r)),
-        Glyph::Zone => Some(super::devices::zone_label(r)),
+        Glyph::C4(_) => Some(bounds.inflate(-8.0)),
+        Glyph::Device(_) => Some(super::devices::device_label(bounds)),
+        Glyph::Zone => Some(super::devices::zone_label(bounds)),
         Glyph::Feature => {
-            let dot = status_dot(r);
+            let dot = status_dot(bounds);
             Some(Rect::new(
                 dot.right() + 6.0,
-                r.y,
-                r.right() - dot.right() - 12.0,
-                r.h,
+                bounds.y,
+                bounds.right() - dot.right() - 12.0,
+                bounds.h,
             ))
         }
         Glyph::Person => {
-            let rect = avatar(r);
+            let rect = avatar(bounds);
             Some(Rect::new(
                 rect.right() + 8.0,
-                r.y + 4.0,
-                r.right() - rect.right() - 12.0,
-                r.h - 8.0,
+                bounds.y + 4.0,
+                bounds.right() - rect.right() - 12.0,
+                bounds.h - 8.0,
             ))
         }
         Glyph::Tile(_) => {
-            let top = tile_icon(r).bottom() + 2.0;
-            Some(Rect::new(r.x + 4.0, top, r.w - 8.0, r.bottom() - top - 4.0))
+            let top = tile_icon(bounds).bottom() + 2.0;
+            Some(Rect::new(
+                bounds.x + 4.0,
+                top,
+                bounds.w - 8.0,
+                bounds.bottom() - top - 4.0,
+            ))
         }
-        _ => Some(r.inflate(-4.0)),
+        _ => Some(bounds.inflate(-4.0)),
     }
 }
 
@@ -642,10 +735,13 @@ mod tests {
 
     #[test]
     fn every_glyph_fits_its_rail_icon_and_a_canvas_box() {
-        for d in cardinal_core::shapes::SHAPES {
-            for r in [icon_rect(d.glyph), Rect::new(0.0, 0.0, d.size.0, d.size.1)] {
-                assert!(!parts(d.glyph, r).is_empty(), "{}", d.id);
-                let _ = label_rect(d.glyph, r);
+        for shape in cardinal_core::shapes::SHAPES {
+            for bounds in [
+                icon_rect(shape.glyph),
+                Rect::new(0.0, 0.0, shape.size.0, shape.size.1),
+            ] {
+                assert!(!parts(shape.glyph, bounds).is_empty(), "{}", shape.id);
+                let _ = label_rect(shape.glyph, bounds);
             }
         }
         let (_, tag) = fragment(icon_rect(Glyph::Fragment), 40);

@@ -76,10 +76,14 @@ impl Workspace {
         let entity = cx.entity();
         let bounds_cell = self.canvas_bounds.clone();
         let resized = entity.clone();
-        let b = self.canvas_bounds.get();
+        let last_bounds = self.canvas_bounds.get();
         if let Some(doc) = self.doc_mut() {
-            if doc.needs_fit && f32::from(b.size.width) > 50.0 {
-                fit(doc, f32::from(b.size.width), f32::from(b.size.height));
+            if doc.needs_fit && f32::from(last_bounds.size.width) > 50.0 {
+                fit(
+                    doc,
+                    f32::from(last_bounds.size.width),
+                    f32::from(last_bounds.size.height),
+                );
             }
         }
         let Some(doc) = self.doc() else {
@@ -117,8 +121,8 @@ impl Workspace {
                 canvas(
                     move |bounds, window, cx| {
                         if bounds_cell.replace(bounds).size != bounds.size {
-                            let e = resized;
-                            cx.defer(move |cx| e.update(cx, |_, cx| cx.notify()));
+                            let workspace = resized;
+                            cx.defer(move |cx| workspace.update(cx, |_, cx| cx.notify()));
                         }
                         window.insert_hitbox(bounds, HitboxBehavior::Normal)
                     },
@@ -135,8 +139,8 @@ impl Workspace {
                             paint::paint(&over, &view, window, cx);
                         });
                         if needs_fit {
-                            let e = entity.clone();
-                            cx.defer(move |cx| e.update(cx, |_, cx| cx.notify()));
+                            let workspace = entity.clone();
+                            cx.defer(move |cx| workspace.update(cx, |_, cx| cx.notify()));
                         }
                         register_mouse_listeners(window, &entity, hitbox, bounds);
                     },
@@ -208,36 +212,36 @@ fn register_mouse_listeners(
     bounds: gpui::Bounds<gpui::Pixels>,
 ) {
     let hb = hitbox.clone();
-    let e = entity.clone();
+    let workspace = entity.clone();
     window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble && hb.is_hovered(window) {
-            e.update(cx, |this, cx| this.mouse_down(ev, window, cx));
+            workspace.update(cx, |this, cx| this.mouse_down(ev, window, cx));
         }
     });
-    let e = entity.clone();
+    let workspace = entity.clone();
     window.on_mouse_event(move |ev: &MouseMoveEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble {
-            e.update(cx, |this, cx| {
+            workspace.update(cx, |this, cx| {
                 if !matches!(this.drag, Drag::None) || bounds.contains(&ev.position) {
                     this.mouse_move(ev, window, cx)
                 }
             });
         }
     });
-    let e = entity.clone();
+    let workspace = entity.clone();
     window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble {
-            e.update(cx, |this, cx| {
+            workspace.update(cx, |this, cx| {
                 if !matches!(this.drag, Drag::None) {
                     this.mouse_up(ev, window, cx)
                 }
             });
         }
     });
-    let e = entity.clone();
+    let workspace = entity.clone();
     window.on_mouse_event(move |ev: &ScrollEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
-            e.update(cx, |this, cx| this.scroll(ev, window, cx));
+            workspace.update(cx, |this, cx| this.scroll(ev, window, cx));
         }
     });
 }

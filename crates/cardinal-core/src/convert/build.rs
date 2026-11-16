@@ -22,8 +22,8 @@ pub(super) fn build(
     let mut next = 1u32;
 
     let mut rects: Vec<(usize, Rect)> = Vec::new();
-    for (i, t) in cx.tables.iter().enumerate().filter(|(_, t)| t.alive) {
-        let fields: Vec<Field> = t
+    for (i, table) in cx.tables.iter().enumerate().filter(|(_, t)| t.alive) {
+        let fields: Vec<Field> = table
             .fields
             .iter()
             .map(|f| Field {
@@ -40,8 +40,8 @@ pub(super) fn build(
                 collapsed: false,
             })
             .collect();
-        let (w, h) = estimate_table_size(&t.name, &fields);
-        let mut rect = Rect::new(t.pos.x, t.pos.y, w, h);
+        let (w, h) = estimate_table_size(&table.name, &fields);
+        let mut rect = Rect::new(table.pos.x, table.pos.y, w, h);
         let mut guard = 0;
         while let Some(hit) = rects
             .iter()
@@ -65,11 +65,12 @@ pub(super) fn build(
                 show_constraints: true,
             }),
             rect,
-            t.name.clone(),
+            table.name.clone(),
         );
         el.extra.insert(
             crate::extra::ORIGIN.into(),
-            t.sources
+            table
+                .sources
                 .iter()
                 .map(|s| s.0.to_string())
                 .collect::<Vec<_>>()
@@ -80,13 +81,14 @@ pub(super) fn build(
 
     let mut link_line: HashMap<usize, ElementId> = HashMap::new();
     for (li, w_link) in cx.links.iter().enumerate() {
-        let (Some(&a), Some(&b)) = (ids.get(&w_link.a), ids.get(&w_link.b)) else {
+        let (Some(&source), Some(&target)) = (ids.get(&w_link.a), ids.get(&w_link.b)) else {
             continue;
         };
-        if a == b {
+        if source == target {
             continue;
         }
-        let [line_id, ..] = crate::edit::add_link(&mut diagram, a, b, w_link.card_a, w_link.card_b);
+        let [line_id, ..] =
+            crate::edit::add_link(&mut diagram, source, target, w_link.card_a, w_link.card_b);
         link_line.insert(li, line_id);
     }
     next = diagram.next_id().0;
@@ -124,7 +126,7 @@ pub(super) fn build(
             if let Some(fk_ref) = &w_field.fk {
                 let k = (fk_ref.table, fk_ref.link);
                 match groups.iter_mut().find(|g| g.0 == k) {
-                    Some(g) => g.1.push((fi, fk_ref.field)),
+                    Some(group) => group.1.push((fi, fk_ref.field)),
                     None => groups.push((k, vec![(fi, fk_ref.field)])),
                 }
             }
@@ -134,11 +136,11 @@ pub(super) fn build(
                 continue;
             };
             let action = match link.map(|l| &cx.links[l]) {
-                Some(l) if l.rule_table => {
-                    let (pk_end, fk_end) = if l.a == rt {
-                        (l.card_a, l.card_b)
+                Some(w_link) if w_link.rule_table => {
+                    let (pk_end, fk_end) = if w_link.a == rt {
+                        (w_link.card_a, w_link.card_b)
                     } else {
-                        (l.card_b, l.card_a)
+                        (w_link.card_b, w_link.card_a)
                     };
                     on_delete(pk_end, fk_end.min() == 0).to_string()
                 }
@@ -161,8 +163,8 @@ pub(super) fn build(
         }
     }
 
-    for a in accessories {
-        let mut element = (*a).clone();
+    for accessory in accessories {
+        let mut element = (*accessory).clone();
         element.id = ElementId(next);
         next += 1;
         diagram.elements.push(element);

@@ -111,31 +111,31 @@ impl Ctx<'_> {
         if pk.is_none() {
             warn_no_pk(element, problems);
         }
-        if let Some(c) = pk.filter(|c| c.name.is_empty() && c.fields.len() > 1) {
-            lines.push(self.key_line(table, None, "PRIMARY KEY", c));
+        if let Some(primary) = pk.filter(|c| c.name.is_empty() && c.fields.len() > 1) {
+            lines.push(self.key_line(table, None, "PRIMARY KEY", primary));
         }
-        for c in table
+        for unique in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::Unique && c.name.is_empty() && c.fields.len() > 1)
         {
-            lines.push(self.key_line(table, None, "UNIQUE", c));
+            lines.push(self.key_line(table, None, "UNIQUE", unique));
         }
         out.create = format!("CREATE TABLE {tname} (\n{}\n)", lines.join(",\n"));
-        for c in table
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind != ConstraintKind::ForeignKey && !c.name.is_empty())
         {
-            let what = if c.kind == ConstraintKind::PrimaryKey {
+            let what = if constraint.kind == ConstraintKind::PrimaryKey {
                 "PRIMARY KEY"
             } else {
                 "UNIQUE"
             };
             out.after.push(format!(
                 "ALTER TABLE {tname} ADD CONSTRAINT {pre}{} {what} {}",
-                c.name,
-                self.cols(table, &c.fields)
+                constraint.name,
+                self.cols(table, &constraint.fields)
             ));
         }
         for (ci, constraint) in table
@@ -154,10 +154,10 @@ impl Ctx<'_> {
     fn visible_columns<'t>(
         &self,
         element: &Element,
-        t: &'t Table,
+        table: &'t Table,
         problems: &mut Vec<Problem>,
     ) -> Vec<(usize, &'t Field)> {
-        let columns: Vec<(usize, &Field)> = t.columns().collect();
+        let columns: Vec<(usize, &Field)> = table.columns().collect();
         if columns.is_empty() {
             problem_fix(
                 problems,
@@ -180,7 +180,7 @@ impl Ctx<'_> {
     ) -> String {
         let cols = self.cols(table, &constraint.fields);
         match name {
-            Some(n) => format!("    CONSTRAINT {n} {kw} {cols}"),
+            Some(name) => format!("    CONSTRAINT {name} {kw} {cols}"),
             None => format!("    {kw} {cols}"),
         }
     }
@@ -194,7 +194,7 @@ impl Ctx<'_> {
                 one_line(&element.dictionary)
             ));
         }
-        for f in table
+        for field in table
             .fields
             .iter()
             .filter(|f| !f.separator && !f.dictionary.trim().is_empty())
@@ -202,8 +202,8 @@ impl Ctx<'_> {
             before.push(format!(
                 "-- {}.{}: {}",
                 element.text,
-                f.name,
-                one_line(&f.dictionary)
+                field.name,
+                one_line(&field.dictionary)
             ));
         }
     }
@@ -260,12 +260,12 @@ impl Ctx<'_> {
                 self.column_def(element, field, pkc, uqc, problems)
             ));
         }
-        if let Some(c) = pk.filter(|_| inline_pk.is_none()) {
-            lines.push(self.key_line(table, pk_name.as_deref(), "PRIMARY KEY", c));
+        if let Some(primary) = pk.filter(|_| inline_pk.is_none()) {
+            lines.push(self.key_line(table, pk_name.as_deref(), "PRIMARY KEY", primary));
         }
-        for c in uniques.iter().filter(|c| !inline_uq(c)) {
-            let name = self.key_name(&element.text, table, c);
-            lines.push(self.key_line(table, name.as_deref(), "UNIQUE", c));
+        for unique in uniques.iter().filter(|c| !inline_uq(c)) {
+            let name = self.key_name(&element.text, table, unique);
+            lines.push(self.key_line(table, name.as_deref(), "UNIQUE", unique));
         }
         for (ci, constraint) in table
             .constraints
@@ -299,13 +299,14 @@ impl Ctx<'_> {
     fn comments_after(
         &self,
         element: &Element,
-        t: &Table,
+        table: &Table,
         tref: &str,
         create: &mut String,
         after: &mut Vec<String>,
     ) {
         let fields = || {
-            t.fields
+            table
+                .fields
                 .iter()
                 .filter(|f| !f.separator && !f.dictionary.trim().is_empty())
         };
@@ -318,11 +319,11 @@ impl Ctx<'_> {
                         self.literal(tdict)
                     ));
                 }
-                for f in fields() {
+                for field in fields() {
                     after.push(format!(
                         "COMMENT ON COLUMN {tref}.{} IS {}",
-                        self.col(&f.name),
-                        self.literal(&f.dictionary)
+                        self.col(&field.name),
+                        self.literal(&field.dictionary)
                     ));
                 }
             }
@@ -333,21 +334,21 @@ impl Ctx<'_> {
             }
             Dialect::SqlServer => {
                 let schema = self.schema().unwrap_or("dbo").replace('\'', "''");
-                let table = self.raw_table(&element.text).replace('\'', "''");
+                let raw_name = self.raw_table(&element.text).replace('\'', "''");
                 let base = |value: &str| {
                     format!(
-                        "EXEC sp_addextendedproperty @name = N'MS_Description', @value = {}, @level0type = N'SCHEMA', @level0name = N'{schema}', @level1type = N'TABLE', @level1name = N'{table}'",
+                        "EXEC sp_addextendedproperty @name = N'MS_Description', @value = {}, @level0type = N'SCHEMA', @level0name = N'{schema}', @level1type = N'TABLE', @level1name = N'{raw_name}'",
                         self.literal(value)
                     )
                 };
                 if !tdict.is_empty() {
                     after.push(base(tdict));
                 }
-                for f in fields() {
+                for field in fields() {
                     after.push(format!(
                         "{}, @level2type = N'COLUMN', @level2name = N'{}'",
-                        base(&f.dictionary),
-                        f.name.replace('\'', "''")
+                        base(&field.dictionary),
+                        field.name.replace('\'', "''")
                     ));
                 }
             }

@@ -49,17 +49,17 @@ impl Look {
 pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
     let tail: Vec<Prim> = prims.drain(from..).collect();
     let gen = Generator::default();
-    for p in tail {
-        match p {
+    for prim in tail {
+        match prim {
             image @ (Prim::Image { .. } | Prim::Picture { .. } | Prim::Clip(_)) => {
                 prims.push(image)
             }
-            Prim::Text(mut t) => {
-                if t.family.is_none() && !t.mono {
-                    t.family = Some(HAND_FONT.into());
-                    t.size *= HAND_SCALE;
+            Prim::Text(mut text) => {
+                if text.family.is_none() && !text.mono {
+                    text.family = Some(HAND_FONT.into());
+                    text.size *= HAND_SCALE;
                 }
-                prims.push(Prim::Text(t));
+                prims.push(Prim::Text(text));
             }
             Prim::Rect {
                 r,
@@ -67,22 +67,23 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
                 stroke,
                 radius,
             } => {
-                let o = options(look, stroke, fill, r.w, r.h, false);
+                let settings = options(look, stroke, fill, r.w, r.h, false);
                 let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
                 let sets = if radius < 0.5 {
-                    gen.rectangle(0.0, 0.0, r.w as f64, r.h as f64, &o).sets
+                    gen.rectangle(0.0, 0.0, r.w as f64, r.h as f64, &settings)
+                        .sets
                 } else {
-                    gen.path::<f64>(rounded(r.w, r.h, radius), &o).sets
+                    gen.path::<f64>(rounded(r.w, r.h, radius), &settings).sets
                 };
                 emit(prims, &sets, Point::new(r.x, r.y), stroke, fill);
             }
             Prim::Ellipse { r, fill, stroke } => {
-                let mut o = options(look, stroke, fill, r.w, r.h, false);
-                if let Some(o) = o.as_mut() {
-                    o.curve_fitting = Some(1.0);
+                let mut settings = options(look, stroke, fill, r.w, r.h, false);
+                if let Some(settings) = settings.as_mut() {
+                    settings.curve_fitting = Some(1.0);
                 }
                 let (w, h) = (r.w as f64, r.h as f64);
-                let sets = gen.ellipse(w / 2.0, h / 2.0, w, h, &o).sets;
+                let sets = gen.ellipse(w / 2.0, h / 2.0, w, h, &settings).sets;
                 emit(prims, &sets, Point::new(r.x, r.y), stroke, fill);
             }
             Prim::Path {
@@ -98,11 +99,11 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
                     .map(|p| Point2D::new((p.x - origin.x) as f64, (p.y - origin.y) as f64))
                     .collect();
                 let fill = fill.filter(|_| closed);
-                let o = options(look, stroke, fill, w, h, !closed);
+                let settings = options(look, stroke, fill, w, h, !closed);
                 let sets = if closed {
-                    gen.polygon(&local, &o).sets
+                    gen.polygon(&local, &settings).sets
                 } else {
-                    gen.linear_path(&local, false, &o).sets
+                    gen.linear_path(&local, false, &settings).sets
                 };
                 emit(prims, &sets, origin, stroke, fill);
             }
@@ -155,11 +156,11 @@ fn adjusted(roughness: f32, w: f32, h: f32, linear: bool) -> f32 {
     (roughness / [2.0, 3.0][(max < 10.0) as usize]).min(2.5)
 }
 
-/// Excalidraw's outline of a `w` by `h` rectangle with corners of `r`.
-fn rounded(w: f32, h: f32, r: f32) -> String {
-    let (x, y) = (w - r, h - r);
+/// Excalidraw's outline of a `w` by `h` rectangle with corners of `radius`.
+fn rounded(w: f32, h: f32, radius: f32) -> String {
+    let (x, y) = (w - radius, h - radius);
     format!(
-        "M {r} 0 L {x} 0 Q {w} 0, {w} {r} L {w} {y} Q {w} {h}, {x} {h} L {r} {h} Q 0 {h}, 0 {y} L 0 {r} Q 0 0, {r} 0"
+        "M {radius} 0 L {x} 0 Q {w} 0, {w} {radius} L {w} {y} Q {w} {h}, {x} {h} L {radius} {h} Q 0 {h}, 0 {y} L 0 {radius} Q 0 0, {radius} 0"
     )
 }
 
@@ -192,11 +193,11 @@ fn emit(
                 };
                 prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
             }
-            (OpSetType::Path, _, Some(s)) => {
+            (OpSetType::Path, _, Some(base)) => {
                 let pen = Stroke {
                     width,
-                    dash: hand_dash(s.dash, width),
-                    ..s
+                    dash: hand_dash(base.dash, width),
+                    ..base
                 };
                 prims.extend(polys.into_iter().map(|pts| open(pts, pen)));
             }
@@ -216,12 +217,12 @@ fn hand_dash(dash: Option<[f32; 2]>, width: f32) -> Option<[f32; 2]> {
     })
 }
 
-fn open(pts: Vec<Point>, s: Stroke) -> Prim {
+fn open(pts: Vec<Point>, stroke: Stroke) -> Prim {
     Prim::Path {
         pts,
         closed: false,
         fill: None,
-        stroke: Some(s),
+        stroke: Some(stroke),
     }
 }
 
@@ -230,17 +231,31 @@ fn polylines(set: &OpSet<f64>, origin: Point) -> Vec<Vec<Point>> {
     let at = |x: f64, y: f64| Point::new(x as f32 + origin.x, y as f32 + origin.y);
     let mut out: Vec<Vec<Point>> = Vec::new();
     for op in &set.ops {
-        let d = &op.data;
+        let data = &op.data;
         match op.op {
-            OpType::Move => out.push(vec![at(d[0], d[1])]),
-            OpType::LineTo => current(&mut out, origin).push(at(d[0], d[1])),
+            OpType::Move => out.push(vec![at(data[0], data[1])]),
+            OpType::LineTo => current(&mut out, origin).push(at(data[0], data[1])),
             OpType::BCurveTo => {
                 let poly = current(&mut out, origin);
-                let Some(&a) = poly.last() else { continue };
-                let (b, c, point) = (at(d[0], d[1]), at(d[2], d[3]), at(d[4], d[5]));
-                let len = dist(a, b) + dist(b, c) + dist(c, point);
+                let Some(&start) = poly.last() else { continue };
+                let (first_control, second_control, end) = (
+                    at(data[0], data[1]),
+                    at(data[2], data[3]),
+                    at(data[4], data[5]),
+                );
+                let len = dist(start, first_control)
+                    + dist(first_control, second_control)
+                    + dist(second_control, end);
                 let steps = (len / 5.0).clamp(2.0, 24.0) as usize;
-                poly.extend((1..=steps).map(|i| cubic(a, b, c, point, i as f32 / steps as f32)));
+                poly.extend((1..=steps).map(|i| {
+                    cubic(
+                        start,
+                        first_control,
+                        second_control,
+                        end,
+                        i as f32 / steps as f32,
+                    )
+                }));
             }
         }
     }
@@ -252,21 +267,32 @@ fn current(out: &mut Vec<Vec<Point>>, origin: Point) -> &mut Vec<Point> {
     if out.is_empty() {
         out.push(vec![origin]);
     }
-    let n = out.len() - 1;
-    &mut out[n]
+    let last = out.len() - 1;
+    &mut out[last]
 }
 
-fn cubic(a: Point, b: Point, c: Point, point: Point, t: f32) -> Point {
-    let u = 1.0 - t;
-    let (k0, k1, k2, k3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+fn cubic(
+    start: Point,
+    first_control: Point,
+    second_control: Point,
+    end: Point,
+    progress: f32,
+) -> Point {
+    let remaining = 1.0 - progress;
+    let (k0, k1, k2, k3) = (
+        remaining * remaining * remaining,
+        3.0 * remaining * remaining * progress,
+        3.0 * remaining * progress * progress,
+        progress * progress * progress,
+    );
     Point::new(
-        k0 * a.x + k1 * b.x + k2 * c.x + k3 * point.x,
-        k0 * a.y + k1 * b.y + k2 * c.y + k3 * point.y,
+        k0 * start.x + k1 * first_control.x + k2 * second_control.x + k3 * end.x,
+        k0 * start.y + k1 * first_control.y + k2 * second_control.y + k3 * end.y,
     )
 }
 
-fn dist(a: Point, point: Point) -> f32 {
-    ((point.x - a.x).powi(2) + (point.y - a.y).powi(2)).sqrt()
+fn dist(from: Point, to: Point) -> f32 {
+    ((to.x - from.x).powi(2) + (to.y - from.y).powi(2)).sqrt()
 }
 
 #[cfg(test)]
@@ -304,9 +330,10 @@ mod tests {
         }
     }
 
-    fn strokes(p: &[Prim]) -> Vec<Vec<(f32, f32)>> {
-        p.iter()
-            .filter_map(|p| match p {
+    fn strokes(prims: &[Prim]) -> Vec<Vec<(f32, f32)>> {
+        prims
+            .iter()
+            .filter_map(|prim| match prim {
                 Prim::Path {
                     pts,
                     stroke: Some(_),
@@ -319,11 +346,11 @@ mod tests {
 
     #[test]
     fn a_solid_box_is_a_fill_under_two_pen_passes_that_survive_a_move() {
-        let (mut a, mut b) = (boxed(0.0), boxed(300.0));
-        roughen(&mut a, 0, look(FillStyle::Solid));
-        roughen(&mut b, 0, look(FillStyle::Solid));
+        let (mut still, mut moved) = (boxed(0.0), boxed(300.0));
+        roughen(&mut still, 0, look(FillStyle::Solid));
+        roughen(&mut moved, 0, look(FillStyle::Solid));
         assert!(matches!(
-            &a[0],
+            &still[0],
             Prim::Path {
                 fill: Some(_),
                 stroke: None,
@@ -331,31 +358,37 @@ mod tests {
             }
         ));
         // rough.js draws each of the four edges twice.
-        assert_eq!(strokes(&a).len(), 8);
-        for (p, q) in strokes(&a).iter().zip(&strokes(&b)) {
-            for (u, v) in p.iter().zip(q) {
-                assert!((u.0 - (v.0 - 300.0)).abs() < 1e-3 && (u.1 - v.1).abs() < 1e-3);
+        assert_eq!(strokes(&still).len(), 8);
+        for (first_points, second_points) in strokes(&still).iter().zip(&strokes(&moved)) {
+            for (first, second) in first_points.iter().zip(second_points) {
+                assert!(
+                    (first.0 - (second.0 - 300.0)).abs() < 1e-3
+                        && (first.1 - second.1).abs() < 1e-3
+                );
             }
         }
     }
 
     #[test]
     fn hachure_fills_with_strokes_and_seeds_change_the_drawing() {
-        let mut a = boxed(0.0);
-        roughen(&mut a, 0, look(FillStyle::Hachure));
-        assert!(strokes(&a).len() > 12, "hachure lines besides the outline");
-        assert!(a
+        let mut seeded = boxed(0.0);
+        roughen(&mut seeded, 0, look(FillStyle::Hachure));
+        assert!(
+            strokes(&seeded).len() > 12,
+            "hachure lines besides the outline"
+        );
+        assert!(seeded
             .iter()
             .all(|p| !matches!(p, Prim::Path { fill: Some(_), .. })));
-        let mut b = boxed(0.0);
+        let mut reseeded = boxed(0.0);
         roughen(
-            &mut b,
+            &mut reseeded,
             0,
             Look {
                 seed: 99,
                 ..look(FillStyle::Hachure)
             },
         );
-        assert_ne!(strokes(&a).last(), strokes(&b).last());
+        assert_ne!(strokes(&seeded).last(), strokes(&reseeded).last());
     }
 }

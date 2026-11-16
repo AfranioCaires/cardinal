@@ -13,27 +13,27 @@ pub(super) fn conceptual(cx: &mut Ctx) {
         .filter(|e| e.kind.is_entity())
         .count();
 
-    for e in &diagram.elements {
-        let name = quoted(&e.text);
-        match &e.kind {
+    for element in &diagram.elements {
+        let name = quoted(&element.text);
+        match &element.kind {
             K::Entity | K::AssociativeEntity => {
-                let what = if matches!(e.kind, K::Entity) {
+                let what = if matches!(element.kind, K::Entity) {
                     tr!("analysis.findings.kind_entity")
                 } else {
                     tr!("analysis.findings.kind_associative")
                 };
-                let blank = e.text.trim().is_empty();
+                let blank = element.text.trim().is_empty();
                 if blank {
                     cx.push(
                         RuleId::EmptyName,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.empty_name_entity", what = what),
                     );
                 }
-                if !blank && text::is_reserved(&e.text) {
+                if !blank && text::is_reserved(&element.text) {
                     cx.push(
                         RuleId::ReservedWord,
-                        vec![e.id],
+                        vec![element.id],
                         tr!(
                             "analysis.findings.reserved_entity",
                             what = what,
@@ -41,21 +41,24 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         ),
                     );
                 }
-                let attrs = attributes_of(diagram, e.id);
+                let attrs = attributes_of(diagram, element.id);
                 let ids: Vec<&Element> = attrs
                     .iter()
                     .copied()
                     .filter(|a| matches!(&a.kind, K::Attribute(x) if x.identifier))
                     .collect();
-                if matches!(e.kind, K::Entity) && ids.is_empty() && !is_subtype(diagram, e.id) {
+                if matches!(element.kind, K::Entity)
+                    && ids.is_empty()
+                    && !is_subtype(diagram, element.id)
+                {
                     cx.push_fix(
                         RuleId::EntityWithoutIdentifier,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.no_identifier", name = name),
                         Some(Fix::AddIdentifier),
                     );
                 }
-                let linked = diagram.neighbors(e.id).into_iter().any(|n| {
+                let linked = diagram.neighbors(element.id).into_iter().any(|n| {
                     matches!(
                         kind_of(diagram, Some(n)),
                         Some(
@@ -66,18 +69,18 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         )
                     )
                 });
-                if matches!(e.kind, K::Entity) && !linked && entities > 1 {
+                if matches!(element.kind, K::Entity) && !linked && entities > 1 {
                     cx.push(
                         RuleId::LooseEntity,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.loose_entity", name = name),
                     );
                 }
                 let composite_id = ids
                     .iter()
-                    .any(|a| !sub_attributes(diagram, a.id, e.id).is_empty());
+                    .any(|a| !sub_attributes(diagram, a.id, element.id).is_empty());
                 if ids.len() > 1 || composite_id {
-                    let mut els = vec![e.id];
+                    let mut els = vec![element.id];
                     els.extend(ids.iter().map(|a| a.id));
                     let detail = if ids.len() > 1 {
                         tr!(
@@ -100,42 +103,42 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         ),
                     );
                 }
-                if matches!(e.kind, K::AssociativeEntity) {
-                    let n = diagram.legs(e.id).len();
-                    if n < 2 {
+                if matches!(element.kind, K::AssociativeEntity) {
+                    let legs = diagram.legs(element.id).len();
+                    if legs < 2 {
                         cx.push(
                             RuleId::RelationshipFewLinks,
-                            vec![e.id],
+                            vec![element.id],
                             tr!(
                                 "analysis.findings.associative_few_links",
                                 name = name,
-                                count = n
+                                count = legs
                             ),
                         );
                     }
                 }
             }
             K::Relationship => {
-                let blank = e.text.trim().is_empty();
+                let blank = element.text.trim().is_empty();
                 if blank {
                     cx.push(
                         RuleId::EmptyName,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.empty_name_relationship").into(),
                     );
                 }
-                if !blank && text::is_reserved(&e.text) {
+                if !blank && text::is_reserved(&element.text) {
                     cx.push(
                         RuleId::ReservedWord,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.reserved_relationship", name = name),
                     );
                 }
-                let lg = diagram.legs(e.id);
+                let lg = diagram.legs(element.id);
                 if lg.len() < 2 {
                     cx.push(
                         RuleId::RelationshipFewLinks,
-                        vec![e.id],
+                        vec![element.id],
                         tr!(
                             "analysis.findings.relationship_few_links",
                             name = name,
@@ -143,13 +146,13 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                         ),
                     );
                 }
-                let has_attrs = !attributes_of(diagram, e.id).is_empty();
+                let has_attrs = !attributes_of(diagram, element.id).is_empty();
                 if lg.len() == 2 {
                     let (c1, c2) = (lg[0].card, lg[1].card);
                     let ents = names(diagram, &[lg[0].entity, lg[1].entity]);
                     if has_attrs && c1.is_some_and(Card::is_many) && c2.is_some_and(Card::is_many) {
-                        let mut els = vec![e.id];
-                        els.extend(attributes_of(diagram, e.id).iter().map(|a| a.id));
+                        let mut els = vec![element.id];
+                        els.extend(attributes_of(diagram, element.id).iter().map(|a| a.id));
                         cx.push(
                             RuleId::ManyToManyWithAttributes,
                             els,
@@ -163,7 +166,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     if c1 == Some(Card::ZeroOne) && c2 == Some(Card::ZeroOne) {
                         cx.push(
                             RuleId::OneToOneBothOptional,
-                            vec![e.id, lg[0].line, lg[1].line],
+                            vec![element.id, lg[0].line, lg[1].line],
                             tr!(
                                 "analysis.findings.one_to_one_optional",
                                 name = name,
@@ -173,57 +176,61 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     }
                 }
             }
-            K::Attribute(a) => {
-                let blank = e.text.trim().is_empty();
+            K::Attribute(attribute) => {
+                let blank = element.text.trim().is_empty();
                 if blank {
                     cx.push(
                         RuleId::EmptyName,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.empty_name_attribute").into(),
                     );
                 }
-                if !blank && text::is_reserved(&e.text) {
+                if !blank && text::is_reserved(&element.text) {
                     cx.push(
                         RuleId::ReservedWord,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.reserved_attribute", name = name),
                     );
                 }
-                if a.is_multivalued() {
+                if attribute.is_multivalued() {
                     cx.push(
                         RuleId::MultivaluedAttribute,
-                        vec![e.id],
+                        vec![element.id],
                         tr!("analysis.findings.multivalued", name = name),
                     );
                 }
             }
             K::Specialization(_) | K::Union(_) => {
-                let what = if matches!(e.kind, K::Union(_)) {
+                let what = if matches!(element.kind, K::Union(_)) {
                     tr!("analysis.findings.kind_union")
                 } else {
                     tr!("analysis.findings.kind_specialization")
                 };
-                match diagram.triangle_general(e.id) {
+                match diagram.triangle_general(element.id) {
                     None => cx.push(
                         RuleId::SpecializationWithoutGeneral,
-                        vec![e.id],
-                        tr!("analysis.findings.no_general", what = what, id = e.id.0),
+                        vec![element.id],
+                        tr!(
+                            "analysis.findings.no_general",
+                            what = what,
+                            id = element.id.0
+                        ),
                     ),
-                    Some(g) => {
+                    Some(general) => {
                         let subs = diagram
-                            .neighbors(e.id)
+                            .neighbors(element.id)
                             .into_iter()
                             .filter(|n| {
-                                *n != g
+                                *n != general
                                     && kind_of(diagram, Some(*n))
                                         .is_some_and(ElementKind::is_entity)
                             })
                             .count();
                         if subs < 1 {
-                            let gname = names(diagram, &[g]);
+                            let gname = names(diagram, &[general]);
                             cx.push(
                                 RuleId::SpecializationWithoutSubtypes,
-                                vec![e.id, g],
+                                vec![element.id, general],
                                 tr!(
                                     "analysis.findings.no_subtypes",
                                     what = what,
@@ -234,38 +241,38 @@ pub(super) fn conceptual(cx: &mut Ctx) {
                     }
                 }
             }
-            K::Line(l) => {
+            K::Line(line) => {
                 let (ka, kb) = (
-                    kind_of(diagram, l.a.element),
-                    kind_of(diagram, l.line_end.element),
+                    kind_of(diagram, line.a.element),
+                    kind_of(diagram, line.line_end.element),
                 );
                 let (Some(ka), Some(kb)) = (ka, kb) else {
                     continue;
                 };
-                let (a, element_id) = (
-                    l.a.element.unwrap_or_default(),
-                    l.line_end.element.unwrap_or_default(),
+                let (source, target) = (
+                    line.a.element.unwrap_or_default(),
+                    line.line_end.element.unwrap_or_default(),
                 );
                 if matches!(ka, K::Relationship) && matches!(kb, K::Relationship) {
                     cx.push(
                         RuleId::RelationshipToRelationship,
-                        vec![e.id, a, element_id],
+                        vec![element.id, source, target],
                         tr!(
                             "analysis.findings.relationship_to_relationship",
-                            names = names(diagram, &[a, element_id])
+                            names = names(diagram, &[source, target])
                         ),
                     );
                     continue;
                 }
                 let rel_like = |k: &K| matches!(k, K::Relationship | K::AssociativeEntity);
                 let leg = (rel_like(ka) && kb.is_entity()) || (rel_like(kb) && ka.is_entity());
-                if leg && card_of(diagram, e.id).is_none() {
+                if leg && card_of(diagram, element.id).is_none() {
                     cx.push(
                         RuleId::LinkWithoutCardinality,
-                        vec![e.id, a, element_id],
+                        vec![element.id, source, target],
                         tr!(
                             "analysis.findings.no_cardinality",
-                            names = names(diagram, &[a, element_id])
+                            names = names(diagram, &[source, target])
                         ),
                     );
                 }
@@ -276,24 +283,24 @@ pub(super) fn conceptual(cx: &mut Ctx) {
 
     if cx.on(RuleId::LooseAttribute) {
         let mut done = BTreeSet::new();
-        for e in diagram
+        for element in diagram
             .elements
             .iter()
             .filter(|e| matches!(e.kind, K::Attribute(_)))
         {
-            if done.contains(&e.id) {
+            if done.contains(&element.id) {
                 continue;
             }
-            let mut comp = vec![e.id];
+            let mut comp = vec![element.id];
             let mut owned = false;
             let mut i = 0;
-            done.insert(e.id);
+            done.insert(element.id);
             while i < comp.len() {
-                for n in diagram.neighbors(comp[i]) {
-                    match kind_of(diagram, Some(n)) {
+                for neighbor in diagram.neighbors(comp[i]) {
+                    match kind_of(diagram, Some(neighbor)) {
                         Some(K::Attribute(_)) => {
-                            if done.insert(n) {
-                                comp.push(n);
+                            if done.insert(neighbor) {
+                                comp.push(neighbor);
                             }
                         }
                         Some(_) => owned = true,
@@ -317,7 +324,7 @@ pub(super) fn conceptual(cx: &mut Ctx) {
         }
     }
 
-    for g in duplicates(
+    for group in duplicates(
         diagram
             .elements
             .iter()
@@ -326,14 +333,14 @@ pub(super) fn conceptual(cx: &mut Ctx) {
     ) {
         cx.push(
             RuleId::DuplicateEntityName,
-            g.clone(),
+            group.clone(),
             tr!(
                 "analysis.findings.duplicate_entities",
-                names = names(diagram, &g)
+                names = names(diagram, &group)
             ),
         );
     }
-    for g in duplicates(
+    for group in duplicates(
         diagram
             .elements
             .iter()
@@ -342,11 +349,11 @@ pub(super) fn conceptual(cx: &mut Ctx) {
     ) {
         cx.push(
             RuleId::DuplicateRelationshipName,
-            g.clone(),
+            group.clone(),
             tr!(
                 "analysis.findings.duplicate_relationships",
-                count = g.len(),
-                name = names(diagram, &g[..1])
+                count = group.len(),
+                name = names(diagram, &group[..1])
             ),
         );
     }
@@ -370,14 +377,14 @@ pub(super) fn conceptual(cx: &mut Ctx) {
             } else {
                 attrs
             };
-            for g in duplicates(attrs.iter().map(|a| (a.id, a.text.as_str()))) {
+            for group in duplicates(attrs.iter().map(|a| (a.id, a.text.as_str()))) {
                 cx.push(
                     RuleId::DuplicateAttributeName,
-                    g.clone(),
+                    group.clone(),
                     tr!(
                         "analysis.findings.duplicate_attributes",
                         owner = quoted(&owner.text),
-                        name = names(diagram, &g[..1])
+                        name = names(diagram, &group[..1])
                     ),
                 );
             }

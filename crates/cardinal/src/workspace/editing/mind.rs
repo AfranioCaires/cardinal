@@ -66,10 +66,10 @@ impl Workspace {
 
     /// Folds the branch below mind map topic `id` away, or opens it again.
     pub(crate) fn toggle_branch(&mut self, id: ElementId, cx: &mut Context<Self>) {
-        self.edit_doc(tr!("canvas.edit.toggle_branch"), cx, |d| {
-            let folded = d.get(id).is_some_and(|e| collapsed(&e.extra));
-            mind::set_collapsed(d, id, !folded);
-            cardinal_layout::keep_arranged(d);
+        self.edit_doc(tr!("canvas.edit.toggle_branch"), cx, |diagram| {
+            let folded = diagram.get(id).is_some_and(|e| collapsed(&e.extra));
+            mind::set_collapsed(diagram, id, !folded);
+            cardinal_layout::keep_arranged(diagram);
         });
     }
 
@@ -108,12 +108,12 @@ impl Workspace {
             [id] => Some(*id).filter(|id| diagram.get(*id).is_some_and(mind::is_topic)),
             _ => None,
         };
-        self.edit_doc(tr!("canvas.edit.add_topic"), cx, |d| {
+        self.edit_doc(tr!("canvas.edit.add_topic"), cx, |diagram| {
             if let Some(element_id) = parent {
-                mind::set_collapsed(d, element_id, false);
+                mind::set_collapsed(diagram, element_id, false);
             }
-            cardinal_interop::outline::add_topics(d, parent, &topics);
-            cardinal_layout::keep_arranged(d);
+            cardinal_interop::outline::add_topics(diagram, parent, &topics);
+            cardinal_layout::keep_arranged(diagram);
         });
         self.say(
             tr!("workspace.pasted_topics", count = topics.len()),

@@ -114,8 +114,8 @@ const NAMED: &[(&str, Color)] = &[
 /// Parses a draw.io color: `none`, `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(...)`, `light-dark(a,b)` or a few names.
 ///
 /// `default`, `inherit` and anything unrecognized give `None`, meaning "use the theme default".
-pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
-    let text = v.trim();
+pub(crate) fn parse_paint(value: &str) -> Option<Paint> {
+    let text = value.trim();
     if text.eq_ignore_ascii_case("none") {
         return Some(Paint::None);
     }
@@ -140,7 +140,7 @@ pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
             .map(|c| c.clamp(0.0, 255.0) as u8)
             .collect();
         return match parts[..] {
-            [r, g, b] => Some(Paint::Color(Color(r, g, b, 255))),
+            [red, green, blue] => Some(Paint::Color(Color(red, green, blue, 255))),
             _ => None,
         };
     }
@@ -154,7 +154,7 @@ pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
 pub(crate) fn paint_color(paint: Paint) -> Color {
     match paint {
         Paint::None => TRANSPARENT,
-        Paint::Color(c) => c,
+        Paint::Color(color) => color,
     }
 }
 
@@ -167,6 +167,6 @@ pub(crate) fn format_color(color: Color) -> String {
 }
 
 /// Formats a number the way draw.io writes it: no trailing `.0` and at most three decimals.
-pub(crate) fn num(v: f32) -> String {
-    cardinal_core::codec::number(v, 3)
+pub(crate) fn num(value: f32) -> String {
+    cardinal_core::codec::number(value, 3)
 }

@@ -197,8 +197,8 @@ impl Workspace {
         };
         let handle = match crate::open_main_window(cx, Vec::new(), vec![doc], Some(bounds)) {
             Ok(handle) => handle,
-            Err(e) => {
-                self.say(e.to_string(), Tone::Error);
+            Err(error) => {
+                self.say(error.to_string(), Tone::Error);
                 return;
             }
         };
@@ -258,8 +258,8 @@ impl Workspace {
             if !hit {
                 continue;
             }
-            let d = self.take_doc(i, cx);
-            ws.update(cx, |target, cx| target.adopt(d, cx));
+            let doc = self.take_doc(i, cx);
+            ws.update(cx, |target, cx| target.adopt(doc, cx));
             // A window that closed meanwhile has nothing to bring forward.
             h.update(cx, |_, w, _| w.activate_window()).ok();
             return;
@@ -329,14 +329,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let mut pictures = Vec::new();
-        for p in paths.paths() {
-            let bytes = crate::workspace::editing::is_picture_path(p)
-                .then(|| std::fs::read(p).ok())
+        for path in paths.paths() {
+            let bytes = crate::workspace::editing::is_picture_path(path)
+                .then(|| std::fs::read(path).ok())
                 .flatten()
                 .filter(|b| crate::render::embed::extract(b).is_none());
             match bytes {
-                Some(b) => pictures.push((p.to_string_lossy().to_string(), b)),
-                None => self.open_path(p, cx),
+                Some(bytes) => pictures.push((path.to_string_lossy().to_string(), bytes)),
+                None => self.open_path(path, cx),
             }
         }
         if !pictures.is_empty() {

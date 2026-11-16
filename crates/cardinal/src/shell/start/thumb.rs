@@ -267,8 +267,11 @@ impl Fit {
         }
     }
 
-    fn at(&self, p: Point) -> gpui::Point<Pixels> {
-        point(px(self.x + p.x * self.k), px(self.y + p.y * self.k))
+    fn at(&self, position: Point) -> gpui::Point<Pixels> {
+        point(
+            px(self.x + position.x * self.k),
+            px(self.y + position.y * self.k),
+        )
     }
 }
 
@@ -281,8 +284,8 @@ fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, win
         path_builder = path_builder.dash_array(&[px(3.0), px(3.0)]);
     }
     path_builder.move_to(fit.at(*first));
-    for p in rest {
-        path_builder.line_to(fit.at(*p));
+    for point in rest {
+        path_builder.line_to(fit.at(*point));
     }
     if closed {
         path_builder.close();
@@ -298,8 +301,8 @@ fn fill(fit: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
     };
     let mut path_builder = PathBuilder::fill();
     path_builder.move_to(fit.at(*first));
-    for p in rest {
-        path_builder.line_to(fit.at(*p));
+    for point in rest {
+        path_builder.line_to(fit.at(*point));
     }
     path_builder.close();
     if let Ok(path) = path_builder.build() {
@@ -311,17 +314,17 @@ fn fill(fit: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
 pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |b, _, window, _| {
-            let fit = Fit::new(b);
-            for m in sketch(kind) {
-                match m {
+        move |bounds, _, window, _| {
+            let fit = Fit::new(bounds);
+            for mark in sketch(kind) {
+                match mark {
                     Mark::Shape(glyph, rect) => {
-                        for p in glyphs::parts(glyph, rect) {
-                            let color = if p.solid { ink } else { paper };
-                            if p.closed {
-                                fill(&fit, &p.pts, color, window);
+                        for part in glyphs::parts(glyph, rect) {
+                            let color = if part.solid { ink } else { paper };
+                            if part.closed {
+                                fill(&fit, &part.pts, color, window);
                             }
-                            stroke(&fit, &p.pts, p.closed, p.dashed, ink, window);
+                            stroke(&fit, &part.pts, part.closed, part.dashed, ink, window);
                         }
                     }
                     Mark::Line(pts) => stroke(&fit, &pts, false, false, ink, window),
@@ -340,20 +343,20 @@ mod tests {
     #[test]
     fn sketches_stay_inside_their_box() {
         for kind in DiagramKind::ALL {
-            for m in sketch(kind) {
-                let pts = match m {
+            for mark in sketch(kind) {
+                let pts = match mark {
                     Mark::Shape(_, rect) => {
                         vec![
                             Point::new(rect.x, rect.y),
                             Point::new(rect.right(), rect.bottom()),
                         ]
                     }
-                    Mark::Line(p) | Mark::Dashed(p) => p,
+                    Mark::Line(points) | Mark::Dashed(points) => points,
                 };
-                for p in pts {
+                for point in pts {
                     assert!(
-                        p.x >= 0.0 && p.x <= W && p.y >= 0.0 && p.y <= H,
-                        "{kind:?} {p:?}"
+                        point.x >= 0.0 && point.x <= W && point.y >= 0.0 && point.y <= H,
+                        "{kind:?} {point:?}"
                     );
                 }
             }

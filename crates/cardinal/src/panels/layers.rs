@@ -37,10 +37,15 @@ fn count(diagram: &Diagram, index: usize) -> usize {
 }
 
 impl Workspace {
-    /// Runs `f` on the diagram as one undo step named `label`, then drops from the selection what can no longer be picked.
-    fn edit_layers(&mut self, label: &str, cx: &mut Context<Self>, f: impl FnOnce(&mut Diagram)) {
+    /// Runs `change` on the diagram as one undo step named `label`, then drops from the selection what can no longer be picked.
+    fn edit_layers(
+        &mut self,
+        label: &str,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Diagram),
+    ) {
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(label, f);
+        doc.edit(label, change);
         let diagram = &doc.diagram;
         let kept: Vec<_> = doc
             .selection
@@ -56,11 +61,11 @@ impl Workspace {
     /// Adds a layer in front of the others and makes it the one new elements go on.
     pub fn add_layer(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let n = doc.diagram.layers.len().max(1) + 1;
-        let name = tr!("side.layer_n", n = n);
+        let number = doc.diagram.layers.len().max(1) + 1;
+        let name = tr!("side.layer_n", n = number);
         let mut made = None;
-        self.edit_layers(tr!("side.edit.add_layer"), cx, |d| {
-            made = Some(d.add_layer(&name, tr!("side.layer_base")))
+        self.edit_layers(tr!("side.edit.add_layer"), cx, |diagram| {
+            made = Some(diagram.add_layer(&name, tr!("side.layer_base")))
         });
         if let Some(doc) = self.doc_mut() {
             doc.layer = made;
@@ -109,8 +114,8 @@ impl Workspace {
             cx.notify();
             return;
         }
-        self.edit_layers(tr!("side.edit.rename_layer"), cx, |d| {
-            if let Some(layer) = d.layers.iter_mut().find(|l| l.id == layer_rename.id) {
+        self.edit_layers(tr!("side.edit.rename_layer"), cx, |diagram| {
+            if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == layer_rename.id) {
                 layer.name = name;
             }
         });
@@ -140,8 +145,8 @@ impl Workspace {
                     .child(tr!("side.layers_none")),
             );
         }
-        for (i, l) in diagram.layers.iter().enumerate().rev() {
-            col = col.child(self.layer_row(tokens, diagram, i, on == Some(l.id), cx));
+        for (i, layer) in diagram.layers.iter().enumerate().rev() {
+            col = col.child(self.layer_row(tokens, diagram, i, on == Some(layer.id), cx));
         }
         let mut actions = div().pt(px(12.0)).flex().flex_wrap().gap(px(6.0)).child(
             ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
@@ -157,8 +162,8 @@ impl Workspace {
                             gpui_component::tooltip::Tooltip::new(tr!("side.layer_up")).build(w, cx)
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_layers(tr!("side.edit.move_layer"), cx, |d| {
-                                d.shift_layer(id, false)
+                            this.edit_layers(tr!("side.edit.move_layer"), cx, |diagram| {
+                                diagram.shift_layer(id, false)
                             })
                         })),
                 )
@@ -169,8 +174,8 @@ impl Workspace {
                                 .build(w, cx)
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_layers(tr!("side.edit.move_layer"), cx, |d| {
-                                d.shift_layer(id, true)
+                            this.edit_layers(tr!("side.edit.move_layer"), cx, |diagram| {
+                                diagram.shift_layer(id, true)
                             })
                         })),
                 )
@@ -181,8 +186,8 @@ impl Workspace {
                                 .build(w, cx)
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_layers(tr!("side.edit.delete_layer"), cx, |d| {
-                                d.remove_layer(id)
+                            this.edit_layers(tr!("side.edit.delete_layer"), cx, |diagram| {
+                                diagram.remove_layer(id)
                             })
                         })),
                 );
@@ -199,8 +204,8 @@ impl Workspace {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let ids = this.doc().map(|d| d.selection.clone()).unwrap_or_default();
-                        this.edit_layers(tr!("side.edit.move_to_layer"), cx, |d| {
-                            d.move_to_layer(&ids, id)
+                        this.edit_layers(tr!("side.edit.move_to_layer"), cx, |diagram| {
+                            diagram.move_to_layer(&ids, id)
                         });
                     })),
                 ),
@@ -218,23 +223,23 @@ impl Workspace {
         current: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let l = &diagram.layers[i];
-        let id = l.id;
+        let layer = &diagram.layers[i];
+        let id = layer.id;
         let hov = tokens.hover;
-        let eye = [IconName::Eye, IconName::EyeOff][l.hidden as usize];
-        let lock = [IconName::LockOpen, IconName::Lock][l.locked as usize];
+        let eye = [IconName::Eye, IconName::EyeOff][layer.hidden as usize];
+        let lock = [IconName::LockOpen, IconName::Lock][layer.locked as usize];
         let editing = self.layer_rename.as_ref().filter(|r| r.id == id);
         let name: AnyElement = match editing {
-            Some(r) => div()
+            Some(draft) => div()
                 .flex_1()
-                .child(Input::new(&r.input).small())
+                .child(Input::new(&draft.input).small())
                 .into_any_element(),
             None => div()
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .text_color([tokens.text, tokens.text_faint][l.hidden as usize])
-                .child(SharedString::from(l.name.clone()))
+                .text_color([tokens.text, tokens.text_faint][layer.hidden as usize])
+                .child(SharedString::from(layer.name.clone()))
                 .into_any_element(),
         };
         div()
@@ -263,16 +268,16 @@ impl Workspace {
                     tokens,
                     SharedString::from(format!("layer-eye-{}", id.0)),
                     eye,
-                    l.hidden,
+                    layer.hidden,
                 )
                 .tooltip(|w, cx| {
                     gpui_component::tooltip::Tooltip::new(tr!("side.layer_visible")).build(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.edit_layers(tr!("side.edit.layer_visibility"), cx, |d| {
-                        if let Some(l) = d.layers.iter_mut().find(|l| l.id == id) {
-                            l.hidden = !l.hidden;
+                    this.edit_layers(tr!("side.edit.layer_visibility"), cx, |diagram| {
+                        if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == id) {
+                            layer.hidden = !layer.hidden;
                         }
                     })
                 })),
@@ -282,15 +287,15 @@ impl Workspace {
                     tokens,
                     SharedString::from(format!("layer-lock-{}", id.0)),
                     lock,
-                    l.locked,
+                    layer.locked,
                 )
                 .tooltip(|w, cx| {
                     gpui_component::tooltip::Tooltip::new(tr!("side.layer_lock")).build(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.edit_layers(tr!("side.edit.layer_lock"), cx, |d| {
-                        if let Some(layer) = d.layers.iter_mut().find(|l| l.id == id) {
+                    this.edit_layers(tr!("side.edit.layer_lock"), cx, |diagram| {
+                        if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == id) {
                             layer.locked = !layer.locked;
                         }
                     })

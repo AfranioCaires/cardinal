@@ -169,11 +169,14 @@ impl Workspace {
         let rects = outline(doc).1;
         let shapes = canvas(
             |_, _, _| {},
-            move |b, _, window, _| {
-                for r in rects.iter() {
-                    let r = map.to_map(*r);
-                    let at = gpui::point(b.origin.x + px(r.x), b.origin.y + px(r.y));
-                    let size = gpui::size(px(r.w.max(2.0)), px(r.h.max(2.0)));
+            move |bounds, _, window, _| {
+                for rect in rects.iter() {
+                    let mapped = map.to_map(*rect);
+                    let at = gpui::point(
+                        bounds.origin.x + px(mapped.x),
+                        bounds.origin.y + px(mapped.y),
+                    );
+                    let size = gpui::size(px(mapped.w.max(2.0)), px(mapped.h.max(2.0)));
                     window.paint_quad(
                         gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)),
                     );

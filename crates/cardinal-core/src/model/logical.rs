@@ -37,8 +37,8 @@ pub struct Field {
     pub collapsed: bool,
 }
 
-fn is_zero(n: &u8) -> bool {
-    *n == 0
+fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 impl Field {
@@ -133,8 +133,8 @@ pub struct Constraint {
 /// assert_eq!(referential_action(" set  null "), "SET NULL");
 /// assert_eq!(referential_action("No Action"), "");
 /// ```
-pub fn referential_action(s: &str) -> String {
-    let text = s
+pub fn referential_action(action: &str) -> String {
+    let text = action
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -175,12 +175,18 @@ impl Table {
             .filter(|(_, f)| f.primary_key)
             .map(|(i, _)| i)
             .collect();
-        for c in self
+        for constraint in self
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::PrimaryKey)
         {
-            key.extend(c.fields.iter().copied().filter(|&i| i < self.fields.len()));
+            key.extend(
+                constraint
+                    .fields
+                    .iter()
+                    .copied()
+                    .filter(|&i| i < self.fields.len()),
+            );
         }
         key
     }

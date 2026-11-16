@@ -36,9 +36,9 @@ pub fn topics_from_markdown(text: &str) -> Option<Vec<Topic>> {
         }
     }
     let mut prev: Option<usize> = None;
-    for t in out.iter_mut() {
-        t.0 = t.0.min(prev.map_or(0, |p| p + 1));
-        prev = Some(t.0);
+    for topic in out.iter_mut() {
+        topic.0 = topic.0.min(prev.map_or(0, |p| p + 1));
+        prev = Some(topic.0);
     }
     (out.len() >= 2).then_some(out)
 }
@@ -104,9 +104,9 @@ pub fn markdown_from_mind(diagram: &Diagram) -> String {
         .elements
         .iter()
         .filter(|e| mind::is_topic(e) && !links.contains_key(&e.id));
-    for r in roots {
-        out.push_str(&format!("# {}\n\n", one_line(&r.text)));
-        let mut stack: Vec<(ElementId, usize)> = mind::children(diagram, &links, r.id)
+    for root in roots {
+        out.push_str(&format!("# {}\n\n", one_line(&root.text)));
+        let mut stack: Vec<(ElementId, usize)> = mind::children(diagram, &links, root.id)
             .into_iter()
             .rev()
             .map(|c| (c, 0))

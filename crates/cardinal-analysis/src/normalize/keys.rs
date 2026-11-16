@@ -18,16 +18,16 @@ pub fn attributes_of(fds: &[Fd]) -> Attrs {
 
 /// The attribute closure `x+`: every attribute functionally determined by `x` under `fds`.
 pub fn closure(x: &Attrs, fds: &[Fd]) -> Attrs {
-    let mut c = x.clone();
+    let mut closed = x.clone();
     loop {
-        let before = c.len();
-        for f in fds {
-            if f.lhs.is_subset(&c) {
-                c.extend(f.rhs.iter().cloned());
+        let before = closed.len();
+        for fd in fds {
+            if fd.lhs.is_subset(&closed) {
+                closed.extend(fd.rhs.iter().cloned());
             }
         }
-        if c.len() == before {
-            return c;
+        if closed.len() == before {
+            return closed;
         }
     }
 }
@@ -37,10 +37,10 @@ pub(super) fn check(attrs: &Attrs, fds: &[Fd]) -> Result<(), NormalizeError> {
     if attrs.is_empty() {
         return Err(NormalizeError::NoAttributes);
     }
-    for f in fds {
-        if let Some(text) = f.lhs.iter().chain(&f.rhs).find(|a| !attrs.contains(*a)) {
+    for fd in fds {
+        if let Some(text) = fd.lhs.iter().chain(&fd.rhs).find(|a| !attrs.contains(*a)) {
             return Err(NormalizeError::UnknownAttribute {
-                fd: format_fd(f),
+                fd: format_fd(fd),
                 attr: text.clone(),
             });
         }
@@ -48,35 +48,35 @@ pub(super) fn check(attrs: &Attrs, fds: &[Fd]) -> Result<(), NormalizeError> {
     Ok(())
 }
 
-/// Calls `f` with each `k`-element subset of `items`, in lexicographic index order. Stops and returns `false` as soon as `f` returns `false`.
+/// Calls `visit` with each `k`-element subset of `items`, in lexicographic index order. Stops and returns `false` as soon as `visit` returns `false`.
 pub(super) fn combinations<T: Clone>(
     items: &[T],
     k: usize,
-    f: &mut dyn FnMut(&[T]) -> bool,
+    visit: &mut dyn FnMut(&[T]) -> bool,
 ) -> bool {
     fn go<T: Clone>(
         items: &[T],
         k: usize,
         start: usize,
         cur: &mut Vec<T>,
-        f: &mut dyn FnMut(&[T]) -> bool,
+        visit: &mut dyn FnMut(&[T]) -> bool,
     ) -> bool {
         if cur.len() == k {
-            return f(cur);
+            return visit(cur);
         }
         for i in start..items.len() {
             if items.len() - i < k - cur.len() {
                 break;
             }
             cur.push(items[i].clone());
-            if !go(items, k, i + 1, cur, f) {
+            if !go(items, k, i + 1, cur, visit) {
                 return false;
             }
             cur.pop();
         }
         true
     }
-    go(items, k, 0, &mut Vec::new(), f)
+    go(items, k, 0, &mut Vec::new(), visit)
 }
 
 /// Candidate keys of the relation, smallest first. Uses [`DEFAULT_LIMIT`].
@@ -139,43 +139,43 @@ pub fn candidate_keys_with_limit(
 
 /// A minimal (canonical) cover of `fds`: single-attribute right sides, no extraneous left-side attribute and no redundant dependency. The result is sorted and deterministic.
 pub fn minimal_cover(fds: &[Fd]) -> Vec<Fd> {
-    let mut g: Vec<Fd> = Vec::new();
-    for f in fds {
-        for a in f.rhs.difference(&f.lhs) {
-            g.push(Fd {
-                lhs: f.lhs.clone(),
-                rhs: [a.clone()].into(),
+    let mut cover: Vec<Fd> = Vec::new();
+    for fd in fds {
+        for attr in fd.rhs.difference(&fd.lhs) {
+            cover.push(Fd {
+                lhs: fd.lhs.clone(),
+                rhs: [attr.clone()].into(),
             });
         }
     }
-    g.sort();
-    g.dedup();
-    for i in 0..g.len() {
-        let mut lhs = g[i].lhs.clone();
-        for a in g[i].lhs.iter() {
+    cover.sort();
+    cover.dedup();
+    for i in 0..cover.len() {
+        let mut lhs = cover[i].lhs.clone();
+        for attr in cover[i].lhs.iter() {
             if lhs.len() <= 1 {
                 break;
             }
             let mut smaller = lhs.clone();
-            smaller.remove(a);
-            if closure(&smaller, &g).is_superset(&g[i].rhs) {
+            smaller.remove(attr);
+            if closure(&smaller, &cover).is_superset(&cover[i].rhs) {
                 lhs = smaller;
             }
         }
-        g[i].lhs = lhs;
+        cover[i].lhs = lhs;
     }
-    g.sort();
-    g.dedup();
+    cover.sort();
+    cover.dedup();
     let mut i = 0;
-    while i < g.len() {
-        let fd = g.remove(i);
-        if closure(&fd.lhs, &g).is_superset(&fd.rhs) {
+    while i < cover.len() {
+        let fd = cover.remove(i);
+        if closure(&fd.lhs, &cover).is_superset(&fd.rhs) {
             continue;
         }
-        g.insert(i, fd);
+        cover.insert(i, fd);
         i += 1;
     }
-    g
+    cover
 }
 
 /// Groups dependencies with equal left sides into one with the union of their right sides.
@@ -183,10 +183,10 @@ pub fn merge_lhs(fds: &[Fd]) -> Vec<Fd> {
     let mut out: Vec<Fd> = Vec::new();
     let mut sorted = fds.to_vec();
     sorted.sort();
-    for f in sorted {
+    for fd in sorted {
         match out.last_mut() {
-            Some(l) if l.lhs == f.lhs => l.rhs.extend(f.rhs),
-            _ => out.push(f),
+            Some(last) if last.lhs == fd.lhs => last.rhs.extend(fd.rhs),
+            _ => out.push(fd),
         }
     }
     out
@@ -197,25 +197,25 @@ pub(super) fn is_superkey(x: &Attrs, attrs: &Attrs, fds: &[Fd]) -> bool {
     closure(x, fds).is_superset(attrs)
 }
 
-/// Reduces `r` to a minimal key by dropping attributes while the closure still covers `r`. Which key is found depends on the attribute order.
-pub(super) fn some_key(r: &Attrs, fds: &[Fd]) -> Attrs {
-    let mut k = r.clone();
-    for a in r {
+/// Reduces `relation` to a minimal key by dropping attributes while the closure still covers `relation`. Which key is found depends on the attribute order.
+pub(super) fn some_key(relation: &Attrs, fds: &[Fd]) -> Attrs {
+    let mut k = relation.clone();
+    for attr in relation {
         let mut smaller = k.clone();
-        smaller.remove(a);
-        if closure(&smaller, fds).is_superset(r) {
+        smaller.remove(attr);
+        if closure(&smaller, fds).is_superset(relation) {
             k = smaller;
         }
     }
     k
 }
 
-/// The dependencies of `cover` that mention only attributes of `r`, merged by left side.
-pub(super) fn cover_inside(r: &Attrs, cover: &[Fd]) -> Vec<Fd> {
+/// The dependencies of `cover` that mention only attributes of `relation`, merged by left side.
+pub(super) fn cover_inside(relation: &Attrs, cover: &[Fd]) -> Vec<Fd> {
     merge_lhs(
         &cover
             .iter()
-            .filter(|f| f.lhs.is_subset(r) && f.rhs.is_subset(r))
+            .filter(|f| f.lhs.is_subset(relation) && f.rhs.is_subset(relation))
             .cloned()
             .collect::<Vec<_>>(),
     )

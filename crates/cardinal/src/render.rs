@@ -10,7 +10,7 @@
 /// Pictures of network devices and zone frames.
 pub mod devices;
 /// Windows bitmaps of exported images, for the clipboard.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(windows, test))]
 pub mod dib;
 /// The diagram stored inside exported images, and reading it back.
 pub mod embed;

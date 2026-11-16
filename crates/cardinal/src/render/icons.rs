@@ -109,20 +109,20 @@ pub fn icon(icon: Icon, bounds: Rect) -> Vec<Part> {
         .collect();
     for &(cx, cy, rx, ry) in circles(icon) {
         let ring = (0..24)
-            .map(|k| {
-                let a = k as f32 / 24.0 * TAU;
-                at(cx + rx * a.cos(), cy + ry * a.sin())
+            .map(|step| {
+                let angle = step as f32 / 24.0 * TAU;
+                at(cx + rx * angle.cos(), cy + ry * angle.sin())
             })
             .collect();
         out.push(outline(ring, true));
     }
     match icon {
-        Icon::Gear => out.extend((0..8).map(|k| {
-            let a = k as f32 / 8.0 * TAU;
+        Icon::Gear => out.extend((0..8).map(|step| {
+            let angle = step as f32 / 8.0 * TAU;
             outline(
                 vec![
-                    at(0.5 + 0.33 * a.cos(), 0.5 + 0.33 * a.sin()),
-                    at(0.5 + 0.47 * a.cos(), 0.5 + 0.47 * a.sin()),
+                    at(0.5 + 0.33 * angle.cos(), 0.5 + 0.33 * angle.sin()),
+                    at(0.5 + 0.47 * angle.cos(), 0.5 + 0.47 * angle.sin()),
                 ],
                 false,
             )

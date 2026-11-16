@@ -11,20 +11,20 @@ use crate::kinds::TreeAxis;
 use crate::model::*;
 
 fn parallel_offset(diagram: &Diagram, le: &Element, line: &Line) -> f32 {
-    let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
+    let (Some(source), Some(target)) = (line.a.element, line.line_end.element) else {
         return 0.0;
     };
-    let key = if a <= element_id {
-        (a, element_id)
+    let key = if source <= target {
+        (source, target)
     } else {
-        (element_id, a)
+        (target, source)
     };
     let peers: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| {
             e.line().is_some_and(|x| {
-                x.points.len() <= 2 && matches!((x.a.element, x.line_end.element), (Some(p), Some(q)) if (if p <= q { (p, q) } else { (q, p) }) == key)
+                x.points.len() <= 2 && matches!((x.a.element, x.line_end.element), (Some(from), Some(to)) if (if from <= to { (from, to) } else { (to, from) }) == key)
             })
         })
         .map(|e| e.id)
@@ -33,7 +33,7 @@ fn parallel_offset(diagram: &Diagram, le: &Element, line: &Line) -> f32 {
         return 0.0;
     }
     let i = peers.iter().position(|&x| x == le.id).unwrap_or(0) as f32;
-    let sign = if a <= element_id { 1.0 } else { -1.0 };
+    let sign = if source <= target { 1.0 } else { -1.0 };
     (i - (peers.len() as f32 - 1.0) / 2.0) * 16.0 * sign
 }
 
@@ -73,15 +73,15 @@ fn square_attribute(
 }
 
 fn composite_branch(ea: Option<&Element>, eb: Option<&Element>) -> Option<Vec<Point>> {
-    let (a, element) = (ea?, eb?);
+    let (source, target) = (ea?, eb?);
     let both = matches!(
-        (&a.kind, &element.kind),
+        (&source.kind, &target.kind),
         (ElementKind::Attribute(_), ElementKind::Attribute(_))
     );
     if !both {
         return None;
     }
-    let (ra, rb) = (attribute_circle(a), attribute_circle(element));
+    let (ra, rb) = (attribute_circle(source), attribute_circle(target));
     let a_on_top = ra.center().y < rb.center().y;
     let (top, low) = if a_on_top { (ra, rb) } else { (rb, ra) };
     let (tc, lc) = (top.center(), low.center());
@@ -165,12 +165,12 @@ fn route_now(diagram: &Diagram, le: &Element) -> Vec<Point> {
     }
     let mut pts = line.points.clone();
     if pts.len() < 2 {
-        let a = ea.map(anchor).unwrap_or_default();
-        let point = eb.map(anchor).unwrap_or_default();
-        pts = vec![a, point];
+        let start = ea.map(anchor).unwrap_or_default();
+        let end = eb.map(anchor).unwrap_or_default();
+        pts = vec![start, end];
     }
-    let n = pts.len();
-    if n == 2 {
+    let count = pts.len();
+    if count == 2 {
         let ca = ea.map(anchor).unwrap_or(pts[0]);
         let cb = eb.map(anchor).unwrap_or(pts[1]);
         if let Some(branch) = composite_branch(ea, eb) {
@@ -192,7 +192,7 @@ fn route_now(diagram: &Diagram, le: &Element) -> Vec<Point> {
     }
     for (end, near, el, other) in [
         (0usize, 1usize, ea, line.line_end.element),
-        (n - 1, n - 2, eb, line.a.element),
+        (count - 1, count - 2, eb, line.a.element),
     ] {
         let Some(element) = el else { continue };
         let bounds = drawn_bounds(element);
@@ -250,24 +250,28 @@ pub fn card_end(diagram: &Diagram, card_label: &CardLabel) -> Option<(Vec<Point>
 fn twin_side(diagram: &Diagram, card_label: &CardLabel, pts: &[Point], flat: bool) -> Option<f32> {
     let me = diagram.get(card_label.line?)?;
     let line = me.line()?;
-    let (a, element_id) = (line.a.element?, line.line_end.element?);
-    let twin = diagram.lines_of(a).find(|e| {
+    let (source, target) = (line.a.element?, line.line_end.element?);
+    let twin = diagram.lines_of(source).find(|e| {
         e.id != me.id
             && e.line().is_some_and(|t| {
-                (t.a.element == Some(a) && t.line_end.element == Some(element_id))
-                    || (t.a.element == Some(element_id) && t.line_end.element == Some(a))
+                (t.a.element == Some(source) && t.line_end.element == Some(target))
+                    || (t.a.element == Some(target) && t.line_end.element == Some(source))
             })
     })?;
-    let mid = |p: &[Point]| {
-        let (s, e) = (p[0], p[p.len() - 1]);
-        Point::new((s.x + e.x) / 2.0, (s.y + e.y) / 2.0)
+    let mid = |points: &[Point]| {
+        let (start, end) = (points[0], points[points.len() - 1]);
+        Point::new((start.x + end.x) / 2.0, (start.y + end.y) / 2.0)
     };
     let other = route(diagram, twin);
     if other.len() < 2 {
         return None;
     }
-    let (m, point) = (mid(pts), mid(&other));
-    let gap = if flat { point.y - m.y } else { m.x - point.x };
+    let (middle, twin_middle) = (mid(pts), mid(&other));
+    let gap = if flat {
+        twin_middle.y - middle.y
+    } else {
+        middle.x - twin_middle.x
+    };
     (gap.abs() > 0.5).then(|| gap.signum())
 }
 
@@ -288,12 +292,12 @@ pub fn card_rect(diagram: &Diagram, ce: &Element) -> Rect {
     let Some((pts, at_b)) = card_end(diagram, card_label) else {
         return Rect::new(ce.bounds.x, ce.bounds.y, w, h);
     };
-    let (p, point) = if at_b {
+    let (end, next) = if at_b {
         (pts[pts.len() - 1], pts[pts.len() - 2])
     } else {
         (pts[0], pts[1])
     };
-    let (dx, dy) = (point.x - p.x, point.y - p.y);
+    let (dx, dy) = (next.x - end.x, next.y - end.y);
     let len = (dx * dx + dy * dy).sqrt().max(1e-3);
     let (ux, uy) = (dx / len, dy / len);
     let along = 6.0
@@ -317,7 +321,7 @@ pub fn card_rect(diagram: &Diagram, ce: &Element) -> Rect {
     } else {
         w / 2.0 + 3.0
     };
-    let cx = p.x + ux * along + nx * off;
-    let cy = p.y + uy * along + ny * off;
+    let cx = end.x + ux * along + nx * off;
+    let cy = end.y + uy * along + ny * off;
     Rect::new(cx - w / 2.0, cy - h / 2.0, w, h)
 }

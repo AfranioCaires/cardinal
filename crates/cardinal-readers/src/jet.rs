@@ -48,9 +48,9 @@ impl<'a> Db<'a> {
         })
     }
 
-    fn page(&self, n: usize) -> Option<&'a [u8]> {
+    fn page(&self, index: usize) -> Option<&'a [u8]> {
         self.bytes
-            .get(n * self.format.page..(n + 1) * self.format.page)
+            .get(index * self.format.page..(index + 1) * self.format.page)
     }
 
     /// The user tables and the page holding each one's definition.
@@ -65,9 +65,9 @@ impl<'a> Db<'a> {
         cat.rows
             .iter()
             .filter(|r| r.get(ty).and_then(Value::int) == Some(1))
-            .filter_map(|r| {
-                let text = r.get(name)?.text()?;
-                let page = (r.get(id)?.int()? & 0x00ff_ffff) as usize;
+            .filter_map(|row| {
+                let text = row.get(name)?.text()?;
+                let page = (row.get(id)?.int()? & 0x00ff_ffff) as usize;
                 Some((text, page))
             })
             .collect()
@@ -83,8 +83,8 @@ impl<'a> Db<'a> {
     }
 
     /// The definition at page `n`, continued on the pages it links to.
-    fn definition(&self, n: usize) -> Option<Vec<u8>> {
-        let first = self.page(n)?;
+    fn definition(&self, index: usize) -> Option<Vec<u8>> {
+        let first = self.page(index)?;
         if first[0] != 0x02 {
             return None;
         }
@@ -141,17 +141,17 @@ impl<'a> Db<'a> {
             });
             at += entry;
         }
-        for c in cols.iter_mut() {
+        for column in cols.iter_mut() {
             if j4 {
-                let n = le16(def, at) as usize;
-                let raw = def.get(at + 2..at + 2 + n)?;
-                c.name = utf16(raw);
-                at += 2 + n;
+                let name_len = le16(def, at) as usize;
+                let raw = def.get(at + 2..at + 2 + name_len)?;
+                column.name = utf16(raw);
+                at += 2 + name_len;
             } else {
-                let n = *def.get(at)? as usize;
-                let raw = def.get(at + 1..at + 1 + n)?;
-                c.name = cp1252(raw);
-                at += 1 + n;
+                let name_len = *def.get(at)? as usize;
+                let raw = def.get(at + 1..at + 1 + name_len)?;
+                column.name = cp1252(raw);
+                at += 1 + name_len;
             }
         }
         Some(cols)
@@ -162,8 +162,10 @@ impl<'a> Db<'a> {
         let cols = self.columns(&def)?;
         let mut rows = Vec::new();
         let pages = self.bytes.len() / self.format.page;
-        for n in 1..pages {
-            let Some(bytes) = self.page(n) else { break };
+        for page_index in 1..pages {
+            let Some(bytes) = self.page(page_index) else {
+                break;
+            };
             if bytes[0] != 0x01 || le32(bytes, 4) as usize != tdef {
                 continue;
             }
@@ -174,7 +176,7 @@ impl<'a> Db<'a> {
                 if off & 0x8000 != 0 {
                     continue;
                 }
-                let Some((pg, start, end)) = self.row_bounds(bytes, n, i, first) else {
+                let Some((pg, start, end)) = self.row_bounds(bytes, page_index, i, first) else {
                     continue;
                 };
                 if off & 0x4000 != 0 {
@@ -186,13 +188,13 @@ impl<'a> Db<'a> {
                     else {
                         continue;
                     };
-                    if let Some(r) = self.crack(pg2, s2, e2, &cols) {
-                        rows.push(r);
+                    if let Some(row) = self.crack(pg2, s2, e2, &cols) {
+                        rows.push(row);
                     }
                     continue;
                 }
-                if let Some(r) = self.crack(pg, start, end, &cols) {
-                    rows.push(r);
+                if let Some(row) = self.crack(pg, start, end, &cols) {
+                    rows.push(row);
                 }
             }
         }
@@ -206,7 +208,7 @@ impl<'a> Db<'a> {
     fn row_bounds(
         &self,
         bytes: &'a [u8],
-        _n: usize,
+        _page: usize,
         i: usize,
         first: usize,
     ) -> Option<(&'a [u8], usize, usize)> {
@@ -264,25 +266,27 @@ impl<'a> Db<'a> {
         }
         let fixed_base = start + if j4 { 2 } else { 1 };
         let mut out = Vec::with_capacity(cols.len());
-        for c in cols {
-            if c.ty == 0x01 {
-                out.push(Value::Int(present(c.num) as i64));
+        for column in cols {
+            if column.ty == 0x01 {
+                out.push(Value::Int(present(column.num) as i64));
                 continue;
             }
-            if !present(c.num) {
+            if !present(column.num) {
                 out.push(Value::Null);
                 continue;
             }
-            let data = if c.fixed {
-                pg.get(fixed_base + c.fixed_offset..fixed_base + c.fixed_offset + c.len)
-            } else if c.var_index < var_cols {
-                let a = start + var_offsets[c.var_index];
-                let b = start + var_offsets[c.var_index + 1];
-                pg.get(a..b.max(a))
+            let data = if column.fixed {
+                pg.get(
+                    fixed_base + column.fixed_offset..fixed_base + column.fixed_offset + column.len,
+                )
+            } else if column.var_index < var_cols {
+                let data_start = start + var_offsets[column.var_index];
+                let data_end = start + var_offsets[column.var_index + 1];
+                pg.get(data_start..data_end.max(data_start))
             } else {
                 None
             };
-            out.push(data.map_or(Value::Null, |d| self.value(c.ty, d)));
+            out.push(data.map_or(Value::Null, |d| self.value(column.ty, d)));
         }
         Some(out)
     }
@@ -299,14 +303,14 @@ impl<'a> Db<'a> {
                     as f64,
             ),
             0x05 | 0x07 | 0x08 => {
-                let b: [u8; 8] = bytes
+                let raw: [u8; 8] = bytes
                     .get(0..8)
                     .and_then(|b| b.try_into().ok())
                     .unwrap_or([0; 8]);
                 if ty == 0x05 {
-                    Value::Real(i64::from_le_bytes(b) as f64 / 10000.0)
+                    Value::Real(i64::from_le_bytes(raw) as f64 / 10000.0)
                 } else {
-                    Value::Real(f64::from_le_bytes(b))
+                    Value::Real(f64::from_le_bytes(raw))
                 }
             }
             0x0A => Value::Text(self.text(bytes)),
@@ -316,27 +320,27 @@ impl<'a> Db<'a> {
         }
     }
 
-    fn text(&self, d: &[u8]) -> String {
+    fn text(&self, data: &[u8]) -> String {
         if !self.format.jet4 {
-            return cp1252(d);
+            return cp1252(data);
         }
-        if d.starts_with(&[0xff, 0xfe]) {
+        if data.starts_with(&[0xff, 0xfe]) {
             // Compressed: one byte per character until a zero byte switches to two bytes per character.
             let mut out = String::new();
             let mut compressed = true;
             let mut i = 2;
-            while i < d.len() {
-                if d[i] == 0 {
+            while i < data.len() {
+                if data[i] == 0 {
                     compressed = !compressed;
                     i += 1;
                     continue;
                 }
                 if compressed {
-                    out.push(d[i] as char);
+                    out.push(data[i] as char);
                     i += 1;
-                } else if i + 1 < d.len() {
+                } else if i + 1 < data.len() {
                     out.push(
-                        char::from_u32(u16::from_le_bytes([d[i], d[i + 1]]) as u32)
+                        char::from_u32(u16::from_le_bytes([data[i], data[i + 1]]) as u32)
                             .unwrap_or('\u{fffd}'),
                     );
                     i += 2;
@@ -346,7 +350,7 @@ impl<'a> Db<'a> {
             }
             return out;
         }
-        utf16(d)
+        utf16(data)
     }
 
     /// The bytes of a memo or OLE field: inline, on one long value page, or chained across several.
@@ -362,17 +366,17 @@ impl<'a> Db<'a> {
         let (mut row, mut page) = (bytes[4] as usize, le24(bytes, 5) as usize);
         let mut out = Vec::new();
         if head & 0x4000_0000 != 0 {
-            if let Some((p, s, e)) = self.row_at(page, row) {
-                out.extend(p[s..=e].iter().take(len));
+            if let Some((row_page, row_start, row_end)) = self.row_at(page, row) {
+                out.extend(row_page[row_start..=row_end].iter().take(len));
             }
             return out;
         }
         let mut hops = 0;
         while page != 0 && out.len() < len && hops < 100_000 {
-            let Some((bytes, s, e)) = self.row_at(page, row) else {
+            let Some((bytes, row_start, row_end)) = self.row_at(page, row) else {
                 break;
             };
-            let chunk = &bytes[s..=e];
+            let chunk = &bytes[row_start..=row_end];
             if chunk.len() < 4 {
                 break;
             }
@@ -420,9 +424,9 @@ mod tests {
 
     #[test]
     fn recognizes_jet() {
-        let mut h = vec![0u8; 64];
-        h[4..19].copy_from_slice(b"Standard Jet DB");
-        assert!(is_jet(&h));
+        let mut header = vec![0u8; 64];
+        header[4..19].copy_from_slice(b"Standard Jet DB");
+        assert!(is_jet(&header));
         assert!(!is_jet(b"SQLite format 3\0"));
         assert_eq!(cp1252(b"a\x80\xe9"), "a€é");
     }

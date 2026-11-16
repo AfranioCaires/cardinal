@@ -44,7 +44,7 @@ fn geometry(text: &str) -> HashMap<&str, f32> {
 
 /// One diagram: elements with `geometry` and the `subject` they show. Connectors are drawn between the
 /// elements their relations join.
-fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
+fn page(dg: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Page {
     let props = dg.child("properties");
     let name = props.and_then(|p| p.attr("name")).unwrap_or("").to_string();
     let kind = build::kind_from_name(props.and_then(|p| p.attr("type")).unwrap_or(""))
@@ -60,49 +60,57 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
         let Some(subject) = el.attr("subject") else {
             continue;
         };
-        let g = geometry(el.attr("geometry").unwrap_or(""));
-        if let (Some(l), Some(t), Some(r), Some(b)) =
-            (g.get("Left"), g.get("Top"), g.get("Right"), g.get("Bottom"))
-        {
-            if m.get(subject).is_some() {
+        let sides = geometry(el.attr("geometry").unwrap_or(""));
+        if let (Some(left), Some(top), Some(right), Some(bottom)) = (
+            sides.get("Left"),
+            sides.get("Top"),
+            sides.get("Right"),
+            sides.get("Bottom"),
+        ) {
+            if model.get(subject).is_some() {
                 by_model.insert(subject.to_string(), nodes.len());
                 nodes.push(NodeView {
                     model: Some(subject.to_string()),
-                    rect: Rect::new(*l, t.abs().min(b.abs()), r - l, (b.abs() - t.abs()).abs()),
+                    rect: Rect::new(
+                        *left,
+                        top.abs().min(bottom.abs()),
+                        right - left,
+                        (bottom.abs() - top.abs()).abs(),
+                    ),
                     ..NodeView::default()
                 });
             }
-        } else if m.get(subject).is_some() {
+        } else if model.get(subject).is_some() {
             edge_ids.push(subject.to_string());
         }
     }
     // EA lists only some connectors; every relation between two elements on the diagram is drawn.
-    for e in m.order.iter().filter_map(|i| m.get(i)) {
-        if is_relation(&e.kind) && !edge_ids.contains(&e.id) {
-            let (a, b) = ends_of(e);
-            if a.is_some_and(|a| by_model.contains_key(&a))
-                && b.is_some_and(|b| by_model.contains_key(&b))
+    for element in model.order.iter().filter_map(|i| model.get(i)) {
+        if is_relation(&element.kind) && !edge_ids.contains(&element.id) {
+            let (source, target) = ends_of(element);
+            if source.is_some_and(|a| by_model.contains_key(&a))
+                && target.is_some_and(|b| by_model.contains_key(&b))
             {
-                edge_ids.push(e.id.clone());
+                edge_ids.push(element.id.clone());
             }
         }
     }
     let edges = edge_ids
         .iter()
-        .filter_map(|i| m.get(i))
-        .map(|e| {
-            let (a, b) = ends_of(e);
+        .filter_map(|i| model.get(i))
+        .map(|element| {
+            let (source, target) = ends_of(element);
             EdgeView {
-                model: Some(e.id.clone()),
-                from: a.and_then(|a| by_model.get(&a).copied()),
-                to: b.and_then(|b| by_model.get(&b).copied()),
+                model: Some(element.id.clone()),
+                from: source.and_then(|a| by_model.get(&a).copied()),
+                to: target.and_then(|b| by_model.get(&b).copied()),
                 ..EdgeView::default()
             }
         })
         .collect::<Vec<_>>();
     Page {
         name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
+        diagram: draw(model, kind, &name, &nodes, &edges, warnings),
     }
 }
 

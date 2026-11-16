@@ -39,9 +39,9 @@ impl Font {
         Font::ALL.iter().find(|f| f.0 == self).map_or("F1", |f| f.1)
     }
 
-    pub(super) fn width(self, c: char) -> f32 {
-        let c = cardinal_core::text::base_letter(c);
-        let i = (c as usize).wrapping_sub(32);
+    pub(super) fn width(self, character: char) -> f32 {
+        let character = cardinal_core::text::base_letter(character);
+        let i = (character as usize).wrapping_sub(32);
         match self {
             Font::Mono => 600.0,
             Font::Bold => HELVETICA_BOLD.get(i).copied().unwrap_or(611) as f32,
@@ -89,15 +89,18 @@ pub(super) fn pdf_string(text: &str) -> Vec<u8> {
         ('—', 0x97),
     ];
     let mut out = vec![b'('];
-    for c in text.chars() {
-        let b = match c as u32 {
-            0x20..=0x7E | 0xA0..=0xFF => c as u32 as u8,
-            _ => EXTRA.iter().find(|e| e.0 == c).map_or(b'?', |e| e.1),
+    for character in text.chars() {
+        let byte = match character as u32 {
+            0x20..=0x7E | 0xA0..=0xFF => character as u32 as u8,
+            _ => EXTRA
+                .iter()
+                .find(|e| e.0 == character)
+                .map_or(b'?', |e| e.1),
         };
-        if matches!(b, b'(' | b')' | b'\\') {
+        if matches!(byte, b'(' | b')' | b'\\') {
             out.push(b'\\');
         }
-        out.push(b);
+        out.push(byte);
     }
     out.push(b')');
     out

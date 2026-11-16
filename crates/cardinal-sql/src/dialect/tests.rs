@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn names_and_labels() {
-    for d in Dialect::ALL {
-        assert_eq!(Dialect::from_name(d.name()), Some(d));
-        assert!(!d.label().is_empty());
+    for dialect in Dialect::ALL {
+        assert_eq!(Dialect::from_name(dialect.name()), Some(dialect));
+        assert!(!dialect.label().is_empty());
     }
     assert_eq!(
         serde_json::to_string(&Dialect::SqlServer).unwrap(),

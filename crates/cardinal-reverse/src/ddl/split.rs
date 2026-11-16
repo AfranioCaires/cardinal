@@ -24,17 +24,20 @@ pub(super) fn split(sql: &str) -> Vec<Chunk> {
     let mut start: Option<usize> = None;
     let mut i = 0;
     let push = |cur: &mut String, start: &mut Option<usize>, out: &mut Vec<Chunk>| {
-        if let Some(l) = start.take() {
-            let t = cur.trim().to_string();
-            if !t.is_empty() {
-                out.push(Chunk { text: t, line: l });
+        if let Some(first_line) = start.take() {
+            let text = cur.trim().to_string();
+            if !text.is_empty() {
+                out.push(Chunk {
+                    text,
+                    line: first_line,
+                });
             }
         }
         cur.clear();
     };
     let mut at_line_start = true;
     while i < chars.len() {
-        let c = chars[i];
+        let current = chars[i];
         if at_line_start {
             let rest: String = chars[i..].iter().take_while(|c| **c != '\n').collect();
             if rest.trim().eq_ignore_ascii_case("go") {
@@ -60,7 +63,7 @@ pub(super) fn split(sql: &str) -> Vec<Chunk> {
                 *i += 1;
             }
         };
-        match c {
+        match current {
             '-' if next == Some('-') => {
                 while i < chars.len() && chars[i] != '\n' {
                     cur.push(chars[i]);
@@ -76,8 +79,8 @@ pub(super) fn split(sql: &str) -> Vec<Chunk> {
             }
             '\'' | '"' | '`' | '[' => {
                 start.get_or_insert(line);
-                let close = if c == '[' { ']' } else { c };
-                cur.push(c);
+                let close = if current == '[' { ']' } else { current };
+                cur.push(current);
                 i += 1;
                 take_until(&mut cur, &mut i, &mut line, &close.to_string());
                 continue;
@@ -107,10 +110,10 @@ pub(super) fn split(sql: &str) -> Vec<Chunk> {
             }
             _ => {}
         }
-        if !c.is_whitespace() {
+        if !current.is_whitespace() {
             start.get_or_insert(line);
         }
-        cur.push(c);
+        cur.push(current);
         i += 1;
     }
     push(&mut cur, &mut start, &mut out);

@@ -69,13 +69,13 @@ impl Tree {
     fn of(diagram: &Diagram, nodes: &[ElementId], horizontal: bool) -> Tree {
         let set: HashSet<ElementId> = nodes.iter().copied().collect();
         let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
-        for l in diagram.elements.iter().filter_map(|e| e.line()) {
-            let (Some(a), Some(b)) = (l.a.element, l.line_end.element) else {
+        for line in diagram.elements.iter().filter_map(|e| e.line()) {
+            let (Some(source), Some(target)) = (line.a.element, line.line_end.element) else {
                 continue;
             };
-            let known = set.contains(&a) && set.contains(&b) && a != b;
-            if known && !parent.contains_key(&b) && !ancestor(&parent, b, a) {
-                parent.insert(b, a);
+            let known = set.contains(&source) && set.contains(&target) && source != target;
+            if known && !parent.contains_key(&target) && !ancestor(&parent, target, source) {
+                parent.insert(target, source);
             }
         }
         let key = |id: &ElementId| {
@@ -123,15 +123,15 @@ impl Tree {
 
     /// Breadth of the subtree under `id`.
     fn span(&self, id: ElementId, gaps: &Gaps, memo: &mut HashMap<ElementId, f32>) -> f32 {
-        if let Some(s) = memo.get(&id) {
-            return *s;
+        if let Some(breadth) = memo.get(&id) {
+            return *breadth;
         }
         let kids = self.kids(id);
         let below: f32 = kids.iter().map(|k| self.span(*k, gaps, memo)).sum::<f32>()
             + gaps.sibling * kids.len().saturating_sub(1) as f32;
-        let s = below.max(self.size[&id].0);
-        memo.insert(id, s);
-        s
+        let breadth = below.max(self.size[&id].0);
+        memo.insert(id, breadth);
+        breadth
     }
 
     /// The top-left corner of every node, in layout units with the first root's subtree starting at zero.
@@ -152,19 +152,19 @@ impl Tree {
         }
         let mut level_at = Vec::with_capacity(levels.len());
         let mut acc = 0.0;
-        for l in &levels {
+        for height in &levels {
             level_at.push(acc);
-            acc += l + gaps.level;
+            acc += height + gaps.level;
         }
         let mut centers: HashMap<ElementId, f32> = HashMap::new();
         let mut start = 0.0;
-        for r in &self.roots {
-            self.center(*r, start, gaps, &mut memo, &mut centers);
-            start += self.span(*r, gaps, &mut memo) + gaps.sibling * 2.0;
+        for root in &self.roots {
+            self.center(*root, start, gaps, &mut memo, &mut centers);
+            start += self.span(*root, gaps, &mut memo) + gaps.sibling * 2.0;
         }
-        for (id, c) in centers {
+        for (id, center) in centers {
             let (breadth, _) = self.size[&id];
-            let along = c - breadth / 2.0;
+            let along = center - breadth / 2.0;
             let across = level_at[depth_of[&id]];
             let point =
                 [Point::new(along, across), Point::new(across, along)][self.horizontal as usize];
@@ -188,26 +188,26 @@ impl Tree {
         let mut at = start + (span - below) / 2.0;
         let mut ends = (None, 0.0);
         for k in kids {
-            let c = self.center(*k, at, gaps, memo, centers);
-            ends = (ends.0.or(Some(c)), c);
+            let child_center = self.center(*k, at, gaps, memo, centers);
+            ends = (ends.0.or(Some(child_center)), child_center);
             at += self.span(*k, gaps, memo) + gaps.sibling;
         }
-        let c = ends
+        let center = ends
             .0
             .map_or(start + span / 2.0, |first| (first + ends.1) / 2.0);
-        centers.insert(id, c);
-        c
+        centers.insert(id, center);
+        center
     }
 }
 
-/// Whether `a` is `b` or one of its ancestors under `parent`.
-fn ancestor(parent: &HashMap<ElementId, ElementId>, a: ElementId, element_id: ElementId) -> bool {
-    let mut at = Some(element_id);
-    while let Some(element_id) = at {
-        if element_id == a {
+/// Whether `candidate` is `node` or one of its ancestors under `parent`.
+fn ancestor(parent: &HashMap<ElementId, ElementId>, candidate: ElementId, node: ElementId) -> bool {
+    let mut at = Some(node);
+    while let Some(current) = at {
+        if current == candidate {
             return true;
         }
-        at = parent.get(&element_id).copied();
+        at = parent.get(&current).copied();
     }
     false
 }

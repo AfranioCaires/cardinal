@@ -23,9 +23,9 @@ fn control(diagram: &Diagram, element: &Element) -> Vec<Point> {
     let (Some(first), Some(last)) = (route.first(), route.last()) else {
         return Vec::new();
     };
-    let n = line.points.len();
-    let via = if n > 2 {
-        &line.points[1..n - 1]
+    let count = line.points.len();
+    let via = if count > 2 {
+        &line.points[1..count - 1]
     } else {
         &[][..]
     };
@@ -93,8 +93,8 @@ impl Workspace {
         if let Bend::At(i) = bend {
             if double {
                 let Some(doc) = self.doc_mut() else { return };
-                doc.edit(tr!("canvas.edit.remove_bend"), |d| {
-                    if let Some(line) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                doc.edit(tr!("canvas.edit.remove_bend"), |diagram| {
+                    if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
                         line.points.remove(i);
                         line.smart = line.points.len() <= 2;
                     }
@@ -109,8 +109,8 @@ impl Workspace {
         };
     }
 
-    /// Moves the dragged bend to `p`, lining it up with a neighbour within 6 pixels. The first move records the undo step and adds the point for a split.
-    pub(crate) fn drag_bend(&mut self, id: ElementId, bend: Bend, recorded: bool, p: Point) {
+    /// Moves the dragged bend to `target`, lining it up with a neighbour within 6 pixels. The first move records the undo step and adds the point for a split.
+    pub(crate) fn drag_bend(&mut self, id: ElementId, bend: Bend, recorded: bool, target: Point) {
         let Some(doc) = self.doc_mut() else { return };
         if !recorded {
             doc.record(tr!("canvas.edit.bend"));
@@ -121,38 +121,38 @@ impl Workspace {
             .get(id)
             .map(|e| control(&doc.diagram, e))
             .unwrap_or_default();
-        let Some(l) = doc.diagram.get_mut(id).and_then(|e| e.line_mut()) else {
+        let Some(line) = doc.diagram.get_mut(id).and_then(|e| e.line_mut()) else {
             return;
         };
-        if l.points.len() < 2 {
-            l.points = vec![pts[0], pts[pts.len() - 1]];
+        if line.points.len() < 2 {
+            line.points = vec![pts[0], pts[pts.len() - 1]];
         }
         let i = match bend {
             Bend::At(i) => i,
             Bend::Split(i) => {
-                l.points.insert(i, p);
+                line.points.insert(i, target);
                 i
             }
         };
-        l.smart = false;
+        line.smart = false;
         let snap = 6.0 / zoom;
-        let mut point = p;
-        let last = l.points.len() - 1;
+        let mut point = target;
+        let last = line.points.len() - 1;
         // The stored ends of an attached line can be stale, so the drawn ends stand in for them.
-        let near = |n: usize| match n {
+        let near = |index: usize| match index {
             0 => pts.first().copied(),
-            n if n == last => pts.last().copied(),
-            n => l.points.get(n).copied(),
+            index if index == last => pts.last().copied(),
+            index => line.points.get(index).copied(),
         };
-        for n in [near(i - 1), near(i + 1)].into_iter().flatten() {
-            if (n.x - point.x).abs() <= snap {
-                point.x = n.x;
+        for neighbour in [near(i - 1), near(i + 1)].into_iter().flatten() {
+            if (neighbour.x - point.x).abs() <= snap {
+                point.x = neighbour.x;
             }
-            if (n.y - point.y).abs() <= snap {
-                point.y = n.y;
+            if (neighbour.y - point.y).abs() <= snap {
+                point.y = neighbour.y;
             }
         }
-        l.points[i] = point;
+        line.points[i] = point;
         doc.touch();
         self.drag = Drag::Bend {
             id,

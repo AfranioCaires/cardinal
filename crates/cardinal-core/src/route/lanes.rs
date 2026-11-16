@@ -8,10 +8,14 @@ use crate::layout::HEADER_H;
 
 pub(super) fn spread_lanes(routes: &mut [Route]) {
     let mut groups: HashMap<(bool, i64), Vec<usize>> = HashMap::new();
-    for (k, r) in routes.iter().enumerate() {
-        let Some((i, _)) = r.lane else { continue };
-        let vertical = (r.pts[i].x - r.pts[i + 1].x).abs() < 0.01;
-        let at = if vertical { r.pts[i].x } else { r.pts[i].y };
+    for (k, route) in routes.iter().enumerate() {
+        let Some((i, _)) = route.lane else { continue };
+        let vertical = (route.pts[i].x - route.pts[i + 1].x).abs() < 0.01;
+        let at = if vertical {
+            route.pts[i].x
+        } else {
+            route.pts[i].y
+        };
         groups
             .entry((vertical, (at * 2.0).round() as i64))
             .or_default()
@@ -21,12 +25,12 @@ pub(super) fn spread_lanes(routes: &mut [Route]) {
         if members.len() < 2 {
             continue;
         }
-        let start = |r: &Route| {
-            let (i, _) = r.lane.unwrap_or_default();
+        let start = |route: &Route| {
+            let (i, _) = route.lane.unwrap_or_default();
             if vertical {
-                r.pts[i].y.min(r.pts[i + 1].y)
+                route.pts[i].y.min(route.pts[i + 1].y)
             } else {
-                r.pts[i].x.min(r.pts[i + 1].x)
+                route.pts[i].x.min(route.pts[i + 1].x)
             }
         };
         members.sort_by(|&a, &b| start(&routes[a]).total_cmp(&start(&routes[b])));
@@ -34,17 +38,17 @@ pub(super) fn spread_lanes(routes: &mut [Route]) {
             .iter()
             .filter_map(|&k| routes[k].lane.map(|l| l.1))
             .fold(f32::MAX, f32::min);
-        let n = members.len() as f32;
-        let step = LANE.min(((half - 4.0) * 2.0 / n).max(2.0));
+        let count = members.len() as f32;
+        let step = LANE.min(((half - 4.0) * 2.0 / count).max(2.0));
         for (j, &k) in members.iter().enumerate() {
-            let off = (j as f32 - (n - 1.0) / 2.0) * step;
+            let off = (j as f32 - (count - 1.0) / 2.0) * step;
             let route = &mut routes[k];
             let (i, _) = route.lane.unwrap_or_default();
-            for p in &mut route.pts[i..=i + 1] {
+            for point in &mut route.pts[i..=i + 1] {
                 if vertical {
-                    p.x += off;
+                    point.x += off;
                 } else {
-                    p.y += off;
+                    point.y += off;
                 }
             }
         }
@@ -54,12 +58,12 @@ pub(super) fn spread_lanes(routes: &mut [Route]) {
 pub(super) fn slot_ends(routes: &mut [Route], rect: &HashMap<ElementId, Rect>) {
     let mut groups: HashMap<(ElementId, Side), Vec<(f32, ElementId, usize, bool)>> = HashMap::new();
     for (k, route) in routes.iter().enumerate() {
-        let n = route.pts.len();
+        let len = route.pts.len();
         let ahead = |at_b: bool| {
             let i = if at_b {
-                n.saturating_sub(3)
+                len.saturating_sub(3)
             } else {
-                2.min(n - 1)
+                2.min(len - 1)
             };
             route.pts[i]
         };
@@ -76,29 +80,31 @@ pub(super) fn slot_ends(routes: &mut [Route], rect: &HashMap<ElementId, Rect>) {
         }
     }
     for ((el, side), mut ends) in groups {
-        let Some(r) = rect.get(&el) else { continue };
+        let Some(bounds) = rect.get(&el) else {
+            continue;
+        };
         ends.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let count = ends.len() as f32;
         for (i, &(_, _, k, at_b)) in ends.iter().enumerate() {
-            let t = (i as f32 + 1.0) / (count + 1.0);
+            let fraction = (i as f32 + 1.0) / (count + 1.0);
             let slot = if side.horizontal() {
-                let top = r.y + HEADER_H.min(r.h / 2.0);
-                top + (r.bottom() - top) * t
+                let top = bounds.y + HEADER_H.min(bounds.h / 2.0);
+                top + (bounds.bottom() - top) * fraction
             } else {
-                r.x + r.w * t
+                bounds.x + bounds.w * fraction
             };
             let pts = &mut routes[k].pts;
-            let n = pts.len();
-            let (end, next) = if at_b { (n - 1, n - 2) } else { (0, 1) };
-            let edge = side.edge(r);
+            let len = pts.len();
+            let (end, next) = if at_b { (len - 1, len - 2) } else { (0, 1) };
+            let edge = side.edge(bounds);
             if side.horizontal() {
                 pts[end] = Point::new(edge, slot);
-                if n > 2 {
+                if len > 2 {
                     pts[next].y = slot;
                 }
             } else {
                 pts[end] = Point::new(slot, edge);
-                if n > 2 {
+                if len > 2 {
                     pts[next].x = slot;
                 }
             }

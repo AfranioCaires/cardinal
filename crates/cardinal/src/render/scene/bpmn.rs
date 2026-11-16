@@ -118,10 +118,10 @@ pub(super) fn bpmn(cx: &mut Ctx, element: &Element, bpmn: Bpmn, style: &Style) {
                 .collect();
             let step = 13.0;
             let mut y = bounds.center().y - name.len() as f32 * step / 2.0;
-            for c in name {
+            for letter in name {
                 cx.text(
                     Rect::new(bounds.x, y, band, step),
-                    c.to_string(),
+                    letter.to_string(),
                     11.5,
                     style.tc,
                     Align::Center,
@@ -210,8 +210,8 @@ fn cross(cx: &mut Ctx, rect: Rect, diagonal: bool, stroke: Option<Stroke>) {
             ),
         ],
     ][diagonal as usize];
-    for (a, point) in strokes {
-        path(cx, vec![a, point], false, None, stroke);
+    for (start, point) in strokes {
+        path(cx, vec![start, point], false, None, stroke);
     }
 }
 
@@ -268,14 +268,14 @@ fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style:
             path(cx, hands, false, None, stroke);
         }
         Trigger::Error => {
-            let p = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
+            let at = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
             let bolt = vec![
-                p(0.1, 0.9),
-                p(0.35, 0.2),
-                p(0.6, 0.55),
-                p(0.9, 0.1),
-                p(0.65, 0.8),
-                p(0.4, 0.45),
+                at(0.1, 0.9),
+                at(0.35, 0.2),
+                at(0.6, 0.55),
+                at(0.9, 0.1),
+                at(0.65, 0.8),
+                at(0.4, 0.45),
             ];
             path(cx, bolt, true, fill, stroke);
         }
@@ -307,7 +307,7 @@ fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
 /// The icon of task type `t` filling `r`.
 fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
     let stroke = cx.stroke(style.ink);
-    let p = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
+    let at = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
     match task_type {
         TaskType::None => {}
         TaskType::User => {
@@ -325,8 +325,8 @@ fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
             );
             let body: Vec<Point> = (0..=12)
                 .map(|i| {
-                    let a = std::f32::consts::PI * (1.0 + i as f32 / 12.0);
-                    p(0.5 + 0.45 * a.cos(), 1.0 + 0.55 * a.sin())
+                    let angle = std::f32::consts::PI * (1.0 + i as f32 / 12.0);
+                    at(0.5 + 0.45 * angle.cos(), 1.0 + 0.55 * angle.sin())
                 })
                 .collect();
             path(cx, body, true, Some(style.fill), stroke);
@@ -334,9 +334,9 @@ fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
         TaskType::Service => {
             let teeth: Vec<Point> = (0..16)
                 .map(|i| {
-                    let a = std::f32::consts::PI * i as f32 / 8.0;
+                    let angle = std::f32::consts::PI * i as f32 / 8.0;
                     let radius = [0.5, 0.36][i % 2];
-                    p(0.5 + radius * a.cos(), 0.5 + radius * a.sin())
+                    at(0.5 + radius * angle.cos(), 0.5 + radius * angle.sin())
                 })
                 .collect();
             path(cx, teeth, true, Some(style.fill), stroke);
@@ -365,9 +365,15 @@ fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
                 stroke,
             );
             for (y, len) in [(0.42, 1.0), (0.6, 1.0), (0.78, 0.92)] {
-                path(cx, vec![p(0.6, y), p(len, y)], false, None, stroke);
+                path(cx, vec![at(0.6, y), at(len, y)], false, None, stroke);
             }
-            path(cx, vec![p(0.25, 0.35), p(0.45, 0.08)], false, None, stroke);
+            path(
+                cx,
+                vec![at(0.25, 0.35), at(0.45, 0.08)],
+                false,
+                None,
+                stroke,
+            );
         }
         TaskType::Script => {
             path(
@@ -383,7 +389,7 @@ fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
                 stroke,
             );
             for y in [0.25, 0.5, 0.75] {
-                path(cx, vec![p(0.3, y), p(0.7, y)], false, None, stroke);
+                path(cx, vec![at(0.3, y), at(0.7, y)], false, None, stroke);
             }
         }
         TaskType::Send | TaskType::Receive => {

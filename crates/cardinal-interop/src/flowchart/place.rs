@@ -42,8 +42,8 @@ pub(super) fn arrange(
         return;
     }
     let mut kids: HashMap<Option<ElementId>, Vec<ElementId>> = HashMap::new();
-    for e in diagram.elements.iter().filter(|e| fresh.contains(&e.id)) {
-        kids.entry(e.owner).or_default().push(e.id);
+    for element in diagram.elements.iter().filter(|e| fresh.contains(&e.id)) {
+        kids.entry(element.owner).or_default().push(element.id);
     }
     let placer = Placer {
         kids: &kids,
@@ -60,7 +60,7 @@ pub(super) fn arrange(
         let items = &kids[&root];
         let size = placer.block(diagram, items);
         let at = match root.and_then(|r| diagram.get(r)) {
-            Some(c) => Point::new(c.bounds.x + PAD, c.bounds.bottom()),
+            Some(container) => Point::new(container.bounds.x + PAD, container.bounds.bottom()),
             None => origin,
         };
         placer.shift_all(diagram, items, at.x, at.y);
@@ -72,22 +72,22 @@ pub(super) fn arrange(
     let ends: Vec<(ElementId, Point, Point)> = diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let line = e.line()?;
-            let (a, element_id) = (line.a.element?, line.line_end.element?);
-            if !fresh.contains(&a) && !fresh.contains(&element_id) {
+        .filter_map(|element| {
+            let line = element.line()?;
+            let (from, to) = (line.a.element?, line.line_end.element?);
+            if !fresh.contains(&from) && !fresh.contains(&to) {
                 return None;
             }
             Some((
-                e.id,
-                layout::anchor(diagram.get(a)?),
-                layout::anchor(diagram.get(element_id)?),
+                element.id,
+                layout::anchor(diagram.get(from)?),
+                layout::anchor(diagram.get(to)?),
             ))
         })
         .collect();
-    for (id, a, point) in ends {
+    for (id, from, to) in ends {
         if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
-            line.points = vec![a, point];
+            line.points = vec![from, to];
         }
     }
 }
@@ -104,13 +104,13 @@ impl Placer<'_> {
     ///
     /// Returns the width and height of the block.
     fn block(&self, diagram: &mut Diagram, items: &[ElementId]) -> (f32, f32) {
-        for &c in items {
-            let Some(inner) = self.kids.get(&Some(c)) else {
+        for &container in items {
+            let Some(inner) = self.kids.get(&Some(container)) else {
                 continue;
             };
             let (w, h) = self.block(diagram, inner);
             self.shift_all(diagram, inner, PAD, PAD + TITLE);
-            if let Some(element) = diagram.get_mut(c) {
+            if let Some(element) = diagram.get_mut(container) {
                 element.bounds = Rect::new(0.0, 0.0, w + 2.0 * PAD, h + 2.0 * PAD + TITLE);
             }
         }

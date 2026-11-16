@@ -13,11 +13,11 @@ use crate::dsl::ParseError;
 use crate::util::{crow_left, crow_right};
 use cardinal_core::Card;
 
-/// The cardinality crow's-foot mark `m` stands for, read with `marks`: [`crow_left`] or [`crow_right`].
-fn crow(marks: fn(Card) -> &'static str, m: &str) -> Option<&'static str> {
+/// The cardinality crow's-foot mark `mark` stands for, read with `marks`: [`crow_left`] or [`crow_right`].
+fn crow(marks: fn(Card) -> &'static str, mark: &str) -> Option<&'static str> {
     Card::ALL
         .into_iter()
-        .find(|&c| marks(c) == m)
+        .find(|&c| marks(c) == mark)
         .map(Card::label)
 }
 
@@ -50,21 +50,21 @@ fn err(line: usize, msg: impl Into<String>) -> ParseError {
 /// Reads an entity name from the start of `s`: a quoted string, a bare word, or `id["label"]`.
 ///
 /// Returns `(id, label, rest)`; for the first two forms the id and label are the same.
-fn take_name(s: &str) -> Option<(String, String, &str)> {
-    let s = s.trim_start();
-    if let Some(r) = s.strip_prefix('"') {
-        let end = r.find('"')?;
-        let text = r[..end].to_string();
-        return Some((text.clone(), text, &r[end + 1..]));
+fn take_name(input: &str) -> Option<(String, String, &str)> {
+    let input = input.trim_start();
+    if let Some(quoted) = input.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        let text = quoted[..end].to_string();
+        return Some((text.clone(), text, &quoted[end + 1..]));
     }
-    let end = s
+    let end = input
         .find(|c: char| c.is_whitespace() || c == '{' || c == '[' || c == ':')
-        .unwrap_or(s.len());
+        .unwrap_or(input.len());
     if end == 0 {
         return None;
     }
-    let id = s[..end].to_string();
-    let rest = &s[end..];
+    let id = input[..end].to_string();
+    let rest = &input[end..];
     if let Some(text) = rest.strip_prefix("[\"") {
         let close = text.find("\"]")?;
         return Some((id, text[..close].to_string(), &text[close + 2..]));
@@ -77,29 +77,29 @@ fn take_name(s: &str) -> Option<(String, String, &str)> {
 /// Entity ids are mapped back to labels through `names`. Returns `None` when the line is not a relationship.
 fn relation(line: &str, names: &HashMap<String, String>) -> Option<Rel> {
     let (head, label) = match line.split_once(':') {
-        Some((h, l)) => (h, l.trim().trim_matches('"').to_string()),
+        Some((head, label)) => (head, label.trim().trim_matches('"').to_string()),
         None => (line, String::new()),
     };
-    let (a, _, rest) = take_name(head)?;
+    let (source, _, rest) = take_name(head)?;
     let rest = rest.trim();
-    let (marks, b) = rest.rsplit_once(char::is_whitespace)?;
+    let (marks, target) = rest.rsplit_once(char::is_whitespace)?;
     let marks = marks.trim();
-    let text = b.trim_matches('"');
+    let text = target.trim_matches('"');
     let (ca, cb) = match marks.find("--").or_else(|| marks.find("..")) {
         Some(i) if marks.len() == i + 4 && i == 2 => (
             crow(crow_left, &marks[..2])?,
             crow(crow_right, &marks[4..])?,
         ),
         _ => {
-            let (l, r) = marks
+            let (left, right) = marks
                 .split_once(" optionally to ")
                 .or_else(|| marks.split_once(" to "))?;
-            (lookup(WORDS, l.trim())?, lookup(WORDS, r.trim())?)
+            (lookup(WORDS, left.trim())?, lookup(WORDS, right.trim())?)
         }
     };
     let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
     Some(Rel {
-        a: name(&a),
+        a: name(&source),
         text: name(text),
         ca,
         cb,
@@ -130,8 +130,8 @@ fn attribute(line: &str) -> Option<Attr> {
         card: None,
         optional: false,
     };
-    for k in words {
-        match k.to_ascii_uppercase().as_str() {
+    for word in words {
+        match word.to_ascii_uppercase().as_str() {
             "PK" => attr.pk = true,
             "FK" => attr.fk = true,
             "UK" => attr.uk = true,
@@ -186,8 +186,8 @@ fn restore(attr: &mut Attr) {
             .strip_prefix("multivalued ")
             .or_else(|| part.strip_prefix("multivalorado "))
         {
-            Some(c) if c.starts_with('(') && c.ends_with(')') => {
-                attr.card = Some(c.replace(' ', ""))
+            Some(card) if card.starts_with('(') && card.ends_with(')') => {
+                attr.card = Some(card.replace(' ', ""))
             }
             _ => notes.push(part),
         }
@@ -206,15 +206,15 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
     let mut open: Option<String> = None;
     let mut front = false;
     for (i, raw) in text.lines().enumerate() {
-        let n = i + 1;
+        let line_number = i + 1;
         let line = raw.split("%%").next().unwrap_or("").trim();
         if line == "---" {
             front = !front;
             continue;
         }
         if front {
-            if let Some(t) = line.strip_prefix("title:") {
-                model.title = t.trim().trim_matches('"').to_string();
+            if let Some(title) = line.strip_prefix("title:") {
+                model.title = title.trim().trim_matches('"').to_string();
             }
             continue;
         }
@@ -227,16 +227,19 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
                 continue;
             }
             match attribute(line) {
-                Some(a) => model.attrs.entry(owner).or_default().push(a),
+                Some(attr) => model.attrs.entry(owner).or_default().push(attr),
                 None => errors.push(err(
-                    n,
+                    line_number,
                     tr!("interop.mermaid.unknown_attribute", line = line),
                 )),
             }
             continue;
         }
         let Some((id, name, rest)) = take_name(line) else {
-            errors.push(err(n, tr!("interop.mermaid.unknown_line", line = line)));
+            errors.push(err(
+                line_number,
+                tr!("interop.mermaid.unknown_line", line = line),
+            ));
             continue;
         };
         let rest = rest.trim();
@@ -246,17 +249,23 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
             match rest.trim_start_matches('{').trim() {
                 "" if rest.starts_with('{') => open = Some(name),
                 "" | "}" => {}
-                _ => errors.push(err(n, tr!("interop.mermaid.one_attribute_per_line"))),
+                _ => errors.push(err(
+                    line_number,
+                    tr!("interop.mermaid.one_attribute_per_line"),
+                )),
             }
             continue;
         }
         match relation(line, &names) {
-            Some(r) => {
-                model.entity(&r.a);
-                model.entity(&r.text);
-                model.rels.push(r);
+            Some(rel) => {
+                model.entity(&rel.a);
+                model.entity(&rel.text);
+                model.rels.push(rel);
             }
-            None => errors.push(err(n, tr!("interop.mermaid.unknown_relation", line = line))),
+            None => errors.push(err(
+                line_number,
+                tr!("interop.mermaid.unknown_relation", line = line),
+            )),
         }
     }
     if open.is_some() {

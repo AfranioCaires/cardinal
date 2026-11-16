@@ -56,14 +56,14 @@ impl Workspace {
     /// The middle column: one row per change, with a box to choose it for undoing; hovering a row highlights its element.
     pub(super) fn compare_list(
         tokens: &Tokens,
-        c: &Compare,
+        compare: &Compare,
         now: &Diagram,
         cx: &mut Context<Self>,
     ) -> Div {
-        let heading = if c.changes.is_empty() {
+        let heading = if compare.changes.is_empty() {
             tr!("compare.no_changes").to_string()
         } else {
-            tr!("compare.changes_heading", count = c.changes.len())
+            tr!("compare.changes_heading", count = compare.changes.len())
         };
         let mut list = div().flex().flex_col().child(
             div()
@@ -74,11 +74,11 @@ impl Workspace {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(heading)),
         );
-        for (i, ch) in c.changes.iter().enumerate() {
+        for (i, ch) in compare.changes.iter().enumerate() {
             let (mark, color) = tone(tokens, ch);
-            let picked = c.picked.contains(&i);
+            let picked = compare.picked.contains(&i);
             let id = ch.id();
-            let hovered = c.hover == Some(id);
+            let hovered = compare.hover == Some(id);
             let check = div()
                 .size(px(14.0))
                 .flex_none()
@@ -107,10 +107,12 @@ impl Workspace {
                     .cursor_pointer()
                     .when(hovered, |d| d.bg(tokens.hover))
                     .on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                        let Some(c) = &mut this.compare else { return };
+                        let Some(compare) = &mut this.compare else {
+                            return;
+                        };
                         let next = [None, Some(id)][*on as usize];
-                        if c.hover != next && (*on || c.hover == Some(id)) {
-                            c.hover = next;
+                        if compare.hover != next && (*on || compare.hover == Some(id)) {
+                            compare.hover = next;
                             cx.notify();
                         }
                     }))
@@ -136,7 +138,7 @@ impl Workspace {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(SharedString::from(message(ch, &c.before, now))),
+                            .child(SharedString::from(message(ch, &compare.before, now))),
                     ),
             );
         }

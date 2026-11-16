@@ -16,11 +16,11 @@ fn tall_strips_are_repacked_like_a_screen() {
     let aspect = right / bottom;
     assert!((1.0..2.6).contains(&aspect), "aspect {aspect}");
     assert_eq!(pts[1].y, pts[0].y);
-    for a in 0..40 {
-        for b in a + 1..40 {
+    for i in 0..40 {
+        for j in i + 1..40 {
             let apart =
-                (pts[a].x - pts[b].x).abs() >= 160.0 || (pts[a].y - pts[b].y).abs() >= 400.0;
-            assert!(apart, "{a} and {b} overlap");
+                (pts[i].x - pts[j].x).abs() >= 160.0 || (pts[i].y - pts[j].y).abs() >= 400.0;
+            assert!(apart, "{i} and {j} overlap");
         }
     }
 }
@@ -56,101 +56,101 @@ fn overlaps(diagram: &Diagram) -> Vec<(String, String)> {
 
 fn logical_chain() -> (Diagram, ElementId, ElementId, ElementId) {
     let mut diagram = Diagram::new(DiagramKind::Logical, "t");
-    let a = edit::create(
+    let parent = edit::create(
         &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
-    let b = edit::create(
+    let child = edit::create(
         &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
-    let element_id = edit::create(
+    let grandchild = edit::create(
         &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
-    for t in [a, b, element_id] {
-        edit::add_field(&mut diagram, t, true, false);
+    for table in [parent, child, grandchild] {
+        edit::add_field(&mut diagram, table, true, false);
     }
-    edit::connect_tables(&mut diagram, b, a).unwrap();
-    edit::connect_tables(&mut diagram, element_id, b).unwrap();
-    (diagram, a, b, element_id)
+    edit::connect_tables(&mut diagram, child, parent).unwrap();
+    edit::connect_tables(&mut diagram, grandchild, child).unwrap();
+    (diagram, parent, child, grandchild)
 }
 
 #[test]
 fn logical_parents_left_of_children() {
-    let (mut d, a, b, element_id) = logical_chain();
+    let (mut model, parent, child, grandchild) = logical_chain();
     let vertical = LayoutOptions { horizontal: false };
-    let mut diagram = d.clone();
+    let mut diagram = model.clone();
     layout_logical(&mut diagram, &vertical);
     let y = |id| diagram.get(id).unwrap().bounds.y;
-    assert!(y(a) < y(b) && y(b) < y(element_id));
-    layout_logical(&mut d, &LayoutOptions::default());
-    let x = |id| d.get(id).unwrap().bounds.x;
-    assert!(x(a) < x(b) && x(b) < x(element_id));
-    assert!(overlaps(&d).is_empty());
-    for e in d.elements.iter().filter(|e| e.kind.is_line()) {
-        assert_eq!(e.line().unwrap().points.len(), 2);
-        let r = layout::route(&d, e);
-        let pa = layout::drawn_bounds(d.get(e.line().unwrap().a.element.unwrap()).unwrap());
+    assert!(y(parent) < y(child) && y(child) < y(grandchild));
+    layout_logical(&mut model, &LayoutOptions::default());
+    let x = |id| model.get(id).unwrap().bounds.x;
+    assert!(x(parent) < x(child) && x(child) < x(grandchild));
+    assert!(overlaps(&model).is_empty());
+    for line in model.elements.iter().filter(|e| e.kind.is_line()) {
+        assert_eq!(line.line().unwrap().points.len(), 2);
+        let points = layout::route(&model, line);
+        let pa = layout::drawn_bounds(model.get(line.line().unwrap().a.element.unwrap()).unwrap());
         assert!(
-            (r[0].y - pa.y).abs() < 0.5
-                || (r[0].y - pa.bottom()).abs() < 0.5
-                || (r[0].x - pa.x).abs() < 0.5
-                || (r[0].x - pa.right()).abs() < 0.5
+            (points[0].y - pa.y).abs() < 0.5
+                || (points[0].y - pa.bottom()).abs() < 0.5
+                || (points[0].x - pa.x).abs() < 0.5
+                || (points[0].x - pa.right()).abs() < 0.5
         );
     }
-    let before = d.clone();
-    layout_logical(&mut d, &LayoutOptions::default());
-    assert_eq!(before, d, "deterministic and idempotent");
+    let before = model.clone();
+    layout_logical(&mut model, &LayoutOptions::default());
+    assert_eq!(before, model, "deterministic and idempotent");
 }
 
 #[test]
 fn tidy_removes_overlaps_and_keeps_order() {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-    let a = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
-    let b = edit::create(&mut diagram, ElementKind::Entity, Point::new(130.0, 105.0));
-    let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(103.0, 300.0));
-    edit::connect_conceptual(&mut diagram, a, b).unwrap();
+    let left = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
+    let right = edit::create(&mut diagram, ElementKind::Entity, Point::new(130.0, 105.0));
+    let below = edit::create(&mut diagram, ElementKind::Entity, Point::new(103.0, 300.0));
+    edit::connect_conceptual(&mut diagram, left, right).unwrap();
     assert!(!overlaps(&diagram).is_empty());
     let (ca, cc) = (
-        diagram.get(a).unwrap().bounds,
-        diagram.get(element_id).unwrap().bounds,
+        diagram.get(left).unwrap().bounds,
+        diagram.get(below).unwrap().bounds,
     );
     tidy(&mut diagram, &[]);
     assert!(overlaps(&diagram).is_empty(), "{:?}", overlaps(&diagram));
     let x = |id| diagram.get(id).unwrap().bounds.x;
     let y = |id| diagram.get(id).unwrap().bounds.y;
-    assert!(x(a) < x(b));
-    assert!(y(a) < y(element_id));
+    assert!(x(left) < x(right));
+    assert!(y(left) < y(below));
     assert_eq!(
-        diagram.get(a).unwrap().bounds,
+        diagram.get(left).unwrap().bounds,
         ca,
         "nodes clear of others stay put"
     );
     assert_eq!(
-        diagram.get(element_id).unwrap().bounds,
+        diagram.get(below).unwrap().bounds,
         cc,
         "nodes clear of others stay put"
     );
-    assert_eq!(x(b) % 10.0, 0.0, "a pushed node lands on the grid");
+    assert_eq!(x(right) % 10.0, 0.0, "a pushed node lands on the grid");
 }
 
 #[test]
 fn tidy_selection_only_moves_selected() {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-    let a = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
-    let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(110.0, 100.0));
-    let ra = diagram.get(a).unwrap().bounds;
-    tidy(&mut diagram, &[element_id]);
-    assert_eq!(diagram.get(a).unwrap().bounds, ra);
+    let fixed = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
+    let selected = edit::create(&mut diagram, ElementKind::Entity, Point::new(110.0, 100.0));
+    let ra = diagram.get(fixed).unwrap().bounds;
+    tidy(&mut diagram, &[selected]);
+    assert_eq!(diagram.get(fixed).unwrap().bounds, ra);
     assert!(!diagram
-        .get(a)
+        .get(fixed)
         .unwrap()
         .bounds
-        .intersects(&diagram.get(element_id).unwrap().bounds));
+        .intersects(&diagram.get(selected).unwrap().bounds));
 }
 
 #[test]
@@ -164,15 +164,20 @@ fn tidy_keeps_shapes_inside_the_shape_holding_them() {
     diagram.get_mut(outside).unwrap().bounds = Rect::new(480.0, 120.0, 120.0, 60.0);
     let held = diagram.get(inner).unwrap().bounds;
     tidy(&mut diagram, &[]);
-    let (f, i) = (
+    let (frame_bounds, inner_bounds) = (
         diagram.get(frame).unwrap().bounds,
         diagram.get(inner).unwrap().bounds,
     );
-    assert_eq!(i, held, "the held shape is not pushed out");
-    assert!(i.x >= f.x && i.right() <= f.right() && i.y >= f.y && i.bottom() <= f.bottom());
+    assert_eq!(inner_bounds, held, "the held shape is not pushed out");
+    assert!(
+        inner_bounds.x >= frame_bounds.x
+            && inner_bounds.right() <= frame_bounds.right()
+            && inner_bounds.y >= frame_bounds.y
+            && inner_bounds.bottom() <= frame_bounds.bottom()
+    );
     let rect = diagram.get(outside).unwrap().bounds;
     assert!(
-        !rect.intersects(&f),
+        !rect.intersects(&frame_bounds),
         "the shape straddling the frame is moved clear of it"
     );
 }
@@ -183,15 +188,16 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
     let def = cardinal_core::shapes::def("org_person").unwrap();
     let at = |d: &mut Diagram, x: f32, y: f32| edit::create_shape(d, def, Point::new(x, y));
     let boss = at(&mut diagram, 500.0, 500.0);
-    let a = at(&mut diagram, 0.0, 0.0);
-    let b = at(&mut diagram, 0.0, 300.0);
-    let element_id = at(&mut diagram, 0.0, 600.0);
-    for kid in [a, b, element_id] {
+    let first = at(&mut diagram, 0.0, 0.0);
+    let second = at(&mut diagram, 0.0, 300.0);
+    let third = at(&mut diagram, 0.0, 600.0);
+    for kid in [first, second, third] {
         edit::connect_shapes(&mut diagram, boss, kid).unwrap();
     }
     let lone = at(&mut diagram, 900.0, 900.0);
-    let before = |d: &Diagram| {
-        d.elements
+    let before = |diagram: &Diagram| {
+        diagram
+            .elements
             .iter()
             .filter(|e| !e.kind.is_line())
             .map(|e| (e.bounds.x, e.bounds.y))
@@ -199,16 +205,18 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
     };
     let corner = before(&diagram);
     layout_tree(&mut diagram);
-    let r = |id| diagram.get(id).unwrap().bounds;
-    assert!([a, b, element_id].iter().all(|k| r(*k).x > r(boss).right()));
-    assert_eq!(r(a).x, r(element_id).x);
+    let bounds = |id| diagram.get(id).unwrap().bounds;
+    assert!([first, second, third]
+        .iter()
+        .all(|k| bounds(*k).x > bounds(boss).right()));
+    assert_eq!(bounds(first).x, bounds(third).x);
     assert!(
-        r(a).y < r(b).y && r(b).y < r(element_id).y,
+        bounds(first).y < bounds(second).y && bounds(second).y < bounds(third).y,
         "children keep their order"
     );
-    assert!((r(boss).center().y - r(b).center().y).abs() <= 10.0);
+    assert!((bounds(boss).center().y - bounds(second).center().y).abs() <= 10.0);
     assert!(
-        r(lone).y > r(element_id).bottom(),
+        bounds(lone).y > bounds(third).bottom(),
         "a second tree goes after the first"
     );
     let moved = before(&diagram);
@@ -221,11 +229,11 @@ fn trees_put_each_level_in_a_column_and_center_parents_on_their_children() {
         .extra
         .insert(cardinal_core::extra::TREE_DIRECTION.into(), "down".into());
     layout_tree(&mut diagram);
-    let r = |id| diagram.get(id).unwrap().bounds;
-    assert!([a, b, element_id]
+    let bounds = |id| diagram.get(id).unwrap().bounds;
+    assert!([first, second, third]
         .iter()
-        .all(|k| r(*k).y > r(boss).bottom()));
-    assert!(r(a).x < r(b).x && r(b).x < r(element_id).x);
+        .all(|k| bounds(*k).y > bounds(boss).bottom()));
+    assert!(bounds(first).x < bounds(second).x && bounds(second).x < bounds(third).x);
 }
 
 #[test]
@@ -237,17 +245,20 @@ fn mind_maps_grow_both_ways_around_a_fixed_central_topic() {
         cardinal_core::shapes::def("mind_root").unwrap(),
         Point::new(400.0, 300.0),
     );
-    let a = add_topic(&mut diagram, root).unwrap();
-    let element_id = add_topic(&mut diagram, root).unwrap();
-    let a1 = add_topic(&mut diagram, a).unwrap();
-    let a2 = add_topic(&mut diagram, a).unwrap();
+    let first = add_topic(&mut diagram, root).unwrap();
+    let second = add_topic(&mut diagram, root).unwrap();
+    let a1 = add_topic(&mut diagram, first).unwrap();
+    let a2 = add_topic(&mut diagram, first).unwrap();
     let start = diagram.get(root).unwrap().bounds;
     layout_mind(&mut diagram);
-    let r = |d: &Diagram, id| d.get(id).unwrap().bounds;
-    assert_eq!(r(&diagram, root), start, "the central topic stays put");
-    assert!(r(&diagram, a).x > start.right() && r(&diagram, element_id).right() < start.x);
+    let bounds = |d: &Diagram, id| d.get(id).unwrap().bounds;
+    assert_eq!(bounds(&diagram, root), start, "the central topic stays put");
     assert!(
-        r(&diagram, a1).x > r(&diagram, a).right() && r(&diagram, a1).bottom() <= r(&diagram, a2).y
+        bounds(&diagram, first).x > start.right() && bounds(&diagram, second).right() < start.x
+    );
+    assert!(
+        bounds(&diagram, a1).x > bounds(&diagram, first).right()
+            && bounds(&diagram, a1).bottom() <= bounds(&diagram, a2).y
     );
     let once = diagram.clone();
     layout_mind(&mut diagram);
@@ -257,24 +268,24 @@ fn mind_maps_grow_both_ways_around_a_fixed_central_topic() {
         .extra
         .insert(cardinal_core::extra::MIND_LAYOUT.into(), "right".into());
     layout_mind(&mut diagram);
-    assert!(r(&diagram, element_id).x > start.right());
+    assert!(bounds(&diagram, second).x > start.right());
 }
 
 #[test]
 fn nodes_placed_by_hand_stay_where_they_were_dropped() {
-    let mut d = Diagram::new(DiagramKind::OrgChart, "t");
+    let mut diagram = Diagram::new(DiagramKind::OrgChart, "t");
     let def = cardinal_core::shapes::def("org_person").unwrap();
-    let boss = edit::create_shape(&mut d, def, Point::new(0.0, 0.0));
-    let kid = edit::create_shape(&mut d, def, Point::new(300.0, 0.0));
-    edit::connect_shapes(&mut d, boss, kid).unwrap();
-    keep_arranged(&mut d);
-    assert!(arranges_itself(&d));
-    layout::move_elements(&mut d, &[kid], 0.0, 400.0);
-    placed_by_hand(&mut d);
-    let dropped = d.get(kid).unwrap().bounds;
-    keep_arranged(&mut d);
-    assert!(!arranges_itself(&d));
-    assert_eq!(d.get(kid).unwrap().bounds, dropped);
+    let boss = edit::create_shape(&mut diagram, def, Point::new(0.0, 0.0));
+    let kid = edit::create_shape(&mut diagram, def, Point::new(300.0, 0.0));
+    edit::connect_shapes(&mut diagram, boss, kid).unwrap();
+    keep_arranged(&mut diagram);
+    assert!(arranges_itself(&diagram));
+    layout::move_elements(&mut diagram, &[kid], 0.0, 400.0);
+    placed_by_hand(&mut diagram);
+    let dropped = diagram.get(kid).unwrap().bounds;
+    keep_arranged(&mut diagram);
+    assert!(!arranges_itself(&diagram));
+    assert_eq!(diagram.get(kid).unwrap().bounds, dropped);
     // Other diagram kinds never lay themselves out, so nothing is recorded for them.
     let mut free = Diagram::new(DiagramKind::Free, "f");
     placed_by_hand(&mut free);

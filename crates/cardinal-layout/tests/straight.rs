@@ -23,16 +23,17 @@ pub fn crooked(diagram: &Diagram) -> (usize, usize) {
         })
     };
     let (mut bad, mut all) = (0, 0);
-    for e in &diagram.elements {
-        let Some(line) = e.line() else { continue };
-        let (Some(a), Some(element)) = (core(line.a.element), core(line.line_end.element)) else {
+    for link in &diagram.elements {
+        let Some(line) = link.line() else { continue };
+        let (Some(source), Some(target)) = (core(line.a.element), core(line.line_end.element))
+        else {
             continue;
         };
-        if a.id == element.id {
+        if source.id == target.id {
             continue;
         }
         all += 1;
-        let (pa, pb) = (anchor(a), anchor(element));
+        let (pa, pb) = (anchor(source), anchor(target));
         if (pa.x - pb.x).abs() > 1.0 && (pa.y - pb.y).abs() > 1.0 {
             bad += 1;
         }
@@ -68,25 +69,25 @@ fn over_text(diagram: &Diagram) -> Vec<(String, String)> {
             continue;
         }
         let pts = cardinal_core::layout::route(diagram, le);
-        for a in diagram
+        for attr in diagram
             .elements
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Attribute(_)))
         {
-            let rect = cardinal_core::layout::drawn_bounds(a);
+            let rect = cardinal_core::layout::drawn_bounds(attr);
             let hit = pts.windows(2).any(|w| {
                 (0..=200).any(|i| {
-                    let t = i as f32 / 200.0;
+                    let ratio = i as f32 / 200.0;
                     rect.contains(Point::new(
-                        w[0].x + (w[1].x - w[0].x) * t,
-                        w[0].y + (w[1].y - w[0].y) * t,
+                        w[0].x + (w[1].x - w[0].x) * ratio,
+                        w[0].y + (w[1].y - w[0].y) * ratio,
                     ))
                 })
             });
             if hit {
                 out.push((
                     format!("{}–{}", name(line.a.element), name(line.line_end.element)),
-                    a.text.clone(),
+                    attr.text.clone(),
                 ));
             }
         }

@@ -26,10 +26,10 @@ pub fn copy_neighbors(
         .elements
         .iter()
         .filter_map(|l| l.line().map(|x| (l, x)))
-        .filter_map(|(l, x)| {
-            let (a, element_id) = (x.a.element?, x.line_end.element?);
-            let other = [(a, true), (element_id, false)][(a == id) as usize];
-            (a == id || element_id == id).then(|| (other.0, other.1, l.text.clone()))
+        .filter_map(|(element, line)| {
+            let (from, to) = (line.a.element?, line.line_end.element?);
+            let other = [(from, true), (to, false)][(from == id) as usize];
+            (from == id || to == id).then(|| (other.0, other.1, element.text.clone()))
         })
         .collect();
     let mut column = [0usize; 2];

@@ -63,20 +63,20 @@ pub fn tip(doc: &Document, comment: &Comment) -> Option<Point> {
 fn anchor_at(doc: &Document, point: Point) -> Option<ElementId> {
     let id = match layout::hit(&doc.diagram, point, 2.0 / doc.zoom)? {
         Hit::Field(table, _) => table,
-        h => h.id(),
+        hit => hit.id(),
     };
     let kind = &doc.diagram.get(id)?.kind;
     (!kind.is_connector()).then_some(id)
 }
 
-fn stored(doc: &Document, p: Point, element: Option<ElementId>) -> [f32; 2] {
+fn stored(doc: &Document, point: Point, element: Option<ElementId>) -> [f32; 2] {
     let tenth = |v: f32| (v * 10.0).round() / 10.0;
     match element
         .and_then(|id| doc.diagram.get(id))
         .map(layout::drawn_bounds)
     {
-        Some(b) => [tenth(p.x - b.x), tenth(p.y - b.y)],
-        None => [tenth(p.x), tenth(p.y)],
+        Some(bounds) => [tenth(point.x - bounds.x), tenth(point.y - bounds.y)],
+        None => [tenth(point.x), tenth(point.y)],
     }
 }
 
@@ -94,8 +94,8 @@ pub fn initials(name: &str) -> String {
     let first = words.next().and_then(|w| w.chars().next());
     let last = words.last().and_then(|w| w.chars().next());
     match (first, last) {
-        (Some(a), Some(b)) => format!("{a}{b}").to_uppercase(),
-        (Some(a), None) => a.to_uppercase().to_string(),
+        (Some(first), Some(second)) => format!("{first}{second}").to_uppercase(),
+        (Some(first), None) => first.to_uppercase().to_string(),
         _ => "?".into(),
     }
 }
@@ -213,15 +213,19 @@ impl Workspace {
         let (draft, open) = (self.pins.draft.take(), self.pins.open);
         let Some(doc) = self.doc_mut() else { return };
         let (element, reply_to, at) = match (draft, open) {
-            (Some(d), _) => (d.element, None, Some(stored(doc, d.tip, d.element))),
+            (Some(draft), _) => (
+                draft.element,
+                None,
+                Some(stored(doc, draft.tip, draft.element)),
+            ),
             (None, Some(thread)) => (None, Some(thread), None),
             (None, None) => return,
         };
         let model = doc.active_model.clone();
         let mut posted = None;
-        doc.edit_project(|p| {
-            let id = p.next_comment_id();
-            p.comments.push(Comment {
+        doc.edit_project(|project| {
+            let id = project.next_comment_id();
+            project.comments.push(Comment {
                 id,
                 model,
                 element,
@@ -303,8 +307,8 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let element = anchor_at(doc, cur);
         let at = stored(doc, cur, element);
-        doc.edit_project(|p| {
-            if let Some(comment) = p.comments.iter_mut().find(|c| c.id == id) {
+        doc.edit_project(|project| {
+            if let Some(comment) = project.comments.iter_mut().find(|c| c.id == id) {
                 comment.element = element;
                 comment.at = Some(at);
             }

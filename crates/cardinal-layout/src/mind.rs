@@ -35,16 +35,17 @@ pub(crate) fn layout_mind(diagram: &mut Diagram) {
         .map(|e| (e.id, node_size(e)))
         .collect();
     let mut at: HashMap<ElementId, Point> = HashMap::new();
-    for r in roots {
-        let Some(rb) = diagram.get(r).map(|e| e.bounds) else {
+    for root in roots {
+        let Some(rb) = diagram.get(root).map(|e| e.bounds) else {
             continue;
         };
         let rc = rb.center();
-        let (right, left): (Vec<ElementId>, Vec<ElementId>) = mind::children(diagram, &parent, r)
-            .into_iter()
-            .partition(|c| {
-                only_right || diagram.get(*c).is_some_and(|e| e.bounds.center().x >= rc.x)
-            });
+        let (right, left): (Vec<ElementId>, Vec<ElementId>) =
+            mind::children(diagram, &parent, root)
+                .into_iter()
+                .partition(|c| {
+                    only_right || diagram.get(*c).is_some_and(|e| e.bounds.center().x >= rc.x)
+                });
         for (side, dir) in [(right, 1.0f32), (left, -1.0)] {
             let layout = Side {
                 diagram,
@@ -57,9 +58,9 @@ pub(crate) fn layout_mind(diagram: &mut Diagram) {
                 + SIBLING_GAP * side.len().saturating_sub(1) as f32;
             let edge = rc.x + dir * rb.w / 2.0;
             let mut top = rc.y - total / 2.0;
-            for c in side {
-                layout.place(c, edge, top, &mut memo, &mut at);
-                top += memo[&c] + SIBLING_GAP;
+            for child in side {
+                layout.place(child, edge, top, &mut memo, &mut at);
+                top += memo[&child] + SIBLING_GAP;
             }
         }
     }
@@ -85,15 +86,15 @@ struct Side<'a> {
 impl Side<'_> {
     /// Height of the branch under `id`.
     fn span(&self, id: ElementId, memo: &mut HashMap<ElementId, f32>) -> f32 {
-        if let Some(s) = memo.get(&id) {
-            return *s;
+        if let Some(height) = memo.get(&id) {
+            return *height;
         }
         let kids = mind::children(self.diagram, self.parent, id);
         let below: f32 = kids.iter().map(|k| self.span(*k, memo)).sum::<f32>()
             + SIBLING_GAP * kids.len().saturating_sub(1) as f32;
-        let s = below.max(self.size[&id].1);
-        memo.insert(id, s);
-        s
+        let height = below.max(self.size[&id].1);
+        memo.insert(id, height);
+        height
     }
 
     /// Records the top-left corner of `id` and its branch, which hangs from `edge` (the outer side of its parent)

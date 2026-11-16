@@ -13,9 +13,9 @@ fn fixtures() -> Vec<(String, Diagram)> {
         .collect();
     names.sort();
     let mut out = Vec::new();
-    for p in names {
-        let text = p.file_name().unwrap().to_string_lossy().to_string();
-        let diagram = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &text)
+    for path in names {
+        let text = path.file_name().unwrap().to_string_lossy().to_string();
+        let diagram = cardinal_brmodelo::open(&std::fs::read(&path).unwrap(), &text)
             .unwrap()
             .diagram;
         if diagram.kind == DiagramKind::Conceptual
@@ -34,20 +34,24 @@ fn fixtures() -> Vec<(String, Diagram)> {
     out
 }
 
-fn r(v: f32) -> i64 {
-    v.round() as i64
+fn r(value: f32) -> i64 {
+    value.round() as i64
 }
 
 fn signature(diagram: &Diagram) -> Vec<String> {
     signature_with(diagram, false)
 }
 
-fn as_brmodelo_loads(d: &Diagram) -> Diagram {
-    let mut diagram = d.clone();
+fn as_brmodelo_loads(source: &Diagram) -> Diagram {
+    let mut diagram = source.clone();
     let many = |c: Card| matches!(c, Card::ZeroMany | Card::OneMany);
     let card = |d: &Diagram, line: ElementId, at_b: bool| {
         d.elements.iter().find_map(|e| match &e.kind {
-            ElementKind::Cardinality(c) if c.line == Some(line) && c.at_b == at_b => Some(c.card),
+            ElementKind::Cardinality(card_label)
+                if card_label.line == Some(line) && card_label.at_b == at_b =>
+            {
+                Some(card_label.card)
+            }
             _ => None,
         })
     };
@@ -58,13 +62,13 @@ fn as_brmodelo_loads(d: &Diagram) -> Diagram {
             .filter(|e| e.line().is_some())
             .map(|e| e.id)
             .collect();
-        for l in lines {
-            if card(&diagram, l, false).is_some_and(many)
-                && card(&diagram, l, true).is_some_and(many)
+        for line in lines {
+            if card(&diagram, line, false).is_some_and(many)
+                && card(&diagram, line, true).is_some_and(many)
             {
-                for e in diagram.elements.iter_mut() {
-                    if let ElementKind::Cardinality(card_label) = &mut e.kind {
-                        if card_label.line == Some(l) && !card_label.at_b {
+                for element in diagram.elements.iter_mut() {
+                    if let ElementKind::Cardinality(card_label) = &mut element.kind {
+                        if card_label.line == Some(line) && !card_label.at_b {
                             card_label.card = if card_label.card == Card::OneMany {
                                 Card::OneOne
                             } else {
@@ -80,69 +84,74 @@ fn as_brmodelo_loads(d: &Diagram) -> Diagram {
 }
 
 fn signature_with(diagram: &Diagram, loose: bool) -> Vec<String> {
-    let mut v: Vec<String> = diagram
+    let mut lines: Vec<String> = diagram
         .elements
         .iter()
-        .map(|e| {
+        .map(|element| {
             let mut text = format!(
                 "#{} {} {:?} notes={:?} dic={:?}",
-                e.id.0,
-                e.kind.label(),
-                e.text,
-                e.notes,
-                e.dictionary
+                element.id.0,
+                element.kind.label(),
+                element.text,
+                element.notes,
+                element.dictionary
             );
-            match &e.kind {
-                ElementKind::Line(l) => {
+            match &element.kind {
+                ElementKind::Line(line) => {
                     let pts: Vec<(i64, i64)> = if loose {
                         Vec::new()
                     } else {
-                        l.points.iter().map(|p| (r(p.x), r(p.y))).collect()
+                        line.points.iter().map(|p| (r(p.x), r(p.y))).collect()
                     };
                     text += &format!(
                         " a={:?} b={:?} pts={pts:?} arrows={}/{} dashed={} smart={}",
-                        l.a.element,
-                        l.line_end.element,
-                        l.a.arrow,
-                        l.line_end.arrow,
-                        l.dashed,
-                        l.smart
+                        line.a.element,
+                        line.line_end.element,
+                        line.a.arrow,
+                        line.line_end.arrow,
+                        line.dashed,
+                        line.smart
                     );
                 }
-                ElementKind::Cardinality(c) => {
+                ElementKind::Cardinality(card_label) => {
                     text += &format!(
                         " {:?} line={:?} at_b={} role={:?} manual={}",
-                        c.card, c.line, c.at_b, c.role, c.manual
+                        card_label.card,
+                        card_label.line,
+                        card_label.at_b,
+                        card_label.role,
+                        card_label.manual
                     )
                 }
-                ElementKind::Attribute(a) => text += &format!(" {a:?}"),
-                ElementKind::Table(t) => {
+                ElementKind::Attribute(attribute) => text += &format!(" {attribute:?}"),
+                ElementKind::Table(table) => {
                     text += &format!(
                         " {:?} {:?} show={}",
-                        t.fields, t.constraints, t.show_constraints
+                        table.fields, table.constraints, table.show_constraints
                     )
                 }
                 ElementKind::Legend { items } => text += &format!(" {items:?}"),
-                ElementKind::Specialization(x) | ElementKind::Union(x) => {
+                ElementKind::Specialization(specialization)
+                | ElementKind::Union(specialization) => {
                     text += &format!(
                         " total={} general={:?} dir={}",
-                        x.total,
-                        if loose { None } else { x.general },
-                        x.direction
+                        specialization.total,
+                        if loose { None } else { specialization.general },
+                        specialization.direction
                     )
                 }
                 _ => {}
             }
-            if !e.kind.is_connector() {
+            if !element.kind.is_connector() {
                 text += &format!(
                     " bounds=({},{},{},{})",
-                    r(e.bounds.x),
-                    r(e.bounds.y),
-                    r(e.bounds.w),
-                    r(e.bounds.h)
+                    r(element.bounds.x),
+                    r(element.bounds.y),
+                    r(element.bounds.w),
+                    r(element.bounds.h)
                 );
             }
-            let mut extra: Vec<_> = e
+            let mut extra: Vec<_> = element
                 .extra
                 .iter()
                 .filter(|(k, _)| {
@@ -151,42 +160,45 @@ fn signature_with(diagram: &Diagram, loose: bool) -> Vec<String> {
                 })
                 .collect();
             extra.sort();
-            let parent = if matches!(e.kind, ElementKind::Cardinality(_)) {
+            let parent = if matches!(element.kind, ElementKind::Cardinality(_)) {
                 None
             } else {
-                e.parent
+                element.parent
             };
-            text += &format!(" parent={parent:?} style={:?} extra={extra:?}", e.style);
+            text += &format!(
+                " parent={parent:?} style={:?} extra={extra:?}",
+                element.style
+            );
             text
         })
         .collect();
-    v.sort();
-    v
+    lines.sort();
+    lines
 }
 
 #[test]
 fn xml_round_trip_on_every_fixture() {
     let mut bad = 0;
-    for (n, diagram) in fixtures() {
+    for (name, diagram) in fixtures() {
         let text = cardinal_brmodelo::to_xml::to_xml(&diagram);
-        let back = cardinal_brmodelo::open_xml(&text, &n)
-            .unwrap_or_else(|e| panic!("{n}: {e}"))
+        let back = cardinal_brmodelo::open_xml(&text, &name)
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
             .diagram;
-        assert_eq!(back.kind, diagram.kind, "{n}");
-        assert_eq!(back.author, diagram.author, "{n}");
-        assert_eq!(back.notes, diagram.notes, "{n}");
-        assert_eq!(back.extra, diagram.extra, "{n}");
-        let (a, b) = (signature(&diagram), signature(&back));
-        if a != b {
+        assert_eq!(back.kind, diagram.kind, "{name}");
+        assert_eq!(back.author, diagram.author, "{name}");
+        assert_eq!(back.notes, diagram.notes, "{name}");
+        assert_eq!(back.extra, diagram.extra, "{name}");
+        let (original, reread) = (signature(&diagram), signature(&back));
+        if original != reread {
             bad += 1;
-            for l in &a {
-                if !b.contains(l) {
-                    eprintln!("{n} original : {l}");
+            for line in &original {
+                if !reread.contains(line) {
+                    eprintln!("{name} original : {line}");
                 }
             }
-            for l in &b {
-                if !a.contains(l) {
-                    eprintln!("{n} reread    : {l}");
+            for line in &reread {
+                if !original.contains(line) {
+                    eprintln!("{name} reread    : {line}");
                 }
             }
         }
@@ -213,17 +225,17 @@ fn brmodelo_saves_what_it_loaded() {
         };
         let back = cardinal_brmodelo::open(&bytes, &text).unwrap().diagram;
         checked += 1;
-        let (a, b) = (
+        let (original, saved) = (
             signature_with(&as_brmodelo_loads(&diagram), true),
             signature_with(&back, true),
         );
-        if a != b {
+        if original != saved {
             bad += 1;
-            for l in a.iter().filter(|l| !b.contains(l)) {
-                eprintln!("{text} original : {l}");
+            for line in original.iter().filter(|l| !saved.contains(l)) {
+                eprintln!("{text} original : {line}");
             }
-            for l in b.iter().filter(|l| !a.contains(l)) {
-                eprintln!("{text} brModelo  : {l}");
+            for line in saved.iter().filter(|l| !original.contains(l)) {
+                eprintln!("{text} brModelo  : {line}");
             }
         }
     }

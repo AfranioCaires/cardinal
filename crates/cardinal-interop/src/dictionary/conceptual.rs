@@ -11,36 +11,36 @@ use crate::graph::{self, AttrNode};
 
 /// Appends one grid row per attribute, depth first. Composite children are named by their dotted path.
 fn attr_rows(nodes: &[AttrNode], prefix: &str, rows: &mut Vec<Vec<String>>) {
-    for a in nodes {
+    for node in nodes {
         let path = if prefix.is_empty() {
-            a.el.text.clone()
+            node.el.text.clone()
         } else {
-            format!("{prefix}.{}", a.el.text)
+            format!("{prefix}.{}", node.el.text)
         };
-        let mut c = Vec::new();
-        if a.attr.identifier {
-            c.push(tr!("interop.dict.identifier").to_string());
+        let mut traits = Vec::new();
+        if node.attr.identifier {
+            traits.push(tr!("interop.dict.identifier").to_string());
         }
-        if a.attr.optional {
-            c.push(tr!("interop.dict.optional").into());
+        if node.attr.optional {
+            traits.push(tr!("interop.dict.optional").into());
         }
-        if a.attr.multivalued {
-            c.push(tr!(
+        if node.attr.multivalued {
+            traits.push(tr!(
                 "interop.dict.multivalued",
-                min = a.attr.card_min.trim(),
-                max = a.attr.card_max.trim()
+                min = node.attr.card_min.trim(),
+                max = node.attr.card_max.trim()
             ));
         }
-        if a.is_composite() {
-            c.push(tr!("interop.dict.composite").into());
+        if node.is_composite() {
+            traits.push(tr!("interop.dict.composite").into());
         }
         rows.push(vec![
             path.clone(),
-            a.attr.data_type.trim().to_string(),
-            c.join(", "),
-            graph::describe(&a.el.dictionary, &a.el.notes),
+            node.attr.data_type.trim().to_string(),
+            traits.join(", "),
+            graph::describe(&node.el.dictionary, &node.el.notes),
         ]);
-        attr_rows(&a.children, &path, rows);
+        attr_rows(&node.children, &path, rows);
     }
 }
 
@@ -81,19 +81,19 @@ fn leg_text(diagram: &Diagram, leg: &graph::Leg) -> String {
 pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
     let mut seen = HashSet::new();
     let mut entities = Vec::new();
-    for e in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
-        let attrs = graph::attr_tree(diagram, e.id, &mut seen);
-        let assoc = matches!(e.kind, ElementKind::AssociativeEntity);
+    for entity in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
+        let attrs = graph::attr_tree(diagram, entity.id, &mut seen);
+        let assoc = matches!(entity.kind, ElementKind::AssociativeEntity);
         let mut facts = Vec::new();
         if assoc {
-            let legs: Vec<String> = graph::legs(diagram, e.id)
+            let legs: Vec<String> = graph::legs(diagram, entity.id)
                 .iter()
                 .map(|l| leg_text(diagram, l))
                 .collect();
             if !legs.is_empty() {
                 facts.push((tr!("interop.dict.relates").to_string(), legs.join("; ")));
             }
-            if let Some(text) = e
+            if let Some(text) = entity
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
                 .filter(|r| !r.trim().is_empty())
@@ -101,10 +101,10 @@ pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
                 facts.push((tr!("interop.dict.inner_relationship").into(), text.clone()));
             }
         }
-        for (t, _, union) in graph::triangles(diagram) {
-            let (g, children) = graph::triangle_members(diagram, t.id);
-            if children.contains(&e.id) {
-                if let Some(element_id) = g {
+        for (triangle, _, union) in graph::triangles(diagram) {
+            let (generic, children) = graph::triangle_members(diagram, triangle.id);
+            if children.contains(&entity.id) {
+                if let Some(element_id) = generic {
                     facts.push((
                         if union {
                             tr!("interop.dict.joins_in")
@@ -118,9 +118,9 @@ pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
             }
         }
         entities.push(Section {
-            title: e.text.clone(),
+            title: entity.text.clone(),
             tag: assoc.then(|| tr!("interop.dict.associative_entity").to_string()),
-            desc: graph::describe(&e.dictionary, &e.notes),
+            desc: graph::describe(&entity.dictionary, &entity.notes),
             facts,
             grid: attr_grid(&attrs),
             bullets: Vec::new(),
@@ -128,27 +128,27 @@ pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
         });
     }
     let mut rels = Vec::new();
-    for r in diagram
+    for relationship in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
     {
-        let attrs = graph::attr_tree(diagram, r.id, &mut seen);
-        let legs = graph::legs(diagram, r.id);
+        let attrs = graph::attr_tree(diagram, relationship.id, &mut seen);
+        let legs = graph::legs(diagram, relationship.id);
         rels.push(Section {
-            title: if r.text.trim().is_empty() {
+            title: if relationship.text.trim().is_empty() {
                 tr!("interop.dict.unnamed").into()
             } else {
-                r.text.clone()
+                relationship.text.clone()
             },
             tag: Some(match legs.len() {
                 2 if legs[0].entity == legs[1].entity => {
                     tr!("interop.dict.self_relationship").to_string()
                 }
                 2 => tr!("interop.dict.binary").into(),
-                n => tr!("interop.dict.n_ary", n = n),
+                count => tr!("interop.dict.n_ary", n = count),
             }),
-            desc: graph::describe(&r.dictionary, &r.notes),
+            desc: graph::describe(&relationship.dictionary, &relationship.notes),
             facts: Vec::new(),
             grid: attr_grid(&attrs),
             bullets: legs.iter().map(|l| leg_text(diagram, l)).collect(),
@@ -157,8 +157,8 @@ pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
     }
     let mut tri = Vec::new();
     for (element, specialization, union) in graph::triangles(diagram) {
-        let (g, children) = graph::triangle_members(diagram, element.id);
-        let gname = g
+        let (generic, children) = graph::triangle_members(diagram, element.id);
+        let gname = generic
             .map(|g| graph::name_of(diagram, g))
             .unwrap_or_else(|| tr!("interop.dict.no_generic_entity").into());
         tri.push(Section {

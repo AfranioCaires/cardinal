@@ -55,42 +55,50 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 &element.text,
             );
         }
-        ElementKind::Attribute(a) => {
+        ElementKind::Attribute(attribute) => {
             let rect = layout::attribute_circle(element);
-            let fill = if a.identifier { "black" } else { "white" };
-            let dash = if a.optional { ", dashed" } else { "" };
+            let fill = if attribute.identifier {
+                "black"
+            } else {
+                "white"
+            };
+            let dash = if attribute.optional { ", dashed" } else { "" };
             out.line(&format!(
                 "\\draw[line width=0.6pt, fill={fill}{dash}] {} circle[radius={}];",
                 p(rect.center()),
                 out.pt(rect.w / 2.0)
             ));
             let mut name = element.text.clone();
-            if a.multivalued {
-                name.push_str(&format!(" ({}, {})", a.card_min.trim(), a.card_max.trim()));
+            if attribute.multivalued {
+                name.push_str(&format!(
+                    " ({}, {})",
+                    attribute.card_min.trim(),
+                    attribute.card_max.trim()
+                ));
             }
-            let f = font_style(element, false);
-            if a.direction != 0 {
+            let font = font_style(element, false);
+            if attribute.direction != 0 {
                 out.text(
-                    &format!("anchor=east{f}"),
+                    &format!("anchor=east{font}"),
                     Point::new(rect.x - 3.0, rect.center().y),
                     None,
                     &name,
                 );
             } else {
                 out.text(
-                    &format!("anchor=west{f}"),
+                    &format!("anchor=west{font}"),
                     Point::new(rect.right() + 3.0, rect.center().y),
                     None,
                     &name,
                 );
             }
         }
-        ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            let tri = layout::triangle(bounds, s.direction);
+        ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
+            let tri = layout::triangle(bounds, specialization.direction);
             out.poly("diagshape", &tri, true);
             let mark = match element.kind {
                 ElementKind::Union(_) => "u",
-                _ if s.total => "t",
+                _ if specialization.total => "t",
                 _ => "p",
             };
             let point = Point::new(
@@ -107,7 +115,7 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 );
             }
         }
-        ElementKind::Table(t) => {
+        ElementKind::Table(table) => {
             out.line(&format!(
                 "\\draw[diagshape, rounded corners=2pt] {} rectangle {};",
                 p(Point::new(bounds.x, bounds.y)),
@@ -132,8 +140,8 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 Some(bounds.w - 12.0),
                 &element.text,
             );
-            let both = t.fields.iter().any(|f| f.primary_key && f.foreign_key);
-            for (i, field) in t.fields.iter().enumerate() {
+            let both = table.fields.iter().any(|f| f.primary_key && f.foreign_key);
+            for (i, field) in table.fields.iter().enumerate() {
                 let y = layout::row_top(bounds, i) + ROW_H / 2.0;
                 if field.separator {
                     out.poly(
@@ -196,12 +204,12 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 ));
             }
             let mut body = String::new();
-            if let Some(t) = element
+            if let Some(title) = element
                 .extra
                 .get(cardinal_core::extra::TITLE)
                 .filter(|s| !s.trim().is_empty())
             {
-                body.push_str(&format!("\\textbf{{{}}}\\\\", latex_escape(t)));
+                body.push_str(&format!("\\textbf{{{}}}\\\\", latex_escape(title)));
             }
             body.push_str(
                 &element
@@ -236,8 +244,8 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 );
                 y += 18.0;
             }
-            for it in items {
-                if let Some(color) = it.color {
+            for item in items {
+                if let Some(color) = item.color {
                     out.line(&format!(
                         "\\definecolor{{fillcolor}}{{RGB}}{{{},{},{}}}\\draw[fill=fillcolor] {} rectangle {};",
                         color.0,
@@ -251,22 +259,22 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                     "anchor=west",
                     Point::new(bounds.x + 24.0, y + 8.0),
                     None,
-                    &it.text,
+                    &item.text,
                 );
                 y += 18.0;
             }
         }
         ElementKind::Shape { .. } => {
             match layout::outline(element) {
-                layout::Outline::Ellipse(r) => out.line(&format!(
+                layout::Outline::Ellipse(rect) => out.line(&format!(
                     "\\draw[diagshape] {} ellipse[x radius={}, y radius={}];",
-                    p(r.center()),
-                    out.pt(r.w / 2.0),
-                    out.pt(r.h / 2.0)
+                    p(rect.center()),
+                    out.pt(rect.w / 2.0),
+                    out.pt(rect.h / 2.0)
                 )),
-                layout::Outline::Diamond(r) => out.poly("diagshape", &r.diamond(), true),
-                layout::Outline::Triangle(t) => out.poly("diagshape", &t, true),
-                layout::Outline::Rect(r) => out.rect("diagshape", r),
+                layout::Outline::Diamond(rect) => out.poly("diagshape", &rect.diamond(), true),
+                layout::Outline::Triangle(points) => out.poly("diagshape", &points, true),
+                layout::Outline::Rect(rect) => out.rect("diagshape", rect),
             }
             out.text(
                 "diaglabel",

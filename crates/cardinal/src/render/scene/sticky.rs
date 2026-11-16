@@ -29,9 +29,9 @@ pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &St
         b: 0.0,
         a: 0.16,
     };
-    for (r, fill) in [(shadow, soft), (bounds, paper)] {
+    for (rect, fill) in [(shadow, soft), (bounds, paper)] {
         cx.out.push(Prim::Path {
-            pts: glyphs::rect(r),
+            pts: glyphs::rect(rect),
             closed: true,
             fill: Some(fill),
             stroke: None,

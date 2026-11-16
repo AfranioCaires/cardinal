@@ -15,15 +15,16 @@ pub(crate) fn table_order(diagram: &Diagram) -> (Vec<&Element>, bool) {
         .collect();
     let deps: Vec<Vec<ElementId>> = tables
         .iter()
-        .map(|e| {
-            let t = e
+        .map(|element| {
+            let constraints = element
                 .table()
                 .map(|t| t.constraints.as_slice())
                 .unwrap_or_default();
-            t.iter()
+            constraints
+                .iter()
                 .filter(|c| c.kind == ConstraintKind::ForeignKey)
                 .filter_map(|c| c.references)
-                .filter(|r| *r != e.id && tables.iter().any(|t| t.id == *r))
+                .filter(|r| *r != element.id && tables.iter().any(|t| t.id == *r))
                 .collect()
         })
         .collect();

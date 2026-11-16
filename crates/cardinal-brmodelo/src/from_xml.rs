@@ -10,11 +10,12 @@ use cardinal_readers::xml::XmlNode;
 /// [`Props`] over an XML element node.
 pub struct XmlProps<'a>(pub &'a XmlNode);
 
-fn num(s: &str) -> Option<i64> {
-    let text = s.trim();
-    text.parse::<i64>()
+fn num(text: &str) -> Option<i64> {
+    let trimmed = text.trim();
+    trimmed
+        .parse::<i64>()
         .ok()
-        .or_else(|| text.parse::<f64>().ok().map(|f| f as i64))
+        .or_else(|| trimmed.parse::<f64>().ok().map(|f| f as i64))
 }
 
 impl Props for XmlProps<'_> {
@@ -48,8 +49,13 @@ impl Props for XmlProps<'_> {
     }
     fn bounds(&self) -> Option<Rect> {
         let node = self.0.child("Bounds")?;
-        let g = |k| node.attr(k).and_then(num).unwrap_or(0) as f32;
-        Some(Rect::new(g("Left"), g("Top"), g("Width"), g("Height")))
+        let value_of = |k| node.attr(k).and_then(num).unwrap_or(0) as f32;
+        Some(Rect::new(
+            value_of("Left"),
+            value_of("Top"),
+            value_of("Width"),
+            value_of("Height"),
+        ))
     }
     fn card(&self) -> Option<i64> {
         self.int("Card")
@@ -59,8 +65,8 @@ impl Props for XmlProps<'_> {
 // Line vertices are stored as the top-left of a 6px handle.
 const HANDLE_HALF: f32 = 3.0;
 
-fn index_list(s: Option<&str>) -> Vec<i64> {
-    s.unwrap_or("")
+fn index_list(text: Option<&str>) -> Vec<i64> {
+    text.unwrap_or("")
         .trim_matches(|c| c == '[' || c == ']')
         .split(',')
         .filter_map(|p| p.trim().parse::<i64>().ok())
@@ -75,18 +81,21 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
     let mut it = Item::new(node.name.clone(), id, Box::new(XmlProps(node)));
 
     if is_line_class(&node.name) {
-        if let Some(l) = node.child("Ligacoes") {
+        if let Some(links) = node.child("Ligacoes") {
             it.ends = Some((
-                l.attr("PontaA").and_then(num).unwrap_or(-1),
-                l.attr("PontaB").and_then(num).unwrap_or(-1),
+                links.attr("PontaA").and_then(num).unwrap_or(-1),
+                links.attr("PontaB").and_then(num).unwrap_or(-1),
             ));
         }
         if let Some(pts) = node.child("Pontos") {
             it.points = pts
                 .children_named("Ponto")
-                .map(|p| {
-                    let g = |k| p.attr(k).and_then(num).unwrap_or(0) as f32;
-                    Point::new(g("Left") + HANDLE_HALF, g("Top") + HANDLE_HALF)
+                .map(|vertex| {
+                    let value_of = |k| vertex.attr(k).and_then(num).unwrap_or(0) as f32;
+                    Point::new(
+                        value_of("Left") + HANDLE_HALF,
+                        value_of("Top") + HANDLE_HALF,
+                    )
                 })
                 .collect();
         }
@@ -110,9 +119,9 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
             .filter(|&v| v > 0);
     }
 
-    for c in &node.children {
+    for child in &node.children {
         let nested = matches!(
-            c.name.as_str(),
+            child.name.as_str(),
             "Cardinalidade"
                 | "LogicoCardinalidade"
                 | "FluxTexto"
@@ -120,8 +129,8 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
                 | "LivreTextoApenso"
                 | "Relacionamento"
         );
-        if nested && c.attr("ID").is_some() {
-            it.children.push(item_of(c));
+        if nested && child.attr("ID").is_some() {
+            it.children.push(item_of(child));
         }
     }
 
@@ -129,18 +138,18 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
         if let Some(cs) = node.child("Campos") {
             it.fields = cs
                 .children_named("Campo")
-                .map(|c| {
-                    let p = XmlProps(c);
+                .map(|field_node| {
+                    let props = XmlProps(field_node);
                     Field {
-                        name: p.str("Texto").unwrap_or_default(),
-                        data_type: p.str("Tipo").unwrap_or_default(),
-                        complement: p.str("Complemento").unwrap_or_default(),
-                        primary_key: p.bool("Key").unwrap_or(false),
-                        foreign_key: p.bool("Fkey").unwrap_or(false),
-                        unique: p.bool("Unique").unwrap_or(false),
-                        separator: c.child("Separador").is_some(),
-                        notes: p.str("Observacao").unwrap_or_default(),
-                        dictionary: p.str("Dicionario").unwrap_or_default(),
+                        name: props.str("Texto").unwrap_or_default(),
+                        data_type: props.str("Tipo").unwrap_or_default(),
+                        complement: props.str("Complemento").unwrap_or_default(),
+                        primary_key: props.bool("Key").unwrap_or(false),
+                        foreign_key: props.bool("Fkey").unwrap_or(false),
+                        unique: props.bool("Unique").unwrap_or(false),
+                        separator: field_node.child("Separador").is_some(),
+                        notes: props.str("Observacao").unwrap_or_default(),
+                        dictionary: props.str("Dicionario").unwrap_or_default(),
                         depth: 0,
                         collapsed: false,
                     }
@@ -150,10 +159,10 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
         if let Some(cs) = node.child("Constraints") {
             it.constraints = cs
                 .children_named("Constraint")
-                .map(|c| {
-                    let xml_props = XmlProps(c);
+                .map(|constraint_node| {
+                    let xml_props = XmlProps(constraint_node);
                     let kind = xml_props.int("Tipo").unwrap_or(0);
-                    let orig = c.child("ConstraintOrigem");
+                    let orig = constraint_node.child("ConstraintOrigem");
                     let source = index_list(orig.and_then(|o| o.attr("CamposOrigem")));
                     let target = index_list(orig.and_then(|o| o.attr("CamposDestino")));
                     let ref_table = orig
@@ -173,7 +182,7 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
                         local_fields: local,
                         ref_table: if kind == 2 { ref_table } else { None },
                         ref_fields: refs,
-                        line: c
+                        line: constraint_node
                             .child("LigacaoParaOrigem")
                             .and_then(|l| l.attr("ID"))
                             .and_then(num)
@@ -190,9 +199,9 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
         if let Some(items) = node.child("Itens") {
             it.legend = items
                 .children_named("ItemLegenda")
-                .map(|i| LegendItem {
-                    text: i.attr("Texto").unwrap_or("").to_string(),
-                    color: i.attr("Cor").and_then(Color::parse_brmodelo),
+                .map(|entry| LegendItem {
+                    text: entry.attr("Texto").unwrap_or("").to_string(),
+                    color: entry.attr("Cor").and_then(Color::parse_brmodelo),
                 })
                 .collect();
         }
@@ -223,16 +232,16 @@ pub fn read_root(root: &XmlNode) -> (XmlDiagram, Vec<Item<'_>>) {
         sql_prefix: None,
     };
     let mut items = Vec::new();
-    for c in &root.children {
-        if c.name == "InfoDiagrama" {
-            let xml_props = XmlProps(c);
+    for child in &root.children {
+        if child.name == "InfoDiagrama" {
+            let xml_props = XmlProps(child);
             info.author = xml_props.str("Autores").unwrap_or_default();
             info.notes = xml_props.str("Observacao").unwrap_or_default();
             info.sql_separator = xml_props.str("SeparatorSQL");
             info.sql_prefix = xml_props.str("Prefixo");
             continue;
         }
-        items.push(item_of(c));
+        items.push(item_of(child));
     }
     (info, items)
 }

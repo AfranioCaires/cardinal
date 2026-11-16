@@ -252,12 +252,12 @@ fn h(color: Rgba) -> Hsla {
     color.into()
 }
 
-/// Installs `t` as the active `gpui_component` theme: mode, fonts, radii and the color slots the stock widgets read.
+/// Installs `chosen` as the active `gpui_component` theme: mode, fonts, radii and the color slots the stock widgets read.
 ///
 /// Pass the `window` when one is available so it repaints immediately. Scrollbars are
 /// always visible and the library's shadows are disabled to match the flat chrome.
-pub fn apply(t: &Tokens, window: Option<&mut Window>, cx: &mut App) {
-    let tokens = *t;
+pub fn apply(chosen: &Tokens, window: Option<&mut Window>, cx: &mut App) {
+    let tokens = *chosen;
     let dark = tokens.dark;
     Theme::change(
         if dark {

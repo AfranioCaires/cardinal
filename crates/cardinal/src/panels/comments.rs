@@ -57,9 +57,9 @@ impl Workspace {
             None => (doc.selection.len() == 1).then(|| doc.selection[0]),
         };
         let model = doc.active_model.clone();
-        doc.edit_project(|p| {
-            let id = p.next_comment_id();
-            p.comments.push(Comment {
+        doc.edit_project(|project| {
+            let id = project.next_comment_id();
+            project.comments.push(Comment {
                 id,
                 model,
                 element,
@@ -77,17 +77,17 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Applies `f` to the comment with `id` as one project edit; does nothing when it no longer exists.
+    /// Applies `change` to the comment with `id` as one project edit; does nothing when it no longer exists.
     pub(crate) fn edit_comment(
         &mut self,
         id: u32,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut Comment),
+        change: impl FnOnce(&mut Comment),
     ) {
         if let Some(doc) = self.doc_mut() {
-            doc.edit_project(|p| {
-                if let Some(comment) = p.comments.iter_mut().find(|c| c.id == id) {
-                    f(comment);
+            doc.edit_project(|project| {
+                if let Some(comment) = project.comments.iter_mut().find(|c| c.id == id) {
+                    change(comment);
                 }
             });
         }
@@ -119,8 +119,10 @@ impl Workspace {
                     return;
                 }
                 if let Some(doc) = this.doc_mut() {
-                    doc.edit_project(|p| {
-                        p.comments.retain(|c| c.id != id && c.reply_to != Some(id))
+                    doc.edit_project(|project| {
+                        project
+                            .comments
+                            .retain(|c| c.id != id && c.reply_to != Some(id))
                     });
                 }
                 this.say(tr!("comments.deleted"), Tone::Info);
@@ -171,20 +173,20 @@ impl Workspace {
         };
 
         let mut list = div().flex().flex_col().gap(px(10.0));
-        for c in threads.iter().filter(|c| show_resolved || !c.resolved) {
+        for thread in threads.iter().filter(|c| show_resolved || !c.resolved) {
             let replies: Vec<&Comment> = all
                 .iter()
                 .copied()
-                .filter(|r| r.reply_to == Some(c.id))
+                .filter(|r| r.reply_to == Some(thread.id))
                 .collect();
             list = list.child(
                 self.thread(
                     tokens,
-                    c,
+                    thread,
                     &replies,
-                    element_name(c.element)
+                    element_name(thread.element)
                         .map(|n| tr!("comments.on_element", name = n))
-                        .or(c.at.map(|_| tr!("comments.on_diagram").to_string())),
+                        .or(thread.at.map(|_| tr!("comments.on_diagram").to_string())),
                     focus.is_none(),
                     cx,
                 ),

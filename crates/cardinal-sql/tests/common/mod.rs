@@ -68,10 +68,10 @@ pub fn table(
     mut fields: Vec<Field>,
     constraints: Vec<Constraint>,
 ) -> ElementId {
-    for c in &constraints {
-        for &i in &c.fields {
+    for constraint in &constraints {
+        for &i in &constraint.fields {
             if let Some(fl) = fields.get_mut(i) {
-                match c.kind {
+                match constraint.kind {
                     ConstraintKind::PrimaryKey => fl.primary_key = true,
                     ConstraintKind::Unique => fl.unique = true,
                     ConstraintKind::ForeignKey => fl.foreign_key = true,
@@ -92,7 +92,7 @@ pub fn table(
 
 pub fn table_mut(diagram: &mut Diagram, id: ElementId) -> &mut Table {
     match &mut diagram.get_mut(id).unwrap().kind {
-        ElementKind::Table(t) => t,
+        ElementKind::Table(table) => table,
         _ => panic!("not a table"),
     }
 }

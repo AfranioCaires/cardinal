@@ -54,7 +54,7 @@ impl Workspace {
                         let hit = layout::hit(&d2, point, crate::canvas::HIT_PX / v.zoom)
                             .map(|h| h.id())
                             .filter(|id| d2.get(*id).is_some_and(|e| !e.kind.is_connector()));
-                        let f = hit.map(|id| {
+                        let focus = hit.map(|id| {
                             if side_left {
                                 Focus::Concept(id)
                             } else {
@@ -64,19 +64,19 @@ impl Workspace {
                         let keep = matches!(
                             this.review.as_ref().and_then(|r| r.focus),
                             Some(Focus::Decision(_) | Focus::Step(_))
-                        ) && f.is_none();
+                        ) && focus.is_none();
                         if !keep {
-                            this.set_focus(f, cx);
+                            this.set_focus(focus, cx);
                         }
                     }))
                     .child(
                         canvas(
                             |_, _, _| {},
-                            move |b, _, window, cx| {
-                                let view = fit_view(&diagram, b);
+                            move |bounds, _, window, cx| {
+                                let view = fit_view(&diagram, bounds);
                                 cell.set(Some(view));
                                 window.with_content_mask(
-                                    Some(gpui::ContentMask { bounds: b }),
+                                    Some(gpui::ContentMask { bounds }),
                                     |window| paint::paint(&prims, &view, window, cx),
                                 );
                             },

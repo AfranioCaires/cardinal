@@ -12,27 +12,27 @@ use gpui::{Context, Window};
 
 use crate::workspace::{Tone, Workspace};
 
-/// Applies `f` to the attribute data of element `id`; does nothing if `id` is not an attribute.
+/// Applies `change` to the attribute data of element `id`; does nothing if `id` is not an attribute.
 pub(crate) fn set_attr(
     diagram: &mut cardinal_core::Diagram,
     id: ElementId,
-    f: impl FnOnce(&mut cardinal_core::Attribute),
+    change: impl FnOnce(&mut cardinal_core::Attribute),
 ) {
     if let Some(ElementKind::Attribute(attribute)) = diagram.get_mut(id).map(|e| &mut e.kind) {
-        f(attribute);
+        change(attribute);
     }
 }
 
-/// Applies `f` to the data of a specialization or union element; does nothing for other kinds.
+/// Applies `change` to the data of a specialization or union element; does nothing for other kinds.
 pub(crate) fn set_spec(
     diagram: &mut cardinal_core::Diagram,
     id: ElementId,
-    f: impl FnOnce(&mut cardinal_core::Specialization),
+    change: impl FnOnce(&mut cardinal_core::Specialization),
 ) {
     if let Some(ElementKind::Specialization(specialization) | ElementKind::Union(specialization)) =
         diagram.get_mut(id).map(|e| &mut e.kind)
     {
-        f(specialization);
+        change(specialization);
     }
 }
 
@@ -111,11 +111,11 @@ fn write_fk_action(diagram: &mut cardinal_core::Diagram, id: ElementId, key: Key
         let ElementKind::Table(table) = &mut el.kind else {
             continue;
         };
-        for c in table.constraints.iter_mut().filter(|c| c.line == Some(id)) {
+        for constraint in table.constraints.iter_mut().filter(|c| c.line == Some(id)) {
             if key == Key::OnDelete {
-                c.on_delete = text.clone();
+                constraint.on_delete = text.clone();
             } else {
-                c.on_update = text.clone();
+                constraint.on_update = text.clone();
             }
         }
     }
@@ -152,21 +152,21 @@ impl Workspace {
         let key = format!("{k:?}:{one:?}:{field:?}");
         match (k, one) {
             (Key::Name, None) => {
-                doc.edit_coalesced(&key, tr!("inspector.edit.rename_diagram"), |d| {
-                    d.name = text
+                doc.edit_coalesced(&key, tr!("inspector.edit.rename_diagram"), |diagram| {
+                    diagram.name = text
                 })
             }
             (Key::Author, _) => {
                 doc.edit_coalesced(&key, tr!("inspector.edit.author"), |d| d.author = text)
             }
             (Key::SqlSep, _) => {
-                doc.edit_coalesced(&key, tr!("inspector.edit.sql_separator"), |d| {
-                    cardinal_core::extra::set_statement_separator(&mut d.extra, text)
+                doc.edit_coalesced(&key, tr!("inspector.edit.sql_separator"), |diagram| {
+                    cardinal_core::extra::set_statement_separator(&mut diagram.extra, text)
                 })
             }
             (Key::SqlPrefix, _) => {
-                doc.edit_coalesced(&key, tr!("inspector.edit.sql_prefix"), |d| {
-                    cardinal_core::extra::set_schema_prefix(&mut d.extra, text)
+                doc.edit_coalesced(&key, tr!("inspector.edit.sql_prefix"), |diagram| {
+                    cardinal_core::extra::set_schema_prefix(&mut diagram.extra, text)
                 })
             }
             (_, None) => return,
@@ -236,16 +236,16 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Runs `f` on the single selected element as one undoable edit named `label`, and refreshes the inspector.
+    /// Runs `change` on the single selected element as one undoable edit named `label`, and refreshes the inspector.
     pub(crate) fn edit_one(
         &mut self,
         label: &str,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut cardinal_core::Diagram, ElementId),
+        change: impl FnOnce(&mut cardinal_core::Diagram, ElementId),
     ) {
         let Some(id) = self.target_one() else { return };
         if let Some(doc) = self.doc_mut() {
-            doc.edit(label, |d| f(d, id));
+            doc.edit(label, |d| change(d, id));
         }
         self.inspector.invalidate();
         cx.notify();
@@ -270,8 +270,8 @@ impl Workspace {
             .doc_mut()
             .map(|doc| {
                 let mut made = Vec::new();
-                doc.edit(tr!("inspector.edit.new_attribute"), |d| {
-                    made = cardinal_core::edit::add_attribute(d, owner, &text)
+                doc.edit(tr!("inspector.edit.new_attribute"), |diagram| {
+                    made = cardinal_core::edit::add_attribute(diagram, owner, &text)
                 });
                 made
             })
@@ -286,15 +286,15 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// Runs `f` on the active diagram as one undoable edit named `label`, and refreshes the inspector.
+    /// Runs `change` on the active diagram as one undoable edit named `label`, and refreshes the inspector.
     pub(crate) fn edit_doc(
         &mut self,
         label: &str,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut cardinal_core::Diagram),
+        change: impl FnOnce(&mut cardinal_core::Diagram),
     ) {
         if let Some(doc) = self.doc_mut() {
-            doc.edit(label, f);
+            doc.edit(label, change);
         }
         self.inspector.invalidate();
         cx.notify();
@@ -308,8 +308,8 @@ impl Workspace {
         if now == Some(level.map(|l| l.min(2))) {
             return;
         }
-        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |d| {
-            cardinal_core::extra::set_sketch_level(&mut d.extra, level)
+        self.edit_doc(tr!("inspector.edit.stroke_style"), cx, |diagram| {
+            cardinal_core::extra::set_sketch_level(&mut diagram.extra, level)
         });
     }
 }

@@ -38,7 +38,7 @@ impl Entry {
         match self {
             Entry::Tool(tool) => tool.label(),
             Entry::Organize => tr!("shell.organize"),
-            Entry::Drawer(d) => d.label(),
+            Entry::Drawer(drawer) => drawer.label(),
             Entry::Picture => tr!("shell.add_picture"),
         }
     }
@@ -55,7 +55,7 @@ impl Entry {
         match self {
             Entry::Tool(_) => SharedString::from(format!("tool-{i}")),
             Entry::Organize => SharedString::from("rail-organize"),
-            Entry::Drawer(d) => SharedString::from(format!("rail-drawer-{d:?}")),
+            Entry::Drawer(drawer) => SharedString::from(format!("rail-drawer-{drawer:?}")),
             Entry::Picture => SharedString::from("rail-picture"),
         }
     }
@@ -115,7 +115,7 @@ impl Workspace {
         let active = match entry {
             Entry::Tool(tool) => tool == self.tool,
             Entry::Organize | Entry::Picture => false,
-            Entry::Drawer(d) => self.shown_drawer() == Some(d),
+            Entry::Drawer(drawer) => self.shown_drawer() == Some(drawer),
         };
         let color = if active {
             tokens.accent_text
@@ -134,7 +134,7 @@ impl Workspace {
             .into_any_element(),
             Entry::Organize | Entry::Drawer(_) | Entry::Picture => {
                 let icon = match entry {
-                    Entry::Drawer(d) => d.icon(),
+                    Entry::Drawer(drawer) => drawer.icon(),
                     Entry::Picture => gpui_kit_assets::IconName::ImagePlus,
                     _ => gpui_kit_assets::IconName::LayoutDashboard,
                 };
@@ -165,7 +165,7 @@ impl Workspace {
                 match entry {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
                     Entry::Organize => this.organize(cx),
-                    Entry::Drawer(d) => this.toggle_drawer(d, cx),
+                    Entry::Drawer(drawer) => this.toggle_drawer(drawer, cx),
                     Entry::Picture => this.pick_pictures(cx),
                 }
                 this.canvas_focus.focus(window, cx);
@@ -252,12 +252,12 @@ impl Workspace {
             .chain([Entry::Picture])
             .collect();
         let mode = self.settings.tool_rail;
-        let mut n = 0;
+        let mut count = 0;
         let mut entries = |list: &[Entry], look: Look, this: &Self, cx: &mut Context<Self>| {
             list.iter()
                 .map(|e| {
-                    n += 1;
-                    this.rail_entry(tokens, *e, n, look, cx)
+                    count += 1;
+                    this.rail_entry(tokens, *e, count, look, cx)
                 })
                 .collect::<Vec<_>>()
         };

@@ -37,10 +37,10 @@ pub(super) fn reconcile_fks(
             .and_then(|e| e.table())
             .and_then(|t| t.constraints.get(ci))
             .and_then(|c| c.line);
-        if let Some(ElementKind::Table(t)) = result.get_mut(tid).map(|e| &mut e.kind) {
-            let constraint = t.constraints.remove(ci);
+        if let Some(ElementKind::Table(table)) = result.get_mut(tid).map(|e| &mut e.kind) {
+            let constraint = table.constraints.remove(ci);
             for i in constraint.fields {
-                if let Some(field) = t.fields.get_mut(i) {
+                if let Some(field) = table.fields.get_mut(i) {
                     field.foreign_key = false;
                 }
             }
@@ -114,11 +114,13 @@ pub(super) fn reconcile_fks(
         };
         let tline = tc.line.and_then(|l| theirs.get(l));
         let (ca, cb) = tline
-            .map(|l| {
+            .map(|line| {
                 let card = |at_b: bool| {
                     theirs.elements.iter().find_map(|e| match &e.kind {
-                        ElementKind::Cardinality(c) if c.line == Some(l.id) && c.at_b == at_b => {
-                            Some(c.card)
+                        ElementKind::Cardinality(card_label)
+                            if card_label.line == Some(line.id) && card_label.at_b == at_b =>
+                        {
+                            Some(card_label.card)
                         }
                         _ => None,
                     })

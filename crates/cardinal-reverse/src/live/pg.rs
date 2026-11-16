@@ -49,15 +49,15 @@ pub(crate) fn action_code(text: &str) -> &'static str {
 
 fn map_err(connect_params: &ConnectParams, error: postgres::Error) -> ReverseError {
     match error.code() {
-        Some(c)
-            if *c == SqlState::INVALID_PASSWORD
-                || *c == SqlState::INVALID_AUTHORIZATION_SPECIFICATION =>
+        Some(code)
+            if *code == SqlState::INVALID_PASSWORD
+                || *code == SqlState::INVALID_AUTHORIZATION_SPECIFICATION =>
         {
             ReverseError::Auth {
                 user: connect_params.user.clone(),
             }
         }
-        Some(c) if *c == SqlState::INVALID_CATALOG_NAME => {
+        Some(code) if *code == SqlState::INVALID_CATALOG_NAME => {
             ReverseError::NoDatabase(connect_params.database.clone())
         }
         Some(_) => ReverseError::Query(error.to_string()),
@@ -87,19 +87,19 @@ pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
         .clone()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "public".into());
-    let q = |client: &mut Client, sql: &str| {
+    let query = |client: &mut Client, sql: &str| {
         client
             .query(sql, &[&schema])
             .map_err(|e| ReverseError::Query(e.to_string()))
     };
-    let tables: Vec<TableRow> = q(&mut client, TABLES)?
+    let tables: Vec<TableRow> = query(&mut client, TABLES)?
         .iter()
         .map(|r| TableRow {
             name: r.get(0),
             comment: r.get(1),
         })
         .collect();
-    let columns: Vec<ColumnRow> = q(&mut client, COLUMNS)?
+    let columns: Vec<ColumnRow> = query(&mut client, COLUMNS)?
         .iter()
         .map(|r| ColumnRow {
             table: r.get(0),
@@ -112,7 +112,7 @@ pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
             extra: r.get(7),
         })
         .collect();
-    let constraints: Vec<ConstraintRow> = q(&mut client, CONSTRAINTS)?
+    let constraints: Vec<ConstraintRow> = query(&mut client, CONSTRAINTS)?
         .iter()
         .map(|r| {
             let kind = match r.get::<_, String>(2).as_str() {
@@ -144,16 +144,16 @@ pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
 pub(crate) fn drop_default_names(schema: &mut Schema) {
     use cardinal_core::model::ConstraintKind;
     use cardinal_sql::postgres_key_name;
-    for t in &mut schema.tables {
-        if let Some(pk) = &mut t.primary_key {
-            if pk.name == postgres_key_name(&t.name, ConstraintKind::PrimaryKey, &[]) {
+    for table in &mut schema.tables {
+        if let Some(pk) = &mut table.primary_key {
+            if pk.name == postgres_key_name(&table.name, ConstraintKind::PrimaryKey, &[]) {
                 pk.name.clear();
             }
         }
-        for u in &mut t.uniques {
-            let cols: Vec<&str> = u.columns.iter().map(String::as_str).collect();
-            if u.name == postgres_key_name(&t.name, ConstraintKind::Unique, &cols) {
-                u.name.clear();
+        for unique in &mut table.uniques {
+            let cols: Vec<&str> = unique.columns.iter().map(String::as_str).collect();
+            if unique.name == postgres_key_name(&table.name, ConstraintKind::Unique, &cols) {
+                unique.name.clear();
             }
         }
     }

@@ -92,8 +92,8 @@ impl Workspace {
         let light = family.neutrals(false);
         let dark = family.neutrals(true);
         let modes = Mode::ALL.iter().map(|m| {
-            let m = *m;
-            let picture = match m {
+            let mode = *m;
+            let picture = match mode {
                 Mode::Light => preview::mini(&light, 84.0),
                 Mode::Dark => preview::mini(&dark, 84.0),
                 Mode::System => div()
@@ -103,13 +103,13 @@ impl Workspace {
             };
             option(
                 tokens,
-                SharedString::from(format!("onboarding-mode-{m:?}")),
-                m == look.mode,
+                SharedString::from(format!("onboarding-mode-{mode:?}")),
+                mode == look.mode,
                 picture,
-                m.name(),
+                mode.name(),
             )
             .on_click(
-                cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Mode(m), window, cx)),
+                cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Mode(mode), window, cx)),
             )
         });
         let accents =

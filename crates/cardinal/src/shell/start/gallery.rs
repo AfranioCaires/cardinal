@@ -18,17 +18,17 @@ impl Workspace {
 
     /// Saves the active diagram as one of the user's templates, under its name.
     pub fn save_as_template(&mut self, cx: &mut Context<Self>) {
-        let Some(d) = self.doc().map(|d| d.diagram.clone()) else {
+        let Some(diagram) = self.doc().map(|d| d.diagram.clone()) else {
             return;
         };
-        let name = if d.name.trim().is_empty() {
-            d.kind.label().to_string()
+        let name = if diagram.name.trim().is_empty() {
+            diagram.kind.label().to_string()
         } else {
-            d.name.clone()
+            diagram.name.clone()
         };
         self.my_templates.push(Mine {
             name: name.clone(),
-            diagram: d,
+            diagram,
         });
         mine::save(&self.my_templates);
         self.say(tr!("start.template_saved", name = name), Tone::Info);

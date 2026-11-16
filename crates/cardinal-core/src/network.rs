@@ -8,10 +8,10 @@ pub fn parse_ip(text: &str) -> Option<u32> {
         .split('.')
         .map(|p| p.parse::<u8>().ok())
         .collect::<Option<_>>()?;
-    let [a, b, c, d] = parts.as_slice() else {
+    let [first, second, third, fourth] = parts.as_slice() else {
         return None;
     };
-    Some(u32::from_be_bytes([*a, *b, *c, *d]))
+    Some(u32::from_be_bytes([*first, *second, *third, *fourth]))
 }
 
 /// The network address and prefix length of the IPv4 block `text`, such as `10.0.20.0/24`.

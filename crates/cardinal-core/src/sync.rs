@@ -63,23 +63,23 @@ impl SyncPlan {
 // Only the creating step counts: later steps re-list a table when adding an FK, which would change its identity.
 /// Maps each logical table of `conv` to the sorted conceptual elements it came from.
 pub fn trace_of(conv: &Conversion) -> BTreeMap<ElementId, Vec<ElementId>> {
-    let mut t: BTreeMap<ElementId, Vec<ElementId>> = BTreeMap::new();
-    for s in &conv.steps {
-        for r in &s.results {
-            t.entry(*r).or_insert_with(|| {
-                let mut v: Vec<ElementId> = s
+    let mut trace: BTreeMap<ElementId, Vec<ElementId>> = BTreeMap::new();
+    for step in &conv.steps {
+        for result in &step.results {
+            trace.entry(*result).or_insert_with(|| {
+                let mut sources: Vec<ElementId> = step
                     .sources
                     .iter()
                     .copied()
                     .collect::<BTreeSet<_>>()
                     .into_iter()
                     .collect();
-                v.sort_unstable();
-                v
+                sources.sort_unstable();
+                sources
             });
         }
     }
-    t
+    trace
 }
 
 /// Builds the [`ModelLink`] for a conversion that has just been accepted, using it as both the current trace and the baseline.

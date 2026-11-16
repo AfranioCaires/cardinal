@@ -47,14 +47,15 @@ impl Workspace {
                 if self.tool == Tool::Hand || self.space_down {
                     crate::cursor::open_hand();
                 }
-                let h = self
+                let hovered = self
                     .doc()
                     .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
                 let handle = self.handle_at(point).map(|(_, i, _)| i);
                 let ports = self.port_owner_near(point);
-                let changed =
-                    h != self.hover || handle != self.hover_handle || ports != self.port_owner;
-                self.hover = h;
+                let changed = hovered != self.hover
+                    || handle != self.hover_handle
+                    || ports != self.port_owner;
+                self.hover = hovered;
                 self.hover_handle = handle;
                 self.port_owner = ports;
                 let on = self.port_at(point).is_some();
@@ -173,28 +174,32 @@ impl Workspace {
                     layout::spin(start, c0, -angle),
                 );
                 let (dx, dy) = (here.x - from.x, here.y - from.y);
-                let (mut l, mut t, mut r, mut b) =
+                let (mut left, mut top, mut right, mut bottom) =
                     super::super::geometry::dragged_edges(orig, handle, dx, dy);
                 let min = 14.0;
-                if r - l < min {
+                if right - left < min {
                     if matches!(handle, 0 | 6 | 7) {
-                        l = r - min
+                        left = right - min
                     } else {
-                        r = l + min
+                        right = left + min
                     }
                 }
-                if b - t < min {
+                if bottom - top < min {
                     if matches!(handle, 0..=2) {
-                        t = b - min
+                        top = bottom - min
                     } else {
-                        b = t + min
+                        bottom = top + min
                     }
                 }
                 let picture = doc.diagram.get(id).is_some_and(|e| e.picture.is_some());
                 if picture && !ev.modifiers.shift {
-                    (l, t, r, b) = super::super::geometry::keep_ratio(orig, handle, (l, t, r, b));
+                    (left, top, right, bottom) = super::super::geometry::keep_ratio(
+                        orig,
+                        handle,
+                        (left, top, right, bottom),
+                    );
                 }
-                let mut nb = Rect::new(l, t, r - l, b - t);
+                let mut nb = Rect::new(left, top, right - left, bottom - top);
                 if angle != 0.0 {
                     // The handle across from the dragged one stays where it is on the page.
                     let opposite = (handle + 4) % 8;
@@ -208,8 +213,8 @@ impl Workspace {
                     nb = Rect::new(nb.x + was.x - now.x, nb.y + was.y - now.y, nb.w, nb.h);
                 }
                 let nb = Rect::new(nb.x.round(), nb.y.round(), nb.w.round(), nb.h.round());
-                if let Some(e) = doc.diagram.get_mut(id) {
-                    e.bounds = nb;
+                if let Some(element) = doc.diagram.get_mut(id) {
+                    element.bounds = nb;
                 }
                 doc.touch();
                 self.drag = Drag::Resize {

@@ -367,14 +367,9 @@ fn boxed(diagram: &mut Diagram, id: &str, rect: Rect, text: &str) -> ElementId {
     element_id
 }
 
-/// Links `a` to `b` the way the canvas would, labelled `text`, and returns the line, if they can be linked.
-fn link(
-    diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
-    text: &str,
-) -> Option<ElementId> {
-    let line = *edit::connect_shapes(diagram, a, element_id).ok()?.last()?;
+/// Links `from` to `b` the way the canvas would, labelled `text`, and returns the line, if they can be linked.
+fn link(diagram: &mut Diagram, from: ElementId, to: ElementId, text: &str) -> Option<ElementId> {
+    let line = *edit::connect_shapes(diagram, from, to).ok()?.last()?;
     if let Some(element) = diagram.get_mut(line) {
         element.text = text.to_string();
     }
@@ -382,26 +377,26 @@ fn link(
 }
 
 /// Like [`link`], then gives the line `relation`.
-fn relate(diagram: &mut Diagram, a: ElementId, element_id: ElementId, relation: Relation) {
-    if let Some(element) = link(diagram, a, element_id, "").and_then(|line| diagram.get_mut(line)) {
+fn relate(diagram: &mut Diagram, from: ElementId, to: ElementId, relation: Relation) {
+    if let Some(element) = link(diagram, from, to, "").and_then(|line| diagram.get_mut(line)) {
         relation.apply(element);
     }
 }
 
 /// Makes `line` orthogonal.
 fn square(diagram: &mut Diagram, line: ElementId) {
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
-        l.path = LinePath::Orthogonal;
+    if let Some(line) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        line.path = LinePath::Orthogonal;
     }
 }
 
 /// Makes `line` orthogonal with a single turn at (`x`, `y`), for a line that has to go around the shapes between its ends.
 fn elbow(diagram: &mut Diagram, line: ElementId, x: f32, y: f32) {
     square(diagram, line);
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
-        let at = l.points.len().min(1);
-        l.points.insert(at, Point::new(x, y));
-        l.smart = false;
+    if let Some(line) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        let at = line.points.len().min(1);
+        line.points.insert(at, Point::new(x, y));
+        line.smart = false;
     }
 }
 
@@ -411,16 +406,16 @@ mod tests {
 
     #[test]
     fn templates_come_organized_so_organizing_moves_nothing() {
-        for t in Template::ALL {
-            let before = t.build();
+        for template in Template::ALL {
+            let before = template.build();
             let mut after = before.clone();
             cardinal_layout::arrange(&mut after, &cardinal_layout::LayoutOptions::default());
-            for (a, element) in before.elements.iter().zip(&after.elements) {
-                let (p, rect) = (a.bounds, element.bounds);
+            for (before_element, element) in before.elements.iter().zip(&after.elements) {
+                let (before_bounds, after_bounds) = (before_element.bounds, element.bounds);
                 assert!(
-                    (p.x - rect.x).abs() < 1.0 && (p.y - rect.y).abs() < 1.0,
-                    "{t:?}: organizing moved {:?} from {p:?} to {rect:?}",
-                    a.text
+                    (before_bounds.x - after_bounds.x).abs() < 1.0 && (before_bounds.y - after_bounds.y).abs() < 1.0,
+                    "{template:?}: organizing moved {:?} from {before_bounds:?} to {after_bounds:?}",
+                    before_element.text
                 );
             }
         }
@@ -428,10 +423,10 @@ mod tests {
 
     #[test]
     fn every_template_builds_a_named_diagram_of_its_kind() {
-        for t in Template::ALL {
-            let diagram = t.build();
-            assert_eq!(diagram.kind, t.kind, "{t:?}");
-            assert!(!diagram.name.is_empty(), "{t:?}");
+        for template in Template::ALL {
+            let diagram = template.build();
+            assert_eq!(diagram.kind, template.kind, "{template:?}");
+            assert!(!diagram.name.is_empty(), "{template:?}");
             let shapes = diagram
                 .elements
                 .iter()
@@ -439,10 +434,10 @@ mod tests {
                 .count();
             let lines = diagram.elements.iter().filter(|e| e.kind.is_line()).count();
             // Boards of cards hold no lines.
-            let wired = lines >= 2 || t.kind == DiagramKind::Free;
+            let wired = lines >= 2 || template.kind == DiagramKind::Free;
             assert!(
                 shapes >= 4 && wired,
-                "{t:?}: {shapes} shapes, {lines} lines"
+                "{template:?}: {shapes} shapes, {lines} lines"
             );
             assert!(
                 diagram
@@ -450,7 +445,7 @@ mod tests {
                     .iter()
                     .filter_map(|e| e.line())
                     .all(|l| l.a.element.is_some() && l.line_end.element.is_some()),
-                "{t:?} has a loose line"
+                "{template:?} has a loose line"
             );
         }
     }

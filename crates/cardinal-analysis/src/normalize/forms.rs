@@ -102,35 +102,35 @@ pub fn normal_form_with_limit(
 
     let mut third = Vec::new();
     let mut bcnf = Vec::new();
-    for f in &cover {
-        if is_superkey(&f.lhs, attrs, fds) {
+    for fd in &cover {
+        if is_superkey(&fd.lhs, attrs, fds) {
             continue;
         }
-        let Some(text) = f.rhs.iter().next() else {
+        let Some(text) = fd.rhs.iter().next() else {
             continue;
         };
         if prime.contains(text) {
             bcnf.push(Violation {
-                fd: f.clone(),
+                fd: fd.clone(),
                 breaks: NormalForm::Bcnf,
                 explanation: tr!(
                     "analysis.normalize.explain_bcnf",
-                    lhs = s(&f.lhs),
+                    lhs = s(&fd.lhs),
                     attr = text
                 ),
             });
             continue;
         }
-        if keys.iter().any(|k| f.lhs.is_subset(k)) {
+        if keys.iter().any(|k| fd.lhs.is_subset(k)) {
             continue;
         }
         third.push(Violation {
-            fd: f.clone(),
+            fd: fd.clone(),
             breaks: NormalForm::Third,
             explanation: tr!(
                 "analysis.normalize.explain_transitive",
                 attr = text,
-                lhs = s(&f.lhs)
+                lhs = s(&fd.lhs)
             ),
         });
     }

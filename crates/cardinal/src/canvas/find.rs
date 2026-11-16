@@ -41,15 +41,17 @@ pub(crate) fn searched(element: &Element) -> bool {
 /// The text of `e` a search looks at: its label, plus both end labels for a line.
 fn haystack(element: &Element) -> Option<String> {
     searched(element).then(|| match &element.kind {
-        ElementKind::Line(l) => format!("{} {} {}", element.text, l.a.label, l.line_end.label),
+        ElementKind::Line(line) => {
+            format!("{} {} {}", element.text, line.a.label, line.line_end.label)
+        }
         _ => element.text.clone(),
     })
 }
 
 /// Elements of `d` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
 pub fn matches(diagram: &Diagram, query: &str) -> Vec<ElementId> {
-    let q = fold(query);
-    let words: Vec<&str> = q.split_whitespace().collect();
+    let folded = fold(query);
+    let words: Vec<&str> = folded.split_whitespace().collect();
     if words.is_empty() {
         return Vec::new();
     }
@@ -162,9 +164,9 @@ impl Workspace {
 
     /// Searches again for the current query and shows match `at`, or the last one when there are fewer.
     pub(super) fn refresh_find_keeping(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(f) = &self.find else { return };
-        let query = f.input.read(cx).value().to_string();
-        let all = f.all_models;
+        let Some(find) = &self.find else { return };
+        let query = find.input.read(cx).value().to_string();
+        let all = find.all_models;
         let found = self
             .doc()
             .map(|doc| hits(doc, &query, all))
@@ -181,11 +183,11 @@ impl Workspace {
         let Some(find_state) = &mut self.find else {
             return;
         };
-        let n = find_state.hits.len() as isize;
-        if n == 0 {
+        let count = find_state.hits.len() as isize;
+        if count == 0 {
             return;
         }
-        find_state.at = (find_state.at as isize + delta).rem_euclid(n) as usize;
+        find_state.at = (find_state.at as isize + delta).rem_euclid(count) as usize;
         self.show_hit(cx);
     }
 
@@ -368,24 +370,24 @@ mod tests {
 
     #[test]
     fn matching_ignores_case_and_accents_and_needs_every_word() {
-        let d = diagram(&[
+        let diagram = diagram(&[
             ("Order Item", 0.0, 0.0),
             ("Ação", 0.0, 100.0),
             ("Order", 0.0, 200.0),
         ]);
-        assert_eq!(texts(&d, "item order"), ["Order Item"]);
-        assert_eq!(texts(&d, "ACAO"), ["Ação"]);
-        assert_eq!(texts(&d, "order").len(), 2);
-        assert!(texts(&d, "   ").is_empty());
+        assert_eq!(texts(&diagram, "item order"), ["Order Item"]);
+        assert_eq!(texts(&diagram, "ACAO"), ["Ação"]);
+        assert_eq!(texts(&diagram, "order").len(), 2);
+        assert!(texts(&diagram, "   ").is_empty());
     }
 
     #[test]
     fn matches_come_in_reading_order() {
-        let d = diagram(&[
+        let diagram = diagram(&[
             ("box b", 300.0, 0.0),
             ("box c", 0.0, 100.0),
             ("box a", 0.0, 0.0),
         ]);
-        assert_eq!(texts(&d, "box"), ["box a", "box b", "box c"]);
+        assert_eq!(texts(&diagram, "box"), ["box a", "box b", "box c"]);
     }
 }

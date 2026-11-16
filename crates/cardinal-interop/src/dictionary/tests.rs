@@ -4,23 +4,23 @@ use super::*;
 
 fn logical() -> Diagram {
     let mut diagram = Diagram::new(DiagramKind::Logical, "Shop");
-    let p = edit::create(
+    let customer = edit::create(
         &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
-    diagram.get_mut(p).unwrap().text = "Customer".into();
-    diagram.get_mut(p).unwrap().dictionary = "People who buy".into();
-    edit::add_field(&mut diagram, p, true, false);
-    let element_id = edit::create(
+    diagram.get_mut(customer).unwrap().text = "Customer".into();
+    diagram.get_mut(customer).unwrap().dictionary = "People who buy".into();
+    edit::add_field(&mut diagram, customer, true, false);
+    let order = edit::create(
         &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(400.0, 0.0),
     );
-    diagram.get_mut(element_id).unwrap().text = "Order".into();
-    edit::add_field(&mut diagram, element_id, true, false);
-    edit::connect_tables(&mut diagram, element_id, p).unwrap();
-    if let ElementKind::Table(table) = &mut diagram.get_mut(element_id).unwrap().kind {
+    diagram.get_mut(order).unwrap().text = "Order".into();
+    edit::add_field(&mut diagram, order, true, false);
+    edit::connect_tables(&mut diagram, order, customer).unwrap();
+    if let ElementKind::Table(table) = &mut diagram.get_mut(order).unwrap().kind {
         table.fields[1].dictionary = "Who placed | the order".into();
     }
     diagram

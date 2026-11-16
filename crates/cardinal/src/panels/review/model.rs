@@ -43,42 +43,42 @@ pub struct Review {
 impl Review {
     pub(super) fn highlights(&self) -> (HashSet<ElementId>, HashSet<ElementId>) {
         let conversion = &self.conv;
-        let mut l = HashSet::new();
-        let mut r = HashSet::new();
+        let mut sources = HashSet::new();
+        let mut results = HashSet::new();
         match self.focus {
             Some(Focus::Decision(i)) => {
                 if let Some(decision) = conversion.decisions.get(i) {
-                    l.extend(decision.sources.iter().copied());
-                    for s in conversion
+                    sources.extend(decision.sources.iter().copied());
+                    for step in conversion
                         .steps
                         .iter()
                         .filter(|s| s.decision == Some(decision.key))
                     {
-                        r.extend(s.results.iter().copied());
+                        results.extend(step.results.iter().copied());
                     }
                 }
             }
             Some(Focus::Step(i)) => {
                 if let Some(step) = conversion.steps.get(i) {
-                    l.extend(step.sources.iter().copied());
-                    r.extend(step.results.iter().copied());
+                    sources.extend(step.sources.iter().copied());
+                    results.extend(step.results.iter().copied());
                 }
             }
             Some(Focus::Concept(id)) => {
-                l.insert(id);
-                for s in conversion.steps.iter().filter(|s| s.sources.contains(&id)) {
-                    r.extend(s.results.iter().copied());
+                sources.insert(id);
+                for step in conversion.steps.iter().filter(|s| s.sources.contains(&id)) {
+                    results.extend(step.results.iter().copied());
                 }
             }
             Some(Focus::Logic(id)) => {
-                r.insert(id);
-                for s in conversion.steps.iter().filter(|s| s.results.contains(&id)) {
-                    l.extend(s.sources.iter().copied());
+                results.insert(id);
+                for step in conversion.steps.iter().filter(|s| s.results.contains(&id)) {
+                    sources.extend(step.sources.iter().copied());
                 }
             }
             None => {}
         }
-        (l, r)
+        (sources, results)
     }
 
     pub(super) fn rerun(&mut self) {
@@ -114,12 +114,12 @@ pub(crate) fn fit_view(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) ->
     let rect = scene::bounds(diagram);
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let pad = 28.0;
-    let z = ((w - pad * 2.0) / rect.w.max(1.0))
+    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
         .min((h - pad * 2.0) / rect.h.max(1.0))
         .clamp(0.08, 1.1);
     View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * z) / 2.0 - rect.x * z,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * z) / 2.0 - rect.y * z,
-        zoom: z,
+        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
+        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
+        zoom,
     }
 }

@@ -48,8 +48,8 @@ pub(super) fn group(
             added_cons: vec![],
         })
     }
-    for c in changes {
-        match c {
+    for change in changes {
+        match change {
             Change::TableAdded { table } => added.push(*table),
             Change::TableRemoved { table } => removed.push(*table),
             Change::TableRenamed { table, from, to } => {

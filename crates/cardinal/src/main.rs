@@ -97,8 +97,8 @@ fn main() {
                 render::SANS_FONT_DATA.into(),
                 render::CODE_FONT_DATA.into(),
             ];
-            if let Err(e) = cx.text_system().add_fonts(fonts) {
-                eprintln!("Cardinal: {e}");
+            if let Err(error) = cx.text_system().add_fonts(fonts) {
+                eprintln!("Cardinal: {error}");
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
@@ -132,13 +132,13 @@ fn main() {
                     .into(),
                 render::HAND_FONT_DATA.into(),
             ];
-            if let Err(e) = cx.text_system().add_fonts(fonts) {
-                web_sys::console::error_1(&format!("Cardinal: fontes: {e}").into());
+            if let Err(error) = cx.text_system().add_fonts(fonts) {
+                web_sys::console::error_1(&format!("Cardinal: fontes: {error}").into());
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            if let Err(e) = open_main_window(cx, Vec::new(), Vec::new(), None) {
-                web_sys::console::error_1(&format!("Cardinal: {e}").into());
+            if let Err(error) = open_main_window(cx, Vec::new(), Vec::new(), None) {
+                web_sys::console::error_1(&format!("Cardinal: {error}").into());
             }
         });
 }
@@ -169,8 +169,8 @@ fn open_main_window(
             if torn {
                 ws.recovered = 0;
             }
-            for d in docs {
-                ws.adopt(d, cx);
+            for doc in docs {
+                ws.adopt(doc, cx);
             }
             ws.status = None;
             ws

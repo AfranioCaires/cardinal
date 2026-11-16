@@ -5,14 +5,14 @@
 pub fn decode_text(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     match std::str::from_utf8(bytes) {
-        Ok(s) => s.to_string(),
+        Ok(text) => text.to_string(),
         Err(_) => cp1252(bytes),
     }
 }
 
-/// The first `n` bytes of `bytes` as text, invalid UTF-8 replaced: enough for a format sniffer to look at.
-pub fn head(bytes: &[u8], n: usize) -> std::borrow::Cow<'_, str> {
-    String::from_utf8_lossy(&bytes[..bytes.len().min(n)])
+/// The first `len` bytes of `bytes` as text, invalid UTF-8 replaced: enough for a format sniffer to look at.
+pub fn head(bytes: &[u8], len: usize) -> std::borrow::Cow<'_, str> {
+    String::from_utf8_lossy(&bytes[..bytes.len().min(len)])
 }
 
 /// Windows-1252 text.

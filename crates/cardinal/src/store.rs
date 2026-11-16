@@ -21,9 +21,9 @@ mod imp {
 
     /// Returns the data directory, creating it if needed.
     pub fn data_dir() -> PathBuf {
-        if let Some(d) = portable_dir() {
-            fs::create_dir_all(&d).ok();
-            return d;
+        if let Some(dir) = portable_dir() {
+            fs::create_dir_all(&dir).ok();
+            return dir;
         }
         let base = dirs::config_dir().unwrap_or_else(std::env::temp_dir);
         let path = base.join("Cardinal");
@@ -81,26 +81,26 @@ mod imp {
 
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
     pub fn write(name: &str, text: &str) {
-        if let Some(s) = storage() {
-            s.set_item(&format!("{PREFIX}{name}"), text).ok();
+        if let Some(storage) = storage() {
+            storage.set_item(&format!("{PREFIX}{name}"), text).ok();
         }
     }
 
     /// Deletes `name`; a missing key is not an error.
     pub fn remove(name: &str) {
-        if let Some(s) = storage() {
-            s.remove_item(&format!("{PREFIX}{name}")).ok();
+        if let Some(storage) = storage() {
+            storage.remove_item(&format!("{PREFIX}{name}")).ok();
         }
     }
 
     /// Returns the keys directly under `dir` as `dir/<file>` strings, in no particular order.
     pub fn list(dir: &str) -> Vec<String> {
-        let Some(s) = storage() else {
+        let Some(storage) = storage() else {
             return Vec::new();
         };
         let want = format!("{PREFIX}{dir}/");
-        (0..s.length().unwrap_or(0))
-            .filter_map(|i| s.key(i).ok().flatten())
+        (0..storage.length().unwrap_or(0))
+            .filter_map(|i| storage.key(i).ok().flatten())
             .filter_map(|k| k.strip_prefix(PREFIX).map(str::to_string))
             .filter(|k| k.starts_with(&want[PREFIX.len()..]))
             .collect()

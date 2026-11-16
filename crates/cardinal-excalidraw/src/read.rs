@@ -43,39 +43,39 @@ pub fn read(input: &str) -> Result<Scene, Error> {
         files: root.get("files").cloned().unwrap_or(Value::Null),
     };
     let mut next = 0u32;
-    for v in &live {
-        let bound = !text(v, "containerId").is_empty() && text(v, "type") == "text";
-        if !bound && converts(text(v, "type")) && !reader.ids.contains_key(text(v, "id")) {
+    for value in &live {
+        let bound = !text(value, "containerId").is_empty() && text(value, "type") == "text";
+        if !bound && converts(text(value, "type")) && !reader.ids.contains_key(text(value, "id")) {
             next += 1;
             reader
                 .ids
-                .insert(text(v, "id").to_string(), ElementId(next));
+                .insert(text(value, "id").to_string(), ElementId(next));
         }
     }
     let mut skipped = BTreeMap::<&str, usize>::new();
     let mut turned = false;
-    for v in &live {
-        let kind = text(v, "type");
-        if kind == "text" && !text(v, "containerId").is_empty() {
+    for value in &live {
+        let kind = text(value, "type");
+        if kind == "text" && !text(value, "containerId").is_empty() {
             continue;
         }
-        let Some(element) = reader.element(v) else {
+        let Some(element) = reader.element(value) else {
             *skipped.entry(kind).or_default() += 1;
             continue;
         };
-        turned |= num(v, "angle", 0.0).abs() > 0.001 && !cardinal_core::layout::turns(&element);
+        turned |= num(value, "angle", 0.0).abs() > 0.001 && !cardinal_core::layout::turns(&element);
         reader.diagram.elements.push(element);
     }
     reader.drop_dangling_ends();
-    for v in live.iter().filter(|v| text(v, "type") == "text") {
-        reader.bind_text(v);
+    for value in live.iter().filter(|v| text(v, "type") == "text") {
+        reader.bind_text(value);
     }
     reader.frames(&live);
     reader.groups(&live);
-    for (kind, n) in skipped {
+    for (kind, count) in skipped {
         reader
             .warnings
-            .push(tr!("excalidraw.left_out", n = n, kind = kind));
+            .push(tr!("excalidraw.left_out", n = count, kind = kind));
     }
     if turned {
         reader.warnings.push(tr!("excalidraw.upright").into());
@@ -157,24 +157,26 @@ impl Reader {
             .and_then(|c| c.get(keys::SHAPE))
             .and_then(Value::as_str)
             .filter(|s| cardinal_core::shapes::def(s).is_some());
-        let mut e = match text(value, "type") {
+        let mut element = match text(value, "type") {
             "rectangle" | "ellipse" | "diamond" if exported.is_some() => {
                 Element::new(id, shape(exported.unwrap_or_default()), bounds(value), "")
             }
             "rectangle" => {
-                let mut r = Element::new(id, shape(board_shape(Glyph::Rect)), bounds(value), "");
+                let mut rectangle =
+                    Element::new(id, shape(board_shape(Glyph::Rect)), bounds(value), "");
                 if rounded(value) {
-                    extra::set_rounded(&mut r.extra, true);
+                    extra::set_rounded(&mut rectangle.extra, true);
                 }
-                r
+                rectangle
             }
             "ellipse" => Element::new(id, shape(board_shape(Glyph::Ellipse)), bounds(value), ""),
             "diamond" => Element::new(id, shape(board_shape(Glyph::Diamond)), bounds(value), ""),
             "frame" | "magicframe" => {
                 let name = [text(value, "name"), "Frame"][text(value, "name").is_empty() as usize];
-                let mut f = Element::new(id, shape(board_shape(Glyph::Frame)), bounds(value), name);
-                f.container = true;
-                f
+                let mut frame =
+                    Element::new(id, shape(board_shape(Glyph::Frame)), bounds(value), name);
+                frame.container = true;
+                frame
             }
             "text" => self.free_text(id, value),
             "arrow" | "line" | "freedraw" => self.line(id, value),
@@ -184,13 +186,13 @@ impl Reader {
                     .get(text(value, "fileId"))
                     .map(|f| text(f, "dataURL"))
                     .and_then(cardinal_core::Picture::from_url)?;
-                let mut element =
+                let mut image =
                     Element::new(id, shape(cardinal_core::shapes::IMAGE), bounds(value), "");
-                element.picture = Some(pic);
+                image.picture = Some(pic);
                 if rounded(value) {
-                    extra::set_rounded(&mut element.extra, true);
+                    extra::set_rounded(&mut image.extra, true);
                 }
-                element.crop =
+                image.crop =
                     value
                         .get("crop")
                         .filter(|c| c.is_object())
@@ -202,43 +204,46 @@ impl Reader {
                             natural_w: num(c, "naturalWidth", 1.0),
                             natural_h: num(c, "naturalHeight", 1.0),
                         });
-                element
+                image
             }
             _ => return None,
         };
-        if e.line().is_none() {
-            e.rotation = num(value, "angle", 0.0).to_degrees().rem_euclid(360.0);
+        if element.line().is_none() {
+            element.rotation = num(value, "angle", 0.0).to_degrees().rem_euclid(360.0);
         }
         let icon = value
             .get("customData")
             .and_then(|c| c.get(keys::ICON))
             .and_then(Value::as_str);
         if let Some(icon) = icon.filter(|_| exported.is_some()) {
-            e.extra.insert(extra::ICON.into(), icon.into());
+            element.extra.insert(extra::ICON.into(), icon.into());
         }
-        let line = e.line().is_some();
+        let line = element.line().is_some();
         let stroke_color = stroke(text(value, "strokeColor"));
-        match &e.kind {
-            ElementKind::Text => e.style.text_color = stroke_color,
-            _ => e.style.border = stroke_color,
+        match &element.kind {
+            ElementKind::Text => element.style.text_color = stroke_color,
+            _ => element.style.border = stroke_color,
         }
-        if !line && !matches!(e.kind, ElementKind::Text) {
-            e.style.fill = color(text(value, "backgroundColor"));
+        if !line && !matches!(element.kind, ElementKind::Text) {
+            element.style.fill = color(text(value, "backgroundColor"));
         }
         let opacity = num(value, "opacity", 100.0);
         if opacity < 100.0 {
-            e.style.alpha = Some((opacity / 100.0).clamp(0.0, 1.0));
+            element.style.alpha = Some((opacity / 100.0).clamp(0.0, 1.0));
         }
-        e.locked = value
+        element.locked = value
             .get("locked")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        e.link = text(value, "link").to_string();
-        e.extra
+        element.link = text(value, "link").to_string();
+        element
+            .extra
             .insert(keys::ID.into(), text(value, "id").to_string());
-        keep_look(&mut e, value);
-        e.extra.insert(keys::ELEMENT.into(), value.to_string());
-        Some(e)
+        keep_look(&mut element, value);
+        element
+            .extra
+            .insert(keys::ELEMENT.into(), value.to_string());
+        Some(element)
     }
 
     fn free_text(&self, id: ElementId, value: &Value) -> Element {
@@ -255,11 +260,11 @@ impl Reader {
             .and_then(Value::as_array)
             .map(|pts| {
                 pts.iter()
-                    .filter_map(|p| {
-                        let p = p.as_array()?;
+                    .filter_map(|point| {
+                        let coordinates = point.as_array()?;
                         Some(Point::new(
-                            x + p.first()?.as_f64()? as f32,
-                            y + p.get(1)?.as_f64()? as f32,
+                            x + coordinates.first()?.as_f64()? as f32,
+                            y + coordinates.get(1)?.as_f64()? as f32,
                         ))
                     })
                     .collect()
@@ -273,22 +278,22 @@ impl Reader {
                 .and_then(Value::as_str)
                 .and_then(|i| self.ids.get(i).copied())
         };
-        let (mut a, filled_a) = end(value.get("startArrowhead").and_then(Value::as_str));
-        let (mut b, filled_b) = end(value.get("endArrowhead").and_then(Value::as_str));
-        a.element = bound("startBinding");
-        b.element = bound("endBinding");
+        let (mut start, filled_start) = end(value.get("startArrowhead").and_then(Value::as_str));
+        let (mut finish, filled_finish) = end(value.get("endArrowhead").and_then(Value::as_str));
+        start.element = bound("startBinding");
+        finish.element = bound("endBinding");
         let elbowed = value
             .get("elbowed")
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let round = rounded(value);
         let line = Line {
-            a,
-            line_end: b,
+            a: start,
+            line_end: finish,
             points,
             dashed: StrokeStyle::parse(text(value, "strokeStyle")) != StrokeStyle::Solid,
             width: line_width(num(value, "strokeWidth", DEFAULT_STROKE_WIDTH as f64)),
-            open_arrow: !(filled_a || filled_b),
+            open_arrow: !(filled_start || filled_finish),
             smart: false,
             path: [LinePath::Straight, LinePath::Orthogonal][elbowed as usize],
             bends: [Bends::Sharp, Bends::Curved][(round && !elbowed && !freehand) as usize],
@@ -312,8 +317,8 @@ impl Reader {
     fn drop_dangling_ends(&mut self) {
         let made: std::collections::HashSet<ElementId> =
             self.diagram.elements.iter().map(|e| e.id).collect();
-        for e in &mut self.diagram.elements {
-            if let cardinal_core::ElementKind::Line(line) = &mut e.kind {
+        for element in &mut self.diagram.elements {
+            if let cardinal_core::ElementKind::Line(line) = &mut element.kind {
                 line.a.element = line.a.element.filter(|id| made.contains(id));
                 line.line_end.element = line.line_end.element.filter(|id| made.contains(id));
             }
@@ -335,10 +340,11 @@ impl Reader {
 
     /// Makes the elements inside a frame owned by the frame's container.
     fn frames(&mut self, live: &[&Value]) {
-        for v in live {
+        for value in live {
             let (Some(id), Some(frame)) = (
-                self.id_of(v),
-                v.get("frameId")
+                self.id_of(value),
+                value
+                    .get("frameId")
                     .and_then(Value::as_str)
                     .and_then(|f| self.ids.get(f).copied()),
             ) else {
@@ -353,9 +359,11 @@ impl Reader {
     /// Groups the elements that share an outermost Excalidraw group.
     fn groups(&mut self, live: &[&Value]) {
         let mut groups: BTreeMap<String, Vec<ElementId>> = BTreeMap::new();
-        for v in live {
-            let Some(id) = self.id_of(v) else { continue };
-            let outer = v
+        for value in live {
+            let Some(id) = self.id_of(value) else {
+                continue;
+            };
+            let outer = value
                 .get("groupIds")
                 .and_then(Value::as_array)
                 .and_then(|g| g.last())
@@ -371,11 +379,11 @@ impl Reader {
 }
 
 fn text_of(value: &Value) -> String {
-    let t = value
+    let original = value
         .get("originalText")
         .and_then(Value::as_str)
         .unwrap_or_else(|| text(value, "text"));
-    t.to_string()
+    original.to_string()
 }
 
 /// Copies the font, size and alignment of an Excalidraw text element onto `e`.
@@ -409,8 +417,11 @@ fn keep_look(element: &mut Element, value: &Value) {
             .extra
             .insert(extra::SEED.into(), (seed as u32).max(1).to_string());
     }
-    if let Some(r) = value.get("roughness").and_then(Value::as_f64) {
-        extra::set_roughness(&mut element.extra, (r.round() as i64).clamp(0, 2) as u8);
+    if let Some(roughness) = value.get("roughness").and_then(Value::as_f64) {
+        extra::set_roughness(
+            &mut element.extra,
+            (roughness.round() as i64).clamp(0, 2) as u8,
+        );
     }
     if let Some(fill) = FillStyle::parse(text(value, "fillStyle")) {
         fill.store(&mut element.extra);

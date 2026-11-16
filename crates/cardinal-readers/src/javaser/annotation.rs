@@ -24,15 +24,15 @@ impl<'s> AnnotationReader<'s> {
         }
     }
 
-    fn read_bytes(&mut self, n: usize) -> Option<Vec<u8>> {
-        let mut out = Vec::with_capacity(n);
-        while out.len() < n {
+    fn read_bytes(&mut self, len: usize) -> Option<Vec<u8>> {
+        let mut out = Vec::with_capacity(len);
+        while out.len() < len {
             match self.items.get(self.idx)? {
-                Content::Block(b) => {
-                    let take = (n - out.len()).min(b.len() - self.off);
-                    out.extend_from_slice(&b[self.off..self.off + take]);
+                Content::Block(block) => {
+                    let take = (len - out.len()).min(block.len() - self.off);
+                    out.extend_from_slice(&block[self.off..self.off + take]);
                     self.off += take;
-                    if self.off == b.len() {
+                    if self.off == block.len() {
                         self.idx += 1;
                         self.off = 0;
                     }
@@ -65,17 +65,17 @@ impl<'s> AnnotationReader<'s> {
 
     /// Reads the next object slot. Fails if unread block bytes remain, because those belong to a primitive read.
     pub fn read_value(&mut self) -> Option<Value> {
-        while let Some(Content::Block(b)) = self.items.get(self.idx) {
-            if self.off < b.len() {
+        while let Some(Content::Block(block)) = self.items.get(self.idx) {
+            if self.off < block.len() {
                 return None;
             }
             self.idx += 1;
             self.off = 0;
         }
         match self.items.get(self.idx)? {
-            Content::Value(v) => {
+            Content::Value(value) => {
                 self.idx += 1;
-                Some(v.clone())
+                Some(value.clone())
             }
             Content::Block(_) => None,
         }

@@ -34,7 +34,7 @@ pub(super) fn repair(diagram: &mut Diagram, target: ElementId, fix: Fix, ty: &st
         }
         Fix::SetFieldType { field } => {
             let column = diagram.get_mut(target).and_then(|e| match &mut e.kind {
-                ElementKind::Table(t) => t.fields.get_mut(field),
+                ElementKind::Table(table) => table.fields.get_mut(field),
                 _ => None,
             });
             if let Some(field) = column {

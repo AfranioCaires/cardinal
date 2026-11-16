@@ -22,13 +22,13 @@ pub enum Outline {
 /// The circle sits at the left end of the element, or the right end when the
 /// attribute's `direction` is non-zero. The rest of the bounds holds the label.
 pub fn attribute_circle(element: &Element) -> Rect {
-    let d = element.bounds.h.clamp(8.0, 16.0);
-    let y = element.bounds.y + (element.bounds.h - d) / 2.0;
+    let side = element.bounds.h.clamp(8.0, 16.0);
+    let y = element.bounds.y + (element.bounds.h - side) / 2.0;
     match &element.kind {
-        ElementKind::Attribute(a) if a.direction != 0 => {
-            Rect::new(element.bounds.right() - d, y, d, d)
+        ElementKind::Attribute(attribute) if attribute.direction != 0 => {
+            Rect::new(element.bounds.right() - side, y, side, side)
         }
-        _ => Rect::new(element.bounds.x, y, d, d),
+        _ => Rect::new(element.bounds.x, y, side, side),
     }
 }
 
@@ -64,8 +64,8 @@ pub fn triangle(bounds: Rect, direction: u8) -> [Point; 3] {
 /// Rendered size of a table, which can exceed its stored bounds when the content is wider or taller. Other elements return their bounds size.
 pub fn table_size(element: &Element) -> (f32, f32) {
     match &element.kind {
-        ElementKind::Table(t) => {
-            let (w, h) = crate::convert::estimate_table_size(&element.text, &t.fields);
+        ElementKind::Table(table) => {
+            let (w, h) = crate::convert::estimate_table_size(&element.text, &table.fields);
             (element.bounds.w.max(w), h)
         }
         _ => (element.bounds.w, element.bounds.h),
@@ -89,8 +89,8 @@ pub fn outline(element: &Element) -> Outline {
     match &element.kind {
         ElementKind::Relationship => Outline::Diamond(bounds),
         ElementKind::Attribute(_) => Outline::Ellipse(attribute_circle(element)),
-        ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            Outline::Triangle(triangle(bounds, s.direction))
+        ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
+            Outline::Triangle(triangle(bounds, specialization.direction))
         }
         ElementKind::Shape { shape } => match crate::shapes::glyph(shape) {
             crate::shapes::Glyph::Ellipse
@@ -118,39 +118,47 @@ pub fn anchor(element: &Element) -> Point {
 
 fn upright_anchor(element: &Element) -> Point {
     match outline(element) {
-        Outline::Ellipse(r) | Outline::Rect(r) | Outline::Diamond(r) => r.center(),
-        Outline::Triangle(t) => Point::new(
-            (t[0].x + t[1].x + t[2].x) / 3.0,
-            (t[0].y + t[1].y + t[2].y) / 3.0,
+        Outline::Ellipse(rect) | Outline::Rect(rect) | Outline::Diamond(rect) => rect.center(),
+        Outline::Triangle(corners) => Point::new(
+            (corners[0].x + corners[1].x + corners[2].x) / 3.0,
+            (corners[0].y + corners[1].y + corners[2].y) / 3.0,
         ),
     }
 }
 
 fn polygon(outline: &Outline) -> Vec<Point> {
     match *outline {
-        Outline::Rect(r) => vec![
-            Point::new(r.x, r.y),
-            Point::new(r.right(), r.y),
-            Point::new(r.right(), r.bottom()),
-            Point::new(r.x, r.bottom()),
+        Outline::Rect(rect) => vec![
+            Point::new(rect.x, rect.y),
+            Point::new(rect.right(), rect.y),
+            Point::new(rect.right(), rect.bottom()),
+            Point::new(rect.x, rect.bottom()),
         ],
-        Outline::Diamond(r) => r.diamond().to_vec(),
-        Outline::Triangle(t) => t.to_vec(),
-        Outline::Ellipse(r) => r.ellipse_points(32),
+        Outline::Diamond(rect) => rect.diamond().to_vec(),
+        Outline::Triangle(corners) => corners.to_vec(),
+        Outline::Ellipse(rect) => rect.ellipse_points(32),
     }
 }
 
-/// Where the segment `p`..`p2` crosses `q`..`q2`, as a fraction of the way from `p` to `p2`; `None` for parallel or disjoint segments.
-pub(crate) fn seg_intersect(p: Point, p2: Point, point: Point, q2: Point) -> Option<f32> {
-    let r = (p2.x - p.x, p2.y - p.y);
-    let s = (q2.x - point.x, q2.y - point.y);
-    let den = r.0 * s.1 - r.1 * s.0;
+/// Where the segment `start`..`end` crosses `other_start`..`other_end`, as a fraction of the way from `start` to `end`; `None` for parallel or disjoint segments.
+pub(crate) fn seg_intersect(
+    start: Point,
+    end: Point,
+    other_start: Point,
+    other_end: Point,
+) -> Option<f32> {
+    let along = (end.x - start.x, end.y - start.y);
+    let other_along = (other_end.x - other_start.x, other_end.y - other_start.y);
+    let den = along.0 * other_along.1 - along.1 * other_along.0;
     if den.abs() < 1e-6 {
         return None;
     }
-    let t = ((point.x - p.x) * s.1 - (point.y - p.y) * s.0) / den;
-    let u = ((point.x - p.x) * r.1 - (point.y - p.y) * r.0) / den;
-    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+    let fraction = ((other_start.x - start.x) * other_along.1
+        - (other_start.y - start.y) * other_along.0)
+        / den;
+    let other_fraction =
+        ((other_start.x - start.x) * along.1 - (other_start.y - start.y) * along.0) / den;
+    ((0.0..=1.0).contains(&fraction) && (0.0..=1.0).contains(&other_fraction)).then_some(fraction)
 }
 
 /// Where the segment from `from` toward `toward` meets the outline `o`.
@@ -162,8 +170,8 @@ pub fn clip(outline: &Outline, from: Point, toward: Point) -> Point {
     if let Outline::Ellipse(rect) = outline {
         let point = rect.center();
         let (dx, dy) = (toward.x - point.x, toward.y - point.y);
-        let (a, b) = (rect.w / 2.0, rect.h / 2.0);
-        let k = ((dx * dx) / (a * a) + (dy * dy) / (b * b)).sqrt();
+        let (radius_x, radius_y) = (rect.w / 2.0, rect.h / 2.0);
+        let k = ((dx * dx) / (radius_x * radius_x) + (dy * dy) / (radius_y * radius_y)).sqrt();
         if k >= 1.0 {
             return Point::new(point.x + dx / k, point.y + dy / k);
         }
@@ -172,27 +180,28 @@ pub fn clip(outline: &Outline, from: Point, toward: Point) -> Point {
     let poly = polygon(outline);
     let mut best: Option<f32> = None;
     for i in 0..poly.len() {
-        if let Some(t) = seg_intersect(from, toward, poly[i], poly[(i + 1) % poly.len()]) {
-            best = Some(best.map_or(t, |b: f32| b.max(t)));
+        if let Some(fraction) = seg_intersect(from, toward, poly[i], poly[(i + 1) % poly.len()]) {
+            best = Some(best.map_or(fraction, |b: f32| b.max(fraction)));
         }
     }
     match best {
-        Some(t) => Point::new(
-            from.x + (toward.x - from.x) * t,
-            from.y + (toward.y - from.y) * t,
+        Some(fraction) => Point::new(
+            from.x + (toward.x - from.x) * fraction,
+            from.y + (toward.y - from.y) * fraction,
         ),
         None => from,
     }
 }
 
-/// Whether `p` is inside `o`. Ellipses get one unit of slack so thin attribute circles stay clickable; polygons use even-odd ray casting.
-pub fn contains(outline: &Outline, p: Point) -> bool {
+/// Whether `point` is inside `outline`. Ellipses get one unit of slack so thin attribute circles stay clickable; polygons use even-odd ray casting.
+pub fn contains(outline: &Outline, point: Point) -> bool {
     match *outline {
-        Outline::Rect(r) => r.contains(p),
-        Outline::Ellipse(r) => {
-            let point = r.center();
-            let (a, b) = (r.w / 2.0 + 1.0, r.h / 2.0 + 1.0);
-            ((p.x - point.x) / a).powi(2) + ((p.y - point.y) / b).powi(2) <= 1.0
+        Outline::Rect(rect) => rect.contains(point),
+        Outline::Ellipse(rect) => {
+            let center = rect.center();
+            let (radius_x, radius_y) = (rect.w / 2.0 + 1.0, rect.h / 2.0 + 1.0);
+            ((point.x - center.x) / radius_x).powi(2) + ((point.y - center.y) / radius_y).powi(2)
+                <= 1.0
         }
         _ => {
             let poly = polygon(outline);
@@ -200,8 +209,8 @@ pub fn contains(outline: &Outline, p: Point) -> bool {
             let mut j = poly.len() - 1;
             for i in 0..poly.len() {
                 let (pi, pj) = (poly[i], poly[j]);
-                if (pi.y > p.y) != (pj.y > p.y)
-                    && p.x < (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x
+                if (pi.y > point.y) != (pj.y > point.y)
+                    && point.x < (pj.x - pi.x) * (point.y - pi.y) / (pj.y - pi.y) + pi.x
                 {
                     inside = !inside;
                 }
@@ -218,14 +227,14 @@ pub(super) fn dist_rect(rect: &Rect, point: Point) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
-/// Shortest distance from `p` to the segment `a`-`b`.
-pub fn dist_segment(p: Point, a: Point, point: Point) -> f32 {
-    let (vx, vy) = (point.x - a.x, point.y - a.y);
+/// Shortest distance from `point` to the segment `start`-`end`.
+pub fn dist_segment(point: Point, start: Point, end: Point) -> f32 {
+    let (vx, vy) = (end.x - start.x, end.y - start.y);
     let len2 = vx * vx + vy * vy;
-    let t = if len2 < 1e-6 {
+    let fraction = if len2 < 1e-6 {
         0.0
     } else {
-        (((p.x - a.x) * vx + (p.y - a.y) * vy) / len2).clamp(0.0, 1.0)
+        (((point.x - start.x) * vx + (point.y - start.y) * vy) / len2).clamp(0.0, 1.0)
     };
-    p.distance(Point::new(a.x + vx * t, a.y + vy * t))
+    point.distance(Point::new(start.x + vx * fraction, start.y + vy * fraction))
 }

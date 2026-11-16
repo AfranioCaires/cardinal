@@ -288,12 +288,12 @@ pub struct Element {
     pub crop: Option<super::Crop>,
 }
 
-fn is_false(b: &bool) -> bool {
-    !*b
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
-fn is_upright(r: &f32) -> bool {
-    *r == 0.0
+fn is_upright(rotation: &f32) -> bool {
+    *rotation == 0.0
 }
 
 fn is_default_style(style: &Style) -> bool {
@@ -331,13 +331,13 @@ impl Element {
 
     pub fn line(&self) -> Option<&Line> {
         match &self.kind {
-            ElementKind::Line(l) => Some(l),
+            ElementKind::Line(line) => Some(line),
             _ => None,
         }
     }
     pub fn line_mut(&mut self) -> Option<&mut Line> {
         match &mut self.kind {
-            ElementKind::Line(l) => Some(l),
+            ElementKind::Line(line) => Some(line),
             _ => None,
         }
     }
@@ -358,7 +358,7 @@ impl Element {
     }
     pub fn table(&self) -> Option<&Table> {
         match &self.kind {
-            ElementKind::Table(t) => Some(t),
+            ElementKind::Table(table) => Some(table),
             _ => None,
         }
     }
@@ -374,14 +374,14 @@ impl Element {
         }
     }
 
-    /// Applies `m` to the bytes of `range` of the text, or with `None` takes their stretch styles off.
-    pub fn format(&mut self, range: std::ops::Range<usize>, m: Option<Mark>) {
+    /// Applies `mark` to the bytes of `range` of the text, or with `None` takes their stretch styles off.
+    pub fn format(&mut self, range: std::ops::Range<usize>, mark: Option<Mark>) {
         let rich_text = self.rich.get_or_insert_with(|| RichText::new(&self.text));
         if rich_text.text != self.text {
             *rich_text = RichText::new(&self.text);
         }
-        match m {
-            Some(m) => rich_text.mark(range, m),
+        match mark {
+            Some(mark) => rich_text.mark(range, mark),
             None => rich_text.clear(range),
         }
         if rich_text.spans.is_empty() {

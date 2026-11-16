@@ -24,8 +24,8 @@ pub fn people_from_table(text: &str) -> Option<Vec<Person>> {
         .find(|c| lines.first().is_some_and(|l| l.contains(*c)))?;
     let mut rows: Vec<Person> = lines
         .iter()
-        .map(|l| {
-            let cells: Vec<String> = l.split(sep).map(|c| c.trim().to_string()).collect();
+        .map(|line| {
+            let cells: Vec<String> = line.split(sep).map(|c| c.trim().to_string()).collect();
             let cell = |i: usize| cells.get(i).cloned().unwrap_or_default();
             Person {
                 name: cell(0),
@@ -59,25 +59,30 @@ pub fn add_people(diagram: &mut Diagram, people: &[Person]) -> Vec<ElementId> {
     let ids: Vec<ElementId> = people
         .iter()
         .enumerate()
-        .map(|(i, p)| {
+        .map(|(i, person)| {
             let id = create_shape(diagram, def, Point::new(0.0, i as f32 * 80.0));
             if let Some(element) = diagram.get_mut(id) {
-                let text = [p.name.clone(), format!("{}\n{}", p.name, p.role)];
-                element.set_text(text[!p.role.is_empty() as usize].clone());
-                if !p.area.is_empty() {
-                    element.extra.insert(AREA.into(), p.area.clone());
+                let text = [
+                    person.name.clone(),
+                    format!("{}\n{}", person.name, person.role),
+                ];
+                element.set_text(text[!person.role.is_empty() as usize].clone());
+                if !person.area.is_empty() {
+                    element.extra.insert(AREA.into(), person.area.clone());
                 }
             }
             id
         })
         .collect();
     let mut by_name: HashMap<String, ElementId> = HashMap::new();
-    for (p, id) in people.iter().zip(&ids) {
-        by_name.entry(p.name.trim().to_lowercase()).or_insert(*id);
+    for (person, id) in people.iter().zip(&ids) {
+        by_name
+            .entry(person.name.trim().to_lowercase())
+            .or_insert(*id);
     }
-    for (p, id) in people.iter().zip(&ids) {
+    for (person, id) in people.iter().zip(&ids) {
         let boss = by_name
-            .get(&p.boss.trim().to_lowercase())
+            .get(&person.boss.trim().to_lowercase())
             .filter(|b| *b != id);
         let Some(element_id) = boss else { continue };
         // A link the org chart refuses leaves the person heading a tree of their own, like an unknown boss.

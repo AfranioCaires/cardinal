@@ -26,13 +26,13 @@ pub fn expand(diagram: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {
     };
     loop {
         let before = set.len();
-        for (a, element_id) in diagram.elements.iter().filter_map(ends) {
-            let (has_a, has_b) = (set.contains(&a), set.contains(&element_id));
-            if has_a && !has_b && is_attr(element_id) {
-                set.insert(element_id);
+        for (from, to) in diagram.elements.iter().filter_map(ends) {
+            let (has_a, has_b) = (set.contains(&from), set.contains(&to));
+            if has_a && !has_b && is_attr(to) {
+                set.insert(to);
             }
-            if !has_a && has_b && is_attr(a) {
-                set.insert(a);
+            if !has_a && has_b && is_attr(from) {
+                set.insert(from);
             }
         }
         if set.len() == before {
@@ -50,7 +50,9 @@ pub fn expand(diagram: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {
         .elements
         .iter()
         .filter(|e| match &e.kind {
-            ElementKind::Cardinality(c) => c.line.is_some_and(|l| set.contains(&l)),
+            ElementKind::Cardinality(cardinality) => {
+                cardinality.line.is_some_and(|l| set.contains(&l))
+            }
             _ => false,
         })
         .map(|e| e.id)
@@ -115,13 +117,15 @@ impl Workspace {
         };
         let model = doc.active_model.clone();
         let mut new_id = String::new();
-        doc.edit_project(|p| {
-            let Some(m) = p.model_mut(&model) else { return };
-            let n = (1..)
-                .find(|n| !m.views.iter().any(|v| v.id == format!("v{n}")))
+        doc.edit_project(|project| {
+            let Some(target) = project.model_mut(&model) else {
+                return;
+            };
+            let number = (1..)
+                .find(|n| !target.views.iter().any(|v| v.id == format!("v{n}")))
                 .unwrap_or(1);
-            new_id = format!("v{n}");
-            m.views.push(View {
+            new_id = format!("v{number}");
+            target.views.push(View {
                 id: new_id.clone(),
                 name: name.clone(),
                 members,
@@ -139,9 +143,9 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let Some(id) = doc.view.take() else { return };
         let model = doc.active_model.clone();
-        doc.edit_project(|p| {
-            if let Some(m) = p.model_mut(&model) {
-                m.views.retain(|v| v.id != id);
+        doc.edit_project(|project| {
+            if let Some(target) = project.model_mut(&model) {
+                target.views.retain(|v| v.id != id);
             }
         });
         self.say(tr!("shell.view_removed"), Tone::Info);

@@ -81,9 +81,9 @@ impl Workspace {
             ],
             round as usize,
             cx,
-            |e, i| {
-                e.style.corner_radius = None;
-                extra::set_rounded(&mut e.extra, i == 1);
+            |element, i| {
+                element.style.corner_radius = None;
+                extra::set_rounded(&mut element.extra, i == 1);
             },
         ));
         out

@@ -32,15 +32,15 @@ fn read_write_read_preserves_everything_it_read() {
         again.diagram.elements.len(),
         original.diagram.elements.len()
     );
-    for (a, element) in original
+    for (before, after) in original
         .diagram
         .elements
         .iter()
         .zip(&again.diagram.elements)
     {
-        assert_eq!(a.extra.get(keys::ID), element.extra.get(keys::ID));
-        assert_eq!(a.bounds, element.bounds);
-        assert_eq!(a.extra.get(keys::STYLE), element.extra.get(keys::STYLE));
+        assert_eq!(before.extra.get(keys::ID), after.extra.get(keys::ID));
+        assert_eq!(before.bounds, after.bounds);
+        assert_eq!(before.extra.get(keys::STYLE), after.extra.get(keys::STYLE));
     }
     assert_eq!(again.diagram, original.diagram);
 }
@@ -49,11 +49,11 @@ fn read_write_read_preserves_everything_it_read() {
 fn edits_override_only_the_modelled_style_keys() {
     let mut diagram = one_page(&file(BOXES)).diagram;
     let id = by_id(&diagram, "box").id;
-    let e = diagram.get_mut(id).unwrap();
-    e.style.fill = Some(Color(255, 0, 0, 255));
-    e.style.border = Some(Color(255, 255, 255, 0));
-    e.bounds = e.bounds.translate(10.0, 5.0);
-    e.text = "Renamed".into();
+    let element = diagram.get_mut(id).unwrap();
+    element.style.fill = Some(Color(255, 0, 0, 255));
+    element.style.border = Some(Color(255, 255, 255, 0));
+    element.bounds = element.bounds.translate(10.0, 5.0);
+    element.text = "Renamed".into();
     let xml = write(&[("Page", &diagram)]);
     assert!(
         xml.contains(r#"style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FF0000;strokeColor=none;shadow=1;glass=1;""#),
@@ -98,10 +98,10 @@ fn children_are_written_relative_to_their_moved_container() {
 fn line_edits_rewrite_arrows_but_keep_other_edge_style() {
     let mut diagram = one_page(&file(EDGES)).diagram;
     let id = by_id(&diagram, "e1").id;
-    let l = diagram.get_mut(id).unwrap().line_mut().unwrap();
-    l.line_end.marker = Marker::Diamond;
-    l.dashed = false;
-    l.a.label = String::new();
+    let line = diagram.get_mut(id).unwrap().line_mut().unwrap();
+    line.line_end.marker = Marker::Diamond;
+    line.dashed = false;
+    line.a.label = String::new();
     let xml = write(&[("Page", &diagram)]);
     assert!(xml.contains("endArrow=diamond;endFill=0;"), "{xml}");
     assert!(xml.contains("jumpStyle=arc"));
@@ -163,21 +163,21 @@ fn diagrams_made_in_cardinal_read_back_as_the_same_shapes() {
 
     let again = cycle(&diagram);
     assert_eq!(again.elements.len(), diagram.elements.len());
-    for (a, element) in diagram.elements.iter().zip(&again.elements) {
-        assert_eq!(a.text, element.text);
-        if let ElementKind::Shape { shape } = &a.kind {
-            assert_eq!(shape_of(element), shape);
-            assert_eq!(a.bounds, element.bounds, "{shape}");
+    for (before, after) in diagram.elements.iter().zip(&again.elements) {
+        assert_eq!(before.text, after.text);
+        if let ElementKind::Shape { shape } = &before.kind {
+            assert_eq!(shape_of(after), shape);
+            assert_eq!(before.bounds, after.bounds, "{shape}");
         }
     }
     assert_eq!(again.elements[2].style.fill, Some(Color(1, 2, 3, 255)));
-    let l = line_of(&again.elements[lid.0 as usize - 1]);
-    assert_eq!(l.a.marker, Marker::Diamond);
-    assert!(l.line_end.arrow && !l.open_arrow && l.dashed && !l.smart);
-    assert_eq!(l.width, 2.0);
-    assert_eq!(l.points[1..3], line.points[1..3]);
+    let back = line_of(&again.elements[lid.0 as usize - 1]);
+    assert_eq!(back.a.marker, Marker::Diamond);
+    assert!(back.line_end.arrow && !back.open_arrow && back.dashed && !back.smart);
+    assert_eq!(back.width, 2.0);
+    assert_eq!(back.points[1..3], line.points[1..3]);
     assert_eq!(
-        (l.a.label.as_str(), l.line_end.label.as_str()),
+        (back.a.label.as_str(), back.line_end.label.as_str()),
         ("1", "many")
     );
 }
@@ -200,9 +200,9 @@ fn duplicated_ids_are_made_unique_on_write() {
 
 #[test]
 fn several_pages_are_written_in_order() {
-    let a = one_page(&file(BOXES)).diagram;
+    let boxes = one_page(&file(BOXES)).diagram;
     let diagram = Diagram::new(DiagramKind::Free, "Empty");
-    let pages = read(&write(&[("One", &a), ("Two", &diagram)])).unwrap();
+    let pages = read(&write(&[("One", &boxes), ("Two", &diagram)])).unwrap();
     let names: Vec<_> = pages.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["One", "Two"]);
     assert_eq!(pages[0].diagram.elements.len(), 2);
@@ -290,15 +290,15 @@ fn crows_foot_markers_read_and_write() {
 fn table_cells_border_only_the_rules_between_them() {
     let flat = "top=0;left=0;bottom=0;right=0;";
     let mut cells = r#"<mxCell id="t" value="" style="shape=table;startSize=0;container=1;childLayout=tableLayout;" vertex="1" parent="1"><mxGeometry x="10" y="10" width="120" height="60" as="geometry"/></mxCell>"#.to_string();
-    for r in 0..2 {
+    for row in 0..2 {
         cells += &format!(
-            r#"<mxCell id="r{r}" style="shape=tableRow;horizontal=0;startSize=0;fillColor=none;{flat}" vertex="1" parent="t"><mxGeometry y="{}" width="120" height="30" as="geometry"/></mxCell>"#,
-            r * 30
+            r#"<mxCell id="r{row}" style="shape=tableRow;horizontal=0;startSize=0;fillColor=none;{flat}" vertex="1" parent="t"><mxGeometry y="{}" width="120" height="30" as="geometry"/></mxCell>"#,
+            row * 30
         );
-        for k in 0..2 {
+        for column in 0..2 {
             cells += &format!(
-                r#"<mxCell id="c{r}{k}" value="v" style="shape=partialRectangle;html=1;fillColor=none;{flat}" vertex="1" parent="r{r}"><mxGeometry x="{}" width="60" height="30" as="geometry"/></mxCell>"#,
-                k * 60
+                r#"<mxCell id="c{row}{column}" value="v" style="shape=partialRectangle;html=1;fillColor=none;{flat}" vertex="1" parent="r{row}"><mxGeometry x="{}" width="60" height="30" as="geometry"/></mxCell>"#,
+                column * 60
             );
         }
     }

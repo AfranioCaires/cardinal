@@ -86,11 +86,11 @@ fn model(text: &str) -> Result<parse::Model, Vec<ParseError>> {
 ///
 /// Returns all syntax errors, or the semantic ones found while building (undeclared entities, unknown fields, kind mismatches).
 pub fn parse(text: &str) -> Result<Parsed, Vec<ParseError>> {
-    let m = model(text)?;
-    let mut d = build::build(&m, None)?;
-    let ids: Vec<_> = d.elements.iter().map(|e| e.id).collect();
-    place_new(&mut d, &ids);
-    Ok(Parsed { diagram: d })
+    let model = model(text)?;
+    let mut diagram = build::build(&model, None)?;
+    let ids: Vec<_> = diagram.elements.iter().map(|e| e.id).collect();
+    place_new(&mut diagram, &ids);
+    Ok(Parsed { diagram })
 }
 
 /// Applies DSL text to `existing` and returns the updated diagram.
@@ -98,8 +98,8 @@ pub fn parse(text: &str) -> Result<Parsed, Vec<ParseError>> {
 /// Elements that match an existing one by kind and name keep their position, style and geometry; only new
 /// elements are placed. The input diagram is not modified. Errors are the same as for [`parse`].
 pub fn apply(text: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
-    let m = model(text)?;
-    let mut diagram = build::build(&m, Some(existing))?;
+    let model = model(text)?;
+    let mut diagram = build::build(&model, Some(existing))?;
     let fresh = build::keep_layout(&mut diagram, existing);
     place_new(&mut diagram, &fresh);
     Ok(diagram)

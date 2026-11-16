@@ -28,8 +28,8 @@ impl Workspace {
                         tr!("workspace.drawio_exported", path = path.display()),
                         Tone::Ok,
                     ),
-                    Err(e) => this.say(
-                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                    Err(error) => this.say(
+                        tr!("workspace.export_failed", error = format!("{error:#}")),
                         Tone::Error,
                     ),
                 }
@@ -59,8 +59,8 @@ impl Workspace {
                         tr!("workspace.drawio_exported", path = path.display()),
                         Tone::Ok,
                     ),
-                    Err(e) => this.say(
-                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                    Err(error) => this.say(
+                        tr!("workspace.export_failed", error = format!("{error:#}")),
                         Tone::Error,
                     ),
                 }
@@ -88,8 +88,8 @@ impl Workspace {
                         tr!("workspace.pdf_exported", path = path.display()),
                         Tone::Ok,
                     ),
-                    Err(e) => this.say(
-                        tr!("workspace.export_failed", error = format!("{e:#}")),
+                    Err(error) => this.say(
+                        tr!("workspace.export_failed", error = format!("{error:#}")),
                         Tone::Error,
                     ),
                 }
@@ -104,7 +104,7 @@ impl Workspace {
         let Some(doc) = self.doc() else { return };
         match crate::web::open_pdf(&crate::render::pdf::pdf(&doc.diagram)) {
             Ok(()) => self.say(tr!("workspace.pdf_opened_tab"), Tone::Info),
-            Err(e) => self.say(tr!("workspace.pdf_open_failed", error = e), Tone::Error),
+            Err(error) => self.say(tr!("workspace.pdf_open_failed", error = error), Tone::Error),
         }
         cx.notify();
     }
@@ -122,7 +122,7 @@ impl Workspace {
                 cx.open_with_system(&path);
                 self.say(tr!("workspace.pdf_opened_viewer"), Tone::Info);
             }
-            Err(e) => self.say(tr!("workspace.print_failed", error = e), Tone::Error),
+            Err(error) => self.say(tr!("workspace.print_failed", error = error), Tone::Error),
         }
         cx.notify();
     }

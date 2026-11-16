@@ -37,9 +37,11 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(path_ent) = path_ent.upgrade() {
                             path_ent.update(cx, |this, cx| {
-                                this.edit_one(tr!("inspector.line_path"), cx, |d, id| {
-                                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                                        l.path = PATHS[i];
+                                this.edit_one(tr!("inspector.line_path"), cx, |diagram, id| {
+                                    if let Some(line) =
+                                        diagram.get_mut(id).and_then(|e| e.line_mut())
+                                    {
+                                        line.path = PATHS[i];
                                     }
                                 })
                             });
@@ -62,9 +64,11 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(ent) = ent.upgrade() {
                             ent.update(cx, |this, cx| {
-                                this.edit_one(tr!("inspector.line_bends"), cx, |d, id| {
-                                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                                        l.bends = BENDS[i];
+                                this.edit_one(tr!("inspector.line_bends"), cx, |diagram, id| {
+                                    if let Some(line) =
+                                        diagram.get_mut(id).and_then(|e| e.line_mut())
+                                    {
+                                        line.bends = BENDS[i];
                                     }
                                 })
                             });
@@ -79,8 +83,8 @@ impl Workspace {
                 jumps,
                 true,
                 cx.listener(move |this, _, _, cx| {
-                    this.edit_one(tr!("inspector.line_jumps"), cx, |d, id| {
-                        if let Some(line) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                    this.edit_one(tr!("inspector.line_jumps"), cx, |diagram, id| {
+                        if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
                             line.jumps = !jumps;
                         }
                     })

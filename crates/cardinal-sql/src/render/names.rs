@@ -47,7 +47,11 @@ impl Ctx<'_> {
             return format!("{}{name}", self.pre);
         }
         match self.schema() {
-            Some(s) => format!("{}.{}", self.dialect.ident(s), self.dialect.ident(name)),
+            Some(schema) => format!(
+                "{}.{}",
+                self.dialect.ident(schema),
+                self.dialect.ident(name)
+            ),
             None => self.bare_table(name),
         }
     }
@@ -75,8 +79,8 @@ impl Ctx<'_> {
         let names: Vec<String> = idx
             .iter()
             .map(|&i| match table.fields.get(i) {
-                Some(f) if f.name.trim().is_empty() => "?".to_string(),
-                Some(f) => self.dialect.ident(&f.name),
+                Some(field) if field.name.trim().is_empty() => "?".to_string(),
+                Some(field) => self.dialect.ident(&field.name),
                 None => "???".to_string(),
             })
             .collect();

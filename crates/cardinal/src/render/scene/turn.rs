@@ -11,8 +11,8 @@ const ELLIPSE_STEPS: usize = 48;
 /// Turns the outlines among `out` by `angle` radians clockwise about `c`. Rectangles and ellipses become polygons;
 /// text, icons and pictures keep standing upright where they are, since they can't be painted turned.
 pub(super) fn turn(out: &mut [Prim], point: Point, angle: f32) {
-    for p in out {
-        let turned = match p {
+    for item in out {
+        let turned = match item {
             Prim::Rect {
                 r,
                 fill,
@@ -33,11 +33,11 @@ pub(super) fn turn(out: &mut [Prim], point: Point, angle: f32) {
             _ => None,
         };
         if let Some(prim) = turned {
-            *p = prim;
+            *item = prim;
         }
-        if let Prim::Path { pts, .. } = p {
-            for q in pts.iter_mut() {
-                *q = spin(*q, point, angle);
+        if let Prim::Path { pts, .. } = item {
+            for vertex in pts.iter_mut() {
+                *vertex = spin(*vertex, point, angle);
             }
         }
     }
@@ -63,8 +63,8 @@ fn rounded(rect: Rect, radius: f32) -> Vec<Point> {
         .iter()
         .flat_map(|&(cx, cy, from)| {
             (0..=ARC_STEPS).map(move |i| {
-                let a = (from + 90.0 * i as f32 / ARC_STEPS as f32).to_radians();
-                Point::new(cx + k * a.cos(), cy + k * a.sin())
+                let angle = (from + 90.0 * i as f32 / ARC_STEPS as f32).to_radians();
+                Point::new(cx + k * angle.cos(), cy + k * angle.sin())
             })
         })
         .collect()
@@ -74,10 +74,10 @@ fn oval(rect: Rect) -> Vec<Point> {
     let point = rect.center();
     (0..ELLIPSE_STEPS)
         .map(|i| {
-            let a = i as f32 / ELLIPSE_STEPS as f32 * std::f32::consts::TAU;
+            let angle = i as f32 / ELLIPSE_STEPS as f32 * std::f32::consts::TAU;
             Point::new(
-                point.x + rect.w / 2.0 * a.cos(),
-                point.y + rect.h / 2.0 * a.sin(),
+                point.x + rect.w / 2.0 * angle.cos(),
+                point.y + rect.h / 2.0 * angle.sin(),
             )
         })
         .collect()

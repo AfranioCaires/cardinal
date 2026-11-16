@@ -26,15 +26,18 @@ fn ident_of(name: &ObjectName) -> String {
 /// Column name of an index entry; expressions are kept as their SQL text.
 fn index_col(index_column: &IndexColumn) -> String {
     match &index_column.column.expr {
-        Expr::Identifier(i) => i.value.clone(),
-        Expr::CompoundIdentifier(v) => v.last().map(|i| i.value.clone()).unwrap_or_default(),
-        e => e.to_string(),
+        Expr::Identifier(ident) => ident.value.clone(),
+        Expr::CompoundIdentifier(parts) => {
+            parts.last().map(|i| i.value.clone()).unwrap_or_default()
+        }
+        expr => expr.to_string(),
     }
 }
 
 /// Text of a referential action, empty when none was given or it is the default `NO ACTION`.
-fn action(a: &Option<ReferentialAction>) -> String {
-    a.as_ref()
+fn action(referential: &Option<ReferentialAction>) -> String {
+    referential
+        .as_ref()
         .map(|a| cardinal_core::model::referential_action(&a.to_string()))
         .unwrap_or_default()
 }
@@ -59,8 +62,8 @@ pub(super) fn apply(schema: &mut Schema, st: Statement, line: usize, warnings: &
                         table_constraint(&mut schema.tables[ti], constraint, line, warnings)
                     }
                     AlterTableOperation::AddColumn { column_def, .. } => {
-                        let t = &mut schema.tables[ti];
-                        column(t, column_def);
+                        let table = &mut schema.tables[ti];
+                        column(table, column_def);
                     }
                     other => warnings.push(tr!(
                         "reverse.ddl.alter_ignored",
@@ -129,9 +132,9 @@ pub(super) fn apply(schema: &mut Schema, st: Statement, line: usize, warnings: &
     }
 }
 
-/// Truncates `s` to 60 characters for use in warnings.
-fn short(s: &str) -> String {
-    let text: String = s.chars().take(60).collect();
+/// Truncates `message` to 60 characters for use in warnings.
+fn short(message: &str) -> String {
+    let text: String = message.chars().take(60).collect();
     text
 }
 
@@ -152,11 +155,11 @@ fn create_table(schema: &mut Schema, ct: CreateTable, line: usize, warnings: &mu
     if let Some(comment_def) = &ct.comment {
         schema_table.comment = comment_def.to_string();
     }
-    for c in ct.columns {
-        column(&mut schema_table, c);
+    for column_def in ct.columns {
+        column(&mut schema_table, column_def);
     }
-    for c in ct.constraints {
-        table_constraint(&mut schema_table, c, line, warnings);
+    for constraint in ct.constraints {
+        table_constraint(&mut schema_table, constraint, line, warnings);
     }
     schema.tables.push(schema_table);
 }
@@ -177,7 +180,7 @@ fn column(schema_table: &mut SchemaTable, column_def: sqlparser::ast::ColumnDef)
         match od.option {
             ColumnOption::Null => col.nullable = true,
             ColumnOption::NotNull => col.nullable = false,
-            ColumnOption::Default(e) => col.default = Some(e.to_string()),
+            ColumnOption::Default(expr) => col.default = Some(expr.to_string()),
             ColumnOption::PrimaryKey(_) => {
                 col.nullable = false;
                 schema_table.primary_key = Some(KeyDef {
@@ -201,7 +204,7 @@ fn column(schema_table: &mut SchemaTable, column_def: sqlparser::ast::ColumnDef)
                 on_delete: action(&fk.on_delete),
                 on_update: action(&fk.on_update),
             }),
-            ColumnOption::Comment(s) => col.comment = s,
+            ColumnOption::Comment(comment) => col.comment = comment,
             other => extra.push(other.to_string()),
         }
     }
@@ -209,7 +212,7 @@ fn column(schema_table: &mut SchemaTable, column_def: sqlparser::ast::ColumnDef)
     schema_table.columns.push(col);
 }
 
-/// Records a primary key, unique or foreign key constraint on `t`. A primary key makes its columns not null; a second primary key replaces the first with a warning. Other constraint kinds (such as `CHECK`) are ignored.
+/// Records a primary key, unique or foreign key constraint on `schema_table`. A primary key makes its columns not null; a second primary key replaces the first with a warning. Other constraint kinds (such as `CHECK`) are ignored.
 fn table_constraint(
     schema_table: &mut SchemaTable,
     table_constraint: TableConstraint,
@@ -219,8 +222,8 @@ fn table_constraint(
     match table_constraint {
         TableConstraint::PrimaryKey(pk) => {
             let cols: Vec<String> = pk.columns.iter().map(index_col).collect();
-            for c in &cols {
-                if let Some(i) = schema_table.column(c) {
+            for column_name in &cols {
+                if let Some(i) = schema_table.column(column_name) {
                     schema_table.columns[i].nullable = false;
                 }
             }
@@ -236,9 +239,13 @@ fn table_constraint(
                 columns: cols,
             });
         }
-        TableConstraint::Unique(u) => schema_table.uniques.push(KeyDef {
-            name: u.name.or(u.index_name).map(|n| n.value).unwrap_or_default(),
-            columns: u.columns.iter().map(index_col).collect(),
+        TableConstraint::Unique(unique) => schema_table.uniques.push(KeyDef {
+            name: unique
+                .name
+                .or(unique.index_name)
+                .map(|n| n.value)
+                .unwrap_or_default(),
+            columns: unique.columns.iter().map(index_col).collect(),
         }),
         TableConstraint::ForeignKey(fk) => schema_table.foreign_keys.push(ForeignKeyDef {
             name: fk.name.map(|n| n.value).unwrap_or_default(),

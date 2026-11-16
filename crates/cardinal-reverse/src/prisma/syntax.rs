@@ -91,8 +91,8 @@ pub(super) struct PEnum {
 }
 
 /// Removes surrounding double quotes and unescapes `\"`; other text is only trimmed.
-pub(super) fn unquote(s: &str) -> String {
-    let text = s.trim();
+pub(super) fn unquote(raw: &str) -> String {
+    let text = raw.trim();
     if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
         text[1..text.len() - 1].replace("\\\"", "\"")
     } else {
@@ -100,41 +100,41 @@ pub(super) fn unquote(s: &str) -> String {
     }
 }
 
-/// Splits `s` where `sep` matches at nesting depth zero, outside string literals; parts are trimmed and empty ones dropped.
+/// Splits `text` where `sep` matches at nesting depth zero, outside string literals; parts are trimmed and empty ones dropped.
 pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut depth, mut quote) = (0i32, false);
     let mut prev = '\0';
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             _ if quote => {
-                cur.push(c);
-                if c == '"' && prev != '\\' {
+                cur.push(character);
+                if character == '"' && prev != '\\' {
                     quote = false;
                 }
             }
             '"' => {
                 quote = true;
-                cur.push(c);
+                cur.push(character);
             }
             '(' | '[' | '{' => {
                 depth += 1;
-                cur.push(c);
+                cur.push(character);
             }
             ')' | ']' | '}' => {
                 depth -= 1;
-                cur.push(c);
+                cur.push(character);
             }
-            _ if depth == 0 && sep(c) => {
+            _ if depth == 0 && sep(character) => {
                 if !cur.trim().is_empty() {
                     out.push(cur.trim().to_string());
                 }
                 cur.clear();
             }
-            _ => cur.push(c),
+            _ => cur.push(character),
         }
-        prev = c;
+        prev = character;
     }
     if !cur.trim().is_empty() {
         out.push(cur.trim().to_string());
@@ -145,11 +145,11 @@ pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
 /// Cuts a trailing `//` comment, ignoring `//` inside double quotes.
 pub(super) fn strip_comment(line: &str) -> &str {
     let mut quote = false;
-    let b = line.as_bytes();
-    for i in 0..b.len() {
-        match b[i] {
+    let bytes = line.as_bytes();
+    for i in 0..bytes.len() {
+        match bytes[i] {
             b'"' => quote = !quote,
-            b'/' if !quote && b.get(i + 1) == Some(&b'/') => return &line[..i],
+            b'/' if !quote && bytes.get(i + 1) == Some(&b'/') => return &line[..i],
             _ => {}
         }
     }
@@ -160,7 +160,7 @@ pub(super) fn strip_comment(line: &str) -> &str {
 pub(super) fn parse_attr(tok: &str) -> Attr {
     let tok = tok.trim_start_matches('@');
     let (name, args) = match tok.find('(') {
-        Some(p) if tok.ends_with(')') => (&tok[..p], &tok[p + 1..tok.len() - 1]),
+        Some(paren) if tok.ends_with(')') => (&tok[..paren], &tok[paren + 1..tok.len() - 1]),
         _ => (tok, ""),
     };
     let args = split_top(args, |c| c == ',')

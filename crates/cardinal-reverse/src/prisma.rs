@@ -38,24 +38,24 @@ pub fn import_prisma(text: &str) -> Result<Imported, ReverseError> {
         name: tr!("reverse.prisma.model_name").into(),
         tables: Vec::new(),
     };
-    for m in &parsed.models {
+    for p_model in &parsed.models {
         let mut schema_table = SchemaTable {
-            name: m.db_name(),
-            comment: m.doc.clone(),
+            name: p_model.db_name(),
+            comment: p_model.doc.clone(),
             ..Default::default()
         };
         columns::add_columns(
             &parsed,
-            m,
+            p_model,
             &mut schema_table,
             &mut used_enums,
             &mut warnings,
         );
-        relations::add_keys_and_relations(&parsed, m, &mut schema_table);
+        relations::add_keys_and_relations(&parsed, p_model, &mut schema_table);
         schema.tables.push(schema_table);
     }
-    for e in used_enums {
-        warnings.push(tr!("reverse.prisma.enum_as_varchar", name = e));
+    for enum_name in used_enums {
+        warnings.push(tr!("reverse.prisma.enum_as_varchar", name = enum_name));
     }
 
     joins::add_implicit_joins(&parsed, &mut schema, &mut warnings);

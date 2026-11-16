@@ -55,7 +55,7 @@ fn pg_default_key_names_are_dropped_but_foreign_key_names_kept() {
 
 #[test]
 fn unreachable_server_gives_connect_error() {
-    let p = ConnectParams {
+    let postgres_params = ConnectParams {
         backend: Backend::PostgreSql,
         host: "127.0.0.1".into(),
         port: Some(1),
@@ -64,7 +64,7 @@ fn unreachable_server_gives_connect_error() {
         timeout_secs: Some(2),
         ..Default::default()
     };
-    let reverse_error = read_schema(&p).unwrap_err();
+    let reverse_error = read_schema(&postgres_params).unwrap_err();
     assert!(
         matches!(reverse_error, ReverseError::Connect { .. }),
         "{reverse_error:?}"
@@ -72,7 +72,7 @@ fn unreachable_server_gives_connect_error() {
     assert!(reverse_error.to_string().starts_with("Could not connect"));
     let connect_params = ConnectParams {
         backend: Backend::MySql,
-        ..p
+        ..postgres_params
     };
     assert!(matches!(
         read_schema(&connect_params).unwrap_err(),

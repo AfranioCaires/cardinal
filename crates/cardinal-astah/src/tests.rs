@@ -23,10 +23,10 @@ fn recognizes_archives_and_bare_streams() {
 
 #[test]
 fn reads_the_class_diagram() {
-    let p = page();
-    assert_eq!(p.name, "Class Diagram0");
-    assert_eq!(p.diagram.kind, DiagramKind::Class);
-    let diagram = &p.diagram;
+    let astah_page = page();
+    assert_eq!(astah_page.name, "Class Diagram0");
+    assert_eq!(astah_page.diagram.kind, DiagramKind::Class);
+    let diagram = &astah_page.diagram;
     let boxes: Vec<_> = diagram
         .elements
         .iter()
@@ -47,8 +47,8 @@ fn reads_the_class_diagram() {
 
 #[test]
 fn every_line_is_attached_at_both_ends() {
-    let p = page();
-    let lines: Vec<_> = p
+    let astah_page = page();
+    let lines: Vec<_> = astah_page
         .diagram
         .elements
         .iter()
@@ -67,24 +67,24 @@ fn every_line_is_attached_at_both_ends() {
 
 #[test]
 fn dependencies_are_dashed_arrows() {
-    let p = page();
-    let deps: Vec<_> = p
+    let astah_page = page();
+    let deps: Vec<_> = astah_page
         .diagram
         .elements
         .iter()
         .filter(|e| e.extra.get(keys::METACLASS).map(String::as_str) == Some("UDependency"))
         .collect();
     assert_eq!(deps.len(), 8);
-    for e in deps {
-        let line = e.line().unwrap();
+    for dependency in deps {
+        let line = dependency.line().unwrap();
         assert!(line.dashed && line.line_end.arrow && line.line_end.marker == Marker::None);
     }
 }
 
 #[test]
 fn enumerations_and_members_render_as_text() {
-    let p = page();
-    let enums: Vec<_> = p
+    let astah_page = page();
+    let enums: Vec<_> = astah_page
         .diagram
         .elements
         .iter()
@@ -107,7 +107,7 @@ fn enumerations_and_members_render_as_text() {
             "MUITO_ALTO"
         ]
     );
-    let ops: usize = p
+    let ops: usize = astah_page
         .diagram
         .elements
         .iter()
@@ -127,8 +127,8 @@ fn enumerations_and_members_render_as_text() {
 fn reads_a_corpus_of_real_projects() {
     let dir = std::env::var("ASTAH_CORPUS").expect("ASTAH_CORPUS is not set");
     let mut read_files = 0;
-    for f in std::fs::read_dir(dir).unwrap() {
-        let path = f.unwrap().path();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
         let bytes = std::fs::read(&path).unwrap();
         if !looks_like_astah(&bytes) {
             continue;

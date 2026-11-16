@@ -86,7 +86,7 @@ enum Node {
 impl Node {
     fn shape(self) -> Option<&'static str> {
         match self {
-            Node::Shape(s) => Some(s),
+            Node::Shape(shape) => Some(shape),
             _ => None,
         }
     }
@@ -94,15 +94,16 @@ impl Node {
 
 /// Whether classifier presentation `p` uses icon notation (`notationType` other than 0): an interface drawn as a
 /// lollipop circle, or a stereotyped class drawn as its stereotype's icon. Actors keep the stick figure.
-fn is_icon(object: Obj, m: Option<Obj>) -> bool {
+fn is_icon(object: Obj, model_element: Option<Obj>) -> bool {
     object.simple_name() == "ClassifierPresentation"
         && object.int_field("notationType").unwrap_or(0) != 0
-        && m.is_some_and(|m| !has_stereotype(m, "actor"))
+        && model_element.is_some_and(|m| !has_stereotype(m, "actor"))
 }
 
 /// The name under an icon, as Astah writes it.
-fn icon_label(diagram: &mut Diagram, icon: ElementId, m: Option<Obj>) {
-    let Some(element_id) = m.and_then(|m| build::icon_label(diagram, icon, name(m))) else {
+fn icon_label(diagram: &mut Diagram, icon: ElementId, model_element: Option<Obj>) {
+    let Some(element_id) = model_element.and_then(|m| build::icon_label(diagram, icon, name(m)))
+    else {
         return;
     };
     if let Some(element) = diagram.get_mut(element_id) {
@@ -141,7 +142,7 @@ fn is_drawing(object: Obj) -> bool {
 }
 
 /// What node presentation `p` is drawn as in a diagram of kind `kind`.
-fn node_for(kind: DiagramKind, object: Obj, m: Option<Obj>) -> Node {
+fn node_for(kind: DiagramKind, object: Obj, model_element: Option<Obj>) -> Node {
     let pres = object.simple_name();
     match pres {
         "EREntityPresentation" => return Node::Table,
@@ -185,26 +186,28 @@ fn node_for(kind: DiagramKind, object: Obj, m: Option<Obj>) -> Node {
         "AssociationClassPresentation" => return Node::Shape("uml_class"),
         _ => {}
     }
-    if is_icon(object, m) {
+    if is_icon(object, model_element) {
         return Node::Shape("free_circle");
     }
-    shape_for(kind, object, m).map_or(Node::Text, Node::Shape)
+    shape_for(kind, object, model_element).map_or(Node::Text, Node::Shape)
 }
 
 /// The shape a node presentation is drawn as from its model, or `None` for plain text.
-fn shape_for(kind: DiagramKind, object: Obj, m: Option<Obj>) -> Option<&'static str> {
+fn shape_for(kind: DiagramKind, object: Obj, model_element: Option<Obj>) -> Option<&'static str> {
     let note = || build::note_shape(kind);
     let pres = object.simple_name().to_ascii_lowercase();
-    if pres.contains("note") || m.is_some_and(|m| meta_has(m, "UComment")) {
+    if pres.contains("note") || model_element.is_some_and(|m| meta_has(m, "UComment")) {
         return Some(note());
     }
-    let Some(object) = m else {
+    let Some(object) = model_element else {
         if pres.contains("text") || pres.contains("label") {
             return None;
         }
         return Some(match pres.as_str() {
-            s if s.contains("ellipse") || s.contains("oval") => "free_circle",
-            s if s.contains("rect") => "free_rectangle",
+            class_name if class_name.contains("ellipse") || class_name.contains("oval") => {
+                "free_circle"
+            }
+            class_name if class_name.contains("rect") => "free_rectangle",
             _ if kind == DiagramKind::Class => "uml_class",
             _ => "free_rectangle",
         });
@@ -330,24 +333,24 @@ fn shape_for(kind: DiagramKind, object: Obj, m: Option<Obj>) -> Option<&'static 
 
 /// `«a, b»\n` for the stereotypes of `m`, or empty.
 fn stereotype_line(object: Obj) -> String {
-    let s = stereotypes(object);
-    if s.is_empty() {
+    let names = stereotypes(object);
+    if names.is_empty() {
         String::new()
     } else {
-        format!("«{}»\n", s.join(", "))
+        format!("«{}»\n", names.join(", "))
     }
 }
 
 /// Name of the classifier a lifeline, instance or part stands for, for the `name : Type` form.
-fn base_name(m: Obj<'_>) -> &str {
+fn base_name(model_element: Obj<'_>) -> &str {
     ["base", "represents", "classifier", "classifiers", "type"]
         .iter()
-        .find_map(|f| {
-            let o = m.obj_field(f)?;
-            let object = if o.class_name().starts_with("java.util.") {
-                model::objs(o).into_iter().next()?
+        .find_map(|field| {
+            let value = model_element.obj_field(field)?;
+            let object = if value.class_name().starts_with("java.util.") {
+                model::objs(value).into_iter().next()?
             } else {
-                o
+                value
             };
             let text = name(object);
             (!text.is_empty()).then_some(text)
@@ -366,32 +369,36 @@ fn is_instance(object: Obj) -> bool {
 }
 
 /// An instance specification as a class box: `name : Type`, then one `attribute = value` line per slot.
-fn object_text(m: Obj) -> String {
-    let mut s = format!("{}{}", stereotype_line(m), instance_text(m));
-    let slots: Vec<String> = list(m, "slots")
+fn object_text(model_element: Obj) -> String {
+    let mut content = format!(
+        "{}{}",
+        stereotype_line(model_element),
+        instance_text(model_element)
+    );
+    let slots: Vec<String> = list(model_element, "slots")
         .into_iter()
-        .filter_map(|l| {
+        .filter_map(|slot| {
             let attr = ["attribute", "definingFeature", "feature"]
                 .iter()
-                .find_map(|f| l.obj_field(f))
+                .find_map(|f| slot.obj_field(f))
                 .map(name)?;
-            let v = ["value", "valueExpression"]
+            let value = ["value", "valueExpression"]
                 .iter()
-                .find_map(|f| {
-                    let object = l.obj_field(f)?;
-                    let t = text(object, "body");
-                    Some(if t.is_empty() { name(object) } else { t })
+                .find_map(|field| {
+                    let object = slot.obj_field(field)?;
+                    let body = text(object, "body");
+                    Some(if body.is_empty() { name(object) } else { body })
                 })
                 .unwrap_or("");
-            Some(if v.is_empty() {
+            Some(if value.is_empty() {
                 attr.to_string()
             } else {
-                format!("{attr} = {v}")
+                format!("{attr} = {value}")
             })
         })
         .collect();
     if !slots.is_empty() {
-        s.push_str(&format!(
+        content.push_str(&format!(
             "
 {}
 {}",
@@ -402,16 +409,16 @@ fn object_text(m: Obj) -> String {
             )
         ));
     }
-    s
+    content
 }
 
 /// The tab and guards of a combined fragment: the operator (`alt`, `loop`...) then one `[guard]` per operand.
-fn fragment_text(p: Obj, object: Obj) -> String {
+fn fragment_text(presentation: Obj, object: Obj) -> String {
     let op = kind(object, "operator");
     let op = if op.is_empty() { "alt" } else { op };
     let mut lines = vec![op.to_string()];
-    for g in list(p, "guardPresentations") {
-        let text = g.str_field("label").unwrap_or("").trim();
+    for guard in list(presentation, "guardPresentations") {
+        let text = guard.str_field("label").unwrap_or("").trim();
         if !text.is_empty() {
             lines.push(if text.starts_with('[') {
                 text.to_string()
@@ -424,8 +431,8 @@ fn fragment_text(p: Obj, object: Obj) -> String {
 }
 
 /// Text of a node presentation.
-fn node_text(node: Node, object: Obj, m: Option<Obj>, diagram: Obj) -> String {
-    if is_icon(object, m) {
+fn node_text(node: Node, object: Obj, model_element: Option<Obj>, diagram: Obj) -> String {
+    if is_icon(object, model_element) {
         // The name goes under the icon, see [`icon_label`].
         return String::new();
     }
@@ -437,62 +444,66 @@ fn node_text(node: Node, object: Obj, m: Option<Obj>, diagram: Obj) -> String {
         "ExitPointPresentation" => return "X".into(),
         "EntryPointPresentation" | "ImagePresentation" => return String::new(),
         "MMTopicPresentation" => {
-            let t = object.str_field("text").unwrap_or(label);
-            return t.to_string();
+            let topic = object.str_field("text").unwrap_or(label);
+            return topic.to_string();
         }
         _ => {}
     }
-    let Some(m) = m else {
+    let Some(model_element) = model_element else {
         return label.to_string();
     };
     match node {
-        Node::Table => return name(m).to_string(),
-        Node::Shape(s) if is_unlabelled(s) => return String::new(),
+        Node::Table => return name(model_element).to_string(),
+        Node::Shape(shape) if is_unlabelled(shape) => return String::new(),
         _ => {}
     }
     match node.shape() {
-        Some(s) if s.ends_with("_note") => {
-            let body = model::text(m, "body");
+        Some(shape) if shape.ends_with("_note") => {
+            let body = model::text(model_element, "body");
             if !body.is_empty() {
                 return body.to_string();
             }
-            let n = name(m);
-            if n.is_empty() {
+            let model_name = name(model_element);
+            if model_name.is_empty() {
                 label.to_string()
             } else {
-                n.to_string()
+                model_name.to_string()
             }
         }
-        Some(s) if build::is_class_shape(s) && !is_instance(m) => {
-            crate::class::text(m, object, diagram)
+        Some(shape) if build::is_class_shape(shape) && !is_instance(model_element) => {
+            crate::class::text(model_element, object, diagram)
         }
-        Some("uml_lifeline") => instance_text(m),
-        Some("uml_class") if is_instance(m) => object_text(m),
+        Some("uml_lifeline") => instance_text(model_element),
+        Some("uml_class") if is_instance(model_element) => object_text(model_element),
         Some("uml_actor") => {
-            let st: Vec<&str> = stereotypes(m)
+            let st: Vec<&str> = stereotypes(model_element)
                 .into_iter()
                 .filter(|s| !s.eq_ignore_ascii_case("actor"))
                 .collect();
-            let n = if name(m).is_empty() { label } else { name(m) };
+            let model_name = if name(model_element).is_empty() {
+                label
+            } else {
+                name(model_element)
+            };
             if st.is_empty() {
-                n.to_string()
+                model_name.to_string()
             } else {
                 format!(
                     "«{}»
-{n}",
+{model_name}",
                     st.join(", ")
                 )
             }
         }
-        Some("uml_fragment") if meta_has(m, "InteractionUse") => {
-            let target = m
+        Some("uml_fragment") if meta_has(model_element, "InteractionUse") => {
+            let target = model_element
                 .obj_field("refersTo")
                 .map(name)
                 .filter(|n| !n.is_empty())
-                .unwrap_or(name(m));
+                .unwrap_or(name(model_element));
             format!("ref\n{target}")
         }
-        Some("uml_fragment") => fragment_text(object, m),
+        Some("uml_fragment") => fragment_text(object, model_element),
         _ if matches!(
             object.simple_name(),
             "ObjectPresentation"
@@ -502,16 +513,24 @@ fn node_text(node: Node, object: Obj, m: Option<Obj>, diagram: Obj) -> String {
                 | "ObjectFlowStatePresentation"
         ) =>
         {
-            format!("{}{}", stereotype_line(m), instance_text(m))
+            format!(
+                "{}{}",
+                stereotype_line(model_element),
+                instance_text(model_element)
+            )
         }
         _ => {
-            let n = name(m);
-            let text = if n.is_empty() { label } else { n };
-            if flowchart_shape(m).is_some() {
+            let model_name = name(model_element);
+            let text = if model_name.is_empty() {
+                label
+            } else {
+                model_name
+            };
+            if flowchart_shape(model_element).is_some() {
                 // The shape says it already.
                 return text.to_string();
             }
-            format!("{}{text}", stereotype_line(m))
+            format!("{}{text}", stereotype_line(model_element))
         }
     }
 }
@@ -527,7 +546,7 @@ fn apply_style(element: &mut Element, object: Obj) {
 }
 
 /// Records where an element came from and what the model says beyond its text.
-fn annotate(element: &mut Element, object: Obj, m: Option<Obj>) {
+fn annotate(element: &mut Element, object: Obj, model_element: Option<Obj>) {
     element
         .extra
         .insert(keys::PRESENTATION.into(), object.simple_name().into());
@@ -536,15 +555,17 @@ fn annotate(element: &mut Element, object: Obj, m: Option<Obj>) {
             .extra
             .insert(keys::PRESENTATION_ID.into(), id.into());
     }
-    let Some(object) = m else { return };
+    let Some(object) = model_element else { return };
     if let Some(id) = object.str_field("id") {
         element.extra.insert(keys::ID.into(), id.into());
     }
     element
         .extra
         .insert(keys::METACLASS.into(), meta(object).into());
-    for (t, v) in model::tagged_values(object) {
-        element.extra.insert(format!("{}{t}", keys::TAG), v.into());
+    for (tag, value) in model::tagged_values(object) {
+        element
+            .extra
+            .insert(format!("{}{tag}", keys::TAG), value.into());
     }
     let text = definition(object);
     if !text.is_empty() {
@@ -558,51 +579,51 @@ fn model_of(object: Obj) -> Option<Obj> {
 }
 
 /// Label of a transition or activity edge: `event [guard] / effect`, any part optional.
-fn transition_label(m: Obj) -> String {
+fn transition_label(model_element: Obj) -> String {
     let event = ["trigger", "event"]
         .iter()
-        .find_map(|f| {
-            let o = m.obj_field(f)?;
-            let names: Vec<&str> = if o.class_name().starts_with("java.util.") {
-                model::objs(o)
+        .find_map(|field| {
+            let value = model_element.obj_field(field)?;
+            let names: Vec<&str> = if value.class_name().starts_with("java.util.") {
+                model::objs(value)
                     .into_iter()
                     .map(name)
                     .filter(|n| !n.is_empty())
                     .collect()
             } else {
-                vec![name(o)]
+                vec![name(value)]
             };
-            let s = names.join(", ");
-            (!s.is_empty()).then_some(s)
+            let joined = names.join(", ");
+            (!joined.is_empty()).then_some(joined)
         })
         .unwrap_or_default();
-    let guard = m
+    let guard = model_element
         .obj_field("guard")
-        .map(|g| {
-            let t = text(g, "expression");
-            if t.is_empty() {
-                text(g, "body").to_string()
+        .map(|guard| {
+            let expression = text(guard, "expression");
+            if expression.is_empty() {
+                text(guard, "body").to_string()
             } else {
-                t.to_string()
+                expression.to_string()
             }
         })
         .unwrap_or_default();
     let effect = ["effect", "action"]
         .iter()
-        .find_map(|f| {
-            let object = m.obj_field(f)?;
-            let t = name(object);
-            let t = if t.is_empty() {
+        .find_map(|field| {
+            let object = model_element.obj_field(field)?;
+            let effect = name(object);
+            let effect = if effect.is_empty() {
                 text(object, "script")
             } else {
-                t
+                effect
             };
-            (!t.is_empty()).then(|| t.to_string())
+            (!effect.is_empty()).then(|| effect.to_string())
         })
         .unwrap_or_default();
     let text = build::transition_text(&event, guard.trim(), &effect);
     if text.is_empty() {
-        name(m).to_string()
+        name(model_element).to_string()
     } else {
         text.trim().to_string()
     }
@@ -616,9 +637,13 @@ fn has_stereotype(object: Obj, text: &str) -> bool {
 }
 
 /// The relation a line presentation shows, from its model element and presentation class.
-fn relation_of(kind: DiagramKind, p: Obj, m: Option<Obj>) -> Option<Relation> {
-    let pres = p.simple_name().to_ascii_lowercase();
-    let object = m?;
+fn relation_of(
+    kind: DiagramKind,
+    presentation: Obj,
+    model_element: Option<Obj>,
+) -> Option<Relation> {
+    let pres = presentation.simple_name().to_ascii_lowercase();
+    let object = model_element?;
     Some(
         if meta_has(object, "Generalization") || meta_has(object, "SubtypeRelationship") {
             Relation::Generalization
@@ -642,16 +667,18 @@ fn relation_of(kind: DiagramKind, p: Obj, m: Option<Obj>) -> Option<Relation> {
                     n.to_ascii_lowercase().contains("async") && v.as_bool() == Some(true)
                 })
                 || kind_label_has(object, "asynch");
-            let reply = object
-                .class_data()
-                .iter()
-                .flat_map(|cd| &cd.fields)
-                .any(|(n, v)| {
-                    let text = n.to_ascii_lowercase();
-                    (text.contains("return") || text.contains("reply")) && v.as_bool() == Some(true)
-                })
-                || kind_label_has(object, "reply")
-                || pres.contains("return");
+            let reply =
+                object
+                    .class_data()
+                    .iter()
+                    .flat_map(|cd| &cd.fields)
+                    .any(|(field_name, value)| {
+                        let text = field_name.to_ascii_lowercase();
+                        (text.contains("return") || text.contains("reply"))
+                            && value.as_bool() == Some(true)
+                    })
+                    || kind_label_has(object, "reply")
+                    || pres.contains("return");
             if reply {
                 Relation::Reply
             } else if async_ {
@@ -692,9 +719,9 @@ fn kind_label_has(object: Obj, part: &str) -> bool {
 /// UML puts the aggregation diamond at the whole, which is the end whose `aggregation` is set, and the
 /// navigability arrow at the end the association can be navigated to.
 fn end_look(end: Obj, other: Obj) -> (bool, Marker) {
-    let nav = |e: Obj| match e.str_field("navigableType") {
-        Some(t) => t == "navigable",
-        None => e.bool_field("navigable") == Some(true),
+    let nav = |association_end: Obj| match association_end.str_field("navigableType") {
+        Some(navigable_type) => navigable_type == "navigable",
+        None => association_end.bool_field("navigable") == Some(true),
     };
     build::end_look(kind(end, "aggregation"), nav(end), nav(other))
 }
@@ -716,14 +743,17 @@ fn end_label(end: Obj, object: Obj, show_role: &str, show_mult: &str) -> String 
 
 /// The presentations a line joins: its `servers`, or for a mind map branch the parent topic and the topic
 /// whose `edge` it is.
-fn ends_of<'s>(p: Obj<'s>, branch_child: &HashMap<Handle, Obj<'s>>) -> [Option<Obj<'s>>; 2] {
-    if p.simple_name() == "MMEdgePresentation" {
+fn ends_of<'s>(
+    presentation: Obj<'s>,
+    branch_child: &HashMap<Handle, Obj<'s>>,
+) -> [Option<Obj<'s>>; 2] {
+    if presentation.simple_name() == "MMEdgePresentation" {
         return [
-            p.obj_field("parentTopic"),
-            branch_child.get(&p.handle).copied(),
+            presentation.obj_field("parentTopic"),
+            branch_child.get(&presentation.handle).copied(),
         ];
     }
-    let servers = list(p, "servers");
+    let servers = list(presentation, "servers");
     [servers.first().copied(), servers.get(1).copied()]
 }
 
@@ -731,19 +761,21 @@ fn ends_of<'s>(p: Obj<'s>, branch_child: &HashMap<Handle, Obj<'s>>) -> [Option<O
 pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
     let astah_type = dg.str_field("type").unwrap_or("");
     let kind = kind_of(astah_type);
-    let mut d = Diagram::new(kind, name(dg));
+    let mut diagram = Diagram::new(kind, name(dg));
     let mut warnings = Vec::new();
-    d.extra.insert(keys::DIAGRAM_TYPE.into(), astah_type.into());
+    diagram
+        .extra
+        .insert(keys::DIAGRAM_TYPE.into(), astah_type.into());
     if let Some(id) = dg.str_field("id") {
-        d.extra.insert(keys::ID.into(), id.into());
+        diagram.extra.insert(keys::ID.into(), id.into());
     }
     let desc = definition(dg);
     if !desc.is_empty() {
-        d.notes = desc.to_string();
+        diagram.notes = desc.to_string();
     }
     let pres = list(dg, "presentation");
-    let t = astah_type.to_ascii_lowercase();
-    if t.contains("matrix") || t.contains("table") {
+    let type_name = astah_type.to_ascii_lowercase();
+    if type_name.contains("matrix") || type_name.contains("table") {
         warnings.push(tr!(
             "astah.warn.table_view",
             diagram = name(dg),
@@ -792,34 +824,36 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             -p.int_field("depth").unwrap_or(0),
         )
     });
-    for (p, mut bounds) in nodes {
-        let m = model_of(p);
-        if p.bool_field("visibility") == Some(false) {
+    for (presentation, mut bounds) in nodes {
+        let model_element = model_of(presentation);
+        if presentation.bool_field("visibility") == Some(false) {
             continue;
         }
-        let mut node = node_for(kind, p, m);
-        if backdrops.contains(&p.handle)
+        let mut node = node_for(kind, presentation, model_element);
+        if backdrops.contains(&presentation.handle)
             && kind == DiagramKind::UseCase
-            && p.simple_name().contains("Rect")
+            && presentation.simple_name().contains("Rect")
         {
             node = Node::Shape("uml_system");
         }
-        let text = node_text(node, p, m, dg);
+        let text = node_text(node, presentation, model_element, dg);
         let ek = match node {
             Node::Shape(id) => ElementKind::Shape {
                 shape: id.to_string(),
             },
             Node::Text => ElementKind::Text,
-            Node::Table => ElementKind::Table(m.map(crate::er::table).unwrap_or_default()),
+            Node::Table => {
+                ElementKind::Table(model_element.map(crate::er::table).unwrap_or_default())
+            }
         };
         if node == Node::Text && text.trim().is_empty() {
             continue;
         }
-        if is_icon(p, m) {
+        if is_icon(presentation, model_element) {
             // Astah's height takes in the name under the icon, which is drawn as a separate label.
             bounds.h = bounds.w;
         }
-        if let Some(len) = p.f64_field("lifelineLength") {
+        if let Some(len) = presentation.f64_field("lifelineLength") {
             bounds.h += len as f32;
         }
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
@@ -830,54 +864,61 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             bounds.w = bounds.w.max(w);
             bounds.h = bounds.h.max(h);
         }
-        let id = d.add(ek, bounds, text);
-        let Some(e) = d.get_mut(id) else { continue };
+        let id = diagram.add(ek, bounds, text);
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
         // Boxes must fit their text; Astah's fonts differ, so they only grow.
-        if uml::is_class_box(e) {
-            let (w, h) = uml::class_size(&e.text);
-            e.bounds.w = e.bounds.w.max(w);
-            e.bounds.h = e.bounds.h.max(h);
+        if uml::is_class_box(element) {
+            let (w, h) = uml::class_size(&element.text);
+            element.bounds.w = element.bounds.w.max(w);
+            element.bounds.h = element.bounds.h.max(h);
         }
-        if let ElementKind::Table(t) = &e.kind {
+        if let ElementKind::Table(table) = &element.kind {
             // Rows take the height Cardinal needs; the width stays Astah's, since entities often sit edge to edge.
-            let (_, h) = cardinal_core::convert::estimate_table_size(&e.text, &t.fields);
-            e.bounds.h = e.bounds.h.max(h);
+            let (_, h) = cardinal_core::convert::estimate_table_size(&element.text, &table.fields);
+            element.bounds.h = element.bounds.h.max(h);
         }
         if node == Node::Text {
-            build::fit_text(e);
+            build::fit_text(element);
         }
         if is_container(node) {
-            e.container = true;
+            element.container = true;
         }
-        if p.simple_name() == "ImagePresentation" {
-            e.picture = crate::picture::of(p);
+        if presentation.simple_name() == "ImagePresentation" {
+            element.picture = crate::picture::of(presentation);
         }
-        if let Some(n) = p.str_field("note").filter(|n| !n.trim().is_empty()) {
-            e.notes = n.to_string();
+        if let Some(note) = presentation
+            .str_field("note")
+            .filter(|n| !n.trim().is_empty())
+        {
+            element.notes = note.to_string();
         }
-        annotate(e, p, m);
-        apply_style(e, p);
+        annotate(element, presentation, model_element);
+        apply_style(element, presentation);
         let drawn = ["Rect", "Ellipse", "Oval", "Polygon", "Image", "Text"];
-        if m.is_none()
-            && !drawn.iter().any(|n| p.simple_name().contains(n))
+        if model_element.is_none()
+            && !drawn.iter().any(|n| presentation.simple_name().contains(n))
             && node
                 .shape()
                 .is_some_and(|s| s.starts_with("free_") || s == "uml_class")
         {
-            *unknown.entry(p.simple_name().to_string()).or_default() += 1;
+            *unknown
+                .entry(presentation.simple_name().to_string())
+                .or_default() += 1;
         }
         if node == Node::Table {
-            if let Some(m) = m {
-                tables.entry(m.handle).or_insert(id);
+            if let Some(model_element) = model_element {
+                tables.entry(model_element.handle).or_insert(id);
             }
         }
-        if p.bool_field("isFolded") == Some(true) {
+        if presentation.bool_field("isFolded") == Some(true) {
             folded.push(id);
         }
-        ids.insert(p.handle, id);
-        origin.insert(id, p.handle);
-        if is_icon(p, m) {
-            icon_label(&mut d, id, m);
+        ids.insert(presentation.handle, id);
+        origin.insert(id, presentation.handle);
+        if is_icon(presentation, model_element) {
+            icon_label(&mut diagram, id, model_element);
         }
     }
     let model_at = |id: Option<ElementId>| -> Option<Handle> {
@@ -886,12 +927,12 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
     };
 
     // Communication messages before the lines, so note anchors on them attach.
-    for p in pres
+    for presentation in pres
         .iter()
         .filter(|p| p.simple_name() == "MessageCLPresentation")
     {
-        if let Some(id) = communication_message(&mut d, *p) {
-            ids.insert(p.handle, id);
+        if let Some(id) = communication_message(&mut diagram, *presentation) {
+            ids.insert(presentation.handle, id);
         }
     }
 
@@ -903,18 +944,18 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
         .filter(|p| is_edge(*p) && p.bool_field("visibility") != Some(false))
         .collect();
     let mut line_ids = Vec::new();
-    for p in &edges {
-        let id = d.add(ElementKind::Line(Line::default()), Rect::default(), "");
-        ids.insert(p.handle, id);
-        line_ids.push((*p, id));
+    for edge in &edges {
+        let id = diagram.add(ElementKind::Line(Line::default()), Rect::default(), "");
+        ids.insert(edge.handle, id);
+        line_ids.push((*edge, id));
     }
     let mut relationships = Vec::new();
-    for (p, id) in line_ids {
-        let m = model_of(p);
-        let [sa, sb] = ends_of(p, &branch_child);
-        let mut pts = model::points(p, "points");
+    for (presentation, id) in line_ids {
+        let model_element = model_of(presentation);
+        let [sa, sb] = ends_of(presentation, &branch_child);
+        let mut pts = model::points(presentation, "points");
         if pts.len() < 2 {
-            pts = model::points(p, "allPoints");
+            pts = model::points(presentation, "allPoints");
         }
         let end = |s: Option<Obj>| s.and_then(|o| ids.get(&o.handle)).copied();
         let mut line = Line {
@@ -931,34 +972,36 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             ..Line::default()
         };
         let mut text = String::new();
-        let rel = relation_of(kind, p, m);
+        let rel = relation_of(kind, presentation, model_element);
         let mut element = Element::new(id, ElementKind::Line(line.clone()), Rect::default(), "");
-        let pres_name = p.simple_name().to_ascii_lowercase();
+        let pres_name = presentation.simple_name().to_ascii_lowercase();
         if pres_name == "mmlinkpresentation" {
             // A link between two topics, apart from the tree: Astah draws it as a dashed arrow.
             line.dashed = true;
             line.line_end.arrow = true;
-            text = p.str_field("label").unwrap_or("").to_string();
-        } else if pres_name.contains("anchor") || m.is_some_and(|m| meta_has(m, "Comment")) {
+            text = presentation.str_field("label").unwrap_or("").to_string();
+        } else if pres_name.contains("anchor")
+            || model_element.is_some_and(|m| meta_has(m, "Comment"))
+        {
             line.dashed = true;
             line.open_arrow = true;
         } else if let Some(relation) = rel {
             relation.apply(&mut element);
-            if let Some(l) = element.line() {
+            if let Some(relation_line) = element.line() {
                 let pts = std::mem::take(&mut line.points);
-                line = l.clone();
+                line = relation_line.clone();
                 line.points = pts;
             }
             if let Some(st) = relation.stereotype() {
                 text = st.to_string();
             }
         }
-        if let Some(object) = m {
+        if let Some(object) = model_element {
             if meta_has(object, "ERRelationship") && !meta_has(object, "Subtype") {
                 // Crow's feet: each end shows how many rows of the entity it touches take part.
                 let conn = list(object, "connection");
-                let end_of = |s: Option<Obj>| {
-                    let entity = s.and_then(model_of)?.handle;
+                let end_of = |server: Option<Obj>| {
+                    let entity = server.and_then(model_of)?.handle;
                     conn.iter()
                         .copied()
                         .find(|c| c.obj_field("type").map(|t| t.handle) == Some(entity))
@@ -991,9 +1034,18 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
                     line.line_end.marker = bm;
                     line.dashed = false;
                     line.open_arrow = true;
-                    line.a.label = end_label(ea, p, "roleNameVisibility", "multiplicityVisibility");
-                    line.line_end.label =
-                        end_label(eb, p, "roleNameVisibility", "multiplicityVisibility");
+                    line.a.label = end_label(
+                        ea,
+                        presentation,
+                        "roleNameVisibility",
+                        "multiplicityVisibility",
+                    );
+                    line.line_end.label = end_label(
+                        eb,
+                        presentation,
+                        "roleNameVisibility",
+                        "multiplicityVisibility",
+                    );
                 }
                 text = name(object).to_string();
             } else if matches!(rel, Some(Relation::Transition)) {
@@ -1002,12 +1054,12 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
                 rel,
                 Some(Relation::SyncMessage | Relation::AsyncMessage | Relation::Reply)
             ) {
-                let n = name(object);
+                let message_name = name(object);
                 let idx = object.str_field("index").unwrap_or("");
                 text = if idx.is_empty() {
-                    n.to_string()
+                    message_name.to_string()
                 } else {
-                    format!("{idx}: {n}")
+                    format!("{idx}: {message_name}")
                 };
             } else if matches!(rel, Some(Relation::Include | Relation::Extend)) {
                 // The stereotype is the text already.
@@ -1018,11 +1070,11 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
                         !(rel == Some(Relation::Realization) && s.eq_ignore_ascii_case("realize"))
                     })
                     .collect();
-                let n = name(object);
-                text = match (st.is_empty(), n.is_empty()) {
-                    (true, _) => n.to_string(),
+                let line_name = name(object);
+                text = match (st.is_empty(), line_name.is_empty()) {
+                    (true, _) => line_name.to_string(),
                     (false, true) => format!("«{}»", st.join(", ")),
-                    (false, false) => format!("«{}» {n}", st.join(", ")),
+                    (false, false) => format!("«{}» {line_name}", st.join(", ")),
                 };
             }
         }
@@ -1031,14 +1083,14 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             warnings.push(tr!(
                 "astah.warn.loose_line",
                 diagram = name(dg),
-                line = p.str_field("id").unwrap_or("?")
+                line = presentation.str_field("id").unwrap_or("?")
             ));
         }
         element.kind = ElementKind::Line(line);
         element.text = text;
-        annotate(&mut element, p, m);
+        annotate(&mut element, presentation, model_element);
         if let Some(color) =
-            model::style(p, "line.color").and_then(|c| build::color(c, &["#000000"]))
+            model::style(presentation, "line.color").and_then(|c| build::color(c, &["#000000"]))
         {
             element.style.border = Some(color);
         }
@@ -1047,7 +1099,7 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
                 uml::set_message_height(&mut element, y);
             }
         }
-        if let Some(slot) = d.get_mut(id) {
+        if let Some(slot) = diagram.get_mut(id) {
             *slot = element;
         }
     }
@@ -1060,9 +1112,9 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
             if constraint.references.is_none() {
                 continue;
             }
-            if let Some(ElementKind::Table(table)) = d.get_mut(*id).map(|e| &mut e.kind) {
-                for f in &constraint.fields {
-                    if let Some(field) = table.fields.get_mut(*f) {
+            if let Some(ElementKind::Table(table)) = diagram.get_mut(*id).map(|e| &mut e.kind) {
+                for field_index in &constraint.fields {
+                    if let Some(field) = table.fields.get_mut(*field_index) {
                         field.foreign_key = true;
                     }
                 }
@@ -1071,29 +1123,29 @@ pub fn convert(dg: Obj) -> (Diagram, Vec<String>) {
         }
     }
     for id in folded {
-        cardinal_core::mind::set_collapsed(&mut d, id, true);
+        cardinal_core::mind::set_collapsed(&mut diagram, id, true);
     }
-    for (text, c) in unknown {
+    for (text, count) in unknown {
         warnings.push(tr!(
             "astah.warn.plain_shape",
             diagram = name(dg),
-            count = c,
+            count = count,
             presentation = text
         ));
     }
-    (d, warnings)
+    (diagram, warnings)
 }
 
 /// A message of a communication diagram: its label, and a short arrow beside the link pointing from the
 /// sender to the receiver. Returns the element notes attach to: the label, or the arrow when there is none.
-fn communication_message(diagram: &mut Diagram, p: Obj) -> Option<ElementId> {
-    let m = model_of(p);
-    let label = p
+fn communication_message(diagram: &mut Diagram, presentation: Obj) -> Option<ElementId> {
+    let model_element = model_of(presentation);
+    let label = presentation
         .obj_field("namePresentation")
         .and_then(|l| l.str_field("label"))
         .map(str::to_string)
         .or_else(|| {
-            let object = m?;
+            let object = model_element?;
             let idx = object.str_field("index").unwrap_or("");
             Some(if idx.is_empty() {
                 name(object).to_string()
@@ -1102,16 +1154,18 @@ fn communication_message(diagram: &mut Diagram, p: Obj) -> Option<ElementId> {
             })
         })
         .unwrap_or_default();
-    let at = area(p)?;
+    let at = area(presentation)?;
     // Direction: from the end of the link that shows the sender to the other end.
-    let link = list(p, "servers").into_iter().next();
-    let dir = link.and_then(|l| {
-        let ends = list(l, "servers");
-        let (a, object) = (ends.first()?, ends.get(1)?);
+    let link = list(presentation, "servers").into_iter().next();
+    let dir = link.and_then(|link_presentation| {
+        let ends = list(link_presentation, "servers");
+        let (first, second) = (ends.first()?, ends.get(1)?);
         let center = |o: &Obj| area(*o).map(|r| r.center());
-        let (ca, cb) = (center(a)?, center(object)?);
-        let sender = m.and_then(|m| m.obj_field("sender")).map(|s| s.handle);
-        let from_b = sender.is_some() && model_of(*object).map(|x| x.handle) == sender;
+        let (ca, cb) = (center(first)?, center(second)?);
+        let sender = model_element
+            .and_then(|m| m.obj_field("sender"))
+            .map(|s| s.handle);
+        let from_b = sender.is_some() && model_of(*second).map(|x| x.handle) == sender;
         let (from, to) = if from_b { (cb, ca) } else { (ca, cb) };
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let len = (dx * dx + dy * dy).sqrt();
@@ -1129,17 +1183,17 @@ fn communication_message(diagram: &mut Diagram, p: Obj) -> Option<ElementId> {
             Point::new(point.x - dx * half, point.y - dy * half),
             Point::new(point.x + dx * half, point.y + dy * half),
         ],
-        open_arrow: m.is_some_and(|m| kind_label_has(m, "asynch")),
+        open_arrow: model_element.is_some_and(|m| kind_label_has(m, "asynch")),
         ..Line::default()
     };
     let arrow_id = diagram.add(ElementKind::Line(arrow), Rect::default(), "");
-    if let Some(e) = diagram.get_mut(arrow_id) {
-        annotate(e, p, m);
+    if let Some(element) = diagram.get_mut(arrow_id) {
+        annotate(element, presentation, model_element);
     }
     if label.trim().is_empty() {
         return Some(arrow_id);
     }
-    let lr = p
+    let lr = presentation
         .obj_field("namePresentation")
         .and_then(area)
         .filter(|r| r.w > 0.0)
@@ -1152,7 +1206,7 @@ fn communication_message(diagram: &mut Diagram, p: Obj) -> Option<ElementId> {
     let element_id = diagram.add(ElementKind::Text, lr, label);
     if let Some(element) = diagram.get_mut(element_id) {
         build::fit_text(element);
-        annotate(element, p, m);
+        annotate(element, presentation, model_element);
         element.extra.remove(keys::ID);
     }
     Some(element_id)

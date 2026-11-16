@@ -22,7 +22,7 @@ pub fn plan(conceptual: &Diagram, ours: &Diagram, link: &ModelLink) -> SyncPlan 
     let theirs = &conv.logical;
     let theirs_trace = trace_of(&conv);
     let (base, base_trace) = match &link.baseline {
-        Some(b) => (b.clone(), &link.baseline_trace),
+        Some(baseline) => (baseline.clone(), &link.baseline_trace),
         None => (ours.clone(), &link.trace),
     };
 
@@ -38,29 +38,29 @@ pub fn plan(conceptual: &Diagram, ours: &Diagram, link: &ModelLink) -> SyncPlan 
 
     let all: BTreeSet<&String> = kb.keys().chain(kt.keys()).collect();
     for k in all {
-        let b = kb.get(k).and_then(|id| base.get(*id));
-        let t = kt.get(k).and_then(|id| theirs.get(*id));
-        let o = ko.get(k).copied();
-        match (b, t, o) {
-            (_, Some(t), None) if b.is_none() => {
-                let id = copy_table(&mut result, t);
+        let base_table = kb.get(k).and_then(|id| base.get(*id));
+        let their_table = kt.get(k).and_then(|id| theirs.get(*id));
+        let our_table = ko.get(k).copied();
+        match (base_table, their_table, our_table) {
+            (_, Some(their_table), None) if base_table.is_none() => {
+                let id = copy_table(&mut result, their_table);
                 result_key.insert(id, k.clone());
-                if let Some(src) = theirs_trace.get(&t.id) {
+                if let Some(src) = theirs_trace.get(&their_table.id) {
                     new_trace.insert(id, src.clone());
                 }
                 changes.push(SyncChange {
                     kind: ChangeKind::Added,
                     table: Some(id),
-                    message: tr!("sync.table_added", table = t.text),
+                    message: tr!("sync.table_added", table = their_table.text),
                 });
             }
             (Some(_), Some(_), None) => {}
-            (Some(b), None, Some(o)) => {
-                let oe = result.get(o).cloned();
+            (Some(base_table), None, Some(our_table)) => {
+                let oe = result.get(our_table).cloned();
                 match oe {
-                    Some(oe) if table_eq(b, &oe) => {
-                        edit::delete(&mut result, &[o]);
-                        new_trace.remove(&o);
+                    Some(oe) if table_eq(base_table, &oe) => {
+                        edit::delete(&mut result, &[our_table]);
+                        new_trace.remove(&our_table);
                         changes.push(SyncChange {
                             kind: ChangeKind::Removed,
                             table: None,
@@ -69,17 +69,23 @@ pub fn plan(conceptual: &Diagram, ours: &Diagram, link: &ModelLink) -> SyncPlan 
                     }
                     Some(oe) => changes.push(SyncChange {
                         kind: ChangeKind::Conflict,
-                        table: Some(o),
+                        table: Some(our_table),
                         message: tr!("sync.table_removed_edited", table = oe.text),
                     }),
                     None => {}
                 }
             }
-            (b, Some(t), Some(o)) => {
-                if let Some(src) = theirs_trace.get(&t.id) {
-                    new_trace.insert(o, src.clone());
+            (base_table, Some(their_table), Some(our_table)) => {
+                if let Some(src) = theirs_trace.get(&their_table.id) {
+                    new_trace.insert(our_table, src.clone());
                 }
-                merge_table(&mut result, o, b, t, &mut changes);
+                merge_table(
+                    &mut result,
+                    our_table,
+                    base_table,
+                    their_table,
+                    &mut changes,
+                );
             }
             _ => {}
         }
@@ -118,9 +124,9 @@ pub(super) fn copy_table(diagram: &mut Diagram, element: &Element) -> ElementId 
         .retain(|c| c.kind != ConstraintKind::ForeignKey);
     let bounds = free_spot(diagram, element.bounds);
     let id = diagram.add(ElementKind::Table(table), bounds, element.text.clone());
-    if let Some(e) = diagram.get_mut(id) {
-        e.notes = element.notes.clone();
-        e.dictionary = element.dictionary.clone();
+    if let Some(copy) = diagram.get_mut(id) {
+        copy.notes = element.notes.clone();
+        copy.dictionary = element.dictionary.clone();
     }
     id
 }
@@ -132,10 +138,10 @@ pub(super) fn free_spot(diagram: &Diagram, mut rect: crate::geom::Rect) -> crate
             .iter()
             .any(|e| e.table().is_some() && e.bounds.intersects(r))
     };
-    let mut n = 0;
-    while overlaps(&rect) && n < 200 {
+    let mut tries = 0;
+    while overlaps(&rect) && tries < 200 {
         rect.x += 40.0;
-        n += 1;
+        tries += 1;
     }
     rect
 }

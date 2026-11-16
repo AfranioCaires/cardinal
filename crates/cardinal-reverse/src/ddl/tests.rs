@@ -3,15 +3,15 @@ use super::split::split;
 #[test]
 fn splits_respecting_quotes_comments_and_go() {
     let text = "CREATE TABLE a (x TEXT DEFAULT 'a;b'); -- c;\n/* d; */ CREATE TABLE b (y INT)\nGO\nSELECT $$;$$;";
-    let c = split(text);
+    let chunks = split(text);
     assert_eq!(
-        c.len(),
+        chunks.len(),
         3,
         "{:?}",
-        c.iter().map(|c| &c.text).collect::<Vec<_>>()
+        chunks.iter().map(|c| &c.text).collect::<Vec<_>>()
     );
-    assert_eq!(c[0].line, 1);
-    assert!(c[1].text.ends_with("CREATE TABLE b (y INT)"));
-    assert_eq!(c[2].text, "SELECT $$;$$");
-    assert_eq!(c[2].line, 4);
+    assert_eq!(chunks[0].line, 1);
+    assert!(chunks[1].text.ends_with("CREATE TABLE b (y INT)"));
+    assert_eq!(chunks[2].text, "SELECT $$;$$");
+    assert_eq!(chunks[2].line, 4);
 }

@@ -36,20 +36,22 @@ fn field_names(table: &Table) -> Vec<&str> {
 fn foreign_keys(diagram: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> {
     let names = |t: &Table, idx: &[usize]| idx.iter().map(|&i| t.fields[i].name.clone()).collect();
     let mut out = Vec::new();
-    for e in &diagram.elements {
-        let Some(table) = e.table() else { continue };
-        for c in table
+    for table_element in &diagram.elements {
+        let Some(table) = table_element.table() else {
+            continue;
+        };
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let element = c.references.and_then(|r| diagram.get(r)).unwrap();
+            let element = constraint.references.and_then(|r| diagram.get(r)).unwrap();
             let rt = element.table().unwrap();
             out.push((
-                e.text.clone(),
-                names(table, &c.fields),
+                table_element.text.clone(),
+                names(table, &constraint.fields),
                 element.text.clone(),
-                names(rt, &c.referenced_fields),
+                names(rt, &constraint.referenced_fields),
             ));
         }
     }
@@ -112,9 +114,9 @@ fn flipping_a_decision_changes_the_result() {
         .fields
         .iter()
         .any(|f| f.primary_key && f.foreign_key));
-    for s in &conversion.steps {
-        for r in &s.results {
-            assert!(conversion.logical.get(*r).is_some());
+    for step in &conversion.steps {
+        for id in &step.results {
+            assert!(conversion.logical.get(*id).is_some());
         }
     }
 }

@@ -5,9 +5,9 @@ use cardinal_i18n::tr;
 use super::{boxed, link};
 
 /// A software system in context: two kinds of people use it, and it relies on two external systems, the first
-/// reached over REST. `t` holds the two people, the system, the two external systems, then what each link says.
-fn context(t: [&str; 9]) -> Diagram {
-    let [user, staff, system, first, second, uses, manages, calls, sends] = t;
+/// reached over REST. `texts` holds the two people, the system, the two external systems, then what each link says.
+fn context(texts: [&str; 9]) -> Diagram {
+    let [user, staff, system, first, second, uses, manages, calls, sends] = texts;
     let mut diagram = Diagram::new(DiagramKind::C4, "");
     let size = |id: &str| shapes::def(id).map_or((210.0, 110.0), |def| def.size);
     let (pw, ph) = size("c4_person");

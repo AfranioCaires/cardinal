@@ -20,17 +20,17 @@ struct Edge<'a> {
 /// `d` as a BPMN 2.0 XML file with its drawing (BPMNDI), as bpmn.io and Camunda Modeler read it. Each pool becomes
 /// a participant with its own process; without pools there is a single process. Lanes list the flow nodes they
 /// hold, lines become sequence flows, message flows between pools, or data associations on the task.
-pub fn write_bpmn(d: &Diagram) -> String {
-    let parts: Vec<(&Element, Bpmn)> = d
+pub fn write_bpmn(diagram: &Diagram) -> String {
+    let parts: Vec<(&Element, Bpmn)> = diagram
         .elements
         .iter()
         .filter_map(|e| part_of(e).map(|k| (e, k)))
         .collect();
     let mut ids: HashMap<ElementId, String> = HashMap::new();
-    for (i, (e, k)) in parts.iter().enumerate() {
-        let mut word = tag(e, *k).to_string();
+    for (i, (element, bpmn)) in parts.iter().enumerate() {
+        let mut word = tag(element, *bpmn).to_string();
         word[..1].make_ascii_uppercase();
-        ids.insert(e.id, format!("{word}_{}", i + 1));
+        ids.insert(element.id, format!("{word}_{}", i + 1));
     }
     let pools: Vec<&Element> = parts
         .iter()
@@ -38,23 +38,23 @@ pub fn write_bpmn(d: &Diagram) -> String {
         .map(|(e, _)| *e)
         .collect();
     let process_of = |id: ElementId| {
-        pool_of(d, id)
+        pool_of(diagram, id)
             .and_then(|p| pools.iter().position(|q| q.id == p))
             .unwrap_or(0)
     };
-    let edges: Vec<Edge> = d
+    let edges: Vec<Edge> = diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let line = e.line()?;
-            let (a, element_id) = (line.a.element?, line.line_end.element?);
+        .filter_map(|element| {
+            let line = element.line()?;
+            let (source, target) = (line.a.element?, line.line_end.element?);
             Some(Edge {
-                id: format!("Flow_{}", e.id.0),
-                from: (a, ids.get(&a)?.clone()),
-                to: (element_id, ids.get(&element_id)?.clone()),
-                text: e.text.trim(),
-                flow: flow_of(d, line),
-                points: cardinal_core::layout::route(d, e),
+                id: format!("Flow_{}", element.id.0),
+                from: (source, ids.get(&source)?.clone()),
+                to: (target, ids.get(&target)?.clone()),
+                text: element.text.trim(),
+                flow: flow_of(diagram, line),
+                points: cardinal_core::layout::route(diagram, element),
             })
         })
         .collect();
@@ -70,11 +70,11 @@ pub fn write_bpmn(d: &Diagram) -> String {
     let process_count = pools.len().max(1);
     if !pools.is_empty() {
         let mut collab = Node::new("bpmn:collaboration").with("id", "Collaboration_1");
-        for (i, p) in pools.iter().enumerate() {
+        for (i, pool) in pools.iter().enumerate() {
             collab.children.push(
                 Node::new("bpmn:participant")
-                    .with("id", ids[&p.id].clone())
-                    .with("name", name(p))
+                    .with("id", ids[&pool.id].clone())
+                    .with("name", name(pool))
                     .with("processRef", format!("Process_{}", i + 1)),
             );
         }
@@ -98,43 +98,43 @@ pub fn write_bpmn(d: &Diagram) -> String {
                 let mut node = Node::new("bpmn:lane")
                     .with("id", ids[&lane.id].clone())
                     .with("name", name(lane));
-                for (e, _) in parts.iter().filter(|(e, k)| {
+                for (element, _) in parts.iter().filter(|(e, k)| {
                     flow_tag(e, *k).is_some()
                         && *k != Bpmn::DataObject
-                        && d.owner_path(e.id).contains(&lane.id)
+                        && diagram.owner_path(e.id).contains(&lane.id)
                 }) {
-                    let mut r = Node::new("bpmn:flowNodeRef");
-                    r.text = ids[&e.id].clone();
-                    node.children.push(r);
+                    let mut reference = Node::new("bpmn:flowNodeRef");
+                    reference.text = ids[&element.id].clone();
+                    node.children.push(reference);
                 }
                 set.children.push(node);
             }
             process.children.push(set);
         }
-        for (e, k) in parts.iter().filter(|(e, _)| process_of(e.id) == i) {
-            let Some(text) = flow_tag(e, *k) else {
+        for (element, bpmn) in parts.iter().filter(|(e, _)| process_of(e.id) == i) {
+            let Some(text) = flow_tag(element, *bpmn) else {
                 continue;
             };
-            let id = ids[&e.id].clone();
+            let id = ids[&element.id].clone();
             let mut node = Node::new(&format!("bpmn:{text}"))
                 .with("id", id.clone())
-                .with("name", name(e));
-            if *k == Bpmn::DataObject {
+                .with("name", name(element));
+            if *bpmn == Bpmn::DataObject {
                 node.set("dataObjectRef", format!("{id}_data"));
                 process
                     .children
                     .push(Node::new("bpmn:dataObject").with("id", format!("{id}_data")));
             }
-            if let Some(def) = cardinal_core::bpmn::is_event(e)
-                .then(|| definition(trigger(e)))
+            if let Some(def) = cardinal_core::bpmn::is_event(element)
+                .then(|| definition(trigger(element)))
                 .flatten()
             {
                 node.children
                     .push(Node::new(&format!("bpmn:{def}")).with("id", format!("{id}_def")));
             }
             for edge in edges.iter().filter(|x| x.flow == Flow::Data) {
-                let (into_task, out_of_task) = (edge.to.0 == e.id, edge.from.0 == e.id);
-                if !(into_task || out_of_task) || *k == Bpmn::DataObject {
+                let (into_task, out_of_task) = (edge.to.0 == element.id, edge.from.0 == element.id);
+                if !(into_task || out_of_task) || *bpmn == Bpmn::DataObject {
                     continue;
                 }
                 let (kind, end, other) = [
@@ -142,9 +142,9 @@ pub fn write_bpmn(d: &Diagram) -> String {
                     ("bpmn:dataOutputAssociation", "bpmn:targetRef", &edge.to.1),
                 ][out_of_task as usize];
                 let mut assoc = Node::new(kind).with("id", edge.id.clone());
-                let mut r = Node::new(end);
-                r.text = other.clone();
-                assoc.children.push(r);
+                let mut reference = Node::new(end);
+                reference.text = other.clone();
+                assoc.children.push(reference);
                 node.children.push(assoc);
             }
             process.children.push(node);
@@ -175,20 +175,20 @@ pub fn write_bpmn(d: &Diagram) -> String {
         let mut di = Node::new("bpmndi:BPMNEdge")
             .with("id", format!("{}_di", edge.id))
             .with("bpmnElement", edge.id.clone());
-        for p in &edge.points {
+        for point in &edge.points {
             di.children.push(
                 Node::new("di:waypoint")
-                    .with("x", num(p.x))
-                    .with("y", num(p.y)),
+                    .with("x", num(point.x))
+                    .with("y", num(point.y)),
             );
         }
         plane.children.push(di);
     }
-    let mut diagram = Node::new("bpmndi:BPMNDiagram")
+    let mut drawing = Node::new("bpmndi:BPMNDiagram")
         .with("id", "BPMNDiagram_1")
-        .with("name", d.name.clone());
-    diagram.children.push(plane);
-    root.children.push(diagram);
+        .with("name", diagram.name.clone());
+    drawing.children.push(plane);
+    root.children.push(drawing);
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     root.write(&mut out, 0);
     out
@@ -226,7 +226,7 @@ fn bounds(rect: Rect) -> Node {
         .with("height", num(rect.h))
 }
 
-/// `v` rounded to whole units.
-fn num(v: f32) -> String {
-    cardinal_core::codec::number(v, 0)
+/// `value` rounded to whole units.
+fn num(value: f32) -> String {
+    cardinal_core::codec::number(value, 0)
 }

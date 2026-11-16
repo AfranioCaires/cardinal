@@ -2,23 +2,23 @@
 //!
 //! Pool-adjacent-violators (Ayer et al., Ann. Math. Statist. 26(4), 1955, doi:10.1214/aoms/1177728423).
 
-/// Returns the non-decreasing sequence closest to `z` in the weighted least-squares sense, where `w` holds the weights. Both slices must have the same length and positive weights.
-pub(super) fn isotonic(z: &[f32], w: &[f32]) -> Vec<f32> {
+/// Returns the non-decreasing sequence closest to `values` in the weighted least-squares sense, where `weights` holds the weights. Both slices must have the same length and positive weights.
+pub(super) fn isotonic(values: &[f32], weights: &[f32]) -> Vec<f32> {
     let mut blocks: Vec<Block> = Vec::new();
-    for (&zi, &wi) in z.iter().zip(w) {
+    for (&zi, &wi) in values.iter().zip(weights) {
         blocks.push(Block {
             weighted_sum: zi * wi,
             weight: wi,
             len: 1,
         });
-        while let [.., a, block] = blocks[..] {
-            let violates = a.mean() > block.mean();
+        while let [.., previous, block] = blocks[..] {
+            let violates = previous.mean() > block.mean();
             if !violates {
                 break;
             }
             blocks.pop();
             if let Some(last) = blocks.last_mut() {
-                *last = a.merge(block);
+                *last = previous.merge(block);
             }
         }
     }

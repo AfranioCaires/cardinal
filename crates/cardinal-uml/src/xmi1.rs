@@ -47,10 +47,11 @@ fn refs(node: &XmlNode, key: &str) -> Vec<String> {
     if let Some(text) = node.attr(key) {
         return text.split_whitespace().map(str::to_string).collect();
     }
-    let Some(c) = prop_child(node, key) else {
+    let Some(property) = prop_child(node, key) else {
         return Vec::new();
     };
-    c.children
+    property
+        .children
         .iter()
         .filter_map(|r| {
             r.attr("xmi.idref")
@@ -71,30 +72,30 @@ fn first_ref(node: &XmlNode, key: &str) -> Option<String> {
 
 /// Every descendant tag with metaclass `kind`.
 pub(crate) fn descendants<'a>(node: &'a XmlNode, kind: &str, out: &mut Vec<&'a XmlNode>) {
-    for c in &node.children {
-        if local(&c.name) == kind {
-            out.push(c);
+    for child in &node.children {
+        if local(&child.name) == kind {
+            out.push(child);
         }
-        descendants(c, kind, out);
+        descendants(child, kind, out);
     }
 }
 
 fn find<'a>(node: &'a XmlNode, kind: &str) -> Option<&'a XmlNode> {
-    let mut v = Vec::new();
-    descendants(node, kind, &mut v);
-    v.into_iter().next()
+    let mut found = Vec::new();
+    descendants(node, kind, &mut found);
+    found.into_iter().next()
 }
 
 /// `0..*` from a multiplicity attribute or a `Multiplicity` with ranges.
 fn multiplicity(node: &XmlNode) -> String {
-    if let Some(m) = node.attr("multiplicity") {
-        return m.to_string();
+    if let Some(value) = node.attr("multiplicity") {
+        return value.to_string();
     }
-    let Some(c) = prop_child(node, "multiplicity") else {
+    let Some(property) = prop_child(node, "multiplicity") else {
         return String::new();
     };
     let mut ranges = Vec::new();
-    descendants(c, "MultiplicityRange", &mut ranges);
+    descendants(property, "MultiplicityRange", &mut ranges);
     build::multiplicity_ranges(
         ranges
             .iter()
@@ -103,11 +104,11 @@ fn multiplicity(node: &XmlNode) -> String {
 }
 
 /// The body of an expression property (`initialValue`, `guard`...).
-fn expression(n: &XmlNode, key: &str) -> String {
-    if let Some(v) = n.attr(key) {
-        return v.to_string();
+fn expression(node: &XmlNode, key: &str) -> String {
+    if let Some(value) = node.attr(key) {
+        return value.to_string();
     }
-    let Some(c) = prop_child(n, key) else {
+    let Some(property) = prop_child(node, key) else {
         return String::new();
     };
     let mut out = String::new();
@@ -119,11 +120,11 @@ fn expression(n: &XmlNode, key: &str) -> String {
                 *out = node.text.trim().to_string();
             }
         }
-        for c in &node.children {
-            body(c, out);
+        for child in &node.children {
+            body(child, out);
         }
     }
-    body(c, &mut out);
+    body(property, &mut out);
     out
 }
 
@@ -195,8 +196,8 @@ pub fn read_model(doc: &XmlNode) -> Model {
             .map(|r: &Raw| r.name.clone())
             .unwrap_or_default()
     };
-    for e in model.elems.values_mut() {
-        e.stereotypes = e
+    for element in model.elems.values_mut() {
+        element.stereotypes = element
             .stereotypes
             .iter()
             .filter_map(|s| match raw.get(s.as_str()) {
@@ -206,15 +207,17 @@ pub fn read_model(doc: &XmlNode) -> Model {
                 None => None,
             })
             .collect();
-        if let Some(t) = e.trigger.strip_prefix('#') {
-            e.trigger = name_of(t);
+        if let Some(trigger) = element.trigger.strip_prefix('#') {
+            element.trigger = name_of(trigger);
         }
-        if let Some(text) = e.sort.strip_prefix('#') {
-            e.sort = match raw.get(text) {
-                Some(r) if r.kind == "ReturnAction" => "reply".into(),
-                Some(r) if r.kind == "CreateAction" => "createMessage".into(),
-                Some(r) if r.kind == "DestroyAction" => "deleteMessage".into(),
-                Some(r) if r.kind == "SendAction" || r.asynchronous => "asynchCall".into(),
+        if let Some(text) = element.sort.strip_prefix('#') {
+            element.sort = match raw.get(text) {
+                Some(action) if action.kind == "ReturnAction" => "reply".into(),
+                Some(action) if action.kind == "CreateAction" => "createMessage".into(),
+                Some(action) if action.kind == "DestroyAction" => "deleteMessage".into(),
+                Some(action) if action.kind == "SendAction" || action.asynchronous => {
+                    "asynchCall".into()
+                }
                 _ => "synchCall".into(),
             };
         }
@@ -241,16 +244,16 @@ fn walk(node: &XmlNode, owner: Option<&str>, model: &mut Model, raw: &mut HashMa
             model.add(el);
         }
     }
-    for c in &node.children {
-        walk(c, here.as_deref(), model, raw);
+    for child in &node.children {
+        walk(child, here.as_deref(), model, raw);
     }
 }
 
 fn feature_type(node: &XmlNode) -> (Option<String>, String) {
-    let r = first_ref(node, "type");
+    let reference = first_ref(node, "type");
     // Umbrello and some exporters write the type name instead of an id.
-    match r {
-        Some(t) if t.contains(' ') || t.len() < 3 => (None, t),
+    match reference {
+        Some(type_name) if type_name.contains(' ') || type_name.len() < 3 => (None, type_name),
         other => (other, String::new()),
     }
 }
@@ -263,7 +266,7 @@ fn element(node: &XmlNode, id: &str, kind: &str, name: String, owner: Option<&st
             "Primitive" => "PrimitiveType".into(),
             "Subsystem" | "Model" => "Package".into(),
             "Exception" => "Signal".into(),
-            k => k.to_string(),
+            other => other.to_string(),
         },
         name,
         owner: owner.map(str::to_string),
@@ -274,69 +277,69 @@ fn element(node: &XmlNode, id: &str, kind: &str, name: String, owner: Option<&st
     el.doc = node.attr("comment").map(str::to_string).unwrap_or_default();
     let mut tags = Vec::new();
     descendants(node, "TaggedValue", &mut tags);
-    for t in tags {
-        let tag = t.attr("tag").map(str::to_string).unwrap_or_else(|| {
-            find(t, "TagDefinition")
+    for tagged in tags {
+        let tag = tagged.attr("tag").map(str::to_string).unwrap_or_else(|| {
+            find(tagged, "TagDefinition")
                 .map(|d| text(d, "name"))
                 .unwrap_or_default()
         });
         if tag == "documentation" {
-            let v = t
+            let value = tagged
                 .attr("value")
                 .map(str::to_string)
-                .unwrap_or_else(|| text(t, "dataValue"));
-            if !v.is_empty() {
-                el.doc = v;
+                .unwrap_or_else(|| text(tagged, "dataValue"));
+            if !value.is_empty() {
+                el.doc = value;
             }
         }
     }
-    if let Some(f) = prop_child(node, "feature") {
-        for c in &f.children {
-            match local(&c.name) {
+    if let Some(features) = prop_child(node, "feature") {
+        for feature in &features.children {
+            match local(&feature.name) {
                 "Attribute" => {
-                    let (type_ref, type_name) = feature_type(c);
+                    let (type_ref, type_name) = feature_type(feature);
                     el.attributes.push(Feature {
-                        id: xid(c).unwrap_or("").to_string(),
-                        visibility: c.attr("visibility").unwrap_or("").to_string(),
-                        name: text(c, "name"),
+                        id: xid(feature).unwrap_or("").to_string(),
+                        visibility: feature.attr("visibility").unwrap_or("").to_string(),
+                        name: text(feature, "name"),
                         type_ref,
                         type_name,
-                        multiplicity: multiplicity(c),
-                        default: expression(c, "initialValue"),
-                        is_static: c.attr("ownerScope") == Some("classifier")
-                            || c.attr("isStatic") == Some("true"),
+                        multiplicity: multiplicity(feature),
+                        default: expression(feature, "initialValue"),
+                        is_static: feature.attr("ownerScope") == Some("classifier")
+                            || feature.attr("isStatic") == Some("true"),
                         ..Feature::default()
                     })
                 }
                 "Operation" | "Method" | "Reception" => {
                     let mut params = Vec::new();
-                    if let Some(ps) = prop_child(c, "parameter") {
-                        for p in ps.children.iter().filter(|p| local(&p.name) == "Parameter") {
-                            let (type_ref, type_name) = feature_type(p);
+                    if let Some(ps) = prop_child(feature, "parameter") {
+                        for param in ps.children.iter().filter(|p| local(&p.name) == "Parameter") {
+                            let (type_ref, type_name) = feature_type(param);
                             params.push(Param {
-                                direction: p.attr("kind").unwrap_or("in").to_string(),
-                                name: text(p, "name"),
+                                direction: param.attr("kind").unwrap_or("in").to_string(),
+                                name: text(param, "name"),
                                 type_ref,
                                 type_name,
                             });
                         }
                     }
                     // Umbrello writes the return type as an attribute of the operation.
-                    if let Some(t) = c.attr("type") {
+                    if let Some(return_type) = feature.attr("type") {
                         if !params.iter().any(|p| p.direction == "return") {
                             params.push(Param {
                                 direction: "return".into(),
-                                type_ref: Some(t.to_string()),
+                                type_ref: Some(return_type.to_string()),
                                 ..Param::default()
                             });
                         }
                     }
                     el.operations.push(Feature {
-                        id: xid(c).unwrap_or("").to_string(),
-                        visibility: c.attr("visibility").unwrap_or("").to_string(),
-                        name: text(c, "name"),
-                        is_static: c.attr("ownerScope") == Some("classifier"),
-                        is_abstract: c.attr("isAbstract") == Some("true"),
+                        id: xid(feature).unwrap_or("").to_string(),
+                        visibility: feature.attr("visibility").unwrap_or("").to_string(),
+                        name: text(feature, "name"),
+                        is_static: feature.attr("ownerScope") == Some("classifier"),
+                        is_abstract: feature.attr("isAbstract") == Some("true"),
                         params,
                         ..Feature::default()
                     })
@@ -399,38 +402,39 @@ fn element(node: &XmlNode, id: &str, kind: &str, name: String, owner: Option<&st
             el.target = first_ref(node, "target");
             el.guard = expression(node, "guard");
             if el.guard.is_empty() {
-                if let Some(g) = find(node, "Guard") {
-                    el.guard = expression(g, "expression");
+                if let Some(guard) = find(node, "Guard") {
+                    el.guard = expression(guard, "expression");
                     if el.guard.is_empty() {
-                        el.guard = text(g, "name");
+                        el.guard = text(guard, "name");
                     }
                 }
             }
-            if let Some(t) = first_ref(node, "trigger") {
-                el.trigger = format!("#{t}");
+            if let Some(trigger) = first_ref(node, "trigger") {
+                el.trigger = format!("#{trigger}");
             }
             if let Some(eff) = prop_child(node, "effect") {
-                let mut s = String::new();
-                for c in &eff.children {
-                    s = text(c, "name");
-                    if s.is_empty() {
-                        s = expression(c, "script");
+                let mut effect = String::new();
+                for child in &eff.children {
+                    effect = text(child, "name");
+                    if effect.is_empty() {
+                        effect = expression(child, "script");
                     }
                 }
-                el.effect = s;
+                el.effect = effect;
             }
         }
         "Message" => {
             el.source = first_ref(node, "sender");
             el.target = first_ref(node, "receiver");
-            if let Some(a) = first_ref(node, "action") {
-                el.sort = format!("#{a}");
-            } else if let Some(a) = prop_child(node, "action").and_then(|c| c.children.first()) {
-                el.sort = match local(&a.name) {
+            if let Some(action) = first_ref(node, "action") {
+                el.sort = format!("#{action}");
+            } else if let Some(action) = prop_child(node, "action").and_then(|c| c.children.first())
+            {
+                el.sort = match local(&action.name) {
                     "ReturnAction" => "reply".into(),
                     "CreateAction" => "createMessage".into(),
                     "SendAction" => "asynchCall".into(),
-                    _ if a.attr("isAsynchronous") == Some("true") => "asynchCall".into(),
+                    _ if action.attr("isAsynchronous") == Some("true") => "asynchCall".into(),
                     _ => "synchCall".into(),
                 };
             }

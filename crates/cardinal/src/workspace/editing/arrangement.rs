@@ -20,8 +20,8 @@ impl Workspace {
             .count();
         if picked >= 2 {
             let sel = doc.selection.clone();
-            doc.edit(tr!("workspace.edit.arrange_selection"), |d| {
-                organize_part(d, &sel)
+            doc.edit(tr!("workspace.edit.arrange_selection"), |diagram| {
+                organize_part(diagram, &sel)
             });
             self.inspector.invalidate();
             self.say(tr!("workspace.arranged_selection"), Tone::Ok);
@@ -29,10 +29,10 @@ impl Workspace {
             return;
         }
         let opts = cardinal_layout::LayoutOptions::default();
-        doc.edit(tr!("workspace.edit.arrange"), |d| {
+        doc.edit(tr!("workspace.edit.arrange"), |diagram| {
             // Organizing hands the positions back to the layout.
-            cardinal_core::extra::set_manual_layout(&mut d.extra, false);
-            cardinal_layout::arrange(d, &opts)
+            cardinal_core::extra::set_manual_layout(&mut diagram.extra, false);
+            cardinal_layout::arrange(diagram, &opts)
         });
         self.inspector.invalidate();
         self.say(tr!("workspace.arranged"), Tone::Ok);
@@ -51,16 +51,16 @@ impl Workspace {
             .map(|e| (e.id, layout::drawn_bounds(e)))
             .collect();
         if shapes.len() < how.needs() {
-            let n = how.needs();
-            self.say(tr!("workspace.select_n_shapes", n = n), Tone::Info);
+            let needed = how.needs();
+            self.say(tr!("workspace.select_n_shapes", n = needed), Tone::Info);
             cx.notify();
             return;
         }
         let rects: Vec<_> = shapes.iter().map(|s| s.1).collect();
         let moves = guides::arrange(&rects, how);
-        doc.edit(how.label(), |d| {
+        doc.edit(how.label(), |diagram| {
             for ((id, _), (dx, dy)) in shapes.iter().zip(moves) {
-                layout::move_elements(d, &[*id], dx, dy);
+                layout::move_elements(diagram, &[*id], dx, dy);
             }
         });
         self.inspector.invalidate();
@@ -71,8 +71,8 @@ impl Workspace {
     pub fn tidy(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         let sel = doc.selection.clone();
-        doc.edit(tr!("workspace.edit.untangle"), |d| {
-            cardinal_layout::tidy(d, &sel)
+        doc.edit(tr!("workspace.edit.untangle"), |diagram| {
+            cardinal_layout::tidy(diagram, &sel)
         });
         self.inspector.invalidate();
         cx.notify();
@@ -109,9 +109,9 @@ pub(super) fn organize_part(
         .map(|e| e.id)
         .collect();
     layout::move_elements(&mut part, &ids, before.x - after.x, before.y - after.y);
-    for e in part.elements {
-        if let Some(slot) = diagram.get_mut(e.id) {
-            *slot = e;
+    for element in part.elements {
+        if let Some(slot) = diagram.get_mut(element.id) {
+            *slot = element;
         }
     }
     cardinal_layout::tidy(diagram, &ids);

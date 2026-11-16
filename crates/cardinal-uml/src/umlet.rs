@@ -119,36 +119,36 @@ const PROPS: &[&str] = &[
 ];
 
 impl Item {
-    fn of(e: &XmlNode, scale: f32) -> Option<Item> {
-        let raw = e
+    fn of(element: &XmlNode, scale: f32) -> Option<Item> {
+        let raw = element
             .child("id")
-            .or_else(|| e.child("type"))
+            .or_else(|| element.child("type"))
             .map(|n| n.text.trim().to_string())?;
         let kind = raw.rsplit('.').next().unwrap_or(&raw).to_string();
-        let node = e.child("coordinates")?;
-        let n = |k: &str| {
+        let node = element.child("coordinates")?;
+        let number = |k: &str| {
             node.child(k)
                 .and_then(|v| v.text.trim().parse::<f32>().ok())
         };
         let bounds = Rect::new(
-            n("x")? * scale,
-            n("y")? * scale,
-            n("w")? * scale,
-            n("h")? * scale,
+            number("x")? * scale,
+            number("y")? * scale,
+            number("w")? * scale,
+            number("h")? * scale,
         );
-        let panel = e
+        let panel = element
             .child("panel_attributes")
             .map(|p| p.text.as_str())
             .unwrap_or("");
         let mut lines = Vec::new();
         let mut props = Vec::new();
         let mut custom = false;
-        for l in panel.lines() {
-            let t = l.trim_end();
-            if t.trim_start().starts_with("//") {
+        for line in panel.lines() {
+            let text = line.trim_end();
+            if text.trim_start().starts_with("//") {
                 continue;
             }
-            if let Some((k, v)) = t.split_once('=') {
+            if let Some((k, v)) = text.split_once('=') {
                 let k = k.trim();
                 // The drawing code of a custom element follows this line.
                 if k == "customelement" {
@@ -160,10 +160,13 @@ impl Item {
                     continue;
                 }
             }
-            lines.push(t.to_string());
+            lines.push(text.to_string());
         }
         // A custom element keeps its Java drawing code after the text; only the text is kept.
-        if let Some(code) = e.child("custom_code").or_else(|| e.child("customcode")) {
+        if let Some(code) = element
+            .child("custom_code")
+            .or_else(|| element.child("customcode"))
+        {
             custom = !code.text.trim().is_empty();
         }
         if props
@@ -174,20 +177,20 @@ impl Item {
         }
         // UMLet 14 elements can draw with commands (`drawArc(...)`) and script around them; that is drawing,
         // not text.
-        let is_draw = |l: &str| {
-            let t = l.trim_start();
-            t.starts_with("draw")
-                && t[4..]
+        let is_draw = |line: &str| {
+            let text = line.trim_start();
+            text.starts_with("draw")
+                && text[4..]
                     .chars()
                     .next()
                     .is_some_and(|c| c.is_ascii_uppercase())
-                && t.contains('(')
+                && text.contains('(')
         };
         if lines.iter().any(|l| is_draw(l)) {
             custom = true;
-            let is_code = |l: &str| {
-                let text = l.trim_start();
-                is_draw(l)
+            let is_code = |line: &str| {
+                let text = line.trim_start();
+                is_draw(line)
                     || ["var ", "for ", "for(", "if ", "if(", "else", "}", "{", "/"]
                         .iter()
                         .any(|p| text.starts_with(p))
@@ -201,7 +204,7 @@ impl Item {
         while lines.first().is_some_and(|l| l.trim().is_empty()) {
             lines.remove(0);
         }
-        let nums: Vec<f32> = e
+        let nums: Vec<f32> = element
             .child("additional_attributes")
             .map(|a| {
                 a.text
@@ -290,10 +293,10 @@ fn class_text(lines: &[String]) -> (String, bool) {
     let mut abstract_ = false;
     let mut out = Vec::new();
     let mut named = false;
-    for l in lines {
-        let t = l.trim();
-        if !named && !t.is_empty() && !t.starts_with('«') && t != SEPARATOR {
-            let mut text = t.to_string();
+    for line in lines {
+        let trimmed = line.trim();
+        if !named && !trimmed.is_empty() && !trimmed.starts_with('«') && trimmed != SEPARATOR {
+            let mut text = trimmed.to_string();
             if text.len() > 2 && text.starts_with('/') && text.ends_with('/') {
                 abstract_ = true;
                 text = text[1..text.len() - 1].to_string();
@@ -303,10 +306,10 @@ fn class_text(lines: &[String]) -> (String, bool) {
             named = true;
             continue;
         }
-        out.push(if t == SEPARATOR {
+        out.push(if trimmed == SEPARATOR {
             SEPARATOR.to_string()
         } else {
-            l.clone()
+            line.clone()
         });
     }
     (out.join("\n"), abstract_)
@@ -318,17 +321,17 @@ fn node_for(kind: DiagramKind, it: &Item) -> Node {
     match it.kind.as_str() {
         "Relation" => Node::Skip,
         "UMLClass" | "Class" | "UMLObject" => {
-            let (t, abstract_) = class_text(&lines);
-            let shape = if t.contains("«interface»") {
+            let (body, abstract_) = class_text(&lines);
+            let shape = if body.contains("«interface»") {
                 "uml_interface"
-            } else if t.contains("«enumeration»") || t.contains("«enum»") {
+            } else if body.contains("«enumeration»") || body.contains("«enum»") {
                 "uml_enumeration"
             } else if abstract_ {
                 "uml_abstract_class"
             } else {
                 "uml_class"
             };
-            Node::Shape(shape, t)
+            Node::Shape(shape, body)
         }
         "UMLGeneric" | "Generic" => match it.prop("symbol") {
             "component" => Node::Shape("free_component", text.replace("--\n", "")),
@@ -407,7 +410,7 @@ fn node_for(kind: DiagramKind, it: &Item) -> Node {
 fn end_deco(text: &str, arrow: char) -> (bool, bool, Marker) {
     // Qualifiers in brackets do not decorate the end.
     let mut depth = 0;
-    let n = text
+    let count = text
         .chars()
         .filter(|c| {
             match c {
@@ -418,7 +421,7 @@ fn end_deco(text: &str, arrow: char) -> (bool, bool, Marker) {
             depth == 0 && *c == arrow
         })
         .count();
-    match n {
+    match count {
         0 => (false, true, Marker::None),
         1 => (true, true, Marker::None),
         2 => (false, true, Marker::Triangle),
@@ -438,8 +441,8 @@ fn line_type(lt: &str) -> ((bool, bool, Marker), bool, (bool, bool, Marker)) {
         .trim_matches(['\'', '"']);
     let mut depth = 0;
     let mut start = None;
-    for (i, c) in lt.char_indices() {
-        match c {
+    for (i, character) in lt.char_indices() {
+        match character {
             '[' => depth += 1,
             ']' => depth -= 1,
             '-' | '.' if depth == 0 => {
@@ -510,8 +513,8 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
                 sequence(&mut diagram, it);
                 continue;
             }
-            Node::Text(t) => (ElementKind::Text, t, None),
-            Node::Icon(t) => {
+            Node::Text(text) => (ElementKind::Text, text, None),
+            Node::Icon(text) => {
                 let side = it.bounds.w.min(it.bounds.h).min(20.0 * scale.max(1.0));
                 let rect = Rect::new(it.bounds.center().x - side / 2.0, it.bounds.y, side, side);
                 let id = diagram.add(
@@ -521,10 +524,16 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
                     rect,
                     "",
                 );
-                build::icon_label(&mut diagram, id, &t);
+                build::icon_label(&mut diagram, id, &text);
                 continue;
             }
-            Node::Shape(s, t) => (ElementKind::Shape { shape: s.into() }, t, Some(s)),
+            Node::Shape(shape, text) => (
+                ElementKind::Shape {
+                    shape: shape.into(),
+                },
+                text,
+                Some(shape),
+            ),
         };
         let mut bounds = it.bounds;
         if shape.is_some_and(build::is_unlabelled)
@@ -541,17 +550,19 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
             );
         }
         let id = diagram.add(ek, bounds, text);
-        let Some(e) = diagram.get_mut(id) else {
+        let Some(element) = diagram.get_mut(id) else {
             continue;
         };
-        build::fit(e);
+        build::fit(element);
         if shape.is_some_and(build::is_container) {
-            e.container = true;
+            element.container = true;
         }
-        e.style.fill = build::color(it.prop("bg"), &[]);
-        e.style.border = build::color(it.prop("fg"), &[]);
-        e.style.text_color = build::color(it.prop("fg"), &[]);
-        e.extra.insert(keys::METACLASS.into(), it.kind.clone());
+        element.style.fill = build::color(it.prop("bg"), &[]);
+        element.style.border = build::color(it.prop("fg"), &[]);
+        element.style.text_color = build::color(it.prop("fg"), &[]);
+        element
+            .extra
+            .insert(keys::METACLASS.into(), it.kind.clone());
     }
     if skipped_plots > 0 {
         warnings.push(tr!("uml.warn.plots", count = skipped_plots));
@@ -563,7 +574,7 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
         if it.points.len() < 2 {
             continue;
         }
-        let (a, dashed, b) = line_type(it.prop("lt"));
+        let (start, dashed, end) = line_type(it.prop("lt"));
         let (Some(&first), Some(&last)) = (it.points.first(), it.points.last()) else {
             continue;
         };
@@ -571,20 +582,20 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
             points: it.points.clone(),
             smart: it.points.len() <= 2,
             dashed,
-            open_arrow: a.1 && b.1,
+            open_arrow: start.1 && end.1,
             ..Line::default()
         };
         line.a.element = build::element_at(&diagram, first, tolerance);
         line.line_end.element = build::element_at(&diagram, last, tolerance);
-        line.a.arrow = a.0;
-        line.a.marker = a.2;
-        line.line_end.arrow = b.0;
-        line.line_end.marker = b.2;
+        line.a.arrow = start.0;
+        line.a.marker = start.2;
+        line.line_end.arrow = end.0;
+        line.line_end.marker = end.2;
         line.a.label = end_label(it, "r1", "m1");
         line.line_end.label = end_label(it, "r2", "m2");
-        if let Ok(w) = it.prop("lw").parse::<f32>() {
-            if w > 0.0 {
-                line.width = w;
+        if let Ok(width) = it.prop("lw").parse::<f32>() {
+            if width > 0.0 {
+                line.width = width;
             }
         }
         if line.a.element.is_none() || line.line_end.element.is_none() {
@@ -611,11 +622,11 @@ fn sequence(diagram: &mut Diagram, it: &Item) {
     let rect = it.bounds;
     let mut objs: Vec<(String, String)> = Vec::new();
     let mut statements: Vec<String> = Vec::new();
-    for l in it.raw_lines() {
-        let text = l.trim();
-        if let Some(v) = text.strip_prefix("obj=") {
-            for o in v.split(" | ") {
-                let (name, rest) = o.split_once('~').unwrap_or((o, o));
+    for line in it.raw_lines() {
+        let text = line.trim();
+        if let Some(list) = text.strip_prefix("obj=") {
+            for object in list.split(" | ") {
+                let (name, rest) = object.split_once('~').unwrap_or((object, object));
                 let id = rest.split_whitespace().next().unwrap_or(rest).to_string();
                 objs.push((name.trim().to_string(), id));
             }
@@ -646,27 +657,27 @@ fn sequence(diagram: &mut Diagram, it: &Item) {
         ids.insert(id.clone(), element_id);
     }
     let mut row = 0;
-    for s in statements {
-        if s.contains('=') && !s.contains("->") && !s.contains(".>") {
+    for statement in statements {
+        if statement.contains('=') && !statement.contains("->") && !statement.contains(".>") {
             continue;
         }
-        let Some(pos) = s.find("->").or_else(|| s.find(".>")) else {
+        let Some(pos) = statement.find("->").or_else(|| statement.find(".>")) else {
             continue;
         };
-        let from = s[..pos].trim().trim_start_matches('.');
-        let rest = &s[pos..];
+        let from = statement[..pos].trim().trim_start_matches('.');
+        let rest = &statement[pos..];
         let arrow_end = rest
             .find(|c: char| !matches!(c, '-' | '.' | '>'))
             .unwrap_or(rest.len());
         let arrow = &rest[..arrow_end];
         let after = &rest[arrow_end..];
         let (to, label) = match after.split_once(':') {
-            Some((t, l)) => (t, l.trim()),
+            Some((target, label)) => (target, label.trim()),
             None => (after, ""),
         };
         let to = to.split_whitespace().next().unwrap_or("");
         row += 1;
-        let (Some(&a), Some(&b)) = (ids.get(from), ids.get(to)) else {
+        let (Some(&source), Some(&target)) = (ids.get(from), ids.get(to)) else {
             continue;
         };
         let rel = if arrow.starts_with('.') {
@@ -682,8 +693,8 @@ fn sequence(diagram: &mut Diagram, it: &Item) {
         };
         rel.apply(element);
         if let ElementKind::Line(line) = &mut element.kind {
-            line.a.element = Some(a);
-            line.line_end.element = Some(b);
+            line.a.element = Some(source);
+            line.line_end.element = Some(target);
         }
         uml::set_message_height(element, head_y + 40.0 + row as f32 * 30.0);
     }

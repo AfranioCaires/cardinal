@@ -76,7 +76,7 @@ impl R<'_> {
     fn id(&self, text: &str) -> String {
         match self.i(text) {
             0 => String::new(),
-            n => n.to_string(),
+            value => value.to_string(),
         }
     }
 }
@@ -85,11 +85,11 @@ impl R<'_> {
 fn plain(text: &str) -> String {
     let mut out = String::new();
     let mut tag = false;
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '<' => tag = true,
             '>' if tag => tag = false,
-            _ if !tag => out.push(c),
+            _ if !tag => out.push(character),
             _ => {}
         }
     }
@@ -142,126 +142,129 @@ fn read_model(
     objects: &T,
     warnings: &mut Vec<String>,
 ) -> (Model, HashMap<String, (String, String)>) {
-    let mut m = Model::default();
+    let mut model = Model::default();
     // Object id → (EA type, note text), for what the model kinds don't keep.
     let mut raw = HashMap::new();
-    for o in objects.rows() {
-        let id = o.id("Object_ID");
-        let ty = o.s("Object_Type");
-        let note = plain(&o.s("Note"));
-        let Some((kind, sort)) = object_kind(&ty, o.i("NType")) else {
+    for object in objects.rows() {
+        let id = object.id("Object_ID");
+        let ty = object.s("Object_Type");
+        let note = plain(&object.s("Note"));
+        let Some((kind, sort)) = object_kind(&ty, object.i("NType")) else {
             raw.insert(id, (ty, note));
             continue;
         };
         let kind = kind.to_string();
-        let mut e = El {
+        let mut element = El {
             id: id.clone(),
             sort: sort.into(),
-            name: o.s("Name"),
-            is_abstract: o.i("Abstract") == 1,
-            classifier: Some(o.id("Classifier")).filter(|c| !c.is_empty() && c != &id),
+            name: object.s("Name"),
+            is_abstract: object.i("Abstract") == 1,
+            classifier: Some(object.id("Classifier")).filter(|c| !c.is_empty() && c != &id),
             ..El::default()
         };
-        let st = o.s("Stereotype");
+        let st = object.s("Stereotype");
         if !st.is_empty() {
-            e.stereotypes.push(st);
+            element.stereotypes.push(st);
         } else if kind == "Requirement" {
-            e.stereotypes.push("requirement".into());
+            element.stereotypes.push("requirement".into());
         }
-        e.doc = if ty == "Constraint" && !note.is_empty() {
+        element.doc = if ty == "Constraint" && !note.is_empty() {
             format!("{{{note}}}")
         } else {
             note.clone()
         };
-        e.kind = kind;
-        m.add(e);
+        element.kind = kind;
+        model.add(element);
         raw.insert(id, (ty, note));
     }
     // An instance of an actor (EA drops these on use case diagrams) is drawn as the actor.
-    let actors: Vec<(String, String)> = m
+    let actors: Vec<(String, String)> = model
         .elems
         .values()
         .filter(|e| e.kind == "InstanceSpecification")
-        .filter_map(|e| {
-            let c = m.get(e.classifier.as_ref()?)?;
-            (c.kind == "Actor").then(|| (e.id.clone(), c.name.clone()))
+        .filter_map(|element| {
+            let classifier = model.get(element.classifier.as_ref()?)?;
+            (classifier.kind == "Actor").then(|| (element.id.clone(), classifier.name.clone()))
         })
         .collect();
     for (id, name) in actors {
-        if let Some(e) = m.elems.get_mut(&id) {
-            e.kind = "Actor".into();
-            if e.name.is_empty() {
-                e.name = name;
+        if let Some(element) = model.elems.get_mut(&id) {
+            element.kind = "Actor".into();
+            if element.name.is_empty() {
+                element.name = name;
             }
         }
     }
     let mut attrs: Vec<(i64, String, Feature, bool)> = Vec::new();
-    for a in T::load(get, "t_attribute", warnings).rows() {
+    for attribute in T::load(get, "t_attribute", warnings).rows() {
         let feature = Feature {
-            id: format!("a{}", a.id("ID")),
-            visibility: a.s("Scope"),
-            name: a.s("Name"),
-            type_ref: Some(a.id("Classifier")).filter(|c| !c.is_empty()),
-            type_name: a.s("Type"),
-            multiplicity: build::multiplicity(Some(&a.s("LowerBound")), Some(&a.s("UpperBound"))),
-            default: a.s("Default"),
-            is_static: a.i("IsStatic") == 1,
+            id: format!("a{}", attribute.id("ID")),
+            visibility: attribute.s("Scope"),
+            name: attribute.s("Name"),
+            type_ref: Some(attribute.id("Classifier")).filter(|c| !c.is_empty()),
+            type_name: attribute.s("Type"),
+            multiplicity: build::multiplicity(
+                Some(&attribute.s("LowerBound")),
+                Some(&attribute.s("UpperBound")),
+            ),
+            default: attribute.s("Default"),
+            is_static: attribute.i("IsStatic") == 1,
             ..Feature::default()
         };
         attrs.push((
-            a.i("Pos"),
-            a.id("Object_ID"),
+            attribute.i("Pos"),
+            attribute.id("Object_ID"),
             feature,
-            a.s("Stereotype").eq_ignore_ascii_case("enum"),
+            attribute.s("Stereotype").eq_ignore_ascii_case("enum"),
         ));
     }
     attrs.sort_by_key(|a| a.0);
-    for (_, owner, f, literal) in attrs {
-        if let Some(e) = m.elems.get_mut(&owner) {
-            if e.kind == "Enumeration" && (literal || f.type_name.is_empty()) {
-                e.literals.push(f.name);
+    for (_, owner, feature, literal) in attrs {
+        if let Some(element) = model.elems.get_mut(&owner) {
+            if element.kind == "Enumeration" && (literal || feature.type_name.is_empty()) {
+                element.literals.push(feature.name);
             } else {
-                e.attributes.push(f);
+                element.attributes.push(feature);
             }
         }
     }
     let mut params: HashMap<String, Vec<(i64, Param)>> = HashMap::new();
-    for p in T::load(get, "t_operationparams", warnings).rows() {
-        let kind = p.s("Kind").to_ascii_lowercase();
-        params.entry(p.id("OperationID")).or_default().push((
-            p.i("Pos"),
+    for param in T::load(get, "t_operationparams", warnings).rows() {
+        let kind = param.s("Kind").to_ascii_lowercase();
+        params.entry(param.id("OperationID")).or_default().push((
+            param.i("Pos"),
             Param {
                 direction: if kind.is_empty() { "in".into() } else { kind },
-                name: p.s("Name"),
-                type_ref: Some(p.id("Classifier")).filter(|c| !c.is_empty()),
-                type_name: p.s("Type"),
+                name: param.s("Name"),
+                type_ref: Some(param.id("Classifier")).filter(|c| !c.is_empty()),
+                type_name: param.s("Type"),
             },
         ));
     }
     let mut ops: Vec<(i64, String, Feature)> = Vec::new();
-    for o in T::load(get, "t_operation", warnings).rows() {
-        let op_id = o.id("OperationID");
+    for operation in T::load(get, "t_operation", warnings).rows() {
+        let op_id = operation.id("OperationID");
         let mut ps = params.remove(&op_id).unwrap_or_default();
         ps.sort_by_key(|p| p.0);
         let mut list: Vec<Param> = ps.into_iter().map(|p| p.1).collect();
-        let ret = o.s("Type");
+        let ret = operation.s("Type");
         if !ret.is_empty() && ret != "void" {
             list.push(Param {
                 direction: "return".into(),
-                type_ref: Some(o.id("Classifier")).filter(|c| !c.is_empty()),
+                type_ref: Some(operation.id("Classifier")).filter(|c| !c.is_empty()),
                 type_name: ret,
                 ..Param::default()
             });
         }
         ops.push((
-            o.i("Pos"),
-            o.id("Object_ID"),
+            operation.i("Pos"),
+            operation.id("Object_ID"),
             Feature {
                 id: format!("o{op_id}"),
-                visibility: o.s("Scope"),
-                name: o.s("Name"),
-                is_static: o.i("IsStatic") == 1,
-                is_abstract: o.i("Abstract") == 1,
+                visibility: operation.s("Scope"),
+                name: operation.s("Name"),
+                is_static: operation.i("IsStatic") == 1,
+                is_abstract: operation.i("Abstract") == 1,
                 params: list,
                 ..Feature::default()
             },
@@ -269,17 +272,20 @@ fn read_model(
     }
     ops.sort_by_key(|o| o.0);
     for (_, owner, feature) in ops {
-        if let Some(e) = m.elems.get_mut(&owner) {
-            e.operations.push(feature);
+        if let Some(element) = model.elems.get_mut(&owner) {
+            element.operations.push(feature);
         }
     }
-    for c in T::load(get, "t_connector", warnings).rows() {
-        let ty = c.s("Connector_Type");
-        let st = c.s("Stereotype");
-        let (start, end) = (c.id("Start_Object_ID"), c.id("End_Object_ID"));
+    for connector in T::load(get, "t_connector", warnings).rows() {
+        let ty = connector.s("Connector_Type");
+        let st = connector.s("Stereotype");
+        let (start, end) = (
+            connector.id("Start_Object_ID"),
+            connector.id("End_Object_ID"),
+        );
         let mut el = El {
-            id: format!("c{}", c.id("Connector_ID")),
-            name: c.s("Name"),
+            id: format!("c{}", connector.id("Connector_ID")),
+            name: connector.s("Name"),
             source: Some(start.clone()),
             target: Some(end.clone()),
             ..El::default()
@@ -314,9 +320,9 @@ fn read_model(
         }
         match el.kind.as_str() {
             "Association" => {
-                let dir = c.s("Direction");
+                let dir = connector.s("Direction");
                 let nav = |flag: &str, toward: bool| -> Option<bool> {
-                    if c.i(flag) == 1 {
+                    if connector.i(flag) == 1 {
                         return Some(true);
                     }
                     match dir.as_str() {
@@ -333,20 +339,20 @@ fn read_model(
                 };
                 let mut src = End {
                     participant: Some(start),
-                    name: c.s("SourceRole"),
-                    multiplicity: c.s("SourceCard"),
-                    aggregation: agg(c.i("SourceIsAggregate")).into(),
+                    name: connector.s("SourceRole"),
+                    multiplicity: connector.s("SourceCard"),
+                    aggregation: agg(connector.i("SourceIsAggregate")).into(),
                     navigable: nav("SourceIsNavigable", true),
                 };
                 let mut dst = End {
                     participant: Some(end),
-                    name: c.s("DestRole"),
-                    multiplicity: c.s("DestCard"),
-                    aggregation: agg(c.i("DestIsAggregate")).into(),
+                    name: connector.s("DestRole"),
+                    multiplicity: connector.s("DestCard"),
+                    aggregation: agg(connector.i("DestIsAggregate")).into(),
                     navigable: nav("DestIsNavigable", false),
                 };
                 if ty == "Aggregation" && src.aggregation == "none" && dst.aggregation == "none" {
-                    dst.aggregation = if c.s("SubType") == "Strong" {
+                    dst.aggregation = if connector.s("SubType") == "Strong" {
                         "composite"
                     } else {
                         "shared"
@@ -360,9 +366,9 @@ fn read_model(
                 el.ends = vec![src, dst];
             }
             "Message" => {
-                el.sort = if c.s("PDATA4") == "1" {
+                el.sort = if connector.s("PDATA4") == "1" {
                     "reply"
-                } else if c.s("PDATA1").eq_ignore_ascii_case("Asynchronous") {
+                } else if connector.s("PDATA1").eq_ignore_ascii_case("Asynchronous") {
                     "asynchCall"
                 } else {
                     "synchCall"
@@ -370,8 +376,8 @@ fn read_model(
                 .into();
             }
             "Transition" | "ControlFlow" | "ObjectFlow" => {
-                el.guard = c.s("PDATA2");
-                el.effect = c.s("PDATA3");
+                el.guard = connector.s("PDATA2");
+                el.effect = connector.s("PDATA3");
                 if el.guard.contains('=') || el.effect.contains('=') && el.effect.contains(';') {
                     el.guard.clear();
                     el.effect.clear();
@@ -379,18 +385,18 @@ fn read_model(
             }
             _ => {}
         }
-        m.add(el);
+        model.add(el);
     }
-    (m, raw)
+    (model, raw)
 }
 
 /// EA stores a colour as a BGR integer; -1 and 0 with no other hint mean the default.
-fn bgr(n: i64) -> Option<cardinal_core::Color> {
-    (n > 0 && n != 0xffffff).then_some({
+fn bgr(value: i64) -> Option<cardinal_core::Color> {
+    (value > 0 && value != 0xffffff).then_some({
         cardinal_core::Color(
-            (n & 0xff) as u8,
-            ((n >> 8) & 0xff) as u8,
-            ((n >> 16) & 0xff) as u8,
+            (value & 0xff) as u8,
+            ((value >> 8) & 0xff) as u8,
+            ((value >> 16) & 0xff) as u8,
             255,
         )
     })
@@ -399,7 +405,7 @@ fn bgr(n: i64) -> Option<cardinal_core::Color> {
 fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
     let objects = T(get("t_object").ok_or_else(|| Error::Missing("t_object".into()))?);
     let mut warnings = Vec::new();
-    let (m, raw) = read_model(get, &objects, &mut warnings);
+    let (model, raw) = read_model(get, &objects, &mut warnings);
     let diagrams = T::load(get, "t_diagram", &mut warnings);
     let placed = T::load(get, "t_diagramobjects", &mut warnings);
     let links = T::load(get, "t_diagramlinks", &mut warnings);
@@ -415,16 +421,19 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
         .collect();
     let mut pages = Vec::new();
     let mut by_diagram: HashMap<String, Vec<R>> = HashMap::new();
-    for p in placed.rows() {
-        by_diagram.entry(p.id("Diagram_ID")).or_default().push(p);
+    for placement in placed.rows() {
+        by_diagram
+            .entry(placement.id("Diagram_ID"))
+            .or_default()
+            .push(placement);
     }
     let mut link_info: HashMap<(String, String), (bool, Vec<Point>)> = HashMap::new();
-    for l in links.rows() {
-        let pts = l
+    for link in links.rows() {
+        let pts = link
             .s("Path")
             .split(';')
-            .filter_map(|p| {
-                let (x, text) = p.split_once(':')?;
+            .filter_map(|segment| {
+                let (x, text) = segment.split_once(':')?;
                 Some(Point::new(
                     x.trim().parse().ok()?,
                     -text.trim().parse::<f32>().ok()?,
@@ -432,28 +441,31 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
             })
             .collect();
         link_info.insert(
-            (l.id("DiagramID"), format!("c{}", l.id("ConnectorID"))),
-            (l.i("Hidden") == 1, pts),
+            (link.id("DiagramID"), format!("c{}", link.id("ConnectorID"))),
+            (link.i("Hidden") == 1, pts),
         );
     }
     let mut ds: Vec<R> = diagrams.rows().collect();
     ds.sort_by_key(|d| (d.i("Package_ID"), d.i("TPos"), d.i("Diagram_ID")));
-    for d in ds {
-        let did = d.id("Diagram_ID");
-        let name = d.s("Name");
-        let kind = build::kind_from_name(&d.s("Diagram_Type")).unwrap_or(DiagramKind::Class);
+    for diagram in ds {
+        let did = diagram.id("Diagram_ID");
+        let name = diagram.s("Name");
+        let kind = build::kind_from_name(&diagram.s("Diagram_Type")).unwrap_or(DiagramKind::Class);
         let mut list = by_diagram.remove(&did).unwrap_or_default();
         list.sort_by_key(|p| p.i("Sequence"));
         // EA lists back to front with the highest sequence at the back.
         list.reverse();
         let mut nodes = Vec::new();
         let mut index: HashMap<String, usize> = HashMap::new();
-        for p in &list {
-            let oid = p.id("Object_ID");
-            let (left, right) = (p.i("RectLeft") as f32, p.i("RectRight") as f32);
+        for placement in &list {
+            let oid = placement.id("Object_ID");
+            let (left, right) = (
+                placement.i("RectLeft") as f32,
+                placement.i("RectRight") as f32,
+            );
             let (top, bottom) = (
-                (p.i("RectTop") as f32).abs(),
-                (p.i("RectBottom") as f32).abs(),
+                (placement.i("RectTop") as f32).abs(),
+                (placement.i("RectBottom") as f32).abs(),
             );
             let rect = Rect::new(
                 left,
@@ -463,7 +475,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
             );
             let (ty, note) = raw.get(&oid).cloned().unwrap_or_default();
             let mut node_view = NodeView {
-                model: m.get(&oid).map(|_| oid.clone()),
+                model: model.get(&oid).map(|_| oid.clone()),
                 rect,
                 ..NodeView::default()
             };
@@ -494,7 +506,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 node_view.shape = Some("uml_lifeline");
             }
             if let Some(&(back, border, font)) = colors.get(&oid) {
-                let ostyle = p.s("ObjectStyle");
+                let ostyle = placement.s("ObjectStyle");
                 let pick = |k: &str, fallback: i64| {
                     style(&ostyle, k)
                         .and_then(|s| s.parse().ok())
@@ -510,15 +522,17 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
         let mut edges = Vec::new();
         let mut seen = HashSet::new();
         let mut lowest = 0.0f32;
-        for c in connectors.rows() {
-            let cid = format!("c{}", c.id("Connector_ID"));
-            let (a, b) = (
-                index.get(&c.id("Start_Object_ID")).copied(),
-                index.get(&c.id("End_Object_ID")).copied(),
+        for connector in connectors.rows() {
+            let cid = format!("c{}", connector.id("Connector_ID"));
+            let (source, target) = (
+                index.get(&connector.id("Start_Object_ID")).copied(),
+                index.get(&connector.id("End_Object_ID")).copied(),
             );
-            let (Some(a), Some(b)) = (a, b) else { continue };
-            let ty = c.s("Connector_Type");
-            let owner = c.id("DiagramID");
+            let (Some(source), Some(target)) = (source, target) else {
+                continue;
+            };
+            let ty = connector.s("Connector_Type");
+            let owner = connector.id("DiagramID");
             let (hidden, bends) = link_info
                 .get(&(did.clone(), cid.clone()))
                 .cloned()
@@ -537,9 +551,9 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 continue;
             }
             let mut ev = EdgeView {
-                model: m.get(&cid).map(|_| cid.clone()),
-                from: Some(a),
-                to: Some(b),
+                model: model.get(&cid).map(|_| cid.clone()),
+                from: Some(source),
+                to: Some(target),
                 dashed: true,
                 ..EdgeView::default()
             };
@@ -547,28 +561,31 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 ev.dashed = false;
             }
             if kind == DiagramKind::Sequence && ty == "Sequence" {
-                let y = (c.i("PtStartY") as f32).abs();
+                let y = (connector.i("PtStartY") as f32).abs();
                 let y = if y > 0.0 {
                     y
                 } else {
-                    nodes[a].rect.y + nodes[a].rect.h + 30.0 + 30.0 * c.i("SeqNo") as f32
+                    nodes[source].rect.y
+                        + nodes[source].rect.h
+                        + 30.0
+                        + 30.0 * connector.i("SeqNo") as f32
                 };
                 lowest = lowest.max(y);
                 ev.points = vec![
-                    Point::new(nodes[a].rect.center().x, y),
-                    Point::new(nodes[b].rect.center().x, y),
+                    Point::new(nodes[source].rect.center().x, y),
+                    Point::new(nodes[target].rect.center().x, y),
                 ];
             } else if !bends.is_empty() {
-                let mut pts = vec![nodes[a].rect.center()];
+                let mut pts = vec![nodes[source].rect.center()];
                 pts.extend(bends);
-                pts.push(nodes[b].rect.center());
+                pts.push(nodes[target].rect.center());
                 ev.points = pts;
             }
             edges.push(ev);
         }
         if kind == DiagramKind::Sequence && lowest > 0.0 {
-            for v in nodes.iter_mut().filter(|v| v.shape == Some("uml_lifeline")) {
-                v.rect.h = v.rect.h.max(lowest - v.rect.y + 40.0);
+            for node in nodes.iter_mut().filter(|v| v.shape == Some("uml_lifeline")) {
+                node.rect.h = node.rect.h.max(lowest - node.rect.y + 40.0);
             }
         }
         if nodes.is_empty() {
@@ -576,10 +593,10 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
         }
         pages.push(Page {
             name: name.clone(),
-            diagram: draw(&m, kind, &name, &nodes, &edges, &mut warnings),
+            diagram: draw(&model, kind, &name, &nodes, &edges, &mut warnings),
         });
     }
-    model::finish(&m, pages, warnings)
+    model::finish(&model, pages, warnings)
 }
 
 #[cfg(test)]

@@ -39,28 +39,30 @@ fn node(line: &str) -> Node<'_> {
 fn tree(outline: &str, shape: fn(&Node) -> &'static str) -> Diagram {
     let mut diagram = Diagram::new(DiagramKind::Tree, "");
     let mut parents: Vec<ElementId> = Vec::new();
-    for (i, n) in outline
+    for (i, entry) in outline
         .lines()
         .filter(|l| !l.trim().is_empty())
         .map(node)
         .enumerate()
     {
-        let Some(def) = shapes::def(shape(&n)) else {
+        let Some(def) = shapes::def(shape(&entry)) else {
             continue;
         };
         let id = create_shape(&mut diagram, def, Point::new(0.0, i as f32 * 80.0));
-        if let Some(e) = diagram.get_mut(id) {
-            e.set_text(n.text.to_string());
-            if let Some(s) = n.status {
-                e.extra.insert(STATUS.into(), s.into());
+        if let Some(element) = diagram.get_mut(id) {
+            element.set_text(entry.text.to_string());
+            if let Some(status) = entry.status {
+                element.extra.insert(STATUS.into(), status.into());
             }
         }
-        parents.truncate(n.depth);
+        parents.truncate(entry.depth);
         if let Some(element_id) = parents.last().copied() {
             let line = connect_shapes(&mut diagram, element_id, id)
                 .ok()
                 .and_then(|l| l.first().copied());
-            if let (Some(element), Some(text)) = (line.and_then(|l| diagram.get_mut(l)), n.answer) {
+            if let (Some(element), Some(text)) =
+                (line.and_then(|l| diagram.get_mut(l)), entry.answer)
+            {
                 element.set_text(text.to_string());
             }
         }

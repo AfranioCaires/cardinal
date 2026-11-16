@@ -104,24 +104,27 @@ pub(super) fn mermaid(diagram: &Diagram) -> String {
             .map_or("Class", |c| c.name)
     });
     let mut out = Dialect::Mermaid.header(diagram, "classDiagram");
-    for c in &classes {
-        let id = &ids[&c.element.id];
-        if id.as_str() == c.name {
+    for class in &classes {
+        let id = &ids[&class.element.id];
+        if id.as_str() == class.name {
             out.push_str(&format!("    class {id}\n"));
         } else {
-            out.push_str(&format!("    class {id}[\"{}\"]\n", safe_line(c.name)));
+            out.push_str(&format!("    class {id}[\"{}\"]\n", safe_line(class.name)));
         }
-        let annotation = match c.classifier {
+        let annotation = match class.classifier {
             Classifier::Interface => Some("interface"),
             Classifier::Abstract => Some("abstract"),
             Classifier::Enumeration => Some("enumeration"),
             Classifier::Class => None,
         };
-        for a in annotation.into_iter().chain(c.stereotypes.iter().copied()) {
-            out.push_str(&format!("    <<{a}>> {id}\n"));
+        for stereotype in annotation
+            .into_iter()
+            .chain(class.stereotypes.iter().copied())
+        {
+            out.push_str(&format!("    <<{stereotype}>> {id}\n"));
         }
-        for m in c.members.iter().flatten() {
-            out.push_str(&format!("    {id} : {}\n", safe_line(m)));
+        for member in class.members.iter().flatten() {
+            out.push_str(&format!("    {id} : {}\n", safe_line(member)));
         }
     }
     out.push_str(&relations(diagram, &ids));
@@ -139,25 +142,29 @@ pub(super) fn plantuml(diagram: &Diagram) -> String {
             .map_or("Class", |c| c.name)
     });
     let mut out = Dialect::PlantUml.header(diagram, "");
-    for c in &classes {
-        let keyword = match c.classifier {
+    for class in &classes {
+        let keyword = match class.classifier {
             Classifier::Class => "class",
             Classifier::Interface => "interface",
             Classifier::Abstract => "abstract class",
             Classifier::Enumeration => "enum",
         };
-        let stereotypes: String = c.stereotypes.iter().map(|s| format!(" <<{s}>>")).collect();
+        let stereotypes: String = class
+            .stereotypes
+            .iter()
+            .map(|s| format!(" <<{s}>>"))
+            .collect();
         out.push_str(&format!(
             "{keyword} \"{}\" as {}{stereotypes} {{\n",
-            safe_line(c.name),
-            ids[&c.element.id]
+            safe_line(class.name),
+            ids[&class.element.id]
         ));
-        for (i, compartment) in c.members.iter().enumerate() {
+        for (i, compartment) in class.members.iter().enumerate() {
             if i > 0 {
                 out.push_str("  --\n");
             }
-            for m in compartment {
-                out.push_str(&format!("  {m}\n"));
+            for member in compartment {
+                out.push_str(&format!("  {member}\n"));
             }
         }
         out.push_str("}\n");
@@ -171,12 +178,12 @@ pub(super) fn plantuml(diagram: &Diagram) -> String {
 fn relations(diagram: &Diagram, ids: &HashMap<ElementId, String>) -> String {
     let mut out = String::new();
     for link in Link::all(diagram) {
-        let (Some(a), Some(text)) = (ids.get(&link.a), ids.get(&link.element_id)) else {
+        let (Some(from), Some(to)) = (ids.get(&link.a), ids.get(&link.element_id)) else {
             continue;
         };
         out.push_str(&format!(
             "{}\n",
-            relation_line(link.relation(diagram), a, text, &link)
+            relation_line(link.relation(diagram), from, to, &link)
         ));
     }
     out

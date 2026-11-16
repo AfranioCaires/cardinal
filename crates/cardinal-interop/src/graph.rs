@@ -34,14 +34,16 @@ pub(crate) fn attr_tree<'a>(
 ) -> Vec<AttrNode<'a>> {
     seen.insert(owner);
     let mut out = Vec::new();
-    for n in diagram.neighbors(owner) {
-        if seen.contains(&n) {
+    for neighbor in diagram.neighbors(owner) {
+        if seen.contains(&neighbor) {
             continue;
         }
-        let Some(el) = diagram.get(n) else { continue };
+        let Some(el) = diagram.get(neighbor) else {
+            continue;
+        };
         if let ElementKind::Attribute(attribute) = &el.kind {
-            seen.insert(n);
-            let children = attr_tree(diagram, n, seen);
+            seen.insert(neighbor);
+            let children = attr_tree(diagram, neighbor, seen);
             out.push(AttrNode {
                 el,
                 attr: attribute,
@@ -66,8 +68,8 @@ pub(crate) fn leaves<'a, 'b>(
     if attr_node.children.is_empty() {
         out.push((path, attr_node));
     } else {
-        for c in &attr_node.children {
-            leaves(c, &path, out);
+        for child in &attr_node.children {
+            leaves(child, &path, out);
         }
     }
 }
@@ -98,7 +100,9 @@ pub(crate) fn legs(diagram: &Diagram, rel: ElementId) -> Vec<Leg> {
                 return None;
             }
             let (card, role) = match diagram.card_of_line(le.id).map(|c| &c.kind) {
-                Some(ElementKind::Cardinality(c)) => (c.card, c.role.trim().to_string()),
+                Some(ElementKind::Cardinality(label)) => {
+                    (label.card, label.role.trim().to_string())
+                }
                 _ => (Card::ZeroMany, String::new()),
             };
             Some(Leg {
@@ -147,14 +151,14 @@ pub(crate) fn line_cards(
     line: ElementId,
     child: ElementId,
 ) -> (Option<Card>, Option<Card>) {
-    let Some(l) = diagram.get(line).and_then(|e| e.line()) else {
+    let Some(edge) = diagram.get(line).and_then(|e| e.line()) else {
         return (None, None);
     };
-    let child_at_b = l.line_end.element == Some(child) && l.a.element != Some(child);
+    let child_at_b = edge.line_end.element == Some(child) && edge.a.element != Some(child);
     let mut mine = None;
     let mut other = None;
-    for e in &diagram.elements {
-        if let ElementKind::Cardinality(card_label) = &e.kind {
+    for element in &diagram.elements {
+        if let ElementKind::Cardinality(card_label) = &element.kind {
             if card_label.line == Some(line) {
                 if card_label.at_b == child_at_b {
                     mine = mine.or(Some(card_label.card));
@@ -264,9 +268,9 @@ pub(crate) fn is_unique_col(table: &Table, i: usize) -> bool {
 /// Joins the dictionary text and the notes with a newline, dropping whichever is blank.
 pub(crate) fn describe(dictionary: &str, notes: &str) -> String {
     match (dictionary.trim(), notes.trim()) {
-        ("", n) => n.to_string(),
-        (d, "") => d.to_string(),
-        (d, n) => format!("{d}\n{n}"),
+        ("", notes) => notes.to_string(),
+        (dictionary, "") => dictionary.to_string(),
+        (dictionary, notes) => format!("{dictionary}\n{notes}"),
     }
 }
 
@@ -275,8 +279,8 @@ pub(crate) fn triangles(
     diagram: &Diagram,
 ) -> impl Iterator<Item = (&Element, &Specialization, bool)> {
     diagram.elements.iter().filter_map(|e| match &e.kind {
-        ElementKind::Specialization(s) => Some((e, s, false)),
-        ElementKind::Union(s) => Some((e, s, true)),
+        ElementKind::Specialization(specialization) => Some((e, specialization, false)),
+        ElementKind::Union(specialization) => Some((e, specialization, true)),
         _ => None,
     })
 }

@@ -21,8 +21,8 @@ impl Json {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
 
-    pub fn str(s: impl Into<String>) -> Json {
-        Json::Str(s.into())
+    pub fn str(value: impl Into<String>) -> Json {
+        Json::Str(value.into())
     }
 
     /// An object from `pairs`, in their order.
@@ -38,23 +38,23 @@ impl Json {
     }
 
     fn write(&self, out: &mut String, level: usize) {
-        let pad = |out: &mut String, n: usize| out.push_str(&"  ".repeat(n));
+        let pad = |out: &mut String, depth: usize| out.push_str(&"  ".repeat(depth));
         match self {
             Json::Null => out.push_str("null"),
-            Json::Bool(b) => out.push_str(["false", "true"][*b as usize]),
-            Json::Int(n) => out.push_str(&n.to_string()),
-            Json::Float(f) => {
-                out.push_str(&serde_json::to_string(f).unwrap_or_else(|_| "0".into()))
+            Json::Bool(value) => out.push_str(["false", "true"][*value as usize]),
+            Json::Int(number) => out.push_str(&number.to_string()),
+            Json::Float(number) => {
+                out.push_str(&serde_json::to_string(number).unwrap_or_else(|_| "0".into()))
             }
-            Json::Str(s) => out.push_str(&serde_json::to_string(s).unwrap_or_default()),
-            Json::Arr(v) if v.is_empty() => out.push_str("[]"),
+            Json::Str(text) => out.push_str(&serde_json::to_string(text).unwrap_or_default()),
+            Json::Arr(items) if items.is_empty() => out.push_str("[]"),
             Json::Obj(kv) if kv.is_empty() => out.push_str("{}"),
-            Json::Arr(v) => {
+            Json::Arr(items) => {
                 out.push_str("[\n");
-                for (i, x) in v.iter().enumerate() {
+                for (i, item) in items.iter().enumerate() {
                     pad(out, level + 1);
-                    x.write(out, level + 1);
-                    out.push_str([",\n", "\n"][(i + 1 == v.len()) as usize]);
+                    item.write(out, level + 1);
+                    out.push_str([",\n", "\n"][(i + 1 == items.len()) as usize]);
                 }
                 pad(out, level);
                 out.push(']');
@@ -89,17 +89,17 @@ impl<'de> Visitor<'de> for JsonVisitor {
     fn visit_none<E: de::Error>(self) -> Result<Json, E> {
         Ok(Json::Null)
     }
-    fn visit_bool<E: de::Error>(self, v: bool) -> Result<Json, E> {
-        Ok(Json::Bool(v))
+    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Json, E> {
+        Ok(Json::Bool(value))
     }
-    fn visit_i64<E: de::Error>(self, v: i64) -> Result<Json, E> {
-        Ok(Json::Int(v))
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Json, E> {
+        Ok(Json::Int(value))
     }
-    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Json, E> {
-        Ok(i64::try_from(v).map_or(Json::Float(v as f64), Json::Int))
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Json, E> {
+        Ok(i64::try_from(value).map_or(Json::Float(value as f64), Json::Int))
     }
-    fn visit_f64<E: de::Error>(self, v: f64) -> Result<Json, E> {
-        Ok(Json::Float(v))
+    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Json, E> {
+        Ok(Json::Float(value))
     }
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Json, E> {
         Ok(Json::Str(text.to_string()))
@@ -108,11 +108,11 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Str(text))
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Json, A::Error> {
-        let mut v = Vec::new();
+        let mut items = Vec::new();
         while let Some(json) = seq.next_element()? {
-            v.push(json);
+            items.push(json);
         }
-        Ok(Json::Arr(v))
+        Ok(Json::Arr(items))
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
         let mut kv = Vec::new();
@@ -124,7 +124,7 @@ impl<'de> Visitor<'de> for JsonVisitor {
 }
 
 impl<'de> Deserialize<'de> for Json {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Json, D::Error> {
-        d.deserialize_any(JsonVisitor)
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Json, D::Error> {
+        deserializer.deserialize_any(JsonVisitor)
     }
 }

@@ -134,10 +134,10 @@ pub fn message_route(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
         return None;
     }
     let line = le.line()?;
-    let a = diagram.get(line.a.element?)?;
-    let element = diagram.get(line.line_end.element?)?;
-    let (lo_a, hi_a) = span(a);
-    let (lo_b, hi_b) = span(element);
+    let source = diagram.get(line.a.element?)?;
+    let target = diagram.get(line.line_end.element?)?;
+    let (lo_a, hi_a) = span(source);
+    let (lo_b, hi_b) = span(target);
     let (lo, hi) = (lo_a.max(lo_b), hi_a.min(hi_b));
     if lo > hi {
         return None;
@@ -147,8 +147,8 @@ pub fn message_route(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
         .first()
         .map_or((lo + hi) / 2.0, |p| p.y)
         .clamp(lo, hi);
-    if a.id == element.id {
-        let x = attach_x(a, f32::INFINITY);
+    if source.id == target.id {
+        let x = attach_x(source, f32::INFINITY);
         return Some(vec![
             Point::new(x, y),
             Point::new(x + 36.0, y),
@@ -156,10 +156,10 @@ pub fn message_route(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
             Point::new(x, y + 22.0),
         ]);
     }
-    let (ca, cb) = (a.bounds.center().x, element.bounds.center().x);
+    let (ca, cb) = (source.bounds.center().x, target.bounds.center().x);
     Some(vec![
-        Point::new(attach_x(a, cb), y),
-        Point::new(attach_x(element, ca), y),
+        Point::new(attach_x(source, cb), y),
+        Point::new(attach_x(target, ca), y),
     ])
 }
 
@@ -392,10 +392,14 @@ mod tests {
     fn every_relation_is_recognized_after_applying_it() {
         for kind in DiagramKind::ALL {
             let choices = Relation::for_kind(kind);
-            for &r in choices {
+            for &relation in choices {
                 let mut element = line();
-                r.apply(&mut element);
-                assert_eq!(Relation::of(&element, choices), Some(r), "{kind:?} {r:?}");
+                relation.apply(&mut element);
+                assert_eq!(
+                    Relation::of(&element, choices),
+                    Some(relation),
+                    "{kind:?} {relation:?}"
+                );
             }
         }
     }
@@ -416,18 +420,18 @@ mod tests {
     fn messages_stay_horizontal_at_their_height() {
         let mut diagram = Diagram::new(DiagramKind::Sequence, "s");
         let lifeline = crate::shapes::def("uml_lifeline").unwrap();
-        let a = crate::edit::create_shape(&mut diagram, lifeline, Point::new(100.0, 200.0));
-        let b = crate::edit::create_shape(&mut diagram, lifeline, Point::new(300.0, 200.0));
-        let element_id = crate::edit::connect_shapes(&mut diagram, a, b).unwrap()[0];
-        set_message_height(diagram.get_mut(element_id).unwrap(), 180.0);
-        let pts = crate::layout::route(&diagram, diagram.get(element_id).unwrap());
+        let caller = crate::edit::create_shape(&mut diagram, lifeline, Point::new(100.0, 200.0));
+        let callee = crate::edit::create_shape(&mut diagram, lifeline, Point::new(300.0, 200.0));
+        let message = crate::edit::connect_shapes(&mut diagram, caller, callee).unwrap()[0];
+        set_message_height(diagram.get_mut(message).unwrap(), 180.0);
+        let pts = crate::layout::route(&diagram, diagram.get(message).unwrap());
         assert_eq!(
             pts,
             vec![Point::new(100.0, 180.0), Point::new(300.0, 180.0)]
         );
-        set_message_height(diagram.get_mut(element_id).unwrap(), -500.0);
-        let top = crate::layout::route(&diagram, diagram.get(element_id).unwrap())[0].y;
-        assert!(top > diagram.get(a).unwrap().bounds.y + lifeline_head(320.0));
+        set_message_height(diagram.get_mut(message).unwrap(), -500.0);
+        let top = crate::layout::route(&diagram, diagram.get(message).unwrap())[0].y;
+        assert!(top > diagram.get(caller).unwrap().bounds.y + lifeline_head(320.0));
     }
 
     #[test]

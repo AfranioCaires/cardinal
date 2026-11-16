@@ -70,8 +70,8 @@ impl Workspace {
                 move |i, _, cx| {
                     if let Some(ent) = ent.upgrade() {
                         ent.update(cx, |this, cx| {
-                            this.edit_doc(tr!("inspector.edit.notation"), cx, |d| {
-                                set_notation(d, i == 1)
+                            this.edit_doc(tr!("inspector.edit.notation"), cx, |diagram| {
+                                set_notation(diagram, i == 1)
                             })
                         });
                     }

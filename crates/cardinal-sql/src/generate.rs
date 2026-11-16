@@ -45,34 +45,36 @@ pub fn generate(diagram: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
     let mut fks = String::new();
     // MySQL builds its own index for a foreign key unless one exists already, so ours go in first.
     let mut indexes = String::new();
-    for e in &order {
-        let Some(table) = e.table() else { continue };
-        let td = ctx.table_ddl(e, table, &mut problems);
+    for element in &order {
+        let Some(table) = element.table() else {
+            continue;
+        };
+        let td = ctx.table_ddl(element, table, &mut problems);
         out.push('\n');
-        for c in &td.before {
-            out.push_str(c);
+        for statement in &td.before {
+            out.push_str(statement);
             out.push('\n');
         }
         out.push_str(&td.create);
         out.push_str(&sep);
         out.push('\n');
-        for a in &td.after {
+        for statement in &td.after {
             if generic {
                 out.push_str(" \n");
             }
-            out.push_str(a);
+            out.push_str(statement);
             out.push_str(&sep);
             out.push('\n');
         }
-        for i in &td.indexes {
+        for index in &td.indexes {
             indexes.push('\n');
-            indexes.push_str(i);
+            indexes.push_str(index);
             indexes.push_str(&sep);
             indexes.push('\n');
         }
-        for f in &td.fks {
+        for fk in &td.fks {
             fks.push_str(if generic { " \n" } else { "\n" });
-            fks.push_str(&f.alter(&ctx.table(&e.text), "\n    "));
+            fks.push_str(&fk.alter(&ctx.table(&element.text), "\n    "));
             fks.push_str(&sep);
             fks.push('\n');
         }
@@ -97,31 +99,33 @@ fn drops(
     problems: &mut Vec<crate::Problem>,
 ) -> String {
     let sep = &ctx.sep;
-    let mut s = String::from("\n");
+    let mut script = String::from("\n");
     let mut line = |x: String| {
-        s.push_str(&x);
-        s.push_str(sep);
-        s.push('\n');
+        script.push_str(&x);
+        script.push_str(sep);
+        script.push('\n');
     };
     match ctx.dialect {
         Dialect::MySql => line("SET FOREIGN_KEY_CHECKS = 0".into()),
         Dialect::Sqlite => line("PRAGMA foreign_keys = OFF".into()),
         Dialect::SqlServer if cyclic => {
-            for e in order {
-                let Some(table) = e.table() else { continue };
+            for element in order {
+                let Some(table) = element.table() else {
+                    continue;
+                };
                 for (ci, constraint) in table
                     .constraints
                     .iter()
                     .enumerate()
                     .filter(|(_, c)| c.kind == ConstraintKind::ForeignKey)
                 {
-                    let name = ctx.fk_name(&e.text, ci, constraint);
+                    let name = ctx.fk_name(&element.text, ci, constraint);
                     let raw = name
                         .trim_start_matches('[')
                         .trim_end_matches(']')
                         .replace("]]", "]")
                         .replace('\'', "''");
-                    line(format!("IF OBJECT_ID(N'{raw}', N'F') IS NOT NULL ALTER TABLE {} DROP CONSTRAINT {name}", ctx.table(&e.text)));
+                    line(format!("IF OBJECT_ID(N'{raw}', N'F') IS NOT NULL ALTER TABLE {} DROP CONSTRAINT {name}", ctx.table(&element.text)));
                 }
             }
         }
@@ -137,8 +141,8 @@ fn drops(
         }
         _ => {}
     }
-    for e in order.iter().rev() {
-        let text = ctx.table(&e.text);
+    for element in order.iter().rev() {
+        let text = ctx.table(&element.text);
         line(match ctx.dialect {
             Dialect::Generic => format!("DROP TABLE {text}"),
             Dialect::PostgreSql => format!("DROP TABLE IF EXISTS {text} CASCADE"),
@@ -151,5 +155,5 @@ fn drops(
         Dialect::Sqlite => line("PRAGMA foreign_keys = ON".into()),
         _ => {}
     }
-    s
+    script
 }

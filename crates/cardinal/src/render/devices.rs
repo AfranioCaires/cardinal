@@ -105,17 +105,25 @@ pub fn parts(device: Device, bounds: Rect) -> Vec<Part> {
         .iter()
         .map(|(pts, closed)| part(pts.iter().map(|&(x, y)| at(x, y)).collect(), *closed, false))
         .collect();
-    let s = bounds.w.min(bounds.h);
-    for &(x, y, r) in dots(device) {
-        let c = at(x, y);
-        out.push(part(ring(c, r * s, r * s, 0.0, TAU, 12), true, true));
+    let side = bounds.w.min(bounds.h);
+    for &(x, y, radius) in dots(device) {
+        let center = at(x, y);
+        out.push(part(
+            ring(center, radius * side, radius * side, 0.0, TAU, 12),
+            true,
+            true,
+        ));
     }
     match device {
         Device::Router => out.extend(router(bounds)),
-        Device::AccessPoint => out.extend((1..=3).map(|k| {
+        Device::AccessPoint => out.extend((1..=3).map(|step| {
             let point = at(0.5, 0.56);
-            let r = s * (0.13 + 0.12 * k as f32);
-            part(ring(point, r, r, PI * 1.2, PI * 1.8, 10), false, false)
+            let radius = side * (0.13 + 0.12 * step as f32);
+            part(
+                ring(point, radius, radius, PI * 1.2, PI * 1.8, 10),
+                false,
+                false,
+            )
         })),
         _ => {}
     }
@@ -147,8 +155,8 @@ fn router(bounds: Rect) -> Vec<Part> {
     let (dx, dy) = (bounds.w * 0.2, cap * 0.32);
     let arrow = |from: Point, to: Point| {
         let (ux, uy) = (to.x - from.x, to.y - from.y);
-        let n = (ux * ux + uy * uy).sqrt().max(0.01);
-        let (ux, uy) = (ux / n, uy / n);
+        let length = (ux * ux + uy * uy).sqrt().max(0.01);
+        let (ux, uy) = (ux / length, uy / length);
         let h = (bounds.w * 0.06).min(5.0);
         vec![
             part(vec![from, to], false, false),
@@ -163,23 +171,23 @@ fn router(bounds: Rect) -> Vec<Part> {
             ),
         ]
     };
-    let p = Point::new;
+    let at = Point::new;
     for (from, to) in [
         (
-            p(point.x - dx * 0.3, point.y - dy * 0.3),
-            p(point.x - dx, point.y - dy),
+            at(point.x - dx * 0.3, point.y - dy * 0.3),
+            at(point.x - dx, point.y - dy),
         ),
         (
-            p(point.x + dx * 0.3, point.y + dy * 0.3),
-            p(point.x + dx, point.y + dy),
+            at(point.x + dx * 0.3, point.y + dy * 0.3),
+            at(point.x + dx, point.y + dy),
         ),
         (
-            p(point.x + dx, point.y - dy),
-            p(point.x + dx * 0.3, point.y - dy * 0.3),
+            at(point.x + dx, point.y - dy),
+            at(point.x + dx * 0.3, point.y - dy * 0.3),
         ),
         (
-            p(point.x - dx, point.y + dy),
-            p(point.x - dx * 0.3, point.y + dy * 0.3),
+            at(point.x - dx, point.y + dy),
+            at(point.x - dx * 0.3, point.y + dy * 0.3),
         ),
     ] {
         out.extend(arrow(from, to));
@@ -190,16 +198,16 @@ fn router(bounds: Rect) -> Vec<Part> {
 /// Points along the ellipse arc around `c` with radii `rx`, `ry` from angle `a0` to `a1`, ends included.
 fn ring(point: Point, rx: f32, ry: f32, a0: f32, a1: f32, steps: usize) -> Vec<Point> {
     (0..=steps)
-        .map(|k| {
-            let a = a0 + (a1 - a0) * k as f32 / steps as f32;
-            Point::new(point.x + rx * a.cos(), point.y + ry * a.sin())
+        .map(|step| {
+            let angle = a0 + (a1 - a0) * step as f32 / steps as f32;
+            Point::new(point.x + rx * angle.cos(), point.y + ry * angle.sin())
         })
         .collect()
 }
 
-/// The frame of a zone filling `r`.
-pub fn zone(r: Rect) -> Vec<Part> {
-    let mut frame = part(rect(r), true, false);
+/// The frame of a zone filling `bounds`.
+pub fn zone(bounds: Rect) -> Vec<Part> {
+    let mut frame = part(rect(bounds), true, false);
     frame.dashed = true;
     vec![frame]
 }

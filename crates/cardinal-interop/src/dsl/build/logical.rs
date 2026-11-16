@@ -3,13 +3,13 @@
 use super::*;
 
 /// Resolves column references of `table` to field indices, reporting unknown names. `#n` references are taken as is.
-fn resolve_cols(b: &mut B, table: ElementId, cols: &[ColRef]) -> Vec<usize> {
-    let tname = b
+fn resolve_cols(builder: &mut B, table: ElementId, cols: &[ColRef]) -> Vec<usize> {
+    let tname = builder
         .diagram
         .get(table)
         .map(|e| e.text.clone())
         .unwrap_or_default();
-    let fields: Vec<(String, bool)> = b
+    let fields: Vec<(String, bool)> = builder
         .diagram
         .get(table)
         .and_then(|e| e.table())
@@ -21,16 +21,22 @@ fn resolve_cols(b: &mut B, table: ElementId, cols: &[ColRef]) -> Vec<usize> {
         })
         .unwrap_or_default();
     let mut out = Vec::new();
-    for c in cols {
-        match c {
+    for column in cols {
+        match column {
             ColRef::Index(i) => out.push(*i),
-            ColRef::Name(n) => match fields.iter().position(|(f, sep)| !sep && *f == n.text) {
-                Some(i) => out.push(i),
-                None => b.err(
-                    n.pos,
-                    tr!("interop.dsl.no_such_field", field = n.text, table = tname),
-                ),
-            },
+            ColRef::Name(name) => {
+                match fields.iter().position(|(f, sep)| !sep && *f == name.text) {
+                    Some(i) => out.push(i),
+                    None => builder.err(
+                        name.pos,
+                        tr!(
+                            "interop.dsl.no_such_field",
+                            field = name.text,
+                            table = tname
+                        ),
+                    ),
+                }
+            }
         }
     }
     out
@@ -40,7 +46,7 @@ fn resolve_cols(b: &mut B, table: ElementId, cols: &[ColRef]) -> Vec<usize> {
 ///
 /// Constraints implied by field flags (`pk`, `unique`) come from [`derived_constraints`]
 /// unless the block is marked `explicit constraints;`.
-pub(super) fn build_logical(b: &mut B, model: &Model) {
+pub(super) fn build_logical(builder: &mut B, model: &Model) {
     let mut ids: Vec<Option<ElementId>> = Vec::new();
     for (decl, _) in &model.decls {
         let id = match decl {
@@ -52,23 +58,23 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
             } => {
                 let fs: Vec<Field> = fields
                     .iter()
-                    .map(|f| {
-                        if f.separator {
+                    .map(|field| {
+                        if field.separator {
                             Field {
                                 separator: true,
                                 ..Field::default()
                             }
                         } else {
                             Field {
-                                name: f.name.text.clone(),
-                                data_type: f.ty.clone().unwrap_or_default(),
-                                complement: f.complement.clone().unwrap_or_default(),
-                                primary_key: f.pk,
-                                foreign_key: f.fk,
-                                unique: f.unique,
+                                name: field.name.text.clone(),
+                                data_type: field.ty.clone().unwrap_or_default(),
+                                complement: field.complement.clone().unwrap_or_default(),
+                                primary_key: field.pk,
+                                foreign_key: field.fk,
+                                unique: field.unique,
                                 separator: false,
-                                notes: f.clauses.notes.clone().unwrap_or_default(),
-                                dictionary: f.clauses.dictionary.clone().unwrap_or_default(),
+                                notes: field.clauses.notes.clone().unwrap_or_default(),
+                                dictionary: field.clauses.dictionary.clone().unwrap_or_default(),
                                 depth: 0,
                                 collapsed: false,
                             }
@@ -76,7 +82,7 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
                     })
                     .collect();
                 let id = edit::create(
-                    &mut b.diagram,
+                    &mut builder.diagram,
                     ElementKind::Table(Table {
                         fields: fs,
                         constraints: Vec::new(),
@@ -84,11 +90,11 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
                     }),
                     Point::default(),
                 );
-                if let Some(element) = b.diagram.get_mut(id) {
+                if let Some(element) = builder.diagram.get_mut(id) {
                     element.text = name.text.clone();
                 }
-                b.describe(id, clauses);
-                b.tables.entry(name.text.clone()).or_insert(id);
+                builder.describe(id, clauses);
+                builder.tables.entry(name.text.clone()).or_insert(id);
                 Some(id)
             }
             _ => None,
@@ -103,7 +109,7 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
         let Some(id) = ids[i] else { continue };
         let constraints = match cons {
             None => {
-                let fields = b
+                let fields = builder
                     .diagram
                     .get(id)
                     .and_then(|e| e.table())
@@ -113,35 +119,36 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
             }
             Some(list) => {
                 let mut out = Vec::new();
-                for c in list {
-                    let fields = resolve_cols(b, id, &c.cols);
+                for declared in list {
+                    let fields = resolve_cols(builder, id, &declared.cols);
                     let mut constraint = Constraint {
-                        kind: match c.kind {
+                        kind: match declared.kind {
                             ConsKind::Pk => ConstraintKind::PrimaryKey,
                             ConsKind::Unique => ConstraintKind::Unique,
                             ConsKind::Fk => ConstraintKind::ForeignKey,
                         },
-                        name: c.name.clone().unwrap_or_default(),
+                        name: declared.name.clone().unwrap_or_default(),
                         fields,
-                        on_delete: c.on_delete.clone().unwrap_or_default(),
-                        on_update: c.on_update.clone().unwrap_or_default(),
+                        on_delete: declared.on_delete.clone().unwrap_or_default(),
+                        on_update: declared.on_update.clone().unwrap_or_default(),
                         ..Default::default()
                     };
-                    if let Some((t, rc)) = &c.target {
-                        if let Some(p) = b.table(t) {
-                            constraint.references = Some(p);
+                    if let Some((target, rc)) = &declared.target {
+                        if let Some(referenced) = builder.table(target) {
+                            constraint.references = Some(referenced);
                             if let Some(rc) = rc {
-                                constraint.referenced_fields = resolve_cols(b, p, rc);
+                                constraint.referenced_fields =
+                                    resolve_cols(builder, referenced, rc);
                             }
-                            if p != id && c.line != LineSpec::NoLine {
-                                fk_lines.push((id, out.len(), p, c.line.clone()));
+                            if referenced != id && declared.line != LineSpec::NoLine {
+                                fk_lines.push((id, out.len(), referenced, declared.line.clone()));
                             }
                         }
                     }
                     out.push(constraint);
                 }
                 // Flags not covered by a line of their kind still count: `Number: INT pk;` next to an `fk (...)` line keeps its key.
-                let fields = b
+                let fields = builder
                     .diagram
                     .get(id)
                     .and_then(|e| e.table())
@@ -174,11 +181,11 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
                 extra
             }
         };
-        if let Some(ElementKind::Table(t)) = b.diagram.get_mut(id).map(|e| &mut e.kind) {
-            for c in &constraints {
-                for &f in &c.fields {
-                    if let Some(field) = t.fields.get_mut(f) {
-                        match c.kind {
+        if let Some(ElementKind::Table(table)) = builder.diagram.get_mut(id).map(|e| &mut e.kind) {
+            for constraint in &constraints {
+                for &index in &constraint.fields {
+                    if let Some(field) = table.fields.get_mut(index) {
+                        match constraint.kind {
                             ConstraintKind::PrimaryKey => field.primary_key = true,
                             ConstraintKind::Unique => field.unique = true,
                             ConstraintKind::ForeignKey => field.foreign_key = true,
@@ -186,52 +193,53 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
                     }
                 }
             }
-            t.constraints = constraints;
+            table.constraints = constraints;
         }
     }
-    let pks: std::collections::HashMap<ElementId, Vec<usize>> = b
+    let pks: std::collections::HashMap<ElementId, Vec<usize>> = builder
         .diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let table = e.table()?;
+        .filter_map(|element| {
+            let table = element.table()?;
             let pk = table
                 .constraints
                 .iter()
                 .find(|c| c.kind == ConstraintKind::PrimaryKey)?;
-            Some((e.id, pk.fields.clone()))
+            Some((element.id, pk.fields.clone()))
         })
         .collect();
-    for e in b.diagram.elements.iter_mut() {
-        if let ElementKind::Table(t) = &mut e.kind {
-            for c in t
+    for element in builder.diagram.elements.iter_mut() {
+        if let ElementKind::Table(table) = &mut element.kind {
+            for constraint in table
                 .constraints
                 .iter_mut()
                 .filter(|c| c.kind == ConstraintKind::ForeignKey && c.referenced_fields.is_empty())
             {
-                if let Some(pk) = c.references.and_then(|r| pks.get(&r)) {
-                    c.referenced_fields = pk.clone();
+                if let Some(pk) = constraint.references.and_then(|r| pks.get(&r)) {
+                    constraint.referenced_fields = pk.clone();
                 }
             }
         }
     }
     for (child, ci, parent, spec) in fk_lines {
-        let saved = b.diagram.get(child).and_then(|e| e.table()).cloned();
-        let made = edit::connect_tables(&mut b.diagram, child, parent);
-        if let (Some(saved), Some(ElementKind::Table(t))) =
-            (saved, b.diagram.get_mut(child).map(|e| &mut e.kind))
+        let saved = builder.diagram.get(child).and_then(|e| e.table()).cloned();
+        let made = edit::connect_tables(&mut builder.diagram, child, parent);
+        if let (Some(saved), Some(ElementKind::Table(table))) =
+            (saved, builder.diagram.get_mut(child).map(|e| &mut e.kind))
         {
-            *t = saved;
+            *table = saved;
         }
         let Ok(made) = made else { continue };
         let (line, c_child, c_parent) = (made[0], made[1], made[2]);
-        let (a, p) = match spec {
-            LineSpec::Cards(a, card) => (a, card),
+        let (child_card, parent_card) = match spec {
+            LineSpec::Cards(child_card, parent_card) => (child_card, parent_card),
             _ => (Card::ZeroMany, Card::OneOne),
         };
-        b.set_card(c_child, a, "");
-        b.set_card(c_parent, p, "");
-        if let Some(ElementKind::Table(table)) = b.diagram.get_mut(child).map(|e| &mut e.kind) {
+        builder.set_card(c_child, child_card, "");
+        builder.set_card(c_parent, parent_card, "");
+        if let Some(ElementKind::Table(table)) = builder.diagram.get_mut(child).map(|e| &mut e.kind)
+        {
             if let Some(constraint) = table.constraints.get_mut(ci) {
                 constraint.line = Some(line);
             }
@@ -244,13 +252,13 @@ pub(super) fn build_logical(b: &mut B, model: &Model) {
             cards,
         } = decl
         {
-            let (Some(x), Some(y)) = (b.table(name), b.table(bn)) else {
+            let (Some(from), Some(to)) = (builder.table(name), builder.table(bn)) else {
                 continue;
             };
-            let element_id = add_line(&mut b.diagram, x, y, true);
+            let element_id = add_line(&mut builder.diagram, from, to, true);
             if let Some((ca, cb)) = cards {
-                add_card(&mut b.diagram, element_id, *ca, false);
-                add_card(&mut b.diagram, element_id, *cb, true);
+                add_card(&mut builder.diagram, element_id, *ca, false);
+                add_card(&mut builder.diagram, element_id, *cb, true);
             }
         }
     }

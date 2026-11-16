@@ -27,20 +27,24 @@ pub(super) fn add_columns<'a>(
     let pg = parsed.dialect() == Dialect::PostgreSql;
     let model = |name: &str| parsed.models.iter().find(|m| m.name == name);
     let enum_of = |name: &str| parsed.enums.iter().find(|e| e.name == name);
-    for f in &p_model.fields {
-        let is_relation = model(&f.ty).is_some();
+    for p_field in &p_model.fields {
+        let is_relation = model(&p_field.ty).is_some();
         if is_relation {
             continue;
         }
         let mut extra: Vec<String> = Vec::new();
-        let mut data_type = field_type(parsed, p_model, f, &mut extra, used_enums, warnings);
+        let mut data_type = field_type(parsed, p_model, p_field, &mut extra, used_enums, warnings);
         let mut default = None;
         let mut notes: Vec<String> = Vec::new();
-        if let Some(d) = f.attr("default") {
-            let text = d.arg("value", Some(0)).unwrap_or("").trim().to_string();
+        if let Some(default_attr) = p_field.attr("default") {
+            let text = default_attr
+                .arg("value", Some(0))
+                .unwrap_or("")
+                .trim()
+                .to_string();
             match text.as_str() {
                 "autoincrement()" if pg => {
-                    data_type = if f.ty == "BigInt" {
+                    data_type = if p_field.ty == "BigInt" {
                         "BIGSERIAL".into()
                     } else {
                         "SERIAL".into()
@@ -74,25 +78,25 @@ pub(super) fn add_columns<'a>(
                     default = Some(format!("'{}'", unquote(&text).replace('\'', "''")))
                 }
                 _ if text.starts_with('[') => {}
-                _ if enum_of(&f.ty).is_some() => default = Some(format!("'{text}'")),
+                _ if enum_of(&p_field.ty).is_some() => default = Some(format!("'{text}'")),
                 _ => default = Some(text.clone()),
             }
         }
-        if f.attr("updatedAt").is_some() {
+        if p_field.attr("updatedAt").is_some() {
             notes.push("updated by Prisma (@updatedAt)".into());
         }
-        if f.list {
+        if p_field.list {
             data_type.push_str("[]");
             if !pg {
                 warnings.push(tr!(
                     "reverse.prisma.scalar_list",
-                    line = f.line,
+                    line = p_field.line,
                     model = p_model.name,
-                    field = f.name
+                    field = p_field.name
                 ));
             }
         }
-        let mut comment = f.doc.clone();
+        let mut comment = p_field.doc.clone();
         if !notes.is_empty() {
             if !comment.is_empty() {
                 comment.push('\n');
@@ -100,29 +104,29 @@ pub(super) fn add_columns<'a>(
             comment.push_str(&notes.join("; "));
         }
         schema_table.columns.push(SchemaColumn {
-            name: f.db_name(),
+            name: p_field.db_name(),
             data_type,
-            nullable: f.optional,
+            nullable: p_field.optional,
             default,
             extra: extra.join(" "),
             comment,
         });
-        if let Some(a) = f.attr("id") {
+        if let Some(id_attr) = p_field.attr("id") {
             schema_table.primary_key = Some(KeyDef {
-                name: a.arg("map", None).map(unquote).unwrap_or_default(),
-                columns: vec![f.db_name()],
+                name: id_attr.arg("map", None).map(unquote).unwrap_or_default(),
+                columns: vec![p_field.db_name()],
             });
         }
-        if let Some(attr) = f.attr("unique") {
+        if let Some(attr) = p_field.attr("unique") {
             schema_table.uniques.push(KeyDef {
                 name: attr.arg("map", None).map(unquote).unwrap_or_default(),
-                columns: vec![f.db_name()],
+                columns: vec![p_field.db_name()],
             });
         }
     }
 }
 
-/// SQL type of field `f`: native `@db.*` attribute, enum, Prisma scalar, `Unsupported(...)`, or the raw type with a warning.
+/// SQL type of field `p_field`: native `@db.*` attribute, enum, Prisma scalar, `Unsupported(...)`, or the raw type with a warning.
 ///
 /// An enum adds its `CHECK` constraint to `extra` and is recorded in `used_enums`.
 fn field_type<'a>(
@@ -140,7 +144,7 @@ fn field_type<'a>(
         if !used_enums.contains(&p_enum.name.as_str()) {
             used_enums.push(&p_enum.name);
         }
-        let n = p_enum
+        let width = p_enum
             .values
             .iter()
             .map(|v| v.chars().count())
@@ -157,7 +161,7 @@ fn field_type<'a>(
             p_field.db_name(),
             vals.join(", ")
         ));
-        return format!("VARCHAR({n})");
+        return format!("VARCHAR({width})");
     }
     if SCALARS.contains(&p_field.ty.as_str()) {
         return scalar_type(&p_field.ty, parsed.dialect());

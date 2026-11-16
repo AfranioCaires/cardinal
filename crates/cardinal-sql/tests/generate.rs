@@ -11,9 +11,9 @@ fn gen(diagram: &cardinal_core::Diagram, dialect: Dialect) -> cardinal_sql::Ddl 
 }
 
 fn person() -> cardinal_core::Diagram {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "Person",
         vec![
             f("id", "SERIAL"),
@@ -32,7 +32,7 @@ fn person() -> cardinal_core::Diagram {
         ],
         vec![pk(&[0]), uq(&[2])],
     );
-    d
+    model
 }
 
 #[test]
@@ -87,15 +87,15 @@ fn generic_keeps_types_as_typed() {
 
 #[test]
 fn auto_increment_per_dialect() {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "T",
         vec![fc("id", "INT", "NOT NULL AUTO_INCREMENT")],
         vec![pk(&[0])],
     );
     let col = |dialect| {
-        gen(&d, dialect)
+        gen(&model, dialect)
             .text
             .lines()
             .nth(3)
@@ -130,14 +130,14 @@ fn auto_increment_per_dialect() {
 
 #[test]
 fn sqlite_auto_increment_needs_single_pk() {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "T",
         vec![f("id", "SERIAL"), f("b", "INT")],
         vec![pk(&[0, 1])],
     );
-    let ddl = gen(&d, Dialect::Sqlite);
+    let ddl = gen(&model, Dialect::Sqlite);
     assert!(
         ddl.text
             .contains("    id INTEGER,\n    b INTEGER,\n    PRIMARY KEY (id, b)"),
@@ -152,14 +152,14 @@ fn sqlite_auto_increment_needs_single_pk() {
 
 #[test]
 fn missing_type_is_an_error() {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "T",
         vec![f("id", "INT"), f("x", "")],
         vec![pk(&[0])],
     );
-    let ddl = gen(&d, Dialect::PostgreSql);
+    let ddl = gen(&model, Dialect::PostgreSql);
     assert!(ddl.text.contains("    x\n"));
     assert!(ddl
         .problems
@@ -169,9 +169,9 @@ fn missing_type_is_an_error() {
 
 #[test]
 fn no_pk_and_no_fields() {
-    let mut d = diagram();
-    let id = table(&mut d, "Empty", vec![], vec![]);
-    let ddl = gen(&d, Dialect::MySql);
+    let mut model = diagram();
+    let id = table(&mut model, "Empty", vec![], vec![]);
+    let ddl = gen(&model, Dialect::MySql);
     assert!(ddl.problems.iter().any(|p| p.element == id
         && p.severity == Severity::Error
         && p.message.contains("has no fields")));
@@ -182,25 +182,25 @@ fn no_pk_and_no_fields() {
 }
 
 fn order_customer() -> cardinal_core::Diagram {
-    let mut d = diagram();
+    let mut model = diagram();
     let order = table(
-        &mut d,
+        &mut model,
         "Purchase",
         vec![f("number", "INT"), f("customer", "INT")],
         vec![pk(&[0])],
     );
     let customer = table(
-        &mut d,
+        &mut model,
         "Customer",
         vec![f("code", "INT"), f("name", "VARCHAR(80)")],
         vec![pk(&[0])],
     );
-    table_mut(&mut d, order).constraints.push(fk_actions(
+    table_mut(&mut model, order).constraints.push(fk_actions(
         fk(&[1], customer, &[0]),
         "CASCADE",
         "RESTRICT",
     ));
-    d
+    model
 }
 
 #[test]
@@ -314,48 +314,50 @@ fn fk_type_mismatch_uses_canonical_types() {
 
 #[test]
 fn fk_cycles_and_self_reference() {
-    let mut d = diagram();
-    let a = table(
-        &mut d,
+    let mut model = diagram();
+    let table_a = table(
+        &mut model,
         "A",
         vec![f("id", "INT"), f("b", "INT"), f("parent", "INT")],
         vec![pk(&[0])],
     );
-    let element_id = table(
-        &mut d,
+    let table_b = table(
+        &mut model,
         "B",
         vec![f("id", "INT"), f("a", "INT")],
         vec![pk(&[0])],
     );
-    table_mut(&mut d, a)
+    table_mut(&mut model, table_a)
         .constraints
-        .push(fk(&[1], element_id, &[0]));
-    table_mut(&mut d, a).constraints.push(fk(&[2], a, &[0]));
-    table_mut(&mut d, element_id)
+        .push(fk(&[1], table_b, &[0]));
+    table_mut(&mut model, table_a)
         .constraints
-        .push(fk(&[1], a, &[0]));
+        .push(fk(&[2], table_a, &[0]));
+    table_mut(&mut model, table_b)
+        .constraints
+        .push(fk(&[1], table_a, &[0]));
     for dialect in Dialect::ALL {
-        let ddl = gen(&d, dialect);
+        let ddl = gen(&model, dialect);
         assert_eq!(ddl.text.matches("CREATE TABLE").count(), 2, "{dialect:?}");
         let fks = ddl.text.matches("FOREIGN KEY").count();
         assert_eq!(fks, 3, "{dialect:?}");
     }
-    snapshot("gen_cycle_sqlite", &gen(&d, Dialect::Sqlite).text);
+    snapshot("gen_cycle_sqlite", &gen(&model, Dialect::Sqlite).text);
     let opts = Options {
         include_drop: true,
         ..Default::default()
     };
     snapshot(
         "gen_cycle_drop_sql_server",
-        &generate(&d, Dialect::SqlServer, &opts).text,
+        &generate(&model, Dialect::SqlServer, &opts).text,
     );
 }
 
 #[test]
 fn identifiers_are_quoted_only_when_needed() {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "Order",
         vec![
             f("User", "INT"),
@@ -365,7 +367,7 @@ fn identifiers_are_quoted_only_when_needed() {
         vec![pk(&[0])],
     );
     let line = |dialect| {
-        gen(&d, dialect)
+        gen(&model, dialect)
             .text
             .lines()
             .skip(2)
@@ -384,9 +386,9 @@ fn identifiers_are_quoted_only_when_needed() {
 
 #[test]
 fn named_and_composite_keys() {
-    let mut d = diagram();
+    let mut model = diagram();
     table(
-        &mut d,
+        &mut model,
         "Item",
         vec![f("a", "INT"), f("b", "INT"), f("c", "INT"), f("e", "INT")],
         vec![
@@ -398,18 +400,18 @@ fn named_and_composite_keys() {
     for dialect in Dialect::ALL {
         snapshot(
             &format!("gen_keys_{}", dialect.name()),
-            &gen(&d, dialect).text,
+            &gen(&model, dialect).text,
         );
     }
-    let pg = gen(&d, Dialect::PostgreSql).text;
+    let pg = gen(&model, Dialect::PostgreSql).text;
     assert!(pg.contains("    CONSTRAINT PK_Item PRIMARY KEY (a, b),\n    CONSTRAINT UQ_C UNIQUE (c),\n    UNIQUE (c, e)\n);"), "{pg}");
 }
 
 #[test]
 fn schema_and_name_prefix() {
-    let d = order_customer();
+    let model = order_customer();
     let with = |prefix: &str, separator: Option<&str>| {
-        let mut diagram = d.clone();
+        let mut diagram = model.clone();
         diagram
             .extra
             .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), prefix.into());

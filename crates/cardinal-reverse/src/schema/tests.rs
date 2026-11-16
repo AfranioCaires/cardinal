@@ -1,10 +1,10 @@
 use super::*;
 use cardinal_core::model::*;
 
-fn col(n: &str, text: &str, nullable: bool) -> SchemaColumn {
+fn col(name: &str, text: &str, nullable: bool) -> SchemaColumn {
     SchemaColumn {
         nullable,
-        ..SchemaColumn::new(n, text)
+        ..SchemaColumn::new(name, text)
     }
 }
 
@@ -80,7 +80,7 @@ fn builds_tables_keys_and_lines() {
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
-            ElementKind::Cardinality(c) => Some((c.card, c.at_b)),
+            ElementKind::Cardinality(cardinality) => Some((cardinality.card, cardinality.at_b)),
             _ => None,
         })
         .collect();

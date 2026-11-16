@@ -26,15 +26,19 @@ pub(super) fn perr(line: usize, message: impl Into<String>) -> NormalizeError {
 }
 
 fn parse_side(src: &str, line: usize, side: &str) -> Result<Attrs, NormalizeError> {
-    let t = src.trim();
-    let braced = t.starts_with('{');
-    if braced != t.ends_with('}') {
+    let trimmed = src.trim();
+    let braced = trimmed.starts_with('{');
+    if braced != trimmed.ends_with('}') {
         return Err(perr(
             line,
             tr!("analysis.normalize.parse_unbalanced", side = side),
         ));
     }
-    let inner = if braced { &t[1..t.len() - 1] } else { t };
+    let inner = if braced {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed
+    };
     if inner.contains(['{', '}']) {
         return Err(perr(
             line,
@@ -83,56 +87,59 @@ pub fn parse(text: &str) -> Result<Schema, NormalizeError> {
     let mut header: Option<Attrs> = None;
     let mut fds = Vec::new();
     for (i, raw) in text.lines().enumerate() {
-        let n = i + 1;
-        let l = raw.trim();
-        if l.is_empty() || l.starts_with('#') || l.starts_with("//") {
+        let line = i + 1;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
             continue;
         }
-        let text = l.replace('→', "->");
+        let text = trimmed.replace('→', "->");
         let parts: Vec<&str> = text.split("->").collect();
         match parts.len() {
             1 => {
-                let (Some(o), true) = (text.find('('), text.ends_with(')')) else {
-                    return Err(perr(n, tr!("analysis.normalize.parse_expected_fd")));
+                let (Some(open_paren), true) = (text.find('('), text.ends_with(')')) else {
+                    return Err(perr(line, tr!("analysis.normalize.parse_expected_fd")));
                 };
                 if header.is_some() || !fds.is_empty() {
-                    return Err(perr(n, tr!("analysis.normalize.parse_header_order")));
+                    return Err(perr(line, tr!("analysis.normalize.parse_header_order")));
                 }
-                let nm = text[..o].trim();
+                let nm = text[..open_paren].trim();
                 if nm.is_empty() {
-                    return Err(perr(n, tr!("analysis.normalize.parse_missing_table_name")));
+                    return Err(perr(
+                        line,
+                        tr!("analysis.normalize.parse_missing_table_name"),
+                    ));
                 }
                 let attrs = parse_side(
-                    &text[o + 1..text.len() - 1],
-                    n,
+                    &text[open_paren + 1..text.len() - 1],
+                    line,
                     tr!("analysis.normalize.side_list"),
                 )?;
                 if attrs.is_empty() {
-                    return Err(perr(n, tr!("analysis.normalize.parse_needs_attribute")));
+                    return Err(perr(line, tr!("analysis.normalize.parse_needs_attribute")));
                 }
                 name = Some(nm.to_string());
                 header = Some(attrs);
             }
             2 => {
-                let lhs = parse_side(parts[0], n, tr!("analysis.normalize.side_left"))?;
-                let rhs = parse_side(parts[1], n, tr!("analysis.normalize.side_right"))?;
+                let lhs = parse_side(parts[0], line, tr!("analysis.normalize.side_left"))?;
+                let rhs = parse_side(parts[1], line, tr!("analysis.normalize.side_right"))?;
                 if rhs.is_empty() {
-                    return Err(perr(n, tr!("analysis.normalize.parse_missing_rhs")));
+                    return Err(perr(line, tr!("analysis.normalize.parse_missing_rhs")));
                 }
                 if lhs.is_empty() && !parts[0].trim().starts_with('{') {
-                    return Err(perr(n, tr!("analysis.normalize.parse_missing_lhs")));
+                    return Err(perr(line, tr!("analysis.normalize.parse_missing_lhs")));
                 }
                 if let Some(h) = &header {
                     if let Some(text) = lhs.iter().chain(&rhs).find(|a| !h.contains(*a)) {
                         return Err(perr(
-                            n,
+                            line,
                             tr!("analysis.normalize.parse_not_in_list", name = text),
                         ));
                     }
                 }
                 fds.push(Fd { lhs, rhs });
             }
-            _ => return Err(perr(n, tr!("analysis.normalize.parse_one_arrow"))),
+            _ => return Err(perr(line, tr!("analysis.normalize.parse_one_arrow"))),
         }
     }
     let attrs = header.unwrap_or_else(|| attributes_of(&fds));

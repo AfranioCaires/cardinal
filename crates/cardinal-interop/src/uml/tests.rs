@@ -8,8 +8,8 @@ fn shape(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> Element
     element_id
 }
 
-fn link(diagram: &mut Diagram, a: ElementId, b: ElementId, relation: Relation) -> ElementId {
-    let element_id = connect_shapes(diagram, a, b).unwrap()[0];
+fn link(diagram: &mut Diagram, from: ElementId, to: ElementId, relation: Relation) -> ElementId {
+    let element_id = connect_shapes(diagram, from, to).unwrap()[0];
     relation.apply(diagram.get_mut(element_id).unwrap());
     element_id
 }
@@ -38,12 +38,18 @@ fn class_diagram_exports_members_and_relationships() {
     line.a.label = "0..*".into();
     line.line_end.label = "1".into();
 
-    let m = super::mermaid(&diagram).unwrap();
-    assert!(m.starts_with("classDiagram\n"), "{m}");
-    assert!(m.contains("    <<abstract>> Shape\n"), "{m}");
-    assert!(m.contains("    Shape : + area(): Float\n"), "{m}");
-    assert!(m.contains("Shape <|-- Circle\n"), "{m}");
-    assert!(m.contains("Canvas \"1\" *-- \"0..*\" Shape\n"), "{m}");
+    let mermaid = super::mermaid(&diagram).unwrap();
+    assert!(mermaid.starts_with("classDiagram\n"), "{mermaid}");
+    assert!(mermaid.contains("    <<abstract>> Shape\n"), "{mermaid}");
+    assert!(
+        mermaid.contains("    Shape : + area(): Float\n"),
+        "{mermaid}"
+    );
+    assert!(mermaid.contains("Shape <|-- Circle\n"), "{mermaid}");
+    assert!(
+        mermaid.contains("Canvas \"1\" *-- \"0..*\" Shape\n"),
+        "{mermaid}"
+    );
 
     let text = super::plantuml(&diagram).unwrap();
     assert!(
@@ -88,19 +94,22 @@ fn sequence_steps_follow_height_and_fragments_wrap_them() {
         (server, client, Relation::Reply, 320.0, "ok"),
         (client, server, Relation::SyncMessage, 150.0, "get()"),
     ];
-    for (a, b, relation, y, text) in messages {
-        let element_id = link(&mut diagram, a, b, relation);
+    for (from, to, relation, y, text) in messages {
+        let element_id = link(&mut diagram, from, to, relation);
         let element = diagram.get_mut(element_id).unwrap();
         element.text = text.into();
         set_message_height(element, y);
     }
 
-    let m = super::mermaid(&diagram).unwrap();
-    let get = m.find("Client->>Server: get()").expect(&m);
-    let open = m.find("loop retry").expect(&m);
-    let reply = m.find("Server-->>Client: ok").expect(&m);
-    assert!(get < open && open < reply, "{m}");
-    assert!(m.contains("participant Client as :Client\n"), "{m}");
+    let mermaid = super::mermaid(&diagram).unwrap();
+    let get = mermaid.find("Client->>Server: get()").expect(&mermaid);
+    let open = mermaid.find("loop retry").expect(&mermaid);
+    let reply = mermaid.find("Server-->>Client: ok").expect(&mermaid);
+    assert!(get < open && open < reply, "{mermaid}");
+    assert!(
+        mermaid.contains("participant Client as :Client\n"),
+        "{mermaid}"
+    );
 
     let text = super::plantuml(&diagram).unwrap();
     assert!(

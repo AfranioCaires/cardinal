@@ -5,16 +5,16 @@ impl Workspace {
     pub(super) fn thread(
         &self,
         tokens: &Tokens,
-        c: &Comment,
+        comment: &Comment,
         replies: &[&Comment],
         element: Option<String>,
         show_element: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = c.id;
-        let resolved = c.resolved;
-        let el = c.element;
-        let entry = |c: &Comment| {
+        let id = comment.id;
+        let resolved = comment.resolved;
+        let el = comment.element;
+        let entry = |comment: &Comment| {
             div()
                 .flex()
                 .flex_col()
@@ -28,16 +28,16 @@ impl Workspace {
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(tokens.text)
-                                .child(SharedString::from(if c.author.is_empty() {
+                                .child(SharedString::from(if comment.author.is_empty() {
                                     tr!("comments.anonymous").to_string()
                                 } else {
-                                    c.author.clone()
+                                    comment.author.clone()
                                 })),
                         )
                         .child(
                             div()
                                 .text_color(tokens.text_faint)
-                                .child(SharedString::from(when(&c.created))),
+                                .child(SharedString::from(when(&comment.created))),
                         ),
                 )
                 .child(
@@ -48,7 +48,7 @@ impl Workspace {
                         } else {
                             tokens.text
                         })
-                        .child(SharedString::from(c.text.clone())),
+                        .child(SharedString::from(comment.text.clone())),
                 )
         };
         let hov = tokens.hover;
@@ -78,14 +78,14 @@ impl Workspace {
                         .child(SharedString::from(name)),
                 )
             })
-            .child(entry(c));
-        for r in replies {
+            .child(entry(comment));
+        for reply in replies {
             card = card.child(
                 div()
                     .pl(px(10.0))
                     .border_l_2()
                     .border_color(tokens.hairline_strong)
-                    .child(entry(r)),
+                    .child(entry(reply)),
             );
         }
         card.child(

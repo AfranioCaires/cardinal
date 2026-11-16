@@ -21,15 +21,15 @@ impl Workspace {
             .gap(px(12.0))
             .min_w(px(0.0))
             .overflow_hidden();
-        if let Some(d) = doc {
+        if let Some(doc) = doc {
             left = left.child(
                 div()
                     .flex_none()
                     .whitespace_nowrap()
                     .text_color(tokens.text_muted)
-                    .child(SharedString::from(d.diagram.kind.label().to_string())),
+                    .child(SharedString::from(doc.diagram.kind.label().to_string())),
             );
-            if let Some(import_origin) = &d.imported {
+            if let Some(import_origin) = &doc.imported {
                 left = left.child(
                     div()
                         .flex_none()
@@ -42,18 +42,18 @@ impl Workspace {
                         .child(SharedString::from(import_origin.label.clone())),
                 );
             }
-            let n = d.selection.len();
-            let one = match d.selection[..] {
-                [id] => d.diagram.get(id),
+            let count = doc.selection.len();
+            let one = match doc.selection[..] {
+                [id] => doc.diagram.get(id),
                 _ => None,
             };
             let label = match one {
-                Some(e) => {
-                    let name = e.text.trim().lines().next().unwrap_or("").trim();
-                    let owner = d
+                Some(element) => {
+                    let name = element.text.trim().lines().next().unwrap_or("").trim();
+                    let owner = doc
                         .diagram
-                        .attribute_owner(e.id)
-                        .and_then(|o| d.diagram.get(o))
+                        .attribute_owner(element.id)
+                        .and_then(|o| doc.diagram.get(o))
                         .map(|o| tr!("shell.owner_suffix", name = o.text.trim()))
                         .unwrap_or_default();
                     let edit = if self.settings.side_hidden {
@@ -61,14 +61,14 @@ impl Workspace {
                     } else {
                         ""
                     };
-                    let what = e.kind.label();
+                    let what = element.kind.label();
                     if name.is_empty() || name.eq_ignore_ascii_case(what) {
                         Some(format!("{what}{owner}{edit}"))
                     } else {
                         Some(format!("{what} {name}{owner}{edit}"))
                     }
                 }
-                None if n > 1 => Some(tr!("shell.selected_n", n = n)),
+                None if count > 1 => Some(tr!("shell.selected_n", n = count)),
                 None => None,
             };
             if let Some(label) = label {
@@ -98,8 +98,8 @@ impl Workspace {
             }
         }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
-        if let Some(d) = doc {
-            if let Some(at) = self.last_autosave.filter(|_| d.dirty) {
+        if let Some(doc) = doc {
+            if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {
                 let secs = at.elapsed().as_secs();
                 right = right.child(
                     div()
@@ -111,7 +111,7 @@ impl Workspace {
                         })),
                 );
             }
-            let count = d
+            let count = doc
                 .diagram
                 .elements
                 .iter()
@@ -177,7 +177,7 @@ impl Workspace {
                         gpui_component::tooltip::Tooltip::new(tr!("shell.fit_tip")).build(w, cx)
                     })
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_fit(cx)))
-                    .child(SharedString::from(format!("{:.0}%", d.zoom * 100.0))),
+                    .child(SharedString::from(format!("{:.0}%", doc.zoom * 100.0))),
             );
         }
         div()

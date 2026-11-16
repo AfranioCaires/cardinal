@@ -4,10 +4,10 @@ use cardinal_i18n::tr;
 use super::{boxed, elbow, link, shape, square};
 
 /// A flowchart that starts, does a step, asks a question, and on yes does a step and ends, or on no does
-/// another step and joins the end. `t` holds the start, first step, question, yes step, no step, end, and the
+/// another step and joins the end. `texts` holds the start, first step, question, yes step, no step, end, and the
 /// yes and no answers.
-fn decision_flow(t: [&str; 8]) -> Diagram {
-    let [start, first, question, yes_step, no_step, end, yes, no] = t;
+fn decision_flow(texts: [&str; 8]) -> Diagram {
+    let [start, first, question, yes_step, no_step, end, yes, no] = texts;
     let mut diagram = Diagram::new(DiagramKind::Flowchart, "");
     let start = shape(&mut diagram, "flow_terminator", 300.0, 40.0, start);
     let first = shape(&mut diagram, "flow_process", 300.0, 130.0, first);
@@ -60,10 +60,10 @@ pub fn password_reset() -> Diagram {
 }
 
 /// A state machine of two states in a row, a choice, and two outcomes, one final and one that loops back to the
-/// first state. `t` holds the two states, the two outcomes, the event between the states, the event into the
+/// first state. `texts` holds the two states, the two outcomes, the event between the states, the event into the
 /// choice, the two guards, and the event that loops back.
-fn review_loop(t: [&str; 9]) -> Diagram {
-    let [first, second, done, back, go, decide, ok, not_ok, again] = t;
+fn review_loop(texts: [&str; 9]) -> Diagram {
+    let [first, second, done, back, go, decide, ok, not_ok, again] = texts;
     let mut diagram = Diagram::new(DiagramKind::State, "");
     let initial = shape(&mut diagram, "uml_initial_state", 40.0, 130.0, "");
     let first = shape(&mut diagram, "uml_state", 160.0, 130.0, first);

@@ -48,8 +48,8 @@ impl Workspace {
             ui::segmented(tokens, "feature-status", &names, at, move |i, _, cx| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
-                        this.edit_one(tr!("inspector.status"), cx, |d, id| {
-                            if let Some(element) = d.get_mut(id) {
+                        this.edit_one(tr!("inspector.status"), cx, |diagram, id| {
+                            if let Some(element) = diagram.get_mut(id) {
                                 Status::ALL[i].store(&mut element.extra);
                             }
                         })
@@ -64,16 +64,16 @@ impl Workspace {
     pub(super) fn section_tree_direction(
         &self,
         tokens: &Tokens,
-        d: &Diagram,
+        current: &Diagram,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if d.kind == DiagramKind::MindMap {
-            return self.section_mind_layout(tokens, d, cx);
+        if current.kind == DiagramKind::MindMap {
+            return self.section_mind_layout(tokens, current, cx);
         }
-        if d.kind.spec().layout != cardinal_core::kinds::Layout::Itself {
+        if current.kind.spec().layout != cardinal_core::kinds::Layout::Itself {
             return Vec::new();
         }
-        let down = extra::tree_down(&d.extra);
+        let down = extra::tree_down(&current.extra);
         let ent = cx.entity().downgrade();
         vec![
             row(
@@ -87,11 +87,11 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(ent) = ent.upgrade() {
                             ent.update(cx, |this, cx| {
-                                this.edit_doc(tr!("inspector.tree_direction"), cx, |d| {
-                                    extra::set_tree_down(&mut d.extra, i == 1);
+                                this.edit_doc(tr!("inspector.tree_direction"), cx, |diagram| {
+                                    extra::set_tree_down(&mut diagram.extra, i == 1);
                                     // Picking a direction lays the diagram out again, even after nodes were moved by hand.
-                                    extra::set_manual_layout(&mut d.extra, false);
-                                    cardinal_layout::keep_arranged(d);
+                                    extra::set_manual_layout(&mut diagram.extra, false);
+                                    cardinal_layout::keep_arranged(diagram);
                                 })
                             });
                         }
@@ -99,7 +99,7 @@ impl Workspace {
                 ),
             )
             .into_any_element(),
-            self.layout_mode_row(tokens, d, cx),
+            self.layout_mode_row(tokens, current, cx),
         ]
     }
 
@@ -123,10 +123,10 @@ impl Workspace {
                 move |i, _, cx| {
                     if let Some(ent) = ent.upgrade() {
                         ent.update(cx, |this, cx| {
-                            this.edit_doc(tr!("inspector.layout_mode"), cx, |d| {
-                                extra::set_manual_layout(&mut d.extra, i == 1);
+                            this.edit_doc(tr!("inspector.layout_mode"), cx, |diagram| {
+                                extra::set_manual_layout(&mut diagram.extra, i == 1);
                                 if i != 1 {
-                                    cardinal_layout::keep_arranged(d);
+                                    cardinal_layout::keep_arranged(diagram);
                                 }
                             })
                         });
@@ -141,10 +141,10 @@ impl Workspace {
     fn section_mind_layout(
         &self,
         tokens: &Tokens,
-        d: &Diagram,
+        current: &Diagram,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let right = extra::mind_right(&d.extra);
+        let right = extra::mind_right(&current.extra);
         let ent = cx.entity().downgrade();
         vec![
             row(
@@ -158,11 +158,11 @@ impl Workspace {
                     move |i, _, cx| {
                         if let Some(ent) = ent.upgrade() {
                             ent.update(cx, |this, cx| {
-                                this.edit_doc(tr!("inspector.mind_layout"), cx, |d| {
-                                    extra::set_mind_right(&mut d.extra, i == 1);
+                                this.edit_doc(tr!("inspector.mind_layout"), cx, |diagram| {
+                                    extra::set_mind_right(&mut diagram.extra, i == 1);
                                     // Picking a direction lays the diagram out again, even after nodes were moved by hand.
-                                    extra::set_manual_layout(&mut d.extra, false);
-                                    cardinal_layout::keep_arranged(d);
+                                    extra::set_manual_layout(&mut diagram.extra, false);
+                                    cardinal_layout::keep_arranged(diagram);
                                 })
                             });
                         }
@@ -170,7 +170,7 @@ impl Workspace {
                 ),
             )
             .into_any_element(),
-            self.layout_mode_row(tokens, d, cx),
+            self.layout_mode_row(tokens, current, cx),
         ]
     }
 }

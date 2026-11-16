@@ -209,10 +209,14 @@ impl Workspace {
         };
         let entries = self.menu_entries(app_menu.which);
         let step = |from: usize, up: bool| {
-            let n = entries.len();
+            let count = entries.len();
             let mut i = from;
-            for _ in 0..n {
-                i = if up { (i + n - 1) % n } else { (i + 1) % n };
+            for _ in 0..count {
+                i = if up {
+                    (i + count - 1) % count
+                } else {
+                    (i + 1) % count
+                };
                 if entries[i].selectable() {
                     return i;
                 }
@@ -232,8 +236,8 @@ impl Workspace {
             }
             ("down", Some((s, k))) => app_menu.sub = Some((s, (k + 1) % sub_len(s).max(1))),
             ("up", Some((s, k))) => {
-                let n = sub_len(s).max(1);
-                app_menu.sub = Some((s, (k + n - 1) % n));
+                let count = sub_len(s).max(1);
+                app_menu.sub = Some((s, (k + count - 1) % count));
             }
             ("down", None) => app_menu.sel = step(app_menu.sel, false),
             ("up", None) => app_menu.sel = step(app_menu.sel, true),

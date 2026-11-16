@@ -136,14 +136,16 @@ mod tests {
         let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
         let image = edit::create_picture(&mut diagram, pic, at, (40.0, 40.0));
         let of = |id| Offer::of(diagram.get(id).unwrap(), diagram.kind);
-        let b = of(bucket);
-        assert!(b.fill && b.border && b.looks && !b.line);
-        assert_eq!(b.service, Some(bucket));
-        let i = of(icon);
-        assert!(!i.fill && !i.border && i.service == Some(icon));
+        let bucket_offer = of(bucket);
+        assert!(
+            bucket_offer.fill && bucket_offer.border && bucket_offer.looks && !bucket_offer.line
+        );
+        assert_eq!(bucket_offer.service, Some(bucket));
+        let icon_offer = of(icon);
+        assert!(!icon_offer.fill && !icon_offer.border && icon_offer.service == Some(icon));
         let offer = of(image);
         assert!(offer.border && !offer.fill && !offer.looks && offer.corners == Some(false));
-        let both = b.and(offer);
+        let both = bucket_offer.and(offer);
         assert!(both.border && !both.fill && both.corners.is_none() && both.service.is_none());
     }
 }

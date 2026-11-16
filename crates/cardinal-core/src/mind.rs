@@ -31,32 +31,28 @@ pub fn is_topic(element: &Element) -> bool {
 /// the first parent found; lines that would close a cycle are ignored.
 pub fn parents(diagram: &Diagram) -> HashMap<ElementId, ElementId> {
     let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
-    for l in diagram.elements.iter().filter_map(|e| e.line()) {
-        let (Some(a), Some(element_id)) = (l.a.element, l.line_end.element) else {
+    for line in diagram.elements.iter().filter_map(|e| e.line()) {
+        let (Some(from), Some(to)) = (line.a.element, line.line_end.element) else {
             continue;
         };
-        let topics = [a, element_id]
+        let topics = [from, to]
             .iter()
             .all(|id| diagram.get(*id).is_some_and(is_topic));
-        if topics
-            && a != element_id
-            && !parent.contains_key(&element_id)
-            && !descends(&parent, a, element_id)
-        {
-            parent.insert(element_id, a);
+        if topics && from != to && !parent.contains_key(&to) && !descends(&parent, from, to) {
+            parent.insert(to, from);
         }
     }
     parent
 }
 
-/// Whether `a` is `b` or sits below it under `parent`.
-fn descends(parent: &HashMap<ElementId, ElementId>, a: ElementId, element_id: ElementId) -> bool {
-    let mut at = Some(a);
-    while let Some(x) = at {
-        if x == element_id {
+/// Whether `topic` is `ancestor` or sits below it under `parent`.
+fn descends(parent: &HashMap<ElementId, ElementId>, topic: ElementId, ancestor: ElementId) -> bool {
+    let mut at = Some(topic);
+    while let Some(current) = at {
+        if current == ancestor {
             return true;
         }
-        at = parent.get(&x).copied();
+        at = parent.get(&current).copied();
     }
     false
 }
@@ -139,9 +135,11 @@ fn lighter_side_is_right(
 ) -> bool {
     let rc = diagram.get(root).map_or(0.0, |e| e.bounds.center().x);
     let mut count = [0usize; 2];
-    for c in children(diagram, links, root) {
-        let on_right = diagram.get(c).is_some_and(|e| e.bounds.center().x >= rc);
-        count[on_right as usize] += subtree(links, c).len();
+    for child in children(diagram, links, root) {
+        let on_right = diagram
+            .get(child)
+            .is_some_and(|e| e.bounds.center().x >= rc);
+        count[on_right as usize] += subtree(links, child).len();
     }
     count[1] <= count[0]
 }
@@ -161,16 +159,19 @@ pub fn set_collapsed(diagram: &mut Diagram, id: ElementId, collapsed: bool) {
         .map(|e| e.id)
         .collect();
     let mark = id.0.to_string();
-    for x in below.iter().chain(&lines) {
-        let Some(e) = diagram.get_mut(*x) else {
+    for hidden in below.iter().chain(&lines) {
+        let Some(element) = diagram.get_mut(*hidden) else {
             continue;
         };
         if collapsed {
-            e.extra.entry(FOLDED.into()).or_insert_with(|| mark.clone());
+            element
+                .extra
+                .entry(FOLDED.into())
+                .or_insert_with(|| mark.clone());
             continue;
         }
-        if e.extra.get(FOLDED) == Some(&mark) {
-            e.extra.remove(FOLDED);
+        if element.extra.get(FOLDED) == Some(&mark) {
+            element.extra.remove(FOLDED);
         }
     }
     if let Some(element) = diagram.get_mut(id) {
@@ -216,17 +217,19 @@ pub fn paint_branches(diagram: &mut Diagram) {
         .map(|e| e.id)
         .collect();
     let mut color: HashMap<ElementId, Color> = HashMap::new();
-    for r in roots {
-        for (i, main) in children(diagram, &links, r).into_iter().enumerate() {
+    for root in roots {
+        for (i, main) in children(diagram, &links, root).into_iter().enumerate() {
             let own = diagram.get(main).and_then(|e| e.style.border);
-            let c = own.unwrap_or(BRANCH_COLORS[i % BRANCH_COLORS.len()]);
-            color.extend(subtree(&links, main).into_iter().map(|t| (t, c)));
+            let branch_color = own.unwrap_or(BRANCH_COLORS[i % BRANCH_COLORS.len()]);
+            color.extend(subtree(&links, main).into_iter().map(|t| (t, branch_color)));
         }
     }
-    for e in diagram.elements.iter_mut() {
-        let target = e.line().map_or(Some(e.id), |l| l.line_end.element);
-        if let Some(c) = target.and_then(|t| color.get(&t)) {
-            e.style.border = Some(*c);
+    for element in diagram.elements.iter_mut() {
+        let target = element
+            .line()
+            .map_or(Some(element.id), |l| l.line_end.element);
+        if let Some(branch_color) = target.and_then(|t| color.get(&t)) {
+            element.style.border = Some(*branch_color);
         }
     }
 }
@@ -245,17 +248,17 @@ mod tests {
     #[test]
     fn main_topics_alternate_sides_and_children_follow_their_parent() {
         let (mut diagram, root) = map();
-        let a = add_topic(&mut diagram, root).unwrap();
-        let element_id = add_topic(&mut diagram, root).unwrap();
-        let x = |d: &Diagram, id| d.get(id).unwrap().bounds.center().x;
+        let right = add_topic(&mut diagram, root).unwrap();
+        let left = add_topic(&mut diagram, root).unwrap();
+        let center_x = |d: &Diagram, id| d.get(id).unwrap().bounds.center().x;
         assert!(
-            x(&diagram, a) > 0.0 && x(&diagram, element_id) < 0.0,
+            center_x(&diagram, right) > 0.0 && center_x(&diagram, left) < 0.0,
             "first right, then left"
         );
-        let b1 = add_topic(&mut diagram, element_id).unwrap();
-        assert!(x(&diagram, b1) < x(&diagram, element_id));
+        let b1 = add_topic(&mut diagram, left).unwrap();
+        assert!(center_x(&diagram, b1) < center_x(&diagram, left));
         let links = parents(&diagram);
-        assert_eq!(links[&b1], element_id);
+        assert_eq!(links[&b1], left);
         assert_eq!(root_of(&links, b1), root);
         assert!(diagram
             .elements
@@ -290,13 +293,13 @@ mod tests {
     #[test]
     fn each_main_branch_gets_its_own_color() {
         let (mut diagram, root) = map();
-        let a = add_topic(&mut diagram, root).unwrap();
-        let a1 = add_topic(&mut diagram, a).unwrap();
-        let element_id = add_topic(&mut diagram, root).unwrap();
+        let first = add_topic(&mut diagram, root).unwrap();
+        let a1 = add_topic(&mut diagram, first).unwrap();
+        let second = add_topic(&mut diagram, root).unwrap();
         paint_branches(&mut diagram);
         let border = |id| diagram.get(id).unwrap().style.border;
-        assert_eq!(border(a), border(a1));
-        assert_ne!(border(a), border(element_id));
+        assert_eq!(border(first), border(a1));
+        assert_ne!(border(first), border(second));
         assert_eq!(border(root), None);
     }
 }

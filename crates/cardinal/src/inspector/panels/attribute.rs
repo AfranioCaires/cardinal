@@ -31,8 +31,8 @@ impl Workspace {
                 attribute.identifier,
                 true,
                 cx.listener(|this, _, _, cx| {
-                    this.edit_one(tr!("inspector.identifier"), cx, |d, id| {
-                        set_attr(d, id, |x| x.identifier = !x.identifier)
+                    this.edit_one(tr!("inspector.identifier"), cx, |diagram, id| {
+                        set_attr(diagram, id, |x| x.identifier = !x.identifier)
                     })
                 }),
             ),
@@ -43,8 +43,8 @@ impl Workspace {
                 attribute.optional,
                 !attribute.multivalued,
                 cx.listener(|this, _, _, cx| {
-                    this.edit_one(tr!("inspector.optional"), cx, |d, id| {
-                        set_attr(d, id, |x| x.optional = !x.optional)
+                    this.edit_one(tr!("inspector.optional"), cx, |diagram, id| {
+                        set_attr(diagram, id, |x| x.optional = !x.optional)
                     })
                 }),
             ),
@@ -55,8 +55,8 @@ impl Workspace {
                 attribute.multivalued,
                 true,
                 cx.listener(|this, _, _, cx| {
-                    this.edit_one(tr!("inspector.multivalued"), cx, |d, id| {
-                        set_attr(d, id, |x| {
+                    this.edit_one(tr!("inspector.multivalued"), cx, |diagram, id| {
+                        set_attr(diagram, id, |x| {
                             x.multivalued = !x.multivalued;
                             x.optional &= !x.multivalued;
                         })
@@ -106,9 +106,11 @@ impl Workspace {
                 move |i, _, cx| {
                     if let Some(ent) = ent.upgrade() {
                         ent.update(cx, |this, cx| {
-                            this.edit_one(tr!("inspector.edit.attribute_side"), cx, |d, id| {
-                                set_attr(d, id, |x| x.direction = i as u8)
-                            })
+                            this.edit_one(
+                                tr!("inspector.edit.attribute_side"),
+                                cx,
+                                |diagram, id| set_attr(diagram, id, |x| x.direction = i as u8),
+                            )
                         });
                     }
                 },
@@ -124,9 +126,9 @@ impl Workspace {
         attribute: &cardinal_core::Attribute,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let flip = |label: &'static str, f: fn(&mut cardinal_core::SqlHints)| {
+        let flip = |label: &'static str, toggle: fn(&mut cardinal_core::SqlHints)| {
             cx.listener(move |this, _, _, cx| {
-                this.edit_one(label, cx, |d, id| set_attr(d, id, |x| f(&mut x.sql)))
+                this.edit_one(label, cx, |d, id| set_attr(d, id, |x| toggle(&mut x.sql)))
             })
         };
         let plain = !attribute.identifier && !attribute.multivalued;
@@ -218,8 +220,8 @@ impl Workspace {
                         .when(ident, |s| s.bg(accent)),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_doc(tr!("inspector.identifier"), cx, |d| {
-                        set_attr(d, aid, |x| x.identifier = !x.identifier)
+                    this.edit_doc(tr!("inspector.identifier"), cx, |diagram| {
+                        set_attr(diagram, aid, |x| x.identifier = !x.identifier)
                     })
                 }));
             let label = div()
@@ -249,8 +251,8 @@ impl Workspace {
                 .hover(move |s| s.bg(hov))
                 .child("×")
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_doc(tr!("inspector.edit.remove_attribute"), cx, |d| {
-                        cardinal_core::edit::delete(d, &[aid])
+                    this.edit_doc(tr!("inspector.edit.remove_attribute"), cx, |diagram| {
+                        cardinal_core::edit::delete(diagram, &[aid])
                     })
                 }));
             out.push(

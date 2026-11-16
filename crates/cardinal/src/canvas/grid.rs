@@ -27,31 +27,31 @@ pub(crate) fn paint_lines(
     let step = grid_step(view);
     let tl = view.to_diagram(bounds.origin);
     let br = view.to_diagram(bounds.bottom_right());
-    let mut c = color;
-    c.a *= 0.55;
+    let mut faint = color;
+    faint.a *= 0.55;
     let line = |window: &mut Window, origin: gpui::Point<Pixels>, sz: gpui::Size<Pixels>| {
         window.paint_quad(quad(
             Bounds { origin, size: sz },
             px(0.0),
-            c,
+            faint,
             px(0.0),
             gpui::transparent_black(),
             Default::default(),
         ))
     };
     for gx in (tl.x / step).floor() as i64..=(br.x / step).ceil() as i64 {
-        let p = view.to_screen(Point::new(gx as f32 * step, 0.0));
+        let screen = view.to_screen(Point::new(gx as f32 * step, 0.0));
         line(
             window,
-            point(p.x, bounds.origin.y),
+            point(screen.x, bounds.origin.y),
             size(px(1.0), bounds.size.height),
         );
     }
     for gy in (tl.y / step).floor() as i64..=(br.y / step).ceil() as i64 {
-        let p = view.to_screen(Point::new(0.0, gy as f32 * step));
+        let screen = view.to_screen(Point::new(0.0, gy as f32 * step));
         line(
             window,
-            point(bounds.origin.x, p.y),
+            point(bounds.origin.x, screen.y),
             size(bounds.size.width, px(1.0)),
         );
     }
@@ -76,14 +76,14 @@ pub(crate) fn paint_grid(
     if (x1 - x0) * (y1 - y0) > 40_000 {
         return;
     }
-    let s = px(1.5);
+    let dot = px(1.5);
     for gx in x0..=x1 {
         for gy in y0..=y1 {
-            let p = view.to_screen(Point::new(gx as f32 * step, gy as f32 * step));
+            let screen = view.to_screen(Point::new(gx as f32 * step, gy as f32 * step));
             window.paint_quad(quad(
                 Bounds {
-                    origin: point(p.x - px(0.75), p.y - px(0.75)),
-                    size: size(s, s),
+                    origin: point(screen.x - px(0.75), screen.y - px(0.75)),
+                    size: size(dot, dot),
                 },
                 px(0.75),
                 color,

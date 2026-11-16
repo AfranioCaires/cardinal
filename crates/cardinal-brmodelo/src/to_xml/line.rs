@@ -9,7 +9,7 @@ use super::{shape_content, Ctx, HANDLE_HALF, NESTED_TEXTS};
 
 /// Writes one cardinality label element with the brModelo tag for the diagram kind.
 pub(super) fn card_el(
-    w: &mut W,
+    xml: &mut W,
     element: &Element,
     card_label: &CardLabel,
     logical: bool,
@@ -20,32 +20,32 @@ pub(super) fn card_el(
     } else {
         "Cardinalidade"
     };
-    w.open(tag, &[("ID", id.to_string())]);
+    xml.open(tag, &[("ID", id.to_string())]);
     let mut bounds = element.bounds;
     if bounds.w <= 0.0 || bounds.h <= 0.0 {
         bounds = Rect::new(bounds.x, bounds.y, 35.0, 15.0);
     }
-    w.rect("Bounds", bounds);
-    w.val("DisablePainted", false);
-    w.text("Texto", &element.text);
-    w.text("Observacao", &element.notes);
-    w.text("Dicionario", &element.dictionary);
-    w.element_font(element);
+    xml.rect("Bounds", bounds);
+    xml.val("DisablePainted", false);
+    xml.text("Texto", &element.text);
+    xml.text("Observacao", &element.notes);
+    xml.text("Dicionario", &element.dictionary);
+    xml.element_font(element);
     if let Some(col) = element.style.text_color {
-        w.val("ForeColor", col.to_brmodelo());
+        xml.val("ForeColor", col.to_brmodelo());
     }
-    w.val("Ancorado", false);
-    w.val("TamanhoAutmatico", true);
-    w.val(
+    xml.val("Ancorado", false);
+    xml.val("TamanhoAutmatico", true);
+    xml.val(
         "Card",
         cardinal_core::convert::card_ordinal(card_label.card),
     );
-    w.val("MovimentacaoManual", card_label.manual);
-    w.val("Papel", &card_label.role);
+    xml.val("MovimentacaoManual", card_label.manual);
+    xml.val("Papel", &card_label.role);
     if logical {
-        w.element_font(element);
+        xml.element_font(element);
     }
-    w.close(tag);
+    xml.close(tag);
 }
 
 /// True when `id` names an entity or an associative entity that exists in `d`.
@@ -79,16 +79,16 @@ pub(super) fn end_id(
 }
 
 /// Writes a line element, including its vertices (as handle top-left corners), cardinality labels and attached text.
-pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
+pub(super) fn line_el(xml: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
     let diagram = cx.diagram;
     let logical = diagram.kind == DiagramKind::Logical;
     let tag = match element.extra.get(crate::BRMODELO_CLASS).map(String::as_str) {
-        Some(c)
-            if !matches!(c, "Ligacao" | "LogicoLinha")
+        Some(class)
+            if !matches!(class, "Ligacao" | "LogicoLinha")
                 && diagram.kind != DiagramKind::Conceptual
                 && diagram.kind != DiagramKind::Logical =>
         {
-            c.to_string()
+            class.to_string()
         }
         _ => match diagram.kind {
             DiagramKind::Logical => "LogicoLinha",
@@ -97,7 +97,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
         }
         .to_string(),
     };
-    w.open(&tag, &[("ID", element.id.0.to_string())]);
+    xml.open(&tag, &[("ID", element.id.0.to_string())]);
     let bound_text = diagram
         .elements
         .iter()
@@ -111,23 +111,23 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
         })
         .map(|t| t.id.0 as i64)
         .unwrap_or(-1);
-    w.empty("Tag", &[("LinhaMestre", bound_text.to_string())]);
-    w.val("DisablePainted", false);
-    w.val("Dashed", line.dashed);
-    w.val("Ancorado", false);
-    w.val("TemSetaPontaA", line.a.arrow);
-    w.val("TemSetaPontaB", line.line_end.arrow);
-    w.val("SetaAberta", line.open_arrow);
-    w.val("SetaLargura", 10);
-    w.val("Inteligente", line.smart);
+    xml.empty("Tag", &[("LinhaMestre", bound_text.to_string())]);
+    xml.val("DisablePainted", false);
+    xml.val("Dashed", line.dashed);
+    xml.val("Ancorado", false);
+    xml.val("TemSetaPontaA", line.a.arrow);
+    xml.val("TemSetaPontaB", line.line_end.arrow);
+    xml.val("SetaAberta", line.open_arrow);
+    xml.val("SetaLargura", 10);
+    xml.val("Inteligente", line.smart);
     if logical {
-        w.val("SetaAutomatica", true);
+        xml.val("SetaAutomatica", true);
     }
     if let Some(color) = element.style.text_color.or(element.style.border) {
-        w.val("ForeColor", color.to_brmodelo());
+        xml.val("ForeColor", color.to_brmodelo());
     }
-    w.val("Largura", int(line.width).max(1));
-    w.empty(
+    xml.val("Largura", int(line.width).max(1));
+    xml.empty(
         "Ligacoes",
         &[
             (
@@ -142,7 +142,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
     );
     let mut pts = line.points.clone();
     if pts.len() < 2 {
-        let a = line
+        let start = line
             .a
             .element
             .and_then(|x| diagram.get(x))
@@ -154,19 +154,19 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
             .and_then(|x| diagram.get(x))
             .map(layout::anchor)
             .unwrap_or_default();
-        pts = vec![a, point];
+        pts = vec![start, point];
     }
-    w.open("Pontos", &[]);
-    for p in &pts {
-        w.empty(
+    xml.open("Pontos", &[]);
+    for point in &pts {
+        xml.empty(
             "Ponto",
             &[
-                ("Left", int(p.x - HANDLE_HALF).to_string()),
-                ("Top", int(p.y - HANDLE_HALF).to_string()),
+                ("Left", int(point.x - HANDLE_HALF).to_string()),
+                ("Top", int(point.y - HANDLE_HALF).to_string()),
             ],
         );
     }
-    w.close("Pontos");
+    xml.close("Pontos");
     let cards: Vec<(&Element, &CardLabel)> = diagram
         .elements
         .iter()
@@ -179,7 +179,7 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
         // Positional: first = end A, second = end B; the loader needs both.
         for at_b in [false, true] {
             match cards.iter().find(|(_, c)| c.at_b == at_b) {
-                Some((ce, c)) => card_el(w, ce, c, true, ce.id.0),
+                Some((ce, label)) => card_el(xml, ce, label, true, ce.id.0),
                 None => {
                     let id = cx.fresh();
                     let ph = Element::new(
@@ -193,41 +193,42 @@ pub(super) fn line_el(w: &mut W, cx: &mut Ctx, element: &Element, line: &Line) {
                         at_b,
                         ..Default::default()
                     };
-                    card_el(w, &ph, &card_label, true, id);
+                    card_el(xml, &ph, &card_label, true, id);
                 }
             }
         }
     }
     if diagram.kind == DiagramKind::Conceptual {
         if let Some((ce, card_label)) = cards.first() {
-            card_el(w, ce, card_label, false, ce.id.0);
+            card_el(xml, ce, card_label, false, ce.id.0);
         }
     }
-    for t in diagram
+    for text_element in diagram
         .elements
         .iter()
         .filter(|t| matches!(t.kind, ElementKind::Text) && t.parent == Some(element.id))
     {
-        if let Some(text) = t
+        if let Some(text) = text_element
             .extra
             .get(crate::BRMODELO_CLASS)
             .filter(|c| NESTED_TEXTS.contains(&c.as_str()))
         {
-            w.open(text, &[("ID", t.id.0.to_string())]);
-            shape_content(w, t, true, false);
-            w.val("Alinhamento", 0);
-            w.val("CentrarVertical", true);
-            w.val(
+            xml.open(text, &[("ID", text_element.id.0.to_string())]);
+            shape_content(xml, text_element, true, false);
+            xml.val("Alinhamento", 0);
+            xml.val("CentrarVertical", true);
+            xml.val(
                 "Tipo",
-                t.extra
+                text_element
+                    .extra
                     .get(cardinal_core::extra::TEXT_KIND)
                     .cloned()
                     .unwrap_or_else(|| "0".into()),
             );
-            w.val("Autosize", true);
-            w.val("MovimentacaoManual", false);
-            w.close(text);
+            xml.val("Autosize", true);
+            xml.val("MovimentacaoManual", false);
+            xml.close(text);
         }
     }
-    w.close(&tag);
+    xml.close(&tag);
 }

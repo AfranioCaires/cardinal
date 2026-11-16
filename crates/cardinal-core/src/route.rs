@@ -69,15 +69,15 @@ pub(crate) fn memo(
     }
     let pts = compute();
     MEMO.with(|m| {
-        if let Some((_, r)) = m.borrow_mut().as_mut() {
-            r.insert(le.id, pts.clone());
+        if let Some((_, routes)) = m.borrow_mut().as_mut() {
+            routes.insert(le.id, pts.clone());
         }
     });
     pts
 }
 fn ends(line: &Line) -> Option<(ElementId, ElementId)> {
-    let (a, element_id) = (line.a.element?, line.line_end.element?);
-    (line.smart && line.points.len() <= 2 && a != element_id).then_some((a, element_id))
+    let (source, target) = (line.a.element?, line.line_end.element?);
+    (line.smart && line.points.len() <= 2 && source != target).then_some((source, target))
 }
 
 /// Whether diagrams of `kind` are routed here at all.
@@ -104,24 +104,24 @@ fn compute(diagram: &Diagram) -> HashMap<ElementId, Vec<Point>> {
     let mut routes: Vec<Route> = diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let line = e.line()?;
-            let (a, element_id) = ends(line)?;
+        .filter_map(|element| {
+            let line = element.line()?;
+            let (source, target) = ends(line)?;
             let fits = if elbows {
                 line.path == LinePath::Orthogonal
             } else {
-                tables.contains(&a) && tables.contains(&element_id)
+                tables.contains(&source) && tables.contains(&target)
             };
             if !fits {
                 return None;
             }
-            let (ra, rb) = (rect.get(&a)?, rect.get(&element_id)?);
+            let (ra, rb) = (rect.get(&source)?, rect.get(&target)?);
             let area = ra.union(rb).inflate(REACH);
             let around = |r: &Rect| elbows && (r.contains(ra.center()) || r.contains(rb.center()));
             let others: Vec<Rect> = shapes
                 .iter()
                 .filter(|(id, r)| {
-                    *id != a && *id != element_id && r.intersects(&area) && !around(r)
+                    *id != source && *id != target && r.intersects(&area) && !around(r)
                 })
                 .map(|(_, r)| r.inflate(MARGIN))
                 .collect();
@@ -130,7 +130,7 @@ fn compute(diagram: &Diagram) -> HashMap<ElementId, Vec<Point>> {
             } else {
                 plan(ra, rb, &others, &corr, &area)
             };
-            (route.line, route.a, route.element_id) = (e.id, a, element_id);
+            (route.line, route.a, route.element_id) = (element.id, source, target);
             Some(route)
         })
         .collect();
@@ -141,30 +141,30 @@ fn compute(diagram: &Diagram) -> HashMap<ElementId, Vec<Point>> {
 
 /// A hash of everything [`compute`] reads, so remembered routes are dropped when any of it changes.
 fn fingerprint(diagram: &Diagram) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut mix = |v: u64| h = (h.rotate_left(5) ^ v).wrapping_mul(0x5851_f42d_4c95_7f2d);
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut mix = |v: u64| hash = (hash.rotate_left(5) ^ v).wrapping_mul(0x5851_f42d_4c95_7f2d);
     mix(diagram.kind as u64);
-    for e in &diagram.elements {
-        mix(e.id.0 as u64);
-        match &e.kind {
+    for element in &diagram.elements {
+        mix(element.id.0 as u64);
+        match &element.kind {
             // Labels are placed after routing, never routed around.
             ElementKind::Cardinality(_) => {}
-            ElementKind::Line(l) => {
-                mix(l.a.element.map_or(u64::MAX, |x| x.0 as u64));
-                mix(l.line_end.element.map_or(u64::MAX, |x| x.0 as u64));
-                mix(l.points.len() as u64 * 4
-                    + l.smart as u64 * 2
-                    + (l.path == LinePath::Orthogonal) as u64);
+            ElementKind::Line(line) => {
+                mix(line.a.element.map_or(u64::MAX, |x| x.0 as u64));
+                mix(line.line_end.element.map_or(u64::MAX, |x| x.0 as u64));
+                mix(line.points.len() as u64 * 4
+                    + line.smart as u64 * 2
+                    + (line.path == LinePath::Orthogonal) as u64);
             }
             _ => {
-                mix(e.is_top_box() as u64 | (e.table().is_some() as u64) << 1);
-                let bounds = drawn_bounds(e);
+                mix(element.is_top_box() as u64 | (element.table().is_some() as u64) << 1);
+                let bounds = drawn_bounds(element);
                 mix(((bounds.x.to_bits() as u64) << 32) | bounds.y.to_bits() as u64);
                 mix(((bounds.w.to_bits() as u64) << 32) | bounds.h.to_bits() as u64);
             }
         }
     }
-    h
+    hash
 }
 
 /// The route the router chose for the line `le`, or `None` when the router leaves that line alone.
@@ -186,20 +186,20 @@ pub fn lookup(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
         .cloned()
 }
 
-/// Runs `f` with the routes of `d` computed once and shared by every [`crate::layout::route`] call inside.
+/// Runs `run` with the routes of `d` computed once and shared by every [`crate::layout::route`] call inside.
 ///
 /// Call sites that route many lines in a row (hit testing, painting) should wrap
 /// the loop. Nesting is allowed and the previous pin is restored afterwards.
-pub fn with_routes<R>(diagram: &Diagram, f: impl FnOnce() -> R) -> R {
+pub fn with_routes<R>(diagram: &Diagram, run: impl FnOnce() -> R) -> R {
     let here = diagram as *const Diagram as usize;
     let nested = MEMO.with(|m| m.borrow().as_ref().is_some_and(|(at, _)| *at == here));
     if nested {
-        return f();
+        return run();
     }
     let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
     let pin_before =
         routed(diagram.kind).then(|| PINNED.with(|p| p.replace(Some((here, routes_for(diagram))))));
-    let out = f();
+    let out = run();
     if let Some(before) = pin_before {
         PINNED.with(|p| *p.borrow_mut() = before);
     }
@@ -209,19 +209,19 @@ pub fn with_routes<R>(diagram: &Diagram, f: impl FnOnce() -> R) -> R {
 
 fn routes_for(diagram: &Diagram) -> Routes {
     let key = fingerprint(diagram);
-    CACHE.with(|c| {
-        let mut ref_mut = c.borrow_mut();
+    CACHE.with(|cache| {
+        let mut ref_mut = cache.borrow_mut();
         if let Some(i) = ref_mut.iter().position(|(k, _)| *k == key) {
             let hit = ref_mut.remove(i);
             ref_mut.push(hit.clone());
             return hit.1;
         }
-        let r: Routes = Rc::new(compute(diagram));
-        ref_mut.push((key, r.clone()));
+        let routes: Routes = Rc::new(compute(diagram));
+        ref_mut.push((key, routes.clone()));
         if ref_mut.len() > 4 {
             ref_mut.remove(0);
         }
-        r
+        routes
     })
 }
 

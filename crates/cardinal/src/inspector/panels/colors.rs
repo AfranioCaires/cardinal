@@ -13,7 +13,7 @@ use crate::workspace::Workspace;
 /// The small square at the start of a color row: the fill itself, an outline in the border color, or an `A` in the
 /// text color.
 fn chip(tokens: &Tokens, slot: Slot, style: &Style) -> impl IntoElement {
-    let c = slot.get(style).map(rgba);
+    let color = slot.get(style).map(rgba);
     let base = div()
         .size(px(18.0))
         .flex_none()
@@ -25,15 +25,15 @@ fn chip(tokens: &Tokens, slot: Slot, style: &Style) -> impl IntoElement {
         Slot::Fill => base
             .border_1()
             .border_color(tokens.hairline_strong)
-            .bg(c.unwrap_or(tokens.shape_fill)),
-        Slot::Border => base.border_2().border_color(c.unwrap_or(tokens.ink)),
+            .bg(color.unwrap_or(tokens.shape_fill)),
+        Slot::Border => base.border_2().border_color(color.unwrap_or(tokens.ink)),
         Slot::Text => base
             .border_1()
             .border_color(tokens.hairline_strong)
             .bg(tokens.sheet)
             .text_size(px(11.0))
             .font_weight(FontWeight::BOLD)
-            .text_color(c.unwrap_or(tokens.ink))
+            .text_color(color.unwrap_or(tokens.ink))
             .child("A"),
     }
 }

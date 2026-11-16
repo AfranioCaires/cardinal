@@ -15,9 +15,9 @@ impl P {
         }
         loop {
             match self.peek().clone() {
-                Tok::Index(n) => {
+                Tok::Index(index) => {
                     self.bump();
-                    out.push(ColRef::Index(n));
+                    out.push(ColRef::Index(index));
                 }
                 _ => out.push(ColRef::Name(
                     self.name(tr!("interop.dsl.what.field_ref_name"))?,
@@ -34,17 +34,17 @@ impl P {
     /// Parses a referential action (`CASCADE`, `SET NULL`, `NO ACTION`, ...) or a quoted one, uppercased.
     pub(super) fn ref_action(&mut self) -> R<String> {
         match self.peek().clone() {
-            Tok::Str(s) => {
+            Tok::Str(text) => {
                 self.bump();
-                Ok(s)
+                Ok(text)
             }
-            Tok::Ident(s) => {
+            Tok::Ident(word) => {
                 self.bump();
-                let up = s.to_uppercase();
+                let up = word.to_uppercase();
                 if matches!(up.as_str(), "SET" | "NO") {
-                    if let Tok::Ident(n) = self.peek().clone() {
+                    if let Tok::Ident(next_word) = self.peek().clone() {
                         self.bump();
-                        return Ok(format!("{up} {}", n.to_uppercase()));
+                        return Ok(format!("{up} {}", next_word.to_uppercase()));
                     }
                 }
                 Ok(up)
@@ -86,13 +86,13 @@ impl P {
                 line: LineSpec::Default,
             };
             if kind == ConsKind::Fk && self.eat(Tok::Arrow) {
-                let t = self.name(tr!("interop.dsl.what.ref_table"))?;
+                let target = self.name(tr!("interop.dsl.what.ref_table"))?;
                 let rc = if *self.peek() == Tok::LParen {
                     Some(self.col_list()?)
                 } else {
                     None
                 };
-                cons_decl.target = Some((t, rc));
+                cons_decl.target = Some((target, rc));
             }
             loop {
                 if self.is_kw("name") {
@@ -118,9 +118,9 @@ impl P {
                 }
                 if self.is_kw("cardinality") {
                     self.bump();
-                    let a = self.heuser()?;
-                    let card = self.heuser()?;
-                    cons_decl.line = LineSpec::Cards(a, card);
+                    let child_card = self.heuser()?;
+                    let parent_card = self.heuser()?;
+                    cons_decl.line = LineSpec::Cards(child_card, parent_card);
                     continue;
                 }
                 if self.is_kw("no") && self.is_kw_at(1, "link") {
@@ -201,9 +201,9 @@ impl P {
             }
             if self.is_kw("note") || self.is_kw("description") {
                 let mut clauses = std::mem::take(&mut field_decl.clauses);
-                let r = self.clauses(&mut clauses, &mut |_, _| Ok(false));
+                let result = self.clauses(&mut clauses, &mut |_, _| Ok(false));
                 field_decl.clauses = clauses;
-                r?;
+                result?;
                 continue;
             }
             break;

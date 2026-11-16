@@ -113,21 +113,27 @@ impl<'a> Ctx<'a> {
         self.tables.len() - 1
     }
 
-    pub(super) fn add_field(&mut self, t: usize, mut w_field: WField) -> usize {
+    pub(super) fn add_field(&mut self, table: usize, mut w_field: WField) -> usize {
         w_field.name = crate::codec::unique_name(&w_field.name, "_", |c| {
-            self.tables[t]
+            self.tables[table]
                 .fields
                 .iter()
                 .any(|x| x.name.eq_ignore_ascii_case(c))
         });
-        self.tables[t].fields.push(w_field);
-        self.tables[t].fields.len() - 1
+        self.tables[table].fields.push(w_field);
+        self.tables[table].fields.len() - 1
     }
 
-    pub(super) fn plain(&self, name: &str, ty: &str, pk: bool, e: Option<&Element>) -> WField {
+    pub(super) fn plain(
+        &self,
+        name: &str,
+        ty: &str,
+        pk: bool,
+        element: Option<&Element>,
+    ) -> WField {
         let text = self.name(name);
-        let hints = e.and_then(|e| match &e.kind {
-            ElementKind::Attribute(a) => Some(&a.sql),
+        let hints = element.and_then(|element| match &element.kind {
+            ElementKind::Attribute(attribute) => Some(&attribute.sql),
             _ => None,
         });
         WField {
@@ -137,14 +143,14 @@ impl<'a> Ctx<'a> {
             unique: hints.is_some_and(|h| h.unique),
             pk,
             fk: None,
-            notes: e.map(|e| e.notes.clone()).unwrap_or_default(),
-            dict: e.map(|e| e.dictionary.clone()).unwrap_or_default(),
+            notes: element.map(|e| e.notes.clone()).unwrap_or_default(),
+            dict: element.map(|e| e.dictionary.clone()).unwrap_or_default(),
             base: text,
         }
     }
 
-    pub(super) fn keys(&self, t: usize) -> Vec<usize> {
-        self.tables[t]
+    pub(super) fn keys(&self, table: usize) -> Vec<usize> {
+        self.tables[table]
             .fields
             .iter()
             .enumerate()
@@ -193,15 +199,15 @@ impl<'a> Ctx<'a> {
 
     pub(super) fn link(
         &mut self,
-        a: usize,
-        b: usize,
+        from: usize,
+        to: usize,
         card_a: Card,
         card_b: Card,
         rule_table: bool,
     ) -> usize {
         self.links.push(WLink {
-            a,
-            b,
+            a: from,
+            b: to,
             card_a,
             card_b,
             rule_table,
@@ -230,9 +236,9 @@ impl<'a> Ctx<'a> {
         let srcs = std::mem::take(&mut self.tables[from].sources);
         self.tables[into].sources.extend(srcs);
         self.tables[from].alive = false;
-        for t in &mut self.tables {
-            for f in &mut t.fields {
-                if let Some(fk_ref) = &mut f.fk {
+        for table in &mut self.tables {
+            for field in &mut table.fields {
+                if let Some(fk_ref) = &mut field.fk {
                     if fk_ref.table == from {
                         fk_ref.table = into;
                         fk_ref.field = remap.get(&fk_ref.field).copied().unwrap_or(fk_ref.field);
@@ -240,18 +246,18 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        for l in &mut self.links {
-            if l.a == from {
-                l.a = into;
+        for link in &mut self.links {
+            if link.a == from {
+                link.a = into;
             }
-            if l.b == from {
-                l.b = into;
+            if link.b == from {
+                link.b = into;
             }
         }
         for v in self.of_entity.values_mut() {
-            for t in v.iter_mut() {
-                if *t == from {
-                    *t = into;
+            for table in v.iter_mut() {
+                if *table == from {
+                    *table = into;
                 }
             }
             v.dedup();
@@ -278,14 +284,16 @@ pub(super) fn attr_tree<'a>(
 ) -> Vec<AttrNode<'a>> {
     seen.insert(owner);
     let mut out = Vec::new();
-    for n in diagram.neighbors(owner) {
-        if seen.contains(&n) {
+    for neighbor in diagram.neighbors(owner) {
+        if seen.contains(&neighbor) {
             continue;
         }
-        let Some(el) = diagram.get(n) else { continue };
+        let Some(el) = diagram.get(neighbor) else {
+            continue;
+        };
         if let ElementKind::Attribute(attribute) = &el.kind {
-            seen.insert(n);
-            let children = attr_tree(diagram, n, seen);
+            seen.insert(neighbor);
+            let children = attr_tree(diagram, neighbor, seen);
             out.push(AttrNode {
                 el,
                 attr: attribute,

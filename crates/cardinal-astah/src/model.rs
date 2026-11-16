@@ -32,10 +32,10 @@ pub fn definition<'s>(object: Obj<'s>) -> &'s str {
 
 /// The objects of the collection or array held in field `field`; empty when the field is null or missing.
 pub fn list<'s>(object: Obj<'s>, field: &str) -> Vec<Obj<'s>> {
-    let Some(l) = object.obj_field(field) else {
+    let Some(collection) = object.obj_field(field) else {
         return Vec::new();
     };
-    objs(l)
+    objs(collection)
 }
 
 /// The objects of collection or array `l`, skipping nulls and primitives.
@@ -96,14 +96,18 @@ fn bound(object: Obj, value: &str, int: &str) -> Option<String> {
 
 /// UML multiplicity text of the element in `o.multiplicity`, such as `1`, `0..*` or `1..2,5`, or empty when unset.
 pub fn multiplicity(object: Obj) -> String {
-    let Some(m) = object.obj_field("multiplicity") else {
+    let Some(uml_multiplicity) = object.obj_field("multiplicity") else {
         return String::new();
     };
-    cardinal_uml::build::multiplicity_ranges(list(m, "multiplicityRange").into_iter().map(|r| {
-        let lo = bound(r, "lowerValue", "lower");
-        let hi = bound(r, "upperValue", "upper");
-        cardinal_uml::build::multiplicity(lo.as_deref(), hi.as_deref())
-    }))
+    cardinal_uml::build::multiplicity_ranges(
+        list(uml_multiplicity, "multiplicityRange")
+            .into_iter()
+            .map(|range| {
+                let lo = bound(range, "lowerValue", "lower");
+                let hi = bound(range, "upperValue", "upper");
+                cardinal_uml::build::multiplicity(lo.as_deref(), hi.as_deref())
+            }),
+    )
 }
 
 /// Name of the type an attribute, parameter or association end refers to, or an empty string.
@@ -119,9 +123,9 @@ pub fn point(object: Obj) -> Option<Point> {
     if let (Some(x), Some(y)) = (object.f64_field("x"), object.f64_field("y")) {
         return Some(Point::new(x as f32, y as f32));
     }
-    let mut r = object.annotation_of("Tpl2d")?;
-    let x = r.read_f64()?;
-    let y = r.read_f64()?;
+    let mut reader = object.annotation_of("Tpl2d")?;
+    let x = reader.read_f64()?;
+    let y = reader.read_f64()?;
     (x.is_finite() && y.is_finite()).then(|| Point::new(x as f32, y as f32))
 }
 
@@ -130,12 +134,12 @@ pub fn points(object: Obj, field: &str) -> Vec<Point> {
     list(object, field).into_iter().filter_map(point).collect()
 }
 
-/// Value of `key` in the `styleMap` of `o`, a `HashMap` of strings.
-pub fn style<'s>(o: Obj<'s>, key: &str) -> Option<&'s str> {
-    let object = o.obj_field("styleMap")?;
-    object.map_entries().into_iter().find_map(|(k, v)| {
-        (o.stream.str(&k) == Some(key))
-            .then(|| o.stream.str(&v))
+/// Value of `key` in the `styleMap` of `object`, a `HashMap` of strings.
+pub fn style<'s>(object: Obj<'s>, key: &str) -> Option<&'s str> {
+    let style_map = object.obj_field("styleMap")?;
+    style_map.map_entries().into_iter().find_map(|(k, v)| {
+        (object.stream.str(&k) == Some(key))
+            .then(|| object.stream.str(&v))
             .flatten()
     })
 }

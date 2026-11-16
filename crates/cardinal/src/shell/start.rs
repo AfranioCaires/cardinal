@@ -105,7 +105,7 @@ impl Workspace {
     fn render_start_tab(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         match self.start_tab {
             StartTab::All => self.create_blocks(tokens, None, cx),
-            StartTab::Of(c) => self.create_blocks(tokens, Some(c), cx),
+            StartTab::Of(category) => self.create_blocks(tokens, Some(category), cx),
             StartTab::Mine => vec![self.mine_block(tokens, cx)],
             StartTab::Recent => vec![match self.render_recent(tokens, cx) {
                 Some(table) => table.into_any_element(),

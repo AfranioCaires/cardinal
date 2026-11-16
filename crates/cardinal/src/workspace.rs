@@ -479,8 +479,8 @@ impl Workspace {
             clipboard_cache: None,
             _subs: Vec::new(),
         };
-        for f in files {
-            ws.open_path(&f, cx);
+        for file in files {
+            ws.open_path(&file, cx);
         }
         cx.spawn(async move |this, cx| {
             let mut last = Instant::now();

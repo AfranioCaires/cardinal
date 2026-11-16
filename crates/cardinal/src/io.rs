@@ -54,9 +54,9 @@ pub struct Recent {
 }
 
 fn lenient_kind<'de, D: serde::Deserializer<'de>>(
-    d: D,
+    deserializer: D,
 ) -> Result<Option<cardinal_core::DiagramKind>, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
+    let value = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).ok())
 }
 
@@ -176,8 +176,8 @@ pub struct Settings {
 /// Autosave interval used until the user picks another.
 pub const DEFAULT_AUTOSAVE_SECS: u32 = 20;
 
-fn is_zero(n: &u32) -> bool {
-    *n == 0
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// Database connection parameters remembered between sessions. The password is deliberately not stored.

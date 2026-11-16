@@ -126,15 +126,15 @@ impl Out {
                 highlight: look.highlight,
             };
             match spans.last_mut() {
-                Some(s)
-                    if s.end == at
+                Some(last)
+                    if last.end == at
                         && Span {
-                            start: s.start,
-                            end: s.end,
+                            start: last.start,
+                            end: last.end,
                             ..span
-                        } == *s =>
+                        } == *last =>
                 {
-                    s.end = text.len()
+                    last.end = text.len()
                 }
                 _ => spans.push(span),
             }
@@ -173,7 +173,7 @@ fn tag(out: &mut Out, inner: &str) {
             break_line(out);
             out.push_str("--\n");
         }
-        n if BLOCK_TAGS.contains(&n) => break_line(out),
+        block if BLOCK_TAGS.contains(&block) => break_line(out),
         _ => {}
     }
     if !VOID_TAGS.contains(&name.as_str()) && !inner.trim_end().ends_with('/') {
@@ -192,8 +192,8 @@ fn styled(base: Look, name: &str, inner: &str) -> Look {
         "s" | "strike" | "del" => look.strike = Some(true),
         _ => {}
     }
-    if let Some(c) = attr(inner, "color").and_then(color) {
-        look.color = Some(c);
+    if let Some(parsed) = attr(inner, "color").and_then(color) {
+        look.color = Some(parsed);
     }
     let decls = attr(inner, "style").unwrap_or_default().split(';');
     for (key, value) in decls.filter_map(|d| d.split_once(':')) {
@@ -222,7 +222,7 @@ fn styled(base: Look, name: &str, inner: &str) -> Look {
 
 fn color(text: &str) -> Option<Color> {
     match parse_paint(text) {
-        Some(Paint::Color(c)) => Some(c),
+        Some(Paint::Color(value)) => Some(value),
         _ => None,
     }
 }
@@ -265,7 +265,7 @@ fn push_text(out: &mut Out, raw: &str) {
             ' ' | '\t' | '\r' if out.ends_with(" ") || out.ends_with("\n") || out.is_empty() => {}
             ' ' | '\t' | '\r' => out.push(' '),
             '\u{a0}' => out.push(' '),
-            c => out.push(c),
+            other => out.push(other),
         }
     }
 }
@@ -297,9 +297,9 @@ pub(crate) fn text_to_html(text: &str) -> String {
         match ch {
             '\n' => out.push_str("<br>"),
             '"' => out.push('"'),
-            c => match cardinal_core::codec::xml_entity(c) {
-                Some(e) => out.push_str(e),
-                None => out.push(c),
+            other => match cardinal_core::codec::xml_entity(other) {
+                Some(entity) => out.push_str(entity),
+                None => out.push(other),
             },
         }
     }
@@ -311,40 +311,40 @@ pub(crate) fn text_to_html(text: &str) -> String {
 pub(crate) fn rich_to_html(text: &str, spans: &[Span]) -> String {
     let mut out = String::new();
     let mut at = 0;
-    for s in spans {
-        if s.start < at || s.end > text.len() {
+    for span in spans {
+        if span.start < at || span.end > text.len() {
             continue;
         }
-        out.push_str(&text_to_html(&text[at..s.start]));
+        out.push_str(&text_to_html(&text[at..span.start]));
         let mut css = Vec::new();
-        if let Some(b) = s.bold {
-            css.push(["font-weight:normal", "font-weight:bold"][b as usize].to_string());
+        if let Some(bold) = span.bold {
+            css.push(["font-weight:normal", "font-weight:bold"][bold as usize].to_string());
         }
-        if let Some(i) = s.italic {
-            css.push(["font-style:normal", "font-style:italic"][i as usize].to_string());
+        if let Some(italic) = span.italic {
+            css.push(["font-style:normal", "font-style:italic"][italic as usize].to_string());
         }
-        let lines: Vec<&str> = [(s.underline, "underline"), (s.strike, "line-through")]
+        let lines: Vec<&str> = [(span.underline, "underline"), (span.strike, "line-through")]
             .into_iter()
             .filter_map(|(on, name)| (on == Some(true)).then_some(name))
             .collect();
         if !lines.is_empty() {
             css.push(format!("text-decoration:{}", lines.join(" ")));
         }
-        if let Some(c) = s.color {
-            css.push(format!("color:{}", crate::style::format_color(c)));
+        if let Some(color) = span.color {
+            css.push(format!("color:{}", crate::style::format_color(color)));
         }
-        if let Some(c) = s.highlight {
+        if let Some(color) = span.highlight {
             css.push(format!(
                 "background-color:{}",
-                crate::style::format_color(c)
+                crate::style::format_color(color)
             ));
         }
         out.push_str(&format!(
             "<span style=\"{}\">{}</span>",
             css.join(";"),
-            text_to_html(&text[s.start..s.end])
+            text_to_html(&text[span.start..span.end])
         ));
-        at = s.end;
+        at = span.end;
     }
     out.push_str(&text_to_html(&text[at..]));
     out

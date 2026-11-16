@@ -20,29 +20,29 @@ pub(crate) struct ConceptualWalk<'a> {
 pub(crate) fn walk(diagram: &Diagram) -> ConceptualWalk<'_> {
     let mut seen = HashSet::new();
     let mut entities = Vec::new();
-    for e in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
-        let a = graph::attr_tree(diagram, e.id, &mut seen);
-        entities.push((e, a));
+    for entity in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
+        let attributes = graph::attr_tree(diagram, entity.id, &mut seen);
+        entities.push((entity, attributes));
     }
     let mut relationships = Vec::new();
-    for e in diagram
+    for relationship in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
     {
-        let a = graph::attr_tree(diagram, e.id, &mut seen);
-        relationships.push((e, a));
+        let attributes = graph::attr_tree(diagram, relationship.id, &mut seen);
+        relationships.push((relationship, attributes));
     }
     let mut orphans = Vec::new();
-    for e in &diagram.elements {
-        if let ElementKind::Attribute(_) = e.kind {
-            if !seen.contains(&e.id) {
+    for element in &diagram.elements {
+        if let ElementKind::Attribute(_) = element.kind {
+            if !seen.contains(&element.id) {
                 let mut s2 = seen.clone();
-                let children = graph::attr_tree(diagram, e.id, &mut s2);
+                let children = graph::attr_tree(diagram, element.id, &mut s2);
                 seen = s2;
-                if let ElementKind::Attribute(attribute) = &e.kind {
+                if let ElementKind::Attribute(attribute) = &element.kind {
                     orphans.push(AttrNode {
-                        el: e,
+                        el: element,
                         attr: attribute,
                         children,
                     });
@@ -59,86 +59,90 @@ pub(crate) fn walk(diagram: &Diagram) -> ConceptualWalk<'_> {
 
 /// Prints a conceptual diagram.
 pub(super) fn conceptual(diagram: &Diagram) -> String {
-    let mut o = String::new();
-    header(&mut o, diagram, "conceptual");
+    let mut out = String::new();
+    header(&mut out, diagram, "conceptual");
     let conceptual_walk = walk(diagram);
     if !conceptual_walk.entities.is_empty() {
-        o.push('\n');
+        out.push('\n');
     }
-    for (e, attrs) in &conceptual_walk.entities {
-        if matches!(e.kind, ElementKind::AssociativeEntity) {
-            o.push_str(&format!("associative {}", name(&e.text)));
-            if !graph::legs(diagram, e.id).is_empty() {
-                o.push(' ');
-                o.push_str(&legs(diagram, e.id));
+    for (entity, attrs) in &conceptual_walk.entities {
+        if matches!(entity.kind, ElementKind::AssociativeEntity) {
+            out.push_str(&format!("associative {}", name(&entity.text)));
+            if !graph::legs(diagram, entity.id).is_empty() {
+                out.push(' ');
+                out.push_str(&legs(diagram, entity.id));
             }
-            if let Some(r) = e
+            if let Some(relationship) = entity
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
                 .filter(|r| !r.is_empty())
             {
-                o.push_str(&format!(" relationship {}", name(r)));
+                out.push_str(&format!(" relationship {}", name(relationship)));
             }
         } else {
-            o.push_str(&format!("entity {}", name(&e.text)));
+            out.push_str(&format!("entity {}", name(&entity.text)));
         }
-        clauses(&mut o, &e.notes, &e.dictionary);
-        block(&mut o, attrs);
+        clauses(&mut out, &entity.notes, &entity.dictionary);
+        block(&mut out, attrs);
     }
     if !conceptual_walk.relationships.is_empty() {
-        o.push('\n');
+        out.push('\n');
     }
-    for (r, attrs) in &conceptual_walk.relationships {
-        o.push_str(&format!(
+    for (relationship, attrs) in &conceptual_walk.relationships {
+        out.push_str(&format!(
             "relationship {} {}",
-            name(&r.text),
-            legs(diagram, r.id)
+            name(&relationship.text),
+            legs(diagram, relationship.id)
         ));
-        clauses(&mut o, &r.notes, &r.dictionary);
-        block(&mut o, attrs);
+        clauses(&mut out, &relationship.notes, &relationship.dictionary);
+        block(&mut out, attrs);
     }
     let tris: Vec<_> = graph::triangles(diagram).collect();
     if !tris.is_empty() {
-        o.push('\n');
+        out.push('\n');
     }
-    for (element, s, union) in tris {
+    for (element, specialization, union) in tris {
         let (general, children) = graph::triangle_members(diagram, element.id);
-        o.push_str(if union { "union" } else { "specialization" });
+        out.push_str(if union { "union" } else { "specialization" });
         if let Some(element_id) = general {
-            o.push(' ');
-            o.push_str(&name(&graph::name_of(diagram, element_id)));
+            out.push(' ');
+            out.push_str(&name(&graph::name_of(diagram, element_id)));
         }
-        o.push_str(&format!(
+        out.push_str(&format!(
             " ({}, {})",
-            if s.total { "total" } else { "partial" },
-            if s.exclusive {
+            if specialization.total {
+                "total"
+            } else {
+                "partial"
+            },
+            if specialization.exclusive {
                 "exclusive"
             } else {
                 "overlapping"
             }
         ));
         if !element.text.is_empty() {
-            o.push_str(&format!(" label {}", name(&element.text)));
+            out.push_str(&format!(" label {}", name(&element.text)));
         }
-        clauses(&mut o, &element.notes, &element.dictionary);
+        clauses(&mut out, &element.notes, &element.dictionary);
         if !children.is_empty() {
-            let c: Vec<String> = children
+            let names: Vec<String> = children
                 .iter()
                 .map(|c| name(&graph::name_of(diagram, *c)))
                 .collect();
-            o.push_str(&format!(" -> {}", c.join(", ")));
+            out.push_str(&format!(" -> {}", names.join(", ")));
         }
-        o.push_str(";\n");
+        out.push_str(";\n");
     }
     if !conceptual_walk.orphans.is_empty() {
-        o.push('\n');
+        out.push('\n');
     }
-    for a in &conceptual_walk.orphans {
-        o.push_str("attribute ");
+    for attribute in &conceptual_walk.orphans {
+        out.push_str("attribute ");
         let mut text = String::new();
-        attr(&mut text, a, 0);
-        o.push_str(&text);
+        attr(&mut text, attribute, 0);
+        out.push_str(&text);
     }
-    accessories(&mut o, diagram);
-    o
+    accessories(&mut out, diagram);
+    out
 }

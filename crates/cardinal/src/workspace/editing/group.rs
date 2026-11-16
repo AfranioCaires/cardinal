@@ -47,15 +47,15 @@ impl Workspace {
     pub fn set_container(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         let ids = doc.selection.clone();
-        doc.edit(tr!("workspace.edit.container"), |d| {
+        doc.edit(tr!("workspace.edit.container"), |diagram| {
             for id in &ids {
-                let freed: Vec<ElementId> = d
+                let freed: Vec<ElementId> = diagram
                     .elements
                     .iter()
                     .filter(|e| e.owner == Some(*id))
                     .map(|e| e.id)
                     .collect();
-                let Some(element) = d.get_mut(*id) else {
+                let Some(element) = diagram.get_mut(*id) else {
                     continue;
                 };
                 if !element.kind.is_box() || element.parent.is_some() {
@@ -64,13 +64,17 @@ impl Workspace {
                 element.container = on;
                 let inside = element.bounds;
                 if !on {
-                    for e in d.elements.iter_mut().filter(|e| freed.contains(&e.id)) {
-                        e.owner = None;
+                    for element in diagram
+                        .elements
+                        .iter_mut()
+                        .filter(|e| freed.contains(&e.id))
+                    {
+                        element.owner = None;
                     }
                     continue;
                 }
                 // Free shapes already sitting inside join the new container.
-                let loose: Vec<ElementId> = d
+                let loose: Vec<ElementId> = diagram
                     .elements
                     .iter()
                     .filter(|e| {
@@ -78,7 +82,7 @@ impl Workspace {
                     })
                     .map(|e| e.id)
                     .collect();
-                d.adopt(&loose);
+                diagram.adopt(&loose);
             }
         });
         self.inspector.invalidate();

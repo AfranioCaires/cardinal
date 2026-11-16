@@ -39,14 +39,14 @@ impl Workspace {
         ];
         let report = match &self.panes.fd_report {
             None => return out,
-            Some(Ok(r)) => r,
-            Some(Err(e)) => {
+            Some(Ok(report)) => report,
+            Some(Err(error)) => {
                 out.push(
                     div()
                         .pt(px(8.0))
                         .text_size(px(12.0))
                         .text_color(tokens.danger)
-                        .child(SharedString::from(e.clone()))
+                        .child(SharedString::from(error.clone()))
                         .into_any_element(),
                 );
                 return out;
@@ -84,8 +84,8 @@ impl Workspace {
                 .filter(|e| e.table().is_some())
                 .is_some_and(|e| saved_fds(&e.extra) != Some(&text));
             if changed {
-                doc.edit(tr!("check.edit_fds"), |d| {
-                    if let Some(element) = d.get_mut(id) {
+                doc.edit(tr!("check.edit_fds"), |diagram| {
+                    if let Some(element) = diagram.get_mut(id) {
                         element.extra.insert(FDS_KEY.into(), text);
                     }
                 });
@@ -96,7 +96,7 @@ impl Workspace {
 
     pub(super) fn apply_fds(&mut self, cx: &mut Context<Self>) {
         let rels = match &self.panes.fd_report {
-            Some(Ok(r)) => r.rels.clone(),
+            Some(Ok(report)) => report.rels.clone(),
             _ => None,
         };
         let (Some(id), Some(rels)) = (self.panes.fd_table, rels) else {
@@ -117,7 +117,7 @@ impl Workspace {
                 self.say(tr!("check.decomposed", count = new.len() + 1), Tone::Ok);
                 self.inspector.invalidate();
             }
-            Err(e) => self.say(e, Tone::Error),
+            Err(error) => self.say(error, Tone::Error),
         }
         cx.notify();
     }

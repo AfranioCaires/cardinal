@@ -20,7 +20,7 @@ pub(super) fn logical(cx: &mut Ctx) {
         .iter()
         .filter_map(|e| e.table().map(|t| (e, t)))
         .collect();
-    for &(element, t) in &tables {
+    for &(element, table) in &tables {
         let name = quoted(&element.text);
         let blank = element.text.trim().is_empty();
         let reserved = !blank && text::is_reserved(&element.text);
@@ -45,7 +45,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                 tr!("analysis.findings.non_portable_table", name = name),
             );
         }
-        if cardinal_sql::checks::has_no_columns(t) {
+        if cardinal_sql::checks::has_no_columns(table) {
             cx.push_fix(
                 RuleId::TableWithoutFields,
                 vec![element.id],
@@ -54,7 +54,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
             continue;
         }
-        if t.primary_key().is_empty() {
+        if table.primary_key().is_empty() {
             cx.push_fix(
                 RuleId::TableWithoutPrimaryKey,
                 vec![element.id],
@@ -63,10 +63,10 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         let mut unnamed = 0;
-        for (fi, f) in t.columns() {
-            let fname = quoted(&f.name);
-            let blank = f.name.trim().is_empty();
-            let reserved = !blank && text::is_reserved(&f.name);
+        for (fi, field) in table.columns() {
+            let fname = quoted(&field.name);
+            let blank = field.name.trim().is_empty();
+            let reserved = !blank && text::is_reserved(&field.name);
             if blank {
                 unnamed += 1;
             }
@@ -81,7 +81,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                     ),
                 );
             }
-            if !blank && !reserved && !text::is_portable(&f.name) {
+            if !blank && !reserved && !text::is_portable(&field.name) {
                 cx.push(
                     RuleId::NonPortableName,
                     vec![element.id],
@@ -92,7 +92,7 @@ pub(super) fn logical(cx: &mut Ctx) {
                     ),
                 );
             }
-            if cardinal_sql::checks::untyped(f) {
+            if cardinal_sql::checks::untyped(field) {
                 cx.push_fix(
                     RuleId::FieldWithoutType,
                     vec![element.id],
@@ -117,33 +117,33 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, field) in t.columns() {
+        for (i, field) in table.columns() {
             let text = text::key(&field.name);
             if !text.is_empty() {
                 groups.entry(text).or_default().push(i);
             }
         }
-        for g in groups.values().filter(|g| g.len() > 1) {
+        for group in groups.values().filter(|g| g.len() > 1) {
             cx.push(
                 RuleId::DuplicateFieldName,
                 vec![element.id],
                 tr!(
                     "analysis.findings.duplicate_fields",
                     table = name,
-                    count = g.len(),
-                    name = field_name(t, g[0])
+                    count = group.len(),
+                    name = field_name(table, group[0])
                 ),
             );
         }
-        foreign_keys(cx, element, t);
+        foreign_keys(cx, element, table);
     }
-    for g in duplicates(tables.iter().map(|(e, _)| (e.id, e.text.as_str()))) {
+    for group in duplicates(tables.iter().map(|(e, _)| (e.id, e.text.as_str()))) {
         cx.push(
             RuleId::DuplicateTableName,
-            g.clone(),
+            group.clone(),
             tr!(
                 "analysis.findings.duplicate_tables",
-                names = names(diagram, &g)
+                names = names(diagram, &group)
             ),
         );
     }
@@ -152,22 +152,23 @@ pub(super) fn logical(cx: &mut Ctx) {
     }
 }
 
-fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
+fn foreign_keys(cx: &mut Ctx, element: &Element, table: &Table) {
     let diagram = cx.diagram;
     let name = quoted(&element.text);
     let indexed = cardinal_core::extra::indexes_foreign_keys(&diagram.extra);
-    for c in t
+    for constraint in table
         .constraints
         .iter()
         .filter(|c| c.kind == ConstraintKind::ForeignKey)
     {
         let local = join_pt(
-            &c.fields
+            &constraint
+                .fields
                 .iter()
-                .map(|&i| field_name(t, i))
+                .map(|&i| field_name(table, i))
                 .collect::<Vec<_>>(),
         );
-        if !indexed && !t.key_leads_with(&c.fields) {
+        if !indexed && !table.key_leads_with(&constraint.fields) {
             cx.push_fix(
                 RuleId::ForeignKeyWithoutIndex,
                 vec![element.id],
@@ -175,7 +176,7 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
                 Some(Fix::IndexForeignKeys),
             );
         }
-        let Some((re, rt)) = cardinal_sql::checks::fk_target(diagram, c) else {
+        let Some((re, rt)) = cardinal_sql::checks::fk_target(diagram, constraint) else {
             cx.push(
                 RuleId::ForeignKeyMismatch,
                 vec![element.id],
@@ -188,12 +189,15 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
             continue;
         };
         let mut els = vec![element.id, re.id];
-        if let Some(element_id) = c.line {
+        if let Some(element_id) = constraint.line {
             els.push(element_id);
         }
         let rname = quoted(&re.text);
-        if c.fields.iter().any(|&i| i >= t.fields.len())
-            || c.referenced_fields.iter().any(|&i| i >= rt.fields.len())
+        if constraint.fields.iter().any(|&i| i >= table.fields.len())
+            || constraint
+                .referenced_fields
+                .iter()
+                .any(|&i| i >= rt.fields.len())
         {
             cx.push(
                 RuleId::ForeignKeyMismatch,
@@ -206,7 +210,7 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
             );
             continue;
         }
-        if c.fields.len() != c.referenced_fields.len() {
+        if constraint.fields.len() != constraint.referenced_fields.len() {
             cx.push(
                 RuleId::ForeignKeyMismatch,
                 els,
@@ -214,15 +218,15 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
                     "analysis.findings.fk_count_mismatch",
                     fk = local,
                     table = name,
-                    count = c.fields.len(),
-                    referenced_count = c.referenced_fields.len(),
+                    count = constraint.fields.len(),
+                    referenced_count = constraint.referenced_fields.len(),
                     referenced = rname
                 ),
             );
             continue;
         }
         let pk = rt.primary_key();
-        let refd: BTreeSet<usize> = c.referenced_fields.iter().copied().collect();
+        let refd: BTreeSet<usize> = constraint.referenced_fields.iter().copied().collect();
         let is_unique = rt.constraints.iter().any(|u| {
             u.kind == ConstraintKind::Unique
                 && u.fields.iter().copied().collect::<BTreeSet<_>>() == refd
@@ -240,7 +244,7 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
                     "analysis.findings.fk_not_key",
                     fk = local,
                     table = name,
-                    count = c.fields.len(),
+                    count = constraint.fields.len(),
                     referenced = rname,
                     pk_count = pk.len()
                 )
@@ -249,7 +253,7 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
             continue;
         }
         let typed = |f: &cardinal_core::Field| !cardinal_sql::checks::untyped(f);
-        for (fa, fb) in cardinal_sql::checks::fk_type_mismatches(t, rt, c)
+        for (fa, fb) in cardinal_sql::checks::fk_type_mismatches(table, rt, constraint)
             .filter(|(fa, fb)| typed(fa) && typed(fb))
         {
             cx.push(
@@ -272,27 +276,28 @@ fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
 fn fk_cycles(cx: &mut Ctx, tables: &[(&Element, &Table)]) {
     let ids: Vec<ElementId> = tables.iter().map(|(e, _)| e.id).collect();
     let idx = |id: ElementId| ids.iter().position(|x| *x == id);
-    let n = ids.len();
-    let mut adj = vec![BTreeSet::new(); n];
-    for (i, (_, t)) in tables.iter().enumerate() {
-        for c in t
+    let count = ids.len();
+    let mut adj = vec![BTreeSet::new(); count];
+    for (i, (_, table)) in tables.iter().enumerate() {
+        for constraint in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let all_nn = !c.fields.is_empty()
-                && c.fields
+            let all_nn = !constraint.fields.is_empty()
+                && constraint
+                    .fields
                     .iter()
-                    .all(|&f| t.fields.get(f).is_some_and(|f| f.not_null()));
-            if let (true, Some(j)) = (all_nn, c.references.and_then(idx)) {
+                    .all(|&f| table.fields.get(f).is_some_and(|f| f.not_null()));
+            if let (true, Some(j)) = (all_nn, constraint.references.and_then(idx)) {
                 adj[i].insert(j);
             }
         }
     }
-    let reach: Vec<BTreeSet<usize>> = (0..n)
-        .map(|s| {
+    let reach: Vec<BTreeSet<usize>> = (0..count)
+        .map(|start| {
             let mut seen = BTreeSet::new();
-            let mut stack: Vec<usize> = adj[s].iter().copied().collect();
+            let mut stack: Vec<usize> = adj[start].iter().copied().collect();
             while let Some(x) = stack.pop() {
                 if seen.insert(x) {
                     stack.extend(adj[x].iter().copied());
@@ -302,12 +307,12 @@ fn fk_cycles(cx: &mut Ctx, tables: &[(&Element, &Table)]) {
         })
         .collect();
     let mut done = BTreeSet::new();
-    for s in 0..n {
-        if done.contains(&s) || !reach[s].contains(&s) {
+    for i in 0..count {
+        if done.contains(&i) || !reach[i].contains(&i) {
             continue;
         }
-        let comp: Vec<usize> = (0..n)
-            .filter(|&j| reach[s].contains(&j) && reach[j].contains(&s))
+        let comp: Vec<usize> = (0..count)
+            .filter(|&j| reach[i].contains(&j) && reach[j].contains(&i))
             .collect();
         done.extend(comp.iter().copied());
         let els: Vec<ElementId> = comp.iter().map(|&j| ids[j]).collect();

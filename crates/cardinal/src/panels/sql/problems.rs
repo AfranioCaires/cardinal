@@ -16,26 +16,26 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let hov = tokens.hover;
-        let n = ddl.problems.len();
+        let count = ddl.problems.len();
         let errors = ddl
             .problems
             .iter()
             .filter(|p| p.severity == cardinal_sql::Severity::Error)
             .count();
         let open = self.sql_problems_open.unwrap_or(errors > 0);
-        let summary = (n > 0).then(|| {
+        let summary = (count > 0).then(|| {
             let col = if errors > 0 {
                 tokens.danger
             } else {
                 tokens.warning
             };
-            let text = match (errors, n) {
-                (0, n) => tr_n!("sql_panel.warnings", n),
-                (e, n) if e == n => tr!("sql_panel.to_fix", n = n),
-                (e, n) => tr!(
+            let text = match (errors, count) {
+                (0, count) => tr_n!("sql_panel.warnings", count),
+                (e, count) if e == count => tr!("sql_panel.to_fix", n = count),
+                (e, count) => tr!(
                     "sql_panel.to_fix_and_warnings",
                     errors = e,
-                    warnings = n - e
+                    warnings = count - e
                 ),
             };
             div()
@@ -90,10 +90,11 @@ impl Workspace {
             match problem.fix.clone().filter(|_| fixable) {
                 Some(cardinal_sql::Fix::SetType { field }) => {
                     for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
-                        let f = field.clone();
-                        fixes = fixes.child(small(ty, format!("fix-{i}-{ty}")).on_click(
-                            cx.listener(move |this, _, _, cx| this.fix_field_type(id, &f, ty, cx)),
-                        ));
+                        let field_name = field.clone();
+                        fixes =
+                            fixes.child(small(ty, format!("fix-{i}-{ty}")).on_click(cx.listener(
+                                move |this, _, _, cx| this.fix_field_type(id, &field_name, ty, cx),
+                            )));
                     }
                     let text = field;
                     fixes = fixes.child(
@@ -108,8 +109,8 @@ impl Workspace {
                     fixes = fixes.child(
                         small(tr!("sql_panel.create_id_key"), format!("fix-{i}-pk")).on_click(
                             cx.listener(move |this, _, _, cx| {
-                                this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |d| {
-                                    cardinal_core::edit::add_field(d, id, true, false);
+                                this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |diagram| {
+                                    cardinal_core::edit::add_field(diagram, id, true, false);
                                 })
                             }),
                         ),
@@ -120,8 +121,8 @@ impl Workspace {
                         small(tr!("sql_panel.add_field"), format!("fix-{i}-field")).on_click(
                             cx.listener(move |this, _, window, cx| {
                                 let mut at = None;
-                                this.edit_doc(tr!("sql_panel.add_field"), cx, |d| {
-                                    at = cardinal_core::edit::add_field(d, id, false, false);
+                                this.edit_doc(tr!("sql_panel.add_field"), cx, |diagram| {
+                                    at = cardinal_core::edit::add_field(diagram, id, false, false);
                                 });
                                 if let (Some(doc), Some(i)) = (this.doc_mut(), at) {
                                     doc.select(vec![id]);
@@ -165,7 +166,7 @@ impl Workspace {
                     ),
             );
         }
-        if open && n > 0 && !fixable {
+        if open && count > 0 && !fixable {
             problems = problems.child(
                 div()
                     .px(px(12.0))
@@ -176,7 +177,7 @@ impl Workspace {
             );
         }
 
-        let panel = (open && n > 0).then(|| {
+        let panel = (open && count > 0).then(|| {
             div()
                 .flex_none()
                 .max_h(px(220.0))

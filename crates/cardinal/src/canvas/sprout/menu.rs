@@ -28,11 +28,11 @@ impl Workspace {
         let doc = self.doc()?;
         let rect = drawn_bounds(doc.diagram.get(menu.from)?);
         let shapes = choices(doc.diagram.kind);
-        let n = shapes.len() + 1;
-        let cols = n.min(COLS);
+        let count = shapes.len() + 1;
+        let cols = count.min(COLS);
         let (w, h) = (
             cols as f32 * CELL + 10.0,
-            n.div_ceil(cols) as f32 * CELL + 10.0,
+            count.div_ceil(cols) as f32 * CELL + 10.0,
         );
         let point = rect.center();
         let (ax, ay) = [
@@ -81,8 +81,8 @@ impl Workspace {
                 .child(
                     canvas(
                         |_, _, _| {},
-                        move |b, _, window, cx| {
-                            crate::tools::paint_glyph(tool, b, color, window, cx)
+                        move |bounds, _, window, cx| {
+                            crate::tools::paint_glyph(tool, bounds, color, window, cx)
                         },
                     )
                     .size(px(18.0)),

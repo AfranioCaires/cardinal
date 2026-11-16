@@ -15,9 +15,9 @@ fn fixtures() -> Vec<(String, Diagram)> {
         .collect();
     names.sort();
     let mut out = Vec::new();
-    for p in names {
-        let text = p.file_name().unwrap().to_string_lossy().to_string();
-        let diagram = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &text)
+    for path in names {
+        let text = path.file_name().unwrap().to_string_lossy().to_string();
+        let diagram = cardinal_brmodelo::open(&std::fs::read(&path).unwrap(), &text)
             .unwrap()
             .diagram;
         if diagram.kind == DiagramKind::Conceptual
@@ -50,28 +50,28 @@ fn dsl_round_trip_is_identical() {
 
 #[test]
 fn apply_keeps_layout_of_existing_elements() {
-    for (text, d) in fixtures() {
-        let p1 = dsl::print(&d);
-        let diagram = dsl::apply(&p1, &d).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    for (text, original) in fixtures() {
+        let p1 = dsl::print(&original);
+        let diagram = dsl::apply(&p1, &original).unwrap_or_else(|e| panic!("{text}: {e:?}"));
         assert_eq!(dsl::print(&diagram), p1, "{text}");
-        for e in diagram.elements.iter().filter(|e| !e.kind.is_connector()) {
-            let element = d.get(e.id).unwrap_or_else(|| {
+        for rebuilt in diagram.elements.iter().filter(|e| !e.kind.is_connector()) {
+            let element = original.get(rebuilt.id).unwrap_or_else(|| {
                 panic!(
                     "{text}: #{} {} {:?} got a new id",
-                    e.id.0,
-                    e.kind.label(),
-                    e.text
+                    rebuilt.id.0,
+                    rebuilt.kind.label(),
+                    rebuilt.text
                 )
             });
-            assert_eq!(element.text, e.text, "{text}");
-            assert_eq!(element.bounds, e.bounds, "{text}: {}", e.text);
-            assert_eq!(element.style, e.style, "{text}: {}", e.text);
+            assert_eq!(element.text, rebuilt.text, "{text}");
+            assert_eq!(element.bounds, rebuilt.bounds, "{text}: {}", rebuilt.text);
+            assert_eq!(element.style, rebuilt.style, "{text}: {}", rebuilt.text);
         }
-        for e in diagram.elements.iter().filter(|e| e.line().is_some()) {
-            if let Some(element) = d.get(e.id) {
+        for rebuilt in diagram.elements.iter().filter(|e| e.line().is_some()) {
+            if let Some(element) = original.get(rebuilt.id) {
                 assert_eq!(
                     element.line().map(|l| &l.points),
-                    e.line().map(|l| &l.points),
+                    rebuilt.line().map(|l| &l.points),
                     "{text}"
                 );
             }
@@ -81,26 +81,26 @@ fn apply_keeps_layout_of_existing_elements() {
 
 #[test]
 fn exports_run_on_every_fixture() {
-    for (n, diagram) in fixtures() {
-        let m = cardinal_interop::mermaid(&diagram);
-        assert!(m.contains("erDiagram"), "{n}");
-        let t = cardinal_interop::tikz(&diagram);
+    for (name, diagram) in fixtures() {
+        let mermaid = cardinal_interop::mermaid(&diagram);
+        assert!(mermaid.contains("erDiagram"), "{name}");
+        let tikz = cardinal_interop::tikz(&diagram);
         assert!(
-            t.contains(r"\begin{tikzpicture}") && t.contains(r"\end{tikzpicture}"),
-            "{n}"
+            tikz.contains(r"\begin{tikzpicture}") && tikz.contains(r"\end{tikzpicture}"),
+            "{name}"
         );
         let md = cardinal_interop::dictionary_markdown(&diagram);
-        assert!(md.starts_with("# Data dictionary"), "{n}");
-        let h = cardinal_interop::dictionary_html(&diagram);
-        assert!(h.starts_with("<!doctype html>"), "{n}");
+        assert!(md.starts_with("# Data dictionary"), "{name}");
+        let html = cardinal_interop::dictionary_html(&diagram);
+        assert!(html.starts_with("<!doctype html>"), "{name}");
         if diagram.kind == DiagramKind::Logical {
             let db = cardinal_interop::dbml(&diagram);
-            assert!(db.contains("Table "), "{n}");
+            assert!(db.contains("Table "), "{name}");
             let pu = cardinal_interop::plantuml(&diagram);
-            assert!(pu.contains("@startuml") && pu.contains("entity "), "{n}");
-            for p in cardinal_interop::PrismaProvider::ALL {
-                let text = cardinal_interop::prisma(&diagram, p);
-                assert!(text.contains("model "), "{n}");
+            assert!(pu.contains("@startuml") && pu.contains("entity "), "{name}");
+            for provider in cardinal_interop::PrismaProvider::ALL {
+                let text = cardinal_interop::prisma(&diagram, provider);
+                assert!(text.contains("model "), "{name}");
             }
         }
     }

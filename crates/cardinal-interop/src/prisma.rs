@@ -91,9 +91,9 @@ pub fn prisma_for(diagram: &Diagram, provider: PrismaProvider, version: PrismaVe
     let mut rels = relations::collect(&models, &index_of, provider);
     relations::require_unique_parents(&mut models, &rels);
     relations::align_fk_types(&mut models, &rels);
-    for m in models.iter_mut() {
-        if !m.has_unique {
-            m.ignored = true;
+    for model in models.iter_mut() {
+        if !model.has_unique {
+            model.ignored = true;
         }
     }
     relations::name_relations(&models, &mut rels);

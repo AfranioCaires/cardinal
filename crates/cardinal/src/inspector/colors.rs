@@ -61,11 +61,11 @@ impl Slot {
         }
     }
 
-    fn set(self, style: &mut Style, c: Option<Color>) {
+    fn set(self, style: &mut Style, color: Option<Color>) {
         match self {
-            Slot::Fill => style.fill = c,
-            Slot::Border => style.border = c,
-            Slot::Text => style.text_color = c,
+            Slot::Fill => style.fill = color,
+            Slot::Border => style.border = color,
+            Slot::Text => style.text_color = color,
         }
     }
 
@@ -94,8 +94,8 @@ pub(crate) fn to_hex(color: Color) -> String {
 }
 
 /// Reads `#RGB` or `#RRGGBB`, with or without the `#`.
-pub(crate) fn parse_hex(s: &str) -> Option<Color> {
-    let text = s.trim().trim_start_matches('#');
+pub(crate) fn parse_hex(input: &str) -> Option<Color> {
+    let text = input.trim().trim_start_matches('#');
     let digits: Vec<u8> = text
         .chars()
         .map(|c| c.to_digit(16).map(|d| d as u8))
@@ -165,23 +165,27 @@ impl Workspace {
         Some((element.style.clone(), element.line().is_some()))
     }
 
-    /// Runs `f` on the style of every selected element, as one undoable edit.
-    fn restyle(&mut self, cx: &mut Context<Self>, f: impl Fn(&mut Style) + 'static) {
+    /// Runs `change` on the style of every selected element, as one undoable edit.
+    fn restyle(&mut self, cx: &mut Context<Self>, change: impl Fn(&mut Style) + 'static) {
         let Some(ids) = self.doc().map(|d| d.selection.clone()) else {
             return;
         };
-        self.edit_doc(cardinal_i18n::tr!("inspector.edit.colors"), cx, move |d| {
-            for id in &ids {
-                if let Some(element) = d.get_mut(*id) {
-                    f(&mut element.style);
+        self.edit_doc(
+            cardinal_i18n::tr!("inspector.edit.colors"),
+            cx,
+            move |diagram| {
+                for id in &ids {
+                    if let Some(element) = diagram.get_mut(*id) {
+                        change(&mut element.style);
+                    }
                 }
-            }
-        });
+            },
+        );
     }
 
     /// Sets one color of the selection; `None` returns it to the theme default.
-    pub(crate) fn set_color(&mut self, slot: Slot, c: Option<Color>, cx: &mut Context<Self>) {
-        self.restyle(cx, move |s| slot.set(s, c));
+    pub(crate) fn set_color(&mut self, slot: Slot, color: Option<Color>, cx: &mut Context<Self>) {
+        self.restyle(cx, move |s| slot.set(s, color));
     }
 
     /// Applies a ready-made look to the selection; `None` returns every color to the theme default.

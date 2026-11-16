@@ -36,15 +36,15 @@ pub fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
     let doc = web_sys::window()
         .and_then(|w| w.document())
         .ok_or_else(no_document)?;
-    let a: HtmlAnchorElement = doc
+    let anchor: HtmlAnchorElement = doc
         .create_element("a")
         .map_err(|_| no_document())?
         .dyn_into()
         .map_err(|_| no_document())?;
-    a.set_href(&url);
-    a.set_download(name);
+    anchor.set_href(&url);
+    anchor.set_download(name);
     // Not revoked: the download may still be reading it.
-    a.click();
+    anchor.click();
     Ok(())
 }
 

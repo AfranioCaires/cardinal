@@ -33,8 +33,8 @@ pub(crate) struct Token {
 }
 
 /// True for characters allowed in a bare word: Unicode letters and digits, and `_`.
-pub(crate) fn is_ident_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+pub(crate) fn is_ident_char(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
 /// Splits `src` into tokens, ending with [`Tok::Eof`]. Comments (`//` and `/* */`) and whitespace are skipped.
@@ -58,7 +58,7 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
         }};
     }
     while i < chars.len() {
-        let c = chars[i];
+        let character = chars[i];
         let (l0, c0) = (line, col);
         let push = |out: &mut Vec<Token>, tok| {
             out.push(Token {
@@ -67,17 +67,17 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
                 col: c0,
             })
         };
-        if c.is_whitespace() || c == '\u{feff}' {
+        if character.is_whitespace() || character == '\u{feff}' {
             bump!();
             continue;
         }
-        if c == '/' && chars.get(i + 1) == Some(&'/') {
+        if character == '/' && chars.get(i + 1) == Some(&'/') {
             while i < chars.len() && chars[i] != '\n' {
                 bump!();
             }
             continue;
         }
-        if c == '/' && chars.get(i + 1) == Some(&'*') {
+        if character == '/' && chars.get(i + 1) == Some(&'*') {
             bump!();
             bump!();
             let mut closed = false;
@@ -95,24 +95,24 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
             }
             continue;
         }
-        if c == '"' {
+        if character == '"' {
             bump!();
-            let mut s = String::new();
+            let mut text = String::new();
             let mut closed = false;
             while i < chars.len() {
-                let ch = chars[i];
-                if ch == '"' {
+                let quoted_char = chars[i];
+                if quoted_char == '"' {
                     bump!();
                     closed = true;
                     break;
                 }
-                if ch == '\n' {
+                if quoted_char == '\n' {
                     break;
                 }
-                if ch == '\\' && i + 1 < chars.len() {
+                if quoted_char == '\\' && i + 1 < chars.len() {
                     bump!();
-                    let e = chars[i];
-                    s.push(match e {
+                    let escaped = chars[i];
+                    text.push(match escaped {
                         'n' => '\n',
                         't' => '\t',
                         'r' => '\r',
@@ -121,29 +121,29 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
                     bump!();
                     continue;
                 }
-                s.push(ch);
+                text.push(quoted_char);
                 bump!();
             }
             if !closed {
                 errs.push(ParseError::new(l0, c0, tr!("interop.dsl.unclosed_string")));
             }
-            push(&mut out, Tok::Str(s));
+            push(&mut out, Tok::Str(text));
             continue;
         }
-        if c == '#' {
+        if character == '#' {
             bump!();
-            let mut s = String::new();
+            let mut digits = String::new();
             while i < chars.len() && chars[i].is_ascii_digit() {
-                s.push(chars[i]);
+                digits.push(chars[i]);
                 bump!();
             }
-            match s.parse() {
-                Ok(n) => push(&mut out, Tok::Index(n)),
+            match digits.parse() {
+                Ok(index) => push(&mut out, Tok::Index(index)),
                 Err(_) => errs.push(ParseError::new(l0, c0, tr!("interop.dsl.expected_index"))),
             }
             continue;
         }
-        if is_ident_char(c) {
+        if is_ident_char(character) {
             let mut text = String::new();
             while i < chars.len() && is_ident_char(chars[i]) {
                 text.push(chars[i]);
@@ -152,7 +152,7 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
             push(&mut out, Tok::Ident(text));
             continue;
         }
-        let tok = match c {
+        let tok = match character {
             '{' => Some(Tok::LBrace),
             '}' => Some(Tok::RBrace),
             '(' => Some(Tok::LParen),
@@ -174,11 +174,11 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
         };
         bump!();
         match tok {
-            Some(t) => push(&mut out, t),
+            Some(token) => push(&mut out, token),
             None => errs.push(ParseError::new(
                 l0,
                 c0,
-                tr!("interop.dsl.unexpected_char", c = c),
+                tr!("interop.dsl.unexpected_char", c = character),
             )),
         }
     }
@@ -199,21 +199,24 @@ mod tests {
 
     #[test]
     fn tokens() {
-        let (t, e) = lex("entity Customer { *código: VARCHAR(80); } // x\n\"a\\\"b\" -> -- #2");
-        assert!(e.is_empty(), "{e:?}");
-        let k: Vec<Tok> = t.into_iter().map(|t| t.tok).collect();
-        assert_eq!(k[0], Tok::Ident("entity".into()));
-        assert_eq!(k[4], Tok::Ident("código".into()));
-        assert!(k.contains(&Tok::Str("a\"b".into())));
+        let (tokens, errors) =
+            lex("entity Customer { *código: VARCHAR(80); } // x\n\"a\\\"b\" -> -- #2");
+        assert!(errors.is_empty(), "{errors:?}");
+        let kinds: Vec<Tok> = tokens.into_iter().map(|t| t.tok).collect();
+        assert_eq!(kinds[0], Tok::Ident("entity".into()));
+        assert_eq!(kinds[4], Tok::Ident("código".into()));
+        assert!(kinds.contains(&Tok::Str("a\"b".into())));
         assert!(
-            k.contains(&Tok::Arrow) && k.contains(&Tok::DashDash) && k.contains(&Tok::Index(2))
+            kinds.contains(&Tok::Arrow)
+                && kinds.contains(&Tok::DashDash)
+                && kinds.contains(&Tok::Index(2))
         );
         assert_eq!(norm("Lógico"), "logico");
     }
 
     #[test]
     fn reports_bad_chars_with_position() {
-        let (_, e) = lex("entity A\n  @");
-        assert_eq!((e[0].line, e[0].col), (2, 3));
+        let (_, errors) = lex("entity A\n  @");
+        assert_eq!((errors[0].line, errors[0].col), (2, 3));
     }
 }

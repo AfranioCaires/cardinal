@@ -8,7 +8,7 @@ use crate::render::{problem, Ctx, Inline};
 use crate::types::SqlType;
 use crate::{Dialect, Severity};
 
-/// Appends the statements that change column `of` into `nf` in table `t` of element `e`.
+/// Appends the statements that change column `of` into `nf` in table `table` of element `element`.
 ///
 /// `type_changed` and `comp_changed` say which aspects the diff found. MySQL restates
 /// the whole column with `MODIFY COLUMN`. PostgreSQL alters type, nullability and default
@@ -18,20 +18,20 @@ use crate::{Dialect, Severity};
 pub(super) fn alter_column(
     cn: &Ctx,
     element: &Element,
-    t: &Table,
+    table: &Table,
     of: &Field,
     nf: &Field,
     type_changed: bool,
     comp_changed: bool,
     out: &mut Out,
 ) {
-    let in_pk = t
+    let in_pk = table
         .fields
         .iter()
         .position(|f| std::ptr::eq(f, nf))
-        .is_some_and(|i| t.primary_key().contains(&i));
+        .is_some_and(|i| table.primary_key().contains(&i));
     let tref = cn.table(&element.text);
-    let c = cn.col(&nf.name);
+    let column = cn.col(&nf.name);
     let (ot, nt) = (SqlType::of(of), SqlType::of(nf));
     let (oc, nc) = (
         Complement::parse(&of.complement),
@@ -81,7 +81,7 @@ pub(super) fn alter_column(
                     "TYPE"
                 };
                 out.stmts.push(format!(
-                    "ALTER TABLE {tref} ALTER COLUMN {c} {kw} {base_type}"
+                    "ALTER TABLE {tref} ALTER COLUMN {column} {kw} {base_type}"
                 ));
             }
             if nn_changed {
@@ -91,16 +91,16 @@ pub(super) fn alter_column(
                     "DROP NOT NULL"
                 };
                 out.stmts
-                    .push(format!("ALTER TABLE {tref} ALTER COLUMN {c} {v}"));
+                    .push(format!("ALTER TABLE {tref} ALTER COLUMN {column} {v}"));
             }
             if def_changed {
                 match &nc.default {
                     Some(x) => out.stmts.push(format!(
-                        "ALTER TABLE {tref} ALTER COLUMN {c} SET DEFAULT {x}"
+                        "ALTER TABLE {tref} ALTER COLUMN {column} SET DEFAULT {x}"
                     )),
-                    None => out
-                        .stmts
-                        .push(format!("ALTER TABLE {tref} ALTER COLUMN {c} DROP DEFAULT")),
+                    None => out.stmts.push(format!(
+                        "ALTER TABLE {tref} ALTER COLUMN {column} DROP DEFAULT"
+                    )),
                 }
             }
         }
@@ -112,14 +112,14 @@ pub(super) fn alter_column(
                     "NULL"
                 };
                 out.stmts.push(format!(
-                    "ALTER TABLE {tref} ALTER COLUMN {c} {base_type} {text}"
+                    "ALTER TABLE {tref} ALTER COLUMN {column} {base_type} {text}"
                 ));
             }
             if def_changed {
                 match (&oc.default, &nc.default) {
                     (None, Some(x)) => out
                         .stmts
-                        .push(format!("ALTER TABLE {tref} ADD DEFAULT {x} FOR {c}")),
+                        .push(format!("ALTER TABLE {tref} ADD DEFAULT {x} FOR {column}")),
                     _ => manual(out, tr!("sql.manual.default")),
                 }
             }
@@ -144,7 +144,7 @@ pub(super) fn alter_column(
             }
             if !parts.is_empty() {
                 out.stmts.push(format!(
-                    "ALTER TABLE {tref} MODIFY ({c} {})",
+                    "ALTER TABLE {tref} MODIFY ({column} {})",
                     parts.join(" ")
                 ));
             }

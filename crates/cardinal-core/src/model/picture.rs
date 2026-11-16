@@ -26,7 +26,7 @@ pub fn mime_of_path(path: &str) -> Option<&'static str> {
 pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
     let head = &bytes[..bytes.len().min(512)];
     let text = String::from_utf8_lossy(head);
-    let t = text.trim_start_matches('\u{feff}').trim_start();
+    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
     let found = [
         (head.starts_with(b"\x89PNG\r\n\x1a\n"), "image/png"),
         (head.starts_with(&[0xFF, 0xD8, 0xFF]), "image/jpeg"),
@@ -37,7 +37,7 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
         ),
         (head.starts_with(b"BM"), "image/bmp"),
         (
-            t.starts_with("<svg") || (t.starts_with("<?xml") && text.contains("<svg")),
+            trimmed.starts_with("<svg") || (trimmed.starts_with("<?xml") && text.contains("<svg")),
             "image/svg+xml",
         ),
     ];
@@ -171,14 +171,14 @@ impl std::fmt::Debug for Picture {
 }
 
 impl Serialize for Picture {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.url)
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.url)
     }
 }
 
 impl<'de> Deserialize<'de> for Picture {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let url = String::deserialize(d)?;
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let url = String::deserialize(deserializer)?;
         Picture::from_url(&url).ok_or_else(|| serde::de::Error::custom("not an image data URL"))
     }
 }

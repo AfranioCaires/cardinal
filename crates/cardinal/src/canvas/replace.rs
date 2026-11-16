@@ -16,8 +16,8 @@ pub(crate) fn rewrite(element: &mut Element, find: &str, with: &str) -> bool {
         return false;
     }
     let mut changed = false;
-    if let Some(t) = replace_folded(&element.text, find, with) {
-        element.set_text(t);
+    if let Some(text) = replace_folded(&element.text, find, with) {
+        element.set_text(text);
         changed = true;
     }
     if let ElementKind::Line(line) = &mut element.kind {
@@ -82,8 +82,8 @@ impl Workspace {
             self.step_find(1, cx);
             return;
         }
-        doc.edit(tr!("canvas.edit.replace"), |d| {
-            if let Some(element) = d.get_mut(id) {
+        doc.edit(tr!("canvas.edit.replace"), |diagram| {
+            if let Some(element) = diagram.get_mut(id) {
                 rewrite(element, &find, &with);
             }
         });
@@ -104,20 +104,20 @@ impl Workspace {
             vec![doc.active_model.clone()]
         };
         let mut total = 0;
-        for m in models {
-            let Some(diagram) = doc.model_diagram(&m) else {
+        for model in models {
+            let Some(diagram) = doc.model_diagram(&model) else {
                 continue;
             };
-            let n = count_in(diagram, &find);
-            if n == 0 {
+            let count = count_in(diagram, &find);
+            if count == 0 {
                 continue;
             }
             let mut next = diagram.clone();
-            for e in &mut next.elements {
-                rewrite(e, &find, &with);
+            for element in &mut next.elements {
+                rewrite(element, &find, &with);
             }
-            doc.replace_model(&m, tr!("canvas.edit.replace"), next);
-            total += n;
+            doc.replace_model(&model, tr!("canvas.edit.replace"), next);
+            total += count;
         }
         self.inspector.invalidate();
         match total {
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn rewriting_touches_labels_and_line_ends() {
         let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = diagram.add(
+        let entity = diagram.add(
             ElementKind::Entity,
             Rect::new(0.0, 0.0, 10.0, 10.0),
             "Cliente",
@@ -208,8 +208,12 @@ mod tests {
             Rect::new(0.0, 0.0, 10.0, 10.0),
             "Pedido",
         );
-        assert!(rewrite(diagram.get_mut(a).unwrap(), "cliente", "Comprador"));
-        assert_eq!(diagram.get(a).unwrap().text, "Comprador");
+        assert!(rewrite(
+            diagram.get_mut(entity).unwrap(),
+            "cliente",
+            "Comprador"
+        ));
+        assert_eq!(diagram.get(entity).unwrap().text, "Comprador");
         assert!(!rewrite(
             diagram.get_mut(element_id).unwrap(),
             "cliente",

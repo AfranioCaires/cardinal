@@ -30,8 +30,8 @@ pub(crate) fn num(value: &Value, text: &str, default: f64) -> f32 {
 const TRANSPARENT: &str = "transparent";
 
 /// A color written as `#rgb`, `#rrggbb` or `#rrggbbaa`; `transparent` is a fully see-through color.
-pub(crate) fn color(s: &str) -> Option<Color> {
-    let text = s.trim();
+pub(crate) fn color(value: &str) -> Option<Color> {
+    let text = value.trim();
     if text.eq_ignore_ascii_case(TRANSPARENT) {
         return Some(Color(0, 0, 0, 0));
     }
@@ -40,9 +40,9 @@ pub(crate) fn color(s: &str) -> Option<Color> {
 
 /// A stroke color, or `None` for Excalidraw's default ink and black, which follow the theme instead.
 pub(crate) fn stroke(text: &str) -> Option<Color> {
-    let c = color(text)?;
-    let ink = c.3 > 0 && c.0 < 0x30 && c.1 < 0x30 && c.2 < 0x30;
-    (!ink).then_some(c)
+    let parsed = color(text)?;
+    let ink = parsed.3 > 0 && parsed.0 < 0x30 && parsed.1 < 0x30 && parsed.2 < 0x30;
+    (!ink).then_some(parsed)
 }
 
 /// `c` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb` in lower case, as its
@@ -55,8 +55,8 @@ pub(crate) fn hex(color: Color) -> String {
 }
 
 /// A fill color, see-through when there is none.
-pub(crate) fn fill(c: Option<Color>) -> String {
-    c.map_or_else(|| TRANSPARENT.into(), hex)
+pub(crate) fn fill(color: Option<Color>) -> String {
+    color.map_or_else(|| TRANSPARENT.into(), hex)
 }
 
 /// Excalidraw's `strokeWidth` when an element has none.
@@ -98,9 +98,9 @@ pub(crate) fn read_head(head: Option<&str>) -> (bool, Marker, bool) {
     match head {
         None => (false, Marker::None, false),
         Some(FILLED_HEAD) => (true, Marker::None, true),
-        Some(h) => MARKER_HEADS
+        Some(head_name) => MARKER_HEADS
             .iter()
-            .find(|(name, _)| *name == h)
+            .find(|(name, _)| *name == head_name)
             .map_or((true, Marker::None, false), |(_, m)| (false, m[0], false)),
     }
 }
@@ -110,9 +110,9 @@ pub(crate) fn write_head(arrow: bool, marker: Marker, open: bool) -> Option<&'st
     match marker {
         Marker::None if arrow => Some([FILLED_HEAD, OPEN_HEAD][open as usize]),
         Marker::None => None,
-        m => MARKER_HEADS
+        marker => MARKER_HEADS
             .iter()
-            .find(|(_, ms)| ms.contains(&m))
+            .find(|(_, ms)| ms.contains(&marker))
             .map(|(name, _)| *name),
     }
 }

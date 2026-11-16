@@ -3,11 +3,11 @@ use super::*;
 use gpui::Div;
 
 impl Workspace {
-    pub(super) fn review_list(tokens: &Tokens, r: &Review, cx: &mut Context<Self>) -> Div {
-        let ndec = r.conv.decisions.len();
+    pub(super) fn review_list(tokens: &Tokens, review: &Review, cx: &mut Context<Self>) -> Div {
+        let ndec = review.conv.decisions.len();
         let mut list = div().flex().flex_col();
-        if !r.conv.errors.is_empty() {
-            let mut e = div()
+        if !review.conv.errors.is_empty() {
+            let mut errors = div()
                 .flex()
                 .flex_col()
                 .gap(px(4.0))
@@ -15,17 +15,17 @@ impl Workspace {
                 .bg(tokens.danger_wash)
                 .border_b_1()
                 .border_color(tokens.hairline);
-            for msg in &r.conv.errors {
-                e = e.child(
+            for msg in &review.conv.errors {
+                errors = errors.child(
                     div()
                         .text_size(px(12.0))
                         .text_color(tokens.danger)
                         .child(SharedString::from(msg.clone())),
                 );
             }
-            list = list.child(e);
+            list = list.child(errors);
         }
-        if let Some(st) = &r.sync {
+        if let Some(st) = &review.sync {
             let ch = &st.plan.changes;
             list = list.child(
                 div()
@@ -106,8 +106,8 @@ impl Workspace {
                     .child(tr!("review.single_translation")),
             );
         }
-        for (i, dec) in r.conv.decisions.iter().enumerate() {
-            let focused = r.focus == Some(Focus::Decision(i));
+        for (i, dec) in review.conv.decisions.iter().enumerate() {
+            let focused = review.focus == Some(Focus::Decision(i));
             let mut item = div()
                 .id(SharedString::from(format!("dec-{i}")))
                 .px(px(14.0))
@@ -176,9 +176,9 @@ impl Workspace {
                             d.cursor_pointer()
                                 .hover(move |s| s.bg(hov))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(r) = &mut this.review {
-                                        r.opts.choices.insert(key, oi);
-                                        r.rerun();
+                                    if let Some(review) = &mut this.review {
+                                        review.opts.choices.insert(key, oi);
+                                        review.rerun();
                                         cx.notify();
                                     }
                                 }))
@@ -231,14 +231,14 @@ impl Workspace {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(tr!(
                     "review.rules_applied",
-                    count = r.conv.steps.len()
+                    count = review.conv.steps.len()
                 ))),
         );
-        for (i, s) in r.conv.steps.iter().enumerate() {
-            let focused = r.focus == Some(Focus::Step(i));
-            let linked = match r.focus {
-                Some(Focus::Concept(id)) => s.sources.contains(&id),
-                Some(Focus::Logic(id)) => s.results.contains(&id),
+        for (i, step) in review.conv.steps.iter().enumerate() {
+            let focused = review.focus == Some(Focus::Step(i));
+            let linked = match review.focus {
+                Some(Focus::Concept(id)) => step.sources.contains(&id),
+                Some(Focus::Logic(id)) => step.results.contains(&id),
                 _ => false,
             };
             list = list.child(
@@ -266,12 +266,12 @@ impl Workspace {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .text_color(if s.decision.is_some() {
+                            .text_color(if step.decision.is_some() {
                                 tokens.text
                             } else {
                                 tokens.text_muted
                             })
-                            .child(SharedString::from(s.rule.clone())),
+                            .child(SharedString::from(step.rule.clone())),
                     ),
             );
         }

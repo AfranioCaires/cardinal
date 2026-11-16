@@ -21,7 +21,7 @@ pub fn kind_of(element: &Element) -> Option<C4> {
 pub fn shape_id(c4: C4) -> &'static str {
     shapes::SHAPES
         .iter()
-        .find(|d| matches!(d.glyph, Glyph::C4(g) if g == c4))
+        .find(|d| matches!(d.glyph, Glyph::C4(kind) if kind == c4))
         .map_or("", |d| d.id)
 }
 
@@ -123,23 +123,24 @@ pub fn zoom_in(diagram: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)>
     let frame = Rect::new(300.0, 40.0, 520.0, 340.0);
     let def = shapes::def("c4_boundary")?;
     let boundary = create_shape(&mut out, def, frame.center());
-    if let Some(b) = out.get_mut(boundary) {
-        b.bounds = frame;
-        b.container = true;
-        b.set_text(name(element).to_string());
+    if let Some(boundary_shape) = out.get_mut(boundary) {
+        boundary_shape.bounds = frame;
+        boundary_shape.container = true;
+        boundary_shape.set_text(name(element).to_string());
         let container = matches!(kind_of(element), Some(C4::Container | C4::Database));
-        crate::extra::set_container_boundary(&mut b.extra, container);
+        crate::extra::set_container_boundary(&mut boundary_shape.extra, container);
     }
     let neighbors = crate::zoom::copy_neighbors(diagram, id, &mut out, frame, AROUND, |o| {
         kind_of(o).is_some()
     });
-    for n in neighbors {
-        let (a, element_id) = [(boundary, n.copy), (n.copy, boundary)][n.source as usize];
-        let line = connect_shapes(&mut out, a, element_id)
+    for neighbor in neighbors {
+        let (source, target) =
+            [(boundary, neighbor.copy), (neighbor.copy, boundary)][neighbor.source as usize];
+        let line = connect_shapes(&mut out, source, target)
             .ok()
             .and_then(|l| l.last().copied());
         if let Some(element) = line.and_then(|l| out.get_mut(l)) {
-            element.text = n.label;
+            element.text = neighbor.label;
         }
     }
     Some((out, boundary))

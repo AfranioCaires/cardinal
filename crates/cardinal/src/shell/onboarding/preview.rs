@@ -44,11 +44,11 @@ fn stroke(window: &mut Window, from: Point<Pixels>, to: Point<Pixels>, width: Pi
 pub(super) fn logo(size: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |b, _, window, _| {
-            let s = size / 64.0;
+        move |bounds, _, window, _| {
+            let scale = size / 64.0;
             window.paint_quad(quad(
-                b,
-                px(14.0 * s),
+                bounds,
+                px(14.0 * scale),
                 rgb(0x16181C),
                 px(0.0),
                 gpui::transparent_black(),
@@ -57,11 +57,11 @@ pub(super) fn logo(size: f32) -> impl IntoElement {
             // The SVG source draws on a 64 grid translated by 10.88 and scaled by 0.66.
             let at = |x: f32, y: f32| {
                 point(
-                    b.origin.x + px((10.88 + x * 0.66) * s),
-                    b.origin.y + px((10.88 + y * 0.66) * s),
+                    bounds.origin.x + px((10.88 + x * 0.66) * scale),
+                    bounds.origin.y + px((10.88 + y * 0.66) * scale),
                 )
             };
-            let width = px(6.0 * 0.66 * s);
+            let width = px(6.0 * 0.66 * scale);
             for (i, (from, to)) in STROKES.iter().enumerate() {
                 let color = [rgb(0xE7E9ED), rgb(0x5B7CFF)][(i == STROKES.len() - 1) as usize];
                 stroke(window, at(from.0, from.1), at(to.0, to.1), width, color);
@@ -76,12 +76,17 @@ pub(super) fn logo(size: f32) -> impl IntoElement {
 pub(super) fn mark(size: f32, ink: Rgba, accent: Rgba, progress: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |b, _, window, _| {
-            let s = size / 64.0;
-            let at = |x: f32, y: f32| point(b.origin.x + px(x * s), b.origin.y + px(y * s));
-            let n = STROKES.len() as f32;
+        move |bounds, _, window, _| {
+            let scale = size / 64.0;
+            let at = |x: f32, y: f32| {
+                point(
+                    bounds.origin.x + px(x * scale),
+                    bounds.origin.y + px(y * scale),
+                )
+            };
+            let count = STROKES.len() as f32;
             for (i, (from, to)) in STROKES.iter().enumerate() {
-                let done = (progress * n - i as f32).clamp(0.0, 1.0);
+                let done = (progress * count - i as f32).clamp(0.0, 1.0);
                 if done <= 0.0 {
                     break;
                 }
@@ -94,7 +99,7 @@ pub(super) fn mark(size: f32, ink: Rgba, accent: Rgba, progress: f32) -> impl In
                     window,
                     at(from.0, from.1),
                     at(end.0, end.1),
-                    px(5.0 * s),
+                    px(5.0 * scale),
                     color,
                 );
             }
@@ -466,8 +471,8 @@ fn er(tokens: &Tokens) -> Div {
     let (ink, sheet, accent) = (tokens.ink, tokens.sheet, tokens.accent);
     let drawing = canvas(
         |_, _, _| {},
-        move |b, _, window, _| {
-            let at = |x: f32, y: f32| point(b.origin.x + px(x), b.origin.y + px(y));
+        move |bounds, _, window, _| {
+            let at = |x: f32, y: f32| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
             let rect =
                 |x: f32, y: f32, w: f32, h: f32| Bounds::new(at(x, y), gpui::size(px(w), px(h)));
             let line = px(1.5);
@@ -487,9 +492,9 @@ fn er(tokens: &Tokens) -> Div {
             let mut edge = PathBuilder::stroke(line);
             fill.move_to(diamond[0]);
             edge.move_to(diamond[0]);
-            for p in diamond[1..].iter().chain([&diamond[0]]) {
-                fill.line_to(*p);
-                edge.line_to(*p);
+            for point in diamond[1..].iter().chain([&diamond[0]]) {
+                fill.line_to(*point);
+                edge.line_to(*point);
             }
             if let Ok(path) = fill.build() {
                 window.paint_path(path, sheet);

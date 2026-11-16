@@ -5,10 +5,10 @@ use super::{boxed, link};
 
 /// A level 1 data flow: an entity feeds the first process, which keeps a store and hands over to the second
 /// process, which talks to a second entity; the store feeds the third process, which talks to a third entity.
-/// Processes number themselves 1.0 to 3.0 in the order they are added. `t` holds the first entity, the three
+/// Processes number themselves 1.0 to 3.0 in the order they are added. `texts` holds the first entity, the three
 /// processes, the store, the second and third entities, then the six flows.
-fn level_one(t: [&str; 13]) -> Diagram {
-    let [source, first, second, third, store, partner, receiver, f1, f2, f3, f4, f5, f6] = t;
+fn level_one(texts: [&str; 13]) -> Diagram {
+    let [source, first, second, third, store, partner, receiver, f1, f2, f3, f4, f5, f6] = texts;
     let mut diagram = Diagram::new(DiagramKind::Dfd, "");
     let source = boxed(
         &mut diagram,

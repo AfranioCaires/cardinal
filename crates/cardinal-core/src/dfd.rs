@@ -50,22 +50,22 @@ fn prefix(diagram: &Diagram) -> String {
     [String::new(), format!("{parent}.")][!parent.is_empty() as usize].clone()
 }
 
-/// The number process `n` of `d` gets: `n.0` at level 1, `1.n` in the diagram exploding process 1.
-fn process_number(diagram: &Diagram, n: usize) -> String {
+/// The number process `index` of `diagram` gets: `index.0` at level 1, `1.index` in the diagram exploding process 1.
+fn process_number(diagram: &Diagram, index: usize) -> String {
     let text = prefix(diagram);
     if text.is_empty() {
-        return format!("{n}.0");
+        return format!("{index}.0");
     }
-    format!("{text}{n}")
+    format!("{text}{index}")
 }
 
-/// The place in its diagram of process number `s`, read back from it: 3 for `3.0` at level 1 or `1.3` below process 1.
-fn process_index(diagram: &Diagram, s: &str) -> Option<usize> {
+/// The place in its diagram of process number `label`, read back from it: 3 for `3.0` at level 1 or `1.3` below process 1.
+fn process_index(diagram: &Diagram, label: &str) -> Option<usize> {
     let text = prefix(diagram);
     let rest = if text.is_empty() {
-        s.strip_suffix(".0")?
+        label.strip_suffix(".0")?
     } else {
-        s.strip_prefix(text.as_str())?
+        label.strip_prefix(text.as_str())?
     };
     rest.parse().ok()
 }
@@ -76,14 +76,14 @@ pub fn next_number(diagram: &Diagram, part: Dfd) -> Option<String> {
     if !store && !matches!(part, Dfd::Process | Dfd::Bubble) {
         return None;
     }
-    let used = diagram.elements.iter().filter_map(|e| {
-        let text = number(e);
+    let used = diagram.elements.iter().filter_map(|element| {
+        let text = number(element);
         if store {
-            (part_of(e) == Some(Dfd::Store))
+            (part_of(element) == Some(Dfd::Store))
                 .then(|| text.strip_prefix('D')?.parse::<usize>().ok())
                 .flatten()
         } else {
-            is_process(e)
+            is_process(element)
                 .then(|| process_index(diagram, text))
                 .flatten()
         }
@@ -114,9 +114,9 @@ pub fn renumber(diagram: &mut Diagram) {
         .elements
         .iter()
         .filter(|e| is_process(e))
-        .map(|e| {
-            let point = e.bounds.center();
-            ((point.x / 80.0).floor() as i32, point.y, e.id)
+        .map(|element| {
+            let point = element.bounds.center();
+            ((point.x / 80.0).floor() as i32, point.y, element.id)
         })
         .collect();
     order.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
@@ -139,13 +139,13 @@ pub fn set_notation(diagram: &mut Diagram, yourdon: bool) {
     let Some(def) = shapes::def(["dfd_process", "dfd_bubble"][yourdon as usize]) else {
         return;
     };
-    for e in diagram.elements.iter_mut().filter(|e| is_process(e)) {
-        let point = e.bounds.center();
+    for element in diagram.elements.iter_mut().filter(|e| is_process(e)) {
+        let point = element.bounds.center();
         let (w, h) = def.size;
-        e.kind = ElementKind::Shape {
+        element.kind = ElementKind::Shape {
             shape: def.id.into(),
         };
-        e.bounds = Rect::new(
+        element.bounds = Rect::new(
             (point.x - w / 2.0).round(),
             (point.y - h / 2.0).round(),
             w,
@@ -173,12 +173,12 @@ pub fn explode(diagram: &Diagram, id: ElementId) -> Option<Diagram> {
     }
     let def = shapes::def("dfd_process")?;
     let first = create_shape(&mut out, def, Point::new(500.0, 160.0));
-    if let Some(p) = out.get_mut(first) {
-        p.set_text(element.text.clone());
+    if let Some(process) = out.get_mut(first) {
+        process.set_text(element.text.clone());
     }
     let frame = out.get(first).map(|p| p.bounds)?;
     let keep = |o: &Element| matches!(part_of(o), Some(Dfd::Entity | Dfd::Store));
-    for n in crate::zoom::copy_neighbors(
+    for neighbor in crate::zoom::copy_neighbors(
         diagram,
         id,
         &mut out,
@@ -186,12 +186,13 @@ pub fn explode(diagram: &Diagram, id: ElementId) -> Option<Diagram> {
         AROUND,
         keep,
     ) {
-        let (a, element_id) = [(first, n.copy), (n.copy, first)][n.source as usize];
-        let line = connect_shapes(&mut out, a, element_id)
+        let (source, target) =
+            [(first, neighbor.copy), (neighbor.copy, first)][neighbor.source as usize];
+        let line = connect_shapes(&mut out, source, target)
             .ok()
             .and_then(|l| l.last().copied());
         if let Some(element) = line.and_then(|l| out.get_mut(l)) {
-            element.text = n.label;
+            element.text = neighbor.label;
         }
     }
     Some(out)
@@ -246,8 +247,11 @@ mod tests {
         let new = add(&mut diagram, "dfd_process", 300.0);
         assert_eq!(part_of(diagram.get(new).unwrap()), Some(Dfd::Bubble));
         renumber(&mut diagram);
-        let n = |id| number(diagram.get(id).unwrap()).to_string();
-        assert_eq!([n(left), n(new), n(right)], ["1.0", "2.0", "3.0"]);
+        let label_of = |id| number(diagram.get(id).unwrap()).to_string();
+        assert_eq!(
+            [label_of(left), label_of(new), label_of(right)],
+            ["1.0", "2.0", "3.0"]
+        );
         set_notation(&mut diagram, false);
         assert_eq!(part_of(diagram.get(new).unwrap()), Some(Dfd::Process));
     }

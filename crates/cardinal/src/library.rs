@@ -39,9 +39,9 @@ impl Item {
         probe.elements = els;
         let rect = layout::extent(&probe)?;
         let mut elements = layout::clone_remapped(&probe.elements, 1, -rect.x, -rect.y);
-        for e in &mut elements {
-            e.layer = None;
-            e.locked = false;
+        for element in &mut elements {
+            element.layer = None;
+            element.locked = false;
         }
         Some(Item {
             name,
@@ -91,12 +91,12 @@ mod tests {
     fn an_item_keeps_the_picked_shapes_and_their_line_at_the_origin() {
         let mut diagram = Diagram::new(DiagramKind::Flowchart, "");
         let def = shapes::def("flow_process").unwrap();
-        let a = edit::create_shape(&mut diagram, def, Point::new(300.0, 200.0));
+        let from = edit::create_shape(&mut diagram, def, Point::new(300.0, 200.0));
         let element_id = edit::create_shape(&mut diagram, def, Point::new(500.0, 200.0));
         let lone = edit::create_shape(&mut diagram, def, Point::new(900.0, 900.0));
-        edit::connect_shapes(&mut diagram, a, element_id).unwrap();
-        diagram.get_mut(a).unwrap().text = "  \nFirst step\nmore".into();
-        let item = Item::from_selection(&diagram, &[a, element_id], "x".into()).unwrap();
+        edit::connect_shapes(&mut diagram, from, element_id).unwrap();
+        diagram.get_mut(from).unwrap().text = "  \nFirst step\nmore".into();
+        let item = Item::from_selection(&diagram, &[from, element_id], "x".into()).unwrap();
         assert_eq!(
             item.elements.len(),
             3,
@@ -106,7 +106,7 @@ mod tests {
         assert!(rect.x.abs() < 0.5 && rect.y.abs() < 0.5, "{rect:?}");
         assert!(item.elements.iter().all(|e| e.id.0 >= 1 && e.id.0 <= 3));
         assert_eq!(
-            suggest_name(&diagram, &[a, element_id]).as_deref(),
+            suggest_name(&diagram, &[from, element_id]).as_deref(),
             Some("First step")
         );
         let line_only: Vec<_> = diagram

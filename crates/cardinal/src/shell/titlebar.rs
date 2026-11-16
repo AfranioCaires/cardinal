@@ -16,27 +16,28 @@ use crate::ui::{self, Kind};
 /// Paints the brand mark `h` pixels tall; the width follows from the 45-unit design height.
 pub(crate) fn brand_mark_sized(tokens: &Tokens, h: f32) -> gpui::Canvas<()> {
     let (ink, acc) = (tokens.text, tokens.accent);
-    let k = h / 45.0;
+    let scale = h / 45.0;
     gpui::canvas(
         |_, _, _| {},
-        move |b, _, window, _| {
-            let (x, y) = (f32::from(b.origin.x), f32::from(b.origin.y));
-            let p = |a: f32, c: f32| gpui::point(px(x + (a - 3.5) * k), px(y + (c - 9.5) * k));
-            let w = 5.0 * k;
+        move |bounds, _, window, _| {
+            let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+            let at =
+                |a: f32, c: f32| gpui::point(px(x + (a - 3.5) * scale), px(y + (c - 9.5) * scale));
+            let w = 5.0 * scale;
             let line = |segs: &[((f32, f32), (f32, f32))],
                         color: gpui::Rgba,
                         window: &mut gpui::Window| {
-                let mut s = gpui::PathBuilder::stroke(px(w));
-                for &((a, c), (d, e)) in segs {
-                    s.move_to(p(a, c));
-                    s.line_to(p(d, e));
+                let mut pen = gpui::PathBuilder::stroke(px(w));
+                for &((from_x, from_y), (to_x, to_y)) in segs {
+                    pen.move_to(at(from_x, from_y));
+                    pen.line_to(at(to_x, to_y));
                 }
-                if let Ok(path) = s.build() {
+                if let Ok(path) = pen.build() {
                     window.paint_path(path, color);
                 }
                 let mut path_builder = gpui::PathBuilder::fill();
-                for &(a, c) in segs.iter().flat_map(|(m, n)| [m, n]) {
-                    let point = p(a, c);
+                for &(end_x, end_y) in segs.iter().flat_map(|(m, n)| [m, n]) {
+                    let point = at(end_x, end_y);
                     path_builder.move_to(gpui::point(point.x + px(w / 2.0), point.y));
                     path_builder.arc_to(
                         gpui::point(px(w / 2.0), px(w / 2.0)),
@@ -100,19 +101,22 @@ impl Workspace {
     /// brand mark and the window buttons are shown, so nothing leads out of the setup.
     pub(crate) fn render_titlebar(
         &mut self,
-        t: &Tokens,
+        tokens: &Tokens,
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.onboarding.is_some() {
-            return TitleBar::new().bg(t.chrome).border_color(t.hairline).child(
-                div()
-                    .h_full()
-                    .px(px(4.0))
-                    .flex()
-                    .items_center()
-                    .child(brand_mark(t)),
-            );
+            return TitleBar::new()
+                .bg(tokens.chrome)
+                .border_color(tokens.hairline)
+                .child(
+                    div()
+                        .h_full()
+                        .px(px(4.0))
+                        .flex()
+                        .items_center()
+                        .child(brand_mark(tokens)),
+                );
         }
         let room = f32::from(window.viewport_size().width) - FIXED_W - self.actions_w.get();
         let hint = self.merge_hint;
@@ -129,7 +133,9 @@ impl Workspace {
             .rounded(px(7.0))
             .border_1()
             .border_color(gpui::transparent_black())
-            .when(hint, |d| d.bg(t.accent_wash).border_color(t.accent))
+            .when(hint, |d| {
+                d.bg(tokens.accent_wash).border_color(tokens.accent)
+            })
             .track_scroll(&self.tab_scroll.0)
             .overflow_x_scroll();
         if self.tab_scroll.1 != self.active {
@@ -140,15 +146,16 @@ impl Workspace {
         }
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
-        for (i, d) in self.docs.iter().enumerate() {
+        for (i, document) in self.docs.iter().enumerate() {
             let active = self.active == Some(i) && !self.home_tab;
-            let hov = t.hover;
-            let kind = d.diagram.kind;
+            let hov = tokens.hover;
+            let kind = document.diagram.kind;
             let tag = (crate::kinds::ui(kind).chip)();
-            let (ws, title, tokens, accent) = (ws.clone(), d.title(), *t, t.accent);
+            let (ws, title, tokens, accent) =
+                (ws.clone(), document.title(), *tokens, tokens.accent);
             tabs = tabs.child(
                 div()
-                    .id(SharedString::from(format!("tab-{}", d.id)))
+                    .id(SharedString::from(format!("tab-{}", document.id)))
                     .group("tab")
                     .h(px(26.0))
                     .pl(px(10.0))
@@ -164,11 +171,11 @@ impl Workspace {
                     .cursor_pointer()
                     .occlude()
                     .when(active, |s| {
-                        s.bg(t.panel).border_1().border_color(t.hairline)
+                        s.bg(tokens.panel).border_1().border_color(tokens.hairline)
                     })
                     .when(!active, |s| s.hover(move |s| s.bg(hov)))
                     .tooltip({
-                        let title = d.title();
+                        let title = document.title();
                         move |w, cx| {
                             gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
                         }
@@ -179,7 +186,7 @@ impl Workspace {
                     .on_drag(
                         crate::workspace::tabs::TabDrag {
                             from: me,
-                            doc: d.id,
+                            doc: document.id,
                         },
                         move |drag, _, _, cx| {
                             let doc = drag.doc;
@@ -201,24 +208,32 @@ impl Workspace {
                         div()
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if active { t.accent_text } else { t.text_muted })
+                            .text_color(if active {
+                                tokens.accent_text
+                            } else {
+                                tokens.text_muted
+                            })
                             .flex_none()
                             .child(tag),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
-                            .text_color(if active { t.text } else { t.text_muted })
+                            .text_color(if active {
+                                tokens.text
+                            } else {
+                                tokens.text_muted
+                            })
                             .flex_1()
                             .min_w(px(0.0))
                             .whitespace_nowrap()
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(SharedString::from(d.title())),
+                            .child(SharedString::from(document.title())),
                     )
                     .child(
                         div()
-                            .id(SharedString::from(format!("close-{}", d.id)))
+                            .id(SharedString::from(format!("close-{}", document.id)))
                             .size(px(18.0))
                             .flex_none()
                             .flex()
@@ -230,20 +245,20 @@ impl Workspace {
                                 cx.stop_propagation();
                                 this.close_tab(i, window, cx);
                             }))
-                            .child(if d.dirty {
+                            .child(if document.dirty {
                                 div()
                                     .size(px(7.0))
                                     .rounded(px(4.0))
-                                    .bg(t.text_muted)
+                                    .bg(tokens.text_muted)
                                     .into_any_element()
                             } else {
-                                ui::icon(IconName::X, t.text_muted, 12.0).into_any_element()
+                                ui::icon(IconName::X, tokens.text_muted, 12.0).into_any_element()
                             }),
                     ),
             );
         }
         if self.home_tab && !self.docs.is_empty() {
-            let hov = t.hover;
+            let hov = tokens.hover;
             tabs = tabs.child(
                 div()
                     .id("tab-home")
@@ -257,14 +272,14 @@ impl Workspace {
                     .min_w(px(MIN_TAB))
                     .flex_none()
                     .occlude()
-                    .bg(t.panel)
+                    .bg(tokens.panel)
                     .border_1()
-                    .border_color(t.hairline)
-                    .child(ui::icon(IconName::House, t.accent_text, 13.0))
+                    .border_color(tokens.hairline)
+                    .child(ui::icon(IconName::House, tokens.accent_text, 13.0))
                     .child(
                         div()
                             .text_size(px(12.5))
-                            .text_color(t.text)
+                            .text_color(tokens.text)
                             .whitespace_nowrap()
                             .child(tr!("shell.home_tab")),
                     )
@@ -283,7 +298,7 @@ impl Workspace {
                                 this.home_tab = false;
                                 cx.notify();
                             }))
-                            .child(ui::icon(IconName::X, t.text_muted, 12.0)),
+                            .child(ui::icon(IconName::X, tokens.text_muted, 12.0)),
                     ),
             );
         }
@@ -294,13 +309,13 @@ impl Workspace {
                     .h(px(20.0))
                     .flex_none()
                     .rounded(px(1.0))
-                    .bg(t.accent),
+                    .bg(tokens.accent),
             )
         });
         let primary = self.primary_label();
         TitleBar::new()
-            .bg(t.chrome)
-            .border_color(t.hairline)
+            .bg(tokens.chrome)
+            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex()
@@ -322,7 +337,7 @@ impl Workspace {
                             .cursor_pointer()
                             .occlude()
                             .hover({
-                                let hov = t.hover;
+                                let hov = tokens.hover;
                                 move |s| s.bg(hov)
                             })
                             .when(self.app_menu.is_none(), |d| {
@@ -331,15 +346,15 @@ impl Workspace {
                                         .build(w, cx)
                                 })
                             })
-                            .when(self.app_menu.is_some(), |d| d.bg(t.hover))
+                            .when(self.app_menu.is_some(), |d| d.bg(tokens.hover))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.toggle_app_menu(window, cx)),
                             )
-                            .child(brand_mark(t)),
+                            .child(brand_mark(tokens)),
                     )
                     .child(tabs)
                     .child(
-                        ui::icon_button(t, "new-tab", IconName::Plus, false)
+                        ui::icon_button(tokens, "new-tab", IconName::Plus, false)
                             .flex_none()
                             .occlude()
                             .when(self.app_menu.is_none(), |b| {
@@ -368,8 +383,8 @@ impl Workspace {
                         let cell = self.actions_w.clone();
                         gpui::canvas(
                             |_, _, _| {},
-                            move |b, _, window, _| {
-                                let w = f32::from(b.size.width);
+                            move |bounds, _, window, _| {
+                                let w = f32::from(bounds.size.width);
                                 if (cell.get() - w).abs() > 0.5 {
                                     cell.set(w);
                                     window.refresh();
@@ -394,22 +409,22 @@ impl Workspace {
                             .gap(px(8.0))
                             .rounded(px(5.0))
                             .border_1()
-                            .border_color(t.hairline)
-                            .bg(t.panel)
+                            .border_color(tokens.hairline)
+                            .bg(tokens.panel)
                             .cursor_pointer()
                             .text_size(px(12.0))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.open_palette(window, cx)),
                             )
-                            .child(ui::icon(IconName::Search, t.text_muted, 13.0))
+                            .child(ui::icon(IconName::Search, tokens.text_muted, 13.0))
                             .child(tr!("shell.commands"))
-                            .child(ui::kbd(t, "Ctrl K")),
+                            .child(ui::kbd(tokens, "Ctrl K")),
                     )
                     .when(self.docs.is_empty(), |d| {
                         d.child(
                             ui::icon_button(
-                                t,
+                                tokens,
                                 "theme",
                                 if self.theme.tokens.dark {
                                     IconName::Sun
@@ -429,11 +444,11 @@ impl Workspace {
                     })
                     .when_some(primary, |d, label| {
                         d.child(
-                            ui::button(t, "primary", label, Kind::Primary)
+                            ui::button(tokens, "primary", label, Kind::Primary)
                                 .child(ui::kbd(
                                     &Tokens {
-                                        text_muted: t.on_accent,
-                                        ..*t
+                                        text_muted: tokens.on_accent,
+                                        ..*tokens
                                     },
                                     "Ctrl ↵",
                                 ))

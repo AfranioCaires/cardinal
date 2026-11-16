@@ -92,8 +92,8 @@ impl<'a> Item<'a> {
 }
 
 /// Maps a `TiposCard` ordinal to a [`Card`]. Out-of-range values become 0:N, the brModelo default.
-pub fn card_from_ordinal(v: i64) -> Card {
-    match v {
+pub fn card_from_ordinal(ordinal: i64) -> Card {
+    match ordinal {
         0 => Card::OneOne,
         1 => Card::ZeroOne,
         2 => Card::OneMany,
@@ -201,14 +201,14 @@ impl Mapper {
         self.reserve(&items);
         for it in &items {
             let id = self.id_for(it.id);
-            for c in &it.children {
-                if it.class == "EntidadeAssociativa" && c.class == "Relacionamento" {
+            for child in &it.children {
+                if it.class == "EntidadeAssociativa" && child.class == "Relacionamento" {
                     // The associative entity is one element in the new model, so lines to its hidden relationship alias to it.
-                    if c.id > 0 {
-                        self.alias.insert(c.id, id);
+                    if child.id > 0 {
+                        self.alias.insert(child.id, id);
                     }
                 } else {
-                    self.id_for(c.id);
+                    self.id_for(child.id);
                 }
             }
         }
@@ -219,17 +219,17 @@ impl Mapper {
     }
 
     fn base(&mut self, it: &Item, kind: ElementKind) -> Element {
-        let p = &it.props;
+        let props = &it.props;
         let id = self.id_for(it.id);
         let mut element = Element::new(
             id,
             kind,
-            p.bounds().unwrap_or_default(),
-            p.str("Texto").unwrap_or_default(),
+            props.bounds().unwrap_or_default(),
+            props.str("Texto").unwrap_or_default(),
         );
-        element.notes = p.str("Observacao").unwrap_or_default();
-        element.dictionary = p.str("Dicionario").unwrap_or_default();
-        element.style = style_of(p.as_ref());
+        element.notes = props.str("Observacao").unwrap_or_default();
+        element.dictionary = props.str("Dicionario").unwrap_or_default();
+        element.style = style_of(props.as_ref());
         let mut extra = BTreeMap::new();
         extra.insert(crate::BRMODELO_CLASS.to_string(), it.class.clone());
         element.extra = extra;
@@ -237,28 +237,28 @@ impl Mapper {
     }
 
     fn map_item(&mut self, it: &Item, parent_line: Option<ElementId>) {
-        let p = &it.props;
+        let props = &it.props;
         let text = it.class.as_str();
         let kind = match text {
             "Entidade" => ElementKind::Entity,
             "EntidadeAssociativa" => ElementKind::AssociativeEntity,
             "Relacionamento" => ElementKind::Relationship,
             "Atributo" => ElementKind::Attribute(Attribute {
-                identifier: p.bool("Identificador").unwrap_or(false),
-                optional: p.bool("Opcional").unwrap_or(false),
-                multivalued: p.bool("Multivalorado").unwrap_or(false),
-                card_min: p.str("CardMinFromString").unwrap_or_else(|| "1".into()),
-                card_max: p.str("CardMaxFromString").unwrap_or_else(|| "n".into()),
-                data_type: p.str("TipoAtributo").unwrap_or_default(),
-                direction: p.int("DirecaoFromInspector").unwrap_or(0).clamp(0, 5) as u8,
+                identifier: props.bool("Identificador").unwrap_or(false),
+                optional: props.bool("Opcional").unwrap_or(false),
+                multivalued: props.bool("Multivalorado").unwrap_or(false),
+                card_min: props.str("CardMinFromString").unwrap_or_else(|| "1".into()),
+                card_max: props.str("CardMaxFromString").unwrap_or_else(|| "n".into()),
+                data_type: props.str("TipoAtributo").unwrap_or_default(),
+                direction: props.int("DirecaoFromInspector").unwrap_or(0).clamp(0, 5) as u8,
                 sql: Default::default(),
             }),
             "Especializacao" | "Uniao" => {
                 let sp = Specialization {
-                    total: !p.bool("Parcial").unwrap_or(false),
+                    total: !props.bool("Parcial").unwrap_or(false),
                     exclusive: true,
                     general: it.apex.and_then(|a| self.resolve(a)),
-                    direction: p.int("Direcao").unwrap_or(0).clamp(0, 3) as u8,
+                    direction: props.int("Direcao").unwrap_or(0).clamp(0, 3) as u8,
                 };
                 if text == "Uniao" {
                     ElementKind::Union(sp)
@@ -267,16 +267,16 @@ impl Mapper {
                 }
             }
             "Cardinalidade" | "LogicoCardinalidade" => ElementKind::Cardinality(CardLabel {
-                card: card_from_ordinal(p.card().unwrap_or(3)),
-                role: p.str("Papel").unwrap_or_default(),
+                card: card_from_ordinal(props.card().unwrap_or(3)),
+                role: props.str("Papel").unwrap_or_default(),
                 line: parent_line,
-                manual: p.bool("MovimentacaoManual").unwrap_or(false),
+                manual: props.bool("MovimentacaoManual").unwrap_or(false),
                 at_b: false,
             }),
             "Tabela" => ElementKind::Table(Table {
                 fields: it.fields.clone(),
                 constraints: Vec::new(),
-                show_constraints: p.bool("MostrarConstraints").unwrap_or(true),
+                show_constraints: props.bool("MostrarConstraints").unwrap_or(true),
             }),
             "Texto" | "FluxTexto" | "TextoAtividade" | "LivreTextoApenso" => ElementKind::Text,
             "Legenda" => ElementKind::Legend {
@@ -297,17 +297,21 @@ impl Mapper {
         }
 
         if let ElementKind::Line(line) = &mut element.kind {
-            if let Some((a, b)) = it.ends {
-                line.a.element = self.resolve(a);
-                line.line_end.element = self.resolve(b);
+            if let Some((from, to)) = it.ends {
+                line.a.element = self.resolve(from);
+                line.line_end.element = self.resolve(to);
             }
             line.points = it.points.clone();
-            line.dashed = p.bool("Dashed").unwrap_or(false);
-            line.width = p.int("Largura").map(|w| w as f32).unwrap_or(1.0).max(1.0);
-            line.a.arrow = p.bool("TemSetaPontaA").unwrap_or(false);
-            line.line_end.arrow = p.bool("TemSetaPontaB").unwrap_or(false);
-            line.open_arrow = p.bool("SetaAberta").unwrap_or(true);
-            line.smart = p.bool("Inteligente").unwrap_or(true);
+            line.dashed = props.bool("Dashed").unwrap_or(false);
+            line.width = props
+                .int("Largura")
+                .map(|w| w as f32)
+                .unwrap_or(1.0)
+                .max(1.0);
+            line.a.arrow = props.bool("TemSetaPontaA").unwrap_or(false);
+            line.line_end.arrow = props.bool("TemSetaPontaB").unwrap_or(false);
+            line.open_arrow = props.bool("SetaAberta").unwrap_or(true);
+            line.smart = props.bool("Inteligente").unwrap_or(true);
             element.bounds = Rect::default();
             if line.points.len() < 2 {
                 self.warnings
@@ -320,13 +324,13 @@ impl Mapper {
             "Entidade" => put(
                 &mut element,
                 cardinal_core::extra::HIDDEN_ATTRIBUTES,
-                p.str("AtributosOcultos"),
+                props.str("AtributosOcultos"),
             ),
             "EntidadeAssociativa" => {
                 put(
                     &mut element,
                     cardinal_core::extra::HIDDEN_ATTRIBUTES,
-                    p.str("AtributosOcultos"),
+                    props.str("AtributosOcultos"),
                 );
                 let inner = it.children.iter().find(|c| c.class == "Relacionamento");
                 put(
@@ -336,11 +340,15 @@ impl Mapper {
                 );
             }
             "Texto" => {
-                put(&mut element, cardinal_core::extra::TITLE, p.str("Titulo"));
+                put(
+                    &mut element,
+                    cardinal_core::extra::TITLE,
+                    props.str("Titulo"),
+                );
                 put(
                     &mut element,
                     cardinal_core::extra::TEXT_KIND,
-                    p.int("Tipo").map(|v| v.to_string()),
+                    props.int("Tipo").map(|v| v.to_string()),
                 );
             }
             _ => {}
@@ -410,25 +418,25 @@ impl Mapper {
     }
 }
 
-fn put(element: &mut Element, text: &str, v: Option<String>) {
-    if let Some(v) = v.filter(|v| !v.is_empty()) {
-        element.extra.insert(text.to_string(), v);
+fn put(element: &mut Element, text: &str, value: Option<String>) {
+    if let Some(value) = value.filter(|v| !v.is_empty()) {
+        element.extra.insert(text.to_string(), value);
     }
 }
 
 /// Reads font and text color. brModelo defaults are left unset so old diagrams follow the current theme.
-fn style_of(p: &dyn Props) -> Style {
-    let mut s = Style::default();
-    if let Some((family, style, size)) = p.font() {
+fn style_of(props: &dyn Props) -> Style {
+    let mut element_style = Style::default();
+    if let Some((family, style, size)) = props.font() {
         let font = Font::from_brmodelo(&family, size, style);
         if font != Font::default() {
-            s.font = Some(font);
+            element_style.font = Some(font);
         }
     }
-    if let Some(color) = p.color("ForeColor") {
+    if let Some(color) = props.color("ForeColor") {
         if color != Color::BLACK && color.3 > 0 {
-            s.text_color = Some(color);
+            element_style.text_color = Some(color);
         }
     }
-    s
+    element_style
 }

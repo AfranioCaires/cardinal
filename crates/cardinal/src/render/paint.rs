@@ -29,8 +29,11 @@ pub struct View {
 
 impl View {
     /// Converts a diagram point to window pixels.
-    pub fn to_screen(self, p: Point) -> gpui::Point<Pixels> {
-        point(px(self.ox + p.x * self.zoom), px(self.oy + p.y * self.zoom))
+    pub fn to_screen(self, at: Point) -> gpui::Point<Pixels> {
+        point(
+            px(self.ox + at.x * self.zoom),
+            px(self.oy + at.y * self.zoom),
+        )
     }
     /// Converts a diagram rectangle to window pixels.
     pub fn rect(&self, rect: Rect) -> Bounds<Pixels> {
@@ -62,8 +65,8 @@ fn fill_poly(view: &View, pts: &[Point], color: Rgba, window: &mut Window) {
     }
     let mut path_builder = PathBuilder::fill();
     path_builder.move_to(view.to_screen(pts[0]));
-    for p in &pts[1..] {
-        path_builder.line_to(view.to_screen(*p));
+    for point in &pts[1..] {
+        path_builder.line_to(view.to_screen(*point));
     }
     path_builder.close();
     if let Ok(path) = path_builder.build() {
@@ -81,8 +84,8 @@ fn stroke_poly(view: &View, pts: &[Point], closed: bool, stroke: &Stroke, window
         path_builder = path_builder.dash_array(&[px(on * view.zoom), px(off * view.zoom)]);
     }
     path_builder.move_to(view.to_screen(pts[0]));
-    for p in &pts[1..] {
-        path_builder.line_to(view.to_screen(*p));
+    for point in &pts[1..] {
+        path_builder.line_to(view.to_screen(*point));
     }
     if closed {
         path_builder.close();
@@ -99,7 +102,7 @@ fn extent(prim: &Prim) -> Rect {
         Prim::Path { pts, stroke, .. } => {
             Rect::around(pts).map_or(Rect::default(), |r| r.inflate(pad(stroke) + 1.0))
         }
-        Prim::Text(t) => t.rect.inflate(t.size * 2.0),
+        Prim::Text(text) => text.rect.inflate(text.size * 2.0),
         Prim::Image { r, .. } | Prim::Picture { r, .. } => *r,
         Prim::Clip(_) => Rect::default(),
     }
@@ -139,25 +142,25 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
     let tl = view.to_diagram(mask.origin);
     let br = view.to_diagram(mask.bottom_right());
     let visible = Rect::new(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-    for p in prims.iter().filter(|p| extent(p).intersects(&visible)) {
-        match p {
+    for prim in prims.iter().filter(|p| extent(p).intersects(&visible)) {
+        match prim {
             Prim::Rect {
                 r,
                 fill,
                 stroke,
                 radius,
             } => {
-                let b = view.rect(*r);
+                let screen = view.rect(*r);
                 let (bw, bc) = match stroke {
-                    Some(s) => (px((s.width * view.zoom).max(0.75)), hsla(s.color)),
+                    Some(stroke) => (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color)),
                     None => (px(0.0), gpui::transparent_black()),
                 };
                 if let Some(dashed) = stroke.as_ref().filter(|s| s.dash.is_some()) {
-                    if let Some(f) = fill {
+                    if let Some(fill) = fill {
                         window.paint_quad(quad(
-                            b,
+                            screen,
                             px(radius * view.zoom),
-                            Background::from(hsla(*f)),
+                            Background::from(hsla(*fill)),
                             px(0.0),
                             gpui::transparent_black(),
                             Default::default(),
@@ -173,7 +176,7 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                 } else {
                     let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
                     window.paint_quad(quad(
-                        b,
+                        screen,
                         px(radius * view.zoom),
                         Background::from(bg),
                         bw,
@@ -184,14 +187,16 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
             }
             Prim::Ellipse { r, fill, stroke } => {
                 if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
-                    let b = view.rect(*r);
+                    let screen = view.rect(*r);
                     let (bw, bc) = match stroke {
-                        Some(s) => (px((s.width * view.zoom).max(0.75)), hsla(s.color)),
+                        Some(stroke) => {
+                            (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color))
+                        }
                         None => (px(0.0), gpui::transparent_black()),
                     };
                     let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
                     window.paint_quad(quad(
-                        b,
+                        screen,
                         px(r.w * view.zoom / 2.0),
                         Background::from(bg),
                         bw,
@@ -200,11 +205,11 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                     ));
                 } else {
                     let pts = ellipse_pts(*r);
-                    if let Some(f) = fill {
-                        fill_poly(view, &pts, *f, window);
+                    if let Some(fill) = fill {
+                        fill_poly(view, &pts, *fill, window);
                     }
-                    if let Some(s) = stroke {
-                        stroke_poly(view, &pts, true, s, window);
+                    if let Some(stroke) = stroke {
+                        stroke_poly(view, &pts, true, stroke, window);
                     }
                 }
             }
@@ -214,11 +219,11 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                 fill,
                 stroke,
             } => {
-                if let Some(f) = fill {
-                    fill_poly(view, pts, *f, window);
+                if let Some(fill) = fill {
+                    fill_poly(view, pts, *fill, window);
                 }
-                if let Some(s) = stroke {
-                    stroke_poly(view, pts, *closed, s, window);
+                if let Some(stroke) = stroke {
+                    stroke_poly(view, pts, *closed, stroke, window);
                 }
             }
             Prim::Image { r, icon } => paint_icon(view, *r, icon, window),
@@ -236,46 +241,46 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                         .ok();
                 }
             }
-            Prim::Text(t) => {
-                let size_px = t.size * view.zoom;
+            Prim::Text(text) => {
+                let size_px = text.size * view.zoom;
                 if size_px < GREEK_BELOW_PX {
-                    greek(t, view, window);
+                    greek(text, view, window);
                     continue;
                 }
-                let family = t.family.clone().unwrap_or_else(|| {
-                    if t.mono {
+                let family = text.family.clone().unwrap_or_else(|| {
+                    if text.mono {
                         MONO_FONT.to_string()
                     } else {
                         UI_FONT.to_string()
                     }
                 });
-                let runs: Vec<TextRun> = t
+                let runs: Vec<TextRun> = text
                     .pieces()
                     .into_iter()
-                    .map(|p| {
-                        let mut f = font(family.clone());
-                        f.weight = if p.bold {
+                    .map(|piece| {
+                        let mut run_font = font(family.clone());
+                        run_font.weight = if piece.bold {
                             FontWeight::SEMIBOLD
                         } else {
                             FontWeight::NORMAL
                         };
-                        f.style = if p.italic {
+                        run_font.style = if piece.italic {
                             FontStyle::Italic
                         } else {
                             FontStyle::Normal
                         };
                         let thickness = px((size_px / 14.0).max(1.0));
                         TextRun {
-                            len: p.text.len(),
-                            font: f,
-                            color: hsla(p.color),
-                            background_color: p.highlight.map(hsla),
-                            underline: p.underline.then_some(gpui::UnderlineStyle {
+                            len: piece.text.len(),
+                            font: run_font,
+                            color: hsla(piece.color),
+                            background_color: piece.highlight.map(hsla),
+                            underline: piece.underline.then_some(gpui::UnderlineStyle {
                                 thickness,
                                 color: None,
                                 wavy: false,
                             }),
-                            strikethrough: p.strike.then_some(gpui::StrikethroughStyle {
+                            strikethrough: piece.strike.then_some(gpui::StrikethroughStyle {
                                 thickness,
                                 color: None,
                             }),
@@ -284,14 +289,14 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                     .collect();
                 let line_h = px(size_px * 1.3);
                 let shaped = window.text_system().shape_line(
-                    t.text.clone().into(),
+                    text.text.clone().into(),
                     px(size_px),
                     &runs,
                     None,
                 );
-                let bounds = view.rect(t.rect);
+                let bounds = view.rect(text.rect);
                 let w = shaped.width;
-                let x = match t.align {
+                let x = match text.align {
                     Align::Left => bounds.origin.x,
                     Align::Center => bounds.origin.x + (bounds.size.width - w) / 2.0,
                     Align::Right => bounds.origin.x + bounds.size.width - w,
@@ -344,14 +349,15 @@ thread_local! {
 /// rounded up to 16 pixels so zooming reuses pictures.
 fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
     // A failed paint leaves the icon blank for one frame.
-    let s = rect.w.min(rect.h);
+    let edge = rect.w.min(rect.h);
     let square = Rect::new(
-        rect.x + (rect.w - s) / 2.0,
-        rect.y + (rect.h - s) / 2.0,
-        s,
-        s,
+        rect.x + (rect.w - edge) / 2.0,
+        rect.y + (rect.h - edge) / 2.0,
+        edge,
+        edge,
     );
-    let side = ((s * view.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
+    let side =
+        ((edge * view.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
     if let Some(image) = icon_picture(id, side) {
         let bounds = view.rect(square);
         window

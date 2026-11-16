@@ -1,44 +1,44 @@
 //! Cycle removal and layer assignment for [`super::layout_anchored`].
 
 /// Returns a DAG with the same connectivity: self-loops and duplicates are dropped, and each back edge found by depth-first search is reversed. Of an antiparallel pair only one direction survives.
-pub(super) fn acyclic(n: usize, edges: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    let mut adj = vec![Vec::new(); n];
-    for &(u, v) in edges {
-        if u != v {
-            adj[u].push(v);
+pub(super) fn acyclic(count: usize, edges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut adj = vec![Vec::new(); count];
+    for &(from, to) in edges {
+        if from != to {
+            adj[from].push(to);
         }
     }
-    for a in &mut adj {
-        a.sort_unstable();
-        a.dedup();
+    for targets in &mut adj {
+        targets.sort_unstable();
+        targets.dedup();
     }
-    let mut state = vec![0u8; n];
+    let mut state = vec![0u8; count];
     let mut out = std::collections::BTreeSet::new();
-    for s in 0..n {
-        if state[s] != 0 {
+    for root in 0..count {
+        if state[root] != 0 {
             continue;
         }
-        let mut stack: Vec<(usize, usize)> = vec![(s, 0)];
-        state[s] = 1;
-        while let Some(&mut (u, ref mut i)) = stack.last_mut() {
-            if *i < adj[u].len() {
-                let v = adj[u][*i];
+        let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
+        state[root] = 1;
+        while let Some(&mut (node, ref mut i)) = stack.last_mut() {
+            if *i < adj[node].len() {
+                let next = adj[node][*i];
                 *i += 1;
-                match state[v] {
+                match state[next] {
                     0 => {
-                        out.insert((u, v));
-                        state[v] = 1;
-                        stack.push((v, 0));
+                        out.insert((node, next));
+                        state[next] = 1;
+                        stack.push((next, 0));
                     }
                     1 => {
-                        out.insert((v, u));
+                        out.insert((next, node));
                     }
                     _ => {
-                        out.insert((u, v));
+                        out.insert((node, next));
                     }
                 }
             } else {
-                state[u] = 2;
+                state[node] = 2;
                 stack.pop();
             }
         }
@@ -50,37 +50,38 @@ pub(super) fn acyclic(n: usize, edges: &[(usize, usize)]) -> Vec<(usize, usize)>
 }
 
 /// Assigns each node the length of the longest path reaching it, then moves source nodes down toward their nearest successor so they do not float at the top.
-pub(super) fn layering(n: usize, dag: &[(usize, usize)]) -> Vec<usize> {
-    let mut indeg = vec![0usize; n];
-    let mut succs = vec![Vec::new(); n];
-    let mut preds = vec![Vec::new(); n];
-    for &(u, v) in dag {
-        indeg[v] += 1;
-        succs[u].push(v);
-        preds[v].push(u);
+pub(super) fn layering(count: usize, dag: &[(usize, usize)]) -> Vec<usize> {
+    let mut indeg = vec![0usize; count];
+    let mut succs = vec![Vec::new(); count];
+    let mut preds = vec![Vec::new(); count];
+    for &(from, to) in dag {
+        indeg[to] += 1;
+        succs[from].push(to);
+        preds[to].push(from);
     }
-    let mut topo = Vec::with_capacity(n);
-    let mut ready: std::collections::BTreeSet<usize> = (0..n).filter(|&v| indeg[v] == 0).collect();
-    while let Some(&v) = ready.iter().next() {
-        ready.remove(&v);
-        topo.push(v);
-        for &s in &succs[v] {
-            indeg[s] -= 1;
-            if indeg[s] == 0 {
-                ready.insert(s);
+    let mut topo = Vec::with_capacity(count);
+    let mut ready: std::collections::BTreeSet<usize> =
+        (0..count).filter(|&v| indeg[v] == 0).collect();
+    while let Some(&node) = ready.iter().next() {
+        ready.remove(&node);
+        topo.push(node);
+        for &succ in &succs[node] {
+            indeg[succ] -= 1;
+            if indeg[succ] == 0 {
+                ready.insert(succ);
             }
         }
     }
-    let mut layer = vec![0usize; n];
-    for &v in &topo {
-        for &u in &preds[v] {
-            layer[v] = layer[v].max(layer[u] + 1);
+    let mut layer = vec![0usize; count];
+    for &node in &topo {
+        for &pred in &preds[node] {
+            layer[node] = layer[node].max(layer[pred] + 1);
         }
     }
-    for &v in topo.iter().rev() {
-        if preds[v].is_empty() && !succs[v].is_empty() {
-            let m = succs[v].iter().map(|&s| layer[s]).min().unwrap_or(1);
-            layer[v] = m.saturating_sub(1).max(layer[v]);
+    for &node in topo.iter().rev() {
+        if preds[node].is_empty() && !succs[node].is_empty() {
+            let lowest = succs[node].iter().map(|&s| layer[s]).min().unwrap_or(1);
+            layer[node] = lowest.saturating_sub(1).max(layer[node]);
         }
     }
     layer

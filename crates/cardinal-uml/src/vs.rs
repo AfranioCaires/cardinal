@@ -57,8 +57,8 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         .iter()
         .map(|(k, e)| (k.clone(), e.name.clone()))
         .collect();
-    for e in model.elems.values_mut() {
-        for end in e.ends.iter_mut() {
+    for element in model.elems.values_mut() {
+        for end in element.ends.iter_mut() {
             if end.participant.as_ref().and_then(|p| names.get(p)) == Some(&end.name) {
                 end.name.clear();
             }
@@ -94,26 +94,26 @@ fn kind_of(tag: &str) -> Option<&'static str> {
 
 /// The first moniker under `n`: its id and last known name.
 fn moniker(node: &XmlNode) -> Option<(String, String)> {
-    for c in &node.children {
-        if c.name.ends_with("Moniker") {
-            if let Some(id) = c.attr("Id") {
+    for child in &node.children {
+        if child.name.ends_with("Moniker") {
+            if let Some(id) = child.attr("Id") {
                 return Some((
                     id.to_string(),
-                    c.attr("LastKnownName").unwrap_or("").to_string(),
+                    child.attr("LastKnownName").unwrap_or("").to_string(),
                 ));
             }
         }
-        if let Some(r) = moniker(c) {
-            return Some(r);
+        if let Some(found) = moniker(child) {
+            return Some(found);
         }
     }
     None
 }
 
 fn record_monikers(node: &XmlNode, out: &mut Vec<(String, String, String)>) {
-    for c in &node.children {
-        if let (Some(id), Some(name)) = (c.attr("Id"), c.attr("LastKnownName")) {
-            let kind = match c.name.as_str() {
+    for child in &node.children {
+        if let (Some(id), Some(name)) = (child.attr("Id"), child.attr("LastKnownName")) {
+            let kind = match child.name.as_str() {
                 "classMoniker" => "Class",
                 "interfaceMoniker" => "Interface",
                 "enumerationMoniker" => "Enumeration",
@@ -126,7 +126,7 @@ fn record_monikers(node: &XmlNode, out: &mut Vec<(String, String, String)>) {
                 out.push((id.to_string(), kind.to_string(), name.to_string()));
             }
         }
-        record_monikers(c, out);
+        record_monikers(child, out);
     }
 }
 
@@ -136,12 +136,12 @@ fn vis(node: &XmlNode) -> String {
 
 /// `lower..upper` from `lowerValueInternal`/`upperValueInternal`.
 fn multiplicity(node: &XmlNode) -> String {
-    let v = |k: &str| {
+    let bound = |k: &str| {
         node.child(k)
             .and_then(|c| c.children.first())
             .and_then(|l| l.attr("value"))
     };
-    build::multiplicity(v("lowerValueInternal"), v("upperValueInternal"))
+    build::multiplicity(bound("lowerValueInternal"), bound("upperValueInternal"))
 }
 
 fn type_of(node: &XmlNode) -> (Option<String>, String) {
@@ -153,11 +153,11 @@ fn type_of(node: &XmlNode) -> (Option<String>, String) {
 
 /// The elements under `n` with tag `tag`, at any depth below the wrapper tags VS puts around them.
 fn all<'a>(node: &'a XmlNode, tag: &str, out: &mut Vec<&'a XmlNode>) {
-    for c in &node.children {
-        if c.name == tag {
-            out.push(c);
-        } else if kind_of(&c.name).is_none() {
-            all(c, tag, out);
+    for child in &node.children {
+        if child.name == tag {
+            out.push(child);
+        } else if kind_of(&child.name).is_none() {
+            all(child, tag, out);
         }
     }
 }
@@ -196,37 +196,40 @@ fn walk_inner(node: &XmlNode, owner: Option<&str>, model: &mut Model) {
             .collect();
         let mut props = Vec::new();
         all(node, "property", &mut props);
-        for p in props {
-            let (type_ref, type_name) = type_of(p);
+        for property in props {
+            let (type_ref, type_name) = type_of(property);
             el.attributes.push(Feature {
-                id: p.attr("Id").unwrap_or("").to_string(),
-                visibility: vis(p),
-                name: p.attr("name").unwrap_or("").to_string(),
+                id: property.attr("Id").unwrap_or("").to_string(),
+                visibility: vis(property),
+                name: property.attr("name").unwrap_or("").to_string(),
                 type_ref,
                 type_name,
-                multiplicity: multiplicity(p),
-                is_static: p.attr("isStatic") == Some("true"),
+                multiplicity: multiplicity(property),
+                is_static: property.attr("isStatic") == Some("true"),
                 ..Feature::default()
             });
         }
         let mut ops = Vec::new();
         all(node, "operation", &mut ops);
-        for o in ops {
+        for operation in ops {
             let mut ps = Vec::new();
-            all(o, "parameter", &mut ps);
+            all(operation, "parameter", &mut ps);
             el.operations.push(Feature {
-                id: o.attr("Id").unwrap_or("").to_string(),
-                visibility: vis(o),
-                name: o.attr("name").unwrap_or("").to_string(),
-                is_static: o.attr("isStatic") == Some("true"),
-                is_abstract: o.attr("isAbstract") == Some("true"),
+                id: operation.attr("Id").unwrap_or("").to_string(),
+                visibility: vis(operation),
+                name: operation.attr("name").unwrap_or("").to_string(),
+                is_static: operation.attr("isStatic") == Some("true"),
+                is_abstract: operation.attr("isAbstract") == Some("true"),
                 params: ps
                     .iter()
-                    .map(|p| {
-                        let (type_ref, type_name) = type_of(p);
+                    .map(|parameter| {
+                        let (type_ref, type_name) = type_of(parameter);
                         Param {
-                            direction: p.attr("direction").unwrap_or("In").to_ascii_lowercase(),
-                            name: p.attr("name").unwrap_or("").to_string(),
+                            direction: parameter
+                                .attr("direction")
+                                .unwrap_or("In")
+                                .to_ascii_lowercase(),
+                            name: parameter.attr("name").unwrap_or("").to_string(),
                             type_ref,
                             type_name,
                         }
@@ -284,13 +287,13 @@ fn walk_inner(node: &XmlNode, owner: Option<&str>, model: &mut Model) {
             return;
         }
     }
-    for c in &node.children {
+    for child in &node.children {
         if matches!(
-            c.name.as_str(),
+            child.name.as_str(),
             "ownedAttributesInternal" | "ownedOperationsInternal" | "ownedOperations"
         ) {
             continue;
         }
-        walk_inner(c, here.as_deref(), model);
+        walk_inner(child, here.as_deref(), model);
     }
 }

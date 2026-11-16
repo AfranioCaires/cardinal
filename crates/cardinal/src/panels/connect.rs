@@ -62,8 +62,8 @@ impl ConnectForm {
         }
     }
 
-    fn value(e: &Entity<InputState>, cx: &gpui::App) -> String {
-        e.read(cx).value().trim().to_string()
+    fn value(input: &Entity<InputState>, cx: &gpui::App) -> String {
+        input.read(cx).value().trim().to_string()
     }
 
     fn saved(&self, cx: &gpui::App) -> SavedConnection {
@@ -137,9 +137,9 @@ impl Workspace {
             return;
         }
         let params = match form.params(cx) {
-            Ok(p) => p,
-            Err(e) => {
-                form.error = Some(e);
+            Ok(params) => params,
+            Err(error) => {
+                form.error = Some(error);
                 cx.notify();
                 return;
             }
@@ -166,10 +166,10 @@ impl Workspace {
                             this.focus_canvas_pending = true;
                             this.open_imported(imp, &name, cx);
                         }
-                        Err(e) => {
+                        Err(error) => {
                             if let Some(connect_form) = this.connect.as_mut() {
                                 connect_form.busy = false;
-                                connect_form.error = Some(e.to_string());
+                                connect_form.error = Some(error.to_string());
                             }
                         }
                     }
@@ -182,7 +182,7 @@ impl Workspace {
 
     /// Renders the dialog, or an empty element when it is closed.
     pub fn render_connect(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(f) = self.connect.as_ref() else {
+        let Some(dialog) = self.connect.as_ref() else {
             return div().into_any_element();
         };
         let label = |text: &'static str| {
@@ -205,7 +205,7 @@ impl Workspace {
             tokens,
             "connect-backend",
             &["PostgreSQL", "MySQL / MariaDB"],
-            f.mysql as usize,
+            dialog.mysql as usize,
             move |i, _, cx| {
                 if let Some(ent) = ent.upgrade() {
                     ent.update(cx, |this, cx| {
@@ -218,7 +218,7 @@ impl Workspace {
             },
         );
         let row = || div().flex().gap(px(10.0));
-        let busy = f.busy;
+        let busy = dialog.busy;
         let form = div()
             .id("connect")
             .w(px(460.0))
@@ -263,23 +263,27 @@ impl Workspace {
                         div()
                             .flex_1()
                             .flex()
-                            .child(field(tr!("connect.host"), &f.host)),
+                            .child(field(tr!("connect.host"), &dialog.host)),
                     )
-                    .child(div().w(px(96.0)).child(field(tr!("connect.port"), &f.port))),
+                    .child(
+                        div()
+                            .w(px(96.0))
+                            .child(field(tr!("connect.port"), &dialog.port)),
+                    ),
             )
             .child(
                 row()
-                    .child(field(tr!("connect.database"), &f.database))
-                    .when(!f.mysql, |d| {
-                        d.child(field(tr!("connect.schema"), &f.schema))
+                    .child(field(tr!("connect.database"), &dialog.database))
+                    .when(!dialog.mysql, |d| {
+                        d.child(field(tr!("connect.schema"), &dialog.schema))
                     }),
             )
             .child(
                 row()
-                    .child(field(tr!("connect.user"), &f.user))
-                    .child(field(tr!("connect.password"), &f.password)),
+                    .child(field(tr!("connect.user"), &dialog.user))
+                    .child(field(tr!("connect.password"), &dialog.password)),
             )
-            .children(f.error.clone().map(|e| {
+            .children(dialog.error.clone().map(|e| {
                 div()
                     .text_size(px(12.5))
                     .text_color(tokens.danger)

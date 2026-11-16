@@ -76,8 +76,8 @@ impl Workspace {
         }
         let delta = ev.delta.pixel_delta(px(20.0));
         if ev.modifiers.control {
-            let f = (1.0 + f32::from(delta.y) / 400.0).clamp(0.5, 2.0);
-            self.zoom_by(f, Some(ev.position), cx);
+            let factor = (1.0 + f32::from(delta.y) / 400.0).clamp(0.5, 2.0);
+            self.zoom_by(factor, Some(ev.position), cx);
             return;
         }
         let Some(doc) = self.doc_mut() else {
@@ -120,8 +120,8 @@ impl Workspace {
         }
         if matches!(keystroke.key.as_str(), "left" | "right" | "up" | "down") {
             let (dx, dy) = arrow(&keystroke.key);
-            let s = if modifiers.shift { 10.0 } else { 3.0 };
-            self.nudge(dx * s, dy * s, cx);
+            let step = if modifiers.shift { 10.0 } else { 3.0 };
+            self.nudge(dx * step, dy * step, cx);
             cx.stop_propagation();
             return;
         }

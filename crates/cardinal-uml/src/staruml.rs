@@ -91,18 +91,18 @@ fn index<'a>(
     diagrams: &mut Vec<&'a Value>,
 ) {
     match value {
-        Value::Object(m) => {
-            if let Some(id) = m.get("_id").and_then(Value::as_str) {
+        Value::Object(map) => {
+            if let Some(id) = map.get("_id").and_then(Value::as_str) {
                 by_id.insert(id, value);
             }
-            if ty(value).ends_with("Diagram") && m.get("ownedViews").is_some() {
+            if ty(value).ends_with("Diagram") && map.get("ownedViews").is_some() {
                 diagrams.push(value);
             }
-            for x in m.values() {
-                index(x, by_id, diagrams);
+            for child in map.values() {
+                index(child, by_id, diagrams);
             }
         }
-        Value::Array(a) => a.iter().for_each(|x| index(x, by_id, diagrams)),
+        Value::Array(items) => items.iter().for_each(|x| index(x, by_id, diagrams)),
         _ => {}
     }
 }
@@ -126,9 +126,9 @@ fn flag(value: &Value, text: &str) -> Option<bool> {
 /// The text of a field that holds either a string or a reference to a named element (types, stereotypes).
 fn named(doc: &Doc, value: &Value, text: &str) -> String {
     match value.get(text) {
-        Some(Value::String(t)) => t.clone(),
-        Some(v) => doc
-            .resolve(v)
+        Some(Value::String(string)) => string.clone(),
+        Some(other) => doc
+            .resolve(other)
             .map(|x| s(x, "name").to_string())
             .unwrap_or_default(),
         None => String::new(),
@@ -263,7 +263,11 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
             | "UMLAcceptEventAction"
             | "UMLStructuredActivityNode",
         ) => Node::Shape("activity_action"),
-        (_, t) if t.contains("Pin") || t.ends_with("ObjectNode") || t == "UMLCentralBufferNode" => {
+        (_, model_type)
+            if model_type.contains("Pin")
+                || model_type.ends_with("ObjectNode")
+                || model_type == "UMLCentralBufferNode" =>
+        {
             Node::Shape("free_rectangle")
         }
         (_, "ERDEntity") => Node::Table,
@@ -286,7 +290,7 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
         (_, "FCStoredData" | "FCDatabase" | "FCDirectAccessStorage" | "FCInternalStorage") => {
             Node::Shape("free_cylinder")
         }
-        (_, t) if t.starts_with("FC") => Node::Shape("flow_process"),
+        (_, model_type) if model_type.starts_with("FC") => Node::Shape("flow_process"),
         _ => Node::Shape(match kind {
             DiagramKind::UseCase => "uml_use_case",
             DiagramKind::State => "uml_state",
@@ -335,7 +339,7 @@ fn operation(doc: &Doc, value: &Value, show_visibility: bool, signature: bool) -
         .partition(|p| s(p, "direction") == "return");
     let types: Vec<String> = args.iter().map(|p| named(doc, p, "type")).collect();
     let return_type = match ret.first() {
-        Some(r) if signature => named(doc, r, "type"),
+        Some(returned) if signature => named(doc, returned, "type"),
         _ => String::new(),
     };
     let parameters = if signature {
@@ -363,12 +367,12 @@ fn operation(doc: &Doc, value: &Value, show_visibility: bool, signature: bool) -
 
 /// The text of a class-like view: stereotype, name, then attributes (or literals) and operations, each
 /// compartment honoring the view's `suppress…` options.
-fn classifier_text(doc: &Doc, view: &Value, m: &Value) -> String {
+fn classifier_text(doc: &Doc, view: &Value, model: &Value) -> String {
     let show_vis = flag(view, "showVisibility").unwrap_or(true);
     let signature = flag(view, "showOperationSignature").unwrap_or(true);
-    let st = named(doc, m, "stereotype");
+    let st = named(doc, model, "stereotype");
     let mut stereos: Vec<&str> = Vec::new();
-    match ty(m) {
+    match ty(model) {
         "UMLInterface" => stereos.push("interface"),
         "UMLEnumeration" => stereos.push("enumeration"),
         "UMLDataType" => stereos.push("dataType"),
@@ -380,28 +384,28 @@ fn classifier_text(doc: &Doc, view: &Value, m: &Value) -> String {
     if !st.is_empty() && !stereos.iter().any(|x| x.eq_ignore_ascii_case(&st)) {
         stereos.push(&st);
     }
-    let name = if ty(m) == "UMLObject" {
-        let c = named(doc, m, "classifier");
-        if c.is_empty() {
-            s(m, "name").to_string()
+    let name = if ty(model) == "UMLObject" {
+        let classifier = named(doc, model, "classifier");
+        if classifier.is_empty() {
+            s(model, "name").to_string()
         } else {
-            format!("{} : {c}", s(m, "name"))
+            format!("{} : {classifier}", s(model, "name"))
         }
     } else {
-        s(m, "name").to_string()
+        s(model, "name").to_string()
     };
     let mut comps = Vec::new();
-    if ty(m) == "UMLEnumeration" {
+    if ty(model) == "UMLEnumeration" {
         let lits = doc
-            .list(m, "literals")
+            .list(model, "literals")
             .iter()
             .map(|l| s(l, "name").to_string())
             .collect();
         comps.push((flag(view, "suppressLiterals") != Some(true)).then_some(lits));
     }
-    if ty(m) == "UMLObject" {
+    if ty(model) == "UMLObject" {
         let slots = doc
-            .list(m, "slots")
+            .list(model, "slots")
             .iter()
             .map(|l| {
                 let text = s(l, "value");
@@ -415,20 +419,20 @@ fn classifier_text(doc: &Doc, view: &Value, m: &Value) -> String {
         comps.push(Some(slots));
     } else {
         let attrs = doc
-            .list(m, "attributes")
+            .list(model, "attributes")
             .iter()
             .map(|a| attribute(doc, a, show_vis))
             .collect();
         comps.push((flag(view, "suppressAttributes") != Some(true)).then_some(attrs));
         let ops = doc
-            .list(m, "operations")
+            .list(model, "operations")
             .iter()
             .map(|o| operation(doc, o, show_vis, signature))
             .collect();
         comps.push((flag(view, "suppressOperations") != Some(true)).then_some(ops));
     }
     // An enumeration without attributes or operations shows just its literals.
-    if ty(m) == "UMLEnumeration" {
+    if ty(model) == "UMLEnumeration" {
         while comps.len() > 1
             && comps
                 .last()
@@ -445,30 +449,37 @@ fn table(doc: &Doc, entity: &Value) -> Table {
     let cols = doc.list(entity, "columns");
     let fields: Vec<Field> = cols
         .iter()
-        .map(|c| {
-            let pk = flag(c, "primaryKey") == Some(true);
-            let len = c.get("length").and_then(|l| match l {
-                Value::Number(n) => n.as_f64().filter(|n| *n > 0.0).map(|n| n.to_string()),
-                Value::String(t) if !t.trim().is_empty() && t.trim() != "0" => Some(t.clone()),
+        .map(|column| {
+            let pk = flag(column, "primaryKey") == Some(true);
+            let len = column.get("length").and_then(|l| match l {
+                Value::Number(number) => {
+                    number.as_f64().filter(|n| *n > 0.0).map(|n| n.to_string())
+                }
+                Value::String(string) if !string.trim().is_empty() && string.trim() != "0" => {
+                    Some(string.clone())
+                }
                 _ => None,
             });
-            let text = s(c, "type");
+            let text = s(column, "type");
             let data_type = match len {
-                Some(l) if !text.is_empty() && !text.contains('(') => format!("{text}({l})"),
+                Some(length) if !text.is_empty() && !text.contains('(') => {
+                    format!("{text}({length})")
+                }
                 _ => text.to_string(),
             };
             let mut complement = Vec::new();
-            if flag(c, "nullable") != Some(true) && !pk && c.get("nullable").is_some() {
+            if flag(column, "nullable") != Some(true) && !pk && column.get("nullable").is_some() {
                 complement.push("NOT NULL".to_string());
             }
             Field {
-                name: s(c, "name").to_string(),
+                name: s(column, "name").to_string(),
                 data_type,
                 complement: complement.join(" "),
                 primary_key: pk,
-                foreign_key: flag(c, "foreignKey") == Some(true) || c.get("referenceTo").is_some(),
-                unique: flag(c, "unique") == Some(true),
-                notes: s(c, "documentation").to_string(),
+                foreign_key: flag(column, "foreignKey") == Some(true)
+                    || column.get("referenceTo").is_some(),
+                unique: flag(column, "unique") == Some(true),
+                notes: s(column, "documentation").to_string(),
                 ..Field::default()
             }
         })
@@ -552,8 +563,8 @@ fn relation_of(model_type: &str, value: &Value) -> Option<Relation> {
 /// Arrowhead and marker at association end `end`, the other being `other`.
 fn end_look(end: &Value, other: &Value) -> (bool, Marker) {
     let nav = |e: &Value| match e.get("navigable") {
-        Some(Value::String(v)) => v == "navigable",
-        Some(Value::Bool(b)) => *b,
+        Some(Value::String(text)) => text == "navigable",
+        Some(Value::Bool(navigable)) => *navigable,
         _ => false,
     };
     build::end_look(s(end, "aggregation"), nav(end), nav(other))
@@ -596,23 +607,25 @@ fn view_ids<'a>(doc: &Doc<'a>, value: &'a Value, out: &mut Vec<&'a str>) {
     if let Some(id) = value.get("_id").and_then(Value::as_str) {
         out.push(id);
     }
-    for c in doc.list(value, "subViews") {
-        view_ids(doc, c, out);
+    for child in doc.list(value, "subViews") {
+        view_ids(doc, child, out);
     }
 }
 
 fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
     let kind = kind_of(ty(dg));
-    let mut d = Diagram::new(kind, s(dg, "name"));
-    d.extra.insert(keys::DIAGRAM_TYPE.into(), ty(dg).into());
+    let mut diagram = Diagram::new(kind, s(dg, "name"));
+    diagram
+        .extra
+        .insert(keys::DIAGRAM_TYPE.into(), ty(dg).into());
     if let Some(id) = dg.get("_id").and_then(Value::as_str) {
-        d.extra.insert(keys::ID.into(), id.into());
+        diagram.extra.insert(keys::ID.into(), id.into());
     }
     let views = doc.list(dg, "ownedViews");
     let mut ids: HashMap<&str, ElementId> = HashMap::new();
     let mut tables: HashMap<&str, ElementId> = HashMap::new();
     let mut grown = 1.0f32;
-    let container = |n: Node| matches!(n, Node::Shape(s) if build::is_container(s));
+    let container = |n: Node| matches!(n, Node::Shape(shape) if build::is_container(shape));
 
     // Activations hang under the messages that start them.
     let mut nodes: Vec<&Value> = views
@@ -620,65 +633,67 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
         .copied()
         .filter(|v| !is_edge(v) && !is_part(ty(v)) && area(v).is_some())
         .collect();
-    for v in views.iter().filter(|v| is_edge(v)) {
-        if let Some(a) = doc.get(v, "activation") {
-            if area(a).is_some_and(|r| r.w > 0.0 && r.h > 0.0) {
-                nodes.push(a);
+    for edge in views.iter().filter(|v| is_edge(v)) {
+        if let Some(activation) = doc.get(edge, "activation") {
+            if area(activation).is_some_and(|r| r.w > 0.0 && r.h > 0.0) {
+                nodes.push(activation);
             }
         }
     }
     nodes.sort_by_key(|v| !container(node_for(kind, v, doc.get(v, "model"))));
-    for v in nodes {
-        if flag(v, "visible") == Some(false) {
+    for view in nodes {
+        if flag(view, "visible") == Some(false) {
             continue;
         }
-        let m = doc.get(v, "model");
-        let node = node_for(kind, v, m);
-        let Some(mut bounds) = area(v) else { continue };
-        let name = m.map(|m| s(m, "name")).unwrap_or("");
-        let text = match (node, m) {
+        let model = doc.get(view, "model");
+        let node = node_for(kind, view, model);
+        let Some(mut bounds) = area(view) else {
+            continue;
+        };
+        let name = model.map(|m| s(m, "name")).unwrap_or("");
+        let text = match (node, model) {
             (Node::Icon, _) => String::new(),
             (Node::Shape(sh), _) if build::is_unlabelled(sh) => String::new(),
-            (Node::Text, None) => s(v, "text").to_string(),
+            (Node::Text, None) => s(view, "text").to_string(),
             (Node::Text, Some(_)) => "X".into(),
             (Node::Table, _) => name.to_string(),
-            (Node::Shape(sh), _) if sh.ends_with("_note") => s(v, "text").to_string(),
-            (Node::Shape(sh), Some(m))
+            (Node::Shape(sh), _) if sh.ends_with("_note") => s(view, "text").to_string(),
+            (Node::Shape(sh), Some(model))
                 if sh.starts_with("uml_class")
                     || matches!(
                         sh,
                         "uml_interface" | "uml_abstract_class" | "uml_enumeration"
                     ) =>
             {
-                classifier_text(doc, v, m)
+                classifier_text(doc, view, model)
             }
-            (Node::Shape("uml_lifeline"), Some(m)) => {
-                let t = doc
-                    .get(m, "represent")
+            (Node::Shape("uml_lifeline"), Some(model)) => {
+                let type_name = doc
+                    .get(model, "represent")
                     .map(|r| named(doc, r, "type"))
                     .unwrap_or_default();
-                if t.is_empty() {
+                if type_name.is_empty() {
                     name.to_string()
                 } else {
-                    format!("{name} : {t}")
+                    format!("{name} : {type_name}")
                 }
             }
-            (Node::Shape("uml_fragment"), Some(m)) => {
-                let op = s(m, "interactionOperator");
+            (Node::Shape("uml_fragment"), Some(model)) => {
+                let op = s(model, "interactionOperator");
                 let mut lines = vec![if op.is_empty() { "seq" } else { op }.to_string()];
-                if ty(m) == "UMLInteractionUse" {
+                if ty(model) == "UMLInteractionUse" {
                     lines = vec!["ref".into(), name.to_string()];
                 }
-                for o in doc.list(m, "operands") {
-                    let g = s(o, "guard");
-                    if !g.is_empty() {
-                        lines.push(format!("[{}]", g.trim_matches(['[', ']'])));
+                for operand in doc.list(model, "operands") {
+                    let guard = s(operand, "guard");
+                    if !guard.is_empty() {
+                        lines.push(format!("[{}]", guard.trim_matches(['[', ']'])));
                     }
                 }
                 lines.join("\n")
             }
-            (_, Some(m)) => with_stereotype(&named(doc, m, "stereotype"), name),
-            (_, None) => s(v, "text").to_string(),
+            (_, Some(model)) => with_stereotype(&named(doc, model, "stereotype"), name),
+            (_, None) => s(view, "text").to_string(),
         };
         if node == Node::Text && text.trim().is_empty() {
             continue;
@@ -692,30 +707,32 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                 shape: "free_circle".into(),
             },
             Node::Text => ElementKind::Text,
-            Node::Table => ElementKind::Table(m.map(|m| table(doc, m)).unwrap_or_default()),
+            Node::Table => ElementKind::Table(model.map(|m| table(doc, m)).unwrap_or_default()),
         };
-        let id = d.add(ek, bounds, text);
-        let Some(e) = d.get_mut(id) else { continue };
-        let before = e.bounds.h;
-        build::fit(e);
+        let id = diagram.add(ek, bounds, text);
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
+        let before = element.bounds.h;
+        build::fit(element);
         if node == Node::Table && before > 0.0 {
-            grown = grown.max((e.bounds.h / before).min(3.0));
+            grown = grown.max((element.bounds.h / before).min(3.0));
         }
         if container(node) {
-            e.container = true;
+            element.container = true;
         }
-        style(e, v);
-        annotate(e, v, m);
+        style(element, view);
+        annotate(element, view, model);
         if node == Node::Icon {
-            build::icon_label(&mut d, id, name);
+            build::icon_label(&mut diagram, id, name);
         }
         if node == Node::Table {
-            if let Some(mid) = m.and_then(|m| m.get("_id")).and_then(Value::as_str) {
+            if let Some(mid) = model.and_then(|m| m.get("_id")).and_then(Value::as_str) {
                 tables.insert(mid, id);
             }
         }
         let mut all = Vec::new();
-        view_ids(doc, v, &mut all);
+        view_ids(doc, view, &mut all);
         for vid in all {
             ids.entry(vid).or_insert(id);
         }
@@ -724,24 +741,24 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
     // Lines: placeholders first, so a line may end on another line (note links, association classes).
     let edges: Vec<&Value> = views.iter().copied().filter(|v| is_edge(v)).collect();
     let mut line_ids = Vec::new();
-    for v in &edges {
-        let id = d.add(ElementKind::Line(Line::default()), Rect::default(), "");
-        if let Some(vid) = v.get("_id").and_then(Value::as_str) {
+    for edge in &edges {
+        let id = diagram.add(ElementKind::Line(Line::default()), Rect::default(), "");
+        if let Some(vid) = edge.get("_id").and_then(Value::as_str) {
             ids.insert(vid, id);
         }
-        line_ids.push((*v, id));
+        line_ids.push((*edge, id));
     }
-    for (v, id) in line_ids {
-        let m = doc.get(v, "model");
-        let mt = m.map(ty).unwrap_or("");
+    for (view, id) in line_ids {
+        let model = doc.get(view, "model");
+        let mt = model.map(ty).unwrap_or("");
         let end = |k: &str| {
-            let r = v.get(k)?.get("$ref")?.as_str()?;
-            ids.get(r).copied()
+            let reference = view.get(k)?.get("$ref")?.as_str()?;
+            ids.get(reference).copied()
         };
-        let pts = points(v);
+        let pts = points(view);
         let mut element = Element::new(id, ElementKind::Line(Line::default()), Rect::default(), "");
         let mut text = String::new();
-        let rel = m.and_then(|m| relation_of(mt, m));
+        let rel = model.and_then(|m| relation_of(mt, m));
         if let Some(relation) = rel {
             relation.apply(&mut element);
             if let Some(st) = relation.stereotype() {
@@ -753,17 +770,19 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
         line.line_end.element = end("head");
         line.smart = pts.len() <= 2;
         line.points = pts.clone();
-        match (ty(v), m) {
+        match (ty(view), model) {
             ("UMLNoteLinkView", _) | (_, None) => {
                 line.dashed = true;
                 line.a.arrow = false;
                 line.line_end.arrow = false;
             }
-            (_, Some(m)) if mt == "UMLAssociation" || mt == "UMLLink" || mt == "UMLConnector" => {
-                let (e1, e2) = (doc.get(m, "end1"), doc.get(m, "end2"));
+            (_, Some(model))
+                if mt == "UMLAssociation" || mt == "UMLLink" || mt == "UMLConnector" =>
+            {
+                let (e1, e2) = (doc.get(model, "end1"), doc.get(model, "end2"));
                 if let (Some(e1), Some(e2)) = (e1, e2) {
                     // end1 is drawn at the tail unless the tail shows end2's classifier.
-                    let tail_model = v
+                    let tail_model = view
                         .get("tail")
                         .and_then(|t| doc.resolve(t))
                         .and_then(|t| doc.get(t, "model"))
@@ -791,30 +810,30 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                     line.a.label = end_label(ea);
                     line.line_end.label = end_label(eb);
                 }
-                text = s(m, "name").to_string();
+                text = s(model, "name").to_string();
             }
-            (_, Some(m)) if mt == "ERDRelationship" => {
-                let card = |k: &str| doc.get(m, k).map(|e| s(e, "cardinality").to_string());
+            (_, Some(model)) if mt == "ERDRelationship" => {
+                let card = |k: &str| doc.get(model, k).map(|e| s(e, "cardinality").to_string());
                 let c1 = card("end1").map(|c| if c.is_empty() { "1".into() } else { c });
                 let c2 = card("end2").map(|c| if c.is_empty() { "1".into() } else { c });
                 line.a.marker = crow(&c1.unwrap_or_default());
                 line.line_end.marker = crow(&c2.unwrap_or_default());
-                line.dashed = flag(m, "identifying") != Some(true);
-                text = s(m, "name").to_string();
+                line.dashed = flag(model, "identifying") != Some(true);
+                text = s(model, "name").to_string();
             }
-            (_, Some(m)) => match rel {
-                Some(Relation::Transition) => text = transition_text(doc, m),
+            (_, Some(model)) => match rel {
+                Some(Relation::Transition) => text = transition_text(doc, model),
                 Some(Relation::SyncMessage | Relation::AsyncMessage | Relation::Reply) => {
-                    text = message_text(m);
+                    text = message_text(model);
                 }
                 Some(Relation::Include | Relation::Extend) => {}
                 _ => {
-                    let st = named(doc, m, "stereotype");
-                    let n = s(m, "name");
-                    text = match (st.is_empty(), n.is_empty()) {
-                        (true, _) => n.to_string(),
+                    let st = named(doc, model, "stereotype");
+                    let name = s(model, "name");
+                    text = match (st.is_empty(), name.is_empty()) {
+                        (true, _) => name.to_string(),
                         (false, true) => format!("«{st}»"),
-                        (false, false) => format!("«{st}» {n}"),
+                        (false, false) => format!("«{st}» {name}"),
                     };
                 }
             },
@@ -824,20 +843,20 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
         }
         element.kind = ElementKind::Line(line);
         element.text = text;
-        element.style.border = build::color(s(v, "lineColor"), &["#000000"]);
-        annotate(&mut element, v, m);
+        element.style.border = build::color(s(view, "lineColor"), &["#000000"]);
+        annotate(&mut element, view, model);
         if kind == DiagramKind::Sequence {
             if let Some(y) = pts.first().map(|p| p.y) {
                 uml::set_message_height(&mut element, y);
             }
         }
-        if let Some(slot) = d.get_mut(id) {
+        if let Some(slot) = diagram.get_mut(id) {
             *slot = element;
         }
     }
-    foreign_keys(doc, &mut d, &tables);
-    build::spread(&mut d, grown);
-    d
+    foreign_keys(doc, &mut diagram, &tables);
+    build::spread(&mut diagram, grown);
+    diagram
 }
 
 /// Foreign keys from the columns that reference a column of another table (`referenceTo`), grouped by the
@@ -849,8 +868,8 @@ fn foreign_keys(doc: &Doc, diagram: &mut Diagram, tables: &HashMap<&str, Element
         };
         let cols = doc.list(entity, "columns");
         let mut by_parent: Vec<(ElementId, Vec<usize>, Vec<usize>)> = Vec::new();
-        for (i, c) in cols.iter().enumerate() {
-            let Some(value) = doc.get(c, "referenceTo") else {
+        for (i, column) in cols.iter().enumerate() {
+            let Some(value) = doc.get(column, "referenceTo") else {
                 continue;
             };
             let Some(parent) = value.get("_parent").and_then(|p| doc.resolve(p)) else {
@@ -868,20 +887,20 @@ fn foreign_keys(doc: &Doc, diagram: &mut Diagram, tables: &HashMap<&str, Element
                 .position(|x| x.get("_id") == value.get("_id"));
             let Some(j) = j else { continue };
             match by_parent.iter_mut().find(|(p, _, _)| p == ptable) {
-                Some((_, f, rf)) => {
-                    f.push(i);
-                    rf.push(j);
+                Some((_, fields, referenced)) => {
+                    fields.push(i);
+                    referenced.push(j);
                 }
                 None => by_parent.push((*ptable, vec![i], vec![j])),
             }
         }
         if let Some(ElementKind::Table(table)) = diagram.get_mut(*tid).map(|e| &mut e.kind) {
-            for (element_id, f, rf) in by_parent {
+            for (element_id, fields, referenced_fields) in by_parent {
                 table.constraints.push(Constraint {
                     kind: ConstraintKind::ForeignKey,
-                    fields: f,
+                    fields,
                     references: Some(element_id),
-                    referenced_fields: rf,
+                    referenced_fields,
                     ..Constraint::default()
                 });
             }

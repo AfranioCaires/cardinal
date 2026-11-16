@@ -50,13 +50,13 @@ impl Workspace {
     /// The middle column in migration mode: the dialect, what the script destroys, the script and ways to take it.
     pub(super) fn compare_migration(
         tokens: &Tokens,
-        c: &Compare,
+        compare: &Compare,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let ddl = c.ddl();
+        let ddl = compare.ddl();
         let hov = tokens.hover;
         let dialects = Dialect::ALL.into_iter().map(|d| {
-            let on = d == c.dialect;
+            let on = d == compare.dialect;
             div()
                 .id(SharedString::from(format!("cmp-dialect-{}", d.name())))
                 .px(px(8.0))
@@ -77,8 +77,8 @@ impl Workspace {
                 .cursor_pointer()
                 .when(!on, |e| e.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(c) = &mut this.compare {
-                        c.dialect = d;
+                    if let Some(compare) = &mut this.compare {
+                        compare.dialect = d;
                     }
                     cx.notify();
                 }))
@@ -194,10 +194,12 @@ impl Workspace {
             &["sql"],
             sug,
             cx,
-            move |this, p, cx| {
-                match crate::io::write_file(&p, text.as_bytes()) {
-                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = p.display()), Tone::Ok),
-                    Err(e) => this.say(tr!("sql_panel.save_failed", error = e), Tone::Error),
+            move |this, path, cx| {
+                match crate::io::write_file(&path, text.as_bytes()) {
+                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = path.display()), Tone::Ok),
+                    Err(error) => {
+                        this.say(tr!("sql_panel.save_failed", error = error), Tone::Error)
+                    }
                 }
                 cx.notify();
             },

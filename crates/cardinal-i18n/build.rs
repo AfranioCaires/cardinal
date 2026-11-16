@@ -14,15 +14,15 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-fn flatten(prefix: &str, v: &toml::Value, out: &mut BTreeMap<String, String>, file: &Path) {
-    match v {
-        toml::Value::Table(t) => {
-            for (k, v) in t {
+fn flatten(prefix: &str, value: &toml::Value, out: &mut BTreeMap<String, String>, file: &Path) {
+    match value {
+        toml::Value::Table(table) => {
+            for (k, v) in table {
                 flatten(&format!("{prefix}.{k}"), v, out, file);
             }
         }
-        toml::Value::String(s) => {
-            out.insert(prefix.to_string(), s.clone());
+        toml::Value::String(text) => {
+            out.insert(prefix.to_string(), text.clone());
         }
         other => panic!("{}: {prefix} is {other:?}, expected text", file.display()),
     }
@@ -46,18 +46,18 @@ fn main() {
             .filter(|p| p.extension().is_some_and(|e| e == "toml"))
             .collect();
         files.sort();
-        for f in files {
-            println!("cargo:rerun-if-changed={}", f.display());
-            let area = f.file_stem().unwrap().to_string_lossy().to_string();
-            let text = std::fs::read_to_string(&f).unwrap();
-            let v: toml::Value =
-                toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-            flatten(&area, &v, table, &f);
+        for file in files {
+            println!("cargo:rerun-if-changed={}", file.display());
+            let area = file.file_stem().unwrap().to_string_lossy().to_string();
+            let text = std::fs::read_to_string(&file).unwrap();
+            let value: toml::Value =
+                toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            flatten(&area, &value, table, &file);
         }
     }
     if let Some(en) = langs.get("en") {
-        for (code, t) in &langs {
-            let missing = en.keys().filter(|k| !t.contains_key(*k)).count();
+        for (code, table) in &langs {
+            let missing = en.keys().filter(|k| !table.contains_key(*k)).count();
             if missing > 0 {
                 println!("cargo:warning=i18n: {code} lacks {missing} key(s) present in en");
             }
@@ -68,14 +68,14 @@ fn main() {
     let mut order: Vec<&String> = langs.keys().collect();
     order.sort_by_key(|c| (c.as_str() != "en", c.as_str()));
     writeln!(src, "pub static CODES: &[&str] = &[").unwrap();
-    for c in &order {
-        writeln!(src, "    {c:?},").unwrap();
+    for code in &order {
+        writeln!(src, "    {code:?},").unwrap();
     }
     writeln!(src, "];").unwrap();
     writeln!(src, "pub static TABLES: &[&[(&str, &str)]] = &[").unwrap();
-    for c in &order {
+    for code in &order {
         writeln!(src, "    &[").unwrap();
-        for (k, v) in &langs[*c] {
+        for (k, v) in &langs[*code] {
             writeln!(src, "        ({k:?}, {v:?}),").unwrap();
         }
         writeln!(src, "    ],").unwrap();

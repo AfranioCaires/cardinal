@@ -14,8 +14,8 @@ fn by_text<'a>(diagram: &'a Diagram, text: &str) -> &'a Element {
     diagram.elements.iter().find(|e| e.text == text).unwrap()
 }
 
-fn count(diagram: &Diagram, f: fn(&Element) -> bool) -> usize {
-    diagram.elements.iter().filter(|e| f(e)).count()
+fn count(diagram: &Diagram, predicate: fn(&Element) -> bool) -> usize {
+    diagram.elements.iter().filter(|e| predicate(e)).count()
 }
 
 /// Start, a decision and a step inside a lane, with one dashed labelled line.
@@ -54,8 +54,8 @@ fn writes_nodes_subgraphs_and_edges() {
 #[test]
 fn ids_are_slugged_and_unique() {
     let mut diagram = Diagram::new(DiagramKind::Free, "");
-    for t in ["Pedido Novo", "Pédido nóvo", "", "1st", "end"] {
-        shape(&mut diagram, "free_rectangle", 0.0, 0.0, t);
+    for label in ["Pedido Novo", "Pédido nóvo", "", "1st", "end"] {
+        shape(&mut diagram, "free_rectangle", 0.0, 0.0, label);
     }
     let ids: Vec<String> = mermaid_ids(&diagram).into_iter().map(|(_, s)| s).collect();
     assert_eq!(
@@ -85,12 +85,12 @@ fn reads_every_form_and_edge() {
     assert_eq!(form("l").label, "two\nlines");
     assert_eq!(form("l").parent.as_deref(), Some("s1"));
     assert!(form("s1").subgraph && form("s1").label == "Group one");
-    let e: Vec<(String, bool, bool, bool, String)> = flow
+    let edges: Vec<(String, bool, bool, bool, String)> = flow
         .edges
         .iter()
-        .map(|e| {
-            let pair = format!("{}{}", e.from, e.to);
-            (pair, e.dashed, e.tail, e.head, e.label.clone())
+        .map(|edge| {
+            let pair = format!("{}{}", edge.from, edge.to);
+            (pair, edge.dashed, edge.tail, edge.head, edge.label.clone())
         })
         .collect();
     let want = [
@@ -110,7 +110,7 @@ fn reads_every_form_and_edge() {
         .iter()
         .map(|(p, d, t, h, l)| (p.to_string(), *d, *t, *h, l.to_string()))
         .collect();
-    assert_eq!(e, want);
+    assert_eq!(edges, want);
 }
 
 #[test]

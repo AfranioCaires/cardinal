@@ -21,36 +21,36 @@ pub(super) fn add_keys_and_relations(
             .map(|f| f.db_name())
             .unwrap_or_else(|| field.to_string())
     };
-    for a in &p_model.block {
-        match a.name.as_str() {
+    for attr in &p_model.block {
+        match attr.name.as_str() {
             "id" => {
-                let cols = list_items(a.arg("fields", Some(0)).unwrap_or(""))
+                let cols = list_items(attr.arg("fields", Some(0)).unwrap_or(""))
                     .iter()
                     .map(|c| col_of(c))
                     .collect();
                 schema_table.primary_key = Some(KeyDef {
-                    name: a.arg("map", None).map(unquote).unwrap_or_default(),
+                    name: attr.arg("map", None).map(unquote).unwrap_or_default(),
                     columns: cols,
                 });
             }
             "unique" => {
-                let cols = list_items(a.arg("fields", Some(0)).unwrap_or(""))
+                let cols = list_items(attr.arg("fields", Some(0)).unwrap_or(""))
                     .iter()
                     .map(|c| col_of(c))
                     .collect();
                 schema_table.uniques.push(KeyDef {
-                    name: a.arg("map", None).map(unquote).unwrap_or_default(),
+                    name: attr.arg("map", None).map(unquote).unwrap_or_default(),
                     columns: cols,
                 });
             }
             _ => {}
         }
     }
-    for f in &p_model.fields {
-        let Some(target) = model(&f.ty) else {
+    for p_field in &p_model.fields {
+        let Some(target) = model(&p_field.ty) else {
             continue;
         };
-        let Some(rel) = f.attr("relation") else {
+        let Some(rel) = p_field.attr("relation") else {
             continue;
         };
         let Some(fields) = rel.arg("fields", None) else {

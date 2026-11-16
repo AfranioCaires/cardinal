@@ -38,13 +38,13 @@ impl Workspace {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let Some(r) = &self.review else {
+        let Some(review) = &self.review else {
             return div().into_any_element();
         };
-        let (hl, hr) = r.highlights();
-        let dim = r.focus.is_some();
+        let (hl, hr) = review.highlights();
+        let dim = review.focus.is_some();
         let lprims = scene::build(
-            &r.source,
+            &review.source,
             &Paint {
                 tokens,
                 highlight: &hl,
@@ -52,10 +52,10 @@ impl Workspace {
                 keep_ink: false,
             },
         );
-        let syncing = r.sync.is_some();
+        let syncing = review.sync.is_some();
         let no_hl = HashSet::new();
         let rprims = scene::build(
-            r.result(),
+            review.result(),
             &Paint {
                 tokens,
                 highlight: if syncing { &no_hl } else { &hr },
@@ -63,7 +63,7 @@ impl Workspace {
                 keep_ink: false,
             },
         );
-        let tables = r
+        let tables = review
             .result()
             .elements
             .iter()
@@ -74,9 +74,9 @@ impl Workspace {
             tokens,
             true,
             lprims,
-            r.source.clone(),
-            r.lview.clone(),
-            tr!("review.pane_conceptual", name = r.source.name),
+            review.source.clone(),
+            review.lview.clone(),
+            tr!("review.pane_conceptual", name = review.source.name),
             cx,
         );
         let right_label = if syncing {
@@ -88,14 +88,14 @@ impl Workspace {
             tokens,
             false,
             rprims,
-            r.result().clone(),
-            r.rview.clone(),
+            review.result().clone(),
+            review.rview.clone(),
             right_label,
             cx,
         );
 
-        let list = Self::review_list(tokens, r, cx);
-        let top = Self::review_header(tokens, r, tables, cx);
+        let list = Self::review_list(tokens, review, cx);
+        let top = Self::review_header(tokens, review, tables, cx);
 
         div()
             .flex_1()

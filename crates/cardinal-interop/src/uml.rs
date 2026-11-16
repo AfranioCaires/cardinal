@@ -99,12 +99,12 @@ struct Link<'a> {
 impl<'a> Link<'a> {
     /// Every attached line of `d`, in list order.
     fn all(diagram: &'a Diagram) -> impl Iterator<Item = Link<'a>> {
-        diagram.elements.iter().filter_map(|e| {
-            let l = e.line()?;
+        diagram.elements.iter().filter_map(|element| {
+            let line = element.line()?;
             Some(Link {
-                line: e,
-                a: l.a.element?,
-                element_id: l.line_end.element?,
+                line: element,
+                a: line.a.element?,
+                element_id: line.line_end.element?,
             })
         })
     }
@@ -143,19 +143,20 @@ fn idents<'a>(
 ///
 /// The whole of a composition or aggregation and the parent of a generalization or realization go on the left,
 /// so the decoration reads as in UML.
-fn relation_line(rel: Option<Relation>, a: &str, b: &str, link: &Link) -> String {
-    let (la, lb) = link
-        .line
-        .line()
-        .map_or(("", ""), |l| (l.a.label.as_str(), l.line_end.label.as_str()));
+fn relation_line(rel: Option<Relation>, from: &str, to: &str, link: &Link) -> String {
+    let (from_label, to_label) = link.line.line().map_or(("", ""), |l| {
+        (l.a.label.as_str(), l.line_end.label.as_str())
+    });
     let (left, arrow, right, l_label, r_label) = match rel {
-        Some(Relation::Generalization) => (b, "<|--", a, lb, la),
-        Some(Relation::Realization) => (b, "<|..", a, lb, la),
-        Some(Relation::Composition) => (b, "*--", a, lb, la),
-        Some(Relation::Aggregation) => (b, "o--", a, lb, la),
-        Some(Relation::DirectedAssociation) => (a, "-->", b, la, lb),
-        Some(Relation::Dependency | Relation::Include | Relation::Extend) => (a, "..>", b, la, lb),
-        _ => (a, "--", b, la, lb),
+        Some(Relation::Generalization) => (to, "<|--", from, to_label, from_label),
+        Some(Relation::Realization) => (to, "<|..", from, to_label, from_label),
+        Some(Relation::Composition) => (to, "*--", from, to_label, from_label),
+        Some(Relation::Aggregation) => (to, "o--", from, to_label, from_label),
+        Some(Relation::DirectedAssociation) => (from, "-->", to, from_label, to_label),
+        Some(Relation::Dependency | Relation::Include | Relation::Extend) => {
+            (from, "..>", to, from_label, to_label)
+        }
+        _ => (from, "--", to, from_label, to_label),
     };
     let quoted = |s: &str| (!s.trim().is_empty()).then(|| format!("\"{}\"", plain_quote(s.trim())));
     let parts: Vec<String> = [
@@ -173,7 +174,7 @@ fn relation_line(rel: Option<Relation>, a: &str, b: &str, link: &Link) -> String
         None => link.text(),
     };
     match text {
-        Some(t) => format!("{} : {t}", parts.join(" ")),
+        Some(label) => format!("{} : {label}", parts.join(" ")),
         None => parts.join(" "),
     }
 }

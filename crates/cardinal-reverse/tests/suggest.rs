@@ -47,15 +47,15 @@ fn rich_round_trip() {
     let first = convert(&src, &Options::default());
     let mut opts = Options::default();
     opts.choices.insert(DecisionKey::Naming, 1);
-    for d in &first.decisions {
-        if matches!(d.key, DecisionKey::Specialization(_)) {
-            opts.choices.insert(d.key, 0);
+    for decision in &first.decisions {
+        if matches!(decision.key, DecisionKey::Specialization(_)) {
+            opts.choices.insert(decision.key, 0);
         }
     }
     let logical = convert(&src, &opts).logical;
     let suggestion = suggest_conceptual(&logical);
-    for n in &suggestion.notes {
-        eprintln!("- {n}");
+    for note in &suggestion.notes {
+        eprintln!("- {note}");
     }
     let got = entities(&suggestion.diagram);
     let want = entities(&src);

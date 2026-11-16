@@ -15,18 +15,18 @@ impl Value {
     pub fn text(&self) -> Option<String> {
         match self {
             Value::Null => None,
-            Value::Int(i) => Some(i.to_string()),
-            Value::Real(r) => Some(r.to_string()),
-            Value::Text(t) => Some(t.clone()),
-            Value::Blob(b) => Some(String::from_utf8_lossy(b).into_owned()),
+            Value::Int(number) => Some(number.to_string()),
+            Value::Real(real) => Some(real.to_string()),
+            Value::Text(text) => Some(text.clone()),
+            Value::Blob(blob) => Some(String::from_utf8_lossy(blob).into_owned()),
         }
     }
 
     pub fn int(&self) -> Option<i64> {
         match self {
-            Value::Int(i) => Some(*i),
-            Value::Real(r) => Some(*r as i64),
-            Value::Text(t) => t.trim().parse().ok(),
+            Value::Int(number) => Some(*number),
+            Value::Real(real) => Some(*real as i64),
+            Value::Text(text) => text.trim().parse().ok(),
             _ => None,
         }
     }

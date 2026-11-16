@@ -48,23 +48,23 @@ section { break-inside: avoid; page-break-inside: avoid; }
 /// All text is escaped. The page `lang` follows the current UI language.
 pub fn dictionary_html(diagram: &Diagram) -> String {
     let doc = build(diagram);
-    let e = html_escape;
+    let escape = html_escape;
     let mut text = format!("<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n", cardinal_i18n::language());
     text.push_str(&format!(
         "<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n",
-        e(&tr!("interop.dict.title", title = doc.title))
+        escape(&tr!("interop.dict.title", title = doc.title))
     ));
     text.push_str(&format!(
         "<h1>{}</h1>\n<p class=\"meta\">{}",
-        e(&tr!("interop.dict.title", title = doc.title)),
+        escape(&tr!("interop.dict.title", title = doc.title)),
         doc.kind
     ));
     if !doc.author.is_empty() {
-        text.push_str(&e(&tr!("interop.dict.author", author = doc.author)));
+        text.push_str(&escape(&tr!("interop.dict.author", author = doc.author)));
     }
     text.push_str("</p>\n");
     if !doc.notes.is_empty() {
-        text.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&doc.notes)));
+        text.push_str(&format!("<p class=\"desc\">{}</p>\n", escape(&doc.notes)));
     }
     for part in &doc.parts {
         text.push_str(&format!("<h2>{}</h2>\n", part.title));
@@ -74,52 +74,57 @@ pub fn dictionary_html(diagram: &Diagram) -> String {
                 tr!("interop.dict.no_items")
             ));
         }
-        for s in &part.sections {
+        for section in &part.sections {
             text.push_str("<section>\n");
-            text.push_str(&format!("<h3>{}", e(&s.title)));
-            if let Some(t) = &s.tag {
-                text.push_str(&format!("<span class=\"tag\">{}</span>", e(t)));
+            text.push_str(&format!("<h3>{}", escape(&section.title)));
+            if let Some(tag) = &section.tag {
+                text.push_str(&format!("<span class=\"tag\">{}</span>", escape(tag)));
             }
             text.push_str("</h3>\n");
-            if !s.desc.is_empty() {
-                text.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&s.desc)));
+            if !section.desc.is_empty() {
+                text.push_str(&format!(
+                    "<p class=\"desc\">{}</p>\n",
+                    escape(&section.desc)
+                ));
             }
-            if !s.facts.is_empty() {
+            if !section.facts.is_empty() {
                 text.push_str("<dl>");
-                for (k, v) in &s.facts {
-                    text.push_str(&format!("<dt>{}</dt><dd>{}</dd>", e(k), e(v)));
+                for (k, v) in &section.facts {
+                    text.push_str(&format!("<dt>{}</dt><dd>{}</dd>", escape(k), escape(v)));
                 }
                 text.push_str("</dl>\n");
             }
-            if !s.bullets.is_empty() {
+            if !section.bullets.is_empty() {
                 text.push_str(&format!(
                     "<p><strong>{}:</strong></p>\n<ul>\n",
-                    s.bullets_title
+                    section.bullets_title
                 ));
-                for b in &s.bullets {
-                    text.push_str(&format!("<li>{}</li>\n", e(b)));
+                for bullet in &section.bullets {
+                    text.push_str(&format!("<li>{}</li>\n", escape(bullet)));
                 }
                 text.push_str("</ul>\n");
             }
-            if let Some(grid) = &s.grid {
+            if let Some(grid) = &section.grid {
                 text.push_str("<div class=\"wrap\"><table>\n<thead><tr>");
-                for h in &grid.headers {
-                    text.push_str(&format!("<th scope=\"col\">{h}</th>"));
+                for title in &grid.headers {
+                    text.push_str(&format!("<th scope=\"col\">{title}</th>"));
                 }
                 text.push_str("</tr></thead>\n<tbody>\n");
-                for r in &grid.rows {
+                for row in &grid.rows {
                     text.push_str("<tr>");
-                    for (i, c) in r.iter().enumerate() {
+                    for (i, cell) in row.iter().enumerate() {
                         let header = grid.headers.get(i).copied();
                         let class = match (i, header) {
                             (0, _) => " class=\"code\"",
-                            (_, Some(h)) if h == tr!("interop.dict.col_type") => " class=\"code\"",
-                            (_, Some(h)) if h == tr!("interop.dict.col_description") => {
+                            (_, Some(title)) if title == tr!("interop.dict.col_type") => {
+                                " class=\"code\""
+                            }
+                            (_, Some(title)) if title == tr!("interop.dict.col_description") => {
                                 " class=\"desc\""
                             }
                             _ => "",
                         };
-                        text.push_str(&format!("<td{class}>{}</td>", e(c)));
+                        text.push_str(&format!("<td{class}>{}</td>", escape(cell)));
                     }
                     text.push_str("</tr>\n");
                 }

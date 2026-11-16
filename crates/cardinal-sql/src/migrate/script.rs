@@ -53,8 +53,8 @@ pub fn migration_script(
         alter_script(changes, &analysis, &co, &cn, &mut out);
     }
     let mut text = String::new();
-    for s in &out.stmts {
-        text.push_str(s);
+    for statement in &out.stmts {
+        text.push_str(statement);
         text.push_str(&cn.sep);
         text.push('\n');
     }
@@ -75,12 +75,12 @@ pub(super) fn destructive(
     dialect: Dialect,
     problems: &mut Vec<Problem>,
 ) {
-    let same_on_sqlite = |a: &str, b: &str| {
+    let same_on_sqlite = |from: &str, to: &str| {
         dialect == Dialect::Sqlite
-            && SqlType::parse(a).render(dialect) == SqlType::parse(b).render(dialect)
+            && SqlType::parse(from).render(dialect) == SqlType::parse(to).render(dialect)
     };
-    for c in changes {
-        match c {
+    for change in changes {
+        match change {
             Change::TableRemoved { table } => problem(
                 problems,
                 *table,
@@ -102,7 +102,7 @@ pub(super) fn destructive(
                 column,
                 from,
                 to,
-            } if c.is_destructive() && !same_on_sqlite(from, to) => problem(
+            } if change.is_destructive() && !same_on_sqlite(from, to) => problem(
                 problems,
                 table.new,
                 Severity::Warning,
@@ -120,8 +120,8 @@ pub(super) fn destructive(
                 from,
                 to,
             } => {
-                let (o, complement) = (Complement::parse(from), Complement::parse(to));
-                if complement.not_null == Some(true) && o.not_null != Some(true) {
+                let (before, after) = (Complement::parse(from), Complement::parse(to));
+                if after.not_null == Some(true) && before.not_null != Some(true) {
                     problem(
                         problems,
                         table.new,

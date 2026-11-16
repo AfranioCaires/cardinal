@@ -17,7 +17,7 @@ pub(super) fn kind_of(diagram: &Diagram, id: Option<ElementId>) -> Option<&Eleme
 /// Cardinality written on `line`, if any.
 pub(crate) fn card_of(diagram: &Diagram, line: ElementId) -> Option<Card> {
     match diagram.card_of_line(line).map(|e| &e.kind) {
-        Some(ElementKind::Cardinality(c)) => Some(c.card),
+        Some(ElementKind::Cardinality(cardinality)) => Some(cardinality.card),
         _ => None,
     }
 }

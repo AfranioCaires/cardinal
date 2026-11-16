@@ -64,15 +64,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let before = match before {
-            Ok(d) => d,
-            Err(e) => {
-                self.say(tr!("compare.load_failed", error = e), Tone::Error);
+            Ok(diagram) => diagram,
+            Err(error) => {
+                self.say(tr!("compare.load_failed", error = error), Tone::Error);
                 cx.notify();
                 return;
             }
         };
         let Some(doc) = self.doc() else { return };
-        let mut c = Compare {
+        let mut compare = Compare {
             doc_id: doc.id,
             source,
             sources,
@@ -91,11 +91,11 @@ impl Workspace {
             lview: Rc::new(Cell::new(None)),
             rview: Rc::new(Cell::new(None)),
         };
-        c.refresh(&doc.diagram, doc.rev);
-        if c.changes.is_empty() {
+        compare.refresh(&doc.diagram, doc.rev);
+        if compare.changes.is_empty() {
             self.say(tr!("compare.identical"), Tone::Info);
         }
-        self.compare = Some(c);
+        self.compare = Some(compare);
         cx.notify();
     }
 
@@ -175,29 +175,29 @@ impl Workspace {
 
     /// Undoes the chosen changes in the open document as one step, then shows what still differs.
     pub(super) fn revert_picked(&mut self, cx: &mut Context<Self>) {
-        let Some(c) = &self.compare else { return };
-        let mut picks: Vec<usize> = c.picked.iter().copied().collect();
+        let Some(compare) = &self.compare else { return };
+        let mut picks: Vec<usize> = compare.picked.iter().copied().collect();
         picks.sort_unstable();
         let picks: Vec<diff::Change> = picks
             .iter()
-            .filter_map(|i| c.changes.get(*i).cloned())
+            .filter_map(|i| compare.changes.get(*i).cloned())
             .collect();
         if picks.is_empty() {
             return;
         }
-        let before = c.before.clone();
-        let n = picks.len();
+        let before = compare.before.clone();
+        let count = picks.len();
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(tr!("compare.edit_label"), |d| {
-            *d = diff::revert(d, &before, &picks)
+        doc.edit(tr!("compare.edit_label"), |diagram| {
+            *diagram = diff::revert(diagram, &before, &picks)
         });
         let (now, rev) = (doc.diagram.clone(), doc.rev);
-        if let Some(c) = &mut self.compare {
-            c.picked.clear();
-            c.refresh(&now, rev);
+        if let Some(compare) = &mut self.compare {
+            compare.picked.clear();
+            compare.refresh(&now, rev);
         }
         self.inspector.invalidate();
-        self.say(tr_n!("compare.reverted_n", n), Tone::Ok);
+        self.say(tr_n!("compare.reverted_n", count), Tone::Ok);
         cx.notify();
     }
 }

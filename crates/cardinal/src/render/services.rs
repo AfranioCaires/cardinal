@@ -66,7 +66,9 @@ impl ServiceIcon {
     pub fn source(&self) -> Cow<'static, str> {
         let text = std::str::from_utf8(self.svg).unwrap_or_default();
         match self.color {
-            Some(c) => Cow::Owned(text.replacen("<svg ", &format!("<svg fill=\"{c}\" "), 1)),
+            Some(color) => {
+                Cow::Owned(text.replacen("<svg ", &format!("<svg fill=\"{color}\" "), 1))
+            }
             None => Cow::Borrowed(text),
         }
     }
@@ -93,9 +95,9 @@ impl ServiceIcon {
 pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;
     let mut out = diagram.clone();
-    for e in &mut out.elements {
-        let bare = matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE);
-        let Some(icon) = bound(e).filter(|_| bare) else {
+    for element in &mut out.elements {
+        let bare = matches!(&element.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE);
+        let Some(icon) = bound(element).filter(|_| bare) else {
             continue;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(icon.source().as_bytes());
@@ -107,7 +109,9 @@ pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram 
             cardinal_drawio::keys::ICON,
             icon.id
         );
-        e.extra.insert(cardinal_drawio::keys::STYLE.into(), style);
+        element
+            .extra
+            .insert(cardinal_drawio::keys::STYLE.into(), style);
     }
     out
 }

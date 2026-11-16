@@ -10,7 +10,7 @@ use crate::edit;
 pub(super) fn merge_table(
     result: &mut Diagram,
     element_id: ElementId,
-    b: Option<&Element>,
+    baseline: Option<&Element>,
     element: &Element,
     changes: &mut Vec<SyncChange>,
 ) {
@@ -19,20 +19,27 @@ pub(super) fn merge_table(
     };
     let Some(ot) = oe.table() else { return };
     let tt = element.table().cloned().unwrap_or_default();
-    let bt = b.and_then(|b| b.table()).cloned().unwrap_or_default();
+    let bt = baseline
+        .and_then(|b| b.table())
+        .cloned()
+        .unwrap_or_default();
     let tname = oe.text.clone();
 
-    if let Some(b) = b {
-        if norm(&b.text) != norm(&element.text) {
-            let untouched_here = norm(&oe.text) == norm(&b.text);
+    if let Some(baseline) = baseline {
+        if norm(&baseline.text) != norm(&element.text) {
+            let untouched_here = norm(&oe.text) == norm(&baseline.text);
             if untouched_here {
-                if let Some(e) = result.get_mut(element_id) {
-                    e.text = element.text.clone();
+                if let Some(renamed) = result.get_mut(element_id) {
+                    renamed.text = element.text.clone();
                 }
                 changes.push(SyncChange {
                     kind: ChangeKind::Changed,
                     table: Some(element_id),
-                    message: tr!("sync.table_renamed", old = b.text, new = element.text),
+                    message: tr!(
+                        "sync.table_renamed",
+                        old = baseline.text,
+                        new = element.text
+                    ),
                 });
             }
             if !untouched_here && norm(&tname) != norm(&element.text) {
@@ -92,9 +99,10 @@ pub(super) fn merge_table(
     for (old, new) in renames {
         match cur_index(result, &old.name) {
             Some(i) => {
-                if let Some(ElementKind::Table(t)) = result.get_mut(element_id).map(|e| &mut e.kind)
+                if let Some(ElementKind::Table(table)) =
+                    result.get_mut(element_id).map(|e| &mut e.kind)
                 {
-                    t.fields[i].name = new.name.clone();
+                    table.fields[i].name = new.name.clone();
                 }
                 changes.push(SyncChange {
                     kind: ChangeKind::Changed,
@@ -120,8 +128,8 @@ pub(super) fn merge_table(
         }
     }
 
-    for (_, f) in removed {
-        let Some(i) = cur_index(result, &f.name) else {
+    for (_, field) in removed {
+        let Some(i) = cur_index(result, &field.name) else {
             continue;
         };
         let cur = result
@@ -129,41 +137,45 @@ pub(super) fn merge_table(
             .and_then(|e| e.table())
             .map(|t| t.fields[i].clone())
             .unwrap_or_default();
-        if field_eq(&cur, &f) {
+        if field_eq(&cur, &field) {
             edit::remove_field(result, element_id, i);
             changes.push(SyncChange {
                 kind: ChangeKind::Removed,
                 table: Some(element_id),
-                message: tr!("sync.field_removed", table = tname, field = f.name),
+                message: tr!("sync.field_removed", table = tname, field = field.name),
             });
         } else {
             changes.push(SyncChange {
                 kind: ChangeKind::Conflict,
                 table: Some(element_id),
-                message: tr!("sync.field_removed_edited", table = tname, field = f.name),
+                message: tr!(
+                    "sync.field_removed_edited",
+                    table = tname,
+                    field = field.name
+                ),
             });
         }
     }
 
-    for (_, f) in added {
-        if cur_index(result, &f.name).is_some() {
+    for (_, field) in added {
+        if cur_index(result, &field.name).is_some() {
             continue;
         }
-        if let Some(ElementKind::Table(t)) = result.get_mut(element_id).map(|e| &mut e.kind) {
-            t.fields.push(Field {
+        if let Some(ElementKind::Table(table)) = result.get_mut(element_id).map(|e| &mut e.kind) {
+            table.fields.push(Field {
                 foreign_key: false,
-                ..f.clone()
+                ..field.clone()
             });
-            let i = t.fields.len() - 1;
-            if f.primary_key {
-                t.fields[i].primary_key = false;
+            let i = table.fields.len() - 1;
+            if field.primary_key {
+                table.fields[i].primary_key = false;
                 edit::set_primary_key(result, element_id, i, true);
             }
         }
         changes.push(SyncChange {
             kind: ChangeKind::Added,
             table: Some(element_id),
-            message: tr!("sync.field_added", table = tname, field = f.name),
+            message: tr!("sync.field_added", table = tname, field = field.name),
         });
     }
 
@@ -184,10 +196,11 @@ pub(super) fn merge_table(
             .unwrap_or_default();
         let untouched_here = field_eq(&cur, bfield);
         if untouched_here {
-            if let Some(ElementKind::Table(t)) = result.get_mut(element_id).map(|e| &mut e.kind) {
-                let f = &mut t.fields[i];
-                f.data_type = tfield.data_type.clone();
-                f.complement = tfield.complement.clone();
+            if let Some(ElementKind::Table(table)) = result.get_mut(element_id).map(|e| &mut e.kind)
+            {
+                let field = &mut table.fields[i];
+                field.data_type = tfield.data_type.clone();
+                field.complement = tfield.complement.clone();
             }
             if cur.primary_key != tfield.primary_key {
                 edit::set_primary_key(result, element_id, i, tfield.primary_key);

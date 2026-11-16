@@ -17,17 +17,17 @@ impl Stream {
         &self.nodes[handle.0]
     }
 
-    pub fn obj(&self, h: Handle) -> Obj<'_> {
+    pub fn obj(&self, handle: Handle) -> Obj<'_> {
         Obj {
             stream: self,
-            handle: h,
+            handle,
         }
     }
 
     /// The first top-level object, if the stream has one.
     pub fn root(&self) -> Option<Obj<'_>> {
         self.contents.iter().find_map(|c| match c {
-            Content::Value(Value::Ref(h)) => Some(self.obj(*h)),
+            Content::Value(Value::Ref(handle)) => Some(self.obj(*handle)),
             _ => None,
         })
     }
@@ -35,8 +35,8 @@ impl Stream {
     /// Text of a string node, or the constant name of an enum node. `None` for anything else.
     pub fn str(&self, value: &Value) -> Option<&str> {
         match value {
-            Value::Ref(h) => match self.node(*h) {
-                Node::Str(s) => Some(s),
+            Value::Ref(handle) => match self.node(*handle) {
+                Node::Str(text) => Some(text),
                 Node::Enum { constant, .. } => Some(constant),
                 _ => None,
             },
@@ -53,7 +53,7 @@ impl Stream {
             _ => return None,
         };
         match self.node(class) {
-            Node::ClassDesc(d) => Some(&d.name),
+            Node::ClassDesc(class_desc) => Some(&class_desc.name),
             _ => None,
         }
     }
@@ -150,18 +150,21 @@ impl<'s> Obj<'s> {
         }
         match self.class_name() {
             "java.util.ArrayList" | "java.util.LinkedList" | "java.util.ArrayDeque" => {
-                let Some(mut r) = self.annotation_of(self.class_name()) else {
+                let Some(mut reader) = self.annotation_of(self.class_name()) else {
                     return Vec::new();
                 };
                 // ArrayList writes its capacity (== size) as an int.
-                let n = r.read_i32().unwrap_or(0);
-                (0..n.max(0)).filter_map(|_| r.read_value()).collect()
+                let count = reader.read_i32().unwrap_or(0);
+                (0..count.max(0))
+                    .filter_map(|_| reader.read_value())
+                    .collect()
             }
             "java.util.Vector" => self
                 .obj_field("elementData")
-                .map(|a| {
+                .map(|element_data| {
                     let count = self.int_field("elementCount").unwrap_or(0).max(0) as usize;
-                    a.array_items()
+                    element_data
+                        .array_items()
                         .unwrap_or(&[])
                         .iter()
                         .take(count)
@@ -170,13 +173,15 @@ impl<'s> Obj<'s> {
                 })
                 .unwrap_or_default(),
             "java.util.HashSet" | "java.util.LinkedHashSet" => {
-                let Some(mut r) = self.annotation_of("java.util.HashSet") else {
+                let Some(mut reader) = self.annotation_of("java.util.HashSet") else {
                     return Vec::new();
                 };
-                let _cap = r.read_i32();
-                let _lf = r.read_f32();
-                let n = r.read_i32().unwrap_or(0);
-                (0..n.max(0)).filter_map(|_| r.read_value()).collect()
+                let _cap = reader.read_i32();
+                let _lf = reader.read_f32();
+                let count = reader.read_i32().unwrap_or(0);
+                (0..count.max(0))
+                    .filter_map(|_| reader.read_value())
+                    .collect()
             }
             _ => Vec::new(),
         }
@@ -195,17 +200,17 @@ impl<'s> Obj<'s> {
         else {
             return out;
         };
-        let Some(mut r) = self.annotation_of(class) else {
+        let Some(mut reader) = self.annotation_of(class) else {
             return out;
         };
         for _ in 0..header_ints {
-            if r.read_i32().is_none() {
+            if reader.read_i32().is_none() {
                 return out;
             }
         }
-        let n = r.read_i32().unwrap_or(0);
-        for _ in 0..n.max(0) {
-            if let (Some(k), Some(value)) = (r.read_value(), r.read_value()) {
+        let count = reader.read_i32().unwrap_or(0);
+        for _ in 0..count.max(0) {
+            if let (Some(k), Some(value)) = (reader.read_value(), reader.read_value()) {
                 out.push((k, value));
             }
         }

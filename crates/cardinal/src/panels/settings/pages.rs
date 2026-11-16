@@ -66,9 +66,9 @@ impl Workspace {
         let look = self.theme.appearance.clone();
         let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
         let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
-        let r = run.clone();
+        let run_mode = run.clone();
         let mode = ui::segmented(tokens, "settings-mode", &modes, mode_at, move |i, w, cx| {
-            r(Cmd::Mode(Mode::ALL[i]), w, cx)
+            run_mode(Cmd::Mode(Mode::ALL[i]), w, cx)
         });
 
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
@@ -76,13 +76,13 @@ impl Workspace {
             .iter()
             .position(|f| f.id == look.family)
             .unwrap_or(0);
-        let r = run.clone();
+        let run_family = run.clone();
         let family = ui::segmented(
             tokens,
             "settings-family",
             &names,
             fam_at,
-            move |i, w, cx| r(Cmd::Family(FAMILIES[i].id), w, cx),
+            move |i, w, cx| run_family(Cmd::Family(FAMILIES[i].id), w, cx),
         );
 
         let current = look.accent_def().id;
@@ -155,9 +155,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let switch = |id: &'static str, label: &'static str, on: bool, cmd: Cmd| {
-            let r = run.clone();
+            let run_toggle = run.clone();
             ui::toggle(tokens, id, label, on, true, move |_, w, cx| {
-                r(cmd.clone(), w, cx)
+                run_toggle(cmd.clone(), w, cx)
             })
         };
         div()

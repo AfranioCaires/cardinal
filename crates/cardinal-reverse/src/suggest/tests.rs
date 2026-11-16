@@ -48,9 +48,9 @@ fn association_table_becomes_nn_with_attribute() {
         .neighbors(ab)
         .iter()
         .any(|n| diagram.get(*n).is_some_and(|x| x.text == "qty")));
-    let a = diagram.elements.iter().find(|e| e.text == "a").unwrap().id;
+    let entity_a = diagram.elements.iter().find(|e| e.text == "a").unwrap().id;
     let ident: Vec<&Element> = diagram
-        .neighbors(a)
+        .neighbors(entity_a)
         .into_iter()
         .filter_map(|n| diagram.get(n))
         .filter(|e| matches!(&e.kind, ElementKind::Attribute(x) if x.identifier))
@@ -65,10 +65,15 @@ fn association_table_becomes_nn_with_attribute() {
         .id;
     let card_at_a = diagram
         .lines_of(element_id)
-        .find(|l| l.line().unwrap().a.element == Some(a) || l.line().unwrap().line_end.element == Some(a))
+        .find(|l| {
+            l.line().unwrap().a.element == Some(entity_a)
+                || l.line().unwrap().line_end.element == Some(entity_a)
+        })
         .and_then(|l| diagram.card_of_line(l.id))
         .unwrap();
-    assert!(matches!(&card_at_a.kind, ElementKind::Cardinality(c) if c.card == Card::ZeroOne));
+    assert!(
+        matches!(&card_at_a.kind, ElementKind::Cardinality(cardinality) if cardinality.card == Card::ZeroOne)
+    );
     assert!(
         suggestion.notes.iter().any(|n| n.contains("N:N")),
         "{:?}",

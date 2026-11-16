@@ -64,18 +64,18 @@ mod widget;
 
 /// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
 pub(crate) fn count_summary(diagram: &Diagram) -> Vec<(String, usize)> {
-    let mut v: Vec<(String, usize)> = Vec::new();
-    for e in &diagram.elements {
-        if e.kind.is_connector() {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for element in &diagram.elements {
+        if element.kind.is_connector() {
             continue;
         }
-        let text = e.kind.label().to_string();
-        match v.iter_mut().find(|x| x.0 == text) {
+        let text = element.kind.label().to_string();
+        match counts.iter_mut().find(|x| x.0 == text) {
             Some(x) => x.1 += 1,
-            None => v.push((text, 1)),
+            None => counts.push((text, 1)),
         }
     }
-    v
+    counts
 }
 
 /// A labelled form row: small caption above the control.
@@ -155,7 +155,7 @@ impl Workspace {
         let sel = &doc.selection;
         let one = (sel.len() == 1).then(|| diagram.get(sel[0])).flatten();
         let title = match one {
-            Some(e) => e.kind.label().to_string(),
+            Some(element) => element.kind.label().to_string(),
             None if sel.len() > 1 => tr_n!("inspector.elements_n", sel.len()),
             None => tr!(
                 "inspector.diagram_title",
@@ -228,7 +228,7 @@ impl Workspace {
                     .child(SharedString::from(title)),
             );
         let body = match one {
-            Some(e) => body.children(self.panel_element(tokens, doc, e, cx)),
+            Some(element) => body.children(self.panel_element(tokens, doc, element, cx)),
             None if sel.len() > 1 => body
                 .child(muted(tokens, tr!("inspector.multi_hint")))
                 .children(

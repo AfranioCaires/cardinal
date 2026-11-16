@@ -31,13 +31,13 @@ fn esc(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn fill_attr(f: &Option<Rgba>) -> String {
-    match f {
-        Some(c) if c.a > 0.0 => format!(
+fn fill_attr(fill: &Option<Rgba>) -> String {
+    match fill {
+        Some(color) if color.a > 0.0 => format!(
             " fill=\"{}\"{}",
-            col(*c),
-            if c.a < 1.0 {
-                format!(" fill-opacity=\"{:.3}\"", c.a)
+            col(*color),
+            if color.a < 1.0 {
+                format!(" fill-opacity=\"{:.3}\"", color.a)
             } else {
                 String::new()
             }
@@ -46,13 +46,13 @@ fn fill_attr(f: &Option<Rgba>) -> String {
     }
 }
 
-fn stroke_attr(s: &Option<Stroke>) -> String {
-    match s {
-        Some(s) => format!(
+fn stroke_attr(stroke: &Option<Stroke>) -> String {
+    match stroke {
+        Some(stroke) => format!(
             " stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"{}",
-            col(s.color),
-            s.width,
-            match s.dash {
+            col(stroke.color),
+            stroke.width,
+            match stroke.dash {
                 Some([on, off]) if on < 2.0 =>
                     format!(" stroke-dasharray=\"{on} {off}\" stroke-linecap=\"round\""),
                 Some([on, off]) => format!(" stroke-dasharray=\"{on} {off}\""),
@@ -85,11 +85,11 @@ pub fn part(diagram: &Diagram, only: &[ElementId]) -> Diagram {
     part
 }
 
-/// Renders the part of `d` that `o` selects as a standalone SVG document sized to its bounds.
+/// Renders the part of `whole` that `o` selects as a standalone SVG document sized to its bounds.
 ///
 /// Text is emitted as `<text>` with a `Arial, sans-serif` fallback after the chosen family, vertically centered by an approximate baseline offset of 0.35 em.
-pub fn svg_with(d: &Diagram, image_options: &ImageOptions) -> String {
-    let diagram = &part(d, &image_options.only);
+pub fn svg_with(whole: &Diagram, image_options: &ImageOptions) -> String {
+    let diagram = &part(whole, &image_options.only);
     let (content, metadata) = if image_options.embed {
         embed::svg_parts(&Payload::of(diagram))
     } else {
@@ -126,9 +126,9 @@ pub(crate) fn svg_in(
         bounds.h.ceil(),
     );
     // Writing to a String cannot fail.
-    let mut s = String::new();
+    let mut svg = String::new();
     write!(
-        s,
+        svg,
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"{x} {y} {w} {h}\"{content}>\n{metadata}"
     ).ok();
     if prims
@@ -138,31 +138,31 @@ pub(crate) fn svg_in(
         use base64::Engine as _;
         let font = base64::engine::general_purpose::STANDARD.encode(super::HAND_FONT_DATA);
         writeln!(
-            s,
+            svg,
             "<defs><style>@font-face{{font-family:\"{}\";src:url(data:font/ttf;base64,{font}) format(\"truetype\");}}</style></defs>",
             scene::HAND_FONT
         ).ok();
     }
     if let Some(paper) = paper {
         writeln!(
-            s,
+            svg,
             "<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{paper}\"/>"
         )
         .ok();
     }
     let mut clips = 0;
-    for p in &prims {
-        match p {
-            Prim::Clip(Some(r)) => {
+    for prim in &prims {
+        match prim {
+            Prim::Clip(Some(clip)) => {
                 clips += 1;
                 writeln!(
-                    s,
+                    svg,
                     "<clipPath id=\"clip{clips}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath><g clip-path=\"url(#clip{clips})\">",
-                    r.x, r.y, r.w, r.h
+                    clip.x, clip.y, clip.w, clip.h
                 ).ok();
             }
             Prim::Clip(None) => {
-                writeln!(s, "</g>").ok();
+                writeln!(svg, "</g>").ok();
             }
             Prim::Rect {
                 r,
@@ -171,7 +171,7 @@ pub(crate) fn svg_in(
                 radius,
             } => {
                 writeln!(
-                    s,
+                    svg,
                     "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\"{}{}/>",
                     r.x,
                     r.y,
@@ -186,7 +186,7 @@ pub(crate) fn svg_in(
             Prim::Ellipse { r, fill, stroke } => {
                 let point = r.center();
                 writeln!(
-                    s,
+                    svg,
                     "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\"{}{}/>",
                     point.x,
                     point.y,
@@ -203,12 +203,12 @@ pub(crate) fn svg_in(
                 fill,
                 stroke,
             } => {
-                let d: Vec<String> = pts.iter().map(|p| format!("{},{}", p.x, p.y)).collect();
+                let points: Vec<String> = pts.iter().map(|p| format!("{},{}", p.x, p.y)).collect();
                 let tag = if *closed { "polygon" } else { "polyline" };
                 writeln!(
-                    s,
+                    svg,
                     "<{tag} points=\"{}\"{}{}/>",
-                    d.join(" "),
+                    points.join(" "),
                     if *closed {
                         fill_attr(fill)
                     } else {
@@ -227,7 +227,7 @@ pub(crate) fn svg_in(
                     found.source().as_bytes(),
                 );
                 writeln!(
-                    s,
+                    svg,
                     "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" href=\"data:image/svg+xml;base64,{data}\"/>",
                     r.x, r.y, r.w, r.h
                 ).ok();
@@ -242,13 +242,13 @@ pub(crate) fn svg_in(
                 if round {
                     clips += 1;
                     writeln!(
-                        s,
+                        svg,
                         "<clipPath id=\"clip{clips}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{radius}\"/></clipPath><g clip-path=\"url(#clip{clips})\">",
                         frame.x, frame.y, frame.w, frame.h
                     ).ok();
                 }
                 writeln!(
-                    s,
+                    svg,
                     "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"/>",
                     r.x,
                     r.y,
@@ -257,7 +257,7 @@ pub(crate) fn svg_in(
                     pic.url().replace('"', "%22")
                 ).ok();
                 if round {
-                    writeln!(s, "</g>").ok();
+                    writeln!(svg, "</g>").ok();
                 }
             }
             Prim::Text(tp) => {
@@ -290,12 +290,14 @@ pub(crate) fn svg_in(
                     .pieces()
                     .into_iter()
                     // SVG text has no background, so highlights are left out.
-                    .map(|p| {
-                        let deco: Vec<&str> =
-                            [(p.underline, "underline"), (p.strike, "line-through")]
-                                .into_iter()
-                                .filter_map(|(on, name)| on.then_some(name))
-                                .collect();
+                    .map(|piece| {
+                        let deco: Vec<&str> = [
+                            (piece.underline, "underline"),
+                            (piece.strike, "line-through"),
+                        ]
+                        .into_iter()
+                        .filter_map(|(on, name)| on.then_some(name))
+                        .collect();
                         let lines = if deco.is_empty() {
                             String::new()
                         } else {
@@ -303,15 +305,15 @@ pub(crate) fn svg_in(
                         };
                         format!(
                             "<tspan{}{}{lines} fill=\"{}\">{}</tspan>",
-                            own(p.bold, tp.bold, &weight),
-                            own(p.italic, tp.italic, &slant),
-                            col(p.color),
-                            esc(p.text)
+                            own(piece.bold, tp.bold, &weight),
+                            own(piece.italic, tp.italic, &slant),
+                            col(piece.color),
+                            esc(piece.text)
                         )
                     })
                     .collect();
                 writeln!(
-                    s,
+                    svg,
                     "<text x=\"{x}\" y=\"{y}\" font-family=\"{}, Arial, sans-serif\" font-size=\"{}\" text-anchor=\"{anchor}\"{}{} fill=\"{}\" xml:space=\"preserve\">{body}</text>",
                     esc(&fam),
                     tp.size,
@@ -322,8 +324,8 @@ pub(crate) fn svg_in(
             }
         }
     }
-    s.push_str("</svg>\n");
-    s
+    svg.push_str("</svg>\n");
+    svg
 }
 
 /// The machine's fonts, scanned once per run.
@@ -361,13 +363,13 @@ pub fn png_with(
     ))
 }
 
-/// Rasterizes the part of `d` that `o` selects at `scale`, ignoring `o.embed`; see [`png_with`].
+/// Rasterizes the part of `whole` that `o` selects at `scale`, ignoring `o.embed`; see [`png_with`].
 pub fn pixmap_with(
-    d: &Diagram,
+    whole: &Diagram,
     image_options: &ImageOptions,
     scale: f32,
 ) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
-    let diagram = &part(d, &image_options.only);
+    let diagram = &part(whole, &image_options.only);
     let text = svg_doc(diagram, image_options.transparent, "", "");
     let opt = resvg::usvg::Options {
         fontdb: system_fonts(),

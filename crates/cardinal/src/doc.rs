@@ -119,8 +119,8 @@ impl Document {
     }
 
     /// Creates an empty document of `kind` named `<kind label>_<n>`, keeping the default viewport instead of fitting.
-    pub fn blank(id: u64, kind: DiagramKind, n: usize) -> Self {
-        let mut doc = Self::new(id, Diagram::new(kind, format!("{}_{n}", kind.label())));
+    pub fn blank(id: u64, kind: DiagramKind, number: usize) -> Self {
+        let mut doc = Self::new(id, Diagram::new(kind, format!("{}_{number}", kind.label())));
         doc.needs_fit = false;
         doc
     }
@@ -139,9 +139,9 @@ impl Document {
         &self.project
     }
 
-    /// Applies `f` to the project itself (for example renaming or reordering models) and marks the document changed. Does not record undo history.
-    pub fn edit_project(&mut self, f: impl FnOnce(&mut Project)) {
-        f(&mut self.project);
+    /// Applies `change` to the project itself (for example renaming or reordering models) and marks the document changed. Does not record undo history.
+    pub fn edit_project(&mut self, change: impl FnOnce(&mut Project)) {
+        change(&mut self.project);
         self.touch();
     }
 
@@ -203,13 +203,13 @@ impl Document {
         self.layer = None;
         self.last_edit = None;
         match self.parked.remove(id) {
-            Some(p) => {
-                self.history = p.history;
-                self.selection = p.selection;
-                self.ox = p.ox;
-                self.oy = p.oy;
-                self.zoom = p.zoom;
-                self.needs_fit = p.needs_fit;
+            Some(parked) => {
+                self.history = parked.history;
+                self.selection = parked.selection;
+                self.ox = parked.ox;
+                self.oy = parked.oy;
+                self.zoom = parked.zoom;
+                self.needs_fit = parked.needs_fit;
             }
             None => {
                 self.selection.clear();
@@ -291,10 +291,10 @@ impl Document {
             })
     }
 
-    /// Records `label` as an undo step, applies `f` to the diagram and marks the document changed.
-    pub fn edit(&mut self, label: &str, f: impl FnOnce(&mut Diagram)) {
+    /// Records `label` as an undo step, applies `change` to the diagram and marks the document changed.
+    pub fn edit(&mut self, label: &str, change: impl FnOnce(&mut Diagram)) {
         self.history.record(label, &self.diagram);
-        f(&mut self.diagram);
+        change(&mut self.diagram);
         self.touch();
         self.last_edit = None;
     }
@@ -316,13 +316,13 @@ impl Document {
     /// Like [`Document::edit`], but consecutive calls with the same `key` within two seconds share one undo step.
     ///
     /// Used for continuous input such as typing or dragging a slider, so one gesture undoes in one go.
-    pub fn edit_coalesced(&mut self, key: &str, label: &str, f: impl FnOnce(&mut Diagram)) {
+    pub fn edit_coalesced(&mut self, key: &str, label: &str, change: impl FnOnce(&mut Diagram)) {
         let fresh =
             !matches!(&self.last_edit, Some((k, t)) if k == key && t.elapsed().as_secs_f32() < 2.0);
         if fresh {
             self.history.record(label, &self.diagram);
         }
-        f(&mut self.diagram);
+        change(&mut self.diagram);
         self.touch();
         self.last_edit = Some((key.to_string(), Instant::now()));
     }
@@ -340,20 +340,20 @@ impl Document {
     ///
     /// Selection entries and the selected field that no longer exist afterwards are dropped.
     pub fn undo(&mut self) -> Option<String> {
-        let r = self.history.undo(&mut self.diagram);
-        if r.is_some() {
+        let label = self.history.undo(&mut self.diagram);
+        if label.is_some() {
             self.after_history();
         }
-        r
+        label
     }
 
     /// Reapplies the last undone step and returns its label, or `None` when there is nothing to redo.
     pub fn redo(&mut self) -> Option<String> {
-        let r = self.history.redo(&mut self.diagram);
-        if r.is_some() {
+        let label = self.history.redo(&mut self.diagram);
+        if label.is_some() {
             self.after_history();
         }
-        r
+        label
     }
 
     fn after_history(&mut self) {

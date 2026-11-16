@@ -102,10 +102,10 @@ fn writing_reads_back_and_keeps_unmodeled_fields() {
     assert_eq!(arrow["endArrowhead"], "crowfoot_many");
     let again = read(&json).unwrap().diagram;
     assert_eq!(again.elements.len(), first.elements.len());
-    let texts = |d: &cardinal_core::Diagram| {
-        let mut t: Vec<String> = d.elements.iter().map(|e| e.text.clone()).collect();
-        t.sort();
-        t
+    let texts = |diagram: &cardinal_core::Diagram| {
+        let mut labels: Vec<String> = diagram.elements.iter().map(|e| e.text.clone()).collect();
+        labels.sort();
+        labels
     };
     assert_eq!(texts(&again), texts(&first));
 }

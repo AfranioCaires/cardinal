@@ -27,7 +27,7 @@ pub fn orthogonal_route_along(
     eb: Option<&Element>,
     axis: Option<bool>,
 ) -> Vec<Point> {
-    let n = line.points.len();
+    let count = line.points.len();
     let pa = ea
         .map(anchor)
         .or(line.points.first().copied())
@@ -38,8 +38,8 @@ pub fn orthogonal_route_along(
         .unwrap_or_default();
     let ra = ea.map(drawn_bounds);
     let rb = eb.map(drawn_bounds);
-    let via = if n > 2 {
-        &line.points[1..n - 1]
+    let via = if count > 2 {
+        &line.points[1..count - 1]
     } else {
         &[][..]
     };
@@ -49,10 +49,11 @@ pub fn orthogonal_route_along(
             let across = ra.is_some_and(|r| first.x >= r.x && first.x <= r.right());
             let mut pts = vec![pa];
             let mut point = pa;
-            for q in via.iter().chain([&pb]) {
-                let corner = [Point::new(q.x, point.y), Point::new(point.x, q.y)][across as usize];
-                pts.extend([corner, *q]);
-                point = *q;
+            for bend in via.iter().chain([&pb]) {
+                let corner =
+                    [Point::new(bend.x, point.y), Point::new(point.x, bend.y)][across as usize];
+                pts.extend([corner, *bend]);
+                point = *bend;
             }
             pts
         }
@@ -62,8 +63,8 @@ pub fn orthogonal_route_along(
         return vec![pa, pb];
     }
     let last = pts.len() - 1;
-    if let Some(e) = ea {
-        pts[0] = clip_on(e, pts[0], pts[1]);
+    if let Some(element) = ea {
+        pts[0] = clip_on(element, pts[0], pts[1]);
     }
     if let Some(element) = eb {
         pts[last] = clip_on(element, pts[last], pts[last - 1]);
@@ -99,9 +100,9 @@ fn tidy(pts: &mut Vec<Point>) {
     pts.dedup_by(|b, a| (a.x - b.x).abs() < 0.5 && (a.y - b.y).abs() < 0.5);
     let mut i = 1;
     while i + 1 < pts.len() {
-        let (a, p, point) = (pts[i - 1], pts[i], pts[i + 1]);
-        let straight = ((a.x - p.x).abs() < 0.5 && (p.x - point.x).abs() < 0.5)
-            || ((a.y - p.y).abs() < 0.5 && (p.y - point.y).abs() < 0.5);
+        let (previous, current, next) = (pts[i - 1], pts[i], pts[i + 1]);
+        let straight = ((previous.x - current.x).abs() < 0.5 && (current.x - next.x).abs() < 0.5)
+            || ((previous.y - current.y).abs() < 0.5 && (current.y - next.y).abs() < 0.5);
         if straight {
             pts.remove(i);
         } else {
@@ -116,37 +117,42 @@ fn tidy(pts: &mut Vec<Point>) {
 pub fn drawn_route(diagram: &Diagram, element: &Element) -> Vec<Point> {
     let pts = route(diagram, element);
     match element.line() {
-        Some(l) if l.bends == Bends::Curved && diagram.kind.spec().whiteboard => through(&pts),
-        Some(l) => smooth(&pts, l.bends),
+        Some(line) if line.bends == Bends::Curved && diagram.kind.spec().whiteboard => {
+            through(&pts)
+        }
+        Some(line) => smooth(&pts, line.bends),
         None => pts,
     }
 }
 
-/// The point at `t` (0 to 1) along piece `i` of the curve running through every point of `pts`, the piece between
+/// The point at `fraction` (0 to 1) along piece `i` of the curve running through every point of `pts`, the piece between
 /// `pts[i]` and `pts[i + 1]`.
-pub fn through_at(pts: &[Point], i: usize, t: f32) -> Point {
-    let n = pts.len();
-    let at = |k: usize| pts[k.min(n - 1)];
+pub fn through_at(pts: &[Point], i: usize, fraction: f32) -> Point {
+    let count = pts.len();
+    let at = |k: usize| pts[k.min(count - 1)];
     let (p0, p1, p2, p3) = (at(i.saturating_sub(1)), at(i), at(i + 1), at(i + 2));
     // Uniform Catmull-Rom spline, the curve rough.js fits through the points of an Excalidraw arrow.
-    let (t2, t3) = (t * t, t * t * t);
-    let f = |a: f32, b: f32, c: f32, d: f32| {
+    let (t2, t3) = (fraction * fraction, fraction * fraction * fraction);
+    let spline = |a: f32, b: f32, c: f32, d: f32| {
         0.5 * (2.0 * b
-            + (c - a) * t
+            + (c - a) * fraction
             + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
             + (3.0 * b - a - 3.0 * c + d) * t3)
     };
-    Point::new(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y))
+    Point::new(
+        spline(p0.x, p1.x, p2.x, p3.x),
+        spline(p0.y, p1.y, p2.y, p3.y),
+    )
 }
 
 /// Flattens the curve running through every point of `pts` into a polyline. Two points stay a straight line.
 pub fn through(pts: &[Point]) -> Vec<Point> {
-    let n = pts.len();
-    if n < 3 {
+    let count = pts.len();
+    if count < 3 {
         return pts.to_vec();
     }
     let mut out = vec![pts[0]];
-    for i in 0..n - 1 {
+    for i in 0..count - 1 {
         out.extend((1..=STEPS * 2).map(|k| through_at(pts, i, k as f32 / (STEPS * 2) as f32)));
     }
     out
@@ -158,35 +164,35 @@ pub fn through(pts: &[Point]) -> Vec<Point> {
 /// every bend as the control point of a quadratic piece running from the middle of one segment to the middle of the
 /// next, the way draw.io draws curved edges, so it starts and ends exactly at the line's ends.
 pub fn smooth(pts: &[Point], bends: Bends) -> Vec<Point> {
-    let n = pts.len();
-    if n < 3 || bends == Bends::Sharp {
+    let count = pts.len();
+    if count < 3 || bends == Bends::Sharp {
         return pts.to_vec();
     }
     let mut out = vec![pts[0]];
-    for i in 1..n - 1 {
-        let (a, p, point) = (pts[i - 1], pts[i], pts[i + 1]);
+    for i in 1..count - 1 {
+        let (previous, corner, next) = (pts[i - 1], pts[i], pts[i + 1]);
         let (from, to) = match bends {
             Bends::Curved => {
-                let from = out.last().copied().unwrap_or(a);
-                let to = [mid(p, point), point][(i == n - 2) as usize];
+                let from = out.last().copied().unwrap_or(previous);
+                let to = [mid(corner, next), next][(i == count - 2) as usize];
                 (from, to)
             }
             _ => {
-                let (la, lb) = (dist(a, p), dist(p, point));
-                let r = CORNER.min(la / 2.0).min(lb / 2.0);
-                if r < 0.5 {
-                    out.push(p);
+                let (la, lb) = (dist(previous, corner), dist(corner, next));
+                let radius = CORNER.min(la / 2.0).min(lb / 2.0);
+                if radius < 0.5 {
+                    out.push(corner);
                     continue;
                 }
-                let from = lerp(p, a, r / la);
+                let from = lerp(corner, previous, radius / la);
                 out.push(from);
-                (from, lerp(p, point, r / lb))
+                (from, lerp(corner, next, radius / lb))
             }
         };
-        out.extend((1..=STEPS).map(|k| quad(from, p, to, k as f32 / STEPS as f32)));
+        out.extend((1..=STEPS).map(|k| quad(from, corner, to, k as f32 / STEPS as f32)));
     }
     if bends != Bends::Curved {
-        out.push(pts[n - 1]);
+        out.push(pts[count - 1]);
     }
     out
 }
@@ -195,31 +201,31 @@ pub fn smooth(pts: &[Point], bends: Bends) -> Vec<Point> {
 pub fn hops(pts: &[Point], under: &[Vec<Point>]) -> Vec<Point> {
     let mut out = Vec::with_capacity(pts.len());
     for w in pts.windows(2) {
-        let (p, q) = (w[0], w[1]);
-        out.push(p);
-        let len = dist(p, q);
+        let (start, end) = (w[0], w[1]);
+        out.push(start);
+        let len = dist(start, end);
         if len < HOP * 4.0 {
             continue;
         }
         let mut at: Vec<f32> = under
             .iter()
             .flat_map(|o| o.windows(2))
-            .filter_map(|s| seg_intersect(p, q, s[0], s[1]))
+            .filter_map(|s| seg_intersect(start, end, s[0], s[1]))
             .map(|t| t * len)
             .filter(|x| *x > HOP * 1.5 && *x < len - HOP * 1.5)
             .collect();
         at.sort_by(f32::total_cmp);
         at.dedup_by(|b, a| *b - *a < HOP * 2.5);
-        let u = ((q.x - p.x) / len, (q.y - p.y) / len);
-        let normal = (u.1, -u.0);
+        let direction = ((end.x - start.x) / len, (end.y - start.y) / len);
+        let normal = (direction.1, -direction.0);
         for x in at {
-            let point = Point::new(p.x + u.0 * x, p.y + u.1 * x);
+            let point = Point::new(start.x + direction.0 * x, start.y + direction.1 * x);
             out.extend((0..=6).map(|k| {
-                let a = std::f32::consts::PI * (1.0 - k as f32 / 6.0);
-                let (cos, sin) = (a.cos() * HOP, a.sin() * HOP);
+                let angle = std::f32::consts::PI * (1.0 - k as f32 / 6.0);
+                let (cos, sin) = (angle.cos() * HOP, angle.sin() * HOP);
                 Point::new(
-                    point.x + u.0 * cos + normal.0 * sin,
-                    point.y + u.1 * cos + normal.1 * sin,
+                    point.x + direction.0 * cos + normal.0 * sin,
+                    point.y + direction.1 * cos + normal.1 * sin,
                 )
             }));
         }
@@ -228,23 +234,26 @@ pub fn hops(pts: &[Point], under: &[Vec<Point>]) -> Vec<Point> {
     out
 }
 
-fn dist(a: Point, point: Point) -> f32 {
-    ((point.x - a.x).powi(2) + (point.y - a.y).powi(2)).sqrt()
+fn dist(from: Point, to: Point) -> f32 {
+    ((to.x - from.x).powi(2) + (to.y - from.y).powi(2)).sqrt()
 }
 
-fn mid(a: Point, point: Point) -> Point {
-    lerp(a, point, 0.5)
+fn mid(from: Point, to: Point) -> Point {
+    lerp(from, to, 0.5)
 }
 
-fn lerp(a: Point, point: Point, t: f32) -> Point {
-    Point::new(a.x + (point.x - a.x) * t, a.y + (point.y - a.y) * t)
-}
-
-fn quad(a: Point, c: Point, point: Point, t: f32) -> Point {
-    let s = 1.0 - t;
+fn lerp(from: Point, to: Point, fraction: f32) -> Point {
     Point::new(
-        s * s * a.x + 2.0 * s * t * c.x + t * t * point.x,
-        s * s * a.y + 2.0 * s * t * c.y + t * t * point.y,
+        from.x + (to.x - from.x) * fraction,
+        from.y + (to.y - from.y) * fraction,
+    )
+}
+
+fn quad(from: Point, control: Point, to: Point, fraction: f32) -> Point {
+    let rest = 1.0 - fraction;
+    Point::new(
+        rest * rest * from.x + 2.0 * rest * fraction * control.x + fraction * fraction * to.x,
+        rest * rest * from.y + 2.0 * rest * fraction * control.y + fraction * fraction * to.y,
     )
 }
 
@@ -254,27 +263,27 @@ mod tests {
 
     fn boxes() -> (Diagram, ElementId, ElementId) {
         let mut diagram = Diagram::new(DiagramKind::Free, "t");
-        let a = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 40.0, 20.0), "a");
-        let element_id = diagram.add(ElementKind::Text, Rect::new(200.0, 100.0, 40.0, 20.0), "b");
-        (diagram, a, element_id)
+        let source = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 40.0, 20.0), "a");
+        let target = diagram.add(ElementKind::Text, Rect::new(200.0, 100.0, 40.0, 20.0), "b");
+        (diagram, source, target)
     }
 
-    fn line(a: ElementId, element_id: ElementId, points: Vec<Point>) -> Line {
+    fn line(source: ElementId, target: ElementId, points: Vec<Point>) -> Line {
         let mut line = Line {
             points,
             path: LinePath::Orthogonal,
             ..Default::default()
         };
-        line.a.element = Some(a);
-        line.line_end.element = Some(element_id);
+        line.a.element = Some(source);
+        line.line_end.element = Some(target);
         line
     }
 
     #[test]
     fn orthogonal_lines_turn_halfway_across_the_gap_and_through_bends() {
-        let (diagram, a, element_id) = boxes();
-        let (ea, eb) = (diagram.get(a), diagram.get(element_id));
-        let pts = orthogonal_route(&line(a, element_id, Vec::new()), ea, eb);
+        let (diagram, source, target) = boxes();
+        let (ea, eb) = (diagram.get(source), diagram.get(target));
+        let pts = orthogonal_route(&line(source, target, Vec::new()), ea, eb);
         assert_eq!(
             pts,
             vec![
@@ -285,8 +294,8 @@ mod tests {
             ]
         );
         let bent = line(
-            a,
-            element_id,
+            source,
+            target,
             vec![
                 Point::new(20.0, 10.0),
                 Point::new(20.0, 200.0),
@@ -306,9 +315,9 @@ mod tests {
             Point::new(100.0, 100.0),
         ];
         for bends in [Bends::Rounded, Bends::Curved] {
-            let s = smooth(&pts, bends);
-            assert_eq!((s[0], *s.last().unwrap()), (pts[0], pts[2]));
-            assert!(s.len() > pts.len());
+            let smoothed = smooth(&pts, bends);
+            assert_eq!((smoothed[0], *smoothed.last().unwrap()), (pts[0], pts[2]));
+            assert!(smoothed.len() > pts.len());
         }
         let curve = through(&pts);
         assert_eq!((curve[0], *curve.last().unwrap()), (pts[0], pts[2]));

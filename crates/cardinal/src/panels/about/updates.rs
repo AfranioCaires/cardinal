@@ -39,11 +39,11 @@ impl Workspace {
                 tr!("about.update.current").into(),
                 None,
             ),
-            State::Available(r) => (
+            State::Available(release) => (
                 IconName::Download,
                 tokens.accent_text,
-                tr!("about.update.available", version = r.version),
-                Some(tr!("about.update.size", size = mb(r.size))),
+                tr!("about.update.available", version = release.version),
+                Some(tr!("about.update.size", size = mb(release.size))),
             ),
             State::Downloading { release, done } => (
                 IconName::Download,
@@ -61,11 +61,11 @@ impl Workspace {
                 tr!("about.update.ready", version = release.version),
                 Some(tr!("about.update.ready_detail").into()),
             ),
-            State::Failed(e) => (
+            State::Failed(error) => (
                 IconName::Info,
                 tokens.danger,
                 tr!("about.update.failed").into(),
-                Some(e.clone()),
+                Some(error.clone()),
             ),
         };
         let action: Option<AnyElement> = match &self.update {

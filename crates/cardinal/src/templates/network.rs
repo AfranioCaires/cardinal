@@ -28,18 +28,18 @@ fn zone(diagram: &mut Diagram, name: &str, cidr: &str, rect: Rect) -> ElementId 
     element_id
 }
 
-/// Cables `a` to `b` at `speed`, with the ports at each end.
+/// Cables `from` to `to` at `speed`, with the ports at each end.
 fn cable(
     diagram: &mut Diagram,
-    a: ElementId,
-    element_id: ElementId,
+    from: ElementId,
+    to: ElementId,
     speed: &str,
     ports: (&str, &str),
 ) -> Option<ElementId> {
-    let line = link(diagram, a, element_id, speed)?;
-    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
-        l.a.label = ports.0.into();
-        l.line_end.label = ports.1.into();
+    let line = link(diagram, from, to, speed)?;
+    if let Some(connector) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        connector.a.label = ports.0.into();
+        connector.line_end.label = ports.1.into();
     }
     Some(line)
 }
@@ -149,11 +149,11 @@ pub fn network() -> Diagram {
         }
     }
     let wifi = cable(&mut diagram, ap, pc, "Wi-Fi", ("", ""));
-    if let Some(l) = wifi
+    if let Some(connector) = wifi
         .and_then(|line| diagram.get_mut(line))
         .and_then(|e| e.line_mut())
     {
-        l.dashed = true;
+        connector.dashed = true;
     }
     diagram.adopt(&[sw_srv, app1, app2, db]);
     diagram.adopt(&[sw_off, ap, pc, printer]);
@@ -235,11 +235,11 @@ pub fn home_network() -> Diagram {
         }
     }
     let wifi = cable(&mut diagram, ap, laptop, "Wi-Fi", ("", ""));
-    if let Some(l) = wifi
+    if let Some(connector) = wifi
         .and_then(|line| diagram.get_mut(line))
         .and_then(|e| e.line_mut())
     {
-        l.dashed = true;
+        connector.dashed = true;
     }
     diagram.adopt(&[switch, desktop, printer]);
     diagram.adopt(&[ap, laptop]);
@@ -263,8 +263,9 @@ mod tests {
             .find(|e| e.text == "db01")
             .unwrap()
             .id;
-        let e = diagram.get_mut(db).unwrap();
-        e.extra
+        let database = diagram.get_mut(db).unwrap();
+        database
+            .extra
             .insert(cardinal_core::extra::IP.into(), "10.0.20.9".into());
         let element = diagram.get(db).unwrap();
         assert_eq!(

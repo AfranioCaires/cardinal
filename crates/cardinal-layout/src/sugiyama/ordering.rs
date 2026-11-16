@@ -7,29 +7,33 @@ pub(super) fn crossings_between(
     succs: &[Vec<usize>],
 ) -> usize {
     let mut ends: Vec<(usize, usize)> = Vec::new();
-    for (i, &u) in upper.iter().enumerate() {
-        for &v in &succs[u] {
-            ends.push((i, lower_pos[v]));
+    for (i, &source) in upper.iter().enumerate() {
+        for &target in &succs[source] {
+            ends.push((i, lower_pos[target]));
         }
     }
-    let mut c = 0;
-    for a in 0..ends.len() {
-        for b in a + 1..ends.len() {
-            let (x, y) = (ends[a], ends[b]);
+    let mut count = 0;
+    for i in 0..ends.len() {
+        for j in i + 1..ends.len() {
+            let (x, y) = (ends[i], ends[j]);
             if (x.0 < y.0 && x.1 > y.1) || (x.0 > y.0 && x.1 < y.1) {
-                c += 1;
+                count += 1;
             }
         }
     }
-    c
+    count
 }
 
-/// Total crossings over all adjacent layer pairs, with `m` nodes overall.
-pub(super) fn total_crossings(layers: &[Vec<usize>], succs: &[Vec<usize>], m: usize) -> usize {
-    let mut pos = vec![0usize; m];
-    for l in layers {
-        for (i, &v) in l.iter().enumerate() {
-            pos[v] = i;
+/// Total crossings over all adjacent layer pairs, with `node_count` nodes overall.
+pub(super) fn total_crossings(
+    layers: &[Vec<usize>],
+    succs: &[Vec<usize>],
+    node_count: usize,
+) -> usize {
+    let mut pos = vec![0usize; node_count];
+    for row in layers {
+        for (i, &node) in row.iter().enumerate() {
+            pos[node] = i;
         }
     }
     layers
@@ -43,19 +47,19 @@ pub(super) fn order_layers(
     layers: &mut [Vec<usize>],
     preds: &[Vec<usize>],
     succs: &[Vec<usize>],
-    m: usize,
+    node_count: usize,
 ) {
-    let mut pos = vec![0usize; m];
+    let mut pos = vec![0usize; node_count];
     let set_pos = |layers: &[Vec<usize>], pos: &mut Vec<usize>| {
-        for l in layers {
-            for (i, &v) in l.iter().enumerate() {
-                pos[v] = i;
+        for row in layers {
+            for (i, &node) in row.iter().enumerate() {
+                pos[node] = i;
             }
         }
     };
     set_pos(layers, &mut pos);
     let mut best = layers.to_vec();
-    let mut best_c = total_crossings(layers, succs, m);
+    let mut best_c = total_crossings(layers, succs, node_count);
     for it in 0..24 {
         if best_c == 0 {
             break;
@@ -71,25 +75,25 @@ pub(super) fn order_layers(
             let mut keyed: Vec<(f32, usize, usize)> = layers[li]
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| {
-                    let b = if nb[v].is_empty() {
+                .map(|(i, &node)| {
+                    let barycenter = if nb[node].is_empty() {
                         i as f32
                     } else {
-                        nb[v].iter().map(|&u| pos[u] as f32).sum::<f32>() / nb[v].len() as f32
+                        nb[node].iter().map(|&u| pos[u] as f32).sum::<f32>() / nb[node].len() as f32
                     };
-                    (b, i, v)
+                    (barycenter, i, node)
                 })
                 .collect();
             keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             layers[li] = keyed.into_iter().map(|k| k.2).collect();
-            for (i, &v) in layers[li].iter().enumerate() {
-                pos[v] = i;
+            for (i, &node) in layers[li].iter().enumerate() {
+                pos[node] = i;
             }
         }
         transpose(layers, &mut pos, preds, succs);
-        let c = total_crossings(layers, succs, m);
-        if c < best_c {
-            best_c = c;
+        let crossings = total_crossings(layers, succs, node_count);
+        if crossings < best_c {
+            best_c = crossings;
             best = layers.to_vec();
         }
     }
@@ -103,28 +107,28 @@ pub(super) fn transpose(
     preds: &[Vec<usize>],
     succs: &[Vec<usize>],
 ) {
-    let pair = |u: usize, v: usize, nb: &[Vec<usize>], pos: &[usize]| -> usize {
-        let mut c = 0;
-        for &a in &nb[u] {
-            for &b in &nb[v] {
-                if pos[a] > pos[b] {
-                    c += 1;
+    let pair = |left: usize, right: usize, nb: &[Vec<usize>], pos: &[usize]| -> usize {
+        let mut count = 0;
+        for &left_neighbor in &nb[left] {
+            for &right_neighbor in &nb[right] {
+                if pos[left_neighbor] > pos[right_neighbor] {
+                    count += 1;
                 }
             }
         }
-        c
+        count
     };
     for _ in 0..8 {
         let mut improved = false;
         for layer in layers.iter_mut() {
             for i in 0..layer.len().saturating_sub(1) {
-                let (u, v) = (layer[i], layer[i + 1]);
-                let now = pair(u, v, preds, pos) + pair(u, v, succs, pos);
-                let swapped = pair(v, u, preds, pos) + pair(v, u, succs, pos);
+                let (left, right) = (layer[i], layer[i + 1]);
+                let now = pair(left, right, preds, pos) + pair(left, right, succs, pos);
+                let swapped = pair(right, left, preds, pos) + pair(right, left, succs, pos);
                 if swapped < now {
                     layer.swap(i, i + 1);
-                    pos[u] = i + 1;
-                    pos[v] = i;
+                    pos[left] = i + 1;
+                    pos[right] = i;
                     improved = true;
                 }
             }

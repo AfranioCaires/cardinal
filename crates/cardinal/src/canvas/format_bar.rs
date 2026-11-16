@@ -138,19 +138,19 @@ pub(crate) fn swatches(
         this.format_pop = None;
         this.format_color(None, highlight, cx)
     }));
-    let picks = colors.iter().enumerate().map(|(i, &c)| {
+    let picks = colors.iter().enumerate().map(|(i, &color)| {
         swatch(
             tokens,
             format!("{prefix}-{i}"),
-            Some(c),
+            Some(color),
             None,
-            current == Some(c),
+            current == Some(color),
             18.0,
             false,
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.format_pop = None;
-            this.format_color(Some(c), highlight, cx)
+            this.format_color(Some(color), highlight, cx)
         }))
         .into_any_element()
     });
@@ -220,15 +220,15 @@ pub(crate) fn align_buttons(
     ];
     options
         .into_iter()
-        .map(|(a, icon, tip)| {
+        .map(|(align, icon, tip)| {
             ui::icon_button(
                 tokens,
-                SharedString::from(format!("{prefix}-{a:?}")),
+                SharedString::from(format!("{prefix}-{align:?}")),
                 icon,
-                look.align == Some(a),
+                look.align == Some(align),
             )
             .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
-            .on_click(cx.listener(move |this, _, _, cx| this.set_text_align(a, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_text_align(align, cx)))
             .into_any_element()
         })
         .collect()

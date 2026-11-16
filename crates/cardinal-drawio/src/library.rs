@@ -29,11 +29,11 @@ pub fn read_library(text: &str) -> Result<Vec<(String, Diagram)>, Error> {
     let entries: Vec<Entry> =
         serde_json::from_str(root.text.trim()).map_err(|e| Error::Library(e.to_string()))?;
     let mut out = Vec::new();
-    for (i, e) in entries.into_iter().enumerate() {
-        let Some(text) = e.xml.filter(|x| !x.trim().is_empty()) else {
+    for (i, entry) in entries.into_iter().enumerate() {
+        let Some(text) = entry.xml.filter(|x| !x.trim().is_empty()) else {
             continue;
         };
-        let title = e.title.unwrap_or_default();
+        let title = entry.title.unwrap_or_default();
         let model = if text.trim_start().starts_with('<') {
             text
         } else {
@@ -54,10 +54,10 @@ pub fn read_library(text: &str) -> Result<Vec<(String, Diagram)>, Error> {
 pub fn write_library(items: &[(&str, &Diagram)]) -> String {
     let entries: Vec<Entry> = items
         .iter()
-        .map(|(title, d)| {
-            let size = layout::extent(d).unwrap_or_default();
+        .map(|(title, diagram)| {
+            let size = layout::extent(diagram).unwrap_or_default();
             Entry {
-                xml: Some(write::model(d).to_xml()),
+                xml: Some(write::model(diagram).to_xml()),
                 title: Some(title.to_string()),
                 w: size.w.round(),
                 h: size.h.round(),

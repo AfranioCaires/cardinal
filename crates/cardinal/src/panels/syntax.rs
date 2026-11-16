@@ -37,8 +37,8 @@ fn classify(word: &str, sets: &[(&[&str], Kind)]) -> Option<Kind> {
         .map(|(_, kind)| *kind)
 }
 
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+fn is_word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,12 +64,12 @@ fn word_len(text: &str) -> usize {
     text.find(|c: char| !is_word(c)).unwrap_or(text.len())
 }
 
-fn quoted_end(text: &str, i: usize, q: u8) -> usize {
+fn quoted_end(text: &str, i: usize, quote: u8) -> usize {
     let bytes = text.as_bytes();
     let mut j = i + 1;
     while j < bytes.len() {
-        if bytes[j] == q {
-            if bytes.get(j + 1) == Some(&q) {
+        if bytes[j] == quote {
+            if bytes.get(j + 1) == Some(&quote) {
                 j += 2;
                 continue;
             }
@@ -160,16 +160,16 @@ impl InputHighlighter for Highlighter {
         let mut out = Vec::new();
         let mut at = range.start;
         let first = self.spans.partition_point(|(r, _)| r.end <= range.start);
-        for (r, kind) in &self.spans[first..] {
-            if r.start >= range.end {
+        for (span, kind) in &self.spans[first..] {
+            if span.start >= range.end {
                 break;
             }
-            let (s, e) = (r.start.max(range.start), r.end.min(range.end));
-            if s > at {
-                out.push((at..s, HighlightStyle::default()));
+            let (start, end) = (span.start.max(range.start), span.end.min(range.end));
+            if start > at {
+                out.push((at..start, HighlightStyle::default()));
             }
-            out.push((s..e, self.palette.of(*kind)));
-            at = e;
+            out.push((start..end, self.palette.of(*kind)));
+            at = end;
         }
         if at < range.end {
             out.push((at..range.end, HighlightStyle::default()));

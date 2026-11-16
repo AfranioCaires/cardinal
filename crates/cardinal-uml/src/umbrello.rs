@@ -22,7 +22,7 @@ pub fn pages(doc: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Vec<Pa
         .collect()
 }
 
-fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
+fn page(dg: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Page {
     let name = dg.attr("name").unwrap_or("").to_string();
     let kind = match dg.attr("type").unwrap_or("1") {
         "2" => DiagramKind::UseCase,
@@ -36,32 +36,37 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     let mut index: HashMap<String, usize> = HashMap::new();
     let defaults = ["#ffffff", "#000000", "#ffff00", "#ff0000"];
     if let Some(ws) = dg.child("widgets") {
-        for w in &ws.children {
-            let rect = Rect::new(num(w, "x"), num(w, "y"), num(w, "width"), num(w, "height"));
-            let id = w.attr("xmi.id").map(str::to_string);
+        for widget in &ws.children {
+            let rect = Rect::new(
+                num(widget, "x"),
+                num(widget, "y"),
+                num(widget, "width"),
+                num(widget, "height"),
+            );
+            let id = widget.attr("xmi.id").map(str::to_string);
             let mut node_view = NodeView {
-                model: id.filter(|i| m.get(i).is_some()),
+                model: id.filter(|i| model.get(i).is_some()),
                 rect,
-                fill: (w.attr("usefillcolor") == Some("1"))
-                    .then(|| build::color(w.attr("fillcolor").unwrap_or(""), &defaults))
+                fill: (widget.attr("usefillcolor") == Some("1"))
+                    .then(|| build::color(widget.attr("fillcolor").unwrap_or(""), &defaults))
                     .flatten(),
-                border: build::color(w.attr("linecolor").unwrap_or(""), &defaults),
+                border: build::color(widget.attr("linecolor").unwrap_or(""), &defaults),
                 ..NodeView::default()
             };
-            match w.name.as_str() {
+            match widget.name.as_str() {
                 "notewidget" => {
                     node_view.model = None;
                     node_view.shape = Some(build::note_shape(kind));
-                    node_view.text = w.attr("text").unwrap_or("").to_string();
+                    node_view.text = widget.attr("text").unwrap_or("").to_string();
                 }
                 "floatingtext" => {
                     // Labels of lines and messages are drawn with the lines.
-                    if w.attr("role").is_some_and(|r| r != "700") {
+                    if widget.attr("role").is_some_and(|r| r != "700") {
                         continue;
                     }
                     node_view.model = None;
                     node_view.shape = Some("free_text");
-                    node_view.text = w.attr("text").unwrap_or("").to_string();
+                    node_view.text = widget.attr("text").unwrap_or("").to_string();
                 }
                 "boxwidget" => {
                     node_view.model = None;
@@ -71,10 +76,10 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                 }
                 "objectwidget" if kind == DiagramKind::Sequence => {
                     node_view.shape = Some("uml_lifeline");
-                    node_view.text = w.attr("instancename").unwrap_or("").to_string();
+                    node_view.text = widget.attr("instancename").unwrap_or("").to_string();
                 }
                 "statewidget" => {
-                    node_view.shape = Some(match w.attr("statetype").unwrap_or("0") {
+                    node_view.shape = Some(match widget.attr("statetype").unwrap_or("0") {
                         "1" => "uml_initial_state",
                         "2" => "uml_final_state",
                         "3" | "4" => "uml_fork_join",
@@ -83,18 +88,18 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                         _ => "uml_state",
                     });
                     if node_view.model.is_none() {
-                        node_view.text = w.attr("statename").unwrap_or("").to_string();
+                        node_view.text = widget.attr("statename").unwrap_or("").to_string();
                     }
                 }
                 "activitywidget" => {
-                    node_view.shape = Some(match w.attr("activitytype").unwrap_or("1") {
+                    node_view.shape = Some(match widget.attr("activitytype").unwrap_or("1") {
                         "0" => "activity_initial",
                         "2" | "3" => "activity_final",
                         "4" => "activity_decision",
                         _ => "activity_action",
                     });
                     if node_view.model.is_none() {
-                        node_view.text = w.attr("activityname").unwrap_or("").to_string();
+                        node_view.text = widget.attr("activityname").unwrap_or("").to_string();
                     }
                 }
                 "forkjoin" => {
@@ -106,9 +111,9 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                 }
                 "combinedFragmentwidget" => {
                     node_view.shape = Some("uml_fragment");
-                    node_view.text = w
+                    node_view.text = widget
                         .attr("combinedFragmentname")
-                        .or_else(|| w.attr("CombinedFragmentname"))
+                        .or_else(|| widget.attr("CombinedFragmentname"))
                         .unwrap_or("")
                         .to_string();
                 }
@@ -116,15 +121,15 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             }
             if node_view.model.is_none() && node_view.shape.is_none() {
                 node_view.shape = Some("free_rectangle");
-                node_view.text = w
+                node_view.text = widget
                     .attr("text")
-                    .or_else(|| w.attr("name"))
+                    .or_else(|| widget.attr("name"))
                     .unwrap_or("")
                     .to_string();
             }
-            for k in ["xmi.id", "localid"] {
-                if let Some(i) = w.attr(k) {
-                    index.entry(i.to_string()).or_insert(nodes.len());
+            for key in ["xmi.id", "localid"] {
+                if let Some(id) = widget.attr(key) {
+                    index.entry(id.to_string()).or_insert(nodes.len());
                 }
             }
             nodes.push(node_view);
@@ -138,19 +143,19 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
         )
     };
     if let Some(assocs) = dg.child("associations") {
-        for w in &assocs.children {
-            let (from, to) = ends(w);
+        for widget in &assocs.children {
+            let (from, to) = ends(widget);
             let mut points = Vec::new();
-            if let Some(lp) = w.child("linepath") {
-                for p in &lp.children {
-                    let x = p
+            if let Some(lp) = widget.child("linepath") {
+                for point in &lp.children {
+                    let x = point
                         .attr("startx")
-                        .or_else(|| p.attr("endx"))
-                        .or_else(|| p.attr("x"));
-                    let y = p
+                        .or_else(|| point.attr("endx"))
+                        .or_else(|| point.attr("x"));
+                    let y = point
                         .attr("starty")
-                        .or_else(|| p.attr("endy"))
-                        .or_else(|| p.attr("y"));
+                        .or_else(|| point.attr("endy"))
+                        .or_else(|| point.attr("y"));
                     if let (Some(x), Some(y)) = (
                         x.and_then(|v| v.parse().ok()),
                         y.and_then(|v| v.parse().ok()),
@@ -159,41 +164,41 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                     }
                 }
             }
-            let model = w
+            let element = widget
                 .attr("xmi.id")
-                .filter(|i| m.get(i).is_some())
+                .filter(|i| model.get(i).is_some())
                 .map(str::to_string);
             let note = [from, to]
                 .iter()
                 .flatten()
                 .any(|&i| nodes[i].shape.is_some_and(|s| s.ends_with("_note")));
             edges.push(EdgeView {
-                model,
+                model: element,
                 from,
                 to,
                 points,
-                color: build::color(w.attr("linecolor").unwrap_or(""), &defaults),
+                color: build::color(widget.attr("linecolor").unwrap_or(""), &defaults),
                 dashed: note,
                 ..EdgeView::default()
             });
         }
     }
     if let Some(msgs) = dg.child("messages") {
-        for w in &msgs.children {
-            let (from, to) = ends(w);
-            let y = num(w, "y");
+        for widget in &msgs.children {
+            let (from, to) = ends(widget);
+            let y = num(widget, "y");
             let x = |i: Option<usize>| i.map(|i| nodes[i].rect.center().x).unwrap_or(0.0);
             // The operation called, by id, or the message text itself.
-            let op = w.attr("operation").unwrap_or("");
-            let text = m
+            let op = widget.attr("operation").unwrap_or("");
+            let text = model
                 .order
                 .iter()
-                .filter_map(|id| m.get(id))
+                .filter_map(|id| model.get(id))
                 .flat_map(|e| e.operations.iter())
                 .find(|o| o.id == op)
                 .map(|o| format!("{}()", o.name))
                 .unwrap_or_else(|| op.to_string());
-            let sort = match w.attr("sequencemessagetype").unwrap_or("1000") {
+            let sort = match widget.attr("sequencemessagetype").unwrap_or("1000") {
                 "1001" => "asynchCall",
                 "1002" => "createMessage",
                 _ => "synchCall",
@@ -210,6 +215,6 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     }
     Page {
         name: name.clone(),
-        diagram: draw(m, kind, &name, &nodes, &edges, warnings),
+        diagram: draw(model, kind, &name, &nodes, &edges, warnings),
     }
 }

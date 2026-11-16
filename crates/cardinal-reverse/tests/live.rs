@@ -46,14 +46,14 @@ fn params(backend: Backend, port: u16, user: &str) -> ConnectParams {
 }
 
 fn check(diagram: &Diagram) {
-    let t = |n: &str| {
+    let element_named = |name: &str| {
         diagram
             .elements
             .iter()
-            .find(|e| e.text == n)
-            .unwrap_or_else(|| panic!("missing {n}"))
+            .find(|e| e.text == name)
+            .unwrap_or_else(|| panic!("missing {name}"))
     };
-    let cust = t("customer");
+    let cust = element_named("customer");
     assert_eq!(cust.dictionary, "Shop customers");
     let ct = cust.table().unwrap();
     let email = ct.fields.iter().find(|f| f.name == "email").unwrap();
@@ -63,7 +63,7 @@ fn check(diagram: &Diagram) {
     );
     assert_eq!(email.dictionary, "Contact e-mail");
     assert!(ct.fields[0].primary_key);
-    let ord = t("purchase").table().unwrap();
+    let ord = element_named("purchase").table().unwrap();
     let fk = ord
         .constraints
         .iter()
@@ -78,7 +78,7 @@ fn check(diagram: &Diagram) {
         .unwrap()
         .complement
         .contains("DEFAULT"));
-    let item = t("item").table().unwrap();
+    let item = element_named("item").table().unwrap();
     let pk = item
         .constraints
         .iter()
@@ -139,9 +139,9 @@ fn postgresql() {
 
     let mut bad = params(Backend::PostgreSql, port, "postgres");
     bad.password = "wrong".into();
-    let e = read_schema(&bad).unwrap_err();
-    assert!(matches!(e, ReverseError::Auth { .. }), "{e:?}");
-    eprintln!("{e}");
+    let error = read_schema(&bad).unwrap_err();
+    assert!(matches!(error, ReverseError::Auth { .. }), "{error:?}");
+    eprintln!("{error}");
     let mut bad = params(Backend::PostgreSql, port, "postgres");
     bad.database = "missing".into();
     let reverse_error = read_schema(&bad).unwrap_err();
@@ -170,8 +170,8 @@ fn mysql() {
         .pass(Some("secret"))
         .db_name(Some("shop"));
     let mut conn = mysql::Conn::new(opts).unwrap();
-    for s in DDL_MY {
-        conn.query_drop(s).unwrap();
+    for statement in DDL_MY {
+        conn.query_drop(statement).unwrap();
     }
     let imp = import_live(&params(Backend::MySql, port, "root")).unwrap();
     assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
@@ -209,9 +209,9 @@ fn mysql() {
 
     let mut bad = params(Backend::MySql, port, "root");
     bad.password = "wrong".into();
-    let e = read_schema(&bad).unwrap_err();
-    assert!(matches!(e, ReverseError::Auth { .. }), "{e:?}");
-    eprintln!("{e}");
+    let error = read_schema(&bad).unwrap_err();
+    assert!(matches!(error, ReverseError::Auth { .. }), "{error:?}");
+    eprintln!("{error}");
     let mut bad = params(Backend::MySql, port, "root");
     bad.database = "missing".into();
     let reverse_error = read_schema(&bad).unwrap_err();

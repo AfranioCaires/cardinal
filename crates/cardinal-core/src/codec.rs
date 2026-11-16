@@ -13,9 +13,9 @@ pub const SHAPE_KEY: &str = "cardinalShape";
 /// Key next to [`SHAPE_KEY`] naming the bundled service icon a shape shows.
 pub const ICON_KEY: &str = "cardinalIcon";
 
-/// The entity XML and HTML need for `c` in text or in a double-quoted attribute: `&`, `<`, `>` and `"`.
-pub fn xml_entity(c: char) -> Option<&'static str> {
-    match c {
+/// The entity XML and HTML need for `character` in text or in a double-quoted attribute: `&`, `<`, `>` and `"`.
+pub fn xml_entity(character: char) -> Option<&'static str> {
+    match character {
         '&' => Some("&amp;"),
         '<' => Some("&lt;"),
         '>' => Some("&gt;"),
@@ -27,17 +27,17 @@ pub fn xml_entity(c: char) -> Option<&'static str> {
 /// `s` safe in HTML text and in attributes quoted either way: [`xml_entity`] plus `'` as `&#39;`.
 pub fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match (c, xml_entity(c)) {
-            (_, Some(e)) => out.push_str(e),
+    for character in text.chars() {
+        match (character, xml_entity(character)) {
+            (_, Some(entity)) => out.push_str(entity),
             ('\'', None) => out.push_str("&#39;"),
-            (c, None) => out.push(c),
+            (character, None) => out.push(character),
         }
     }
     out
 }
 
-/// `v` rounded to `decimals` places, without a trailing `.0` and never as `-0`.
+/// `value` rounded to `decimals` places, without a trailing `.0` and never as `-0`.
 ///
 /// ```
 /// use cardinal_core::codec::number;
@@ -46,13 +46,13 @@ pub fn escape_html(text: &str) -> String {
 /// assert_eq!(number(0.12345, 3), "0.123");
 /// assert_eq!(number(-0.01, 1), "0");
 /// ```
-pub fn number(v: f32, decimals: i32) -> String {
+pub fn number(value: f32, decimals: i32) -> String {
     let scale = 10f32.powi(decimals);
-    let r = (v * scale).round() / scale;
-    if r == 0.0 {
+    let rounded = (value * scale).round() / scale;
+    if rounded == 0.0 {
         return "0".into();
     }
-    format!("{r}")
+    format!("{rounded}")
 }
 
 /// `text` on a single line: runs of white space, line breaks included, made one space, and the ends trimmed.
@@ -63,10 +63,10 @@ pub fn one_line(text: &str) -> String {
 /// `base` when `taken` says it is free, else `base{sep}2`, `base{sep}3`... the first free one.
 pub fn unique_name(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> String {
     let mut name = base.to_string();
-    let mut n = 1;
+    let mut suffix = 1;
     while taken(&name) {
-        n += 1;
-        name = format!("{base}{sep}{n}");
+        suffix += 1;
+        name = format!("{base}{sep}{suffix}");
     }
     name
 }
@@ -75,8 +75,8 @@ pub fn unique_name(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> Strin
 /// given, then one `name: type` line per field; a legend's title then its items. Other elements give their text.
 pub fn flat_text(element: &Element, rule: Option<&str>) -> String {
     match &element.kind {
-        ElementKind::Table(t) => {
-            let fields: Vec<String> = t
+        ElementKind::Table(table) => {
+            let fields: Vec<String> = table
                 .fields
                 .iter()
                 .map(|f| match f.data_type.as_str() {
@@ -85,7 +85,7 @@ pub fn flat_text(element: &Element, rule: Option<&str>) -> String {
                 })
                 .collect();
             let head = match rule {
-                Some(r) => format!("{}\n{r}", element.text),
+                Some(rule) => format!("{}\n{rule}", element.text),
                 None => element.text.clone(),
             };
             format!("{head}\n{}", fields.join("\n"))

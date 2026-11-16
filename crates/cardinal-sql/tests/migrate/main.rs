@@ -20,9 +20,9 @@ struct Base {
 }
 
 fn base() -> Base {
-    let mut d = diagram();
+    let mut model = diagram();
     let customer = table(
-        &mut d,
+        &mut model,
         "Customer",
         vec![
             f("code", "INT"),
@@ -32,15 +32,21 @@ fn base() -> Base {
         vec![pk(&[0]), uq(&[2])],
     );
     let order = table(
-        &mut d,
+        &mut model,
         "Purchase",
         vec![f("number", "INT"), f("customer", "INT")],
         vec![pk(&[0])],
     );
-    table_mut(&mut d, order)
-        .constraints
-        .push(fk_actions(fk(&[1], customer, &[0]), "CASCADE", ""));
-    Base { d, customer, order }
+    table_mut(&mut model, order).constraints.push(fk_actions(
+        fk(&[1], customer, &[0]),
+        "CASCADE",
+        "",
+    ));
+    Base {
+        d: model,
+        customer,
+        order,
+    }
 }
 
 fn scripts(old: &Diagram, new: &Diagram) -> String {
@@ -49,8 +55,12 @@ fn scripts(old: &Diagram, new: &Diagram) -> String {
     for dialect in Dialect::ALL {
         let ddl = migration_script(&changes, old, new, dialect, &Options::default());
         text.push_str(&format!("-- {}\n{}", dialect.name(), ddl.text));
-        for p in &ddl.problems {
-            text.push_str(&format!("-- [{}] {}\n", p.severity.label(), p.message));
+        for problem in &ddl.problems {
+            text.push_str(&format!(
+                "-- [{}] {}\n",
+                problem.severity.label(),
+                problem.message
+            ));
         }
     }
     text

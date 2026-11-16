@@ -73,51 +73,52 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
 
     let mut ids = HashMap::new();
     let mut bounds = HashMap::new();
-    for (c, role) in cells.list.iter().zip(&cells.roles) {
+    for (cell, role) in cells.list.iter().zip(&cells.roles) {
         if matches!(role, Role::Vertex | Role::Edge | Role::Group) {
-            ids.insert(c.id.clone(), ElementId(ids.len() as u32 + 1));
+            ids.insert(cell.id.clone(), ElementId(ids.len() as u32 + 1));
         }
         if matches!(role, Role::Vertex | Role::Group) {
-            bounds.insert(c.id.clone(), cells.bounds(c));
+            bounds.insert(cell.id.clone(), cells.bounds(cell));
         }
     }
     let mut labels: HashMap<&str, Vec<&Cell>> = HashMap::new();
-    for (c, role) in cells.list.iter().zip(&cells.roles) {
-        if let (Role::EdgeLabel, Some(text)) = (role, c.parent.as_deref()) {
-            labels.entry(text).or_default().push(c);
+    for (cell, role) in cells.list.iter().zip(&cells.roles) {
+        if let (Role::EdgeLabel, Some(text)) = (role, cell.parent.as_deref()) {
+            labels.entry(text).or_default().push(cell);
         }
     }
 
     let mut layers = String::new();
     let mut structural = String::new();
-    for (c, role) in cells.list.iter().zip(&cells.roles) {
+    for (cell, role) in cells.list.iter().zip(&cells.roles) {
         match role {
             Role::Root => {
-                diagram.extra.insert(keys::ROOT_ID.into(), c.id.clone());
+                diagram.extra.insert(keys::ROOT_ID.into(), cell.id.clone());
             }
-            Role::Layer => layers.push_str(&c.raw.to_xml()),
-            Role::Structural => structural.push_str(&c.raw.to_xml()),
+            Role::Layer => layers.push_str(&cell.raw.to_xml()),
+            Role::Structural => structural.push_str(&cell.raw.to_xml()),
             Role::Group => {
-                let mut e = Element::new(ids[&c.id], ElementKind::Group, bounds[&c.id], "");
-                let style_map = c.style_map();
-                e.style = shape::element_style(&style_map, bounds[&c.id], false);
-                e.locked = style_map.flag("locked");
-                preserve(c, &mut e.extra);
-                diagram.elements.push(e);
+                let mut element =
+                    Element::new(ids[&cell.id], ElementKind::Group, bounds[&cell.id], "");
+                let style_map = cell.style_map();
+                element.style = shape::element_style(&style_map, bounds[&cell.id], false);
+                element.locked = style_map.flag("locked");
+                preserve(cell, &mut element.extra);
+                diagram.elements.push(element);
             }
             Role::EdgeLabel => {}
             Role::Vertex => {
-                let mut e = vertex(c, ids[&c.id], bounds[&c.id], &mut approx);
-                let own = match &e.kind {
+                let mut element = vertex(cell, ids[&cell.id], bounds[&cell.id], &mut approx);
+                let own = match &element.kind {
                     ElementKind::Shape { shape } => shape::own_sides(shape),
                     _ => None,
                 };
-                e.style.sides = sides::sides(&cells, c).filter(|s| Some(*s) != own);
-                diagram.elements.push(e);
+                element.style.sides = sides::sides(&cells, cell).filter(|s| Some(*s) != own);
+                diagram.elements.push(element);
             }
             Role::Edge => {
-                let children = labels.get(c.id.as_str()).map_or(&[][..], Vec::as_slice);
-                let element = edge_element(&cells, c, &ids, &bounds, children, &mut approx);
+                let children = labels.get(cell.id.as_str()).map_or(&[][..], Vec::as_slice);
+                let element = edge_element(&cells, cell, &ids, &bounds, children, &mut approx);
                 diagram.elements.push(element);
             }
         }
@@ -125,9 +126,9 @@ fn convert(name: &str, page_id: Option<&str>, model: &Node) -> Page {
 
     hold(&cells, &ids, &mut diagram);
     read_layers(&cells, &mut diagram);
-    for e in diagram.elements.iter_mut() {
-        if let Some(link) = e.extra.remove(&format!("{}link", keys::WRAPPER_ATTR)) {
-            e.link = link;
+    for element in diagram.elements.iter_mut() {
+        if let Some(link) = element.extra.remove(&format!("{}link", keys::WRAPPER_ATTR)) {
+            element.link = link;
         }
     }
 
@@ -164,8 +165,8 @@ fn hold(cells: &Cells, ids: &HashMap<String, ElementId>, diagram: &mut Diagram) 
     let owners: Vec<Option<ElementId>> = diagram
         .elements
         .iter()
-        .map(|e| {
-            let text = e.extra.get(keys::PARENT)?;
+        .map(|element| {
+            let text = element.extra.get(keys::PARENT)?;
             cells
                 .role(text)
                 .filter(|r| matches!(r, Role::Vertex | Role::Group))
@@ -199,14 +200,16 @@ fn read_layers(cells: &Cells, diagram: &mut Diagram) {
     diagram.layers = found
         .iter()
         .enumerate()
-        .map(|(i, c)| {
-            let name = Some(c.value.trim())
+        .map(|(i, cell)| {
+            let name = Some(cell.value.trim())
                 .filter(|v| !v.is_empty())
                 .map_or_else(|| format!("Layer {}", i + 1), str::to_string);
             let mut layer = Layer::new(LayerId(i as u32 + 1), name);
-            layer.hidden = c.other.iter().any(|(k, v)| k == "visible" && v == "0");
-            layer.locked = c.style_map().flag("locked");
-            layer.extra.insert(keys::LAYER_CELL.into(), c.raw.to_xml());
+            layer.hidden = cell.other.iter().any(|(k, v)| k == "visible" && v == "0");
+            layer.locked = cell.style_map().flag("locked");
+            layer
+                .extra
+                .insert(keys::LAYER_CELL.into(), cell.raw.to_xml());
             layer
         })
         .collect();
@@ -215,12 +218,12 @@ fn read_layers(cells: &Cells, diagram: &mut Diagram) {
         .enumerate()
         .map(|(i, c)| (c.id.as_str(), i))
         .collect();
-    for e in diagram.elements.iter_mut() {
-        let mut at = e.extra.get(keys::PARENT).cloned();
+    for element in diagram.elements.iter_mut() {
+        let mut at = element.extra.get(keys::PARENT).cloned();
         for _ in 0..64 {
             let Some(id) = at.take() else { break };
             if let Some(i) = index.get(id.as_str()) {
-                e.layer = (*i > 0).then_some(LayerId(*i as u32 + 1));
+                element.layer = (*i > 0).then_some(LayerId(*i as u32 + 1));
                 break;
             }
             at = cells.get(&id).and_then(|c| c.parent.clone());
@@ -228,8 +231,8 @@ fn read_layers(cells: &Cells, diagram: &mut Diagram) {
     }
 }
 
-fn vertex(c: &Cell, id: ElementId, rect: Rect, approx: &mut BTreeMap<String, usize>) -> Element {
-    let style_map = c.style_map();
+fn vertex(cell: &Cell, id: ElementId, rect: Rect, approx: &mut BTreeMap<String, usize>) -> Element {
+    let style_map = cell.style_map();
     // Service icons are written with their picture too, for draw.io to show, but come back as icons.
     let ours = style_map
         .get(cardinal_core::codec::SHAPE_KEY)
@@ -245,7 +248,7 @@ fn vertex(c: &Cell, id: ElementId, rect: Rect, approx: &mut BTreeMap<String, usi
     if let Some(note) = note {
         let what = match note {
             Approx::Image => tr!("drawio.linked_image").to_string(),
-            Approx::Shape(n) => tr!("drawio.shape_as", name = n, shape = shape),
+            Approx::Shape(name) => tr!("drawio.shape_as", name = name, shape = shape),
         };
         *approx.entry(what).or_default() += 1;
     }
@@ -267,38 +270,38 @@ fn vertex(c: &Cell, id: ElementId, rect: Rect, approx: &mut BTreeMap<String, usi
             .extra
             .insert(cardinal_core::extra::ICON.into(), icon.to_string());
     }
-    preserve(c, &mut element.extra);
-    if c.relative() {
-        if let Some(off) = c.geometry_point("offset") {
+    preserve(cell, &mut element.extra);
+    if cell.relative() {
+        if let Some(off) = cell.geometry_point("offset") {
             element.extra.insert(
                 keys::OFFSET.into(),
                 format!("{},{}", crate::style::num(off.x), crate::style::num(off.y)),
             );
         }
     }
-    set_label(c, &mut element);
+    set_label(cell, &mut element);
     element
 }
 
 fn edge_element(
     cells: &Cells,
-    c: &Cell,
+    cell: &Cell,
     ids: &HashMap<String, ElementId>,
     bounds: &HashMap<String, Rect>,
     children: &[&Cell],
     approx: &mut BTreeMap<String, usize>,
 ) -> Element {
-    let style_map = c.style_map();
-    let mut element = Element::new(ids[&c.id], ElementKind::Text, Rect::default(), "");
-    preserve(c, &mut element.extra);
-    let mut line = edge::line(cells, c, ids, bounds, &mut element.extra);
+    let style_map = cell.style_map();
+    let mut element = Element::new(ids[&cell.id], ElementKind::Text, Rect::default(), "");
+    preserve(cell, &mut element.extra);
+    let mut line = edge::line(cells, cell, ids, bounds, &mut element.extra);
     let (_, unknown) = edge_codec::decor(&style_map);
     for name in unknown {
         *approx
             .entry(tr!("drawio.arrow_as", name = name))
             .or_default() += 1;
     }
-    set_label(c, &mut element);
+    set_label(cell, &mut element);
     let folded = edge::labels(std::mem::take(&mut element.text), children);
     element.text = folded.text;
     line.a.label = folded.a;
@@ -314,39 +317,43 @@ fn edge_element(
     element
 }
 
-fn set_label(c: &Cell, element: &mut Element) {
-    let text = edge::label_text(c);
-    if c.style_map().flag("html") {
-        let (rich, spans) = label::html_to_rich(&c.value);
+fn set_label(cell: &Cell, element: &mut Element) {
+    let text = edge::label_text(cell);
+    if cell.style_map().flag("html") {
+        let (rich, spans) = label::html_to_rich(&cell.value);
         element.rich = (!spans.is_empty()).then_some(cardinal_core::RichText { text: rich, spans });
     }
-    if text != c.value {
+    if text != cell.value {
         element
             .extra
-            .insert(keys::VALUE_HTML.into(), c.value.clone());
+            .insert(keys::VALUE_HTML.into(), cell.value.clone());
     }
     element.text = text;
 }
 
 /// Stores the cell data Cardinal does not model in `extra`.
-fn preserve(c: &Cell, extra: &mut BTreeMap<String, String>) {
-    extra.insert(keys::ID.into(), c.id.clone());
-    if let Some(p) = &c.parent {
-        extra.insert(keys::PARENT.into(), p.clone());
+fn preserve(cell: &Cell, extra: &mut BTreeMap<String, String>) {
+    extra.insert(keys::ID.into(), cell.id.clone());
+    if let Some(parent) = &cell.parent {
+        extra.insert(keys::PARENT.into(), parent.clone());
     }
-    if !c.style.is_empty() {
-        extra.insert(keys::STYLE.into(), c.style.clone());
+    if !cell.style.is_empty() {
+        extra.insert(keys::STYLE.into(), cell.style.clone());
     }
-    if let Some(w) = &c.wrapper {
-        extra.insert(keys::WRAPPER.into(), w.name.clone());
-        for (k, v) in w.attrs.iter().filter(|(k, _)| k != "id" && k != "label") {
+    if let Some(wrapper) = &cell.wrapper {
+        extra.insert(keys::WRAPPER.into(), wrapper.name.clone());
+        for (k, v) in wrapper
+            .attrs
+            .iter()
+            .filter(|(k, _)| k != "id" && k != "label")
+        {
             extra.insert(format!("{}{k}", keys::WRAPPER_ATTR), v.clone());
         }
     }
-    for (k, v) in &c.other {
+    for (k, v) in &cell.other {
         extra.insert(format!("{}{k}", keys::CELL_ATTR), v.clone());
     }
-    let Some(node) = &c.geometry else { return };
+    let Some(node) = &cell.geometry else { return };
     for (k, text) in &node.attrs {
         if !matches!(k.as_str(), "x" | "y" | "width" | "height" | "as") {
             extra.insert(format!("{}{k}", keys::GEOMETRY_ATTR), text.clone());
@@ -355,7 +362,7 @@ fn preserve(c: &Cell, extra: &mut BTreeMap<String, String>) {
     let unmodeled: String = node
         .children
         .iter()
-        .filter(|ch| !modeled_geometry_child(ch, c))
+        .filter(|ch| !modeled_geometry_child(ch, cell))
         .map(Node::to_xml)
         .collect();
     if !unmodeled.is_empty() {
@@ -363,11 +370,11 @@ fn preserve(c: &Cell, extra: &mut BTreeMap<String, String>) {
     }
 }
 
-fn modeled_geometry_child(ch: &Node, c: &Cell) -> bool {
+fn modeled_geometry_child(ch: &Node, cell: &Cell) -> bool {
     match (ch.name.as_str(), ch.attr("as")) {
-        ("Array", Some("points")) => c.edge,
-        ("mxPoint", Some("sourcePoint" | "targetPoint")) => c.edge,
-        ("mxPoint", Some("offset")) => !c.edge && c.relative(),
+        ("Array", Some("points")) => cell.edge,
+        ("mxPoint", Some("sourcePoint" | "targetPoint")) => cell.edge,
+        ("mxPoint", Some("offset")) => !cell.edge && cell.relative(),
         _ => false,
     }
 }

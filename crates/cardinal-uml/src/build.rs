@@ -41,9 +41,9 @@ pub fn class_text(
         .map(|s| format!("«{}»", s.trim()))
         .collect();
     lines.push(name.to_string());
-    for c in compartments.iter().flatten() {
+    for compartment in compartments.iter().flatten() {
         lines.push(SEPARATOR.to_string());
-        lines.extend(c.iter().cloned());
+        lines.extend(compartment.iter().cloned());
     }
     lines.join("\n")
 }
@@ -181,17 +181,18 @@ pub fn operation_text(operation: &Operation) -> String {
 /// A multiplicity range from its bounds, as UML 2 reads them: a missing bound is 1 and `-1` is `*`. Gives
 /// `0..*`, `5`, `1` when both bounds say so, or nothing when neither is given.
 pub fn multiplicity(lower: Option<&str>, upper: Option<&str>) -> String {
-    fn bound(b: Option<&str>) -> Option<&str> {
-        b.map(str::trim)
+    fn bound(value: Option<&str>) -> Option<&str> {
+        value
+            .map(str::trim)
             .filter(|b| !b.is_empty())
             .map(|b| if b == "-1" { "*" } else { b })
     }
     match (bound(lower), bound(upper)) {
         (None, None) | (None, Some("1")) | (Some("1"), None) => String::new(),
-        (Some(l), Some(u)) if l == u => l.to_string(),
-        (Some(l), Some(u)) => format!("{l}..{u}"),
-        (None, Some(u)) => format!("1..{u}"),
-        (Some(l), None) => format!("{l}..1"),
+        (Some(lower), Some(upper)) if lower == upper => lower.to_string(),
+        (Some(lower), Some(upper)) => format!("{lower}..{upper}"),
+        (None, Some(upper)) => format!("1..{upper}"),
+        (Some(lower), None) => format!("{lower}..1"),
     }
 }
 
@@ -253,10 +254,10 @@ pub fn transition_text(event: &str, guard: &str, effect: &str) -> String {
 
 /// A color as tools write it: `#RRGGBB` or a Java color name (`red`, `light_gray`...), quoted or not. `None`
 /// when unset, malformed or the same color as one of `defaults`, which the Cardinal theme draws instead.
-pub fn color(v: &str, defaults: &[&str]) -> Option<Color> {
-    fn parse(v: &str) -> Option<Color> {
-        let text = v.trim().trim_matches(['\'', '"']);
-        let (r, g, b) = match text.to_ascii_lowercase().as_str() {
+pub fn color(value: &str, defaults: &[&str]) -> Option<Color> {
+    fn parse(value: &str) -> Option<Color> {
+        let text = value.trim().trim_matches(['\'', '"']);
+        let (red, green, blue) = match text.to_ascii_lowercase().as_str() {
             "black" => (0, 0, 0),
             "white" => (255, 255, 255),
             "red" => (255, 0, 0),
@@ -273,9 +274,9 @@ pub fn color(v: &str, defaults: &[&str]) -> Option<Color> {
             _ if text.trim_start_matches('#').len() == 6 => return Color::from_hex(text),
             _ => return None,
         };
-        Some(Color(r, g, b, 255))
+        Some(Color(red, green, blue, 255))
     }
-    let color = parse(v)?;
+    let color = parse(value)?;
     (!defaults.iter().any(|d| parse(d) == Some(color))).then_some(color)
 }
 
@@ -388,13 +389,13 @@ pub fn spread(diagram: &mut Diagram, factor: f32) {
     if !top.is_finite() {
         return;
     }
-    for e in &mut diagram.elements {
-        if let ElementKind::Line(line) = &mut e.kind {
-            for p in &mut line.points {
-                p.y = top + (p.y - top) * factor;
+    for element in &mut diagram.elements {
+        if let ElementKind::Line(line) = &mut element.kind {
+            for point in &mut line.points {
+                point.y = top + (point.y - top) * factor;
             }
         } else {
-            e.bounds.y = top + (e.bounds.y - top) * factor;
+            element.bounds.y = top + (element.bounds.y - top) * factor;
         }
     }
 }

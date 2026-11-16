@@ -57,7 +57,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::NoModel => f.write_str(tr!("astah.error.no_model")),
-            Error::Stream(e) => f.write_str(&tr!("astah.error.corrupt", detail = e)),
+            Error::Stream(error) => f.write_str(&tr!("astah.error.corrupt", detail = error)),
             Error::NotAstah => f.write_str(tr!("astah.error.not_astah")),
         }
     }
@@ -172,10 +172,10 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let mut warnings = Vec::new();
     let pages = diagrams
         .into_iter()
-        .map(|h| {
-            let dg = stream.obj(h);
-            let (mut diagram, w) = diagram::convert(dg);
-            warnings.extend(w);
+        .map(|handle| {
+            let dg = stream.obj(handle);
+            let (mut diagram, diagram_warnings) = diagram::convert(dg);
+            warnings.extend(diagram_warnings);
             let path = package_path(dg);
             if !path.is_empty() {
                 diagram.extra.insert(keys::PACKAGE.into(), path);

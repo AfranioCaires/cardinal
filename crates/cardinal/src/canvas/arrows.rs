@@ -40,9 +40,9 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
         let mut made = None;
-        doc.edit(label, |d| {
-            made = edit::draw_line(d, (from, start), (to, end), arrow);
-            if let Some(element) = made.and_then(|id| d.get_mut(id)) {
+        doc.edit(label, |diagram| {
+            made = edit::draw_line(diagram, (from, start), (to, end), arrow);
+            if let Some(element) = made.and_then(|id| diagram.get_mut(id)) {
                 element.layer = layer;
             }
         });

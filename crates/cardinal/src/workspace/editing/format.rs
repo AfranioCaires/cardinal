@@ -113,16 +113,16 @@ impl Workspace {
         })
     }
 
-    fn format_with(&mut self, cx: &mut Context<Self>, f: impl Fn(&mut Element, Range<usize>)) {
+    fn format_with(&mut self, cx: &mut Context<Self>, apply: impl Fn(&mut Element, Range<usize>)) {
         let targets = self.format_targets(cx);
         if targets.is_empty() {
             return;
         }
         let Some(doc) = self.doc_mut() else { return };
-        doc.edit(tr!("workspace.edit.format"), |d| {
+        doc.edit(tr!("workspace.edit.format"), |diagram| {
             for (id, range) in &targets {
-                if let Some(element) = d.get_mut(*id) {
-                    f(element, range.clone());
+                if let Some(element) = diagram.get_mut(*id) {
+                    apply(element, range.clone());
                 }
             }
         });
@@ -141,18 +141,18 @@ impl Workspace {
         self.format_with(cx, |e, r| e.format(r, Some(Mark::Set(flag, !all))));
     }
 
-    /// Gives the targets text color `c`, or with `highlight` a background behind them; `None` takes it off.
+    /// Gives the targets text color `color`, or with `highlight` a background behind them; `None` takes it off.
     pub(crate) fn format_color(
         &mut self,
-        c: Option<Color>,
+        color: Option<Color>,
         highlight: bool,
         cx: &mut Context<Self>,
     ) {
-        let mark = [Mark::Color(c), Mark::Highlight(c)][highlight as usize];
-        self.format_with(cx, |e, r| {
-            e.format(r, Some(mark));
-            if !highlight && c.is_none() {
-                e.style.text_color = None;
+        let mark = [Mark::Color(color), Mark::Highlight(color)][highlight as usize];
+        self.format_with(cx, |element, r| {
+            element.format(r, Some(mark));
+            if !highlight && color.is_none() {
+                element.style.text_color = None;
             }
         });
     }
@@ -164,16 +164,17 @@ impl Workspace {
 
     /// Makes the whole text of the selected elements one size step bigger, or smaller unless `up`.
     pub(crate) fn step_font_size(&mut self, up: bool, cx: &mut Context<Self>) {
-        self.format_with(cx, |e, _| {
-            let now = size_of(e);
+        self.format_with(cx, |element, _| {
+            let now = size_of(element);
             let next = if up {
                 SIZES.iter().copied().find(|s| *s > now + 0.1)
             } else {
                 SIZES.iter().rev().copied().find(|s| *s < now - 0.1)
             };
             let Some(size) = next else { return };
-            let bold = label_is_bold(e);
-            e.style
+            let bold = label_is_bold(element);
+            element
+                .style
                 .font
                 .get_or_insert_with(|| Font {
                     family: Font::default().family,
@@ -187,9 +188,9 @@ impl Workspace {
 
     /// Sets how the label lines of the selected shapes and text boxes sit across them.
     pub(crate) fn set_text_align(&mut self, text_align: TextAlign, cx: &mut Context<Self>) {
-        self.format_with(cx, |e, _| {
-            if alignable(e) {
-                e.style.align = Some(text_align);
+        self.format_with(cx, |element, _| {
+            if alignable(element) {
+                element.style.align = Some(text_align);
             }
         });
     }

@@ -35,20 +35,20 @@ pub fn mermaid_ids(diagram: &Diagram) -> Vec<(ElementId, String)> {
         .elements
         .iter()
         .filter(|e| emitted(e))
-        .map(|e| {
-            let base = slug(&e.text).unwrap_or_else(|| format!("n{}", e.id.0));
+        .map(|element| {
+            let base = slug(&element.text).unwrap_or_else(|| format!("n{}", element.id.0));
             let id = unique_name(&base, "_", |n| used.contains(n));
             used.insert(id.clone());
-            (e.id, id)
+            (element.id, id)
         })
         .collect()
 }
 
 /// Lowercase ASCII slug of `label`, or `None` when nothing usable remains.
 fn slug(label: &str) -> Option<String> {
-    let mut s = cardinal_core::convert::sanitize(label).to_ascii_lowercase();
-    s.truncate(MAX_SLUG);
-    let text = s.trim_matches('_');
+    let mut sanitized = cardinal_core::convert::sanitize(label).to_ascii_lowercase();
+    sanitized.truncate(MAX_SLUG);
+    let text = sanitized.trim_matches('_');
     if text.is_empty() {
         return None;
     }

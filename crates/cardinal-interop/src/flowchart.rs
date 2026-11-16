@@ -179,29 +179,29 @@ pub(super) fn edges(diagram: &Diagram, ids: &HashMap<ElementId, String>) -> Vec<
     diagram
         .elements
         .iter()
-        .filter_map(|e| {
-            let l = e.line()?;
-            let (a, element_id) = (l.a.element?, l.line_end.element?);
-            if !ids.contains_key(&a) || !ids.contains_key(&element_id) {
+        .filter_map(|element| {
+            let line = element.line()?;
+            let (source, target) = (line.a.element?, line.line_end.element?);
+            if !ids.contains_key(&source) || !ids.contains_key(&target) {
                 return None;
             }
             let decorated = |end: &cardinal_core::LineEnd| end.arrow || !end.marker.is_none();
-            let (ha, hb) = (decorated(&l.a), decorated(&l.line_end));
+            let (ha, hb) = (decorated(&line.a), decorated(&line.line_end));
             let reversed = ha && !hb;
             let (from, to) = if reversed {
-                (element_id, a)
+                (target, source)
             } else {
-                (a, element_id)
+                (source, target)
             };
             Some(Edge {
-                line: e.id,
+                line: element.id,
                 from,
                 to,
                 reversed,
                 tail: ha && hb,
                 head: ha || hb,
-                dashed: l.dashed,
-                label: e.text.clone(),
+                dashed: line.dashed,
+                label: element.text.clone(),
             })
         })
         .collect()

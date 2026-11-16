@@ -24,12 +24,15 @@ pub(super) fn write(diagram: &Diagram, dialect: Dialect) -> String {
         _ => e.text.trim(),
     });
     let mut out = dialect.header(diagram, "stateDiagram-v2");
-    for e in &named {
-        let id = &ids[&e.id];
-        match glyph_in(diagram, e) {
+    for state in &named {
+        let id = &ids[&state.id];
+        match glyph_in(diagram, state) {
             Some(Glyph::Diamond) => out.push_str(&format!("    state {id} <<choice>>\n")),
             Some(Glyph::Bar) => out.push_str(&format!("    state {id} <<fork>>\n")),
-            _ => out.push_str(&format!("    state \"{}\" as {id}\n", safe_line(&e.text))),
+            _ => out.push_str(&format!(
+                "    state \"{}\" as {id}\n",
+                safe_line(&state.text)
+            )),
         }
     }
     let node = |id: ElementId| -> Option<Node> {
@@ -44,14 +47,14 @@ pub(super) fn write(diagram: &Diagram, dialect: Dialect) -> String {
     };
     let text = |n: Node| match n {
         Node::Terminal => "[*]".to_string(),
-        Node::Named(s) => s,
+        Node::Named(name) => name,
     };
     for link in Link::all(diagram) {
-        let (Some(a), Some(b)) = (node(link.a), node(link.element_id)) else {
+        let (Some(from), Some(to)) = (node(link.a), node(link.element_id)) else {
             continue;
         };
         let label = link.text().map(|t| format!(" : {t}")).unwrap_or_default();
-        out.push_str(&format!("    {} --> {}{label}\n", text(a), text(b)));
+        out.push_str(&format!("    {} --> {}{label}\n", text(from), text(to)));
     }
     out.push_str(dialect.footer());
     out

@@ -15,10 +15,10 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let Some(m) = self.app_menu else {
+        let Some(menu) = self.app_menu else {
             return div().into_any_element();
         };
-        let entries = self.menu_entries(m.which);
+        let entries = self.menu_entries(menu.which);
         let hov = tokens.hover;
         let row = |id: SharedString, on: bool| {
             div()
@@ -51,7 +51,7 @@ impl Workspace {
         let mut sub_top = 0.0;
         let mut y = 4.0;
         for (i, entry) in entries.iter().enumerate() {
-            let on = m.sel == i && m.sub.is_none_or(|(s, _)| s == i);
+            let on = menu.sel == i && menu.sub.is_none_or(|(s, _)| s == i);
             match entry {
                 Entry::Rule => {
                     list = list.child(div().h(px(1.0)).my(px(4.0)).flex_none().bg(tokens.hairline));
@@ -65,10 +65,10 @@ impl Workspace {
                             .child(div().flex_1().child(SharedString::from(label.clone())))
                             .child(keys)
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                if let Some(m) = this.app_menu.as_mut() {
-                                    if m.sel != i || m.sub.is_some() {
-                                        m.sel = i;
-                                        m.sub = None;
+                                if let Some(menu) = this.app_menu.as_mut() {
+                                    if menu.sel != i || menu.sub.is_some() {
+                                        menu.sel = i;
+                                        menu.sub = None;
                                         cx.notify();
                                     }
                                 }
@@ -80,7 +80,7 @@ impl Workspace {
                     y += ROW;
                 }
                 Entry::Sub { label, .. } => {
-                    if m.sub.is_some_and(|(s, _)| s == i) {
+                    if menu.sub.is_some_and(|(s, _)| s == i) {
                         sub_top = y;
                     }
                     list = list.child(
@@ -92,10 +92,10 @@ impl Workspace {
                                 13.0,
                             ))
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                if let Some(m) = this.app_menu.as_mut() {
-                                    if m.sub.is_none_or(|(s, _)| s != i) {
-                                        m.sel = i;
-                                        m.sub = Some((i, usize::MAX));
+                                if let Some(menu) = this.app_menu.as_mut() {
+                                    if menu.sub.is_none_or(|(s, _)| s != i) {
+                                        menu.sel = i;
+                                        menu.sub = Some((i, usize::MAX));
                                         cx.notify();
                                     }
                                 }
@@ -112,9 +112,9 @@ impl Workspace {
                 }
             }
         }
-        let room = m.view.1 - m.top - 8.0;
+        let room = menu.view.1 - menu.top - 8.0;
         // Only a menu taller than the window scrolls: scrolling clips the colour bar's popovers.
-        let overflows = m.view.1 > 0.0 && entries.len() as f32 * ROW + 16.0 > room;
+        let overflows = menu.view.1 > 0.0 && entries.len() as f32 * ROW + 16.0 > room;
         let panel = |d: gpui::Div| {
             d.p(px(4.0))
                 .w(px(W))
@@ -127,7 +127,7 @@ impl Workspace {
                 .shadow_md()
                 .occlude()
         };
-        let submenu = m.sub.and_then(|(s, k)| match &entries[s] {
+        let submenu = menu.sub.and_then(|(s, k)| match &entries[s] {
             Entry::Sub { items, .. } => {
                 let rows = items.iter().enumerate().map(|(j, (label, cmd))| {
                     let keys = keys(cmd);
@@ -145,17 +145,17 @@ impl Workspace {
                             this.run_menu(cmd.clone(), window, cx)
                         }))
                 });
-                let (vw, vh) = m.view;
+                let (vw, vh) = menu.view;
                 let tall = items.len() as f32 * ROW + 8.0;
-                let left = if vw > 0.0 && m.left + 2.0 * W > vw {
+                let left = if vw > 0.0 && menu.left + 2.0 * W > vw {
                     -W + 4.0
                 } else {
                     W - 4.0
                 };
                 let top = if vh > 0.0 {
                     (sub_top - 4.0)
-                        .min(vh - m.top - tall - 8.0)
-                        .max(8.0 - m.top)
+                        .min(vh - menu.top - tall - 8.0)
+                        .max(8.0 - menu.top)
                 } else {
                     sub_top - 4.0
                 };
@@ -195,8 +195,8 @@ impl Workspace {
                         .id("app-menu")
                         .track_focus(&self.app_menu_focus)
                         .absolute()
-                        .top(px(m.top))
-                        .left(px(m.left))
+                        .top(px(menu.top))
+                        .left(px(menu.left))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_key_down(cx.listener(Self::menu_key))
                         .child(

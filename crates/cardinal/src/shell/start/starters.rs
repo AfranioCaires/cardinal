@@ -37,13 +37,13 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
 fn fit(rect: Rect, bounds: Bounds<Pixels>) -> View {
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let pad = 10.0;
-    let z = ((w - pad * 2.0) / rect.w.max(1.0))
+    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
         .min((h - pad * 2.0) / rect.h.max(1.0))
         .min(1.0);
     View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * z) / 2.0 - rect.x * z,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * z) / 2.0 - rect.y * z,
-        zoom: z,
+        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
+        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
+        zoom,
     }
 }
 
@@ -65,9 +65,9 @@ pub(super) fn picture(diagram: &Diagram, tokens: &Tokens) -> AnyElement {
     let prims = Rc::new(prims);
     canvas(
         |_, _, _| {},
-        move |b, _, window, cx| {
-            let view = fit(rect, b);
-            window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
+        move |bounds, _, window, cx| {
+            let view = fit(rect, bounds);
+            window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
                 paint::paint(&prims, &view, window, cx)
             });
         },

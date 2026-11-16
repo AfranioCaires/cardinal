@@ -53,12 +53,12 @@ fn layout_pass(diagram: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<Elem
     let mut claimed: HashSet<ElementId> = HashSet::new();
     let mut blocks: Vec<Block> = Vec::new();
     let mut sats: HashMap<ElementId, Vec<(ElementId, (f32, f32))>> = HashMap::new();
-    for r in diagram
+    for relationship in diagram
         .elements
         .iter()
         .filter(|e| is_node(e) && matches!(e.kind, ElementKind::Relationship))
     {
-        let ns = diagram.neighbors(r.id);
+        let ns = diagram.neighbors(relationship.id);
         let has_attr = ns.iter().any(|n| {
             matches!(
                 diagram.get(*n).map(|x| &x.kind),
@@ -75,8 +75,10 @@ fn layout_pass(diagram: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<Elem
             })
             .collect();
         if !has_attr && ents.len() >= 2 && ents.iter().all(|e| *e == ents[0]) {
-            sats.entry(ents[0]).or_default().push((r.id, node_size(r)));
-            claimed.insert(r.id);
+            sats.entry(ents[0])
+                .or_default()
+                .push((relationship.id, node_size(relationship)));
+            claimed.insert(relationship.id);
         }
     }
     let owners: Vec<ElementId> = diagram
@@ -141,12 +143,12 @@ fn layout_pass(diagram: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<Elem
 
     let mut edges: Vec<(usize, usize)> = Vec::new();
     let mut covered: HashSet<(ElementId, ElementId)> = HashSet::new();
-    let cover = |a: ElementId, b: ElementId, covered: &mut HashSet<(ElementId, ElementId)>| {
-        covered.insert((a, b));
-        covered.insert((b, a));
+    let cover = |from: ElementId, to: ElementId, covered: &mut HashSet<(ElementId, ElementId)>| {
+        covered.insert((from, to));
+        covered.insert((to, from));
     };
-    for b in &blocks {
-        let id = b.core;
+    for block in &blocks {
+        let id = block.core;
         match kind(id) {
             Some(ElementKind::Relationship) | Some(ElementKind::AssociativeEntity) => {
                 let mut legs: Vec<(u8, usize, ElementId)> = diagram
@@ -178,14 +180,16 @@ fn layout_pass(diagram: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<Elem
             Some(ElementKind::Specialization(_)) | Some(ElementKind::Union(_)) => {
                 let general = diagram.triangle_general(id);
                 let me = index[&id];
-                for n in diagram.neighbors(id) {
-                    let Some(&ni) = index.get(&n) else { continue };
-                    if Some(n) == general {
+                for neighbor in diagram.neighbors(id) {
+                    let Some(&ni) = index.get(&neighbor) else {
+                        continue;
+                    };
+                    if Some(neighbor) == general {
                         edges.push((ni, me));
                     } else {
                         edges.push((me, ni));
                     }
-                    cover(id, n, &mut covered);
+                    cover(id, neighbor, &mut covered);
                 }
             }
             _ => {}
@@ -213,9 +217,9 @@ fn layout_pass(diagram: &mut Diagram, opts: &LayoutOptions, sides: &HashMap<Elem
         let cy = snap(pts[i].y + MARGIN - block.extent.y + ch / 2.0, GRID);
         let core_at = Point::new(cx - cw / 2.0, cy - ch / 2.0);
         place(diagram, block.core, core_at);
-        if let Some(e) = diagram.get_mut(block.core) {
+        if let Some(element) = diagram.get_mut(block.core) {
             if let ElementKind::Specialization(specialization)
-            | ElementKind::Union(specialization) = &mut e.kind
+            | ElementKind::Union(specialization) = &mut element.kind
             {
                 specialization.direction = [0, 3][opts.horizontal as usize];
             }

@@ -73,33 +73,33 @@ impl Value {
     /// The referenced node, or `None` for primitives and null.
     pub fn as_handle(&self) -> Option<Handle> {
         match self {
-            Value::Ref(h) => Some(*h),
+            Value::Ref(handle) => Some(*handle),
             _ => None,
         }
     }
     /// Integral primitives widened to `i64`; `None` for everything else, including floats.
     pub fn as_i64(&self) -> Option<i64> {
         Some(match *self {
-            Value::Byte(v) => v as i64,
-            Value::Char(v) => v as i64,
-            Value::Short(v) => v as i64,
-            Value::Int(v) => v as i64,
-            Value::Long(v) => v,
+            Value::Byte(value) => value as i64,
+            Value::Char(value) => value as i64,
+            Value::Short(value) => value as i64,
+            Value::Int(value) => value as i64,
+            Value::Long(value) => value,
             _ => return None,
         })
     }
     /// Float and double, or any integral primitive converted to `f64`.
     pub fn as_f64(&self) -> Option<f64> {
         match *self {
-            Value::Float(v) => Some(v as f64),
-            Value::Double(v) => Some(v),
+            Value::Float(value) => Some(value as f64),
+            Value::Double(value) => Some(value),
             _ => self.as_i64().map(|v| v as f64),
         }
     }
     /// The value of a boolean primitive.
     pub fn as_bool(&self) -> Option<bool> {
         match *self {
-            Value::Bool(v) => Some(v),
+            Value::Bool(value) => Some(value),
             _ => None,
         }
     }

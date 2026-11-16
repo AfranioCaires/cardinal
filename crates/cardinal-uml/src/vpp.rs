@@ -19,10 +19,10 @@ use crate::{build, Error, Import, Page};
 pub fn looks_like(bytes: &[u8]) -> bool {
     sqlite::is_sqlite(bytes)
         && Db::open(bytes).is_some_and(|db| {
-            let t = db.tables();
+            let tables = db.tables();
             ["MODEL_ELEMENT", "DIAGRAM", "DIAGRAM_ELEMENT"]
                 .iter()
-                .all(|n| t.iter().any(|x| x.name == *n))
+                .all(|n| tables.iter().any(|x| x.name == *n))
         })
 }
 
@@ -55,15 +55,15 @@ impl Obj {
 
     fn str(&self, text: &str) -> Option<&str> {
         match self.get(text)? {
-            V::Str(s) | V::Atom(s) => Some(s),
+            V::Str(value) | V::Atom(value) => Some(value),
             _ => None,
         }
     }
 
     fn num(&self, text: &str) -> Option<f32> {
         match self.get(text)? {
-            V::Atom(s) => s.parse().ok(),
-            V::Str(s) => s.parse().ok(),
+            V::Atom(value) => value.parse().ok(),
+            V::Str(value) => value.parse().ok(),
             _ => None,
         }
     }
@@ -71,28 +71,28 @@ impl Obj {
     /// The id a reference field points at (the last segment of `<a:b:c>`).
     fn reference(&self, text: &str) -> Option<String> {
         match self.get(text)? {
-            V::Ref(r) => Some(last_id(r)),
+            V::Ref(path) => Some(last_id(path)),
             _ => None,
         }
     }
 
     fn list(&self, text: &str) -> &[V] {
         match self.get(text) {
-            Some(V::List(l)) => l,
+            Some(V::List(items)) => items,
             _ => &[],
         }
     }
 
     fn children(&self) -> impl Iterator<Item = &Obj> {
         self.list("Child").iter().filter_map(|v| match v {
-            V::Obj(o) => Some(o.as_ref()),
+            V::Obj(object) => Some(object.as_ref()),
             _ => None,
         })
     }
 
     fn object(&self, text: &str) -> Option<&Obj> {
         match self.get(text)? {
-            V::Obj(o) => Some(o),
+            V::Obj(object) => Some(object),
             _ => None,
         }
     }
@@ -127,8 +127,8 @@ impl P<'_> {
         self.bytes.get(self.i).copied()
     }
 
-    fn eat(&mut self, c: u8) -> bool {
-        if self.peek() == Some(c) {
+    fn eat(&mut self, byte: u8) -> bool {
+        if self.peek() == Some(byte) {
             self.i += 1;
             true
         } else {
@@ -141,13 +141,13 @@ impl P<'_> {
         self.i += 1;
         let mut out = Vec::new();
         while self.i < self.bytes.len() {
-            let c = self.bytes[self.i];
+            let byte = self.bytes[self.i];
             self.i += 1;
-            match c {
+            match byte {
                 b'\\' if self.i < self.bytes.len() => {
-                    let e = self.bytes[self.i];
+                    let escaped = self.bytes[self.i];
                     self.i += 1;
-                    out.push(match e {
+                    out.push(match escaped {
                         b'n' => b'\n',
                         b't' => b'\t',
                         b'r' => b'\r',
@@ -155,7 +155,7 @@ impl P<'_> {
                     });
                 }
                 b'"' => break,
-                _ => out.push(c),
+                _ => out.push(byte),
             }
         }
         String::from_utf8_lossy(&out).into_owned()
@@ -180,8 +180,8 @@ impl P<'_> {
         let name = match self.peek()? {
             b'"' => Some(self.string()),
             _ => {
-                let n = self.until(b":");
-                (n != "NULL").then_some(n)
+                let text = self.until(b":");
+                (text != "NULL").then_some(text)
             }
         };
         self.eat(b':');
@@ -205,9 +205,9 @@ impl P<'_> {
                 self.i += 1;
                 continue;
             }
-            let v = self.value(depth + 1);
+            let value = self.value(depth + 1);
             self.eat(b';');
-            fields.push((key, v));
+            fields.push((key, value));
         }
         Some(Obj {
             id,
@@ -225,15 +225,15 @@ impl P<'_> {
             Some(b'"') => V::Str(self.string()),
             Some(b'<') => {
                 self.i += 1;
-                let r = self.until(b">");
+                let path = self.until(b">");
                 self.eat(b'>');
-                V::Ref(r)
+                V::Ref(path)
             }
             Some(b'{') => {
                 self.i += 1;
-                let o = self.object(depth);
+                let object = self.object(depth);
                 self.eat(b'}');
-                o.map_or(V::Null, |o| V::Obj(Box::new(o)))
+                object.map_or(V::Null, |o| V::Obj(Box::new(o)))
             }
             Some(b'(') => {
                 self.i += 1;
@@ -250,11 +250,11 @@ impl P<'_> {
                         }
                         Some(b'@') => {
                             self.i += 1;
-                            let k = self.until(b"=");
+                            let key = self.until(b"=");
                             self.eat(b'=');
-                            let v = self.value(depth + 1);
+                            let value = self.value(depth + 1);
                             self.eat(b';');
-                            items.push(V::Attr(k, Box::new(v)));
+                            items.push(V::Attr(key, Box::new(value)));
                         }
                         _ => {
                             let before = self.i;
@@ -268,11 +268,11 @@ impl P<'_> {
                 V::List(items)
             }
             _ => {
-                let a = self.until(b";,)}");
-                if a == "NULL" {
+                let atom = self.until(b";,)}");
+                if atom == "NULL" {
                     V::Null
                 } else {
-                    V::Atom(a)
+                    V::Atom(atom)
                 }
             }
         }
@@ -290,8 +290,8 @@ fn parse(def: &str) -> Option<Obj> {
 // ---------------------------------------------------------------------------------------------------------
 // The model.
 
-fn visibility(o: &Obj, default: &str) -> String {
-    match o.num("visibility").map(|v| v as u32) {
+fn visibility(object: &Obj, default: &str) -> String {
+    match object.num("visibility").map(|v| v as u32) {
         Some(71) => "public",
         Some(72) | Some(73) => "private",
         Some(74) | Some(75) => "protected",
@@ -303,14 +303,17 @@ fn visibility(o: &Obj, default: &str) -> String {
 }
 
 /// A type field: a reference to a type element, or its name as text (`type_string`).
-fn type_of(o: &Obj, field: &str, names: &HashMap<String, String>) -> (Option<String>, String) {
-    if let Some(r) = o.reference(field) {
-        let n = names.get(&r).cloned().unwrap_or_default();
-        return (Some(r), n);
+fn type_of(object: &Obj, field: &str, names: &HashMap<String, String>) -> (Option<String>, String) {
+    if let Some(reference) = object.reference(field) {
+        let name = names.get(&reference).cloned().unwrap_or_default();
+        return (Some(reference), name);
     }
     (
         None,
-        o.str(&format!("{field}_string")).unwrap_or("").to_string(),
+        object
+            .str(&format!("{field}_string"))
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -366,17 +369,17 @@ fn read_model(
     names: &mut HashMap<String, String>,
     warnings: &mut Vec<String>,
 ) -> Result<Model, Error> {
-    let mut m = Model::default();
+    let mut model = Model::default();
     let mut stereotypes = HashMap::new();
     let rows = db
         .rows("MODEL_ELEMENT")
         .ok_or_else(|| Error::Missing("MODEL_ELEMENT".into()))?;
     let mut unparsed = 0;
     let mut parsed = Vec::new();
-    for r in &rows.rows {
-        let id = rows.get(r, "ID").text().unwrap_or_default();
-        let ty = rows.get(r, "MODEL_TYPE").text().unwrap_or_default();
-        let name = rows.get(r, "NAME").text().unwrap_or_default();
+    for row in &rows.rows {
+        let id = rows.get(row, "ID").text().unwrap_or_default();
+        let ty = rows.get(row, "MODEL_TYPE").text().unwrap_or_default();
+        let name = rows.get(row, "NAME").text().unwrap_or_default();
         names.insert(id.clone(), name.clone());
         if ty == "Stereotype" {
             stereotypes.insert(id.clone(), name.clone());
@@ -384,72 +387,72 @@ fn read_model(
         let Some(kind) = kind_of(&ty).map(str::to_string) else {
             continue;
         };
-        let Some(def) = rows.get(r, "DEFINITION").text().and_then(|d| parse(&d)) else {
+        let Some(def) = rows.get(row, "DEFINITION").text().and_then(|d| parse(&d)) else {
             unparsed += 1;
             continue;
         };
-        for c in def.children() {
-            names.insert(c.id.clone(), c.name.clone().unwrap_or_default());
+        for child in def.children() {
+            names.insert(child.id.clone(), child.name.clone().unwrap_or_default());
         }
-        let owner = rows.get(r, "PARENT_ID").text();
+        let owner = rows.get(row, "PARENT_ID").text();
         parsed.push((id, kind, ty, name, owner, def));
     }
     for (id, kind, ty, name, owner, def) in parsed {
-        let mut e = El {
+        let mut element = El {
             id,
             kind: kind.clone(),
             name,
             owner,
             ..El::default()
         };
-        e.stereotypes = def
+        element.stereotypes = def
             .list("stereotypes")
             .iter()
             .filter_map(|v| match v {
-                V::Ref(r) => stereotypes.get(&last_id(r)).cloned(),
+                V::Ref(path) => stereotypes.get(&last_id(path)).cloned(),
                 _ => None,
             })
             // VP's own profiles tag elements with their type (`«UseCase»` on a use case); that says nothing.
             .filter(|s: &String| !s.eq_ignore_ascii_case(&ty) && !s.eq_ignore_ascii_case(&kind))
             .collect();
-        e.is_abstract = def.str("abstract") == Some("T");
-        if let Some(d) = def
+        element.is_abstract = def.str("abstract") == Some("T");
+        if let Some(doc) = def
             .str("documentation_plain")
             .or_else(|| def.str("description"))
         {
-            e.doc = d.to_string();
+            element.doc = doc.to_string();
         }
-        for c in def.children() {
-            match c.ty.as_str() {
+        for child in def.children() {
+            match child.ty.as_str() {
                 "Attribute" => {
-                    let (type_ref, type_name) = type_of(c, "type", names);
-                    e.attributes.push(Feature {
-                        id: c.id.clone(),
-                        visibility: visibility(c, "private"),
-                        name: c.name.clone().unwrap_or_default(),
+                    let (type_ref, type_name) = type_of(child, "type", names);
+                    element.attributes.push(Feature {
+                        id: child.id.clone(),
+                        visibility: visibility(child, "private"),
+                        name: child.name.clone().unwrap_or_default(),
                         type_ref,
                         type_name,
-                        multiplicity: c.str("multiplicity").unwrap_or("").to_string(),
-                        default: c.str("initialValue_string").unwrap_or("").to_string(),
-                        is_static: c.str("scope") == Some("classifier"),
+                        multiplicity: child.str("multiplicity").unwrap_or("").to_string(),
+                        default: child.str("initialValue_string").unwrap_or("").to_string(),
+                        is_static: child.str("scope") == Some("classifier"),
                         ..Feature::default()
                     });
                 }
                 "Operation" => {
-                    let mut params: Vec<Param> = c
+                    let mut params: Vec<Param> = child
                         .children()
                         .filter(|p| p.ty == "Parameter")
-                        .map(|p| {
-                            let (type_ref, type_name) = type_of(p, "type", names);
+                        .map(|param| {
+                            let (type_ref, type_name) = type_of(param, "type", names);
                             Param {
                                 direction: "in".into(),
-                                name: p.name.clone().unwrap_or_default(),
+                                name: param.name.clone().unwrap_or_default(),
                                 type_ref,
                                 type_name,
                             }
                         })
                         .collect();
-                    let (type_ref, type_name) = type_of(c, "returnType", names);
+                    let (type_ref, type_name) = type_of(child, "returnType", names);
                     if type_ref.is_some() || !type_name.is_empty() {
                         params.push(Param {
                             direction: "return".into(),
@@ -458,38 +461,40 @@ fn read_model(
                             ..Param::default()
                         });
                     }
-                    e.operations.push(Feature {
-                        id: c.id.clone(),
-                        visibility: visibility(c, "public"),
-                        name: c.name.clone().unwrap_or_default(),
+                    element.operations.push(Feature {
+                        id: child.id.clone(),
+                        visibility: visibility(child, "public"),
+                        name: child.name.clone().unwrap_or_default(),
                         params,
-                        is_abstract: c.str("abstract") == Some("T"),
+                        is_abstract: child.str("abstract") == Some("T"),
                         ..Feature::default()
                     });
                 }
-                "EnumerationLiteral" => e.literals.push(c.name.clone().unwrap_or_default()),
+                "EnumerationLiteral" => element
+                    .literals
+                    .push(child.name.clone().unwrap_or_default()),
                 _ => {}
             }
         }
         match kind.as_str() {
             "Association" => {
                 let end = |k: &str| -> End {
-                    let Some(o) = def.object(k) else {
+                    let Some(object) = def.object(k) else {
                         return End::default();
                     };
                     End {
-                        participant: o
+                        participant: object
                             .reference("EndModelElement")
-                            .or_else(|| o.reference("type")),
-                        name: o.name.clone().unwrap_or_default(),
-                        multiplicity: o.str("multiplicity").unwrap_or("").to_string(),
-                        aggregation: match o.num("aggregationKind").map(|v| v as u32) {
+                            .or_else(|| object.reference("type")),
+                        name: object.name.clone().unwrap_or_default(),
+                        multiplicity: object.str("multiplicity").unwrap_or("").to_string(),
+                        aggregation: match object.num("aggregationKind").map(|v| v as u32) {
                             Some(66) => "shared",
                             Some(67) => "composite",
                             _ => "none",
                         }
                         .into(),
-                        navigable: match o.num("navigable").map(|v| v as u32) {
+                        navigable: match object.num("navigable").map(|v| v as u32) {
                             Some(0) => Some(true),
                             Some(1) => Some(false),
                             _ => None,
@@ -497,22 +502,22 @@ fn read_model(
                     }
                 };
                 // VP draws the diamond at the whole; in UML the aggregation is on the end at the whole too.
-                e.ends = vec![end("from"), end("to")];
+                element.ends = vec![end("from"), end("to")];
             }
             // VP's generalization goes from the general class to the specific one.
             "Generalization" => {
-                e.source = def.reference("toModel");
-                e.target = def.reference("fromModel");
+                element.source = def.reference("toModel");
+                element.target = def.reference("fromModel");
             }
-            k if model::is_relation(k) => {
-                e.source = def.reference("fromModel").or_else(|| def.reference("from"));
-                e.target = def.reference("toModel").or_else(|| def.reference("to"));
-                if k == "Transition" || k == "ControlFlow" {
-                    e.guard = def.str("guard").unwrap_or("").to_string();
+            relation if model::is_relation(relation) => {
+                element.source = def.reference("fromModel").or_else(|| def.reference("from"));
+                element.target = def.reference("toModel").or_else(|| def.reference("to"));
+                if relation == "Transition" || relation == "ControlFlow" {
+                    element.guard = def.str("guard").unwrap_or("").to_string();
                 }
             }
             "Comment" => {
-                e.doc = def
+                element.doc = def
                     .str("content")
                     .or_else(|| def.str("description"))
                     .unwrap_or("")
@@ -520,18 +525,18 @@ fn read_model(
             }
             _ => {}
         }
-        m.add(e);
+        model.add(element);
     }
     if unparsed > 0 {
         warnings.push(tr!("uml.warn.unparsed_definitions", count = unparsed));
     }
-    Ok(m)
+    Ok(model)
 }
 
-fn diagram_kind(t: &str) -> DiagramKind {
-    match t {
+fn diagram_kind(diagram_type: &str) -> DiagramKind {
+    match diagram_type {
         "InteractionDiagram" => DiagramKind::Sequence,
-        t => build::kind_from_name(t).unwrap_or(DiagramKind::Class),
+        other => build::kind_from_name(other).unwrap_or(DiagramKind::Class),
     }
 }
 
@@ -540,49 +545,61 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let table = |name: &str| db.rows(name).ok_or_else(|| Error::Missing(name.into()));
     let mut warnings = Vec::new();
     let mut names = HashMap::new();
-    let m = read_model(&db, &mut names, &mut warnings)?;
+    let model = read_model(&db, &mut names, &mut warnings)?;
     let diagrams = table("DIAGRAM")?;
     let shapes = table("DIAGRAM_ELEMENT")?;
     let mut pages = Vec::new();
-    for d in &diagrams.rows {
-        let id = diagrams.get(d, "ID").text().unwrap_or_default();
-        let name = diagrams.get(d, "NAME").text().unwrap_or_default();
-        let kind = diagram_kind(&diagrams.get(d, "DIAGRAM_TYPE").text().unwrap_or_default());
+    for diagram_row in &diagrams.rows {
+        let id = diagrams.get(diagram_row, "ID").text().unwrap_or_default();
+        let name = diagrams.get(diagram_row, "NAME").text().unwrap_or_default();
+        let kind = diagram_kind(
+            &diagrams
+                .get(diagram_row, "DIAGRAM_TYPE")
+                .text()
+                .unwrap_or_default(),
+        );
         let mut nodes = Vec::new();
         let mut index = HashMap::new();
         let mut connectors = Vec::new();
         let mut unparsed = 0;
-        for s in shapes
+        for shape_row in shapes
             .rows
             .iter()
             .filter(|s| shapes.get(s, "DIAGRAM_ID").text().as_deref() == Some(&id))
         {
-            let Some(def) = shapes.get(s, "DEFINITION").text().and_then(|x| parse(&x)) else {
+            let Some(def) = shapes
+                .get(shape_row, "DEFINITION")
+                .text()
+                .and_then(|x| parse(&x))
+            else {
                 unparsed += 1;
                 continue;
             };
-            let model = shapes
-                .get(s, "MODEL_ELEMENT_ID")
+            let element_id = shapes
+                .get(shape_row, "MODEL_ELEMENT_ID")
                 .text()
-                .filter(|i| m.get(i).is_some());
+                .filter(|i| model.get(i).is_some());
             if def.get("_fromShape").is_some() || def.get("_toShape").is_some() {
-                connectors.push((def, model));
+                connectors.push((def, element_id));
                 continue;
             }
-            let shape_type = shapes.get(s, "SHAPE_TYPE").text().unwrap_or_default();
+            let shape_type = shapes
+                .get(shape_row, "SHAPE_TYPE")
+                .text()
+                .unwrap_or_default();
             let rect = Rect::new(
                 def.num("x").unwrap_or(0.0),
                 def.num("y").unwrap_or(0.0),
                 def.num("width").unwrap_or(100.0),
                 def.num("height").unwrap_or(50.0),
             );
-            let mut v = NodeView {
-                model: model.clone(),
+            let mut node_view = NodeView {
+                model: element_id.clone(),
                 rect,
                 ..NodeView::default()
             };
-            if model.is_none() {
-                v.text = def
+            if element_id.is_none() {
+                node_view.text = def
                     .name
                     .clone()
                     .or_else(|| {
@@ -591,7 +608,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
                             .map(str::to_string)
                     })
                     .unwrap_or_default();
-                v.shape = Some(match shape_type.as_str() {
+                node_view.shape = Some(match shape_type.as_str() {
                     "NOTE" | "Note" => build::note_shape(kind),
                     "SystemBoundary" | "Package" => "uml_system",
                     // Free text the author placed on the diagram.
@@ -600,7 +617,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
                 });
             }
             index.insert(def.id, nodes.len());
-            nodes.push(v);
+            nodes.push(node_view);
         }
         if unparsed > 0 {
             warnings.push(tr!("uml.warn.unparsed_definitions", count = unparsed));
@@ -620,10 +637,10 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
             .collect();
         pages.push(Page {
             name: name.clone(),
-            diagram: draw(&m, kind, &name, &nodes, &edges, &mut warnings),
+            diagram: draw(&model, kind, &name, &nodes, &edges, &mut warnings),
         });
     }
-    model::finish(&m, pages, warnings)
+    model::finish(&model, pages, warnings)
 }
 
 #[cfg(test)]
@@ -632,22 +649,25 @@ mod tests {
 
     #[test]
     fn parses_definitions() {
-        let o = parse(
+        let object = parse(
             "a1:\"Order\":Class {\n\tx=10;\n\t_points=\"1,2;\";\n\tbackground=(\n\t\t1, \n\t\t2\n\t);\n\
              \t_captionUIModel=(\n\t\t@x=-4;, \n\t\t@visible=T;\n\t);\n\tChild=(\n\t\t{b2:\"id\":Attribute {\n\t\t\ttype_string=\"int\";\n\t\t}}\n\t);\n\
              \tfrom={c3:NULL:AssociationEnd {\n\t\ttype=<d:e4>;\n\t}};\n\tdoc=NULL;\n}",
         )
         .expect("parses");
-        assert_eq!(o.id, "a1");
-        assert_eq!(o.name.as_deref(), Some("Order"));
-        assert_eq!(o.ty, "Class");
-        assert_eq!(o.num("x"), Some(10.0));
-        assert_eq!(o.children().next().unwrap().str("type_string"), Some("int"));
+        assert_eq!(object.id, "a1");
+        assert_eq!(object.name.as_deref(), Some("Order"));
+        assert_eq!(object.ty, "Class");
+        assert_eq!(object.num("x"), Some(10.0));
         assert_eq!(
-            o.object("from").unwrap().reference("type").as_deref(),
+            object.children().next().unwrap().str("type_string"),
+            Some("int")
+        );
+        assert_eq!(
+            object.object("from").unwrap().reference("type").as_deref(),
             Some("e4")
         );
-        assert_eq!(o.get("doc"), Some(&V::Null));
-        assert!(matches!(o.get("_captionUIModel"), Some(V::List(l)) if l.len() == 2));
+        assert_eq!(object.get("doc"), Some(&V::Null));
+        assert!(matches!(object.get("_captionUIModel"), Some(V::List(items)) if items.len() == 2));
     }
 }

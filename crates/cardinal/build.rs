@@ -73,21 +73,21 @@ fn services() {
         serde_json::from_str(&text).expect("parse the icon manifest");
     let mut out = String::from("&[\n");
     for v in &list {
-        let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+        let field = |k: &str| v[k].as_str().unwrap_or_default().to_string();
         let color = v["color"]
             .as_str()
             .map_or_else(|| "None".to_string(), |c| format!("Some({c:?})"));
         let file = root
-            .join(s("file"))
+            .join(field("file"))
             .display()
             .to_string()
             .replace('\\', "/");
         out.push_str(&format!(
             "    ServiceIcon {{ id: {:?}, set: {:?}, label: {:?}, category: {:?}, color: {color}, svg: include_bytes!({file:?}) }},\n",
-            s("id"),
-            s("set"),
-            s("label"),
-            s("category"),
+            field("id"),
+            field("set"),
+            field("label"),
+            field("category"),
         ));
     }
     out.push(']');

@@ -54,7 +54,7 @@ fn field_name(xml: &str) -> String {
         _ => {
             let mut chars = xml.chars();
             match chars.next() {
-                Some(f) => f.to_lowercase().collect::<String>() + chars.as_str(),
+                Some(first) => first.to_lowercase().collect::<String>() + chars.as_str(),
                 None => String::new(),
             }
         }
@@ -124,8 +124,13 @@ impl Props for ObjProps<'_> {
         ))
     }
     fn bounds(&self) -> Option<Rect> {
-        let g = |k| self.0.int_field(k).map(|v| v as f32);
-        Some(Rect::new(g("left")?, g("top")?, g("width")?, g("height")?))
+        let value_of = |k| self.0.int_field(k).map(|v| v as f32);
+        Some(Rect::new(
+            value_of("left")?,
+            value_of("top")?,
+            value_of("width")?,
+            value_of("height")?,
+        ))
     }
     fn card(&self) -> Option<i64> {
         let value = self.0.field("Card")?;
@@ -133,8 +138,8 @@ impl Props for ObjProps<'_> {
     }
 }
 
-fn id_of(o: Option<Obj>) -> i64 {
-    o.and_then(|o| o.int_field("ID")).unwrap_or(-1)
+fn id_of(object: Option<Obj>) -> i64 {
+    object.and_then(|o| o.int_field("ID")).unwrap_or(-1)
 }
 
 fn objs<'s>(object: Obj<'s>) -> impl Iterator<Item = Obj<'s>> + 's {
@@ -154,9 +159,9 @@ impl Ctx {
     /// Indexes the fields of every `Tabela` in `items`.
     pub fn build(items: &[Obj]) -> Self {
         let mut field_slots = HashMap::new();
-        for t in items.iter().filter(|o| o.simple_name() == "Tabela") {
-            let tid = t.int_field("ID").unwrap_or(-1);
-            if let Some(list) = t.obj_field("Campos") {
+        for table in items.iter().filter(|o| o.simple_name() == "Tabela") {
+            let tid = table.int_field("ID").unwrap_or(-1);
+            if let Some(list) = table.obj_field("Campos") {
                 for (i, object) in objs(list).enumerate() {
                     field_slots.insert(object.handle, (tid, i as i64));
                 }
@@ -168,13 +173,14 @@ impl Ctx {
     fn field_indexes(&self, list: Option<Obj>) -> (Vec<i64>, Option<i64>) {
         let mut table = None;
         let idx = list
-            .map(|l| {
-                l.list()
+            .map(|collection| {
+                collection
+                    .list()
                     .iter()
                     .map(
-                        |v| match v.as_handle().and_then(|h| self.field_slots.get(&h)) {
-                            Some((t, i)) => {
-                                table = Some(*t);
+                        |value| match value.as_handle().and_then(|h| self.field_slots.get(&h)) {
+                            Some((table_id, i)) => {
+                                table = Some(*table_id);
                                 *i
                             }
                             None => -1,
@@ -203,25 +209,28 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
             let pts: Vec<Obj> = objs(pts).collect();
             it.points = pts
                 .iter()
-                .map(|p| {
-                    let g = |k| p.int_field(k).unwrap_or(0) as f32;
-                    Point::new(g("left") + g("width") / 2.0, g("top") + g("height") / 2.0)
+                .map(|vertex| {
+                    let value_of = |k| vertex.int_field(k).unwrap_or(0) as f32;
+                    Point::new(
+                        value_of("left") + value_of("width") / 2.0,
+                        value_of("top") + value_of("height") / 2.0,
+                    )
                 })
                 .collect();
-            if let (Some(a), Some(b)) = (pts.first(), pts.last()) {
-                it.ends = Some((id_of(a.obj_field("em")), id_of(b.obj_field("em"))));
+            if let (Some(first), Some(last)) = (pts.first(), pts.last()) {
+                it.ends = Some((id_of(first.obj_field("em")), id_of(last.obj_field("em"))));
             }
         }
-        for f in ["Card", "CardA", "CardB", "texto"] {
-            if let Some(c) = object.obj_field(f) {
-                it.children.push(item_of(c, ctx));
+        for field in ["Card", "CardA", "CardB", "texto"] {
+            if let Some(child) = object.obj_field(field) {
+                it.children.push(item_of(child, ctx));
             }
         }
     }
 
     if class == "EntidadeAssociativa" {
-        if let Some(r) = object.obj_field("interno") {
-            it.children.push(item_of(r, ctx));
+        if let Some(inner) = object.obj_field("interno") {
+            it.children.push(item_of(inner, ctx));
         }
     }
 
@@ -246,25 +255,25 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
     }
 
     if class == "Texto" {
-        let l = id_of(object.obj_field("LinhaMestre"));
-        if l > 0 {
-            it.bound_line = Some(l);
+        let master_line = id_of(object.obj_field("LinhaMestre"));
+        if master_line > 0 {
+            it.bound_line = Some(master_line);
         }
     }
 
     if class == "Tabela" {
         if let Some(list) = object.obj_field("Campos") {
             it.fields = objs(list)
-                .map(|c| Field {
-                    name: c.str_field("texto").unwrap_or("").to_string(),
-                    data_type: c.str_field("tipo").unwrap_or("").to_string(),
-                    complement: c.str_field("complemento").unwrap_or("").to_string(),
-                    primary_key: c.bool_field("key").unwrap_or(false),
-                    foreign_key: c.bool_field("fkey").unwrap_or(false),
-                    unique: c.bool_field("Unique").unwrap_or(false),
-                    separator: c.bool_field("separador").unwrap_or(false),
-                    notes: c.str_field("observacao").unwrap_or("").to_string(),
-                    dictionary: c.str_field("dicionario").unwrap_or("").to_string(),
+                .map(|field| Field {
+                    name: field.str_field("texto").unwrap_or("").to_string(),
+                    data_type: field.str_field("tipo").unwrap_or("").to_string(),
+                    complement: field.str_field("complemento").unwrap_or("").to_string(),
+                    primary_key: field.bool_field("key").unwrap_or(false),
+                    foreign_key: field.bool_field("fkey").unwrap_or(false),
+                    unique: field.bool_field("Unique").unwrap_or(false),
+                    separator: field.bool_field("separador").unwrap_or(false),
+                    notes: field.str_field("observacao").unwrap_or("").to_string(),
+                    dictionary: field.str_field("dicionario").unwrap_or("").to_string(),
                     depth: 0,
                     collapsed: false,
                 })
@@ -272,15 +281,16 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
         }
         if let Some(list) = object.obj_field("Constraints") {
             it.constraints = objs(list)
-                .map(|c| {
-                    let kind = c
+                .map(|constraint| {
+                    let kind = constraint
                         .field("tipo")
                         .and_then(|v| object.stream.str(v))
                         .and_then(enum_ordinal)
                         .unwrap_or(0);
-                    let (source, source_table) = ctx.field_indexes(c.obj_field("camposDeOrigem"));
-                    let (target, _) = ctx.field_indexes(c.obj_field("camposDeDestino"));
-                    let ref_table = c
+                    let (source, source_table) =
+                        ctx.field_indexes(constraint.obj_field("camposDeOrigem"));
+                    let (target, _) = ctx.field_indexes(constraint.obj_field("camposDeDestino"));
+                    let ref_table = constraint
                         .obj_field("constraintOrigem")
                         .and_then(|co| co.obj_field("tabela"))
                         .and_then(|t| t.int_field("ID"))
@@ -292,14 +302,22 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
                     };
                     RawConstraint {
                         kind,
-                        name: c.str_field("nome").unwrap_or("").to_string(),
-                        named: c.bool_field("nomeada").unwrap_or(false),
+                        name: constraint.str_field("nome").unwrap_or("").to_string(),
+                        named: constraint.bool_field("nomeada").unwrap_or(false),
                         local_fields: local,
                         ref_table: if kind == 2 { ref_table } else { None },
                         ref_fields: refs,
-                        line: c.obj_field("ligacao").and_then(|l| l.int_field("ID")),
-                        on_update: c.str_field("ddlOnUpdate").unwrap_or("").to_string(),
-                        on_delete: c.str_field("ddlOnDelete").unwrap_or("").to_string(),
+                        line: constraint
+                            .obj_field("ligacao")
+                            .and_then(|l| l.int_field("ID")),
+                        on_update: constraint
+                            .str_field("ddlOnUpdate")
+                            .unwrap_or("")
+                            .to_string(),
+                        on_delete: constraint
+                            .str_field("ddlOnDelete")
+                            .unwrap_or("")
+                            .to_string(),
                     }
                 })
                 .collect();
@@ -309,9 +327,9 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
     if class == "Legenda" {
         if let Some(list) = object.obj_field("Itens") {
             it.legend = objs(list)
-                .map(|i| LegendItem {
-                    text: i.str_field("texto").unwrap_or("").to_string(),
-                    color: i
+                .map(|entry| LegendItem {
+                    text: entry.str_field("texto").unwrap_or("").to_string(),
+                    color: entry
                         .obj_field("cor")
                         .and_then(|c| c.int_field("value"))
                         .map(|v| Color::from_argb(v as i32)),
@@ -363,11 +381,11 @@ pub fn read_root<'s>(object: Obj<'s>) -> (Brm3Diagram, Vec<Item<'s>>) {
     let ctx = Ctx::build(&all);
     let items = all
         .into_iter()
-        .filter(|o| {
-            let text = o.simple_name();
+        .filter(|item| {
+            let text = item.simple_name();
             text != "InfoDiagrama"
                 && !is_nested_class(text)
-                && !(text == "Relacionamento" && o.obj_field("principal").is_some())
+                && !(text == "Relacionamento" && item.obj_field("principal").is_some())
         })
         .map(|o| item_of(o, &ctx))
         .collect();

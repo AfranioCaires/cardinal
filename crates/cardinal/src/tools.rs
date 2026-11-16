@@ -247,15 +247,15 @@ pub fn paint_glyph(
     _cx: &mut App,
 ) {
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let k = w.min(h) / 18.0;
-    let x0 = f32::from(bounds.origin.x) + (w - 18.0 * k) / 2.0;
-    let y0 = f32::from(bounds.origin.y) + (h - 18.0 * k) / 2.0;
-    let p = |x: f32, y: f32| point(px(x0 + x * k), px(y0 + y * k));
+    let scale = w.min(h) / 18.0;
+    let x0 = f32::from(bounds.origin.x) + (w - 18.0 * scale) / 2.0;
+    let y0 = f32::from(bounds.origin.y) + (h - 18.0 * scale) / 2.0;
+    let at = |x: f32, y: f32| point(px(x0 + x * scale), px(y0 + y * scale));
     let stroke = |pts: &[(f32, f32)], closed: bool, window: &mut Window| {
         let mut pb = PathBuilder::stroke(px(1.5));
-        pb.move_to(p(pts[0].0, pts[0].1));
-        for q in &pts[1..] {
-            pb.line_to(p(q.0, q.1));
+        pb.move_to(at(pts[0].0, pts[0].1));
+        for corner in &pts[1..] {
+            pb.line_to(at(corner.0, corner.1));
         }
         if closed {
             pb.close();
@@ -266,20 +266,20 @@ pub fn paint_glyph(
     };
     let fill = |pts: &[(f32, f32)], window: &mut Window| {
         let mut pb = PathBuilder::fill();
-        pb.move_to(p(pts[0].0, pts[0].1));
-        for q in &pts[1..] {
-            pb.line_to(p(q.0, q.1));
+        pb.move_to(at(pts[0].0, pts[0].1));
+        for corner in &pts[1..] {
+            pb.line_to(at(corner.0, corner.1));
         }
         pb.close();
         if let Ok(path) = pb.build() {
             window.paint_path(path, color);
         }
     };
-    let circle = |cx: f32, cy: f32, r: f32, filled: bool, window: &mut Window| {
+    let circle = |cx: f32, cy: f32, radius: f32, filled: bool, window: &mut Window| {
         let pts: Vec<(f32, f32)> = (0..20)
             .map(|i| {
-                let a = i as f32 / 20.0 * std::f32::consts::TAU;
-                (cx + r * a.cos(), cy + r * a.sin())
+                let angle = i as f32 / 20.0 * std::f32::consts::TAU;
+                (cx + radius * angle.cos(), cy + radius * angle.sin())
             })
             .collect();
         if filled {
@@ -500,29 +500,29 @@ mod tests {
 
     #[test]
     fn shape_digits_count_the_shapes_on_the_rail() {
-        for k in [
+        for kind in [
             DiagramKind::SystemDesign,
             DiagramKind::Dfd,
             DiagramKind::Flowchart,
         ] {
-            let keys: Vec<&str> = Tool::for_kind(k)
+            let keys: Vec<&str> = Tool::for_kind(kind)
                 .into_iter()
                 .filter(|t| matches!(t, Tool::Shape(_)))
                 .map(Tool::key)
                 .collect();
-            for (n, key) in keys.iter().enumerate().take(DIGITS.len()) {
-                assert_eq!(*key, DIGITS[n], "{k:?}");
+            for (index, key) in keys.iter().enumerate().take(DIGITS.len()) {
+                assert_eq!(*key, DIGITS[index], "{kind:?}");
             }
         }
     }
 
     #[test]
     fn free_boards_draw_arrows_and_lines_instead_of_linking() {
-        for k in [DiagramKind::Free, DiagramKind::Excalidraw] {
-            let tools = Tool::for_kind(k);
+        for kind in [DiagramKind::Free, DiagramKind::Excalidraw] {
+            let tools = Tool::for_kind(kind);
             assert!(tools.contains(&Tool::Arrow) && tools.contains(&Tool::Line));
-            assert!(!tools.contains(&Tool::Link), "{k:?}");
-            assert_eq!(Tool::from_key(k, "a"), Some(Tool::Arrow));
+            assert!(!tools.contains(&Tool::Link), "{kind:?}");
+            assert_eq!(Tool::from_key(kind, "a"), Some(Tool::Arrow));
         }
         let flow = Tool::for_kind(DiagramKind::Flowchart);
         assert!(flow.contains(&Tool::Link) && !flow.contains(&Tool::Arrow));

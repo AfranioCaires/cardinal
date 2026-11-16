@@ -58,7 +58,7 @@ macro_rules! rules {
             pub fn as_str(self) -> &'static str { match self { $(RuleId::$v => $s,)* } }
 
             /// Looks a rule up by the id from [`RuleId::as_str`].
-            pub fn from_str_id(s: &str) -> Option<RuleId> { Self::ALL.iter().copied().find(|r| r.as_str() == s) }
+            pub fn from_str_id(id: &str) -> Option<RuleId> { Self::ALL.iter().copied().find(|r| r.as_str() == id) }
 
             /// Localized short name of the rule.
             pub fn title(self) -> &'static str { match self { $(RuleId::$v => cardinal_i18n::get(concat!("analysis.rules.", $s, ".title")),)* } }

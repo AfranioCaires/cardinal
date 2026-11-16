@@ -141,17 +141,17 @@ pub fn sanitize(text: &str) -> String {
     for ch in text.trim().chars() {
         let mapped = match crate::text::base_letter(ch) {
             '!' => None,
-            c if c.is_ascii_alphanumeric() || c == '_' => Some(c),
+            letter if letter.is_ascii_alphanumeric() || letter == '_' => Some(letter),
             _ => Some('_'),
         };
-        if let Some(m) = mapped {
-            if m == '_' {
+        if let Some(mapped) = mapped {
+            if mapped == '_' {
                 if !last_us {
                     out.push('_');
                 }
                 last_us = true;
             } else {
-                out.push(m);
+                out.push(mapped);
                 last_us = false;
             }
         }
@@ -196,38 +196,38 @@ pub fn convert(src: &Diagram, opts: &Options) -> Conversion {
     cx.rename = naming == 0;
 
     let entities: Vec<&Element> = src.elements.iter().filter(|e| e.kind.is_entity()).collect();
-    for e in &entities {
-        let t = cx.new_table(
-            cx.name(&e.text),
-            Point::new(e.bounds.x, e.bounds.y),
-            vec![e.id],
+    for entity in &entities {
+        let table = cx.new_table(
+            cx.name(&entity.text),
+            Point::new(entity.bounds.x, entity.bounds.y),
+            vec![entity.id],
         );
-        cx.of_entity.insert(e.id, vec![t]);
+        cx.of_entity.insert(entity.id, vec![table]);
         cx.step(
             tr!(
                 "convert.step.entity",
-                entity = e.text,
-                table = cx.tables[t].name
+                entity = entity.text,
+                table = cx.tables[table].name
             ),
-            vec![e.id],
-            vec![t],
+            vec![entity.id],
+            vec![table],
             None,
         );
     }
-    for e in &entities {
-        let Some(t) = cx.table_of(e.id) else {
+    for entity in &entities {
+        let Some(table) = cx.table_of(entity.id) else {
             continue;
         };
         let mut seen = HashSet::new();
-        let tree = attr_tree(src, e.id, &mut seen);
-        convert_attributes(&mut cx, e, t, &tree);
-        hidden_attributes(&mut cx, e, t);
-        if cx.keys(t).is_empty()
-            && !matches!(e.kind, ElementKind::AssociativeEntity)
-            && !is_specialized_child(src, e.id)
+        let tree = attr_tree(src, entity.id, &mut seen);
+        convert_attributes(&mut cx, entity, table, &tree);
+        hidden_attributes(&mut cx, entity, table);
+        if cx.keys(table).is_empty()
+            && !matches!(entity.kind, ElementKind::AssociativeEntity)
+            && !is_specialized_child(src, entity.id)
         {
             cx.errors
-                .push(tr!("convert.error.no_identifier", entity = e.text));
+                .push(tr!("convert.error.no_identifier", entity = entity.text));
         }
     }
 
@@ -239,8 +239,8 @@ pub fn convert(src: &Diagram, opts: &Options) -> Conversion {
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
         .collect();
-    for r in &rels {
-        convert_relationship(&mut cx, r);
+    for relationship in &rels {
+        convert_relationship(&mut cx, relationship);
     }
 
     let accessories: Vec<&Element> = src

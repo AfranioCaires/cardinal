@@ -142,9 +142,9 @@ impl Meta {
     }
 }
 
-const fn node(n: Node) -> Meta {
+const fn node(kind: Node) -> Meta {
     Meta {
-        node: Some(n),
+        node: Some(kind),
         line: None,
         instance: false,
         stereotype: None,
@@ -152,10 +152,10 @@ const fn node(n: Node) -> Meta {
     }
 }
 
-const fn line(l: Line) -> Meta {
+const fn line(kind: Line) -> Meta {
     Meta {
         node: None,
-        line: Some(l),
+        line: Some(kind),
         instance: false,
         stereotype: None,
         group: None,

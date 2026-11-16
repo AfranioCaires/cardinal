@@ -112,31 +112,32 @@ fn realistic_schema() {
 
     let (ue, users) = table(diagram, "users");
     assert_eq!(ue.dictionary, "Registered people");
-    let f = |t: &'_ Table, n: &str| {
-        t.fields
+    let field = |table: &'_ Table, name: &str| {
+        table
+            .fields
             .iter()
-            .find(|f| f.name == n)
+            .find(|f| f.name == name)
             .cloned()
-            .unwrap_or_else(|| panic!("no field {n}"))
+            .unwrap_or_else(|| panic!("no field {name}"))
     };
-    assert_eq!(f(users, "id").data_type, "SERIAL");
-    assert!(f(users, "id").primary_key);
-    assert_eq!(f(users, "email").data_type, "VARCHAR(120)");
-    assert!(f(users, "email").unique);
-    assert_eq!(f(users, "email").dictionary, "Login e-mail");
-    assert_eq!(f(users, "role").data_type, "VARCHAR(5)");
+    assert_eq!(field(users, "id").data_type, "SERIAL");
+    assert!(field(users, "id").primary_key);
+    assert_eq!(field(users, "email").data_type, "VARCHAR(120)");
+    assert!(field(users, "email").unique);
+    assert_eq!(field(users, "email").dictionary, "Login e-mail");
+    assert_eq!(field(users, "role").data_type, "VARCHAR(5)");
     assert!(
-        f(users, "role")
+        field(users, "role")
             .complement
             .contains("CHECK (role IN ('USER', 'admin'))"),
         "{}",
-        f(users, "role").complement
+        field(users, "role").complement
     );
-    assert!(f(users, "created_at")
+    assert!(field(users, "created_at")
         .complement
         .contains("DEFAULT CURRENT_TIMESTAMP"));
-    assert_eq!(f(users, "name").complement, "");
-    assert!(f(users, "email").complement.contains("NOT NULL"));
+    assert_eq!(field(users, "name").complement, "");
+    assert!(field(users, "email").complement.contains("NOT NULL"));
     assert!(users
         .fields
         .iter()
@@ -144,16 +145,20 @@ fn realistic_schema() {
     let selff = fk_to(diagram, users, "users");
     assert_eq!(selff.len(), 1);
     assert_eq!(selff[0].on_delete, "SET NULL");
-    assert!(f(users, "manager_id").foreign_key);
+    assert!(field(users, "manager_id").foreign_key);
 
     let (_, profile) = table(diagram, "Profile");
     let fk = fk_to(diagram, profile, "users");
     assert_eq!(fk.len(), 1);
     assert_eq!(fk[0].on_delete, "CASCADE");
-    assert!(f(profile, "user_id").unique && f(profile, "user_id").foreign_key);
+    assert!(field(profile, "user_id").unique && field(profile, "user_id").foreign_key);
     let card = |line: ElementId, at_b: bool| {
         diagram.elements.iter().find_map(|e| match &e.kind {
-            ElementKind::Cardinality(c) if c.line == Some(line) && c.at_b == at_b => Some(c.card),
+            ElementKind::Cardinality(cardinality)
+                if cardinality.line == Some(line) && cardinality.at_b == at_b =>
+            {
+                Some(cardinality.card)
+            }
             _ => None,
         })
     };
@@ -165,8 +170,8 @@ fn realistic_schema() {
 
     let (_, post) = table(diagram, "Post");
     assert_eq!(fk_to(diagram, post, "users").len(), 1);
-    assert!(f(post, "id").dictionary.contains("uuid()"));
-    assert_eq!(f(post, "id").data_type, "TEXT");
+    assert!(field(post, "id").dictionary.contains("uuid()"));
+    assert_eq!(field(post, "id").data_type, "TEXT");
 
     let (_, join) = table(diagram, "_PostToTag");
     assert_eq!(
@@ -176,8 +181,8 @@ fn realistic_schema() {
             .collect::<Vec<_>>(),
         vec!["A", "B"]
     );
-    assert_eq!(f(join, "A").data_type, "TEXT");
-    assert_eq!(f(join, "B").data_type, "INTEGER");
+    assert_eq!(field(join, "A").data_type, "TEXT");
+    assert_eq!(field(join, "B").data_type, "INTEGER");
     assert_eq!(fk_to(diagram, join, "Post").len(), 1);
     assert_eq!(fk_to(diagram, join, "Tag").len(), 1);
     assert!(
@@ -199,7 +204,7 @@ fn realistic_schema() {
         .constraints
         .iter()
         .any(|c| c.kind == ConstraintKind::Unique && c.fields == vec![1, 0]));
-    assert_eq!(f(en, "grade").data_type, "DECIMAL(4,2)");
+    assert_eq!(field(en, "grade").data_type, "DECIMAL(4,2)");
 
     let suggestion = crate::suggest_conceptual(diagram);
     assert!(suggestion
@@ -211,12 +216,15 @@ fn realistic_schema() {
 
 #[test]
 fn errors_have_lines() {
-    let e = import_prisma("model A {\n  id Int @id\n").unwrap_err();
-    assert!(matches!(e, ReverseError::Syntax { line: 1, .. }), "{e}");
-    let e = import_prisma("datasource db {\n provider = \"sqlite\"\n}\nmodel A {\n  id\n}")
+    let error = import_prisma("model A {\n  id Int @id\n").unwrap_err();
+    assert!(
+        matches!(error, ReverseError::Syntax { line: 1, .. }),
+        "{error}"
+    );
+    let error = import_prisma("datasource db {\n provider = \"sqlite\"\n}\nmodel A {\n  id\n}")
         .unwrap_err();
     assert_eq!(
-        e.to_string(),
+        error.to_string(),
         "Line 5: field \"id\" without a type in model \"A\"."
     );
     let reverse_error = import_prisma("\n\nbogus thing").unwrap_err();
@@ -233,9 +241,9 @@ fn errors_have_lines() {
 #[test]
 fn mysql_provider_types() {
     let imp = import_prisma("datasource db {\n provider = \"mysql\"\n url = \"x\"\n}\nmodel A {\n id Int @id @default(autoincrement())\n s String\n b Boolean @default(true)\n}").unwrap();
-    let (_, a) = table(&imp.diagram, "A");
-    assert_eq!(a.fields[0].data_type, "INT");
-    assert_eq!(a.fields[0].complement, "AUTO_INCREMENT");
-    assert_eq!(a.fields[1].data_type, "VARCHAR(191)");
-    assert_eq!(a.fields[2].complement, "NOT NULL DEFAULT true");
+    let (_, table_a) = table(&imp.diagram, "A");
+    assert_eq!(table_a.fields[0].data_type, "INT");
+    assert_eq!(table_a.fields[0].complement, "AUTO_INCREMENT");
+    assert_eq!(table_a.fields[1].data_type, "VARCHAR(191)");
+    assert_eq!(table_a.fields[2].complement, "NOT NULL DEFAULT true");
 }

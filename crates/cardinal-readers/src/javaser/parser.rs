@@ -35,11 +35,11 @@ const SC_BLOCK_DATA: u8 = 0x08;
 pub fn parse(bytes: &[u8]) -> Result<Stream> {
     // Objects nest as deep as the graph the writer walked (Astah models reach tens of thousands of levels)
     // and the decoder recurses once per level, so it runs on a thread with room for `MAX_DEPTH` levels.
-    std::thread::scope(|s| {
+    std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("javaser".into())
             .stack_size(PARSE_STACK)
-            .spawn_scoped(s, || parse_here(bytes))
+            .spawn_scoped(scope, || parse_here(bytes))
             .map_or_else(
                 |_| parse_here(bytes),
                 |t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
@@ -64,9 +64,9 @@ fn parse_here(bytes: &[u8]) -> Result<Stream> {
     if parser.u16()? != STREAM_MAGIC {
         return Err(SerError::BadMagic);
     }
-    let v = parser.u16()?;
-    if v != STREAM_VERSION {
-        return Err(SerError::BadVersion(v));
+    let version = parser.u16()?;
+    if version != STREAM_VERSION {
+        return Err(SerError::BadVersion(version));
     }
     let mut contents = Vec::new();
     while parser.pos < parser.buf.len() {
@@ -99,8 +99,8 @@ impl<'a> Parser<'a> {
         self.base = self.nodes.len();
     }
 
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self.pos.checked_add(n).ok_or(SerError::Eof(self.pos))?;
+    fn take(&mut self, len: usize) -> Result<&'a [u8]> {
+        let end = self.pos.checked_add(len).ok_or(SerError::Eof(self.pos))?;
         if end > self.buf.len() {
             return Err(SerError::Eof(self.pos));
         }
@@ -149,13 +149,13 @@ impl<'a> Parser<'a> {
         match self.peek()? {
             TC_BLOCKDATA => {
                 self.pos += 1;
-                let n = self.u8()? as usize;
-                Ok(Content::Block(self.take(n)?.to_vec()))
+                let len = self.u8()? as usize;
+                Ok(Content::Block(self.take(len)?.to_vec()))
             }
             TC_BLOCKDATALONG => {
                 self.pos += 1;
-                let n = self.i32()? as usize;
-                Ok(Content::Block(self.take(n)?.to_vec()))
+                let len = self.i32()? as usize;
+                Ok(Content::Block(self.take(len)?.to_vec()))
             }
             _ => Ok(Content::Value(self.object()?)),
         }
@@ -167,9 +167,9 @@ impl<'a> Parser<'a> {
             return Err(SerError::TooDeep(self.pos));
         }
         self.depth += 1;
-        let v = self.nested_object();
+        let result = self.nested_object();
         self.depth -= 1;
-        v
+        result
     }
 
     fn nested_object(&mut self) -> Result<Value> {
@@ -189,16 +189,16 @@ impl<'a> Parser<'a> {
                 Ok(Value::Ref(Handle(idx)))
             }
             TC_STRING => {
-                let h = self.new_handle();
-                let s = self.utf()?;
-                self.nodes[h.0] = Node::Str(s);
-                Ok(Value::Ref(h))
+                let handle = self.new_handle();
+                let text = self.utf()?;
+                self.nodes[handle.0] = Node::Str(text);
+                Ok(Value::Ref(handle))
             }
             TC_LONGSTRING => {
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let text = self.long_utf()?;
-                self.nodes[h.0] = Node::Str(text);
-                Ok(Value::Ref(h))
+                self.nodes[handle.0] = Node::Str(text);
+                Ok(Value::Ref(handle))
             }
             TC_CLASSDESC | TC_PROXYCLASSDESC => {
                 self.pos -= 1;
@@ -206,36 +206,38 @@ impl<'a> Parser<'a> {
             }
             TC_CLASS => {
                 let desc = self.class_desc()?;
-                let h = self.new_handle();
-                self.nodes[h.0] = Node::Class(desc);
-                Ok(Value::Ref(h))
+                let handle = self.new_handle();
+                self.nodes[handle.0] = Node::Class(desc);
+                Ok(Value::Ref(handle))
             }
             TC_ENUM => {
                 let class = self
                     .class_desc()?
                     .ok_or_else(|| SerError::Shape("enum without class".into()))?;
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let name = self.object()?;
                 let constant = self.string_of(&name).unwrap_or_default();
-                self.nodes[h.0] = Node::Enum { class, constant };
-                Ok(Value::Ref(h))
+                self.nodes[handle.0] = Node::Enum { class, constant };
+                Ok(Value::Ref(handle))
             }
             TC_ARRAY => {
                 let class = self
                     .class_desc()?
                     .ok_or_else(|| SerError::Shape("array without class".into()))?;
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let len = self.i32()?.max(0) as usize;
                 let elem = match &self.nodes[class.0] {
-                    Node::ClassDesc(d) => d.name.as_bytes().get(1).copied().unwrap_or(b'L'),
+                    Node::ClassDesc(descriptor) => {
+                        descriptor.name.as_bytes().get(1).copied().unwrap_or(b'L')
+                    }
                     _ => b'L',
                 };
                 let mut items = Vec::with_capacity(len.min(1 << 20));
                 for _ in 0..len {
                     items.push(self.value_of_type(elem)?);
                 }
-                self.nodes[h.0] = Node::Array { class, items };
-                Ok(Value::Ref(h))
+                self.nodes[handle.0] = Node::Array { class, items };
+                Ok(Value::Ref(handle))
             }
             TC_OBJECT => {
                 let class = self
@@ -257,8 +259,8 @@ impl<'a> Parser<'a> {
 
     fn string_of(&self, value: &Value) -> Option<String> {
         match value {
-            Value::Ref(h) => match &self.nodes[h.0] {
-                Node::Str(s) => Some(s.clone()),
+            Value::Ref(handle) => match &self.nodes[handle.0] {
+                Node::Str(text) => Some(text.clone()),
                 _ => None,
             },
             _ => None,
@@ -276,7 +278,7 @@ impl<'a> Parser<'a> {
             TC_CLASSDESC => {
                 let name = self.utf()?;
                 let serial_version_uid = self.i64()?;
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let flags = self.u8()?;
                 let count = self.u16()?;
                 let mut fields = Vec::with_capacity(count as usize);
@@ -297,20 +299,20 @@ impl<'a> Parser<'a> {
                 }
                 self.skip_annotation()?;
                 let super_class = self.class_desc()?;
-                self.nodes[h.0] = Node::ClassDesc(ClassDesc {
+                self.nodes[handle.0] = Node::ClassDesc(ClassDesc {
                     name,
                     serial_version_uid,
                     flags,
                     fields,
                     super_class,
                 });
-                Ok(Some(h))
+                Ok(Some(handle))
             }
             TC_PROXYCLASSDESC => {
                 let handle = self.new_handle();
-                let n = self.i32()?;
+                let count = self.i32()?;
                 let mut ifaces = Vec::new();
-                for _ in 0..n {
+                for _ in 0..count {
                     ifaces.push(self.utf()?);
                 }
                 self.skip_annotation()?;
@@ -349,9 +351,9 @@ impl<'a> Parser<'a> {
         let mut cur = Some(class);
         while let Some(handle) = cur {
             match &self.nodes[handle.0] {
-                Node::ClassDesc(d) => {
+                Node::ClassDesc(descriptor) => {
                     chain.push(handle);
-                    cur = d.super_class;
+                    cur = descriptor.super_class;
                 }
                 _ => {
                     return Err(SerError::Shape(
@@ -363,11 +365,11 @@ impl<'a> Parser<'a> {
         chain.reverse();
 
         let mut out = Vec::with_capacity(chain.len());
-        for h in chain {
-            let Node::ClassDesc(d) = &self.nodes[h.0] else {
+        for handle in chain {
+            let Node::ClassDesc(descriptor) = &self.nodes[handle.0] else {
                 unreachable!()
             };
-            let class_desc = d.clone();
+            let class_desc = descriptor.clone();
             let mut cd = ClassData {
                 class_name: class_desc.name.clone(),
                 fields: Vec::new(),
@@ -382,9 +384,9 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if class_desc.flags & SC_SERIALIZABLE != 0 {
-                for f in &class_desc.fields {
-                    let value = self.value_of_type(f.type_code)?;
-                    cd.fields.push((f.name.clone(), value));
+                for field in &class_desc.fields {
+                    let value = self.value_of_type(field.type_code)?;
+                    cd.fields.push((field.name.clone(), value));
                 }
                 if class_desc.flags & SC_WRITE_METHOD != 0 {
                     cd.annotation = self.annotation()?;
@@ -421,19 +423,19 @@ pub(super) fn decode_modified_utf8(bytes: &[u8]) -> String {
     let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let c = bytes[i];
-        match c {
+        let byte = bytes[i];
+        match byte {
             0x00..=0x7F => {
-                units.push(c as u16);
+                units.push(byte as u16);
                 i += 1;
             }
             0xC0..=0xDF if i + 1 < bytes.len() => {
-                units.push((((c & 0x1F) as u16) << 6) | (bytes[i + 1] & 0x3F) as u16);
+                units.push((((byte & 0x1F) as u16) << 6) | (bytes[i + 1] & 0x3F) as u16);
                 i += 2;
             }
             0xE0..=0xEF if i + 2 < bytes.len() => {
                 units.push(
-                    (((c & 0x0F) as u16) << 12)
+                    (((byte & 0x0F) as u16) << 12)
                         | (((bytes[i + 1] & 0x3F) as u16) << 6)
                         | (bytes[i + 2] & 0x3F) as u16,
                 );

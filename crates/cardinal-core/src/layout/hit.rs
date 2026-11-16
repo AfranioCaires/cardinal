@@ -96,54 +96,54 @@ fn hit_inner(
     let mut order: Vec<&Element> = diagram.elements.iter().filter(pick).collect();
     order.sort_by_key(|e| diagram.layer_index(e));
     order.reverse();
-    for e in order.iter().copied() {
-        if let ElementKind::Cardinality(_) = e.kind {
-            if card_rect(diagram, e).inflate(1.0).contains(point) {
-                return Some(Hit::Element(e.id));
+    for element in order.iter().copied() {
+        if let ElementKind::Cardinality(_) = element.kind {
+            if card_rect(diagram, element).inflate(1.0).contains(point) {
+                return Some(Hit::Element(element.id));
             }
         }
     }
-    for e in order {
-        match &e.kind {
+    for element in order {
+        match &element.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
-                let pts = drawn_route(diagram, e);
+                let pts = drawn_route(diagram, element);
                 if pts
                     .windows(2)
                     .any(|w| dist_segment(point, w[0], w[1]) <= tol)
                 {
-                    return Some(Hit::Element(e.id));
+                    return Some(Hit::Element(element.id));
                 }
             }
-            ElementKind::Table(t) => {
-                let bounds = drawn_bounds(e);
+            ElementKind::Table(table) => {
+                let bounds = drawn_bounds(element);
                 if bounds.contains(point) {
-                    let field = row_at(bounds, point.y).and_then(|r| t.rows().get(r).copied());
+                    let field = row_at(bounds, point.y).and_then(|r| table.rows().get(r).copied());
                     if let Some(i) = field {
-                        return Some(Hit::Field(e.id, i));
+                        return Some(Hit::Field(element.id, i));
                     }
-                    return Some(Hit::Element(e.id));
+                    return Some(Hit::Element(element.id));
                 }
             }
             ElementKind::Attribute(_) => {
-                if e.bounds.inflate(1.0).contains(point) {
-                    return Some(Hit::Element(e.id));
+                if element.bounds.inflate(1.0).contains(point) {
+                    return Some(Hit::Element(element.id));
                 }
             }
             ElementKind::Specialization(_) | ElementKind::Union(_) => {
-                if e.bounds.inflate(tol).contains(point) {
-                    return Some(Hit::Element(e.id));
+                if element.bounds.inflate(tol).contains(point) {
+                    return Some(Hit::Element(element.id));
                 }
             }
             _ => {
-                if crate::shapes::is_container(e) {
+                if crate::shapes::is_container(element) {
                     continue;
                 }
-                if contains_on(e, point)
-                    || (matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
-                        && e.bounds.contains(point))
+                if contains_on(element, point)
+                    || (matches!(element.kind, ElementKind::Text | ElementKind::Legend { .. })
+                        && element.bounds.contains(point))
                 {
-                    return Some(Hit::Element(e.id));
+                    return Some(Hit::Element(element.id));
                 }
             }
         }

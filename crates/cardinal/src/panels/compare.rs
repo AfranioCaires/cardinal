@@ -48,16 +48,16 @@ impl Workspace {
             self.compare = None;
             return div().into_any_element();
         };
-        if let Some(c) = self.compare.as_mut().filter(|c| c.rev != rev) {
-            c.refresh(&now, rev);
+        if let Some(compare) = self.compare.as_mut().filter(|c| c.rev != rev) {
+            compare.refresh(&now, rev);
         }
-        if let Some(c) = self.compare.as_mut().filter(|c| c.migration) {
-            c.prepare_script(&now, rev);
+        if let Some(compare) = self.compare.as_mut().filter(|c| c.migration) {
+            compare.prepare_script(&now, rev);
         }
-        let Some(c) = &self.compare else {
+        let Some(compare) = &self.compare else {
             return div().into_any_element();
         };
-        let hover: HashSet<_> = c.hover.into_iter().collect();
+        let hover: HashSet<_> = compare.hover.into_iter().collect();
         let paint = Paint {
             tokens,
             highlight: &hover,
@@ -65,7 +65,8 @@ impl Workspace {
             keep_ink: true,
         };
         let marks = |d: &Diagram, keep: fn(&Change) -> bool| -> Vec<Prim> {
-            c.changes
+            compare
+                .changes
                 .iter()
                 .filter(|ch| keep(ch))
                 .filter_map(|ch| {
@@ -86,17 +87,17 @@ impl Workspace {
                 })
                 .collect()
         };
-        let mut left = scene::build(&c.before, &paint);
-        left.extend(marks(&c.before, |ch| !matches!(ch, Change::Added(_))));
+        let mut left = scene::build(&compare.before, &paint);
+        left.extend(marks(&compare.before, |ch| !matches!(ch, Change::Added(_))));
         let mut right = scene::build(&now, &paint);
         right.extend(marks(&now, |ch| !matches!(ch, Change::Removed(_))));
-        let source = c.source.label(&project);
+        let source = compare.source.label(&project);
         let before_pane = Self::compare_pane(
             tokens,
             true,
             left,
-            c.before.clone(),
-            c.lview.clone(),
+            compare.before.clone(),
+            compare.lview.clone(),
             tr!("compare.pane_before", source = source),
             cx,
         );
@@ -105,17 +106,17 @@ impl Workspace {
             false,
             right,
             now.clone(),
-            c.rview.clone(),
+            compare.rview.clone(),
             tr!("compare.pane_now").to_string(),
             cx,
         );
-        let middle = if c.migration {
-            Self::compare_migration(tokens, c, cx).into_any_element()
+        let middle = if compare.migration {
+            Self::compare_migration(tokens, compare, cx).into_any_element()
         } else {
-            Self::compare_list(tokens, c, &now, cx).into_any_element()
+            Self::compare_list(tokens, compare, &now, cx).into_any_element()
         };
-        let migratable = migration::migratable(&c.before, &now);
-        let top = Self::compare_header(tokens, c, source, &project, migratable, cx);
+        let migratable = migration::migratable(&compare.before, &now);
+        let top = Self::compare_header(tokens, compare, source, &project, migratable, cx);
         div()
             .flex_1()
             .min_h(px(0.0))
@@ -148,15 +149,15 @@ impl Workspace {
 
     fn compare_header(
         tokens: &Tokens,
-        c: &Compare,
+        compare: &Compare,
         source: String,
         project: &cardinal_core::project::Project,
         migratable: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let picked = c.picked.len();
-        let script_label =
-            [tr!("compare.migration_show"), tr!("compare.migration_hide")][c.migration as usize];
+        let picked = compare.picked.len();
+        let script_label = [tr!("compare.migration_show"), tr!("compare.migration_hide")]
+            [compare.migration as usize];
         let mut menu = ui::popover(tokens)
             .id("cmp-sources")
             .absolute()
@@ -168,8 +169,8 @@ impl Workspace {
             .py(px(4.0))
             .flex()
             .flex_col();
-        for (i, s) in c.sources.iter().enumerate() {
-            let s2 = s.clone();
+        for (i, source) in compare.sources.iter().enumerate() {
+            let s2 = source.clone();
             menu = menu.child(
                 div()
                     .id(SharedString::from(format!("cmp-src-{i}")))
@@ -178,8 +179,10 @@ impl Workspace {
                     .text_size(px(12.5))
                     .cursor_pointer()
                     .hover(|d| d.bg(tokens.hover))
-                    .when(*s == c.source, |d| d.font_weight(FontWeight::SEMIBOLD))
-                    .child(SharedString::from(s.label(project)))
+                    .when(*source == compare.source, |d| {
+                        d.font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .child(SharedString::from(source.label(project)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let sources = this
                             .compare
@@ -200,8 +203,8 @@ impl Workspace {
                 .hover(|d| d.bg(tokens.hover))
                 .child(tr!("compare.source_file"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(c) = &mut this.compare {
-                        c.menu_open = false;
+                    if let Some(compare) = &mut this.compare {
+                        compare.menu_open = false;
                     }
                     this.compare_file(cx);
                 })),
@@ -211,14 +214,14 @@ impl Workspace {
             .child(
                 ui::button(tokens, "cmp-source", format!("{source}  ▾"), Kind::Quiet).on_click(
                     cx.listener(|this, _, _, cx| {
-                        if let Some(c) = &mut this.compare {
-                            c.menu_open = !c.menu_open;
+                        if let Some(compare) = &mut this.compare {
+                            compare.menu_open = !compare.menu_open;
                         }
                         cx.notify();
                     }),
                 ),
             )
-            .when(c.menu_open, |d| d.child(menu));
+            .when(compare.menu_open, |d| d.child(menu));
         div()
             .h(px(44.0))
             .flex_none()
@@ -256,8 +259,8 @@ impl Workspace {
                         d.child(
                             ui::button(tokens, "cmp-migration", script_label, Kind::Quiet)
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(c) = &mut this.compare {
-                                        c.migration = !c.migration;
+                                    if let Some(compare) = &mut this.compare {
+                                        compare.migration = !compare.migration;
                                     }
                                     cx.notify();
                                 })),
@@ -349,11 +352,11 @@ impl Workspace {
                     .child(
                         canvas(
                             |_, _, _| {},
-                            move |b, _, window, cx| {
-                                let view = crate::panels::review::fit_view(&diagram, b);
+                            move |bounds, _, window, cx| {
+                                let view = crate::panels::review::fit_view(&diagram, bounds);
                                 cell.set(Some(view));
                                 window.with_content_mask(
-                                    Some(gpui::ContentMask { bounds: b }),
+                                    Some(gpui::ContentMask { bounds }),
                                     |window| paint::paint(&prims, &view, window, cx),
                                 );
                             },

@@ -33,36 +33,36 @@ fn indexes(names: &[String], want: &[String]) -> Option<Vec<usize>> {
 
 fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
     match &mut diagram.get_mut(id)?.kind {
-        ElementKind::Table(t) => Some(t),
+        ElementKind::Table(table) => Some(table),
         _ => None,
     }
 }
 
 fn table_name(diagram: &Diagram, key: &BTreeSet<String>) -> String {
     let base = key.iter().cloned().collect::<Vec<_>>().join("_");
-    let taken = |n: &str| {
+    let taken = |candidate: &str| {
         diagram
             .elements
             .iter()
-            .any(|e| e.table().is_some() && e.text.eq_ignore_ascii_case(n))
+            .any(|e| e.table().is_some() && e.text.eq_ignore_ascii_case(candidate))
     };
     let mut name = base.clone();
-    let mut n = 1;
+    let mut suffix = 1;
     while taken(&name) {
-        n += 1;
-        name = format!("{base}_{n}");
+        suffix += 1;
+        name = format!("{base}_{suffix}");
     }
     name
 }
 
 fn repoint_line(diagram: &mut Diagram, line: Option<ElementId>, from: ElementId, to: ElementId) {
-    let Some(l) = line
+    let Some(link) = line
         .and_then(|l| diagram.get_mut(l))
         .and_then(Element::line_mut)
     else {
         return;
     };
-    for end in [&mut l.a, &mut l.line_end] {
+    for end in [&mut link.a, &mut link.line_end] {
         if end.element == Some(from) {
             end.element = Some(to);
         }
@@ -88,11 +88,11 @@ pub fn apply_decomposition(
         return Err(tr!("analysis.decompose.already_3nf").into());
     }
     let old_names = names_of(&t0);
-    for a in rels.iter().flat_map(|r| r.attrs.iter()) {
-        if !old_names.contains(a) {
+    for attr in rels.iter().flat_map(|r| r.attrs.iter()) {
+        if !old_names.contains(attr) {
             return Err(tr!(
                 "analysis.decompose.unknown_column",
-                column = a,
+                column = attr,
                 table = orig.text
             ));
         }
@@ -142,9 +142,9 @@ pub fn apply_decomposition(
                 element.bounds.w.max(w),
                 h,
             );
-            if let ElementKind::Table(t) = &mut element.kind {
-                t.fields = fields;
-                t.constraints.clear();
+            if let ElementKind::Table(main_table) = &mut element.kind {
+                main_table.fields = fields;
+                main_table.constraints.clear();
             }
             planned.push(Planned {
                 id: table,
@@ -172,11 +172,11 @@ pub fn apply_decomposition(
         });
     }
 
-    for p in &planned {
+    for plan in &planned {
         let fields: Vec<usize> =
-            indexes(&p.names, &p.key.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
-        if let (Some(t), false) = (table_mut(diagram, p.id), fields.is_empty()) {
-            t.constraints.push(Constraint {
+            indexes(&plan.names, &plan.key.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
+        if let (Some(planned_table), false) = (table_mut(diagram, plan.id), fields.is_empty()) {
+            planned_table.constraints.push(Constraint {
                 kind: ConstraintKind::PrimaryKey,
                 fields,
                 ..Default::default()
@@ -191,34 +191,34 @@ pub fn apply_decomposition(
             .find(|&i| indexes(&planned[i].names, cols).is_some())
     };
     let mut dead_lines = Vec::new();
-    for c in t0
+    for constraint in t0
         .constraints
         .iter()
         .filter(|c| c.kind != ConstraintKind::PrimaryKey)
     {
-        let cols: Vec<String> = c
+        let cols: Vec<String> = constraint
             .fields
             .iter()
             .filter_map(|&i| old_names.get(i).cloned())
             .collect();
         let Some(i) = holder(&cols) else {
-            dead_lines.extend(c.line);
+            dead_lines.extend(constraint.line);
             continue;
         };
         let target = planned[i].id;
         let fields = indexes(&planned[i].names, &cols).unwrap_or_default();
-        if c.kind == ConstraintKind::ForeignKey {
-            repoint_line(diagram, c.line, table, target);
+        if constraint.kind == ConstraintKind::ForeignKey {
+            repoint_line(diagram, constraint.line, table, target);
         }
-        if let Some(t) = table_mut(diagram, target) {
-            for &f in &fields {
-                if c.kind == ConstraintKind::ForeignKey {
-                    t.fields[f].foreign_key = true;
+        if let Some(target_table) = table_mut(diagram, target) {
+            for &field in &fields {
+                if constraint.kind == ConstraintKind::ForeignKey {
+                    target_table.fields[field].foreign_key = true;
                 }
             }
-            t.constraints.push(Constraint {
+            target_table.constraints.push(Constraint {
                 fields,
-                ..c.clone()
+                ..constraint.clone()
             });
         }
     }
@@ -230,28 +230,29 @@ pub fn apply_decomposition(
         .map(|e| e.id)
         .collect();
     for oid in others {
-        let Some(t) = table_mut(diagram, oid) else {
+        let Some(other_table) = table_mut(diagram, oid) else {
             continue;
         };
         let mut moves = Vec::new();
-        t.constraints.retain_mut(|c| {
-            if c.references != Some(table) {
+        other_table.constraints.retain_mut(|constraint| {
+            if constraint.references != Some(table) {
                 return true;
             }
-            let cols: Vec<String> = c
+            let cols: Vec<String> = constraint
                 .referenced_fields
                 .iter()
                 .filter_map(|&i| old_names.get(i).cloned())
                 .collect();
             match holder(&cols) {
                 Some(i) => {
-                    c.references = Some(planned[i].id);
-                    c.referenced_fields = indexes(&planned[i].names, &cols).unwrap_or_default();
-                    moves.push((c.line, planned[i].id));
+                    constraint.references = Some(planned[i].id);
+                    constraint.referenced_fields =
+                        indexes(&planned[i].names, &cols).unwrap_or_default();
+                    moves.push((constraint.line, planned[i].id));
                     true
                 }
                 None => {
-                    dead_lines.extend(c.line);
+                    dead_lines.extend(constraint.line);
                     false
                 }
             }
@@ -261,19 +262,19 @@ pub fn apply_decomposition(
         }
     }
 
-    for a in 0..planned.len() {
-        for b in 0..planned.len() {
-            if a == b || planned[b].key.is_empty() || planned[a].key == planned[b].key {
+    for i in 0..planned.len() {
+        for j in 0..planned.len() {
+            if i == j || planned[j].key.is_empty() || planned[i].key == planned[j].key {
                 continue;
             }
-            let key: Vec<String> = planned[b].key.iter().cloned().collect();
+            let key: Vec<String> = planned[j].key.iter().cloned().collect();
             let (Some(local), Some(remote)) = (
-                indexes(&planned[a].names, &key),
-                indexes(&planned[b].names, &key),
+                indexes(&planned[i].names, &key),
+                indexes(&planned[j].names, &key),
             ) else {
                 continue;
             };
-            let (child, parent) = (planned[a].id, planned[b].id);
+            let (child, parent) = (planned[i].id, planned[j].id);
             let fk = Constraint {
                 fields: local,
                 referenced_fields: remote,

@@ -18,15 +18,15 @@ pub(super) fn create_added_table(
 ) -> (String, TableDdl) {
     let td = cn.table_ddl(element, table, problems);
     let mut create = String::new();
-    for b in &td.before {
-        create.push_str(b);
+    for statement in &td.before {
+        create.push_str(statement);
         create.push('\n');
     }
     create.push_str(&td.create);
     (create, td)
 }
 
-/// Finds the column called `name`, skipping separators, and returns it with its index in `t.fields`.
+/// Finds the column called `name`, skipping separators, and returns it with its index in `table.fields`.
 pub(super) fn field_named<'t>(table: &'t Table, name: &str) -> Option<(usize, &'t Field)> {
     table
         .fields
@@ -80,7 +80,7 @@ pub(super) fn pg_default_key_name(
 pub(super) fn drop_key(
     ctx: &Ctx,
     element: &Element,
-    t: &Table,
+    table: &Table,
     constraint: &Constraint,
     problems: &mut Vec<Problem>,
 ) -> String {
@@ -89,29 +89,29 @@ pub(super) fn drop_key(
         Dialect::MySql => match constraint.kind {
             ConstraintKind::PrimaryKey => format!("ALTER TABLE {tref} DROP PRIMARY KEY"),
             _ => {
-                let n = if constraint.name.is_empty() {
+                let name = if constraint.name.is_empty() {
                     ctx.col(
                         constraint
                             .fields
                             .first()
-                            .and_then(|&i| t.fields.get(i))
+                            .and_then(|&i| table.fields.get(i))
                             .map(|f| f.name.as_str())
                             .unwrap_or(""),
                     )
                 } else {
                     ctx.cname(&constraint.name)
                 };
-                format!("ALTER TABLE {tref} DROP INDEX {n}")
+                format!("ALTER TABLE {tref} DROP INDEX {name}")
             }
         },
         _ => {
-            let n = match ctx.key_name(&element.text, t, constraint) {
-                Some(n) => n,
+            let name = match ctx.key_name(&element.text, table, constraint) {
+                Some(name) => name,
                 None if ctx.dialect == Dialect::PostgreSql => {
-                    pg_default_key_name(ctx, &element.text, t, constraint)
+                    pg_default_key_name(ctx, &element.text, table, constraint)
                 }
                 None => {
-                    let text = ctx.cname(&ctx.generated_key_name(&element.text, t, constraint));
+                    let text = ctx.cname(&ctx.generated_key_name(&element.text, table, constraint));
                     problem(
                         problems,
                         element.id,
@@ -125,12 +125,12 @@ pub(super) fn drop_key(
                     text
                 }
             };
-            format!("ALTER TABLE {tref} DROP CONSTRAINT {n}")
+            format!("ALTER TABLE {tref} DROP CONSTRAINT {name}")
         }
     }
 }
 
-/// Statement that adds primary or unique constraint `c`, named when [`Ctx::key_name`] yields a name.
+/// Statement that adds primary or unique constraint `constraint`, named when [`Ctx::key_name`] yields a name.
 pub(super) fn add_key(
     ctx: &Ctx,
     element: &Element,
@@ -144,8 +144,8 @@ pub(super) fn add_key(
     };
     let tref = ctx.table(&element.text);
     match ctx.key_name(&element.text, table, constraint) {
-        Some(n) => format!(
-            "ALTER TABLE {tref} ADD CONSTRAINT {n} {what} {}",
+        Some(name) => format!(
+            "ALTER TABLE {tref} ADD CONSTRAINT {name} {what} {}",
             ctx.cols(table, &constraint.fields)
         ),
         None => format!(

@@ -16,7 +16,7 @@ fn generated(element: &Element, routed: bool) -> StyleMap {
             }
             return style_map;
         }
-        ElementKind::Line(l) if path_of(l, routed) == LinePath::Orthogonal => {
+        ElementKind::Line(line) if path_of(line, routed) == LinePath::Orthogonal => {
             return StyleMap::parse(
                 "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;",
             );
@@ -40,8 +40,12 @@ fn base(element: &Element, routed: bool) -> StyleMap {
         .get(crate::keys::STYLE)
         .map(|s| StyleMap::parse(s));
     match (&element.kind, preserved) {
-        (ElementKind::Shape { shape }, Some(p)) if codec::shape_for(&p).0 == shape => p,
-        (ElementKind::Line(_) | ElementKind::Group, Some(p)) => p,
+        (ElementKind::Shape { shape }, Some(preserved))
+            if codec::shape_for(&preserved).0 == shape =>
+        {
+            preserved
+        }
+        (ElementKind::Line(_) | ElementKind::Group, Some(preserved)) => preserved,
         _ => generated(element, routed),
     }
 }
@@ -115,8 +119,8 @@ pub(crate) fn style_for(element: &Element, routed: bool) -> StyleMap {
         style_map.remove("container");
     }
     if let ElementKind::Line(line) = &element.kind {
-        let (d, _) = decor(&style_map);
-        apply_line(&mut style_map, line, &d);
+        let (line_decor, _) = decor(&style_map);
+        apply_line(&mut style_map, line, &line_decor);
         apply_shape(
             &mut style_map,
             path_of(line, routed),
@@ -129,7 +133,7 @@ pub(crate) fn style_for(element: &Element, routed: bool) -> StyleMap {
 
 fn set_color(style_map: &mut StyleMap, key: &str, cur: Option<cardinal_core::Color>) {
     match cur {
-        Some(c) => style_map.set(key, format_color(c)),
+        Some(color) => style_map.set(key, format_color(color)),
         None => style_map.remove(key),
     }
 }
@@ -140,16 +144,16 @@ fn apply_style(style_map: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool
         ("strokeColor", cur.border, dec.border),
         ("fontColor", cur.text_color, dec.text_color),
     ];
-    for (key, c, d) in pairs {
-        if c != d {
-            set_color(style_map, key, c);
+    for (key, current, decoded) in pairs {
+        if current != decoded {
+            set_color(style_map, key, current);
         }
     }
     if cur.gradient != dec.gradient {
         match cur.gradient {
-            Some(g) => {
-                style_map.set("fillColor", format_color(g.start));
-                style_map.set("gradientColor", format_color(g.end));
+            Some(gradient) => {
+                style_map.set("fillColor", format_color(gradient.start));
+                style_map.set("gradientColor", format_color(gradient.end));
             }
             None => style_map.remove("gradientColor"),
         }
@@ -157,7 +161,7 @@ fn apply_style(style_map: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool
     if cur.alpha != dec.alpha {
         style_map.remove("fillOpacity");
         match cur.alpha {
-            Some(a) => style_map.set("opacity", num(a * 100.0)),
+            Some(alpha) => style_map.set("opacity", num(alpha * 100.0)),
             None => style_map.remove("opacity"),
         }
     }
@@ -180,10 +184,10 @@ fn apply_style(style_map: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool
     }
     if rounded && cur.corner_radius != dec.corner_radius {
         match cur.corner_radius {
-            Some(r) => {
+            Some(radius) => {
                 style_map.set("rounded", "1");
                 style_map.set("absoluteArcSize", "1");
-                style_map.set("arcSize", num(r * 2.0));
+                style_map.set("arcSize", num(radius * 2.0));
             }
             None => {
                 style_map.remove("absoluteArcSize");
@@ -224,7 +228,7 @@ fn apply_line(style_map: &mut StyleMap, line: &Line, decor: &Decor) {
         });
         style_map.set(arrow_key, name);
         match fill {
-            Some(f) => style_map.set(fill_key, f),
+            Some(value) => style_map.set(fill_key, value),
             None => style_map.remove(fill_key),
         }
     }

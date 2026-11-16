@@ -12,9 +12,9 @@ pub(super) fn collection(cx: &mut Ctx, element: &Element, tb: &Table, style: &St
     frame(cx, element, style);
     let Style { tc, bounds: b, .. } = *style;
     let muted = muted(cx, element, style);
-    for (r, i) in tb.rows().into_iter().enumerate() {
+    for (position, i) in tb.rows().into_iter().enumerate() {
         let field = &tb.fields[i];
-        let y = cardinal_core::layout::row_top(b, r);
+        let y = cardinal_core::layout::row_top(b, position);
         let x = b.x + 8.0 + field.depth as f32 * NEST_INDENT;
         if has_children(&tb.fields, i) {
             disclosure(

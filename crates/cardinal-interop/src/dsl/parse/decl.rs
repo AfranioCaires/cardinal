@@ -14,7 +14,7 @@ impl P {
         let pos = self.pos();
         self.bump();
         let kind = match self.peek() {
-            Tok::Ident(s) => match keyword(s).as_str() {
+            Tok::Ident(word) => match keyword(word).as_str() {
                 "conceptual" => Some(DiagramKind::Conceptual),
                 "logical" => Some(DiagramKind::Logical),
                 _ => None,
@@ -35,15 +35,15 @@ impl P {
         }
         header.kind = Some((kind, pos));
         match self.peek().clone() {
-            Tok::Str(s) => {
+            Tok::Str(name) => {
                 self.bump();
-                header.name = Some(s);
+                header.name = Some(name);
             }
-            Tok::Ident(s)
-                if !matches!(keyword(&s).as_str(), "author" | "note") && !self.at_decl() =>
+            Tok::Ident(name)
+                if !matches!(keyword(&name).as_str(), "author" | "note") && !self.at_decl() =>
             {
                 self.bump();
-                header.name = Some(s);
+                header.name = Some(name);
             }
             _ => {}
         }
@@ -64,21 +64,21 @@ impl P {
     }
 
     /// Parses one top-level declaration into `m`, dispatching on its keyword.
-    pub(super) fn decl(&mut self, m: &mut Model) -> R<()> {
+    pub(super) fn decl(&mut self, model: &mut Model) -> R<()> {
         let pos = self.pos();
         let kw = match self.peek() {
-            Tok::Ident(s) => keyword(s),
+            Tok::Ident(word) => keyword(word),
             _ => {
-                let f = self.found();
-                return self.err(tr!("interop.dsl.expected_declaration", found = f));
+                let found = self.found();
+                return self.err(tr!("interop.dsl.expected_declaration", found = found));
             }
         };
         let decl = match kw.as_str() {
             "model" => {
-                let mut header = std::mem::take(&mut m.header);
-                let r = self.header(&mut header);
-                m.header = header;
-                return r;
+                let mut header = std::mem::take(&mut model.header);
+                let result = self.header(&mut header);
+                model.header = header;
+                return result;
             }
             "entity" | "associative" => {
                 self.bump();
@@ -91,11 +91,12 @@ impl P {
                 };
                 let mut clauses = Clauses::default();
                 let mut relationship_label = None;
-                self.clauses(&mut clauses, &mut |p, k| {
-                    if assoc && k == "relationship" {
-                        p.bump();
-                        relationship_label =
-                            Some(p.word_or_string(tr!("interop.dsl.what.inner_relationship"))?);
+                self.clauses(&mut clauses, &mut |parser, word| {
+                    if assoc && word == "relationship" {
+                        parser.bump();
+                        relationship_label = Some(
+                            parser.word_or_string(tr!("interop.dsl.what.inner_relationship"))?,
+                        );
                         Ok(true)
                     } else {
                         Ok(false)
@@ -149,24 +150,24 @@ impl P {
                 if self.eat(Tok::LParen) {
                     loop {
                         match self.peek() {
-                            Tok::Ident(s) => match keyword(s).as_str() {
+                            Tok::Ident(word) => match keyword(word).as_str() {
                                 "total" => total = true,
                                 "partial" => total = false,
                                 "exclusive" => exclusive = true,
                                 "overlapping" => exclusive = false,
                                 other => {
-                                    let o = other.to_string();
+                                    let option = other.to_string();
                                     return self.err(tr!(
                                         "interop.dsl.expected_specialization_option",
-                                        found = format!("\"{o}\"")
+                                        found = format!("\"{option}\"")
                                     ));
                                 }
                             },
                             _ => {
-                                let f = self.found();
+                                let found = self.found();
                                 return self.err(tr!(
                                     "interop.dsl.expected_specialization_option",
-                                    found = f
+                                    found = found
                                 ));
                             }
                         }
@@ -179,10 +180,10 @@ impl P {
                 }
                 let mut clauses = Clauses::default();
                 let mut label = None;
-                self.clauses(&mut clauses, &mut |p, k| {
-                    if k == "label" {
-                        p.bump();
-                        label = Some(p.word_or_string(tr!("interop.dsl.what.label"))?);
+                self.clauses(&mut clauses, &mut |parser, word| {
+                    if word == "label" {
+                        parser.bump();
+                        label = Some(parser.word_or_string(tr!("interop.dsl.what.label"))?);
                         Ok(true)
                     } else {
                         Ok(false)
@@ -219,10 +220,10 @@ impl P {
                 let text = self.string(tr!("interop.dsl.what.text_content"))?;
                 let mut clauses = Clauses::default();
                 let mut title = None;
-                self.clauses(&mut clauses, &mut |p, k| {
-                    if k == "title" {
-                        p.bump();
-                        title = Some(p.string(tr!("interop.dsl.what.title"))?);
+                self.clauses(&mut clauses, &mut |parser, word| {
+                    if word == "title" {
+                        parser.bump();
+                        title = Some(parser.string(tr!("interop.dsl.what.title"))?);
                         Ok(true)
                     } else {
                         Ok(false)
@@ -237,11 +238,11 @@ impl P {
             "legend" => {
                 self.bump();
                 let title = match self.peek().clone() {
-                    Tok::Str(s) | Tok::Ident(s)
-                        if !matches!(keyword(&s).as_str(), "note" | "description") =>
+                    Tok::Str(text) | Tok::Ident(text)
+                        if !matches!(keyword(&text).as_str(), "note" | "description") =>
                     {
                         self.bump();
-                        s
+                        text
                     }
                     _ => String::new(),
                 };
@@ -267,21 +268,21 @@ impl P {
                         if self.is_kw("color") {
                             self.bump();
                             let pos = self.pos();
-                            let c = self.string(tr!("interop.dsl.what.color"))?;
-                            color = parse_color(&c);
+                            let color_text = self.string(tr!("interop.dsl.what.color"))?;
+                            color = parse_color(&color_text);
                             if color.is_none() {
                                 self.errs.push(ParseError::new(
                                     pos.line,
                                     pos.col,
-                                    tr!("interop.dsl.invalid_color", color = c),
+                                    tr!("interop.dsl.invalid_color", color = color_text),
                                 ));
                             }
                         }
                         items.push((text, color));
                         if !self.eat(Tok::Semi) && *self.peek() != Tok::RBrace {
-                            let f = self.found();
+                            let found = self.found();
                             return self
-                                .err(tr!("interop.dsl.expected_semi_legend_item", found = f));
+                                .err(tr!("interop.dsl.expected_semi_legend_item", found = found));
                         }
                     }
                 }
@@ -307,23 +308,27 @@ impl P {
             }
             "link" => {
                 self.bump();
-                let a = self.name(tr!("interop.dsl.what.first_table"))?;
+                let first = self.name(tr!("interop.dsl.what.first_table"))?;
                 self.expect(Tok::DashDash, tr!("interop.dsl.what.dashdash"))?;
-                let b = self.name(tr!("interop.dsl.what.second_table"))?;
+                let second = self.name(tr!("interop.dsl.what.second_table"))?;
                 let cards = if self.is_kw("cardinality") {
                     self.bump();
                     Some((self.heuser()?, self.heuser()?))
                 } else {
                     None
                 };
-                Decl::Link { a, b, cards }
+                Decl::Link {
+                    a: first,
+                    b: second,
+                    cards,
+                }
             }
             other => {
-                let o = other.to_string();
-                return self.err(tr!("interop.dsl.unknown_declaration", name = o));
+                let name = other.to_string();
+                return self.err(tr!("interop.dsl.unknown_declaration", name = name));
             }
         };
-        m.decls.push((decl, pos));
+        model.decls.push((decl, pos));
         if !self.eat(Tok::Semi)
             && !self.at_decl()
             && *self.peek() != Tok::Eof

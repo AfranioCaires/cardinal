@@ -43,15 +43,15 @@ fn read(diagram: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
             .map(|l| ids[&l.id].clone())
     };
     let mut steps: Vec<(f32, u8, Step)> = Vec::new();
-    for f in shapes_drawn(diagram, |g| g == Glyph::Fragment) {
-        let first = f.text.lines().next().unwrap_or("").trim();
+    for fragment in shapes_drawn(diagram, |g| g == Glyph::Fragment) {
+        let first = fragment.text.lines().next().unwrap_or("").trim();
         let (op, guard) = first.split_once(' ').unwrap_or((first, ""));
         steps.push((
-            f.bounds.y,
+            fragment.bounds.y,
             0,
             Step::Open(op.to_lowercase(), safe_line(guard)),
         ));
-        steps.push((f.bounds.bottom(), 2, Step::Close));
+        steps.push((fragment.bounds.bottom(), 2, Step::Close));
     }
     for link in Link::all(diagram) {
         let (Some(from), Some(to)) = (owner(link.a), owner(link.element_id)) else {

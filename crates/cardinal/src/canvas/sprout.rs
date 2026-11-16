@@ -37,12 +37,12 @@ pub(crate) fn choices(kind: DiagramKind) -> Vec<u8> {
 /// Space left between a shape and the copy made next to it, in diagram units.
 const GAP: f32 = 60.0;
 
-/// Which of the four ports of `r` (top, right, bottom, left) is nearest to `p`.
-pub fn port_side(rect: Rect, p: Point) -> usize {
+/// Which of the four ports of `r` (top, right, bottom, left) is nearest to `target`.
+pub fn port_side(rect: Rect, target: Point) -> usize {
     let point = rect.center();
     let (dx, dy) = (
-        (p.x - point.x) / rect.w.max(1.0),
-        (p.y - point.y) / rect.h.max(1.0),
+        (target.x - point.x) / rect.w.max(1.0),
+        (target.y - point.y) / rect.h.max(1.0),
     );
     if dx.abs() > dy.abs() {
         return [3, 1][(dx > 0.0) as usize];
@@ -138,9 +138,9 @@ impl Workspace {
                 let id = edit::create_shape(&mut probe, def, src.bounds.center());
                 let size = probe.get(id).map_or(def.size, |e| (e.bounds.w, e.bounds.h));
                 let spot = free_spot(&probe, from, src.bounds, size, side);
-                if let Some(e) = probe.get_mut(id) {
-                    e.bounds = spot;
-                    e.layer = src.layer;
+                if let Some(element) = probe.get_mut(id) {
+                    element.bounds = spot;
+                    element.layer = src.layer;
                 }
                 if probe.kind == DiagramKind::Document {
                     edit::add_field(&mut probe, id, true, false);

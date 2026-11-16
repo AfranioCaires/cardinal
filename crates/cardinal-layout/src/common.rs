@@ -79,12 +79,12 @@ pub(crate) fn place(diagram: &mut Diagram, id: ElementId, at: Point) {
         return;
     }
     let carried = diagram.descendants(&[id]);
-    for c in diagram
+    for descendant in diagram
         .elements
         .iter_mut()
         .filter(|c| carried.contains(&c.id))
     {
-        c.bounds = c.bounds.translate(dx, dy);
+        descendant.bounds = descendant.bounds.translate(dx, dy);
     }
 }
 
@@ -104,18 +104,18 @@ pub(crate) fn line_edges(
     covered: &mut HashSet<(ElementId, ElementId)>,
     edges: &mut Vec<(usize, usize)>,
 ) {
-    for e in &diagram.elements {
-        let Some(line) = e.line() else { continue };
-        let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
+    for element in &diagram.elements {
+        let Some(line) = element.line() else { continue };
+        let (Some(source), Some(target)) = (line.a.element, line.line_end.element) else {
             continue;
         };
-        if covered.contains(&(a, element_id)) {
+        if covered.contains(&(source, target)) {
             continue;
         }
-        if let (Some(&ia), Some(&ib)) = (index.get(&a), index.get(&element_id)) {
+        if let (Some(&ia), Some(&ib)) = (index.get(&source), index.get(&target)) {
             edges.push((ia, ib));
-            covered.insert((a, element_id));
-            covered.insert((element_id, a));
+            covered.insert((source, target));
+            covered.insert((target, source));
         }
     }
 }
@@ -156,17 +156,17 @@ pub(crate) fn reset_lines(diagram: &mut Diagram) {
         .filter(|e| !e.kind.is_connector())
         .map(|e| (e.id, layout::anchor(e)))
         .collect();
-    for e in diagram.elements.iter_mut() {
-        match &mut e.kind {
-            ElementKind::Line(l) => {
-                if let (Some(a), Some(point)) = (
-                    l.a.element.and_then(|x| anchors.get(&x)),
-                    l.line_end.element.and_then(|x| anchors.get(&x)),
+    for element in diagram.elements.iter_mut() {
+        match &mut element.kind {
+            ElementKind::Line(line) => {
+                if let (Some(source), Some(target)) = (
+                    line.a.element.and_then(|x| anchors.get(&x)),
+                    line.line_end.element.and_then(|x| anchors.get(&x)),
                 ) {
-                    l.points = vec![*a, *point];
+                    line.points = vec![*source, *target];
                 }
             }
-            ElementKind::Cardinality(c) => c.manual = false,
+            ElementKind::Cardinality(cardinality) => cardinality.manual = false,
             _ => {}
         }
     }

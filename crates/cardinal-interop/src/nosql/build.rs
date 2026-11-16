@@ -18,19 +18,19 @@ pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
     let mut x = 40.0;
     let ids: Vec<(ElementId, String)> = sampled
         .into_iter()
-        .map(|s| {
-            let (w, h) = estimate_table_size(&s.name, &s.fields);
+        .map(|collection| {
+            let (w, h) = estimate_table_size(&collection.name, &collection.fields);
             let table = Table {
-                fields: s.fields,
+                fields: collection.fields,
                 ..Default::default()
             };
             let id = diagram.add(
                 ElementKind::Table(table),
                 Rect::new(x, 40.0, w, h),
-                s.name.clone(),
+                collection.name.clone(),
             );
             x += w + GAP;
-            (id, s.name)
+            (id, collection.name)
         })
         .collect();
     for &(child, _) in &ids {
@@ -42,8 +42,8 @@ pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
                     .iter()
                     .enumerate()
                     .filter(|(_, f)| f.depth == 0 && !f.primary_key)
-                    .filter_map(|(i, f)| {
-                        let stem = reference_stem(&f.name)?;
+                    .filter_map(|(i, field)| {
+                        let stem = reference_stem(&field.name)?;
                         let (parent, _) = ids
                             .iter()
                             .find(|(id, n)| *id != child && names_collection(&stem, n))?;
@@ -80,18 +80,18 @@ fn names_collection(stem: &str, name: &str) -> bool {
 
 /// Makes field `field` of `child` a reference to collection `parent`, drawn as a reference line, keeping the type
 /// the samples gave it.
-fn reference(d: &mut Diagram, child: ElementId, field: usize, parent: ElementId) {
-    let key = d
+fn reference(diagram: &mut Diagram, child: ElementId, field: usize, parent: ElementId) {
+    let key = diagram
         .get(parent)
         .and_then(|e| e.table())
         .and_then(|t| t.fields.iter().position(|f| f.primary_key));
-    let line = add_line(d, child, parent, true);
-    let Some(ElementKind::Table(t)) = d.get_mut(child).map(|e| &mut e.kind) else {
+    let line = add_line(diagram, child, parent, true);
+    let Some(ElementKind::Table(table)) = diagram.get_mut(child).map(|e| &mut e.kind) else {
         return;
     };
-    let ty = t.fields[field].data_type.clone();
-    t.fields[field].foreign_key = true;
-    t.constraints.push(Constraint {
+    let ty = table.fields[field].data_type.clone();
+    table.fields[field].foreign_key = true;
+    table.constraints.push(Constraint {
         kind: ConstraintKind::ForeignKey,
         fields: vec![field],
         references: Some(parent),
@@ -99,8 +99,8 @@ fn reference(d: &mut Diagram, child: ElementId, field: usize, parent: ElementId)
         line: Some(line),
         ..Default::default()
     });
-    set_embedded(d, line, false);
-    if let Some(ElementKind::Table(table)) = d.get_mut(child).map(|e| &mut e.kind) {
+    set_embedded(diagram, line, false);
+    if let Some(ElementKind::Table(table)) = diagram.get_mut(child).map(|e| &mut e.kind) {
         table.fields[field].data_type = ty;
     }
 }

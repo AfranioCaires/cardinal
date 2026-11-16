@@ -39,7 +39,7 @@ impl Source {
                 .map_or_else(String::new, |s| {
                     tr!("compare.source_snapshot", label = s.label)
                 }),
-            Source::File(p) => p
+            Source::File(path) => path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().to_string()),
             Source::Commit { hash, subject } => format!("{hash} · {subject}"),

@@ -2,23 +2,23 @@ use super::*;
 
 #[test]
 fn primary_key_added() {
-    let b = base();
-    let mut old = b.d.clone();
-    table_mut(&mut old, b.customer).constraints.remove(0);
+    let start = base();
+    let mut old = start.d.clone();
+    table_mut(&mut old, start.customer).constraints.remove(0);
     check(
         "pk_added",
         &old,
-        &b.d,
+        &start.d,
         &[Change::ConstraintAdded {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             kind: ConstraintKind::PrimaryKey,
             index: 0,
         }],
     );
     let ora = migration_script(
-        &diff(&old, &b.d),
+        &diff(&old, &start.d),
         &old,
-        &b.d,
+        &start.d,
         Dialect::Oracle,
         &Options::default(),
     )
@@ -31,22 +31,22 @@ fn primary_key_added() {
 
 #[test]
 fn primary_key_removed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).constraints.remove(0);
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).constraints.remove(0);
     check(
         "pk_removed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ConstraintRemoved {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             kind: ConstraintKind::PrimaryKey,
             index: 0,
         }],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -54,8 +54,8 @@ fn primary_key_removed() {
     .text;
     assert_eq!(pg, "ALTER TABLE Customer DROP CONSTRAINT customer_pkey;\n");
     let my = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::MySql,
         &Options::default(),
@@ -66,22 +66,24 @@ fn primary_key_removed() {
 
 #[test]
 fn unique_added() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).constraints.push(uq(&[1]));
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer)
+        .constraints
+        .push(uq(&[1]));
     check(
         "unique_added",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ConstraintAdded {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             kind: ConstraintKind::Unique,
             index: 2,
         }],
     );
     let ms = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::SqlServer,
         &Options::default(),
@@ -95,22 +97,22 @@ fn unique_added() {
 
 #[test]
 fn unique_removed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.customer).constraints.remove(1);
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.customer).constraints.remove(1);
     check(
         "unique_removed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ConstraintRemoved {
-            table: pair(&b, b.customer),
+            table: pair(&start, start.customer),
             kind: ConstraintKind::Unique,
             index: 1,
         }],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),
@@ -121,8 +123,8 @@ fn unique_removed() {
         "ALTER TABLE Customer DROP CONSTRAINT customer_email_key;\n"
     );
     let my = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::MySql,
         &Options::default(),
@@ -133,23 +135,23 @@ fn unique_removed() {
 
 #[test]
 fn foreign_key_added() {
-    let b = base();
-    let mut old = b.d.clone();
-    table_mut(&mut old, b.order).constraints.remove(1);
+    let start = base();
+    let mut old = start.d.clone();
+    table_mut(&mut old, start.order).constraints.remove(1);
     check(
         "fk_added",
         &old,
-        &b.d,
+        &start.d,
         &[Change::ConstraintAdded {
-            table: pair(&b, b.order),
+            table: pair(&start, start.order),
             kind: ConstraintKind::ForeignKey,
             index: 1,
         }],
     );
     let my = migration_script(
-        &diff(&old, &b.d),
+        &diff(&old, &start.d),
         &old,
-        &b.d,
+        &start.d,
         Dialect::MySql,
         &Options::default(),
     )
@@ -159,22 +161,22 @@ fn foreign_key_added() {
 
 #[test]
 fn foreign_key_removed() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.order).constraints.remove(1);
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.order).constraints.remove(1);
     check(
         "fk_removed",
-        &b.d,
+        &start.d,
         &new,
         &[Change::ConstraintRemoved {
-            table: pair(&b, b.order),
+            table: pair(&start, start.order),
             kind: ConstraintKind::ForeignKey,
             index: 1,
         }],
     );
     let my = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::MySql,
         &Options::default(),
@@ -185,13 +187,13 @@ fn foreign_key_removed() {
 
 #[test]
 fn foreign_key_action_changed_is_drop_and_add() {
-    let b = base();
-    let mut new = b.d.clone();
-    table_mut(&mut new, b.order).constraints[1].on_delete = "SET NULL".into();
-    let table_pair = pair(&b, b.order);
+    let start = base();
+    let mut new = start.d.clone();
+    table_mut(&mut new, start.order).constraints[1].on_delete = "SET NULL".into();
+    let table_pair = pair(&start, start.order);
     check(
         "fk_changed",
-        &b.d,
+        &start.d,
         &new,
         &[
             Change::ConstraintRemoved {
@@ -207,8 +209,8 @@ fn foreign_key_action_changed_is_drop_and_add() {
         ],
     );
     let pg = migration_script(
-        &diff(&b.d, &new),
-        &b.d,
+        &diff(&start.d, &new),
+        &start.d,
         &new,
         Dialect::PostgreSql,
         &Options::default(),

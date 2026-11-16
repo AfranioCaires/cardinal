@@ -19,17 +19,17 @@ pub(crate) use logical::derived_constraints;
 use logical::logical;
 
 /// Quotes `s` as a DSL string, escaping `"`, `\\`, newline, carriage return and tab.
-pub(crate) fn quote(s: &str) -> String {
-    let mut text = String::with_capacity(s.len() + 2);
+pub(crate) fn quote(value: &str) -> String {
+    let mut text = String::with_capacity(value.len() + 2);
     text.push('"');
-    for c in s.chars() {
-        match c {
+    for character in value.chars() {
+        match character {
             '"' => text.push_str("\\\""),
             '\\' => text.push_str("\\\\"),
             '\n' => text.push_str("\\n"),
             '\r' => text.push_str("\\r"),
             '\t' => text.push_str("\\t"),
-            _ => text.push(c),
+            _ => text.push(character),
         }
     }
     text.push('"');
@@ -155,8 +155,8 @@ fn attr(out: &mut String, attr_node: &AttrNode, indent: usize) {
         out.push_str(";\n");
     } else {
         out.push_str(" {\n");
-        for c in &attr_node.children {
-            attr(out, c, indent + 1);
+        for child in &attr_node.children {
+            attr(out, child, indent + 1);
         }
         out.push_str(&pad);
         out.push_str("}\n");
@@ -170,33 +170,33 @@ fn block(out: &mut String, attrs: &[AttrNode]) {
         return;
     }
     out.push_str(" {\n");
-    for a in attrs {
-        attr(out, a, 1);
+    for attribute in attrs {
+        attr(out, attribute, 1);
     }
     out.push_str("}\n");
 }
 
 /// Writes the participant list of a relationship, in line order.
 fn legs(diagram: &Diagram, id: ElementId) -> String {
-    let v: Vec<String> = graph::legs(diagram, id)
+    let parts: Vec<String> = graph::legs(diagram, id)
         .iter()
-        .map(|l| {
+        .map(|leg| {
             let mut text = format!(
                 "{} {}",
-                name(&graph::name_of(diagram, l.entity)),
-                card(l.card)
+                name(&graph::name_of(diagram, leg.entity)),
+                card(leg.card)
             );
-            if !l.role.is_empty() {
-                text.push_str(&format!(" as {}", name(&l.role)));
+            if !leg.role.is_empty() {
+                text.push_str(&format!(" as {}", name(&leg.role)));
             }
             text
         })
         .collect();
-    format!("({})", v.join(", "))
+    format!("({})", parts.join(", "))
 }
 
 /// Writes free text notes and legends.
-fn accessories(o: &mut String, diagram: &Diagram) {
+fn accessories(out: &mut String, diagram: &Diagram) {
     let acc: Vec<&Element> = diagram
         .elements
         .iter()
@@ -205,38 +205,38 @@ fn accessories(o: &mut String, diagram: &Diagram) {
         })
         .collect();
     if !acc.is_empty() {
-        o.push('\n');
+        out.push('\n');
     }
-    for e in acc {
-        match &e.kind {
+    for element in acc {
+        match &element.kind {
             ElementKind::Text => {
-                o.push_str(&format!("text {}", quote(&e.text)));
-                if let Some(text) = e
+                out.push_str(&format!("text {}", quote(&element.text)));
+                if let Some(text) = element
                     .extra
                     .get(cardinal_core::extra::TITLE)
                     .filter(|t| !t.is_empty())
                 {
-                    o.push_str(&format!(" title {}", quote(text)));
+                    out.push_str(&format!(" title {}", quote(text)));
                 }
-                clauses(o, &e.notes, &e.dictionary);
-                o.push_str(";\n");
+                clauses(out, &element.notes, &element.dictionary);
+                out.push_str(";\n");
             }
             ElementKind::Legend { items } => {
-                o.push_str(&format!("legend {}", quote(&e.text)));
-                clauses(o, &e.notes, &e.dictionary);
+                out.push_str(&format!("legend {}", quote(&element.text)));
+                clauses(out, &element.notes, &element.dictionary);
                 if items.is_empty() {
-                    o.push_str(";\n");
+                    out.push_str(";\n");
                     continue;
                 }
-                o.push_str(" {\n");
+                out.push_str(" {\n");
                 for it in items {
-                    o.push_str(&format!("  {}", quote(&it.text)));
-                    if let Some(c) = it.color {
-                        o.push_str(&format!(" color {}", quote(&c.to_hex_alpha())));
+                    out.push_str(&format!("  {}", quote(&it.text)));
+                    if let Some(color) = it.color {
+                        out.push_str(&format!(" color {}", quote(&color.to_hex_alpha())));
                     }
-                    o.push_str(";\n");
+                    out.push_str(";\n");
                 }
-                o.push_str("}\n");
+                out.push_str("}\n");
             }
             _ => {}
         }

@@ -33,8 +33,8 @@ pub fn run(args: &[String]) -> Option<i32> {
 fn report(res: anyhow::Result<()>) -> i32 {
     match res {
         Ok(()) => 0,
-        Err(e) => {
-            eprintln!("{e:#}");
+        Err(error) => {
+            eprintln!("{error:#}");
             1
         }
     }

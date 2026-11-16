@@ -128,8 +128,8 @@ pub struct BcnfDecomposition {
     pub lost: Vec<Fd>,
 }
 
-pub(super) fn s(a: &Attrs) -> String {
-    let v: Vec<&str> = a.iter().map(String::as_str).collect();
+pub(super) fn s(attrs: &Attrs) -> String {
+    let v: Vec<&str> = attrs.iter().map(String::as_str).collect();
     match v.len() {
         0 => "{}".into(),
         1 => v[0].to_string(),

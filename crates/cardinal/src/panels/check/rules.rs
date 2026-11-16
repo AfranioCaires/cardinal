@@ -31,9 +31,9 @@ impl Workspace {
                 .into_any_element(),
         ];
         let hov = tokens.hover;
-        for (i, f) in findings.iter().cloned().enumerate() {
-            let ids = f.elements.clone();
-            let repair = f.fix.zip(f.elements.first().copied());
+        for (i, finding) in findings.iter().cloned().enumerate() {
+            let ids = finding.elements.clone();
+            let repair = finding.fix.zip(finding.elements.first().copied());
             out.push(
                 div()
                     .id(SharedString::from(format!("finding-{i}")))
@@ -52,16 +52,16 @@ impl Workspace {
                             .text_size(px(12.5))
                             .child(
                                 div()
-                                    .text_color(severity_color(tokens, f.severity))
-                                    .child(SharedString::from(f.severity.label())),
+                                    .text_color(severity_color(tokens, finding.severity))
+                                    .child(SharedString::from(finding.severity.label())),
                             )
-                            .child(SharedString::from(f.message)),
+                            .child(SharedString::from(finding.message)),
                     )
                     .child(
                         div()
                             .text_size(px(11.5))
                             .text_color(tokens.text_muted)
-                            .child(SharedString::from(f.why)),
+                            .child(SharedString::from(finding.why)),
                     )
                     .when_some(repair, |d, (fix, target)| {
                         d.child(Self::fix_buttons(tokens, i, target, fix, cx))
@@ -122,8 +122,8 @@ impl Workspace {
             off.insert(rule.as_str());
         }
         let list: Vec<serde_json::Value> = off.into_iter().map(Into::into).collect();
-        doc.edit_project(|p| {
-            p.settings.insert(DISABLED_KEY.into(), list.into());
+        doc.edit_project(|project| {
+            project.settings.insert(DISABLED_KEY.into(), list.into());
         });
         cx.notify();
     }

@@ -71,12 +71,12 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let Some(c) = self.confirm.as_ref() else {
+        let Some(confirm) = self.confirm.as_ref() else {
             return div().into_any_element();
         };
-        let main = c.choices.len().saturating_sub(1);
+        let main = confirm.choices.len().saturating_sub(1);
         let (mut left, mut right) = (Vec::new(), Vec::new());
-        for (i, &(label, kind)) in c.choices.iter().enumerate() {
+        for (i, &(label, kind)) in confirm.choices.iter().enumerate() {
             let stateful = ui::button(
                 tokens,
                 SharedString::from(format!("confirm-{i}")),
@@ -129,13 +129,13 @@ impl Workspace {
                             .text_size(px(15.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tokens.text)
-                            .child(SharedString::from(c.title.clone())),
+                            .child(SharedString::from(confirm.title.clone())),
                     )
                     .child(
                         div()
                             .text_size(px(13.0))
                             .text_color(tokens.text_muted)
-                            .child(SharedString::from(c.detail.clone())),
+                            .child(SharedString::from(confirm.detail.clone())),
                     ),
             )
             .child(
