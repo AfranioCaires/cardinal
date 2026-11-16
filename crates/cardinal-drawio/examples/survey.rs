@@ -62,10 +62,10 @@ fn main() -> ExitCode {
             .collect();
         let written = cardinal_drawio::write(&refs);
         if let Ok(out) = std::env::var("SURVEY_OUT") {
-            let _ = std::fs::write(
-                PathBuf::from(out).join(path.file_name().unwrap_or_default()),
-                &written,
-            );
+            let target = PathBuf::from(out).join(path.file_name().unwrap_or_default());
+            if let Err(error) = std::fs::write(&target, &written) {
+                eprintln!("{}: {error}", target.display());
+            }
         }
         let again = cardinal_drawio::read(&written);
         let trip = match &again {
