@@ -57,7 +57,7 @@ files live in `.claude/rules/` and load when those files are touched.
 A change is done when all three pass:
 
 ```sh
-cargo clippy --workspace --tests -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo check -p cardinal --target wasm32-unknown-unknown
 ```

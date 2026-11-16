@@ -29,7 +29,7 @@ cargo run -p cardinal
 3. Add tests. The engine crates (`cardinal-core`, `cardinal-layout`, `cardinal-sql`…) are pure Rust and easy to test, so put the logic there rather than in the UI.
 4. Run the checks:
    ```sh
-   cargo clippy --workspace --tests -- -D warnings
+   cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
    ```
 5. Open the pull request and fill in the template.
@@ -39,7 +39,7 @@ cargo run -p cardinal
 The full rules, shared by people and coding agents, are in [`AGENTS.md`](AGENTS.md), and the rules for specific
 files are in [`.claude/rules/`](.claude/rules). In short:
 
-- Follow `rustfmt`, and keep `cargo clippy --workspace --tests -- -D warnings` clean. CI runs it.
+- Follow `rustfmt`, and keep `cargo clippy --workspace --all-targets -- -D warnings` clean. CI runs it.
 - No panics outside tests (`unwrap`, `expect`, unchecked indexing). Propagate errors with `?`, and never drop one silently with `let _ =`.
 - Early returns, `?` and `let … else` over nesting. Use `else` only when both branches are real alternatives.
 - `unsafe` is denied workspace-wide. It is allowed only for FFI with no safe alternative, on the smallest item, with a `// SAFETY:` comment.

@@ -14,7 +14,7 @@ You diagnose failed CI runs of `.github/workflows/build.yml`.
    the log. Look for the `error`/`warning` lines and the `-->` location after each one.
 3. Classify the failure:
    - **Toolchain drift.** CI runs the latest stable, and a new clippy flags things the local one does not. Run
-     `rustup update`, then reproduce with `cargo clippy --workspace --tests --all-features -- -D warnings`.
+     `rustup update`, then reproduce with `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
    - **Platform-only code.** The error sits in a `cfg` branch the local OS does not build (Linux or macOS on a Windows
      machine). If `CLAUDE.local.md` has a cross-check recipe, reproduce it with clippy for that target. Otherwise fix it
      by reading the code, and say it is unverified.

@@ -9,7 +9,7 @@ allowed-tools:
 
 Run the checks one after the other, and keep only the lines that matter from each:
 
-1. `cargo clippy --workspace --tests --all-features -- -D warnings 2>&1 | grep -E "^(warning|error)|-->"`
+1. `cargo clippy --workspace --all-targets --all-features -- -D warnings 2>&1 | grep -E "^(warning|error)|-->"`
 2. `cargo test --workspace --no-fail-fast 2>&1 | grep -E "^test result|FAILED|panicked"`. Add up the passed and
    failed counts across the `test result` lines.
 3. `cargo check -p cardinal --target wasm32-unknown-unknown 2>&1 | grep -E "^(warning|error)|-->"`
