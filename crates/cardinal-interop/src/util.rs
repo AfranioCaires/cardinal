@@ -11,8 +11,8 @@ use cardinal_core::Card;
 ///
 /// Never returns an empty string (falls back to `x`) and never starts with a digit
 /// (a `_` is prepended), so the result is valid in SQL, DBML, Prisma and Mermaid.
-pub(crate) fn ascii_ident(s: &str) -> String {
-    let mut out = cardinal_core::convert::sanitize(s)
+pub(crate) fn ascii_ident(text: &str) -> String {
+    let mut out = cardinal_core::convert::sanitize(text)
         .trim_matches('_')
         .to_string();
     if out.is_empty() {
@@ -53,10 +53,10 @@ impl Namer {
         }
     }
 
-    fn key(&self, s: &str) -> String {
+    fn key(&self, text: &str) -> String {
         match self.fold {
-            true => s.to_lowercase(),
-            false => s.to_string(),
+            true => text.to_lowercase(),
+            false => text.to_string(),
         }
     }
 
@@ -69,8 +69,8 @@ impl Namer {
 
     /// Marks `s` as used without returning it, so later [`Namer::unique`] calls avoid it.
     pub fn reserve(&mut self, s: &str) {
-        let k = self.key(s);
-        self.used.insert(k);
+        let text = self.key(s);
+        self.used.insert(text);
     }
 }
 
@@ -87,8 +87,8 @@ pub(crate) fn ident_map<'a>(
 }
 
 /// Mermaid crow's-foot marker for the left end of a relationship line (`|o`, `||`, `}o`, `}|`).
-pub(crate) fn crow_left(c: Card) -> &'static str {
-    match c {
+pub(crate) fn crow_left(card: Card) -> &'static str {
+    match card {
         Card::ZeroOne => "|o",
         Card::OneOne => "||",
         Card::ZeroMany => "}o",
@@ -97,8 +97,8 @@ pub(crate) fn crow_left(c: Card) -> &'static str {
 }
 
 /// Mermaid crow's-foot marker for the right end of a relationship line, the mirror of [`crow_left`].
-pub(crate) fn crow_right(c: Card) -> &'static str {
-    match c {
+pub(crate) fn crow_right(card: Card) -> &'static str {
+    match card {
         Card::ZeroOne => "o|",
         Card::OneOne => "||",
         Card::ZeroMany => "o{",
@@ -107,8 +107,8 @@ pub(crate) fn crow_right(c: Card) -> &'static str {
 }
 
 /// Makes `s` safe inside a double-quoted label: `"` becomes `'` and line breaks become spaces.
-pub(crate) fn plain_quote(s: &str) -> String {
-    s.replace('"', "'").replace(['\n', '\r'], " ")
+pub(crate) fn plain_quote(text: &str) -> String {
+    text.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
 pub(crate) use cardinal_core::codec::one_line;
@@ -138,8 +138,8 @@ mod tests {
         assert_eq!(ascii_ident("Pessoa Física"), "Pessoa_Fisica");
         assert_eq!(ascii_ident("1º"), "_1");
         assert_eq!(ascii_ident("!!"), "x");
-        let mut n = Namer::default();
-        assert_eq!(n.unique("A"), "A");
-        assert_eq!(n.unique("A"), "A2");
+        let mut namer = Namer::default();
+        assert_eq!(namer.unique("A"), "A");
+        assert_eq!(namer.unique("A"), "A2");
     }
 }

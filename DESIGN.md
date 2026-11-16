@@ -208,7 +208,7 @@ components:
 
 # Design System: Cardinal
 
-Recorded from the built code in `crates/cardinal` (theme.rs, themes.rs, ui.rs, shell/*, canvas/mod.rs, panels/palette.rs) and the brand folder `crates/cardinal/assets/logo`. The frontmatter is normative. The "Proposed (not built)" section at the end is the only place where planned work appears.
+Recorded from the built code in `crates/cardinal` (theme.rs, themes.rs, ui.rs, shell/*, canvas.rs, panels/palette.rs) and the brand folder `crates/cardinal/assets/logo`. The frontmatter is normative. The "Proposed (not built)" section at the end is the only place where planned work appears.
 
 ## Overview
 

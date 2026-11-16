@@ -37,8 +37,8 @@ const CONSTRAINTS: &str =
     ORDER BY c.relname, con.conname, k.ord";
 
 /// Spells a `pg_constraint` action code (`confdeltype`, `confupdtype`) as SQL; unknown codes, including `a` (no action), give an empty string.
-pub(crate) fn action_code(c: &str) -> &'static str {
-    match c {
+pub(crate) fn action_code(text: &str) -> &'static str {
+    match text {
         "r" => "RESTRICT",
         "c" => "CASCADE",
         "n" => "SET NULL",
@@ -47,24 +47,24 @@ pub(crate) fn action_code(c: &str) -> &'static str {
     }
 }
 
-fn map_err(p: &ConnectParams, e: postgres::Error) -> ReverseError {
-    match e.code() {
+fn map_err(connect_params: &ConnectParams, error: postgres::Error) -> ReverseError {
+    match error.code() {
         Some(c)
             if *c == SqlState::INVALID_PASSWORD
                 || *c == SqlState::INVALID_AUTHORIZATION_SPECIFICATION =>
         {
             ReverseError::Auth {
-                user: p.user.clone(),
+                user: connect_params.user.clone(),
             }
         }
         Some(c) if *c == SqlState::INVALID_CATALOG_NAME => {
-            ReverseError::NoDatabase(p.database.clone())
+            ReverseError::NoDatabase(connect_params.database.clone())
         }
-        Some(_) => ReverseError::Query(e.to_string()),
+        Some(_) => ReverseError::Query(error.to_string()),
         None => ReverseError::Connect {
-            host: p.host().to_string(),
-            port: p.port(),
-            detail: e.to_string(),
+            host: connect_params.host().to_string(),
+            port: connect_params.port(),
+            detail: error.to_string(),
         },
     }
 }
@@ -72,17 +72,17 @@ fn map_err(p: &ConnectParams, e: postgres::Error) -> ReverseError {
 /// Reads tables, columns and key constraints of the configured schema over a plaintext connection.
 ///
 /// Default key names that PostgreSQL generated are cleared, see [`drop_default_names`].
-pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
+pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
     let mut cfg = postgres::Config::new();
-    cfg.host(p.host())
-        .port(p.port())
-        .user(&p.user)
-        .password(&p.password)
-        .dbname(&p.database)
-        .connect_timeout(p.timeout())
+    cfg.host(connect_params.host())
+        .port(connect_params.port())
+        .user(&connect_params.user)
+        .password(&connect_params.password)
+        .dbname(&connect_params.database)
+        .connect_timeout(connect_params.timeout())
         .application_name("Cardinal");
-    let mut client: Client = cfg.connect(NoTls).map_err(|e| map_err(p, e))?;
-    let schema = p
+    let mut client: Client = cfg.connect(NoTls).map_err(|e| map_err(connect_params, e))?;
+    let schema = connect_params
         .schema
         .clone()
         .filter(|s| !s.trim().is_empty())
@@ -114,13 +114,13 @@ pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
         .collect();
     let constraints: Vec<ConstraintRow> = q(&mut client, CONSTRAINTS)?
         .iter()
-        .filter_map(|r| {
+        .map(|r| {
             let kind = match r.get::<_, String>(2).as_str() {
                 "p" => KeyKind::Primary,
                 "u" => KeyKind::Unique,
                 _ => KeyKind::Foreign,
             };
-            Some(ConstraintRow {
+            ConstraintRow {
                 table: r.get(0),
                 name: r.get(1),
                 kind,
@@ -130,21 +130,21 @@ pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
                 ref_column: r.get(6),
                 on_delete: action_code(&r.get::<_, String>(7)).into(),
                 on_update: action_code(&r.get::<_, String>(8)).into(),
-            })
+            }
         })
         .collect();
-    let mut s = schema_from_rows(&p.database, &tables, &columns, &constraints);
-    drop_default_names(&mut s);
-    Ok(s)
+    let mut schema = schema_from_rows(&connect_params.database, &tables, &columns, &constraints);
+    drop_default_names(&mut schema);
+    Ok(schema)
 }
 
 /// Clears primary and unique key names that equal the ones PostgreSQL makes up ([`cardinal_sql::postgres_key_name`]), so a
 /// round trip does not turn them into explicit names. Foreign key names are kept: the migration code only knows
 /// PostgreSQL's naming for keys, and drops an unnamed foreign key under a name of its own.
-pub(crate) fn drop_default_names(s: &mut Schema) {
+pub(crate) fn drop_default_names(schema: &mut Schema) {
     use cardinal_core::model::ConstraintKind;
     use cardinal_sql::postgres_key_name;
-    for t in &mut s.tables {
+    for t in &mut schema.tables {
         if let Some(pk) = &mut t.primary_key {
             if pk.name == postgres_key_name(&t.name, ConstraintKind::PrimaryKey, &[]) {
                 pk.name.clear();

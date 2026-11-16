@@ -14,7 +14,7 @@ const GAP: f32 = 80.0;
 /// next to a `customers` collection, becomes a reference to it.
 pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
     let sampled = collections_from_json(text, name)?;
-    let mut d = Diagram::new(DiagramKind::Document, name);
+    let mut diagram = Diagram::new(DiagramKind::Document, name);
     let mut x = 40.0;
     let ids: Vec<(ElementId, String)> = sampled
         .into_iter()
@@ -24,7 +24,7 @@ pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
                 fields: s.fields,
                 ..Default::default()
             };
-            let id = d.add(
+            let id = diagram.add(
                 ElementKind::Table(table),
                 Rect::new(x, 40.0, w, h),
                 s.name.clone(),
@@ -34,7 +34,7 @@ pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
         })
         .collect();
     for &(child, _) in &ids {
-        let refs: Vec<(usize, ElementId)> = d
+        let refs: Vec<(usize, ElementId)> = diagram
             .get(child)
             .and_then(|e| e.table())
             .map(|t| {
@@ -53,10 +53,10 @@ pub fn diagram_from_json(text: &str, name: &str) -> Result<Diagram, String> {
             })
             .unwrap_or_default();
         for (field, parent) in refs {
-            reference(&mut d, child, field, parent);
+            reference(&mut diagram, child, field, parent);
         }
     }
-    Ok(d)
+    Ok(diagram)
 }
 
 /// The collection name a reference field points to, lowercased: `customer` for `customer_id` or `customerId`.
@@ -100,7 +100,7 @@ fn reference(d: &mut Diagram, child: ElementId, field: usize, parent: ElementId)
         ..Default::default()
     });
     set_embedded(d, line, false);
-    if let Some(ElementKind::Table(t)) = d.get_mut(child).map(|e| &mut e.kind) {
-        t.fields[field].data_type = ty;
+    if let Some(ElementKind::Table(table)) = d.get_mut(child).map(|e| &mut e.kind) {
+        table.fields[field].data_type = ty;
     }
 }

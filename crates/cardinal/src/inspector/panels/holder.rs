@@ -12,22 +12,31 @@ impl Workspace {
     /// The whole panel for a group: how many elements it holds and a way to break it up.
     pub(super) fn panel_group(
         &self,
-        t: &Tokens,
-        d: &Diagram,
-        e: &Element,
+        tokens: &Tokens,
+        diagram: &Diagram,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let members = d.elements.iter().filter(|x| x.owner == Some(e.id)).count();
+        let members = diagram
+            .elements
+            .iter()
+            .filter(|x| x.owner == Some(element.id))
+            .count();
         vec![
-            muted(t, tr_n!("inspector.group_members_n", members)).into_any_element(),
-            muted(t, tr!("inspector.group_hint"))
+            muted(tokens, tr_n!("inspector.group_members_n", members)).into_any_element(),
+            muted(tokens, tr!("inspector.group_hint"))
                 .pt(px(6.0))
                 .into_any_element(),
             div()
                 .pt(px(12.0))
                 .child(
-                    ui::button(t, "group-ungroup", tr!("inspector.ungroup"), Kind::Quiet)
-                        .on_click(cx.listener(|this, _, _, cx| this.ungroup_selection(cx))),
+                    ui::button(
+                        tokens,
+                        "group-ungroup",
+                        tr!("inspector.ungroup"),
+                        Kind::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.ungroup_selection(cx))),
                 )
                 .into_any_element(),
         ]
@@ -36,19 +45,19 @@ impl Workspace {
     /// The container switch for shapes that can hold others, with a count of what it holds when on.
     pub(super) fn section_container(
         &self,
-        t: &Tokens,
-        d: &Diagram,
-        e: &Element,
+        tokens: &Tokens,
+        diagram: &Diagram,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if !e.kind.is_box() || e.parent.is_some() {
+        if !element.kind.is_box() || element.parent.is_some() {
             return Vec::new();
         }
-        let on = e.container;
+        let on = element.container;
         let mut out = vec![
             div().pt(px(10.0)).into_any_element(),
             ui::toggle(
-                t,
+                tokens,
                 "shape-container",
                 tr!("inspector.container"),
                 on,
@@ -57,8 +66,12 @@ impl Workspace {
             ),
         ];
         if on {
-            let held = d.elements.iter().filter(|x| x.owner == Some(e.id)).count();
-            out.push(muted(t, tr_n!("inspector.container_holds_n", held)).into_any_element());
+            let held = diagram
+                .elements
+                .iter()
+                .filter(|x| x.owner == Some(element.id))
+                .count();
+            out.push(muted(tokens, tr_n!("inspector.container_holds_n", held)).into_any_element());
         }
         out
     }

@@ -36,7 +36,7 @@ impl ConnectForm {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
-        let s = saved.cloned().unwrap_or_default();
+        let saved_connection = saved.cloned().unwrap_or_default();
         let mut field = |value: &str, hint: &str, masked: bool| {
             let (value, hint) = (value.to_string(), hint.to_string());
             cx.new(|cx| {
@@ -46,13 +46,17 @@ impl ConnectForm {
             })
         };
         ConnectForm {
-            mysql: s.mysql,
-            host: field(&s.host, "localhost", false),
-            port: field(&s.port, tr!("connect.ph_port"), false),
-            database: field(&s.database, tr!("connect.ph_database"), false),
-            user: field(&s.user, tr!("connect.ph_user"), false),
+            mysql: saved_connection.mysql,
+            host: field(&saved_connection.host, "localhost", false),
+            port: field(&saved_connection.port, tr!("connect.ph_port"), false),
+            database: field(
+                &saved_connection.database,
+                tr!("connect.ph_database"),
+                false,
+            ),
+            user: field(&saved_connection.user, tr!("connect.ph_user"), false),
             password: field("", tr!("connect.ph_password"), true),
-            schema: field(&s.schema, "public", false),
+            schema: field(&saved_connection.schema, "public", false),
             busy: false,
             error: None,
         }
@@ -74,29 +78,29 @@ impl ConnectForm {
     }
 
     fn params(&self, cx: &gpui::App) -> Result<ConnectParams, String> {
-        let s = self.saved(cx);
-        let port = match s.port.as_str() {
+        let saved_connection = self.saved(cx);
+        let port = match saved_connection.port.as_str() {
             "" => None,
             p => Some(
                 p.parse::<u16>()
                     .map_err(|_| tr!("connect.bad_port", port = p))?,
             ),
         };
-        if s.database.is_empty() {
+        if saved_connection.database.is_empty() {
             return Err(tr!("connect.need_database").into());
         }
         Ok(ConnectParams {
-            backend: if s.mysql {
+            backend: if saved_connection.mysql {
                 Backend::MySql
             } else {
                 Backend::PostgreSql
             },
-            host: s.host,
+            host: saved_connection.host,
             port,
-            user: s.user,
+            user: saved_connection.user,
             password: self.password.read(cx).value().to_string(),
-            database: s.database,
-            schema: Some(s.schema).filter(|v| !v.is_empty()),
+            database: saved_connection.database,
+            schema: Some(saved_connection.schema).filter(|v| !v.is_empty()),
             timeout_secs: Some(10),
         })
     }
@@ -154,35 +158,37 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| {
             let res = task.await;
-            let _ = this.update(cx, |this, cx| {
-                match res {
-                    Ok(imp) => {
-                        this.connect = None;
-                        this.focus_canvas_pending = true;
-                        this.open_imported(imp, &name, cx);
-                    }
-                    Err(e) => {
-                        if let Some(f) = this.connect.as_mut() {
-                            f.busy = false;
-                            f.error = Some(e.to_string());
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    match res {
+                        Ok(imp) => {
+                            this.connect = None;
+                            this.focus_canvas_pending = true;
+                            this.open_imported(imp, &name, cx);
+                        }
+                        Err(e) => {
+                            if let Some(connect_form) = this.connect.as_mut() {
+                                connect_form.busy = false;
+                                connect_form.error = Some(e.to_string());
+                            }
                         }
                     }
-                }
-                cx.notify();
-            });
+                    cx.notify();
+                });
+            }
         })
         .detach();
     }
 
     /// Renders the dialog, or an empty element when it is closed.
-    pub fn render_connect(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_connect(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(f) = self.connect.as_ref() else {
             return div().into_any_element();
         };
         let label = |text: &'static str| {
             div()
                 .text_size(px(12.0))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(text)
         };
         let field = |text: &'static str, input: &Entity<InputState>| {
@@ -196,17 +202,19 @@ impl Workspace {
         };
         let ent = cx.entity().downgrade();
         let backend = ui::segmented(
-            t,
+            tokens,
             "connect-backend",
             &["PostgreSQL", "MySQL / MariaDB"],
             f.mysql as usize,
             move |i, _, cx| {
-                let _ = ent.update(cx, |this, cx| {
-                    if let Some(f) = this.connect.as_mut() {
-                        f.mysql = i == 1;
-                    }
-                    cx.notify();
-                });
+                if let Some(ent) = ent.upgrade() {
+                    ent.update(cx, |this, cx| {
+                        if let Some(connect_form) = this.connect.as_mut() {
+                            connect_form.mysql = i == 1;
+                        }
+                        cx.notify();
+                    });
+                }
             },
         );
         let row = || div().flex().gap(px(10.0));
@@ -218,12 +226,12 @@ impl Workspace {
             .flex_col()
             .gap(px(12.0))
             .p(px(18.0))
-            .bg(t.raised)
+            .bg(tokens.raised)
             .rounded(px(10.0))
             .border_1()
-            .border_color(t.hairline_strong)
+            .border_color(tokens.hairline_strong)
             .shadow(vec![gpui::BoxShadow {
-                color: t.shadow,
+                color: tokens.shadow,
                 offset: gpui::point(px(0.0), px(12.0)),
                 blur_radius: px(32.0),
                 spread_radius: px(0.0),
@@ -244,7 +252,7 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(12.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(tr!("connect.description")),
                     ),
             )
@@ -274,7 +282,7 @@ impl Workspace {
             .children(f.error.clone().map(|e| {
                 div()
                     .text_size(px(12.5))
-                    .text_color(t.danger)
+                    .text_color(tokens.danger)
                     .child(SharedString::from(e))
             }))
             .child(
@@ -283,14 +291,19 @@ impl Workspace {
                     .justify_end()
                     .gap(px(6.0))
                     .child(
-                        ui::dialog_button(t, "connect-cancel", tr!("connect.cancel"), Kind::Quiet)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.close_connect(window, cx)),
-                            ),
+                        ui::dialog_button(
+                            tokens,
+                            "connect-cancel",
+                            tr!("connect.cancel"),
+                            Kind::Quiet,
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.close_connect(window, cx)),
+                        ),
                     )
                     .child(
                         ui::dialog_button(
-                            t,
+                            tokens,
                             "connect-go",
                             if busy {
                                 tr!("connect.connecting")
@@ -311,7 +324,7 @@ impl Workspace {
             .items_start()
             .justify_center()
             .pt(px(72.0))
-            .bg(if t.dark {
+            .bg(if tokens.dark {
                 gpui::hsla(0.0, 0.0, 0.0, 0.35)
             } else {
                 gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.12)

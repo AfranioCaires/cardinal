@@ -105,7 +105,7 @@ impl Marker {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     pub a: LineEnd,
-    pub b: LineEnd,
+    pub line_end: LineEnd,
     /// Polyline in diagram units, first point at end `a`. Fewer than two points means "straight between the anchors".
     pub points: Vec<Point>,
     #[serde(default)]
@@ -132,7 +132,7 @@ impl Default for Line {
     fn default() -> Self {
         Self {
             a: LineEnd::default(),
-            b: LineEnd::default(),
+            line_end: LineEnd::default(),
             points: Vec::new(),
             dashed: false,
             width: 1.0,
@@ -148,7 +148,7 @@ impl Default for Line {
 impl Line {
     /// Swaps the two ends, with their arrowheads, markers and labels, and reverses the stored route.
     pub fn reverse(&mut self) {
-        std::mem::swap(&mut self.a, &mut self.b);
+        std::mem::swap(&mut self.a, &mut self.line_end);
         self.points.reverse();
     }
 }
@@ -296,8 +296,8 @@ fn is_upright(r: &f32) -> bool {
     *r == 0.0
 }
 
-fn is_default_style(s: &Style) -> bool {
-    *s == Style::default()
+fn is_default_style(style: &Style) -> bool {
+    *style == Style::default()
 }
 
 impl Element {
@@ -365,8 +365,8 @@ impl Element {
 
     /// Replaces the text, carrying its styled stretches along.
     pub fn set_text(&mut self, text: String) {
-        if let Some(r) = self.rich.as_mut().filter(|r| r.text == self.text) {
-            r.rebase(&text);
+        if let Some(rich_text) = self.rich.as_mut().filter(|r| r.text == self.text) {
+            rich_text.rebase(&text);
         }
         self.text = text;
         if self.rich.as_ref().is_some_and(|r| r.spans.is_empty()) {
@@ -376,15 +376,15 @@ impl Element {
 
     /// Applies `m` to the bytes of `range` of the text, or with `None` takes their stretch styles off.
     pub fn format(&mut self, range: std::ops::Range<usize>, m: Option<Mark>) {
-        let r = self.rich.get_or_insert_with(|| RichText::new(&self.text));
-        if r.text != self.text {
-            *r = RichText::new(&self.text);
+        let rich_text = self.rich.get_or_insert_with(|| RichText::new(&self.text));
+        if rich_text.text != self.text {
+            *rich_text = RichText::new(&self.text);
         }
         match m {
-            Some(m) => r.mark(range, m),
-            None => r.clear(range),
+            Some(m) => rich_text.mark(range, m),
+            None => rich_text.clear(range),
         }
-        if r.spans.is_empty() {
+        if rich_text.spans.is_empty() {
             self.rich = None;
         }
     }

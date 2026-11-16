@@ -28,12 +28,12 @@ impl Workspace {
     /// Replies are not shown as pins; they appear in their thread's card. Resolved threads are hidden unless the
     /// panel shows resolved ones or the thread is open, and all pins are hidden by `Settings::hide_pins` except the open one. Pins
     /// outside the canvas are skipped.
-    pub(crate) fn render_pins(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(crate) fn render_pins(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(doc) = self.doc() else {
             return Vec::new();
         };
-        let b = self.canvas_bounds.get();
-        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let bounds = self.canvas_bounds.get();
+        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let screen = |p: Point| (doc.ox + p.x * doc.zoom, doc.oy + p.y * doc.zoom);
         let comments = &doc.project_ref().comments;
         let dragged = match self.drag {
@@ -66,17 +66,17 @@ impl Workspace {
                 .filter(|r| r.reply_to == Some(c.id))
                 .collect();
             let open = self.pins.open == Some(c.id);
-            pins.push(self.pin(t, c, x, y, open, cx));
+            pins.push(self.pin(tokens, c, x, y, open, cx));
             let hovered = self.pins.hover == Some(c.id) && dragged.is_none();
             let card = open
-                .then(|| self.thread_card(t, doc, c, &replies, (x, y, w, h), cx))
-                .or_else(|| hovered.then(|| preview_card(t, c, replies.len(), (x, y, w, h))));
+                .then(|| self.thread_card(tokens, doc, c, &replies, (x, y, w, h), cx))
+                .or_else(|| hovered.then(|| preview_card(tokens, c, replies.len(), (x, y, w, h))));
             cards.extend(card);
         }
-        if let Some(d) = self.pins.draft {
-            let (x, y) = screen(d.tip);
-            pins.push(draft_pin(t, &self.settings.author, x, y));
-            cards.push(self.draft_card(t, doc, d, (x, y, w, h), cx));
+        if let Some(draft) = self.pins.draft {
+            let (x, y) = screen(draft.tip);
+            pins.push(draft_pin(tokens, &self.settings.author, x, y));
+            cards.push(self.draft_card(tokens, doc, draft, (x, y, w, h), cx));
         }
         pins.extend(cards);
         pins
@@ -85,28 +85,32 @@ impl Workspace {
     /// One pin: initials of the author, or a check once resolved. Pressing it starts a drag, which a release without movement turns into a click.
     pub(super) fn pin(
         &self,
-        t: &Tokens,
-        c: &Comment,
+        tokens: &Tokens,
+        comment: &Comment,
         x: f32,
         y: f32,
         open: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = c.id;
-        let (bg, fg) = if c.resolved {
-            (t.raised, t.text_muted)
+        let id = comment.id;
+        let (bg, fg) = if comment.resolved {
+            (tokens.raised, tokens.text_muted)
         } else {
-            (t.accent, t.on_accent)
+            (tokens.accent, tokens.on_accent)
         };
-        let ring = if open { t.accent_text } else { t.panel };
-        let face = if c.resolved {
+        let ring = if open {
+            tokens.accent_text
+        } else {
+            tokens.panel
+        };
+        let face = if comment.resolved {
             ui::icon(IconName::Check, fg, 12.0).into_any_element()
         } else {
             div()
-                .child(SharedString::from(initials(&c.author)))
+                .child(SharedString::from(initials(&comment.author)))
                 .into_any_element()
         };
-        pin_shape(t, x, y, bg, ring)
+        pin_shape(tokens, x, y, bg, ring)
             .id(SharedString::from(format!("pin-{id}")))
             .text_color(fg)
             .cursor_pointer()
@@ -134,16 +138,16 @@ impl Workspace {
     /// The expanded card of a thread: the comment, its replies and the reply composer.
     pub(super) fn thread_card(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
-        c: &Comment,
+        comment: &Comment,
         replies: &[&Comment],
         (x, y, w, h): (f32, f32, f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = c.id;
-        let resolved = c.resolved;
-        let place = c
+        let id = comment.id;
+        let resolved = comment.resolved;
+        let place = comment
             .element
             .and_then(|e| element_label(doc, e))
             .map_or(tr!("canvas.comment").to_string(), |n| {
@@ -153,7 +157,7 @@ impl Workspace {
         let (left, top) = card_origin(x, y, w, h, tall);
         let tool = |name: &str, icon: IconName, active: bool, tip: &'static str| {
             ui::icon_button(
-                t,
+                tokens,
                 SharedString::from(format!("pin-{name}-{id}")),
                 icon,
                 active,
@@ -175,7 +179,7 @@ impl Workspace {
                     .min_w(px(0.0))
                     .truncate()
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(SharedString::from(place)),
             )
             .child(
@@ -222,25 +226,25 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(entry(t, c))
-            .children(replies.iter().map(|r| entry(t, r)));
-        card_frame(t, left, top, cx)
+            .child(entry(tokens, comment))
+            .children(replies.iter().map(|r| entry(tokens, r)));
+        card_frame(tokens, left, top, cx)
             .child(header)
             .child(list)
-            .child(self.composer(t, tr!("canvas.reply"), false, cx))
+            .child(self.composer(tokens, tr!("canvas.reply"), false, cx))
             .into_any_element()
     }
 
     /// The card for a draft comment, with the composer for its first message.
     pub(super) fn draft_card(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
-        d: Draft,
+        draft: Draft,
         (x, y, w, h): (f32, f32, f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let place = d
+        let place = draft
             .element
             .and_then(|e| element_label(doc, e))
             .map_or(tr!("canvas.new_comment").to_string(), |n| {
@@ -248,18 +252,18 @@ impl Workspace {
             });
         let tall = [150.0, 184.0][self.settings.author.is_empty() as usize];
         let (left, top) = card_origin(x, y, w, h, tall);
-        card_frame(t, left, top, cx)
+        card_frame(tokens, left, top, cx)
             .child(
                 div()
                     .px(px(12.0))
                     .pt(px(10.0))
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .truncate()
                     .child(SharedString::from(place)),
             )
             .child(self.composer(
-                t,
+                tokens,
                 tr!("canvas.post_comment"),
                 self.settings.author.is_empty(),
                 cx,
@@ -270,7 +274,7 @@ impl Workspace {
     /// Text box and send button. `send` is the button label and `ask_name` adds an author-name field above the text box.
     pub(super) fn composer(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         send: &'static str,
         ask_name: bool,
         cx: &mut Context<Self>,
@@ -281,7 +285,7 @@ impl Workspace {
             .gap(px(6.0))
             .p(px(10.0))
             .border_t_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .when(ask_name, |d| {
                 d.child(Input::new(&self.panes.author_input).small())
             })
@@ -298,11 +302,11 @@ impl Workspace {
                             .min_w(px(0.0))
                             .text_size(px(11.0))
                             .line_height(px(14.0))
-                            .text_color(t.text_faint)
+                            .text_color(tokens.text_faint)
                             .child(tr!("canvas.composer_hint")),
                     )
                     .child(
-                        ui::button(t, "pin-send", send, Kind::Primary)
+                        ui::button(tokens, "pin-send", send, Kind::Primary)
                             .flex_none()
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.pin_submit(window, cx)),
@@ -313,7 +317,13 @@ impl Workspace {
 }
 
 /// The rounded pin marker with a square bottom-left corner, placed so that corner (the tip) sits at the screen point `(x, y)`, filled with `bg` and outlined with `ring`.
-pub(super) fn pin_shape(t: &Tokens, x: f32, y: f32, bg: gpui::Rgba, ring: gpui::Rgba) -> gpui::Div {
+pub(super) fn pin_shape(
+    tokens: &Tokens,
+    x: f32,
+    y: f32,
+    bg: gpui::Rgba,
+    ring: gpui::Rgba,
+) -> gpui::Div {
     let r = px(PIN / 2.0);
     div()
         .absolute()
@@ -333,7 +343,7 @@ pub(super) fn pin_shape(t: &Tokens, x: f32, y: f32, bg: gpui::Rgba, ring: gpui::
         .text_size(px(10.0))
         .font_weight(FontWeight::SEMIBOLD)
         .shadow(vec![gpui::BoxShadow {
-            color: t.shadow,
+            color: tokens.shadow,
             offset: gpui::point(px(0.0), px(2.0)),
             blur_radius: px(6.0),
             spread_radius: px(0.0),
@@ -342,16 +352,16 @@ pub(super) fn pin_shape(t: &Tokens, x: f32, y: f32, bg: gpui::Rgba, ring: gpui::
 }
 
 /// The pin for a draft, showing the saved author's initials.
-pub(super) fn draft_pin(t: &Tokens, author: &str, x: f32, y: f32) -> AnyElement {
-    pin_shape(t, x, y, t.accent, t.accent_text)
-        .text_color(t.on_accent)
+pub(super) fn draft_pin(tokens: &Tokens, author: &str, x: f32, y: f32) -> AnyElement {
+    pin_shape(tokens, x, y, tokens.accent, tokens.accent_text)
+        .text_color(tokens.on_accent)
         .child(SharedString::from(initials(author)))
         .into_any_element()
 }
 
 /// The positioned, shadowed container shared by every card, whose top-left is `(left, top)` in canvas pixels.
 pub(super) fn card_frame(
-    t: &Tokens,
+    tokens: &Tokens,
     left: f32,
     top: f32,
     cx: &mut Context<Workspace>,
@@ -365,10 +375,10 @@ pub(super) fn card_frame(
         .flex()
         .flex_col()
         .rounded(px(8.0))
-        .bg(t.raised)
+        .bg(tokens.raised)
         .border_1()
-        .border_color(t.hairline)
-        .shadow(card_shadow(t))
+        .border_color(tokens.hairline)
+        .shadow(card_shadow(tokens))
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
@@ -381,12 +391,12 @@ pub(super) fn card_frame(
 }
 
 /// One comment in a thread: avatar, author, time and text.
-pub(super) fn entry(t: &Tokens, c: &Comment) -> impl IntoElement {
-    let name = author_name(c);
+pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
+    let name = author_name(comment);
     div()
         .flex()
         .gap(px(8.0))
-        .child(avatar(t, &c.author, 22.0))
+        .child(avatar(tokens, &comment.author, 22.0))
         .child(
             div()
                 .flex_1()
@@ -402,20 +412,20 @@ pub(super) fn entry(t: &Tokens, c: &Comment) -> impl IntoElement {
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(t.text)
+                                .text_color(tokens.text)
                                 .child(SharedString::from(name)),
                         )
                         .child(
                             div()
-                                .text_color(t.text_faint)
-                                .child(SharedString::from(when(&c.created))),
+                                .text_color(tokens.text_faint)
+                                .child(SharedString::from(when(&comment.created))),
                         ),
                 )
                 .child(
                     div()
                         .text_size(px(12.5))
-                        .text_color(t.text)
-                        .child(SharedString::from(c.text.clone())),
+                        .text_color(tokens.text)
+                        .child(SharedString::from(comment.text.clone())),
                 ),
         )
 }
@@ -425,8 +435,8 @@ const PREVIEW_H: f32 = 140.0;
 
 /// The compact card shown while hovering a pin: the first comment and the number of replies.
 pub(super) fn preview_card(
-    t: &Tokens,
-    c: &Comment,
+    tokens: &Tokens,
+    comment: &Comment,
     replies: usize,
     (x, y, w, h): (f32, f32, f32, f32),
 ) -> AnyElement {
@@ -447,17 +457,17 @@ pub(super) fn preview_card(
         .flex_col()
         .gap(px(6.0))
         .rounded(px(8.0))
-        .bg(t.raised)
+        .bg(tokens.raised)
         .border_1()
-        .border_color(t.hairline)
-        .shadow(card_shadow(t))
-        .child(entry(t, c))
+        .border_color(tokens.hairline)
+        .shadow(card_shadow(tokens))
+        .child(entry(tokens, comment))
         .when(!more.is_empty(), |d| {
             d.child(
                 div()
                     .pl(px(30.0))
                     .text_size(px(11.5))
-                    .text_color(t.accent_text)
+                    .text_color(tokens.accent_text)
                     .child(SharedString::from(more)),
             )
         })

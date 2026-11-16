@@ -13,8 +13,8 @@ pub struct Obj<'s> {
 
 impl Stream {
     /// The node stored at `h`. Panics if `h` did not come from this stream.
-    pub fn node(&self, h: Handle) -> &Node {
-        &self.nodes[h.0]
+    pub fn node(&self, handle: Handle) -> &Node {
+        &self.nodes[handle.0]
     }
 
     pub fn obj(&self, h: Handle) -> Obj<'_> {
@@ -33,8 +33,8 @@ impl Stream {
     }
 
     /// Text of a string node, or the constant name of an enum node. `None` for anything else.
-    pub fn str(&self, v: &Value) -> Option<&str> {
-        match v {
+    pub fn str(&self, value: &Value) -> Option<&str> {
+        match value {
             Value::Ref(h) => match self.node(*h) {
                 Node::Str(s) => Some(s),
                 Node::Enum { constant, .. } => Some(constant),
@@ -45,8 +45,8 @@ impl Stream {
     }
 
     /// Fully qualified class name of the object, array or enum at `h`.
-    pub fn class_name(&self, h: Handle) -> Option<&str> {
-        let class = match self.node(h) {
+    pub fn class_name(&self, handle: Handle) -> Option<&str> {
+        let class = match self.node(handle) {
             Node::Object { class, .. } | Node::Array { class, .. } | Node::Enum { class, .. } => {
                 *class
             }
@@ -67,8 +67,8 @@ impl<'s> Obj<'s> {
 
     /// Class name without package or enclosing class.
     pub fn simple_name(&self) -> &'s str {
-        let n = self.class_name();
-        n.rsplit(['.', '$']).next().unwrap_or(n)
+        let text = self.class_name();
+        text.rsplit(['.', '$']).next().unwrap_or(text)
     }
 
     /// Per-class state, from the topmost superclass down to the object's own class.
@@ -199,12 +199,14 @@ impl<'s> Obj<'s> {
             return out;
         };
         for _ in 0..header_ints {
-            let _ = r.read_i32();
+            if r.read_i32().is_none() {
+                return out;
+            }
         }
         let n = r.read_i32().unwrap_or(0);
         for _ in 0..n.max(0) {
-            if let (Some(k), Some(v)) = (r.read_value(), r.read_value()) {
-                out.push((k, v));
+            if let (Some(k), Some(value)) = (r.read_value(), r.read_value()) {
+                out.push((k, value));
             }
         }
         out

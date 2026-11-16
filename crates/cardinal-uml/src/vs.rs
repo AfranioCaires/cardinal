@@ -26,23 +26,23 @@ pub fn looks_like(bytes: &[u8]) -> bool {
 pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let text = decode_text(bytes);
     let doc = xml::parse(&text)?;
-    let mut m = Model::default();
+    let mut model = Model::default();
     let mut monikers = Vec::new();
-    walk(&doc, None, &mut m, &mut monikers);
+    walk(&doc, None, &mut model, &mut monikers);
     // Classes of other files of the project, known here only by name, in file order.
     for (id, kind, name) in monikers {
-        if m.get(&id).is_none()
+        if model.get(&id).is_none()
             && matches!(
                 kind.as_str(),
                 "Class" | "Interface" | "Enumeration" | "UseCase" | "Actor" | "Component"
             )
         {
-            let used = m.elems.values().any(|e| {
+            let used = model.elems.values().any(|e| {
                 e.target.as_deref() == Some(&id)
                     || e.ends.iter().any(|x| x.participant.as_deref() == Some(&id))
             });
             if used {
-                m.add(El {
+                model.add(El {
                     id,
                     kind,
                     name,
@@ -52,19 +52,23 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         }
     }
     // Role names that repeat the class name are what VS fills in by default; they are not shown.
-    let names: HashMap<String, String> = m
+    let names: HashMap<String, String> = model
         .elems
         .iter()
         .map(|(k, e)| (k.clone(), e.name.clone()))
         .collect();
-    for e in m.elems.values_mut() {
+    for e in model.elems.values_mut() {
         for end in e.ends.iter_mut() {
             if end.participant.as_ref().and_then(|p| names.get(p)) == Some(&end.name) {
                 end.name.clear();
             }
         }
     }
-    model::finish(&m, Vec::new(), vec![tr!("uml.warn.vs_layouts").to_string()])
+    model::finish(
+        &model,
+        Vec::new(),
+        vec![tr!("uml.warn.vs_layouts").to_string()],
+    )
 }
 
 /// The UML metaclass of a model store element, whose tag is the metaclass in camel case.
@@ -89,8 +93,8 @@ fn kind_of(tag: &str) -> Option<&'static str> {
 }
 
 /// The first moniker under `n`: its id and last known name.
-fn moniker(n: &XmlNode) -> Option<(String, String)> {
-    for c in &n.children {
+fn moniker(node: &XmlNode) -> Option<(String, String)> {
+    for c in &node.children {
         if c.name.ends_with("Moniker") {
             if let Some(id) = c.attr("Id") {
                 return Some((
@@ -106,8 +110,8 @@ fn moniker(n: &XmlNode) -> Option<(String, String)> {
     None
 }
 
-fn record_monikers(n: &XmlNode, out: &mut Vec<(String, String, String)>) {
-    for c in &n.children {
+fn record_monikers(node: &XmlNode, out: &mut Vec<(String, String, String)>) {
+    for c in &node.children {
         if let (Some(id), Some(name)) = (c.attr("Id"), c.attr("LastKnownName")) {
             let kind = match c.name.as_str() {
                 "classMoniker" => "Class",
@@ -126,30 +130,30 @@ fn record_monikers(n: &XmlNode, out: &mut Vec<(String, String, String)>) {
     }
 }
 
-fn vis(n: &XmlNode) -> String {
-    n.attr("visibility").unwrap_or("Public").to_string()
+fn vis(node: &XmlNode) -> String {
+    node.attr("visibility").unwrap_or("Public").to_string()
 }
 
 /// `lower..upper` from `lowerValueInternal`/`upperValueInternal`.
-fn multiplicity(n: &XmlNode) -> String {
+fn multiplicity(node: &XmlNode) -> String {
     let v = |k: &str| {
-        n.child(k)
+        node.child(k)
             .and_then(|c| c.children.first())
             .and_then(|l| l.attr("value"))
     };
     build::multiplicity(v("lowerValueInternal"), v("upperValueInternal"))
 }
 
-fn type_of(n: &XmlNode) -> (Option<String>, String) {
-    match n.child("type_NamedElement").and_then(moniker) {
+fn type_of(node: &XmlNode) -> (Option<String>, String) {
+    match node.child("type_NamedElement").and_then(moniker) {
         Some((id, name)) => (Some(id), name),
         None => (None, String::new()),
     }
 }
 
 /// The elements under `n` with tag `tag`, at any depth below the wrapper tags VS puts around them.
-fn all<'a>(n: &'a XmlNode, tag: &str, out: &mut Vec<&'a XmlNode>) {
-    for c in &n.children {
+fn all<'a>(node: &'a XmlNode, tag: &str, out: &mut Vec<&'a XmlNode>) {
+    for c in &node.children {
         if c.name == tag {
             out.push(c);
         } else if kind_of(&c.name).is_none() {
@@ -159,42 +163,42 @@ fn all<'a>(n: &'a XmlNode, tag: &str, out: &mut Vec<&'a XmlNode>) {
 }
 
 fn walk(
-    n: &XmlNode,
+    node: &XmlNode,
     owner: Option<&str>,
-    m: &mut Model,
+    model: &mut Model,
     monikers: &mut Vec<(String, String, String)>,
 ) {
-    record_monikers(n, monikers);
-    walk_inner(n, owner, m);
+    record_monikers(node, monikers);
+    walk_inner(node, owner, model);
 }
 
-fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
+fn walk_inner(node: &XmlNode, owner: Option<&str>, model: &mut Model) {
     let mut here = owner.map(str::to_string);
-    if let (Some(kind), Some(id)) = (kind_of(&n.name), n.attr("Id")) {
-        let mut e = El {
+    if let (Some(kind), Some(id)) = (kind_of(&node.name), node.attr("Id")) {
+        let mut el = El {
             id: id.to_string(),
             kind: kind.to_string(),
-            name: n
+            name: node
                 .attr("name")
                 .unwrap_or("")
                 .replace("<<", "«")
                 .replace(">>", "»"),
             owner: owner.map(str::to_string),
-            is_abstract: n.attr("isAbstract") == Some("true"),
+            is_abstract: node.attr("isAbstract") == Some("true"),
             ..El::default()
         };
         let mut st = Vec::new();
-        all(n, "stereotypeInstance", &mut st);
-        e.stereotypes = st
+        all(node, "stereotypeInstance", &mut st);
+        el.stereotypes = st
             .iter()
             .filter_map(|s| s.attr("name"))
             .map(str::to_string)
             .collect();
         let mut props = Vec::new();
-        all(n, "property", &mut props);
+        all(node, "property", &mut props);
         for p in props {
             let (type_ref, type_name) = type_of(p);
-            e.attributes.push(Feature {
+            el.attributes.push(Feature {
                 id: p.attr("Id").unwrap_or("").to_string(),
                 visibility: vis(p),
                 name: p.attr("name").unwrap_or("").to_string(),
@@ -206,11 +210,11 @@ fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
             });
         }
         let mut ops = Vec::new();
-        all(n, "operation", &mut ops);
+        all(node, "operation", &mut ops);
         for o in ops {
             let mut ps = Vec::new();
             all(o, "parameter", &mut ps);
-            e.operations.push(Feature {
+            el.operations.push(Feature {
                 id: o.attr("Id").unwrap_or("").to_string(),
                 visibility: vis(o),
                 name: o.attr("name").unwrap_or("").to_string(),
@@ -232,23 +236,23 @@ fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
             });
         }
         let mut lits = Vec::new();
-        all(n, "enumerationLiteral", &mut lits);
-        e.literals = lits
+        all(node, "enumerationLiteral", &mut lits);
+        el.literals = lits
             .iter()
             .filter_map(|l| l.attr("name"))
             .map(str::to_string)
             .collect();
-        let target = moniker(n).map(|x| x.0);
+        let target = moniker(node).map(|x| x.0);
         match kind {
             "Generalization" | "Dependency" | "InterfaceRealization" | "Include" | "Extend" => {
-                e.source = owner.map(str::to_string);
-                e.target = target;
+                el.source = owner.map(str::to_string);
+                el.target = target;
             }
             "Association" => {
                 let mut ends = Vec::new();
-                all(n, "memberEnd", &mut ends);
+                all(node, "memberEnd", &mut ends);
                 let parts = [owner.map(str::to_string), target];
-                e.ends = ends
+                el.ends = ends
                     .iter()
                     .zip(parts)
                     .map(|(x, p)| End {
@@ -261,7 +265,7 @@ fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
                     .collect();
             }
             "Comment" => {
-                e.doc = n
+                el.doc = node
                     .child("body")
                     .map(|b| b.text.trim().to_string())
                     .unwrap_or_default();
@@ -275,18 +279,18 @@ fn walk_inner(n: &XmlNode, owner: Option<&str>, m: &mut Model) {
         } else {
             Some(id.to_string())
         };
-        m.add(e);
+        model.add(el);
         if is_relation {
             return;
         }
     }
-    for c in &n.children {
+    for c in &node.children {
         if matches!(
             c.name.as_str(),
             "ownedAttributesInternal" | "ownedOperationsInternal" | "ownedOperations"
         ) {
             continue;
         }
-        walk_inner(c, here.as_deref(), m);
+        walk_inner(c, here.as_deref(), model);
     }
 }

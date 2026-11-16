@@ -92,21 +92,21 @@ pub(super) struct PEnum {
 
 /// Removes surrounding double quotes and unescapes `\"`; other text is only trimmed.
 pub(super) fn unquote(s: &str) -> String {
-    let s = s.trim();
-    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-        s[1..s.len() - 1].replace("\\\"", "\"")
+    let text = s.trim();
+    if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+        text[1..text.len() - 1].replace("\\\"", "\"")
     } else {
-        s.to_string()
+        text.to_string()
     }
 }
 
 /// Splits `s` where `sep` matches at nesting depth zero, outside string literals; parts are trimmed and empty ones dropped.
-pub(super) fn split_top(s: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
+pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut depth, mut quote) = (0i32, false);
     let mut prev = '\0';
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             _ if quote => {
                 cur.push(c);

@@ -38,9 +38,9 @@ pub(super) fn spread_lanes(routes: &mut [Route]) {
         let step = LANE.min(((half - 4.0) * 2.0 / n).max(2.0));
         for (j, &k) in members.iter().enumerate() {
             let off = (j as f32 - (n - 1.0) / 2.0) * step;
-            let r = &mut routes[k];
-            let (i, _) = r.lane.unwrap_or_default();
-            for p in &mut r.pts[i..=i + 1] {
+            let route = &mut routes[k];
+            let (i, _) = route.lane.unwrap_or_default();
+            for p in &mut route.pts[i..=i + 1] {
                 if vertical {
                     p.x += off;
                 } else {
@@ -53,23 +53,26 @@ pub(super) fn spread_lanes(routes: &mut [Route]) {
 
 pub(super) fn slot_ends(routes: &mut [Route], rect: &HashMap<ElementId, Rect>) {
     let mut groups: HashMap<(ElementId, Side), Vec<(f32, ElementId, usize, bool)>> = HashMap::new();
-    for (k, r) in routes.iter().enumerate() {
-        let n = r.pts.len();
+    for (k, route) in routes.iter().enumerate() {
+        let n = route.pts.len();
         let ahead = |at_b: bool| {
             let i = if at_b {
                 n.saturating_sub(3)
             } else {
                 2.min(n - 1)
             };
-            r.pts[i]
+            route.pts[i]
         };
-        for (el, side, at_b) in [(r.a, r.sa, false), (r.b, r.sb, true)] {
-            let p = ahead(at_b);
-            let key = if side.horizontal() { p.y } else { p.x };
+        for (el, side, at_b) in [
+            (route.a, route.sa, false),
+            (route.element_id, route.sb, true),
+        ] {
+            let point = ahead(at_b);
+            let key = if side.horizontal() { point.y } else { point.x };
             groups
                 .entry((el, side))
                 .or_default()
-                .push((key, r.line, k, at_b));
+                .push((key, route.line, k, at_b));
         }
     }
     for ((el, side), mut ends) in groups {

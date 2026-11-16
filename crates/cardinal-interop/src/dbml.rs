@@ -11,55 +11,58 @@ use cardinal_i18n::tr;
 use crate::graph;
 
 /// True when `s` is a plain DBML identifier (ASCII letters, digits and `_`, not starting with a digit).
-fn bare(s: &str) -> bool {
-    let mut c = s.chars();
-    matches!(c.next(), Some(f) if f.is_ascii_alphabetic() || f == '_')
-        && c.all(|c| c.is_ascii_alphanumeric() || c == '_')
+fn bare(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!(chars.next(), Some(f) if f.is_ascii_alphabetic() || f == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Renders an identifier, quoting and escaping it unless it is bare.
-fn name(s: &str) -> String {
-    if bare(s) {
-        s.to_string()
+fn name(text: &str) -> String {
+    if bare(text) {
+        text.to_string()
     } else {
-        format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+        format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
     }
 }
 
 /// Renders a column type. An empty type becomes `varchar`; `NAME` or `NAME(1, 2)` stays bare with spaces removed;
 /// anything else (such as `DOUBLE PRECISION`) is quoted.
 fn ty(s: &str) -> String {
-    let s = s.trim();
-    if s.is_empty() {
+    let text = s.trim();
+    if text.is_empty() {
         return "varchar".into();
     }
-    let (base, args) = match s.find('(') {
-        Some(i) if s.ends_with(')') => (&s[..i], Some(&s[i + 1..s.len() - 1])),
-        _ => (s, None),
+    let (base, args) = match text.find('(') {
+        Some(i) if text.ends_with(')') => (&text[..i], Some(&text[i + 1..text.len() - 1])),
+        _ => (text, None),
     };
     let args_ok = args.is_none_or(|a| {
         a.chars()
             .all(|c| c.is_ascii_digit() || c == ',' || c == ' ')
     });
     if bare(base) && args_ok {
-        s.replace(' ', "")
+        text.replace(' ', "")
     } else {
-        format!("\"{}\"", s.replace('"', "\\\""))
+        format!("\"{}\"", text.replace('"', "\\\""))
     }
 }
 
 /// Renders a note literal, using triple quotes when the text spans several lines.
-fn note(s: &str) -> String {
-    if s.contains('\n') {
-        format!("'''{}'''", s.replace('\\', "\\\\").replace("'''", "\\'''"))
+fn note(text: &str) -> String {
+    if text.contains('\n') {
+        format!(
+            "'''{}'''",
+            text.replace('\\', "\\\\").replace("'''", "\\'''")
+        )
     } else {
-        format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+        format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
     }
 }
 
 /// Maps an `ON DELETE` / `ON UPDATE` action to its DBML spelling, or `None` for unknown text.
-fn action(s: &str) -> Option<&'static str> {
-    match s.trim().to_uppercase().as_str() {
+fn action(text: &str) -> Option<&'static str> {
+    match text.trim().to_uppercase().as_str() {
         "CASCADE" => Some("cascade"),
         "RESTRICT" => Some("restrict"),
         "SET NULL" => Some("set null"),
@@ -91,19 +94,22 @@ pub(crate) fn default_of(complement: &str) -> Option<String> {
 }
 
 /// True when the field is auto-numbered: `AUTO_INCREMENT`, `AUTOINCREMENT` or `IDENTITY` in the complement, or a `SERIAL` / `IDENTITY` type.
-pub(crate) fn is_increment(f: &Field) -> bool {
-    let c = f.complement.to_uppercase();
-    let t = f.data_type.to_uppercase();
+pub(crate) fn is_increment(field: &Field) -> bool {
+    let c = field.complement.to_uppercase();
+    let text = field.data_type.to_uppercase();
     c.contains("AUTO_INCREMENT")
         || c.contains("AUTOINCREMENT")
         || c.contains("IDENTITY")
-        || t.contains("SERIAL")
-        || t.contains("IDENTITY")
+        || text.contains("SERIAL")
+        || text.contains("IDENTITY")
 }
 
 /// Renders a column list for a `Ref`: bare for one column, parenthesized for several.
-fn cols(t: &Table, idx: &[usize]) -> String {
-    let v: Vec<String> = graph::col_names(t, idx).iter().map(|n| name(n)).collect();
+fn cols(table: &Table, idx: &[usize]) -> String {
+    let v: Vec<String> = graph::col_names(table, idx)
+        .iter()
+        .map(|n| name(n))
+        .collect();
     if v.len() == 1 {
         v[0].clone()
     } else {
@@ -115,32 +121,32 @@ fn cols(t: &Table, idx: &[usize]) -> String {
 ///
 /// Foreign keys whose parent is missing, or whose column counts differ, are skipped. A reference is
 /// many-to-one (`>`) when either end allows many, else one-to-one (`-`).
-pub fn dbml(d: &Diagram) -> String {
+pub fn dbml(diagram: &Diagram) -> String {
     let mut out = String::new();
     out.push_str(&tr!(
         "interop.generated_dbml",
-        name = d.name.replace('\n', " ")
+        name = diagram.name.replace('\n', " ")
     ));
-    if !d.notes.trim().is_empty() || !d.name.trim().is_empty() {
+    if !diagram.notes.trim().is_empty() || !diagram.name.trim().is_empty() {
         out.push_str(&format!(
             "Project {} {{\n  database_type: 'Generic'\n",
-            name(&d.name)
+            name(&diagram.name)
         ));
-        if !d.notes.trim().is_empty() {
-            out.push_str(&format!("  Note: {}\n", note(d.notes.trim())));
+        if !diagram.notes.trim().is_empty() {
+            out.push_str(&format!("  Note: {}\n", note(diagram.notes.trim())));
         }
         out.push_str("}\n");
     }
-    for (e, t) in graph::tables(d) {
+    for (e, t) in graph::tables(diagram) {
         out.push_str(&format!("\nTable {} {{\n", name(&e.text)));
         let pk = graph::pk_fields(t);
         let single_pk = (pk.len() == 1).then(|| pk[0]);
-        for (i, f) in t.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
+        for (i, field) in t.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
             let mut s = Vec::new();
             if single_pk == Some(i) {
                 s.push("pk".to_string());
             }
-            if is_increment(f) {
+            if is_increment(field) {
                 s.push("increment".into());
             }
             if graph::is_unique_col(t, i) && single_pk != Some(i) {
@@ -149,7 +155,7 @@ pub fn dbml(d: &Diagram) -> String {
             if graph::not_null(t, i) && single_pk != Some(i) {
                 s.push("not null".into());
             }
-            if let Some(v) = default_of(&f.complement) {
+            if let Some(v) = default_of(&field.complement) {
                 let v = if v.starts_with('\'')
                     || v.parse::<f64>().is_ok()
                     || matches!(v.to_lowercase().as_str(), "true" | "false" | "null")
@@ -160,19 +166,19 @@ pub fn dbml(d: &Diagram) -> String {
                 };
                 s.push(format!("default: {v}"));
             }
-            let desc = graph::describe(&f.dictionary, &f.notes);
-            let extra = if f.complement.trim().is_empty() {
+            let desc = graph::describe(&field.dictionary, &field.notes);
+            let extra = if field.complement.trim().is_empty() {
                 String::new()
             } else {
-                format!("complement: {}", f.complement.trim())
+                format!("complement: {}", field.complement.trim())
             };
-            let n = [desc, extra]
+            let text = [desc, extra]
                 .into_iter()
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n");
-            if !n.is_empty() {
-                s.push(format!("note: {}", note(&n)));
+            if !text.is_empty() {
+                s.push(format!("note: {}", note(&text)));
             }
             let settings = if s.is_empty() {
                 String::new()
@@ -181,8 +187,8 @@ pub fn dbml(d: &Diagram) -> String {
             };
             out.push_str(&format!(
                 "  {} {}{}\n",
-                name(&f.name),
-                ty(&f.data_type),
+                name(&field.name),
+                ty(&field.data_type),
                 settings
             ));
         }
@@ -223,20 +229,20 @@ pub fn dbml(d: &Diagram) -> String {
         out.push_str("}\n");
     }
     let mut refs = String::new();
-    for (e, t) in graph::tables(d) {
-        for c in t
+    for (e, table) in graph::tables(diagram) {
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let Some(p) = c.references.and_then(|p| d.get(p)) else {
+            let Some(element) = c.references.and_then(|p| diagram.get(p)) else {
                 continue;
             };
-            let Some(pt) = p.table() else { continue };
+            let Some(pt) = element.table() else { continue };
             if c.fields.is_empty() || c.fields.len() != c.referenced_fields.len() {
                 continue;
             }
-            let (child_card, parent_card) = graph::fk_cards(d, e.id, c);
+            let (child_card, parent_card) = graph::fk_cards(diagram, e.id, c);
             let rel = if child_card.is_many() || parent_card.is_many() {
                 ">"
             } else {
@@ -246,8 +252,8 @@ pub fn dbml(d: &Diagram) -> String {
             if let Some(a) = action(&c.on_delete) {
                 s.push(format!("delete: {a}"));
             }
-            if let Some(a) = action(&c.on_update) {
-                s.push(format!("update: {a}"));
+            if let Some(text) = action(&c.on_update) {
+                s.push(format!("update: {text}"));
             }
             let settings = if s.is_empty() {
                 String::new()
@@ -262,8 +268,8 @@ pub fn dbml(d: &Diagram) -> String {
             refs.push_str(&format!(
                 "Ref{label}: {}.{} {rel} {}.{}{settings}\n",
                 name(&e.text),
-                cols(t, &c.fields),
-                name(&p.text),
+                cols(table, &c.fields),
+                name(&element.text),
                 cols(pt, &c.referenced_fields)
             ));
         }
@@ -276,8 +282,11 @@ pub fn dbml(d: &Diagram) -> String {
 }
 
 /// Renders a column list always parenthesized, as DBML `indexes` require.
-fn cols_paren(t: &Table, idx: &[usize]) -> String {
-    let v: Vec<String> = graph::col_names(t, idx).iter().map(|n| name(n)).collect();
+fn cols_paren(table: &Table, idx: &[usize]) -> String {
+    let v: Vec<String> = graph::col_names(table, idx)
+        .iter()
+        .map(|n| name(n))
+        .collect();
     format!("({})", v.join(", "))
 }
 

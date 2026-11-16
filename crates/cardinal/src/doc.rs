@@ -120,18 +120,18 @@ impl Document {
 
     /// Creates an empty document of `kind` named `<kind label>_<n>`, keeping the default viewport instead of fitting.
     pub fn blank(id: u64, kind: DiagramKind, n: usize) -> Self {
-        let mut d = Self::new(id, Diagram::new(kind, format!("{}_{n}", kind.label())));
-        d.needs_fit = false;
-        d
+        let mut doc = Self::new(id, Diagram::new(kind, format!("{}_{n}", kind.label())));
+        doc.needs_fit = false;
+        doc
     }
 
     /// Returns the project with the active model's current diagram merged in. Clones everything, so avoid it in per-frame code.
     pub fn project(&self) -> Project {
-        let mut p = self.project.clone();
-        if let Some(m) = p.model_mut(&self.active_model) {
-            m.diagram = self.diagram.clone();
+        let mut project = self.project.clone();
+        if let Some(model) = project.model_mut(&self.active_model) {
+            model.diagram = self.diagram.clone();
         }
-        p
+        project
     }
 
     /// Borrows the stored project without merging the active diagram, so the active model's diagram inside it may be stale: use `self.diagram` for that one.
@@ -151,12 +151,12 @@ impl Document {
             .models
             .iter()
             .map(|m| {
-                let d = if m.id == self.active_model {
+                let diagram = if m.id == self.active_model {
                     &self.diagram
                 } else {
                     &m.diagram
                 };
-                (m.id.clone(), d.kind, d.name.clone())
+                (m.id.clone(), diagram.kind, diagram.name.clone())
             })
             .collect()
     }
@@ -179,8 +179,8 @@ impl Document {
             return false;
         }
         let cur = self.active_model.clone();
-        if let Some(m) = self.project.model_mut(&cur) {
-            m.diagram =
+        if let Some(model) = self.project.model_mut(&cur) {
+            model.diagram =
                 std::mem::replace(&mut self.diagram, Diagram::new(DiagramKind::Conceptual, ""));
         }
         let parked = Parked {
@@ -235,8 +235,8 @@ impl Document {
             self.edit(label, |d| *d = diagram);
             return;
         }
-        if let Some(m) = self.project.model_mut(id) {
-            let p = self.parked.entry(id.clone()).or_insert_with(|| Parked {
+        if let Some(model) = self.project.model_mut(id) {
+            let parked = self.parked.entry(id.clone()).or_insert_with(|| Parked {
                 history: History::new(UNDO_DEPTH),
                 selection: Vec::new(),
                 ox: 40.0,
@@ -244,9 +244,9 @@ impl Document {
                 zoom: 1.0,
                 needs_fit: true,
             });
-            p.history.record(label, &m.diagram);
-            p.selection.clear();
-            m.diagram = diagram;
+            parked.history.record(label, &model.diagram);
+            parked.selection.clear();
+            model.diagram = diagram;
             self.touch();
         }
     }
@@ -265,8 +265,8 @@ impl Document {
                 .iter()
                 .find(|m| m.id != *id)
                 .map(|m| m.id.clone());
-            if let Some(o) = other {
-                self.switch_model(&o);
+            if let Some(model_id) = other {
+                self.switch_model(&model_id);
             }
         }
         self.project.remove_model(id);
@@ -359,10 +359,11 @@ impl Document {
     fn after_history(&mut self) {
         self.touch();
         self.last_edit = None;
-        let d = &self.diagram;
-        self.selection.retain(|id| d.get(*id).is_some());
+        let diagram = &self.diagram;
+        self.selection.retain(|id| diagram.get(*id).is_some());
         if self.field.is_some_and(|(t, i)| {
-            d.get(t)
+            diagram
+                .get(t)
                 .and_then(|e| e.table())
                 .is_none_or(|tb| i >= tb.fields.len())
         }) {

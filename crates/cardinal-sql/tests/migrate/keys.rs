@@ -188,19 +188,19 @@ fn foreign_key_action_changed_is_drop_and_add() {
     let b = base();
     let mut new = b.d.clone();
     table_mut(&mut new, b.order).constraints[1].on_delete = "SET NULL".into();
-    let p = pair(&b, b.order);
+    let table_pair = pair(&b, b.order);
     check(
         "fk_changed",
         &b.d,
         &new,
         &[
             Change::ConstraintRemoved {
-                table: p,
+                table: table_pair,
                 kind: ConstraintKind::ForeignKey,
                 index: 1,
             },
             Change::ConstraintAdded {
-                table: p,
+                table: table_pair,
                 kind: ConstraintKind::ForeignKey,
                 index: 1,
             },

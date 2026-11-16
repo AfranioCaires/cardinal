@@ -59,11 +59,11 @@ pub(super) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    pub(super) fn name(&self, s: &str) -> String {
+    pub(super) fn name(&self, text: &str) -> String {
         if self.rename {
-            sanitize(s)
+            sanitize(text)
         } else {
-            s.trim().to_string()
+            text.trim().to_string()
         }
     }
 
@@ -113,25 +113,25 @@ impl<'a> Ctx<'a> {
         self.tables.len() - 1
     }
 
-    pub(super) fn add_field(&mut self, t: usize, mut f: WField) -> usize {
-        f.name = crate::codec::unique_name(&f.name, "_", |c| {
+    pub(super) fn add_field(&mut self, t: usize, mut w_field: WField) -> usize {
+        w_field.name = crate::codec::unique_name(&w_field.name, "_", |c| {
             self.tables[t]
                 .fields
                 .iter()
                 .any(|x| x.name.eq_ignore_ascii_case(c))
         });
-        self.tables[t].fields.push(f);
+        self.tables[t].fields.push(w_field);
         self.tables[t].fields.len() - 1
     }
 
     pub(super) fn plain(&self, name: &str, ty: &str, pk: bool, e: Option<&Element>) -> WField {
-        let n = self.name(name);
+        let text = self.name(name);
         let hints = e.and_then(|e| match &e.kind {
             ElementKind::Attribute(a) => Some(&a.sql),
             _ => None,
         });
         WField {
-            name: n.clone(),
+            name: text.clone(),
             ty: ty.to_string(),
             complement: hints.map(|h| h.complement()).unwrap_or_default(),
             unique: hints.is_some_and(|h| h.unique),
@@ -139,7 +139,7 @@ impl<'a> Ctx<'a> {
             fk: None,
             notes: e.map(|e| e.notes.clone()).unwrap_or_default(),
             dict: e.map(|e| e.dictionary.clone()).unwrap_or_default(),
-            base: n,
+            base: text,
         }
     }
 
@@ -171,7 +171,7 @@ impl<'a> Ctx<'a> {
         let mut out = Vec::new();
         for k in keys {
             let src = self.tables[from].fields[k].clone();
-            let f = WField {
+            let w_field = WField {
                 name: src.name.clone(),
                 ty: crate::model::referencing_type(&src.ty),
                 complement: String::new(),
@@ -186,7 +186,7 @@ impl<'a> Ctx<'a> {
                 dict: String::new(),
                 base: src.name.clone(),
             };
-            out.push(self.add_field(to, f));
+            out.push(self.add_field(to, w_field));
         }
         out
     }
@@ -215,16 +215,16 @@ impl<'a> Ctx<'a> {
         }
         let fields = std::mem::take(&mut self.tables[from].fields);
         let mut remap = HashMap::new();
-        for (i, f) in fields.into_iter().enumerate() {
-            if let Some(j) = self.tables[into]
-                .fields
-                .iter()
-                .position(|x| x.name == f.name && x.ty == f.ty && x.fk.is_none() == f.fk.is_none())
-            {
+        for (i, w_field) in fields.into_iter().enumerate() {
+            if let Some(j) = self.tables[into].fields.iter().position(|x| {
+                x.name == w_field.name
+                    && x.ty == w_field.ty
+                    && x.fk.is_none() == w_field.fk.is_none()
+            }) {
                 remap.insert(i, j);
                 continue;
             }
-            let j = self.add_field(into, f);
+            let j = self.add_field(into, w_field);
             remap.insert(i, j);
         }
         let srcs = std::mem::take(&mut self.tables[from].sources);
@@ -232,10 +232,10 @@ impl<'a> Ctx<'a> {
         self.tables[from].alive = false;
         for t in &mut self.tables {
             for f in &mut t.fields {
-                if let Some(r) = &mut f.fk {
-                    if r.table == from {
-                        r.table = into;
-                        r.field = remap.get(&r.field).copied().unwrap_or(r.field);
+                if let Some(fk_ref) = &mut f.fk {
+                    if fk_ref.table == from {
+                        fk_ref.table = into;
+                        fk_ref.field = remap.get(&fk_ref.field).copied().unwrap_or(fk_ref.field);
                     }
                 }
             }
@@ -258,8 +258,10 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    pub(super) fn table_of(&self, e: ElementId) -> Option<usize> {
-        self.of_entity.get(&e).and_then(|v| v.first().copied())
+    pub(super) fn table_of(&self, element_id: ElementId) -> Option<usize> {
+        self.of_entity
+            .get(&element_id)
+            .and_then(|v| v.first().copied())
     }
 }
 
@@ -270,23 +272,23 @@ pub(super) struct AttrNode<'a> {
 }
 
 pub(super) fn attr_tree<'a>(
-    d: &'a Diagram,
+    diagram: &'a Diagram,
     owner: ElementId,
     seen: &mut HashSet<ElementId>,
 ) -> Vec<AttrNode<'a>> {
     seen.insert(owner);
     let mut out = Vec::new();
-    for n in d.neighbors(owner) {
+    for n in diagram.neighbors(owner) {
         if seen.contains(&n) {
             continue;
         }
-        let Some(el) = d.get(n) else { continue };
-        if let ElementKind::Attribute(a) = &el.kind {
+        let Some(el) = diagram.get(n) else { continue };
+        if let ElementKind::Attribute(attribute) = &el.kind {
             seen.insert(n);
-            let children = attr_tree(d, n, seen);
+            let children = attr_tree(diagram, n, seen);
             out.push(AttrNode {
                 el,
-                attr: a,
+                attr: attribute,
                 children,
             });
         }
@@ -299,16 +301,17 @@ pub(super) fn attr_tree<'a>(
     out
 }
 
-pub(super) fn leaves<'a, 'b>(n: &'b AttrNode<'a>, out: &mut Vec<&'b AttrNode<'a>>) {
-    if n.children.is_empty() {
-        out.push(n);
+pub(super) fn leaves<'a, 'b>(attr_node: &'b AttrNode<'a>, out: &mut Vec<&'b AttrNode<'a>>) {
+    if attr_node.children.is_empty() {
+        out.push(attr_node);
     } else {
-        n.children.iter().for_each(|c| leaves(c, out));
+        attr_node.children.iter().for_each(|c| leaves(c, out));
     }
 }
 
-pub(super) fn legs(d: &Diagram, rel: ElementId) -> Vec<(ElementId, Card, ElementId)> {
-    d.legs(rel)
+pub(super) fn legs(diagram: &Diagram, rel: ElementId) -> Vec<(ElementId, Card, ElementId)> {
+    diagram
+        .legs(rel)
         .into_iter()
         .map(|l| (l.entity, l.card.unwrap_or(Card::ZeroMany), l.line))
         .collect()

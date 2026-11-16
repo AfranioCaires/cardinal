@@ -37,11 +37,11 @@ impl Offer {
     /// Lines take a color and their pen; images a border and their corners; a bare service icon only its service,
     /// since it is drawn in the service's own colors; text, cardinalities, legends and groups nothing of their own;
     /// every other element fill, border and looks.
-    pub fn of(e: &Element, kind: DiagramKind) -> Self {
-        let service = bindable_shape(e, kind).map(|_| e.id);
-        let bare = e.glyph() == Some(Glyph::Service);
-        if e.picture.is_some() {
-            let round = extra::rounded(&e.extra);
+    pub fn of(element: &Element, kind: DiagramKind) -> Self {
+        let service = bindable_shape(element, kind).map(|_| element.id);
+        let bare = element.glyph() == Some(Glyph::Service);
+        if element.picture.is_some() {
+            let round = extra::rounded(&element.extra);
             return Self {
                 border: true,
                 corners: Some(round),
@@ -54,7 +54,7 @@ impl Offer {
                 ..Self::default()
             };
         }
-        match &e.kind {
+        match &element.kind {
             ElementKind::Line(_) => Self {
                 border: true,
                 line: true,
@@ -75,13 +75,13 @@ impl Offer {
     }
 
     /// What both `self` and `o` take.
-    fn and(self, o: Self) -> Self {
+    fn and(self, offer: Self) -> Self {
         Self {
-            fill: self.fill && o.fill,
-            border: self.border && o.border,
-            looks: self.looks && o.looks,
-            line: self.line && o.line,
-            corners: self.corners.zip(o.corners).map(|(a, b)| a && b),
+            fill: self.fill && offer.fill,
+            border: self.border && offer.border,
+            looks: self.looks && offer.looks,
+            line: self.line && offer.line,
+            corners: self.corners.zip(offer.corners).map(|(a, b)| a && b),
             service: None,
         }
     }
@@ -90,11 +90,16 @@ impl Offer {
 impl Workspace {
     /// Opens the quick actions bar on its first list: the fill, else the border or line color.
     pub(crate) fn open_quick_actions(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(o) = self.quick_offer() else { return };
-        let first = [(o.fill, ColorPop::Fill), (o.border, ColorPop::Border)]
-            .into_iter()
-            .find(|(on, _)| *on)
-            .map(|(_, pop)| pop);
+        let Some(offer) = self.quick_offer() else {
+            return;
+        };
+        let first = [
+            (offer.fill, ColorPop::Fill),
+            (offer.border, ColorPop::Border),
+        ]
+        .into_iter()
+        .find(|(on, _)| *on)
+        .map(|(_, pop)| pop);
         self.format_pop = first;
         cx.notify();
     }
@@ -120,25 +125,25 @@ mod tests {
 
     #[test]
     fn each_element_is_offered_what_it_takes() {
-        let mut d = Diagram::new(DiagramKind::SystemDesign, "d");
+        let mut diagram = Diagram::new(DiagramKind::SystemDesign, "d");
         let at = Point::new(0.0, 0.0);
-        let bucket = edit::create_shape(&mut d, shapes::def("sys_bucket").unwrap(), at);
+        let bucket = edit::create_shape(&mut diagram, shapes::def("sys_bucket").unwrap(), at);
         let icon = edit::create_shape(
-            &mut d,
+            &mut diagram,
             shapes::def(cardinal_core::shapes::ICON_SHAPE).unwrap(),
             at,
         );
         let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
-        let image = edit::create_picture(&mut d, pic, at, (40.0, 40.0));
-        let of = |id| Offer::of(d.get(id).unwrap(), d.kind);
+        let image = edit::create_picture(&mut diagram, pic, at, (40.0, 40.0));
+        let of = |id| Offer::of(diagram.get(id).unwrap(), diagram.kind);
         let b = of(bucket);
         assert!(b.fill && b.border && b.looks && !b.line);
         assert_eq!(b.service, Some(bucket));
         let i = of(icon);
         assert!(!i.fill && !i.border && i.service == Some(icon));
-        let p = of(image);
-        assert!(p.border && !p.fill && !p.looks && p.corners == Some(false));
-        let both = b.and(p);
+        let offer = of(image);
+        assert!(offer.border && !offer.fill && !offer.looks && offer.corners == Some(false));
+        let both = b.and(offer);
         assert!(both.border && !both.fill && both.corners.is_none() && both.service.is_none());
     }
 }

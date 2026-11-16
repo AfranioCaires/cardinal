@@ -53,13 +53,13 @@ impl Flow {
             });
             self.nodes.len() - 1
         });
-        let n = &mut self.nodes[i];
+        let node = &mut self.nodes[i];
         if let Some((label, form)) = decl {
-            n.label = label;
-            n.form = form;
+            node.label = label;
+            node.form = form;
         }
-        if n.parent.is_none() && parent.is_some_and(|p| *p != n.id) {
-            n.parent = parent.cloned();
+        if node.parent.is_none() && parent.is_some_and(|p| *p != node.id) {
+            node.parent = parent.cloned();
         }
     }
 }
@@ -78,7 +78,7 @@ const IGNORED: &[&str] = &[
 
 /// Parses `flowchart` or `graph` text. Every malformed statement is reported; the rest is still read.
 pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
-    let mut f = Flow::default();
+    let mut flow = Flow::default();
     let mut errors = Vec::new();
     let mut stack: Vec<(String, usize)> = Vec::new();
     let mut header = false;
@@ -89,7 +89,7 @@ pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
         let end = close.map_or(lines.len(), |c| c + 1);
         for l in &lines[1..end] {
             if let Some(t) = l.trim().strip_prefix("title:") {
-                f.title = Some(decode(t, false));
+                flow.title = Some(decode(t, false));
             }
         }
         start = end + 1;
@@ -110,12 +110,12 @@ pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
             }
             if !header {
                 header = true;
-                if let Err(c) = heading(seg, &mut f) {
+                if let Err(c) = heading(seg, &mut flow) {
                     errors.push(ParseError::new(n, col + c, unknown(t)));
                 }
                 continue;
             }
-            let res = statement(seg, n, &mut f, &mut stack);
+            let res = statement(seg, n, &mut flow, &mut stack);
             if let Err(c) = res {
                 errors.push(ParseError::new(n, col + c, unknown(t)));
             }
@@ -132,14 +132,14 @@ pub(super) fn read(text: &str) -> Result<Flow, Vec<ParseError>> {
         ));
     }
     if errors.is_empty() {
-        Ok(f)
+        Ok(flow)
     } else {
         Err(errors)
     }
 }
 
 fn unknown(line: &str) -> String {
-    tr!("interop.mermaid.unknown_line", line = line).to_string()
+    tr!("interop.mermaid.unknown_line", line = line)
 }
 
 /// Splits a line at the `;` statement separators outside quotes, keeping `#code;` entities whole.
@@ -164,27 +164,27 @@ fn statements(line: &str) -> Vec<(usize, &str)> {
 }
 
 /// Reads the `flowchart` / `graph` keyword and its optional direction.
-fn heading(s: &str, f: &mut Flow) -> Result<(), usize> {
-    let mut words = s.split_whitespace();
+fn heading(text: &str, flow: &mut Flow) -> Result<(), usize> {
+    let mut words = text.split_whitespace();
     if !matches!(words.next(), Some("flowchart" | "graph")) {
         return Err(0);
     }
     match words.next() {
         None | Some("LR" | "RL" | ">" | "<") => {}
-        Some("TD" | "TB" | "BT" | "v" | "^") => f.vertical = true,
-        Some(_) => return Err(s.find(char::is_whitespace).unwrap_or(0) + 1),
+        Some("TD" | "TB" | "BT" | "v" | "^") => flow.vertical = true,
+        Some(_) => return Err(text.find(char::is_whitespace).unwrap_or(0) + 1),
     }
     Ok(())
 }
 
 /// Reads one statement. On failure returns the byte offset in `s` where reading stopped.
 fn statement(
-    s: &str,
+    text: &str,
     n: usize,
-    f: &mut Flow,
+    flow: &mut Flow,
     stack: &mut Vec<(String, usize)>,
 ) -> Result<(), usize> {
-    let word = s
+    let word = text
         .split(|c: char| c.is_whitespace() || c == ':')
         .next()
         .unwrap_or("");
@@ -193,16 +193,16 @@ fn statement(
     }
     match word {
         "subgraph" => {
-            let (id, label) = subgraph(s["subgraph".len()..].trim()).ok_or(s.len())?;
-            f.mention(&id, Some((label, 0)), stack.last().map(|(p, _)| p));
-            if let Some(i) = f.index.get(&id) {
-                f.nodes[*i].subgraph = true;
+            let (id, label) = subgraph(text["subgraph".len()..].trim()).ok_or(text.len())?;
+            flow.mention(&id, Some((label, 0)), stack.last().map(|(p, _)| p));
+            if let Some(i) = flow.index.get(&id) {
+                flow.nodes[*i].subgraph = true;
             }
             stack.push((id, n));
             Ok(())
         }
-        "end" if s == "end" => stack.pop().map(|_| ()).ok_or(0),
-        _ => chain(s, f, stack.last().map(|(p, _)| p.clone())),
+        "end" if text == "end" => stack.pop().map(|_| ()).ok_or(0),
+        _ => chain(text, flow, stack.last().map(|(p, _)| p.clone())),
     }
 }
 
@@ -234,19 +234,19 @@ fn subgraph(rest: &str) -> Option<(String, String)> {
 }
 
 /// Reads `a --> b & c -.-> d ...`, registering every node and the edges between consecutive groups.
-fn chain(s: &str, f: &mut Flow, parent: Option<String>) -> Result<(), usize> {
-    let at = |r: &str| s.len() - r.len();
-    let (mut group, mut r) = nodes(s, f, parent.as_ref()).ok_or(0usize)?;
+fn chain(text: &str, flow: &mut Flow, parent: Option<String>) -> Result<(), usize> {
+    let at = |r: &str| text.len() - r.len();
+    let (mut group, mut r) = nodes(text, flow, parent.as_ref()).ok_or(0usize)?;
     loop {
         r = r.trim_start();
         if r.is_empty() {
             return Ok(());
         }
         let (op, rest) = lex::op(r).ok_or(at(r))?;
-        let (next, rest) = nodes(rest, f, parent.as_ref()).ok_or(at(rest))?;
+        let (next, rest) = nodes(rest, flow, parent.as_ref()).ok_or(at(rest))?;
         for a in group.iter().filter(|_| !op.invisible) {
             for b in &next {
-                f.edges.push(Edge {
+                flow.edges.push(Edge {
                     from: a.clone(),
                     to: b.clone(),
                     label: op.label.clone(),
@@ -261,11 +261,15 @@ fn chain(s: &str, f: &mut Flow, parent: Option<String>) -> Result<(), usize> {
 }
 
 /// Reads `node (& node)*`, returning the ids and the rest of the statement.
-fn nodes<'a>(s: &'a str, f: &mut Flow, parent: Option<&String>) -> Option<(Vec<String>, &'a str)> {
+fn nodes<'a>(
+    s: &'a str,
+    flow: &mut Flow,
+    parent: Option<&String>,
+) -> Option<(Vec<String>, &'a str)> {
     let mut ids = Vec::new();
-    let mut r = s;
+    let mut text = s;
     loop {
-        let (id, rest) = lex::id(r.trim_start());
+        let (id, rest) = lex::id(text.trim_start());
         if id.is_empty() {
             return None;
         }
@@ -276,10 +280,10 @@ fn nodes<'a>(s: &'a str, f: &mut Flow, parent: Option<&String>) -> Option<(Vec<S
         if let Some(c) = rest.strip_prefix(":::") {
             rest = lex::id(c).1;
         }
-        f.mention(id, decl, parent);
+        flow.mention(id, decl, parent);
         ids.push(id.to_string());
         match rest.trim_start().strip_prefix('&') {
-            Some(more) => r = more,
+            Some(more) => text = more,
             None => return Some((ids, rest)),
         }
     }

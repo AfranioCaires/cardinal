@@ -19,7 +19,7 @@ pub fn library_type(id: &str) -> &str {
 }
 
 /// The diagrams of EA's extension.
-pub fn pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
+pub fn pages(doc: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
     let mut diagrams = Vec::new();
     xmi2::find_tags(
         doc,
@@ -28,16 +28,16 @@ pub fn pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Vec<Page> 
     );
     diagrams
         .into_iter()
-        .map(|dg| page(dg, m, warnings))
+        .map(|dg| page(dg, model, warnings))
         .collect()
 }
 
 /// `Left=10;Top=20;...` as a map.
-fn geometry(g: &str) -> HashMap<&str, f32> {
-    g.split(';')
+fn geometry(text: &str) -> HashMap<&str, f32> {
+    text.split(';')
         .filter_map(|kv| {
-            let (k, v) = kv.split_once('=')?;
-            Some((k.trim(), v.trim().parse().ok()?))
+            let (k, text) = kv.split_once('=')?;
+            Some((k.trim(), text.trim().parse().ok()?))
         })
         .collect()
 }
@@ -106,10 +106,13 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
     }
 }
 
-fn ends_of(e: &El) -> (Option<String>, Option<String>) {
-    if e.ends.len() >= 2 {
-        (e.ends[0].participant.clone(), e.ends[1].participant.clone())
+fn ends_of(el: &El) -> (Option<String>, Option<String>) {
+    if el.ends.len() >= 2 {
+        (
+            el.ends[0].participant.clone(),
+            el.ends[1].participant.clone(),
+        )
     } else {
-        (e.source.clone(), e.target.clone())
+        (el.source.clone(), el.target.clone())
     }
 }

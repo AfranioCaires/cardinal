@@ -33,11 +33,15 @@ fn initials(name: &str) -> String {
 
 /// Draws an org chart card for element `e`: the card, the avatar tinted by the person's area with their initials,
 /// the name in bold and the role below it.
-pub(super) fn person(cx: &mut Ctx, e: &Element, s: &Style) {
+pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
     let Style {
-        ink, tc, fill, b, ..
-    } = *s;
-    let area = e.extra.get(AREA).map_or("", String::as_str);
+        ink,
+        tc,
+        fill,
+        bounds: b,
+        ..
+    } = *style;
+    let area = element.extra.get(AREA).map_or("", String::as_str);
     let avatar = glyphs::avatar(b);
     cx.out.push(Prim::Rect {
         r: b,
@@ -45,13 +49,13 @@ pub(super) fn person(cx: &mut Ctx, e: &Element, s: &Style) {
         stroke: cx.stroke(ink),
         radius: glyphs::card_radius(b),
     });
-    let tint = [area_color(area), cx.p.t.header_fill][area.trim().is_empty() as usize];
+    let tint = [area_color(area), cx.paint.tokens.header_fill][area.trim().is_empty() as usize];
     cx.out.push(Prim::Ellipse {
         r: avatar,
         fill: Some(tint),
         stroke: cx.stroke(ink),
     });
-    let mut lines = e.text.lines();
+    let mut lines = element.text.lines();
     let name = lines.next().unwrap_or("");
     let role = lines.collect::<Vec<_>>().join(" ");
     cx.text(
@@ -63,19 +67,19 @@ pub(super) fn person(cx: &mut Ctx, e: &Element, s: &Style) {
         false,
         true,
     );
-    let Some(r) = glyphs::label_rect(Glyph::Person, b) else {
+    let Some(rect) = glyphs::label_rect(Glyph::Person, b) else {
         return;
     };
-    let muted = super::table::muted(cx, e, s);
-    let mid = r.center().y;
+    let muted = super::table::muted(cx, element, style);
+    let mid = rect.center().y;
     let name_at = [
-        Rect::new(r.x, mid - 17.0, r.w, 17.0),
-        Rect::new(r.x, mid - 9.0, r.w, 18.0),
+        Rect::new(rect.x, mid - 17.0, rect.w, 17.0),
+        Rect::new(rect.x, mid - 9.0, rect.w, 18.0),
     ][role.is_empty() as usize];
-    cx.label(e, name_at, name, tc, 12.5, true, Align::Left);
+    cx.label(element, name_at, name, tc, 12.5, true, Align::Left);
     cx.label(
-        e,
-        Rect::new(r.x, mid + 1.0, r.w, 16.0),
+        element,
+        Rect::new(rect.x, mid + 1.0, rect.w, 16.0),
         &role,
         muted,
         11.0,

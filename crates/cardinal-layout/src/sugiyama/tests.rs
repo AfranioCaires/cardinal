@@ -22,9 +22,11 @@ fn parents_above_children_and_no_overlap() {
     }
     for i in 0..5 {
         for j in i + 1..5 {
-            let (a, b) = (pts[i], pts[j]);
-            let overlap =
-                a.x < b.x + 100.0 && b.x < a.x + 100.0 && a.y < b.y + 50.0 && b.y < a.y + 50.0;
+            let (a, point) = (pts[i], pts[j]);
+            let overlap = a.x < point.x + 100.0
+                && point.x < a.x + 100.0
+                && a.y < point.y + 50.0
+                && point.y < a.y + 50.0;
             assert!(!overlap, "{i} {j} {pts:?}");
         }
     }

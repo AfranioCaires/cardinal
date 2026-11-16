@@ -29,28 +29,23 @@ cargo run -p cardinal
 3. Add tests. The engine crates (`cardinal-core`, `cardinal-layout`, `cardinal-sql`…) are pure Rust and easy to test, so put the logic there rather than in the UI.
 4. Run the checks:
    ```sh
-   cargo fmt --all
-   cargo clippy --workspace
+   cargo clippy --workspace --tests -- -D warnings
    cargo test --workspace
    ```
 5. Open the pull request and fill in the template.
 
 ## Code style
 
-- Follow `rustfmt` and fix `clippy` warnings.
-- Prefer `match`, early returns or lookup tables to long `if / else if` chains.
-- Comments are rare. Write one only for:
-  - an external standard, with a lasting reference;
-  - a measured performance trade-off, with the numbers;
-  - a non-local invariant or precondition;
-  - an intentional convention violation;
-  - a non-trivial regex or bitwise operation.
+The full rules, shared by people and coding agents, are in [`.rules`](.rules). In short:
 
-  A comment that restates the code is removed in review. Scripts under `scripts/` are the exception: comment them freely.
-- Keep files small and modules organised by responsibility.
-- Code, identifiers, test data and comments are in English.
-- **Never break old files.** Every file an older version saved must still open. Format changes need a migration and a test.
-- **User-facing text is translated.** Use the `tr!` macro and add the key to every catalog in `crates/cardinal-i18n/locales/`. See [Translations](#translations).
+- Follow `rustfmt`, and keep `cargo clippy --workspace --tests -- -D warnings` clean. CI runs it.
+- No panics outside tests (`unwrap`, `expect`, unchecked indexing). Propagate errors with `?`, and never drop one silently with `let _ =`.
+- Early returns, `?` and `let … else` over nesting. Use `else` only when both branches are real alternatives.
+- `unsafe` is denied workspace-wide. It is allowed only for FFI with no safe alternative, on the smallest item, with a `// SAFETY:` comment.
+- Modules are `src/name.rs` with children in `src/name/`, never `mod.rs`.
+- Comments are rare and explain only a non-obvious why. A comment that restates the code is removed in review.
+- Code, identifiers, test data and comments are in English. User-facing text is translated with `tr!`. See [Translations](#translations).
+- Until 1.0, file formats and settings can change without migrations.
 
 ## Commit messages
 
@@ -75,7 +70,7 @@ Catalogs live in `crates/cardinal-i18n/locales/<language>/`, with one TOML file 
 
 ## Releases
 
-Pushing a tag `vX.Y.Z` builds every platform and creates a draft GitHub release with the packages.
+Every push to `main` that passes the tests builds every platform and publishes a release tagged `v<major>.<minor>.<run number>`, with the major and minor taken from the workspace version. Other branches and pull requests only run the checks.
 
 ## License
 

@@ -37,15 +37,15 @@ impl Workspace {
 
     /// Opens a new document holding a copy of the user's template `i`.
     pub fn new_from_mine(&mut self, i: usize, cx: &mut Context<Self>) {
-        let Some(m) = self.my_templates.get(i).cloned() else {
+        let Some(mine) = self.my_templates.get(i).cloned() else {
             return;
         };
         self.gallery_open = false;
         let id = self.new_doc_id();
-        let doc = Document::new(id, m.diagram);
+        let doc = Document::new(id, mine.diagram);
         self.add_doc(doc, cx);
         self.say(
-            tr!("workspace.new_from_template", name = m.name),
+            tr!("workspace.new_from_template", name = mine.name),
             Tone::Info,
         );
     }
@@ -55,7 +55,7 @@ impl Workspace {
         let Some(name) = self.my_templates.get(i).map(|m| m.name.clone()) else {
             return;
         };
-        let c = crate::panels::confirm::Confirm::new(
+        let confirm = crate::panels::confirm::Confirm::new(
             tr!("start.remove_template_title"),
             tr!("start.remove_template_detail", name = name),
             vec![
@@ -71,11 +71,11 @@ impl Workspace {
                 }
             },
         );
-        self.ask(c, window, cx);
+        self.ask(confirm, window, cx);
     }
 
     /// The gallery dialog: blank kinds, templates and the user's own, each card creating its diagram.
-    pub fn render_gallery(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_gallery(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let head = div()
             .h(px(48.0))
             .flex_none()
@@ -83,7 +83,7 @@ impl Workspace {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex_1()
@@ -92,12 +92,12 @@ impl Workspace {
                     .child(tr!("start.gallery_title")),
             )
             .child(
-                ui::icon_button(t, "gallery-close", IconName::Close, false).on_click(cx.listener(
-                    |this, _, _, cx| {
+                ui::icon_button(tokens, "gallery-close", IconName::Close, false).on_click(
+                    cx.listener(|this, _, _, cx| {
                         this.gallery_open = false;
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             );
         let body = div()
             .id("gallery-body")
@@ -110,7 +110,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(22.0))
-                    .children(self.create_blocks(t, None, cx)),
+                    .children(self.create_blocks(tokens, None, cx)),
             );
         let dialog = div()
             .id("gallery")
@@ -120,13 +120,13 @@ impl Workspace {
             .max_h_full()
             .flex()
             .flex_col()
-            .bg(t.raised)
+            .bg(tokens.raised)
             .rounded(px(10.0))
             .border_1()
-            .border_color(t.hairline_strong)
+            .border_color(tokens.hairline_strong)
             .overflow_hidden()
             .shadow(vec![gpui::BoxShadow {
-                color: t.shadow,
+                color: tokens.shadow,
                 offset: gpui::point(px(0.0), px(12.0)),
                 blur_radius: px(32.0),
                 spread_radius: px(0.0),
@@ -151,7 +151,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .bg(if t.dark {
+            .bg(if tokens.dark {
                 gpui::hsla(0.0, 0.0, 0.0, 0.45)
             } else {
                 gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)

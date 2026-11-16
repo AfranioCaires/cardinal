@@ -1,20 +1,24 @@
+// Test helpers may panic like the tests; clippy.toml only exempts `#[test]` fns.
+#![allow(clippy::unwrap_used)]
+
 use cardinal_core::convert::{convert, DecisionKey, Options};
 use cardinal_core::*;
 
 fn rich() -> Diagram {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/rich.brM3");
-    cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Loja")
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/rich.brM3");
+    cardinal_brmodelo::open(&std::fs::read(path).unwrap(), "Loja")
         .unwrap()
         .diagram
 }
 
-fn table<'a>(d: &'a Diagram, name: &str) -> &'a Table {
-    d.elements
+fn table<'a>(diagram: &'a Diagram, name: &str) -> &'a Table {
+    diagram
+        .elements
         .iter()
         .find(|e| e.text == name)
         .and_then(|e| e.table())
         .unwrap_or_else(|| {
-            let names: Vec<_> = d
+            let names: Vec<_> = diagram
                 .elements
                 .iter()
                 .filter(|e| e.table().is_some())
@@ -24,27 +28,27 @@ fn table<'a>(d: &'a Diagram, name: &str) -> &'a Table {
         })
 }
 
-fn field_names(t: &Table) -> Vec<&str> {
-    t.fields.iter().map(|f| f.name.as_str()).collect()
+fn field_names(table: &Table) -> Vec<&str> {
+    table.fields.iter().map(|f| f.name.as_str()).collect()
 }
 
 /// Every foreign key of `d` as `(table, columns, referenced table, referenced columns)`.
-fn foreign_keys(d: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> {
+fn foreign_keys(diagram: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> {
     let names = |t: &Table, idx: &[usize]| idx.iter().map(|&i| t.fields[i].name.clone()).collect();
     let mut out = Vec::new();
-    for e in &d.elements {
-        let Some(t) = e.table() else { continue };
-        for c in t
+    for e in &diagram.elements {
+        let Some(table) = e.table() else { continue };
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let r = c.references.and_then(|r| d.get(r)).unwrap();
-            let rt = r.table().unwrap();
+            let element = c.references.and_then(|r| diagram.get(r)).unwrap();
+            let rt = element.table().unwrap();
             out.push((
                 e.text.clone(),
-                names(t, &c.fields),
-                r.text.clone(),
+                names(table, &c.fields),
+                element.text.clone(),
                 names(rt, &c.referenced_fields),
             ));
         }
@@ -52,8 +56,8 @@ fn foreign_keys(d: &Diagram) -> Vec<(String, Vec<String>, String, Vec<String>)> 
     out
 }
 
-fn references(d: &Diagram, table: &str, referenced: &str, column: &str) -> bool {
-    foreign_keys(d)
+fn references(diagram: &Diagram, table: &str, referenced: &str, column: &str) -> bool {
+    foreign_keys(diagram)
         .iter()
         .any(|(t, _, r, rc)| t == table && r == referenced && rc == &[column])
 }
@@ -61,16 +65,16 @@ fn references(d: &Diagram, table: &str, referenced: &str, column: &str) -> bool 
 #[test]
 fn default_conversion() {
     let src = rich();
-    let c = convert(&src, &Options::default());
-    let customer = table(&c.logical, "Cliente");
+    let conversion = convert(&src, &Options::default());
+    let customer = table(&conversion.logical, "Cliente");
     assert!(field_names(customer).contains(&"CPF") && field_names(customer).contains(&"CNPJ"));
     assert!(field_names(customer).contains(&"Cliente_TIPO"));
     assert!(field_names(customer).contains(&"Rua"));
-    let phone = table(&c.logical, "Telefone");
+    let phone = table(&conversion.logical, "Telefone");
     assert_eq!(phone.fields.iter().filter(|f| f.primary_key).count(), 2);
-    let order = table(&c.logical, "Pedido");
+    let order = table(&conversion.logical, "Pedido");
     assert!(field_names(order).contains(&"fk_Cliente_Codigo"));
-    let contains_table = table(&c.logical, "Contem");
+    let contains_table = table(&conversion.logical, "Contem");
     assert_eq!(
         contains_table
             .fields
@@ -80,10 +84,15 @@ fn default_conversion() {
         2
     );
     assert!(field_names(contains_table).contains(&"Quantidade"));
-    let employee = table(&c.logical, "Funcionario");
+    let employee = table(&conversion.logical, "Funcionario");
     assert!(employee.fields.iter().any(|f| f.foreign_key));
-    assert!(references(&c.logical, "Pedido", "Cliente", "Codigo"));
-    assert!(c.errors.is_empty(), "{:?}", c.errors);
+    assert!(references(
+        &conversion.logical,
+        "Pedido",
+        "Cliente",
+        "Codigo"
+    ));
+    assert!(conversion.errors.is_empty(), "{:?}", conversion.errors);
 }
 
 #[test]
@@ -97,31 +106,31 @@ fn flipping_a_decision_changes_the_result() {
         .unwrap();
     let mut opts = Options::default();
     opts.choices.insert(sp.key, 0);
-    let c = convert(&src, &opts);
-    let natural_person = table(&c.logical, "Pessoa_Fisica");
+    let conversion = convert(&src, &opts);
+    let natural_person = table(&conversion.logical, "Pessoa_Fisica");
     assert!(natural_person
         .fields
         .iter()
         .any(|f| f.primary_key && f.foreign_key));
-    for s in &c.steps {
+    for s in &conversion.steps {
         for r in &s.results {
-            assert!(c.logical.get(*r).is_some());
+            assert!(conversion.logical.get(*r).is_some());
         }
     }
 }
 
 #[test]
 fn brmodelo_logical_file_keeps_keys_and_foreign_keys() {
-    let p =
+    let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/logico_funcionario.brM3");
-    let d = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Empresa")
+    let diagram = cardinal_brmodelo::open(&std::fs::read(path).unwrap(), "Empresa")
         .unwrap()
         .diagram;
-    let employee = table(&d, "Funcionário");
+    let employee = table(&diagram, "Funcionário");
     let id = employee.fields.iter().position(|f| f.name == "ID").unwrap();
     assert_eq!(employee.fields[id].data_type, "INT");
     assert!(employee.primary_key().contains(&id));
-    assert!(foreign_keys(&d).contains(&(
+    assert!(foreign_keys(&diagram).contains(&(
         "Dependente".to_string(),
         vec!["ID_RESPONSAVEL".to_string()],
         "Funcionário".to_string(),

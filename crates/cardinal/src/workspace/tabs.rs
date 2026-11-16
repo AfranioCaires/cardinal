@@ -57,12 +57,12 @@ pub struct TabDrag {
 pub struct TabGhost {
     tag: &'static str,
     title: SharedString,
-    t: Tokens,
+    tokens: Tokens,
 }
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let t = &self.t;
+        let tokens = &self.tokens;
         div()
             .h(px(26.0))
             .px(px(10.0))
@@ -70,17 +70,17 @@ impl Render for TabGhost {
             .items_center()
             .gap(px(7.0))
             .rounded(px(5.0))
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_1()
-            .border_color(t.accent)
+            .border_color(tokens.accent)
             .shadow_lg()
-            .text_color(t.text)
+            .text_color(tokens.text)
             .font_family(crate::theme::UI_FONT)
             .child(
                 div()
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(t.accent_text)
+                    .text_color(tokens.accent_text)
                     .child(self.tag),
             )
             .child(div().text_size(px(12.5)).child(self.title.clone()))
@@ -91,13 +91,13 @@ impl Render for TabGhost {
 pub(crate) fn ghost(
     tag: &'static str,
     title: String,
-    t: Tokens,
+    tokens: Tokens,
     cx: &mut App,
 ) -> gpui::Entity<TabGhost> {
     cx.new(|_| TabGhost {
         tag,
         title: title.into(),
-        t,
+        tokens,
     })
 }
 
@@ -121,13 +121,17 @@ pub(crate) fn drag_watcher(ws: WeakEntity<Workspace>) -> impl IntoElement {
             let w = ws.clone();
             window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, window, cx| {
                 if phase == gpui::DispatchPhase::Bubble {
-                    let _ = w.update(cx, |this, cx| this.tab_dragged(ev.position, window, cx));
+                    if let Some(w) = w.upgrade() {
+                        w.update(cx, |this, cx| this.tab_dragged(ev.position, window, cx));
+                    }
                 }
             });
-            let w = ws.clone();
+            let w = ws;
             window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, cx| {
                 if phase == gpui::DispatchPhase::Capture {
-                    let _ = w.update(cx, |this, cx| this.tab_released(ev, window, cx));
+                    if let Some(w) = w.upgrade() {
+                        w.update(cx, |this, cx| this.tab_released(ev, window, cx));
+                    }
                 }
             });
         },
@@ -146,9 +150,9 @@ impl Workspace {
         let Some(from) = self.docs.iter().position(|d| d.id == drag.doc) else {
             return;
         };
-        let d = self.docs.remove(from);
+        let doc = self.docs.remove(from);
         let at = at.min(self.docs.len());
-        self.docs.insert(at, d);
+        self.docs.insert(at, doc);
         self.activate(Some(at), cx);
     }
 
@@ -159,7 +163,7 @@ impl Workspace {
     /// window's tab strip joins it.
     pub(crate) fn tab_dragged(
         &mut self,
-        p: Point<Pixels>,
+        point: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -167,7 +171,10 @@ impl Workspace {
             return;
         };
         let size = window.viewport_size();
-        let past = p.y > px(TEAR_OFF_Y) || p.y < px(0.0) || p.x < px(0.0) || p.x > size.width;
+        let past = point.y > px(TEAR_OFF_Y)
+            || point.y < px(0.0)
+            || point.x < px(0.0)
+            || point.x > size.width;
         if !past {
             return;
         }
@@ -175,20 +182,26 @@ impl Workspace {
         cx.stop_active_drag(window);
         if self.docs.len() < 2 {
             if super::window_move::follow_pointer(window) {
-                super::merge::watch(window.window_handle(), p, cx);
+                super::merge::watch(window.window_handle(), point, cx);
             }
             return;
         }
         let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
             return;
         };
-        let d = self.take_doc(i, cx);
-        let origin = window.bounds().origin + p - GRIP;
+        let doc = self.take_doc(i, cx);
+        let origin = window.bounds().origin + point - GRIP;
         let bounds = Bounds {
             origin,
             size: window.bounds().size,
         };
-        let handle = crate::open_main_window(cx, Vec::new(), vec![d], Some(bounds));
+        let handle = match crate::open_main_window(cx, Vec::new(), vec![doc], Some(bounds)) {
+            Ok(handle) => handle,
+            Err(e) => {
+                self.say(e.to_string(), Tone::Error);
+                return;
+            }
+        };
         let moving = handle
             .update(cx, |_, w, _| super::window_move::follow_pointer(w))
             .unwrap_or(false);
@@ -209,13 +222,14 @@ impl Workspace {
             return;
         };
         let size = window.viewport_size();
-        let p = ev.position;
+        let point = ev.position;
         let zero = px(0.0);
-        let inside = p.x >= zero && p.y >= zero && p.x <= size.width && p.y <= size.height;
-        if inside && p.y < px(TEAR_OFF_Y) {
+        let inside =
+            point.x >= zero && point.y >= zero && point.x <= size.width && point.y <= size.height;
+        if inside && point.y < px(TEAR_OFF_Y) {
             return;
         }
-        let screen = window.bounds().origin + p;
+        let screen = window.bounds().origin + point;
         self.tear_off(doc, screen, inside, window, cx);
     }
 
@@ -246,7 +260,8 @@ impl Workspace {
             }
             let d = self.take_doc(i, cx);
             ws.update(cx, |target, cx| target.adopt(d, cx));
-            let _ = h.update(cx, |_, w, _| w.activate_window());
+            // A window that closed meanwhile has nothing to bring forward.
+            h.update(cx, |_, w, _| w.activate_window()).ok();
             return;
         }
         if self.docs.len() < 2 {
@@ -255,17 +270,19 @@ impl Workspace {
             }
             return;
         }
-        let d = self.take_doc(i, cx);
+        let doc = self.take_doc(i, cx);
         let size = window.bounds().size;
-        let _ = crate::open_main_window(
+        if let Err(error) = crate::open_main_window(
             cx,
             Vec::new(),
-            vec![d],
+            vec![doc],
             Some(Bounds {
                 origin: screen - GRIP,
                 size,
             }),
-        );
+        ) {
+            self.say(error.to_string(), Tone::Error);
+        }
     }
 
     /// Every other open workspace window.
@@ -281,8 +298,8 @@ impl Workspace {
     }
 
     fn take_doc(&mut self, i: usize, cx: &mut Context<Self>) -> Document {
-        let d = self.docs.remove(i);
-        io::clear_autosave(d.id);
+        let doc = self.docs.remove(i);
+        io::clear_autosave(doc.id);
         self.activate(
             match self.docs.len() {
                 0 => None,
@@ -290,16 +307,16 @@ impl Workspace {
             },
             cx,
         );
-        d
+        doc
     }
 
     /// Takes a document from another window, giving it a fresh id and resetting its autosave state.
-    pub(crate) fn adopt(&mut self, mut d: Document, cx: &mut Context<Self>) {
+    pub(crate) fn adopt(&mut self, mut doc: Document, cx: &mut Context<Self>) {
         let id = self.new_doc_id();
-        d.id = id;
-        d.autosaved_rev = 0;
-        let title = d.title();
-        self.add_doc(d, cx);
+        doc.id = id;
+        doc.autosaved_rev = 0;
+        let title = doc.title();
+        self.add_doc(doc, cx);
         self.say(tr!("workspace.tab_moved", title = title), Tone::Ok);
     }
 

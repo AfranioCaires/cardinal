@@ -4,7 +4,7 @@ use super::*;
 impl Workspace {
     pub(super) fn thread(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         c: &Comment,
         replies: &[&Comment],
         element: Option<String>,
@@ -27,7 +27,7 @@ impl Workspace {
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(t.text)
+                                .text_color(tokens.text)
                                 .child(SharedString::from(if c.author.is_empty() {
                                     tr!("comments.anonymous").to_string()
                                 } else {
@@ -36,18 +36,22 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_color(t.text_faint)
+                                .text_color(tokens.text_faint)
                                 .child(SharedString::from(when(&c.created))),
                         ),
                 )
                 .child(
                     div()
                         .text_size(px(12.5))
-                        .text_color(if resolved { t.text_muted } else { t.text })
+                        .text_color(if resolved {
+                            tokens.text_muted
+                        } else {
+                            tokens.text
+                        })
                         .child(SharedString::from(c.text.clone())),
                 )
         };
-        let hov = t.hover;
+        let hov = tokens.hover;
         let mut card = div()
             .flex()
             .flex_col()
@@ -55,19 +59,19 @@ impl Workspace {
             .p(px(10.0))
             .rounded(px(6.0))
             .border_1()
-            .border_color(t.hairline)
-            .when(!resolved, |d| d.bg(t.raised))
+            .border_color(tokens.hairline)
+            .when(!resolved, |d| d.bg(tokens.raised))
             .when_some(element.filter(|_| show_element), |d, name| {
                 d.child(
                     div()
                         .id(SharedString::from(format!("comment-el-{id}")))
                         .text_size(px(11.5))
-                        .text_color(t.accent_text)
+                        .text_color(tokens.accent_text)
                         .cursor_pointer()
                         .hover(move |s| s.bg(hov))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            if let Some(e) = el {
-                                this.reveal(e, cx)
+                            if let Some(element_id) = el {
+                                this.reveal(element_id, cx)
                             }
                             this.show_pin(id, window, cx);
                         }))
@@ -80,7 +84,7 @@ impl Workspace {
                 div()
                     .pl(px(10.0))
                     .border_l_2()
-                    .border_color(t.hairline_strong)
+                    .border_color(tokens.hairline_strong)
                     .child(entry(r)),
             );
         }
@@ -90,7 +94,7 @@ impl Workspace {
                 .gap(px(4.0))
                 .child(
                     ui::button(
-                        t,
+                        tokens,
                         SharedString::from(format!("c-reply-{id}")),
                         tr!("comments.reply"),
                         Kind::Quiet,
@@ -105,7 +109,7 @@ impl Workspace {
                 )
                 .child(
                     ui::button(
-                        t,
+                        tokens,
                         SharedString::from(format!("c-resolve-{id}")),
                         if resolved {
                             tr!("comments.reopen")
@@ -120,7 +124,7 @@ impl Workspace {
                 )
                 .child(
                     ui::button(
-                        t,
+                        tokens,
                         SharedString::from(format!("c-del-{id}")),
                         tr!("comments.delete"),
                         Kind::Danger,

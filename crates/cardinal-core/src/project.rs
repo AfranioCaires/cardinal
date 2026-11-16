@@ -138,10 +138,10 @@ impl Project {
 
     /// Creates a project named after `diagram` that contains it as its only model.
     pub fn single(diagram: Diagram) -> Self {
-        let mut p = Self::new(diagram.name.clone());
-        p.author = diagram.author.clone();
-        p.add_model(diagram);
-        p
+        let mut project = Self::new(diagram.name.clone());
+        project.author = diagram.author.clone();
+        project.add_model(diagram);
+        project
     }
 
     /// Next free `m<N>` id, one above the highest in use.

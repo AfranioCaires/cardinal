@@ -14,10 +14,15 @@ fn escapes_and_numbers() {
 
 #[test]
 fn identifier_circle_is_filled() {
-    let mut d = Diagram::new(DiagramKind::Conceptual, "t");
-    let e = edit::create(&mut d, ElementKind::Entity, Point::new(100.0, 100.0));
-    edit::attach_attribute(&mut d, Some(e), Point::new(300.0, 100.0), true);
-    let s = tikz(&d);
-    assert!(s.contains("fill=black"), "{s}");
-    assert!(s.starts_with("% Generated") && s.trim_end().ends_with("\\end{tikzpicture}"));
+    let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+    let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(100.0, 100.0));
+    edit::attach_attribute(
+        &mut diagram,
+        Some(element_id),
+        Point::new(300.0, 100.0),
+        true,
+    );
+    let text = tikz(&diagram);
+    assert!(text.contains("fill=black"), "{text}");
+    assert!(text.starts_with("% Generated") && text.trim_end().ends_with("\\end{tikzpicture}"));
 }

@@ -1,10 +1,13 @@
+// Integration tests may unwrap like unit tests; clippy only exempts `#[test]` functions themselves.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 mod common;
 
 use cardinal_sql::{generate, Dialect, Options, Severity};
 use common::*;
 
-fn gen(d: &cardinal_core::Diagram, dialect: Dialect) -> cardinal_sql::Ddl {
-    generate(d, dialect, &Options::default())
+fn gen(diagram: &cardinal_core::Diagram, dialect: Dialect) -> cardinal_sql::Ddl {
+    generate(diagram, dialect, &Options::default())
 }
 
 fn person() -> cardinal_core::Diagram {
@@ -34,11 +37,11 @@ fn person() -> cardinal_core::Diagram {
 
 #[test]
 fn types_and_keys_per_dialect() {
-    let d = person();
+    let diagram = person();
     for dialect in Dialect::ALL {
         snapshot(
             &format!("gen_types_{}", dialect.name()),
-            &gen(&d, dialect).text,
+            &gen(&diagram, dialect).text,
         );
     }
 }
@@ -202,14 +205,14 @@ fn order_customer() -> cardinal_core::Diagram {
 
 #[test]
 fn fk_dependency_order_and_actions() {
-    let d = order_customer();
+    let diagram = order_customer();
     for dialect in Dialect::ALL {
         snapshot(
             &format!("gen_fk_{}", dialect.name()),
-            &gen(&d, dialect).text,
+            &gen(&diagram, dialect).text,
         );
     }
-    let pg = gen(&d, Dialect::PostgreSql).text;
+    let pg = gen(&diagram, Dialect::PostgreSql).text;
     assert_eq!(
         pg,
         "/* Test (PostgreSQL): */
@@ -230,30 +233,36 @@ ALTER TABLE Purchase ADD CONSTRAINT FK_Purchase_2
     ON DELETE CASCADE ON UPDATE RESTRICT;
 "
     );
-    let g = gen(&d, Dialect::Generic).text;
-    assert!(g.find("CREATE TABLE Purchase").unwrap() < g.find("CREATE TABLE Customer").unwrap());
-    let lite = gen(&d, Dialect::Sqlite).text;
+    let text = gen(&diagram, Dialect::Generic).text;
+    assert!(
+        text.find("CREATE TABLE Purchase").unwrap() < text.find("CREATE TABLE Customer").unwrap()
+    );
+    let lite = gen(&diagram, Dialect::Sqlite).text;
     assert!(lite.contains("    CONSTRAINT FK_Purchase_2 FOREIGN KEY (customer) REFERENCES Customer (code) ON DELETE CASCADE ON UPDATE RESTRICT\n);"), "{lite}");
     assert!(!lite.contains("ALTER TABLE"));
 }
 
 #[test]
 fn unindexed_foreign_keys_get_an_index_before_the_constraints() {
-    let mut d = order_customer();
-    assert!(!gen(&d, Dialect::PostgreSql).text.contains("CREATE INDEX"));
-    d.extra.insert(
+    let mut diagram = order_customer();
+    assert!(!gen(&diagram, Dialect::PostgreSql)
+        .text
+        .contains("CREATE INDEX"));
+    diagram.extra.insert(
         cardinal_core::extra::INDEX_FOREIGN_KEYS.into(),
         "true".into(),
     );
     for dialect in Dialect::ALL {
-        let s = gen(&d, dialect).text;
-        let ix = s.find("CREATE INDEX").unwrap_or_else(|| panic!("{s}"));
-        assert!(s[ix..].contains("Purchase_customer"), "{s}");
-        if let Some(fk) = s.find("ALTER TABLE") {
-            assert!(ix < fk, "{s}");
+        let text = gen(&diagram, dialect).text;
+        let ix = text
+            .find("CREATE INDEX")
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(text[ix..].contains("Purchase_customer"), "{text}");
+        if let Some(fk) = text.find("ALTER TABLE") {
+            assert!(ix < fk, "{text}");
         }
     }
-    let pg = gen(&d, Dialect::PostgreSql).text;
+    let pg = gen(&diagram, Dialect::PostgreSql).text;
     assert!(
         pg.contains("CREATE INDEX IX_Purchase_customer ON Purchase (customer);"),
         "{pg}"
@@ -262,13 +271,13 @@ fn unindexed_foreign_keys_get_an_index_before_the_constraints() {
 
 #[test]
 fn actions_mapped_per_dialect() {
-    let mut d = order_customer();
-    let ora = gen(&d, Dialect::Oracle);
+    let mut diagram = order_customer();
+    let ora = gen(&diagram, Dialect::Oracle);
     assert!(ora.problems.is_empty(), "{:?}", ora.problems);
-    let order = d.elements[0].id;
-    let ms = gen(&d, Dialect::SqlServer);
-    table_mut(&mut d, order).constraints[1].on_update = "CASCADE".into();
-    let ora = gen(&d, Dialect::Oracle);
+    let order = diagram.elements[0].id;
+    let ms = gen(&diagram, Dialect::SqlServer);
+    table_mut(&mut diagram, order).constraints[1].on_update = "CASCADE".into();
+    let ora = gen(&diagram, Dialect::Oracle);
     assert!(
         ora.text
             .contains("REFERENCES Customer (code)\n    ON DELETE CASCADE;"),
@@ -292,12 +301,12 @@ fn actions_mapped_per_dialect() {
 
 #[test]
 fn fk_type_mismatch_uses_canonical_types() {
-    let mut d = order_customer();
-    let order = d.elements[0].id;
-    table_mut(&mut d, order).fields[1].data_type = "INTEGER".into();
-    assert!(gen(&d, Dialect::PostgreSql).problems.is_empty());
-    table_mut(&mut d, order).fields[1].data_type = "VARCHAR(10)".into();
-    assert!(gen(&d, Dialect::PostgreSql)
+    let mut diagram = order_customer();
+    let order = diagram.elements[0].id;
+    table_mut(&mut diagram, order).fields[1].data_type = "INTEGER".into();
+    assert!(gen(&diagram, Dialect::PostgreSql).problems.is_empty());
+    table_mut(&mut diagram, order).fields[1].data_type = "VARCHAR(10)".into();
+    assert!(gen(&diagram, Dialect::PostgreSql)
         .problems
         .iter()
         .any(|p| p.message.contains("have different types")));
@@ -312,15 +321,19 @@ fn fk_cycles_and_self_reference() {
         vec![f("id", "INT"), f("b", "INT"), f("parent", "INT")],
         vec![pk(&[0])],
     );
-    let b = table(
+    let element_id = table(
         &mut d,
         "B",
         vec![f("id", "INT"), f("a", "INT")],
         vec![pk(&[0])],
     );
-    table_mut(&mut d, a).constraints.push(fk(&[1], b, &[0]));
+    table_mut(&mut d, a)
+        .constraints
+        .push(fk(&[1], element_id, &[0]));
     table_mut(&mut d, a).constraints.push(fk(&[2], a, &[0]));
-    table_mut(&mut d, b).constraints.push(fk(&[1], a, &[0]));
+    table_mut(&mut d, element_id)
+        .constraints
+        .push(fk(&[1], a, &[0]));
     for dialect in Dialect::ALL {
         let ddl = gen(&d, dialect);
         assert_eq!(ddl.text.matches("CREATE TABLE").count(), 2, "{dialect:?}");
@@ -396,14 +409,17 @@ fn named_and_composite_keys() {
 fn schema_and_name_prefix() {
     let d = order_customer();
     let with = |prefix: &str, separator: Option<&str>| {
-        let mut d = d.clone();
-        d.extra
+        let mut diagram = d.clone();
+        diagram
+            .extra
             .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), prefix.into());
-        if let Some(s) = separator {
-            d.extra
-                .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), s.into());
+        if let Some(text) = separator {
+            diagram.extra.insert(
+                cardinal_core::extra::STATEMENT_SEPARATOR.into(),
+                text.into(),
+            );
         }
-        d
+        diagram
     };
     let pg = gen(&with("shop.", None), Dialect::PostgreSql).text;
     assert!(pg.contains("CREATE TABLE shop.Customer ("));
@@ -422,7 +438,7 @@ fn schema_and_name_prefix() {
 
 #[test]
 fn drop_statements_per_dialect() {
-    let d = order_customer();
+    let diagram = order_customer();
     let opts = Options {
         include_drop: true,
         ..Default::default()
@@ -430,10 +446,10 @@ fn drop_statements_per_dialect() {
     for dialect in Dialect::ALL {
         snapshot(
             &format!("gen_drop_{}", dialect.name()),
-            &generate(&d, dialect, &opts).text,
+            &generate(&diagram, dialect, &opts).text,
         );
     }
-    let pg = generate(&d, Dialect::PostgreSql, &opts).text;
+    let pg = generate(&diagram, Dialect::PostgreSql, &opts).text;
     assert!(
         pg.contains(
             "\nDROP TABLE IF EXISTS Purchase CASCADE;\nDROP TABLE IF EXISTS Customer CASCADE;\n"
@@ -444,10 +460,10 @@ fn drop_statements_per_dialect() {
 
 #[test]
 fn comments_per_dialect() {
-    let mut d = order_customer();
-    let customer = d.elements[1].id;
-    d.get_mut(customer).unwrap().dictionary = "Shop customers".into();
-    table_mut(&mut d, customer).fields[1].dictionary = "Customer's name".into();
+    let mut diagram = order_customer();
+    let customer = diagram.elements[1].id;
+    diagram.get_mut(customer).unwrap().dictionary = "Shop customers".into();
+    table_mut(&mut diagram, customer).fields[1].dictionary = "Customer's name".into();
     let opts = Options {
         include_comments: true,
         ..Default::default()
@@ -455,17 +471,17 @@ fn comments_per_dialect() {
     for dialect in Dialect::ALL {
         snapshot(
             &format!("gen_comments_{}", dialect.name()),
-            &generate(&d, dialect, &opts).text,
+            &generate(&diagram, dialect, &opts).text,
         );
     }
-    let pg = generate(&d, Dialect::PostgreSql, &opts).text;
+    let pg = generate(&diagram, Dialect::PostgreSql, &opts).text;
     assert!(pg.contains("COMMENT ON TABLE Customer IS 'Shop customers';\nCOMMENT ON COLUMN Customer.name IS 'Customer''s name';\n"), "{pg}");
-    let my = generate(&d, Dialect::MySql, &opts).text;
+    let my = generate(&diagram, Dialect::MySql, &opts).text;
     assert!(
         my.contains(
             "    name VARCHAR(80) COMMENT 'Customer''s name'\n) COMMENT = 'Shop customers';"
         ),
         "{my}"
     );
-    assert!(!gen(&d, Dialect::PostgreSql).text.contains("COMMENT"));
+    assert!(!gen(&diagram, Dialect::PostgreSql).text.contains("COMMENT"));
 }

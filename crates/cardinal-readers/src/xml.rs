@@ -74,10 +74,11 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
         s: src.as_bytes(),
         i: 0,
     };
-    let mut stack: Vec<XmlNode> = vec![XmlNode {
+    let mut doc = XmlNode {
         name: "#document".into(),
         ..Default::default()
-    }];
+    };
+    let mut stack: Vec<XmlNode> = Vec::new();
     while p.i < p.s.len() {
         if p.starts("<?") {
             p.skip_past("?>")?;
@@ -90,9 +91,7 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
         if p.starts("<![CDATA[") {
             let start = p.i + 9;
             p.skip_past("]]>")?;
-            stack
-                .last_mut()
-                .unwrap()
+            top(&mut stack, &mut doc)
                 .text
                 .push_str(&src[start..p.i - 3]);
             continue;
@@ -105,11 +104,10 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
             p.i += 2;
             let _name = p.name()?;
             p.skip_past(">")?;
-            if stack.len() < 2 {
+            let Some(node) = stack.pop() else {
                 return Err(p.err(XmlErrorKind::CloseWithoutOpen));
-            }
-            let node = stack.pop().unwrap();
-            stack.last_mut().unwrap().children.push(node);
+            };
+            top(&mut stack, &mut doc).children.push(node);
             continue;
         }
         if p.peek() == b'<' {
@@ -125,7 +123,7 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
                     b'/' => {
                         p.i += 1;
                         p.expect(b'>')?;
-                        stack.last_mut().unwrap().children.push(node);
+                        top(&mut stack, &mut doc).children.push(node);
                         break;
                     }
                     b'>' => {
@@ -160,17 +158,13 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
         while p.i < p.s.len() && p.s[p.i] != b'<' {
             p.i += 1;
         }
-        stack
-            .last_mut()
-            .unwrap()
+        top(&mut stack, &mut doc)
             .text
             .push_str(&unescape(&src[start..p.i]));
     }
-    while stack.len() > 1 {
-        let node = stack.pop().unwrap();
-        stack.last_mut().unwrap().children.push(node);
+    while let Some(node) = stack.pop() {
+        top(&mut stack, &mut doc).children.push(node);
     }
-    let mut doc = stack.pop().unwrap();
     fn trim(n: &mut XmlNode) {
         if !n.children.is_empty() && n.text.trim().is_empty() {
             n.text.clear();
@@ -179,6 +173,14 @@ pub fn parse(src: &str) -> Result<XmlNode, XmlError> {
     }
     trim(&mut doc);
     Ok(doc)
+}
+
+/// The innermost open element, or the document itself when none is open.
+fn top<'a>(stack: &'a mut [XmlNode], doc: &'a mut XmlNode) -> &'a mut XmlNode {
+    match stack.last_mut() {
+        Some(node) => node,
+        None => doc,
+    }
 }
 
 struct P<'a> {
@@ -299,8 +301,8 @@ mod tests {
     #[test]
     fn parses_basic() {
         let d = parse(r#"<?xml version="1.0"?><A x="1&amp;2"><B/><C>t&lt;x</C></A>"#).unwrap();
-        let a = &d.children[0];
-        assert_eq!(a.attr("x"), Some("1&2"));
-        assert_eq!(a.child("C").unwrap().text, "t<x");
+        let node = &d.children[0];
+        assert_eq!(node.attr("x"), Some("1&2"));
+        assert_eq!(node.child("C").unwrap().text, "t<x");
     }
 }

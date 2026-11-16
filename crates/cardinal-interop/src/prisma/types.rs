@@ -16,9 +16,9 @@ pub(super) struct PType {
 }
 
 /// Numeric arguments inside the first parentheses, such as `[10, 2]` for `DECIMAL(10,2)`. Non-numbers are skipped.
-pub(super) fn args(s: &str) -> Vec<u32> {
-    match (s.find('('), s.rfind(')')) {
-        (Some(a), Some(b)) if b > a => s[a + 1..b]
+pub(super) fn args(text: &str) -> Vec<u32> {
+    match (text.find('('), text.rfind(')')) {
+        (Some(a), Some(b)) if b > a => text[a + 1..b]
             .split(',')
             .filter_map(|x| x.trim().parse().ok())
             .collect(),
@@ -41,7 +41,7 @@ fn char_limit(ms: bool, my: bool, national: bool, var: bool) -> u32 {
 ///
 /// Matching is case-insensitive and covers common spellings across PostgreSQL, MySQL, SQL Server and Oracle. Lengths are clamped to what the provider allows.
 /// `NUMBER(p)` and `NUMBER(p,0)` with `p <= 9` map to `Int`; other `NUMBER`s are `Decimal`.
-pub(super) fn map_type(raw: &str, p: PrismaProvider) -> PType {
+pub(super) fn map_type(raw: &str, prisma_provider: PrismaProvider) -> PType {
     let up = raw.trim().to_uppercase();
     let base_word: String = up
         .chars()
@@ -52,15 +52,15 @@ pub(super) fn map_type(raw: &str, p: PrismaProvider) -> PType {
     let a = args(&up);
     let t = |base: &'static str, native: Option<String>| PType {
         base,
-        native: native.filter(|_| p.native()),
+        native: native.filter(|_| prisma_provider.native()),
         unknown: false,
         serial: false,
     };
-    let pg = p == PrismaProvider::Postgresql;
-    let ms = p == PrismaProvider::Sqlserver;
-    let my = p == PrismaProvider::Mysql;
-    let w = base_word.as_str();
-    match w {
+    let pg = prisma_provider == PrismaProvider::Postgresql;
+    let ms = prisma_provider == PrismaProvider::Sqlserver;
+    let my = prisma_provider == PrismaProvider::Mysql;
+    let text = base_word.as_str();
+    match text {
         "" => PType {
             base: "String",
             native: None,
@@ -68,7 +68,7 @@ pub(super) fn map_type(raw: &str, p: PrismaProvider) -> PType {
             serial: false,
         },
         "INT" | "INTEGER" | "INT4" | "MEDIUMINT" | "NUMBER"
-            if w != "NUMBER"
+            if text != "NUMBER"
                 || (a.len() == 1 && a[0] <= 9)
                 || (a.len() == 2 && a[1] == 0 && a[0] <= 9) =>
         {
@@ -126,17 +126,17 @@ pub(super) fn map_type(raw: &str, p: PrismaProvider) -> PType {
                 .or_else(|| ms.then(|| "UniqueIdentifier".to_string())),
         ),
         "JSON" | "JSONB" => t(
-            if p == PrismaProvider::Sqlite || ms {
+            if prisma_provider == PrismaProvider::Sqlite || ms {
                 "String"
             } else {
                 "Json"
             },
             None,
         ),
-        _ if w.contains("CHAR") => {
+        _ if text.contains("CHAR") => {
             let n = a.first().copied();
-            let national = w.starts_with('N');
-            let var = w.contains("VAR") || w.contains("VACHAR") || w.contains("VARYING");
+            let national = text.starts_with('N');
+            let var = text.contains("VAR") || text.contains("VACHAR") || text.contains("VARYING");
             let native = n.map(|n| {
                 let n = n.clamp(1, char_limit(ms, my, national, var));
                 let prefix = if national && ms { "N" } else { "" };

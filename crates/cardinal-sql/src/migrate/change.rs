@@ -75,8 +75,8 @@ pub enum Change {
 }
 
 /// Translated name of a constraint kind, for change descriptions.
-pub(super) fn kind_label(k: ConstraintKind) -> &'static str {
-    match k {
+pub(super) fn kind_label(constraint_kind: ConstraintKind) -> &'static str {
+    match constraint_kind {
         ConstraintKind::PrimaryKey => tr!("sql.constraint.primary_key"),
         ConstraintKind::Unique => tr!("sql.constraint.unique"),
         ConstraintKind::ForeignKey => tr!("sql.constraint.foreign_key"),
@@ -84,8 +84,8 @@ pub(super) fn kind_label(k: ConstraintKind) -> &'static str {
 }
 
 /// Table name of element `id`, or `?` when the element is gone.
-pub(super) fn name_of(d: &Diagram, id: ElementId) -> &str {
-    d.get(id).map(|e| e.text.as_str()).unwrap_or("?")
+pub(super) fn name_of(diagram: &Diagram, id: ElementId) -> &str {
+    diagram.get(id).map(|e| e.text.as_str()).unwrap_or("?")
 }
 
 impl Change {

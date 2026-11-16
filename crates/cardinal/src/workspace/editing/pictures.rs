@@ -62,8 +62,8 @@ impl Workspace {
                 let shift = i as f32 * STEP;
                 let id =
                     edit::create_picture(d, pic, Point::new(mid.x + shift, mid.y + shift), size);
-                if let Some(e) = d.get_mut(id) {
-                    e.layer = layer;
+                if let Some(element) = d.get_mut(id) {
+                    element.layer = layer;
                 }
                 made.push(id);
             }
@@ -86,7 +86,9 @@ impl Workspace {
             for h in handles {
                 files.push((h.file_name(), h.read().await));
             }
-            let _ = this.update(cx, |this, cx| this.insert_pictures(files, None, cx));
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| this.insert_pictures(files, None, cx));
+            }
         })
         .detach();
     }
@@ -97,22 +99,24 @@ impl Workspace {
             .set_title(tr!("workspace.picture_replace_title"))
             .add_filter(tr!("workspace.filter_picture"), &picture_extensions());
         cx.spawn(async move |this, cx| {
-            let Some(h) = dlg.pick_file().await else {
+            let Some(file_handle) = dlg.pick_file().await else {
                 return;
             };
-            let (name, bytes) = (h.file_name(), h.read().await);
-            let _ = this.update(cx, |this, cx| {
-                let Some((pic, size)) = read_picture(&bytes, &name) else {
-                    this.say(tr!("workspace.picture_unreadable"), Tone::Error);
-                    cx.notify();
-                    return;
-                };
-                this.edit_pictures(tr!("workspace.edit.replace_picture"), cx, |e| {
-                    let h = (e.bounds.w * size.1 / size.0).round();
-                    e.bounds.h = h.max(8.0);
-                    e.picture = Some(pic.clone());
+            let (name, bytes) = (file_handle.file_name(), file_handle.read().await);
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    let Some((pic, size)) = read_picture(&bytes, &name) else {
+                        this.say(tr!("workspace.picture_unreadable"), Tone::Error);
+                        cx.notify();
+                        return;
+                    };
+                    this.edit_pictures(tr!("workspace.edit.replace_picture"), cx, |e| {
+                        let h = (e.bounds.w * size.1 / size.0).round();
+                        e.bounds.h = h.max(8.0);
+                        e.picture = Some(pic.clone());
+                    });
                 });
-            });
+            }
         })
         .detach();
     }

@@ -5,160 +5,163 @@ use cardinal_core::layout::{self, HEADER_H, ROW_H};
 use super::*;
 
 /// Emits the TikZ commands for one non-line, non-cardinality element, laid out from its drawn bounds.
-pub(super) fn element(out: &mut Out, e: &Element) {
-    let b = layout::drawn_bounds(e);
-    match &e.kind {
+pub(super) fn element(out: &mut Out, element: &Element) {
+    let bounds = layout::drawn_bounds(element);
+    match &element.kind {
         ElementKind::Entity => {
-            out.rect("diagshape", b);
+            out.rect("diagshape", bounds);
             out.text(
-                &format!("diaglabel{}", font_style(e, true)),
-                b.center(),
-                Some(b.w - 8.0),
-                &e.text,
+                &format!("diaglabel{}", font_style(element, true)),
+                bounds.center(),
+                Some(bounds.w - 8.0),
+                &element.text,
             );
         }
         ElementKind::AssociativeEntity => {
-            out.rect("diagshape", b);
-            let inner = b.inflate(-6.0);
+            out.rect("diagshape", bounds);
+            let inner = bounds.inflate(-6.0);
             out.poly("diagline", &inner.diamond(), true);
-            let rel = e
+            let rel = element
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
                 .cloned()
                 .unwrap_or_default();
             let name = if rel.trim().is_empty() {
-                e.text.clone()
+                element.text.clone()
             } else {
                 rel
             };
             out.text(
-                &format!("diaglabel{}", font_style(e, false)),
+                &format!("diaglabel{}", font_style(element, false)),
                 inner.center(),
                 Some(inner.w * 0.6),
                 &name,
             );
-            if name != e.text {
+            if name != element.text {
                 out.text(
-                    &format!("anchor=south west{}", font_style(e, true)),
-                    Point::new(b.x + 2.0, b.y - 2.0),
+                    &format!("anchor=south west{}", font_style(element, true)),
+                    Point::new(bounds.x + 2.0, bounds.y - 2.0),
                     None,
-                    &e.text,
+                    &element.text,
                 );
             }
         }
         ElementKind::Relationship => {
-            out.poly("diagshape", &b.diamond(), true);
+            out.poly("diagshape", &bounds.diamond(), true);
             out.text(
-                &format!("diaglabel{}", font_style(e, false)),
-                b.center(),
-                Some(b.w * 0.7),
-                &e.text,
+                &format!("diaglabel{}", font_style(element, false)),
+                bounds.center(),
+                Some(bounds.w * 0.7),
+                &element.text,
             );
         }
         ElementKind::Attribute(a) => {
-            let c = layout::attribute_circle(e);
+            let rect = layout::attribute_circle(element);
             let fill = if a.identifier { "black" } else { "white" };
             let dash = if a.optional { ", dashed" } else { "" };
             out.line(&format!(
                 "\\draw[line width=0.6pt, fill={fill}{dash}] {} circle[radius={}];",
-                p(c.center()),
-                out.pt(c.w / 2.0)
+                p(rect.center()),
+                out.pt(rect.w / 2.0)
             ));
-            let mut name = e.text.clone();
+            let mut name = element.text.clone();
             if a.multivalued {
                 name.push_str(&format!(" ({}, {})", a.card_min.trim(), a.card_max.trim()));
             }
-            let f = font_style(e, false);
+            let f = font_style(element, false);
             if a.direction != 0 {
                 out.text(
                     &format!("anchor=east{f}"),
-                    Point::new(c.x - 3.0, c.center().y),
+                    Point::new(rect.x - 3.0, rect.center().y),
                     None,
                     &name,
                 );
             } else {
                 out.text(
                     &format!("anchor=west{f}"),
-                    Point::new(c.right() + 3.0, c.center().y),
+                    Point::new(rect.right() + 3.0, rect.center().y),
                     None,
                     &name,
                 );
             }
         }
         ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            let tri = layout::triangle(b, s.direction);
+            let tri = layout::triangle(bounds, s.direction);
             out.poly("diagshape", &tri, true);
-            let mark = match e.kind {
+            let mark = match element.kind {
                 ElementKind::Union(_) => "u",
                 _ if s.total => "t",
                 _ => "p",
             };
-            let c = Point::new(
+            let point = Point::new(
                 (tri[0].x + tri[1].x + tri[2].x) / 3.0,
                 (tri[0].y + tri[1].y + tri[2].y) / 3.0,
             );
-            out.text("font=\\sffamily\\scriptsize\\bfseries", c, None, mark);
-            if !e.text.trim().is_empty() {
+            out.text("font=\\sffamily\\scriptsize\\bfseries", point, None, mark);
+            if !element.text.trim().is_empty() {
                 out.text(
                     "anchor=west",
-                    Point::new(b.right() + 4.0, b.center().y),
+                    Point::new(bounds.right() + 4.0, bounds.center().y),
                     None,
-                    &e.text,
+                    &element.text,
                 );
             }
         }
         ElementKind::Table(t) => {
             out.line(&format!(
                 "\\draw[diagshape, rounded corners=2pt] {} rectangle {};",
-                p(Point::new(b.x, b.y)),
-                p(Point::new(b.right(), b.bottom()))
+                p(Point::new(bounds.x, bounds.y)),
+                p(Point::new(bounds.right(), bounds.bottom()))
             ));
             out.line(&format!(
                 "\\fill[black!8] {} rectangle {};",
-                p(Point::new(b.x + 0.8, b.y + 0.8)),
-                p(Point::new(b.right() - 0.8, b.y + HEADER_H))
+                p(Point::new(bounds.x + 0.8, bounds.y + 0.8)),
+                p(Point::new(bounds.right() - 0.8, bounds.y + HEADER_H))
             ));
             out.poly(
                 "diagline",
                 &[
-                    Point::new(b.x, b.y + HEADER_H),
-                    Point::new(b.right(), b.y + HEADER_H),
+                    Point::new(bounds.x, bounds.y + HEADER_H),
+                    Point::new(bounds.right(), bounds.y + HEADER_H),
                 ],
                 false,
             );
             out.text(
-                &format!("diaglabel{}", font_style(e, true)),
-                Point::new(b.center().x, b.y + HEADER_H / 2.0),
-                Some(b.w - 12.0),
-                &e.text,
+                &format!("diaglabel{}", font_style(element, true)),
+                Point::new(bounds.center().x, bounds.y + HEADER_H / 2.0),
+                Some(bounds.w - 12.0),
+                &element.text,
             );
             let both = t.fields.iter().any(|f| f.primary_key && f.foreign_key);
-            for (i, f) in t.fields.iter().enumerate() {
-                let y = layout::row_top(b, i) + ROW_H / 2.0;
-                if f.separator {
+            for (i, field) in t.fields.iter().enumerate() {
+                let y = layout::row_top(bounds, i) + ROW_H / 2.0;
+                if field.separator {
                     out.poly(
                         "diagline, dashed, black!50",
-                        &[Point::new(b.x + 8.0, y), Point::new(b.right() - 8.0, y)],
+                        &[
+                            Point::new(bounds.x + 8.0, y),
+                            Point::new(bounds.right() - 8.0, y),
+                        ],
                         false,
                     );
                     continue;
                 }
-                let keys: Vec<&str> = [(f.primary_key, "PK"), (f.foreign_key, "FK")]
+                let keys: Vec<&str> = [(field.primary_key, "PK"), (field.foreign_key, "FK")]
                     .into_iter()
                     .filter_map(|(on, name)| on.then_some(name))
                     .collect();
                 let tag = match keys.as_slice() {
-                    [] if f.unique => "UQ".to_string(),
+                    [] if field.unique => "UQ".to_string(),
                     _ => keys.join(" "),
                 };
                 out.text(
                     "anchor=west, font=\\ttfamily\\scriptsize\\bfseries",
-                    Point::new(b.x + 8.0, y),
+                    Point::new(bounds.x + 8.0, y),
                     None,
                     &tag,
                 );
-                let nx = b.x + 8.0 + if both { 44.0 } else { 26.0 };
-                let bold = if f.primary_key {
+                let nx = bounds.x + 8.0 + if both { 44.0 } else { 26.0 };
+                let bold = if field.primary_key {
                     ", font=\\sffamily\\footnotesize\\bfseries"
                 } else {
                     ""
@@ -167,19 +170,19 @@ pub(super) fn element(out: &mut Out, e: &Element) {
                     &format!("anchor=west{bold}"),
                     Point::new(nx, y),
                     None,
-                    &f.name,
+                    &field.name,
                 );
                 out.text(
                     "anchor=east, font=\\ttfamily\\scriptsize, text=black!60",
-                    Point::new(b.right() - 8.0, y),
+                    Point::new(bounds.right() - 8.0, y),
                     None,
-                    f.data_type.trim(),
+                    field.data_type.trim(),
                 );
             }
         }
         ElementKind::Text => {
             use cardinal_core::extra::TextBox;
-            let text_box = TextBox::of(&e.extra).unwrap_or(TextBox::Rectangle);
+            let text_box = TextBox::of(&element.extra).unwrap_or(TextBox::Rectangle);
             if text_box != TextBox::None {
                 out.line(&format!(
                     "\\draw[black!40, fill=black!4, rounded corners={}] {} rectangle {};",
@@ -188,12 +191,12 @@ pub(super) fn element(out: &mut Out, e: &Element) {
                     } else {
                         "1pt"
                     },
-                    p(Point::new(b.x, b.y)),
-                    p(Point::new(b.right(), b.bottom()))
+                    p(Point::new(bounds.x, bounds.y)),
+                    p(Point::new(bounds.right(), bounds.bottom()))
                 ));
             }
             let mut body = String::new();
-            if let Some(t) = e
+            if let Some(t) = element
                 .extra
                 .get(cardinal_core::extra::TITLE)
                 .filter(|s| !s.trim().is_empty())
@@ -201,7 +204,8 @@ pub(super) fn element(out: &mut Out, e: &Element) {
                 body.push_str(&format!("\\textbf{{{}}}\\\\", latex_escape(t)));
             }
             body.push_str(
-                &e.text
+                &element
+                    .text
                     .lines()
                     .map(latex_escape)
                     .collect::<Vec<_>>()
@@ -210,8 +214,8 @@ pub(super) fn element(out: &mut Out, e: &Element) {
             if !body.is_empty() {
                 out.line(&format!(
                     "\\node[anchor=north west, align=left, text width={}] at {} {{{}}};",
-                    out.pt(b.w - 16.0),
-                    p(Point::new(b.x + 6.0, b.y + 5.0)),
+                    out.pt(bounds.w - 16.0),
+                    p(Point::new(bounds.x + 6.0, bounds.y + 5.0)),
                     body
                 ));
             }
@@ -219,33 +223,33 @@ pub(super) fn element(out: &mut Out, e: &Element) {
         ElementKind::Legend { items } => {
             out.line(&format!(
                 "\\draw[black!40, fill=white, rounded corners=2pt] {} rectangle {};",
-                p(Point::new(b.x, b.y)),
-                p(Point::new(b.right(), b.bottom()))
+                p(Point::new(bounds.x, bounds.y)),
+                p(Point::new(bounds.right(), bounds.bottom()))
             ));
-            let mut y = b.y + 6.0;
-            if !e.text.trim().is_empty() {
+            let mut y = bounds.y + 6.0;
+            if !element.text.trim().is_empty() {
                 out.text(
                     "anchor=north west, font=\\sffamily\\footnotesize\\bfseries",
-                    Point::new(b.x + 8.0, y),
+                    Point::new(bounds.x + 8.0, y),
                     None,
-                    &e.text,
+                    &element.text,
                 );
                 y += 18.0;
             }
             for it in items {
-                if let Some(c) = it.color {
+                if let Some(color) = it.color {
                     out.line(&format!(
                         "\\definecolor{{fillcolor}}{{RGB}}{{{},{},{}}}\\draw[fill=fillcolor] {} rectangle {};",
-                        c.0,
-                        c.1,
-                        c.2,
-                        p(Point::new(b.x + 8.0, y + 3.0)),
-                        p(Point::new(b.x + 18.0, y + 13.0))
+                        color.0,
+                        color.1,
+                        color.2,
+                        p(Point::new(bounds.x + 8.0, y + 3.0)),
+                        p(Point::new(bounds.x + 18.0, y + 13.0))
                     ));
                 }
                 out.text(
                     "anchor=west",
-                    Point::new(b.x + 24.0, y + 8.0),
+                    Point::new(bounds.x + 24.0, y + 8.0),
                     None,
                     &it.text,
                 );
@@ -253,7 +257,7 @@ pub(super) fn element(out: &mut Out, e: &Element) {
             }
         }
         ElementKind::Shape { .. } => {
-            match layout::outline(e) {
+            match layout::outline(element) {
                 layout::Outline::Ellipse(r) => out.line(&format!(
                     "\\draw[diagshape] {} ellipse[x radius={}, y radius={}];",
                     p(r.center()),
@@ -266,9 +270,9 @@ pub(super) fn element(out: &mut Out, e: &Element) {
             }
             out.text(
                 "diaglabel",
-                b.center(),
-                Some(b.w - 8.0),
-                e.text.lines().next().unwrap_or(""),
+                bounds.center(),
+                Some(bounds.w - 8.0),
+                element.text.lines().next().unwrap_or(""),
             );
         }
         ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group => {}

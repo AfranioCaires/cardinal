@@ -53,18 +53,18 @@ const BAR_H: f32 = 34.0;
 const BAR_GAP: f32 = 30.0;
 
 /// A thin divider between groups of buttons.
-fn divider(t: &Tokens) -> AnyElement {
+fn divider(tokens: &Tokens) -> AnyElement {
     div()
         .w(px(1.0))
         .h(px(18.0))
         .mx(px(3.0))
-        .bg(t.hairline)
+        .bg(tokens.hairline)
         .into_any_element()
 }
 
 /// The bold, italic, underline and strikethrough toggles showing `look`, with element ids that start with `prefix`.
 pub(crate) fn flag_buttons(
-    t: &Tokens,
+    tokens: &Tokens,
     prefix: &str,
     look: &TextLook,
     cx: &Context<Workspace>,
@@ -99,7 +99,7 @@ pub(crate) fn flag_buttons(
         .into_iter()
         .map(|(flag, icon, on, tip)| {
             ui::icon_button(
-                t,
+                tokens,
                 SharedString::from(format!("{prefix}-{flag:?}")),
                 icon,
                 on,
@@ -114,7 +114,7 @@ pub(crate) fn flag_buttons(
 /// A row of color swatches: the theme's own color first, then `colors`. Picking one colors the text, or with
 /// `highlight` paints behind it.
 pub(crate) fn swatches(
-    t: &Tokens,
+    tokens: &Tokens,
     prefix: &str,
     colors: &[Color],
     current: Option<Color>,
@@ -123,7 +123,7 @@ pub(crate) fn swatches(
 ) -> AnyElement {
     let swatch = crate::inspector::colors::swatch;
     let theme = swatch(
-        t,
+        tokens,
         format!("{prefix}-none"),
         None,
         None,
@@ -140,7 +140,7 @@ pub(crate) fn swatches(
     }));
     let picks = colors.iter().enumerate().map(|(i, &c)| {
         swatch(
-            t,
+            tokens,
             format!("{prefix}-{i}"),
             Some(c),
             None,
@@ -164,14 +164,14 @@ pub(crate) fn swatches(
 
 /// The size buttons around the current size: smaller, the size, bigger.
 pub(crate) fn size_buttons(
-    t: &Tokens,
+    tokens: &Tokens,
     prefix: &str,
     look: &TextLook,
     cx: &Context<Workspace>,
 ) -> Vec<AnyElement> {
     let step = |up: bool, icon: IconName, tip: &'static str| {
         ui::icon_button(
-            t,
+            tokens,
             SharedString::from(format!("{prefix}-size-{up}")),
             icon,
             false,
@@ -185,7 +185,7 @@ pub(crate) fn size_buttons(
         div()
             .min_w(px(22.0))
             .text_size(px(12.0))
-            .text_color(t.text_muted)
+            .text_color(tokens.text_muted)
             .flex()
             .justify_center()
             .child(SharedString::from(format!("{}", look.size.round())))
@@ -196,7 +196,7 @@ pub(crate) fn size_buttons(
 
 /// The left, center and right buttons, with the current alignment of `look` raised.
 pub(crate) fn align_buttons(
-    t: &Tokens,
+    tokens: &Tokens,
     prefix: &str,
     look: &TextLook,
     cx: &Context<Workspace>,
@@ -222,7 +222,7 @@ pub(crate) fn align_buttons(
         .into_iter()
         .map(|(a, icon, tip)| {
             ui::icon_button(
-                t,
+                tokens,
                 SharedString::from(format!("{prefix}-{a:?}")),
                 icon,
                 look.align == Some(a),
@@ -235,9 +235,9 @@ pub(crate) fn align_buttons(
 }
 
 /// The button that takes the stretch styles off.
-pub(crate) fn clear_button(t: &Tokens, prefix: &str, cx: &Context<Workspace>) -> AnyElement {
+pub(crate) fn clear_button(tokens: &Tokens, prefix: &str, cx: &Context<Workspace>) -> AnyElement {
     ui::icon_button(
-        t,
+        tokens,
         SharedString::from(format!("{prefix}-clear")),
         IconName::RemoveFormatting,
         false,
@@ -253,7 +253,11 @@ impl Workspace {
     /// It shows while nothing is being dragged, above the selection or below it when there is no room above: what
     /// every selected element takes first (see [`super::offer::Offer`]), then the text controls when the selection
     /// has text to format. A selection with neither gets no bar.
-    pub(crate) fn render_format_bar(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(crate) fn render_format_bar(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         if !matches!(self.drag, Drag::None) {
             return Vec::new();
         }
@@ -270,7 +274,7 @@ impl Workspace {
         let Some(doc) = self.doc() else {
             return Vec::new();
         };
-        let Some(r) = doc
+        let Some(rect) = doc
             .selection
             .iter()
             .filter_map(|id| doc.diagram.get(*id))
@@ -279,12 +283,12 @@ impl Workspace {
         else {
             return Vec::new();
         };
-        let b = self.canvas_bounds.get();
-        let (cw, ch) = (f32::from(b.size.width), f32::from(b.size.height));
-        let (x0, y0) = (doc.ox + r.x * doc.zoom, doc.oy + r.y * doc.zoom);
+        let bounds = self.canvas_bounds.get();
+        let (cw, ch) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (x0, y0) = (doc.ox + rect.x * doc.zoom, doc.oy + rect.y * doc.zoom);
         let (x1, y1) = (
-            doc.ox + r.right() * doc.zoom,
-            doc.oy + r.bottom() * doc.zoom,
+            doc.ox + rect.right() * doc.zoom,
+            doc.oy + rect.bottom() * doc.zoom,
         );
         if x1 < 0.0 || y1 < 0.0 || x0 > cw || y0 > ch {
             return Vec::new();
@@ -301,16 +305,16 @@ impl Workspace {
             (y1 + BAR_GAP).min(ch - BAR_H - 8.0)
         };
         let pop = self.format_pop;
-        let mut row = self.style_buttons(t, &style, &offer, cx);
+        let mut row = self.style_buttons(tokens, &style, &offer, cx);
         if let Some(look) = &look {
             if !row.is_empty() {
-                row.push(divider(t));
+                row.push(divider(tokens));
             }
-            row.extend(flag_buttons(t, "fmt", look, cx));
-            let tint = look.color.map(rgba).unwrap_or(t.text);
-            row.push(divider(t));
+            row.extend(flag_buttons(tokens, "fmt", look, cx));
+            let tint = look.color.map(rgba).unwrap_or(tokens.text);
+            row.push(divider(tokens));
             row.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Text,
                 pop,
                 tr!("canvas.format.color"),
@@ -318,29 +322,29 @@ impl Workspace {
                 cx,
             ));
             row.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Highlight,
                 pop,
                 tr!("canvas.format.highlight"),
-                ui::icon(IconName::Highlighter, t.text_muted, 15.0).into_any_element(),
+                ui::icon(IconName::Highlighter, tokens.text_muted, 15.0).into_any_element(),
                 cx,
             ));
-            row.push(divider(t));
-            row.extend(size_buttons(t, "fmt", look, cx));
+            row.push(divider(tokens));
+            row.extend(size_buttons(tokens, "fmt", look, cx));
             if look.alignable {
-                row.push(divider(t));
-                row.extend(align_buttons(t, "fmt", look, cx));
+                row.push(divider(tokens));
+                row.extend(align_buttons(tokens, "fmt", look, cx));
             }
-            row.push(divider(t));
-            row.push(clear_button(t, "fmt", cx));
+            row.push(divider(tokens));
+            row.push(clear_button(tokens, "fmt", cx));
         }
         let shell = |d: gpui::Div| {
             d.absolute()
                 .left(px(x))
                 .rounded(px(8.0))
-                .bg(t.raised)
+                .bg(tokens.raised)
                 .border_1()
-                .border_color(t.hairline_strong)
+                .border_color(tokens.hairline_strong)
                 .shadow_md()
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -357,12 +361,12 @@ impl Workspace {
             .into_any_element()];
         let list = pop.and_then(|which| {
             let text = |colors: &[Color], current, highlight| {
-                swatches(t, "fmt-sw", colors, current, highlight, cx)
+                swatches(tokens, "fmt-sw", colors, current, highlight, cx)
             };
             match which {
                 ColorPop::Text => Some(text(&TEXT_COLORS, look.as_ref()?.color, false)),
                 ColorPop::Highlight => look.as_ref().map(|_| text(&HIGHLIGHTS, None, true)),
-                _ => self.style_pop(t, which, &style, cx),
+                _ => self.style_pop(tokens, which, &style, cx),
             }
         });
         if let Some(list) = list {

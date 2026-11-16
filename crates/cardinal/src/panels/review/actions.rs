@@ -70,8 +70,8 @@ impl Workspace {
                 link.choices = r.opts.choices.iter().map(|(k, v)| (*k, *v)).collect();
                 doc.replace_model(&st.target, tr!("review.edit_sync"), st.plan.result);
                 doc.edit_project(|p| {
-                    if let Some(l) = p.link_to_mut(&st.target) {
-                        *l = link;
+                    if let Some(model_link) = p.link_to_mut(&st.target) {
+                        *model_link = link;
                     }
                 });
                 doc.switch_model(&st.target);
@@ -101,10 +101,10 @@ impl Workspace {
         self.after_switch(cx);
     }
 
-    pub(super) fn hover_focus(&mut self, f: Focus, hovered: bool, cx: &mut Context<Self>) {
-        let holds = self.review.as_ref().is_some_and(|r| r.focus == Some(f));
+    pub(super) fn hover_focus(&mut self, focus: Focus, hovered: bool, cx: &mut Context<Self>) {
+        let holds = self.review.as_ref().is_some_and(|r| r.focus == Some(focus));
         if hovered {
-            self.set_focus(Some(f), cx);
+            self.set_focus(Some(focus), cx);
             return;
         }
         if holds {
@@ -113,9 +113,9 @@ impl Workspace {
     }
 
     pub(super) fn set_focus(&mut self, f: Option<Focus>, cx: &mut Context<Self>) {
-        if let Some(r) = &mut self.review {
-            if r.focus != f {
-                r.focus = f;
+        if let Some(review) = &mut self.review {
+            if review.focus != f {
+                review.focus = f;
                 cx.notify();
             }
         }

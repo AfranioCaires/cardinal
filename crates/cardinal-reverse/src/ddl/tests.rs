@@ -2,8 +2,8 @@ use super::split::split;
 
 #[test]
 fn splits_respecting_quotes_comments_and_go() {
-    let s = "CREATE TABLE a (x TEXT DEFAULT 'a;b'); -- c;\n/* d; */ CREATE TABLE b (y INT)\nGO\nSELECT $$;$$;";
-    let c = split(s);
+    let text = "CREATE TABLE a (x TEXT DEFAULT 'a;b'); -- c;\n/* d; */ CREATE TABLE b (y INT)\nGO\nSELECT $$;$$;";
+    let c = split(text);
     assert_eq!(
         c.len(),
         3,

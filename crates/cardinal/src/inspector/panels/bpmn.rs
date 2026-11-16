@@ -13,8 +13,8 @@ use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
 /// The localized name of trigger `t`.
-fn trigger_label(t: Trigger) -> &'static str {
-    match t {
+fn trigger_label(trigger: Trigger) -> &'static str {
+    match trigger {
         Trigger::None => tr!("inspector.bpmn.trigger_none"),
         Trigger::Message => tr!("inspector.bpmn.trigger_message"),
         Trigger::Timer => tr!("inspector.bpmn.trigger_timer"),
@@ -23,8 +23,8 @@ fn trigger_label(t: Trigger) -> &'static str {
 }
 
 /// The localized name of gateway kind `g`.
-fn gateway_label(g: Gateway) -> &'static str {
-    match g {
+fn gateway_label(gateway: Gateway) -> &'static str {
+    match gateway {
         Gateway::Exclusive => tr!("inspector.bpmn.exclusive"),
         Gateway::Parallel => tr!("inspector.bpmn.parallel"),
         Gateway::Inclusive => tr!("inspector.bpmn.inclusive"),
@@ -32,8 +32,8 @@ fn gateway_label(g: Gateway) -> &'static str {
 }
 
 /// The localized name of task type `t`.
-fn task_label(t: TaskType) -> &'static str {
-    match t {
+fn task_label(task_type: TaskType) -> &'static str {
+    match task_type {
         TaskType::None => tr!("inspector.bpmn.task_none"),
         TaskType::User => tr!("inspector.bpmn.task_user"),
         TaskType::Service => tr!("inspector.bpmn.task_service"),
@@ -56,22 +56,22 @@ impl Workspace {
     /// for anything else.
     pub(super) fn section_bpmn(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        match part_of(e) {
+        match part_of(element) {
             Some(k @ (Bpmn::Start | Bpmn::Intermediate | Bpmn::End)) => {
-                self.bpmn_event(t, e, k, cx)
+                self.bpmn_event(tokens, element, k, cx)
             }
             Some(Bpmn::Gateway) => {
                 let labels: Vec<&str> = Gateway::ALL.iter().map(|g| gateway_label(*g)).collect();
                 let at = Gateway::ALL
                     .iter()
-                    .position(|g| *g == gateway(e))
+                    .position(|g| *g == gateway(element))
                     .unwrap_or(0);
                 vec![self.bpmn_pick(
-                    t,
+                    tokens,
                     "bpmn-gateway",
                     tr!("inspector.bpmn.gateway"),
                     &labels,
@@ -87,7 +87,7 @@ impl Workspace {
                     },
                 )]
             }
-            Some(Bpmn::Task | Bpmn::Subprocess) => self.bpmn_task(t, e, cx),
+            Some(Bpmn::Task | Bpmn::Subprocess) => self.bpmn_task(tokens, element, cx),
             _ => Vec::new(),
         }
     }
@@ -95,8 +95,8 @@ impl Workspace {
     /// Position and trigger pickers of BPMN event `e` at position `k`.
     fn bpmn_event(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         k: Bpmn,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -107,7 +107,7 @@ impl Workspace {
         ];
         let at = POSITIONS.iter().position(|(p, _)| *p == k).unwrap_or(0);
         let position = self.bpmn_pick(
-            t,
+            tokens,
             "bpmn-position",
             tr!("inspector.bpmn.position"),
             &positions,
@@ -122,10 +122,10 @@ impl Workspace {
         let labels: Vec<&str> = Trigger::ALL.iter().map(|g| trigger_label(*g)).collect();
         let at = Trigger::ALL
             .iter()
-            .position(|g| *g == trigger(e))
+            .position(|g| *g == trigger(element))
             .unwrap_or(0);
         let kind = self.bpmn_pick(
-            t,
+            tokens,
             "bpmn-trigger",
             tr!("inspector.bpmn.trigger"),
             &labels,
@@ -141,7 +141,7 @@ impl Workspace {
     #[allow(clippy::too_many_arguments)]
     fn bpmn_pick(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         id: &'static str,
         label: &'static str,
         labels: &[&str],
@@ -151,24 +151,31 @@ impl Workspace {
     ) -> AnyElement {
         let ent = cx.entity().downgrade();
         row(
-            t,
+            tokens,
             label,
-            ui::segmented(t, id, labels, at, move |i, _, cx| {
-                let _ = ent.update(cx, |this, cx| {
-                    this.edit_one(label, cx, |d, id| {
-                        if let Some(e) = d.get_mut(id) {
-                            apply(e, i);
-                        }
-                    })
-                });
+            ui::segmented(tokens, id, labels, at, move |i, _, cx| {
+                if let Some(ent) = ent.upgrade() {
+                    ent.update(cx, |this, cx| {
+                        this.edit_one(label, cx, |d, id| {
+                            if let Some(element) = d.get_mut(id) {
+                                apply(element, i);
+                            }
+                        })
+                    });
+                }
             }),
         )
     }
 
     /// Chips picking the type of BPMN task `e`.
-    fn bpmn_task(&self, t: &Tokens, e: &Element, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let current = task_type(e);
-        let hov = t.hover;
+    fn bpmn_task(
+        &self,
+        tokens: &Tokens,
+        element: &Element,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let current = task_type(element);
+        let hov = tokens.hover;
         let chips = TaskType::ALL.into_iter().map(|k| {
             let on = k == current;
             div()
@@ -179,22 +186,22 @@ impl Workspace {
                 .items_center()
                 .rounded(px(4.0))
                 .border_1()
-                .border_color([t.hairline_strong, t.accent][on as usize])
+                .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_size(px(11.5))
-                .text_color([t.text_muted, t.accent_text][on as usize])
+                .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .cursor_pointer()
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(task_label(k))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.bpmn.task"), cx, |d, id| {
-                        if let Some(e) = d.get_mut(id) {
-                            set_extra(e, BPMN_TASK, k.name(), "");
+                        if let Some(element) = d.get_mut(id) {
+                            set_extra(element, BPMN_TASK, k.name(), "");
                         }
                     })
                 }))
         });
         vec![
-            ui::section_label(t, tr!("inspector.bpmn.task")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.bpmn.task")).into_any_element(),
             div()
                 .flex()
                 .flex_wrap()

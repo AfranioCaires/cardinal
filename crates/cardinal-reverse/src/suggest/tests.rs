@@ -23,10 +23,10 @@ fn association_table_becomes_nn_with_attribute() {
         cardinal_sql::Dialect::Generic,
     )
     .unwrap();
-    let s = suggest_conceptual(&imp.diagram);
-    let d = &s.diagram;
+    let suggestion = suggest_conceptual(&imp.diagram);
+    let diagram = &suggestion.diagram;
     let names = |k: fn(&ElementKind) -> bool| -> Vec<String> {
-        let mut v: Vec<String> = d
+        let mut v: Vec<String> = diagram
             .elements
             .iter()
             .filter(|e| k(&e.kind))
@@ -43,26 +43,35 @@ fn association_table_becomes_nn_with_attribute() {
         names(|k| matches!(k, ElementKind::Relationship)),
         vec!["a_c", "ab"]
     );
-    let ab = d.elements.iter().find(|e| e.text == "ab").unwrap().id;
-    assert!(d
+    let ab = diagram.elements.iter().find(|e| e.text == "ab").unwrap().id;
+    assert!(diagram
         .neighbors(ab)
         .iter()
-        .any(|n| d.get(*n).is_some_and(|x| x.text == "qty")));
-    let a = d.elements.iter().find(|e| e.text == "a").unwrap().id;
-    let ident: Vec<&Element> = d
+        .any(|n| diagram.get(*n).is_some_and(|x| x.text == "qty")));
+    let a = diagram.elements.iter().find(|e| e.text == "a").unwrap().id;
+    let ident: Vec<&Element> = diagram
         .neighbors(a)
         .into_iter()
-        .filter_map(|n| d.get(n))
+        .filter_map(|n| diagram.get(n))
         .filter(|e| matches!(&e.kind, ElementKind::Attribute(x) if x.identifier))
         .collect();
     assert_eq!(ident.len(), 1);
     assert_eq!(ident[0].text, "id");
-    let r = d.elements.iter().find(|e| e.text == "a_c").unwrap().id;
-    let card_at_a = d
-        .lines_of(r)
-        .find(|l| l.line().unwrap().a.element == Some(a) || l.line().unwrap().b.element == Some(a))
-        .and_then(|l| d.card_of_line(l.id))
+    let element_id = diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "a_c")
+        .unwrap()
+        .id;
+    let card_at_a = diagram
+        .lines_of(element_id)
+        .find(|l| l.line().unwrap().a.element == Some(a) || l.line().unwrap().line_end.element == Some(a))
+        .and_then(|l| diagram.card_of_line(l.id))
         .unwrap();
     assert!(matches!(&card_at_a.kind, ElementKind::Cardinality(c) if c.card == Card::ZeroOne));
-    assert!(s.notes.iter().any(|n| n.contains("N:N")), "{:?}", s.notes);
+    assert!(
+        suggestion.notes.iter().any(|n| n.contains("N:N")),
+        "{:?}",
+        suggestion.notes
+    );
 }

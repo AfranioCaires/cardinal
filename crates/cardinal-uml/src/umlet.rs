@@ -125,8 +125,11 @@ impl Item {
             .or_else(|| e.child("type"))
             .map(|n| n.text.trim().to_string())?;
         let kind = raw.rsplit('.').next().unwrap_or(&raw).to_string();
-        let c = e.child("coordinates")?;
-        let n = |k: &str| c.child(k).and_then(|v| v.text.trim().parse::<f32>().ok());
+        let node = e.child("coordinates")?;
+        let n = |k: &str| {
+            node.child(k)
+                .and_then(|v| v.text.trim().parse::<f32>().ok())
+        };
         let bounds = Rect::new(
             n("x")? * scale,
             n("y")? * scale,
@@ -183,12 +186,12 @@ impl Item {
         if lines.iter().any(|l| is_draw(l)) {
             custom = true;
             let is_code = |l: &str| {
-                let t = l.trim_start();
+                let text = l.trim_start();
                 is_draw(l)
                     || ["var ", "for ", "for(", "if ", "if(", "else", "}", "{", "/"]
                         .iter()
-                        .any(|p| t.starts_with(p))
-                    || t.ends_with(';')
+                        .any(|p| text.starts_with(p))
+                    || text.ends_with(';')
             };
             lines.retain(|l| !is_code(l));
         }
@@ -208,7 +211,9 @@ impl Item {
             })
             .unwrap_or_default();
         let points = nums
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| Point::new(bounds.x + p[0], bounds.y + p[1]))
             .collect();
         Some(Item {
@@ -221,10 +226,10 @@ impl Item {
         })
     }
 
-    fn prop(&self, k: &str) -> &str {
+    fn prop(&self, text: &str) -> &str {
         self.props
             .iter()
-            .find(|(p, _)| p == k)
+            .find(|(p, _)| p == text)
             .map(|(_, v)| v.as_str())
             .unwrap_or("")
     }
@@ -288,13 +293,13 @@ fn class_text(lines: &[String]) -> (String, bool) {
     for l in lines {
         let t = l.trim();
         if !named && !t.is_empty() && !t.starts_with('«') && t != SEPARATOR {
-            let mut n = t.to_string();
-            if n.len() > 2 && n.starts_with('/') && n.ends_with('/') {
+            let mut text = t.to_string();
+            if text.len() > 2 && text.starts_with('/') && text.ends_with('/') {
                 abstract_ = true;
-                n = n[1..n.len() - 1].to_string();
+                text = text[1..text.len() - 1].to_string();
             }
-            n = n.trim_matches(['_', '*']).to_string();
-            out.push(n);
+            text = text.trim_matches(['_', '*']).to_string();
+            out.push(text);
             named = true;
             continue;
         }
@@ -399,10 +404,10 @@ fn node_for(kind: DiagramKind, it: &Item) -> Node {
 
 /// Arrowhead and marker of a relation end, from the run of `<` (or `>`) UMLet draws there: `<` an arrow,
 /// `<<` a hollow triangle, `<<<` a filled arrow, `<<<<` a hollow diamond, `<<<<<` a filled diamond.
-fn end_deco(s: &str, arrow: char) -> (bool, bool, Marker) {
+fn end_deco(text: &str, arrow: char) -> (bool, bool, Marker) {
     // Qualifiers in brackets do not decorate the end.
     let mut depth = 0;
-    let n = s
+    let n = text
         .chars()
         .filter(|c| {
             match c {
@@ -474,8 +479,10 @@ fn end_label(it: &Item, role: &str, mult: &str) -> String {
 
 fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
     let kind = kind_of(items);
-    let mut d = Diagram::new(kind, "");
-    d.extra.insert(keys::DIAGRAM_TYPE.into(), "umlet".into());
+    let mut diagram = Diagram::new(kind, "");
+    diagram
+        .extra
+        .insert(keys::DIAGRAM_TYPE.into(), "umlet".into());
     let mut order: Vec<&Item> = items.iter().filter(|i| i.kind != "Relation").collect();
     // Containers first so they stay behind what they hold; then UMLet's layers.
     order.sort_by_key(|i| {
@@ -500,39 +507,43 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
                 continue;
             }
             Node::Sequence => {
-                sequence(&mut d, it);
+                sequence(&mut diagram, it);
                 continue;
             }
             Node::Text(t) => (ElementKind::Text, t, None),
             Node::Icon(t) => {
                 let side = it.bounds.w.min(it.bounds.h).min(20.0 * scale.max(1.0));
-                let r = Rect::new(it.bounds.center().x - side / 2.0, it.bounds.y, side, side);
-                let id = d.add(
+                let rect = Rect::new(it.bounds.center().x - side / 2.0, it.bounds.y, side, side);
+                let id = diagram.add(
                     ElementKind::Shape {
                         shape: "free_circle".into(),
                     },
-                    r,
+                    rect,
                     "",
                 );
-                build::icon_label(&mut d, id, &t);
+                build::icon_label(&mut diagram, id, &t);
                 continue;
             }
             Node::Shape(s, t) => (ElementKind::Shape { shape: s.into() }, t, Some(s)),
         };
         let mut bounds = it.bounds;
-        if shape.is_some_and(build::is_unlabelled) && bounds.w > 0.0 && bounds.h > 0.0 {
-            if !shape.is_some_and(|s| s.contains("fork_join")) {
-                let side = bounds.w.min(bounds.h);
-                bounds = Rect::new(
-                    bounds.center().x - side / 2.0,
-                    bounds.center().y - side / 2.0,
-                    side,
-                    side,
-                );
-            }
+        if shape.is_some_and(build::is_unlabelled)
+            && bounds.w > 0.0
+            && bounds.h > 0.0
+            && !shape.is_some_and(|s| s.contains("fork_join"))
+        {
+            let side = bounds.w.min(bounds.h);
+            bounds = Rect::new(
+                bounds.center().x - side / 2.0,
+                bounds.center().y - side / 2.0,
+                side,
+                side,
+            );
         }
-        let id = d.add(ek, bounds, text);
-        let e = d.get_mut(id).expect("just added");
+        let id = diagram.add(ek, bounds, text);
+        let Some(e) = diagram.get_mut(id) else {
+            continue;
+        };
         build::fit(e);
         if shape.is_some_and(build::is_container) {
             e.container = true;
@@ -553,8 +564,9 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
             continue;
         }
         let (a, dashed, b) = line_type(it.prop("lt"));
-        let first = it.points[0];
-        let last = *it.points.last().expect("two points");
+        let (Some(&first), Some(&last)) = (it.points.first(), it.points.last()) else {
+            continue;
+        };
         let mut line = Line {
             points: it.points.clone(),
             smart: it.points.len() <= 2,
@@ -562,50 +574,54 @@ fn convert(items: &[Item], scale: f32, warnings: &mut Vec<String>) -> Diagram {
             open_arrow: a.1 && b.1,
             ..Line::default()
         };
-        line.a.element = build::element_at(&d, first, tolerance);
-        line.b.element = build::element_at(&d, last, tolerance);
+        line.a.element = build::element_at(&diagram, first, tolerance);
+        line.line_end.element = build::element_at(&diagram, last, tolerance);
         line.a.arrow = a.0;
         line.a.marker = a.2;
-        line.b.arrow = b.0;
-        line.b.marker = b.2;
+        line.line_end.arrow = b.0;
+        line.line_end.marker = b.2;
         line.a.label = end_label(it, "r1", "m1");
-        line.b.label = end_label(it, "r2", "m2");
+        line.line_end.label = end_label(it, "r2", "m2");
         if let Ok(w) = it.prop("lw").parse::<f32>() {
             if w > 0.0 {
                 line.width = w;
             }
         }
-        if line.a.element.is_none() || line.b.element.is_none() {
+        if line.a.element.is_none() || line.line_end.element.is_none() {
             loose += 1;
         }
-        let id = d.add(ElementKind::Line(line), Rect::default(), it.text());
-        let e = d.get_mut(id).expect("just added");
-        e.style.border = build::color(it.prop("fg"), &[]);
-        e.extra.insert(keys::METACLASS.into(), "Relation".into());
+        let id = diagram.add(ElementKind::Line(line), Rect::default(), it.text());
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
+        element.style.border = build::color(it.prop("fg"), &[]);
+        element
+            .extra
+            .insert(keys::METACLASS.into(), "Relation".into());
     }
     if loose > 0 {
         warnings.push(tr!("uml.warn.loose_relations", count = loose));
     }
-    d
+    diagram
 }
 
 /// A sequence diagram written in UMLet's all-in-one text: `obj=Name~id` lifelines and `a->>>b : text`
 /// messages, one row per statement.
-fn sequence(d: &mut Diagram, it: &Item) {
-    let r = it.bounds;
+fn sequence(diagram: &mut Diagram, it: &Item) {
+    let rect = it.bounds;
     let mut objs: Vec<(String, String)> = Vec::new();
     let mut statements: Vec<String> = Vec::new();
     for l in it.raw_lines() {
-        let l = l.trim();
-        if let Some(v) = l.strip_prefix("obj=") {
+        let text = l.trim();
+        if let Some(v) = text.strip_prefix("obj=") {
             for o in v.split(" | ") {
                 let (name, rest) = o.split_once('~').unwrap_or((o, o));
                 let id = rest.split_whitespace().next().unwrap_or(rest).to_string();
                 objs.push((name.trim().to_string(), id));
             }
-        } else if !l.is_empty() && !l.starts_with("title=") && !l.starts_with("//") {
+        } else if !text.is_empty() && !text.starts_with("title=") && !text.starts_with("//") {
             statements.extend(
-                l.split(';')
+                text.split(';')
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty()),
             );
@@ -614,20 +630,20 @@ fn sequence(d: &mut Diagram, it: &Item) {
     if objs.is_empty() {
         return;
     }
-    let col = r.w / objs.len() as f32;
-    let head_y = r.y + 30.0;
+    let col = rect.w / objs.len() as f32;
+    let head_y = rect.y + 30.0;
     let mut ids = HashMap::new();
     for (i, (name, id)) in objs.iter().enumerate() {
         let w = (col - 20.0).clamp(60.0, 160.0);
-        let x = r.x + col * i as f32 + (col - w) / 2.0;
-        let e = d.add(
+        let x = rect.x + col * i as f32 + (col - w) / 2.0;
+        let element_id = diagram.add(
             ElementKind::Shape {
                 shape: "uml_lifeline".into(),
             },
-            Rect::new(x, head_y, w, (r.bottom() - head_y).max(80.0)),
+            Rect::new(x, head_y, w, (rect.bottom() - head_y).max(80.0)),
             name.replace("<<", "«").replace(">>", "»"),
         );
-        ids.insert(id.clone(), e);
+        ids.insert(id.clone(), element_id);
     }
     let mut row = 0;
     for s in statements {
@@ -660,14 +676,16 @@ fn sequence(d: &mut Diagram, it: &Item) {
         } else {
             uml::Relation::AsyncMessage
         };
-        let id = d.add(ElementKind::Line(Line::default()), Rect::default(), label);
-        let e = d.get_mut(id).expect("just added");
-        rel.apply(e);
-        if let ElementKind::Line(l) = &mut e.kind {
-            l.a.element = Some(a);
-            l.b.element = Some(b);
+        let id = diagram.add(ElementKind::Line(Line::default()), Rect::default(), label);
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
+        rel.apply(element);
+        if let ElementKind::Line(line) = &mut element.kind {
+            line.a.element = Some(a);
+            line.line_end.element = Some(b);
         }
-        uml::set_message_height(e, head_y + 40.0 + row as f32 * 30.0);
+        uml::set_message_height(element, head_y + 40.0 + row as f32 * 30.0);
     }
 }
 
@@ -704,9 +722,9 @@ m2=0..*</panel_attributes><additional_attributes>10.0;10.0;10.0;150.0</additiona
     fn reads_classes_and_attaches_relations_by_position() {
         assert!(looks_like(SAMPLE.as_bytes()));
         let imp = read(SAMPLE.as_bytes()).unwrap();
-        let d = &imp.pages[0].diagram;
-        assert_eq!(d.kind, DiagramKind::Class);
-        let animal = &d.elements[0];
+        let diagram = &imp.pages[0].diagram;
+        assert_eq!(diagram.kind, DiagramKind::Class);
+        let animal = &diagram.elements[0];
         assert_eq!(animal.text, "Animal\n--\n-age: int");
         assert!(
             matches!(&animal.kind, ElementKind::Shape { shape } if shape == "uml_abstract_class")
@@ -715,11 +733,11 @@ m2=0..*</panel_attributes><additional_attributes>10.0;10.0;10.0;150.0</additiona
             animal.style.fill,
             Some(cardinal_core::Color(255, 255, 0, 255))
         );
-        let line = d.elements.iter().find_map(|e| e.line()).unwrap();
+        let line = diagram.elements.iter().find_map(|e| e.line()).unwrap();
         assert_eq!(line.a.element, Some(animal.id));
         assert_eq!(line.a.marker, Marker::Triangle);
-        assert_eq!(line.b.element, Some(d.elements[1].id));
-        assert_eq!(line.b.label, "0..*");
+        assert_eq!(line.line_end.element, Some(diagram.elements[1].id));
+        assert_eq!(line.line_end.label, "0..*");
         assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
     }
 
@@ -732,8 +750,8 @@ obj=Lifeline A~a
 obj=Lifeline B~b
 a-&gt;&gt;&gt;b : execute() d=duration; on=b
 b.&gt;a : done</panel_attributes><additional_attributes/></element></diagram>"#;
-        let d = &read(src.as_bytes()).unwrap().pages[0].diagram;
-        let msgs: Vec<&str> = d
+        let diagram = &read(src.as_bytes()).unwrap().pages[0].diagram;
+        let msgs: Vec<&str> = diagram
             .elements
             .iter()
             .filter(|e| e.line().is_some())
@@ -753,9 +771,17 @@ b.&gt;a : done</panel_attributes><additional_attributes/></element></diagram>"#;
 </diagram>"#
         );
         let imp = read(src.as_bytes()).unwrap();
-        let d = &imp.pages[0].diagram;
-        let line = d.elements.iter().find_map(|e| e.line()).unwrap().clone();
-        assert!(line.a.element.is_some() && line.b.element.is_some(), "{lt}");
+        let diagram = &imp.pages[0].diagram;
+        let line = diagram
+            .elements
+            .iter()
+            .find_map(|e| e.line())
+            .unwrap()
+            .clone();
+        assert!(
+            line.a.element.is_some() && line.line_end.element.is_some(),
+            "{lt}"
+        );
         line
     }
 
@@ -768,9 +794,9 @@ b.&gt;a : done</panel_attributes><additional_attributes/></element></diagram>"#;
         assert_eq!(owns.a.marker, Marker::FilledDiamond);
         assert!(!owns.dashed);
         let points = relation("->");
-        assert!(points.b.arrow && !points.a.arrow);
+        assert!(points.line_end.arrow && !points.a.arrow);
         let qualified = relation("[a<b]->");
         assert!(!qualified.a.arrow, "brackets hold a qualifier, not an end");
-        assert!(qualified.b.arrow);
+        assert!(qualified.line_end.arrow);
     }
 }

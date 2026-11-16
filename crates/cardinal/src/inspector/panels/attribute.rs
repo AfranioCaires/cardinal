@@ -18,17 +18,17 @@ impl Workspace {
     /// The optional switch is disabled for multivalued attributes.
     pub(super) fn section_attribute(
         &self,
-        t: &Tokens,
-        a: &cardinal_core::Attribute,
+        tokens: &Tokens,
+        attribute: &cardinal_core::Attribute,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = vec![
-            ui::section_label(t, tr!("inspector.schema")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.schema")).into_any_element(),
             ui::toggle(
-                t,
+                tokens,
                 "attr-id",
                 tr!("inspector.identifier"),
-                a.identifier,
+                attribute.identifier,
                 true,
                 cx.listener(|this, _, _, cx| {
                     this.edit_one(tr!("inspector.identifier"), cx, |d, id| {
@@ -37,11 +37,11 @@ impl Workspace {
                 }),
             ),
             ui::toggle(
-                t,
+                tokens,
                 "attr-opt",
                 tr!("inspector.optional"),
-                a.optional,
-                !a.multivalued,
+                attribute.optional,
+                !attribute.multivalued,
                 cx.listener(|this, _, _, cx| {
                     this.edit_one(tr!("inspector.optional"), cx, |d, id| {
                         set_attr(d, id, |x| x.optional = !x.optional)
@@ -49,10 +49,10 @@ impl Workspace {
                 }),
             ),
             ui::toggle(
-                t,
+                tokens,
                 "attr-mv",
                 tr!("inspector.multivalued"),
-                a.multivalued,
+                attribute.multivalued,
                 true,
                 cx.listener(|this, _, _, cx| {
                     this.edit_one(tr!("inspector.multivalued"), cx, |d, id| {
@@ -64,19 +64,19 @@ impl Workspace {
                 }),
             ),
         ];
-        if a.multivalued {
+        if attribute.multivalued {
             out.push(
                 div()
                     .flex()
                     .gap(px(8.0))
                     .pt(px(6.0))
                     .child(div().flex_1().child(row(
-                        t,
+                        tokens,
                         tr!("inspector.minimum"),
                         self.mono_input(Key::CardMin),
                     )))
                     .child(div().flex_1().child(row(
-                        t,
+                        tokens,
                         tr!("inspector.maximum"),
                         self.mono_input(Key::CardMax),
                     )))
@@ -87,28 +87,30 @@ impl Workspace {
             div()
                 .pt(px(6.0))
                 .child(row(
-                    t,
+                    tokens,
                     tr!("inspector.domain_type"),
                     self.mono_input(Key::DataType),
                 ))
                 .into_any_element(),
         );
-        out.extend(self.section_sql_hints(t, a, cx));
+        out.extend(self.section_sql_hints(tokens, attribute, cx));
         let ent = cx.entity().downgrade();
         out.push(row(
-            t,
+            tokens,
             tr!("inspector.name_side"),
             ui::segmented(
-                t,
+                tokens,
                 "attr-dir",
                 &[tr!("inspector.right"), tr!("inspector.left")],
-                (a.direction != 0) as usize,
+                (attribute.direction != 0) as usize,
                 move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| {
-                        this.edit_one(tr!("inspector.edit.attribute_side"), cx, |d, id| {
-                            set_attr(d, id, |x| x.direction = i as u8)
-                        })
-                    });
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.edit_one(tr!("inspector.edit.attribute_side"), cx, |d, id| {
+                                set_attr(d, id, |x| x.direction = i as u8)
+                            })
+                        });
+                    }
                 },
             ),
         ));
@@ -118,8 +120,8 @@ impl Workspace {
     /// Per-attribute hints for the generated SQL: required, unique, auto-increment and default value. The required and unique switches apply only to plain attributes, not to identifiers or multivalued ones.
     pub(super) fn section_sql_hints(
         &self,
-        t: &Tokens,
-        a: &cardinal_core::Attribute,
+        tokens: &Tokens,
+        attribute: &cardinal_core::Attribute,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let flip = |label: &'static str, f: fn(&mut cardinal_core::SqlHints)| {
@@ -127,31 +129,31 @@ impl Workspace {
                 this.edit_one(label, cx, |d, id| set_attr(d, id, |x| f(&mut x.sql)))
             })
         };
-        let plain = !a.identifier && !a.multivalued;
+        let plain = !attribute.identifier && !attribute.multivalued;
         vec![
-            ui::section_label(t, tr!("inspector.sql_optional")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.sql_optional")).into_any_element(),
             ui::toggle(
-                t,
+                tokens,
                 "sql-nn",
                 tr!("inspector.not_null"),
-                a.sql.not_null,
-                plain && !a.optional,
+                attribute.sql.not_null,
+                plain && !attribute.optional,
                 flip(tr!("inspector.edit.required"), |h| h.not_null = !h.not_null),
             ),
             ui::toggle(
-                t,
+                tokens,
                 "sql-uq",
                 tr!("inspector.unique_uq"),
-                a.sql.unique,
+                attribute.sql.unique,
                 plain,
                 flip(tr!("inspector.unique"), |h| h.unique = !h.unique),
             ),
             ui::toggle(
-                t,
+                tokens,
                 "sql-ai",
                 tr!("inspector.auto_increment"),
-                a.sql.auto_increment,
-                !a.multivalued,
+                attribute.sql.auto_increment,
+                !attribute.multivalued,
                 flip(tr!("inspector.auto_increment"), |h| {
                     h.auto_increment = !h.auto_increment
                 }),
@@ -159,7 +161,7 @@ impl Workspace {
             div()
                 .pt(px(6.0))
                 .child(row(
-                    t,
+                    tokens,
                     tr!("inspector.default_value"),
                     self.mono_input(Key::SqlDefault),
                 ))
@@ -170,34 +172,35 @@ impl Workspace {
     /// The list of attributes attached to `owner`, each selectable and removable, with the quick-entry box to add more.
     pub(super) fn section_attributes(
         &self,
-        t: &Tokens,
-        d: &Diagram,
+        tokens: &Tokens,
+        diagram: &Diagram,
         owner: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let parent = d.neighbors(owner.id).into_iter().find(|n| {
+        let parent = diagram.neighbors(owner.id).into_iter().find(|n| {
             matches!(owner.kind, ElementKind::Attribute(_))
-                && d.get(*n).is_some_and(|x| {
-                    !matches!(x.kind, ElementKind::Attribute(_)) || d.neighbors(*n).len() > 1
+                && diagram.get(*n).is_some_and(|x| {
+                    !matches!(x.kind, ElementKind::Attribute(_)) || diagram.neighbors(*n).len() > 1
                 })
         });
-        let attrs: Vec<(ElementId, String, bool)> = d
+        let attrs: Vec<(ElementId, String, bool)> = diagram
             .neighbors(owner.id)
             .into_iter()
             .filter(|n| Some(*n) != parent)
             .filter_map(|n| {
-                let e = d.get(n)?;
-                let ElementKind::Attribute(a) = &e.kind else {
+                let element = diagram.get(n)?;
+                let ElementKind::Attribute(attribute) = &element.kind else {
                     return None;
                 };
-                Some((n, display_name(e), a.identifier))
+                Some((n, display_name(element), attribute.identifier))
             })
             .collect();
-        let mut out = vec![
-            ui::section_label(t, &tr!("inspector.attributes_n", n = attrs.len()))
-                .into_any_element(),
-        ];
-        let (hov, accent, muted_c) = (t.hover, t.accent, t.text_muted);
+        let mut out =
+            vec![
+                ui::section_label(tokens, &tr!("inspector.attributes_n", n = attrs.len()))
+                    .into_any_element(),
+            ];
+        let (hov, accent, muted_c) = (tokens.hover, tokens.accent, tokens.text_muted);
         for (i, (aid, name, ident)) in attrs.into_iter().enumerate() {
             let dot = div()
                 .id(SharedString::from(format!("attr-dot-{i}")))
@@ -275,7 +278,7 @@ impl Workspace {
                 .into_any_element(),
         );
         out.push(
-            muted(t, tr!("inspector.attr_input_hint"))
+            muted(tokens, tr!("inspector.attr_input_hint"))
                 .pt(px(4.0))
                 .pb(px(4.0))
                 .text_size(px(11.0))

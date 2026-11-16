@@ -11,18 +11,24 @@ use super::*;
 
 /// Appends the primitives of table element `e` with data `tb`; collections of document diagrams are drawn by
 /// [`super::collection::collection`].
-pub(super) fn table(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
-    if cx.d.kind == cardinal_core::DiagramKind::Document {
-        super::collection::collection(cx, e, tb, s);
+pub(super) fn table(cx: &mut Ctx, element: &Element, tb: &cardinal_core::Table, style: &Style) {
+    if cx.diagram.kind == cardinal_core::DiagramKind::Document {
+        super::collection::collection(cx, element, tb, style);
         return;
     }
-    frame(cx, e, s);
-    rows(cx, e, tb, s);
+    frame(cx, element, style);
+    rows(cx, element, tb, style);
 }
 
 /// The box of a table or collection: the body, the tinted header with the name and the rule under it.
-pub(super) fn frame(cx: &mut Ctx, e: &Element, s: &Style) {
-    let Style { t, ink, tc, b, .. } = *s;
+pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
+    let Style {
+        tokens: t,
+        ink,
+        tc,
+        bounds: b,
+        ..
+    } = *style;
     let header = Rect::new(b.x, b.y, b.w, HEADER_H);
     cx.out.push(Prim::Rect {
         r: b,
@@ -67,9 +73,9 @@ pub(super) fn frame(cx: &mut Ctx, e: &Element, s: &Style) {
         radius: 3.0,
     });
     cx.label(
-        e,
+        element,
         header.inflate(-6.0),
-        &e.text,
+        &element.text,
         tc,
         12.5,
         true,
@@ -78,22 +84,27 @@ pub(super) fn frame(cx: &mut Ctx, e: &Element, s: &Style) {
 }
 
 /// The color of the secondary text of element `e`: types, tags and markers.
-pub(super) fn muted(cx: &Ctx, e: &Element, s: &Style) -> gpui::Rgba {
-    match cx.look(e.id) {
-        Look::Highlighted => s.t.accent_text,
-        Look::Faded => s.tc,
-        Look::Normal => s.t.ink_muted,
+pub(super) fn muted(cx: &Ctx, element: &Element, style: &Style) -> gpui::Rgba {
+    match cx.look(element.id) {
+        Look::Highlighted => style.tokens.accent_text,
+        Look::Faded => style.tc,
+        Look::Normal => style.tokens.ink_muted,
     }
 }
 
 /// One row per field of a relational table: key tag, name and type.
-fn rows(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
-    let Style { t, tc, b, .. } = *s;
-    let muted = muted(cx, e, s);
-    for (i, f) in tb.fields.iter().enumerate() {
+fn rows(cx: &mut Ctx, element: &Element, tb: &cardinal_core::Table, style: &Style) {
+    let Style {
+        tokens: t,
+        tc,
+        bounds: b,
+        ..
+    } = *style;
+    let muted = muted(cx, element, style);
+    for (i, field) in tb.fields.iter().enumerate() {
         let y = cardinal_core::layout::row_top(b, i);
         let row = Rect::new(b.x + 8.0, y, b.w - 16.0, ROW_H);
-        if f.separator {
+        if field.separator {
             cx.out.push(Prim::Path {
                 pts: vec![
                     Point::new(b.x + 8.0, y + ROW_H / 2.0),
@@ -109,14 +120,14 @@ fn rows(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
             });
             continue;
         }
-        let tag = key_tag(f);
-        let tag_w = if f.primary_key && f.foreign_key {
+        let tag = key_tag(field);
+        let tag_w = if field.primary_key && field.foreign_key {
             40.0
         } else {
             22.0
         };
         if !tag.is_empty() {
-            let col = if f.primary_key && !cx.p.dim_others {
+            let col = if field.primary_key && !cx.paint.dim_others {
                 t.accent_text
             } else {
                 muted
@@ -139,17 +150,17 @@ fn rows(cx: &mut Ctx, e: &Element, tb: &cardinal_core::Table, s: &Style) {
             };
         cx.text(
             Rect::new(nx, row.y, row.w - (nx - row.x), row.h),
-            f.name.clone(),
+            field.name.clone(),
             12.0,
             tc,
             Align::Left,
             false,
-            f.primary_key,
+            field.primary_key,
         );
-        if !f.data_type.trim().is_empty() {
+        if !field.data_type.trim().is_empty() {
             cx.text(
                 row,
-                f.data_type.clone(),
+                field.data_type.clone(),
                 11.0,
                 muted,
                 Align::Right,

@@ -1,3 +1,6 @@
+// Integration tests may unwrap like unit tests; clippy only exempts `#[test]` functions themselves.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use cardinal_core::layout::drawn_bounds;
 use cardinal_core::*;
 use cardinal_layout::{arrange, tidy, LayoutOptions};
@@ -17,14 +20,14 @@ fn fixtures() -> Vec<(String, Diagram)> {
         .filter_map(|p| {
             let bytes = std::fs::read(&p).ok()?;
             let name = p.file_stem()?.to_string_lossy().to_string();
-            let d = cardinal_brmodelo::open(&bytes, &name).ok()?.diagram;
-            Some((name, d))
+            let diagram = cardinal_brmodelo::open(&bytes, &name).ok()?.diagram;
+            Some((name, diagram))
         })
         .collect()
 }
 
-fn overlaps(d: &Diagram) -> Vec<String> {
-    let rects: Vec<(&Element, Rect)> = d
+fn overlaps(diagram: &Diagram) -> Vec<String> {
+    let rects: Vec<(&Element, Rect)> = diagram
         .elements
         .iter()
         .filter(|e| !e.kind.is_connector() && e.parent.is_none())
@@ -49,15 +52,15 @@ fn overlaps(d: &Diagram) -> Vec<String> {
     out
 }
 
-fn auto(d: &mut Diagram) {
-    arrange(d, &LayoutOptions::default());
+fn auto(diagram: &mut Diagram) {
+    arrange(diagram, &LayoutOptions::default());
 }
 
-fn dump(name: &str, d: &Diagram) {
+fn dump(name: &str, diagram: &Diagram) {
     if let Ok(dir) = std::env::var("CARDINAL_LAYOUT_DUMP") {
         std::fs::write(
             std::path::Path::new(&dir).join(format!("{name}.{}", format::EXTENSION)),
-            format::to_string(d).unwrap(),
+            format::to_string(diagram).unwrap(),
         )
         .unwrap();
     }
@@ -76,17 +79,17 @@ fn every_fixture_lays_out_without_overlaps() {
         auto(&mut again);
         assert_eq!(d, again, "{name}: deterministic");
         for e in &d.elements {
-            if let Some(l) = e.line() {
-                if l.a.element.is_some() && l.b.element.is_some() {
-                    assert_eq!(l.points.len(), 2, "{name}");
+            if let Some(line) = e.line() {
+                if line.a.element.is_some() && line.line_end.element.is_some() {
+                    assert_eq!(line.points.len(), 2, "{name}");
                 }
             }
         }
         dump(&name, &d);
 
-        let mut t = src.clone();
-        tidy(&mut t, &[]);
-        let o = overlaps(&t);
+        let mut diagram = src.clone();
+        tidy(&mut diagram, &[]);
+        let o = overlaps(&diagram);
         assert!(o.is_empty(), "tidy {name}: {o:#?}");
     }
 }
@@ -97,10 +100,10 @@ fn converted_logical_models_lay_out_without_overlaps() {
         .into_iter()
         .filter(|(_, d)| d.kind == DiagramKind::Conceptual)
     {
-        let mut l = convert::convert(&src, &Default::default()).logical;
-        arrange(&mut l, &LayoutOptions::default());
-        let o = overlaps(&l);
+        let mut diagram = convert::convert(&src, &Default::default()).logical;
+        arrange(&mut diagram, &LayoutOptions::default());
+        let o = overlaps(&diagram);
         assert!(o.is_empty(), "{name} (logical): {o:#?}");
-        dump(&format!("{name}_logical"), &l);
+        dump(&format!("{name}_logical"), &diagram);
     }
 }

@@ -7,12 +7,12 @@
 use super::*;
 use cardinal_i18n::tr;
 
-pub(super) fn is_specialized_child(d: &Diagram, e: ElementId) -> bool {
-    d.neighbors(e).into_iter().any(|n| {
+pub(super) fn is_specialized_child(diagram: &Diagram, element_id: ElementId) -> bool {
+    diagram.neighbors(element_id).into_iter().any(|n| {
         matches!(
-            d.get(n).map(|x| &x.kind),
+            diagram.get(n).map(|x| &x.kind),
             Some(ElementKind::Specialization(_)) | Some(ElementKind::Union(_))
-        ) && d.triangle_general(n) != Some(e)
+        ) && diagram.triangle_general(n) != Some(element_id)
     })
 }
 
@@ -108,13 +108,13 @@ pub(super) fn convert_attributes(cx: &mut Ctx, owner: &Element, t: usize, tree: 
                     } else {
                         leaf.el.text.clone()
                     };
-                    let f = cx.plain(
+                    let w_field = cx.plain(
                         &name,
                         &leaf.attr.data_type,
                         a.attr.identifier,
                         Some(leaf.el),
                     );
-                    cx.add_field(t, f);
+                    cx.add_field(t, w_field);
                 }
             }
             cx.step(
@@ -132,17 +132,17 @@ pub(super) fn convert_attributes(cx: &mut Ctx, owner: &Element, t: usize, tree: 
     }
 }
 
-pub(super) fn hidden_attributes(cx: &mut Ctx, e: &Element, t: usize) {
-    let Some(h) = e.extra.get(crate::extra::HIDDEN_ATTRIBUTES) else {
+pub(super) fn hidden_attributes(cx: &mut Ctx, element: &Element, t: usize) {
+    let Some(text) = element.extra.get(crate::extra::HIDDEN_ATTRIBUTES) else {
         return;
     };
-    for line in h.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let (name, ty) = match line.find('[') {
             Some(i) => (&line[..i], line[i + 1..].trim_end_matches(']')),
             None => (line, ""),
         };
-        let f = cx.plain(name.trim(), ty.trim(), false, None);
-        cx.add_field(t, f);
+        let w_field = cx.plain(name.trim(), ty.trim(), false, None);
+        cx.add_field(t, w_field);
     }
 }
 

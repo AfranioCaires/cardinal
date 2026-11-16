@@ -64,10 +64,10 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn set_target(&mut self, d: Target, cx: &mut Context<Self>) {
+    pub(super) fn set_target(&mut self, target: Target, cx: &mut Context<Self>) {
         if let Some(doc) = self.doc_mut() {
             doc.edit_project(|p| {
-                p.settings.insert(DIALECT_KEY.into(), d.name().into());
+                p.settings.insert(DIALECT_KEY.into(), target.name().into());
             });
         }
         cx.notify();

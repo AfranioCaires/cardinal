@@ -13,9 +13,10 @@ fn in_sentence(label: &str) -> String {
     if first.chars().count() > 1 && first.chars().all(|c| !c.is_lowercase()) {
         return label.to_string();
     }
-    let mut c = label.chars();
-    c.next()
-        .map(|f| f.to_lowercase().chain(c).collect())
+    let mut chars = label.chars();
+    chars
+        .next()
+        .map(|f| f.to_lowercase().chain(chars).collect())
         .unwrap_or_default()
 }
 
@@ -124,12 +125,12 @@ impl Workspace {
                 add!(tr!("palette.ungroup"), Cmd::Ungroup);
             }
             let first = doc.and_then(|d| d.selection.first().and_then(|id| d.diagram.get(*id)));
-            if let Some(e) = first.filter(|e| e.is_top_box()) {
+            if let Some(element) = first.filter(|e| e.is_top_box()) {
                 let label = [
                     tr!("palette.make_container"),
                     tr!("palette.unmake_container"),
-                ][e.container as usize];
-                add!(label, Cmd::Container(!e.container));
+                ][element.container as usize];
+                add!(label, Cmd::Container(!element.container));
             }
             if crate::workspace::editing::style_clip::has_copied_style() {
                 add!(tr!("palette.paste_style"), Cmd::PasteStyle);
@@ -329,8 +330,8 @@ impl Workspace {
         items
             .into_iter()
             .filter(|it| {
-                let l = cardinal_core::text::fold(&it.label);
-                words.iter().all(|w| l.contains(w))
+                let text = cardinal_core::text::fold(&it.label);
+                words.iter().all(|w| text.contains(w))
             })
             .collect()
     }

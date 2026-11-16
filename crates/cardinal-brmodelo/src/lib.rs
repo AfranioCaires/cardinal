@@ -45,9 +45,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Stream(e) => f.write_str(&tr!("brmodelo.error.corrupt", detail = e)),
             Error::Xml(e) => std::fmt::Display::fmt(e, f),
-            Error::NotADiagram(why) => {
-                f.write_str(&tr!("brmodelo.error.not_a_diagram", why = why))
-            }
+            Error::NotADiagram(why) => f.write_str(&tr!("brmodelo.error.not_a_diagram", why = why)),
         }
     }
 }
@@ -63,14 +61,14 @@ impl std::error::Error for Error {
 }
 
 impl From<javaser::SerError> for Error {
-    fn from(e: javaser::SerError) -> Self {
-        Error::Stream(e)
+    fn from(ser_error: javaser::SerError) -> Self {
+        Error::Stream(ser_error)
     }
 }
 
 impl From<xml::XmlError> for Error {
-    fn from(e: xml::XmlError) -> Self {
-        Error::Xml(e)
+    fn from(xml_error: xml::XmlError) -> Self {
+        Error::Xml(xml_error)
     }
 }
 
@@ -127,11 +125,11 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, Error> {
         (bytes.to_vec(), None)
     };
     let inner = javaser::parse(&inner_bytes)?;
-    let d = inner
+    let object = inner
         .root()
         .filter(|d| d.is_a("Diagrama"))
         .ok_or_else(|| Error::NotADiagram(tr!("brmodelo.error.unexpected_object").into()))?;
-    let (meta, items) = from_serialized::read_root(d);
+    let (meta, items) = from_serialized::read_root(object);
     let kind = meta.kind.unwrap_or(DiagramKind::Conceptual);
     let (elements, warnings) = item::Mapper::new().map_all(items);
     let mut diagram = Diagram::new(kind, name);
@@ -174,17 +172,19 @@ pub fn open_xml(text: &str, name: &str) -> Result<Imported, Error> {
 }
 
 /// Copies the logical model's SQL statement separator and schema prefix into `Diagram::extra`. Defaults (`;` and an empty prefix) are not stored.
-fn sql_options(d: &mut Diagram, sep: Option<String>, prefix: Option<String>) {
-    if d.kind != DiagramKind::Logical {
+fn sql_options(diagram: &mut Diagram, sep: Option<String>, prefix: Option<String>) {
+    if diagram.kind != DiagramKind::Logical {
         return;
     }
     if let Some(s) = sep.filter(|s| s != ";") {
-        d.extra
+        diagram
+            .extra
             .insert(cardinal_core::extra::STATEMENT_SEPARATOR.into(), s);
     }
-    if let Some(p) = prefix.filter(|p| !p.is_empty()) {
-        d.extra
-            .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), p);
+    if let Some(text) = prefix.filter(|p| !p.is_empty()) {
+        diagram
+            .extra
+            .insert(cardinal_core::extra::SCHEMA_PREFIX.into(), text);
     }
 }
 
@@ -210,8 +210,8 @@ pub struct Templates {
 ///
 /// Entries whose XML cannot be imported are left out and named in [`Templates::warnings`].
 pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
-    let s = javaser::parse(bytes)?;
-    let root = s
+    let stream = javaser::parse(bytes)?;
+    let root = stream
         .root()
         .ok_or_else(|| Error::NotADiagram("empty".into()))?;
     let list = root
@@ -220,8 +220,10 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
     let mut out = Vec::new();
     let mut warnings = Vec::new();
     for v in list.list() {
-        let Some(h) = v.as_handle() else { continue };
-        let part = s.obj(h);
+        let Some(handle) = v.as_handle() else {
+            continue;
+        };
+        let part = stream.obj(handle);
         let title = part.str_field("titulo").unwrap_or("").to_string();
         let xml = part.str_field("XMLCopiado").unwrap_or("");
         let imp = match open_xml(xml, &title) {
@@ -235,7 +237,7 @@ pub fn read_templates(bytes: &[u8]) -> Result<Templates, Error> {
             title,
             kind: part
                 .field("tipoDeDiagrama")
-                .and_then(|v| s.str(v))
+                .and_then(|v| stream.str(v))
                 .and_then(DiagramKind::from_brmodelo),
             thumbnail: part
                 .obj_field("byteImage")
@@ -262,13 +264,13 @@ pub struct Recovered {
 /// Each diagram is named after its `Tag` field. Payloads that fail to import are left out and counted in
 /// [`Recovered::warnings`]; an empty stream yields nothing.
 pub fn read_autosave(bytes: &[u8]) -> Result<Recovered, Error> {
-    let s = javaser::parse(bytes)?;
-    let Some(root) = s.root() else {
+    let stream = javaser::parse(bytes)?;
+    let Some(root) = stream.root() else {
         return Ok(Recovered::default());
     };
     let mut out = Recovered::default();
     for v in root.list() {
-        let Some(b) = v.as_handle().and_then(|h| s.obj(h).bytes()) else {
+        let Some(b) = v.as_handle().and_then(|h| stream.obj(h).bytes()) else {
             continue;
         };
         let tag = javaser::parse(&b)

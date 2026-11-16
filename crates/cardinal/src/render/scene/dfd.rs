@@ -16,49 +16,52 @@ const STORE_ID: f32 = 44.0;
 /// shadow, processes as rounded boxes with the number in a band on top, stores open on the right with the number
 /// in a box on the left. Yourdon: plain entities, processes as circles with the number above the name, stores
 /// between two lines.
-pub(super) fn dfd(cx: &mut Ctx, e: &Element, k: Dfd, s: &Style) {
-    let b = s.b;
-    let stroke = cx.stroke(s.ink);
-    let muted = super::table::muted(cx, e, s);
-    let gane = !yourdon(cx.d);
-    let n = number(e).to_string();
-    match k {
+pub(super) fn dfd(cx: &mut Ctx, element: &Element, dfd: Dfd, style: &Style) {
+    let bounds = style.bounds;
+    let stroke = cx.stroke(style.ink);
+    let muted = super::table::muted(cx, element, style);
+    let gane = !yourdon(cx.diagram);
+    let text = number(element).to_string();
+    match dfd {
         Dfd::Entity => {
             if gane {
-                let shadow = Rect::new(b.x + 5.0, b.y + 5.0, b.w, b.h);
+                let shadow = Rect::new(bounds.x + 5.0, bounds.y + 5.0, bounds.w, bounds.h);
                 path(
                     cx,
                     glyphs::rect(shadow),
                     true,
-                    Some(Rgba { a: 0.28, ..s.ink }),
+                    Some(Rgba {
+                        a: 0.28,
+                        ..style.ink
+                    }),
                     None,
                 );
             }
-            path(cx, glyphs::rect(b), true, Some(s.fill), stroke);
-            name(cx, e, s, b.inflate(-8.0));
+            path(cx, glyphs::rect(bounds), true, Some(style.fill), stroke);
+            name(cx, element, style, bounds.inflate(-8.0));
         }
         Dfd::Process => {
             path(
                 cx,
-                glyphs::rounded(b, 10.0f32.min(b.h * 0.15)),
+                glyphs::rounded(bounds, 10.0f32.min(bounds.h * 0.15)),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 stroke,
             );
-            let band = BAND.min(b.h * 0.4);
+            let band = BAND.min(bounds.h * 0.4);
             path(
                 cx,
                 vec![
-                    Point::new(b.x, b.y + band),
-                    Point::new(b.right(), b.y + band),
+                    Point::new(bounds.x, bounds.y + band),
+                    Point::new(bounds.right(), bounds.y + band),
                 ],
                 false,
                 None,
                 stroke,
             );
             cx.text(
-                Rect::new(b.x, b.y + 4.0, b.w, band - 6.0),
-                n,
+                Rect::new(bounds.x, bounds.y + 4.0, bounds.w, band - 6.0),
+                text,
                 11.5,
                 muted,
                 Align::Center,
@@ -67,48 +70,58 @@ pub(super) fn dfd(cx: &mut Ctx, e: &Element, k: Dfd, s: &Style) {
             );
             name(
                 cx,
-                e,
-                s,
-                Rect::new(b.x + 8.0, b.y + band, b.w - 16.0, b.h - band),
+                element,
+                style,
+                Rect::new(
+                    bounds.x + 8.0,
+                    bounds.y + band,
+                    bounds.w - 16.0,
+                    bounds.h - band,
+                ),
             );
         }
         Dfd::Bubble => {
-            path(cx, glyphs::ellipse(b), true, Some(s.fill), stroke);
-            let inner = Rect::new(b.x + b.w * 0.15, b.y + b.h * 0.28, b.w * 0.7, b.h * 0.62);
+            path(cx, glyphs::ellipse(bounds), true, Some(style.fill), stroke);
+            let inner = Rect::new(
+                bounds.x + bounds.w * 0.15,
+                bounds.y + bounds.h * 0.28,
+                bounds.w * 0.7,
+                bounds.h * 0.62,
+            );
             cx.text(
-                Rect::new(b.x, b.y + b.h * 0.12, b.w, 16.0),
-                n,
+                Rect::new(bounds.x, bounds.y + bounds.h * 0.12, bounds.w, 16.0),
+                text,
                 11.5,
                 muted,
                 Align::Center,
                 false,
                 true,
             );
-            name(cx, e, s, inner);
+            name(cx, element, style, inner);
         }
         Dfd::Store if gane => {
-            path(cx, glyphs::rect(b), true, Some(s.fill), None);
+            path(cx, glyphs::rect(bounds), true, Some(style.fill), None);
             let open = vec![
-                Point::new(b.right(), b.y),
-                Point::new(b.x, b.y),
-                Point::new(b.x, b.bottom()),
-                Point::new(b.right(), b.bottom()),
+                Point::new(bounds.right(), bounds.y),
+                Point::new(bounds.x, bounds.y),
+                Point::new(bounds.x, bounds.bottom()),
+                Point::new(bounds.right(), bounds.bottom()),
             ];
             path(cx, open, false, None, stroke);
-            let id_w = STORE_ID.min(b.w * 0.35);
+            let id_w = STORE_ID.min(bounds.w * 0.35);
             path(
                 cx,
                 vec![
-                    Point::new(b.x + id_w, b.y),
-                    Point::new(b.x + id_w, b.bottom()),
+                    Point::new(bounds.x + id_w, bounds.y),
+                    Point::new(bounds.x + id_w, bounds.bottom()),
                 ],
                 false,
                 None,
                 stroke,
             );
             cx.text(
-                Rect::new(b.x, b.center().y - 8.0, id_w, 16.0),
-                n,
+                Rect::new(bounds.x, bounds.center().y - 8.0, id_w, 16.0),
+                text,
                 11.5,
                 muted,
                 Align::Center,
@@ -117,16 +130,24 @@ pub(super) fn dfd(cx: &mut Ctx, e: &Element, k: Dfd, s: &Style) {
             );
             name(
                 cx,
-                e,
-                s,
-                Rect::new(b.x + id_w + 8.0, b.y, b.w - id_w - 12.0, b.h),
+                element,
+                style,
+                Rect::new(
+                    bounds.x + id_w + 8.0,
+                    bounds.y,
+                    bounds.w - id_w - 12.0,
+                    bounds.h,
+                ),
             );
         }
         Dfd::Store => {
-            path(cx, glyphs::rect(b), true, Some(s.fill), None);
+            path(cx, glyphs::rect(bounds), true, Some(style.fill), None);
             path(
                 cx,
-                vec![Point::new(b.x, b.y), Point::new(b.right(), b.y)],
+                vec![
+                    Point::new(bounds.x, bounds.y),
+                    Point::new(bounds.right(), bounds.y),
+                ],
                 false,
                 None,
                 stroke,
@@ -134,14 +155,14 @@ pub(super) fn dfd(cx: &mut Ctx, e: &Element, k: Dfd, s: &Style) {
             path(
                 cx,
                 vec![
-                    Point::new(b.x, b.bottom()),
-                    Point::new(b.right(), b.bottom()),
+                    Point::new(bounds.x, bounds.bottom()),
+                    Point::new(bounds.right(), bounds.bottom()),
                 ],
                 false,
                 None,
                 stroke,
             );
-            name(cx, e, s, b.inflate(-8.0));
+            name(cx, element, style, bounds.inflate(-8.0));
         }
     }
 }
@@ -156,6 +177,6 @@ fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke:
 }
 
 /// The name of `e`, wrapped to `r` and centered in it.
-fn name(cx: &mut Ctx, e: &Element, s: &Style, r: Rect) {
-    cx.centered_lines(e, r, s.tc, 13.0, LINE);
+fn name(cx: &mut Ctx, element: &Element, style: &Style, rect: Rect) {
+    cx.centered_lines(element, rect, style.tc, 13.0, LINE);
 }

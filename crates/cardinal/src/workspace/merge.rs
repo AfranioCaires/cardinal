@@ -24,12 +24,12 @@ pub(crate) fn watch(handle: AnyWindowHandle, grab: Point<Pixels>, cx: &mut App) 
             if !super::window_move::button_down() {
                 break;
             }
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let target = target_under(handle, grab, cx).map(|(h, _)| h);
                 hint(target, cx);
             });
         }
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             hint(None, cx);
             join(handle, grab, cx)
         });
@@ -71,8 +71,8 @@ fn target_under(
         let target = ws.upgrade().filter(|_| h != handle)?;
         let over = h
             .update(cx, |_, w, _| {
-                let b = w.bounds();
-                Bounds::new(b.origin, size(b.size.width, px(STRIP))).contains(&pointer)
+                let bounds = w.bounds();
+                Bounds::new(bounds.origin, size(bounds.size.width, px(STRIP))).contains(&pointer)
             })
             .unwrap_or(false);
         over.then_some((h, target))
@@ -101,8 +101,9 @@ fn join(handle: AnyWindowHandle, grab: Point<Pixels>, cx: &mut App) {
             w.adopt(d, cx);
         }
     });
-    let _ = handle.update(cx, |_, w, _| w.remove_window());
-    let _ = h.update(cx, |_, w, _| w.activate_window());
+    // Either window may have closed meanwhile, which leaves nothing to remove or bring forward.
+    handle.update(cx, |_, w, _| w.remove_window()).ok();
+    h.update(cx, |_, w, _| w.activate_window()).ok();
 }
 
 impl Workspace {

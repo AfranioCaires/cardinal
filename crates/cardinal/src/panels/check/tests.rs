@@ -2,14 +2,14 @@ use super::analyse_fds;
 
 #[test]
 fn transitive_dependency_is_reported_and_decomposed() {
-    let r =
+    let fd_report =
         analyse_fds("Order(number, date, ssn, name, city)\nnumber -> date, ssn\nssn -> name, city")
             .unwrap();
-    assert_eq!(r.form.label(), "2NF");
-    assert_eq!(r.keys, [["number"]]);
-    assert_eq!(r.problems.len(), 1);
-    assert_eq!(r.problems[0].chain, "number → ssn → name, city");
-    assert_eq!(r.rels.as_ref().map(Vec::len), Some(2));
+    assert_eq!(fd_report.form.label(), "2NF");
+    assert_eq!(fd_report.keys, [["number"]]);
+    assert_eq!(fd_report.problems.len(), 1);
+    assert_eq!(fd_report.problems[0].chain, "number → ssn → name, city");
+    assert_eq!(fd_report.rels.as_ref().map(Vec::len), Some(2));
 }
 
 #[test]
@@ -33,17 +33,17 @@ fn every_offered_repair_clears_its_finding() {
     for mut d in models {
         loop {
             let findings = validate(&d, &Config::default());
-            let Some(f) = findings.iter().find(|f| f.fix.is_some()) else {
+            let Some(finding) = findings.iter().find(|f| f.fix.is_some()) else {
                 break;
             };
-            let (fix, target) = (f.fix.unwrap(), f.elements[0]);
+            let (fix, target) = (finding.fix.unwrap(), finding.elements[0]);
             super::fixes::repair(&mut d, target, fix, "INTEGER");
             let again = validate(&d, &Config::default());
             assert!(
                 !again
                     .iter()
-                    .any(|g| g.rule == f.rule && g.message == f.message),
-                "{fix:?} left {f:#?}"
+                    .any(|g| g.rule == finding.rule && g.message == finding.message),
+                "{fix:?} left {finding:#?}"
             );
             repaired += 1;
         }

@@ -17,7 +17,7 @@ pub fn encode(pix: &Pixmap) -> Vec<u8> {
     let data = pix.data();
     for row in (0..h as usize).rev() {
         let line = &data[row * w as usize * 4..(row + 1) * w as usize * 4];
-        for px in line.chunks_exact(4) {
+        for px in line.as_chunks::<4>().0 {
             // tiny-skia stores premultiplied RGBA, so laying it on white is `color + (255 - alpha)`.
             let on_white = |c: u8| c.saturating_add(255 - px[3]);
             out.extend([on_white(px[2]), on_white(px[1]), on_white(px[0]), 255]);
@@ -28,6 +28,7 @@ pub fn encode(pix: &Pixmap) -> Vec<u8> {
 
 /// Adds `dib` to what is already on the clipboard, so programs that only read bitmaps can paste the image too. Returns whether it worked.
 #[cfg(windows)]
+#[allow(unsafe_code)]
 pub fn add_to_clipboard(dib: &[u8]) -> bool {
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::DataExchange::{

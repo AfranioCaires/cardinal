@@ -31,34 +31,34 @@ pub(super) fn stroke_only(pts: Vec<Point>) -> Part {
     part(pts, false, false)
 }
 
-pub(super) fn rect(r: Rect) -> Vec<Point> {
+pub(super) fn rect(rect: Rect) -> Vec<Point> {
     vec![
-        Point::new(r.x, r.y),
-        Point::new(r.right(), r.y),
-        Point::new(r.right(), r.bottom()),
-        Point::new(r.x, r.bottom()),
+        Point::new(rect.x, rect.y),
+        Point::new(rect.right(), rect.y),
+        Point::new(rect.right(), rect.bottom()),
+        Point::new(rect.x, rect.bottom()),
     ]
 }
 
 /// Height of the band under an actor's figure that holds its name.
-fn actor_band(r: Rect) -> f32 {
-    (r.h * 0.2).min(18.0)
+fn actor_band(rect: Rect) -> f32 {
+    (rect.h * 0.2).min(18.0)
 }
 
 /// Height of a package's tab.
-fn package_tab(r: Rect) -> f32 {
-    (r.h * 0.25).min(16.0)
+fn package_tab(rect: Rect) -> f32 {
+    (rect.h * 0.25).min(16.0)
 }
 
-fn lifeline_head(r: Rect) -> f32 {
-    cardinal_core::uml::lifeline_head(r.h)
+fn lifeline_head(rect: Rect) -> f32 {
+    cardinal_core::uml::lifeline_head(rect.h)
 }
 
 /// Width and height of a combined fragment's operator tag, wide enough for `chars` characters of the
 /// operator and guard (`loop [retry]`) but at most 60% of the frame.
-fn fragment_tag(r: Rect, chars: usize) -> (f32, f32) {
-    let w = (chars as f32 * 7.0 + 24.0).max(40.0).min(r.w * 0.6);
-    (w, (r.h * 0.3).min(20.0))
+fn fragment_tag(rect: Rect, chars: usize) -> (f32, f32) {
+    let w = (chars as f32 * 7.0 + 24.0).max(40.0).min(rect.w * 0.6);
+    (w, (rect.h * 0.3).min(20.0))
 }
 
 /// The parts of a combined fragment whose tag holds `chars` characters, and the rectangle of the tag text.
@@ -78,29 +78,29 @@ pub fn fragment(r: Rect, chars: usize) -> (Vec<Part>, Rect) {
     (parts, Rect::new(r.x + 6.0, r.y, tw - 10.0, th))
 }
 
-pub(super) fn ellipse(r: Rect) -> Vec<Point> {
-    r.ellipse_points(32)
+pub(super) fn ellipse(rect: Rect) -> Vec<Point> {
+    rect.ellipse_points(32)
 }
 
 /// Corner radius of a [`Glyph::Rounded`] shape filling `r`.
-pub fn rounded_radius(r: Rect) -> f32 {
-    (r.h * 0.25).min(12.0)
+pub fn rounded_radius(rect: Rect) -> f32 {
+    (rect.h * 0.25).min(12.0)
 }
 
-pub(super) fn diamond(r: Rect) -> Vec<Point> {
-    r.diamond().to_vec()
+pub(super) fn diamond(rect: Rect) -> Vec<Point> {
+    rect.diamond().to_vec()
 }
 
 /// Width of the band on the left of a BPMN pool or lane that holds its name.
 pub const BPMN_BAND: f32 = 30.0;
 
-pub(super) fn rounded(r: Rect, rad: f32) -> Vec<Point> {
-    let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
+pub(super) fn rounded(rect: Rect, rad: f32) -> Vec<Point> {
+    let rad = rad.min(rect.w / 2.0).min(rect.h / 2.0);
     let corners = [
-        (r.right() - rad, r.y + rad, -90.0f32),
-        (r.right() - rad, r.bottom() - rad, 0.0),
-        (r.x + rad, r.bottom() - rad, 90.0),
-        (r.x + rad, r.y + rad, 180.0),
+        (rect.right() - rad, rect.y + rad, -90.0f32),
+        (rect.right() - rad, rect.bottom() - rad, 0.0),
+        (rect.x + rad, rect.bottom() - rad, 90.0),
+        (rect.x + rad, rect.y + rad, 180.0),
     ];
     corners
         .iter()
@@ -114,14 +114,14 @@ pub(super) fn rounded(r: Rect, rad: f32) -> Vec<Point> {
 }
 
 /// Height of the elliptic top of a cylinder.
-fn cylinder_cap(r: Rect) -> f32 {
-    (r.h * 0.15).min(14.0)
+fn cylinder_cap(rect: Rect) -> f32 {
+    (rect.h * 0.15).min(14.0)
 }
 
 /// A cylinder: the body (sides and bottom arc) and the full top ellipse, drawn over it.
-fn cylinder(r: Rect) -> Vec<Part> {
-    let ry = cylinder_cap(r) / 2.0;
-    let (rx, cx) = (r.w / 2.0, r.x + r.w / 2.0);
+fn cylinder(rect: Rect) -> Vec<Part> {
+    let ry = cylinder_cap(rect) / 2.0;
+    let (rx, cx) = (rect.w / 2.0, rect.x + rect.w / 2.0);
     let arc = |cy: f32, from: f32, to: f32| {
         (0..=16).map(move |i| {
             let a = from + (to - from) * i as f32 / 16.0;
@@ -129,28 +129,28 @@ fn cylinder(r: Rect) -> Vec<Part> {
         })
     };
     let pi = std::f32::consts::PI;
-    let mut body: Vec<Point> = arc(r.bottom() - ry, pi, 0.0).collect();
-    body.extend(arc(r.y + ry, 0.0, -pi));
-    let top = Rect::new(r.x, r.y, r.w, ry * 2.0);
+    let mut body: Vec<Point> = arc(rect.bottom() - ry, pi, 0.0).collect();
+    body.extend(arc(rect.y + ry, 0.0, -pi));
+    let top = Rect::new(rect.x, rect.y, rect.w, ry * 2.0);
     vec![part(body, true, false), part(ellipse(top), true, false)]
 }
 
-fn hexagon(r: Rect) -> Vec<Point> {
-    let s = (r.w * 0.2).min(r.h * 0.5);
-    let cy = r.y + r.h / 2.0;
+fn hexagon(rect: Rect) -> Vec<Point> {
+    let s = (rect.w * 0.2).min(rect.h * 0.5);
+    let cy = rect.y + rect.h / 2.0;
     vec![
-        Point::new(r.x + s, r.y),
-        Point::new(r.right() - s, r.y),
-        Point::new(r.right(), cy),
-        Point::new(r.right() - s, r.bottom()),
-        Point::new(r.x + s, r.bottom()),
-        Point::new(r.x, cy),
+        Point::new(rect.x + s, rect.y),
+        Point::new(rect.right() - s, rect.y),
+        Point::new(rect.right(), cy),
+        Point::new(rect.right() - s, rect.bottom()),
+        Point::new(rect.x + s, rect.bottom()),
+        Point::new(rect.x, cy),
     ]
 }
 
 /// Width and height of the two tabs of a UML component.
-fn component_jetty(r: Rect) -> (f32, f32) {
-    ((r.w * 0.2).min(20.0), (r.h * 0.2).min(10.0))
+fn component_jetty(rect: Rect) -> (f32, f32) {
+    ((rect.w * 0.2).min(20.0), (rect.h * 0.2).min(10.0))
 }
 
 /// A UML component: the body, then two tabs centered on its left edge at a third and two thirds of its height.
@@ -172,97 +172,115 @@ fn component(r: Rect) -> Vec<Part> {
 }
 
 /// Depth of a cube: how far its back face is offset up and to the right.
-fn cube_depth(r: Rect) -> f32 {
-    (r.w.min(r.h) * 0.25).min(20.0)
+fn cube_depth(rect: Rect) -> f32 {
+    (rect.w.min(rect.h) * 0.25).min(20.0)
 }
 
 /// A cube: the outline of front, top and right faces, then the three edges that meet at the near top-right corner.
-fn cube(r: Rect) -> Vec<Part> {
-    let d = cube_depth(r);
+fn cube(rect: Rect) -> Vec<Part> {
+    let d = cube_depth(rect);
     let p = Point::new;
     let outline = vec![
-        p(r.x, r.y + d),
-        p(r.x + d, r.y),
-        p(r.right(), r.y),
-        p(r.right(), r.bottom() - d),
-        p(r.right() - d, r.bottom()),
-        p(r.x, r.bottom()),
+        p(rect.x, rect.y + d),
+        p(rect.x + d, rect.y),
+        p(rect.right(), rect.y),
+        p(rect.right(), rect.bottom() - d),
+        p(rect.right() - d, rect.bottom()),
+        p(rect.x, rect.bottom()),
     ];
-    let corner = p(r.right() - d, r.y + d);
+    let corner = p(rect.right() - d, rect.y + d);
     vec![
         part(outline, true, false),
-        stroke_only(vec![p(r.x, r.y + d), corner, p(r.right(), r.y)]),
-        stroke_only(vec![corner, p(r.right() - d, r.bottom())]),
+        stroke_only(vec![p(rect.x, rect.y + d), corner, p(rect.right(), rect.y)]),
+        stroke_only(vec![corner, p(rect.right() - d, rect.bottom())]),
     ]
 }
 
 /// An ellipse whose radius swells into eight bumps.
-fn cloud(r: Rect) -> Vec<Point> {
-    let c = r.center();
+fn cloud(rect: Rect) -> Vec<Point> {
+    let point = rect.center();
     (0..96)
         .map(|i| {
             let a = i as f32 / 96.0 * std::f32::consts::TAU;
             let k = 0.86 + 0.14 * (a * 4.0).sin().abs();
-            Point::new(c.x + r.w / 2.0 * k * a.cos(), c.y + r.h / 2.0 * k * a.sin())
+            Point::new(
+                point.x + rect.w / 2.0 * k * a.cos(),
+                point.y + rect.h / 2.0 * k * a.sin(),
+            )
         })
         .collect()
 }
 
-fn document(r: Rect) -> Vec<Point> {
-    let amp = (r.h * 0.1).min(8.0);
-    let base = r.bottom() - amp;
-    let mut pts = vec![Point::new(r.x, r.y), Point::new(r.right(), r.y)];
+fn document(rect: Rect) -> Vec<Point> {
+    let amp = (rect.h * 0.1).min(8.0);
+    let base = rect.bottom() - amp;
+    let mut pts = vec![Point::new(rect.x, rect.y), Point::new(rect.right(), rect.y)];
     pts.extend((0..=16).map(|i| {
         let t = i as f32 / 16.0;
-        let x = r.right() - t * r.w;
+        let x = rect.right() - t * rect.w;
         Point::new(x, base - amp * (t * std::f32::consts::TAU).sin())
     }));
     pts
 }
 
 /// Where a tile's icon sits: a square centered near the top of the tile, with the label below it.
-pub(crate) fn tile_icon(r: Rect) -> Rect {
-    let s = (r.h * 0.42).min(r.w * 0.5).min(32.0);
-    Rect::new(r.center().x - s / 2.0, r.y + (r.h * 0.1).min(10.0), s, s)
+pub(crate) fn tile_icon(rect: Rect) -> Rect {
+    let s = (rect.h * 0.42).min(rect.w * 0.5).min(32.0);
+    Rect::new(
+        rect.center().x - s / 2.0,
+        rect.y + (rect.h * 0.1).min(10.0),
+        s,
+        s,
+    )
 }
 
 /// Tiles no bigger than this are drawn as their bare icon, as on the tool rail.
 pub(crate) const BARE_TILE: f32 = 24.0;
 
 /// The avatar circle of an org chart card filling `r`, at its left end.
-pub fn avatar(r: Rect) -> Rect {
-    let s = 32.0f32.min(r.h - 12.0).max(r.h * 0.5);
-    Rect::new(r.x + 10.0f32.min(r.w * 0.08), r.center().y - s / 2.0, s, s)
+pub fn avatar(rect: Rect) -> Rect {
+    let s = 32.0f32.min(rect.h - 12.0).max(rect.h * 0.5);
+    Rect::new(
+        rect.x + 10.0f32.min(rect.w * 0.08),
+        rect.center().y - s / 2.0,
+        s,
+        s,
+    )
 }
 
 /// The head of a C4 person filling `r`, centered at its top.
-pub fn c4_head(r: Rect) -> Rect {
-    let d = (r.w.min(r.h) * 0.36).min(56.0);
-    Rect::new(r.center().x - d / 2.0, r.y, d, d)
+pub fn c4_head(rect: Rect) -> Rect {
+    let d = (rect.w.min(rect.h) * 0.36).min(56.0);
+    Rect::new(rect.center().x - d / 2.0, rect.y, d, d)
 }
 
 /// The box of a C4 person filling `r`, below its head and overlapped by it.
 fn c4_body(r: Rect) -> Rect {
-    let h = c4_head(r);
-    let top = h.y + h.h * 0.78;
+    let rect = c4_head(r);
+    let top = rect.y + rect.h * 0.78;
     Rect::new(r.x, top, r.w, r.bottom() - top)
 }
 
 /// The status dot of a feature tree node filling `r`, near its left end.
-pub fn status_dot(r: Rect) -> Rect {
-    let s = 10.0f32.min(r.h * 0.4);
-    Rect::new(r.x + 10.0f32.min(r.w * 0.1), r.center().y - s / 2.0, s, s)
+pub fn status_dot(rect: Rect) -> Rect {
+    let s = 10.0f32.min(rect.h * 0.4);
+    Rect::new(
+        rect.x + 10.0f32.min(rect.w * 0.1),
+        rect.center().y - s / 2.0,
+        s,
+        s,
+    )
 }
 
 /// Corner radius of an org chart card filling `r`.
-pub fn card_radius(r: Rect) -> f32 {
-    6.0f32.min(r.h * 0.15)
+pub fn card_radius(rect: Rect) -> f32 {
+    6.0f32.min(rect.h * 0.15)
 }
 
 /// Expands glyph `g` into polylines that fit `r`.
-pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
+pub fn parts(glyph: Glyph, r: Rect) -> Vec<Part> {
     let p = Point::new;
-    match g {
+    match glyph {
         Glyph::Sticky(_) => vec![part(rect(r), true, false)],
         Glyph::Frame => vec![part(rect(r), false, false)],
         Glyph::Bpmn(b) => {
@@ -337,13 +355,13 @@ pub fn parts(g: Glyph, r: Rect) -> Vec<Part> {
             ]
         }
         Glyph::Diamond => {
-            let c = r.center();
+            let point = r.center();
             vec![part(
                 vec![
-                    p(c.x, r.y),
-                    p(r.right(), c.y),
-                    p(c.x, r.bottom()),
-                    p(r.x, c.y),
+                    p(point.x, r.y),
+                    p(r.right(), point.y),
+                    p(point.x, r.bottom()),
+                    p(r.x, point.y),
                 ],
                 true,
                 false,
@@ -498,8 +516,8 @@ pub const LANE_STRIP: f32 = 26.0;
 /// The area where the shape's label goes, or `None` for glyphs that carry no text (dots, bullseyes and bars).
 ///
 /// An actor's name sits in a band at the bottom of its bounds, wider than the figure so that long names fit.
-pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
-    match g {
+pub fn label_rect(glyph: Glyph, r: Rect) -> Option<Rect> {
+    match glyph {
         Glyph::Dot | Glyph::Bullseye | Glyph::Bar => None,
         Glyph::Lane => Some(Rect::new(
             r.x + 8.0,
@@ -586,11 +604,11 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
             ))
         }
         Glyph::Person => {
-            let a = avatar(r);
+            let rect = avatar(r);
             Some(Rect::new(
-                a.right() + 8.0,
+                rect.right() + 8.0,
                 r.y + 4.0,
-                r.right() - a.right() - 12.0,
+                r.right() - rect.right() - 12.0,
                 r.h - 8.0,
             ))
         }
@@ -603,8 +621,8 @@ pub fn label_rect(g: Glyph, r: Rect) -> Option<Rect> {
 }
 
 /// Where to draw the glyph inside the 18x18 rail icon grid so that every glyph has similar visual weight.
-pub fn icon_rect(g: Glyph) -> Rect {
-    match g {
+pub fn icon_rect(glyph: Glyph) -> Rect {
+    match glyph {
         Glyph::Bar => Rect::new(2.0, 7.0, 14.0, 4.0),
         Glyph::Dot | Glyph::Bullseye | Glyph::Ellipse | Glyph::Triangle => {
             Rect::new(3.0, 3.0, 12.0, 12.0)

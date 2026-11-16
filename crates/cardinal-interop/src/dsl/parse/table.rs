@@ -50,8 +50,8 @@ impl P {
                 Ok(up)
             }
             _ => {
-                let f = self.found();
-                self.err(tr!("interop.dsl.expected_action", found = f))
+                let text = self.found();
+                self.err(tr!("interop.dsl.expected_action", found = text))
             }
         }
     }
@@ -76,7 +76,7 @@ impl P {
         if let Some(kind) = kind {
             self.bump();
             let cols = self.col_list()?;
-            let mut c = ConsDecl {
+            let mut cons_decl = ConsDecl {
                 kind,
                 cols,
                 target: None,
@@ -92,12 +92,13 @@ impl P {
                 } else {
                     None
                 };
-                c.target = Some((t, rc));
+                cons_decl.target = Some((t, rc));
             }
             loop {
                 if self.is_kw("name") {
                     self.bump();
-                    c.name = Some(self.word_or_string(tr!("interop.dsl.what.constraint_name"))?);
+                    cons_decl.name =
+                        Some(self.word_or_string(tr!("interop.dsl.what.constraint_name"))?);
                     continue;
                 }
                 if kind != ConsKind::Fk {
@@ -106,31 +107,31 @@ impl P {
                 if self.is_kw("on") && self.is_kw_at(1, "delete") {
                     self.bump();
                     self.bump();
-                    c.on_delete = Some(self.ref_action()?);
+                    cons_decl.on_delete = Some(self.ref_action()?);
                     continue;
                 }
                 if self.is_kw("on") && self.is_kw_at(1, "update") {
                     self.bump();
                     self.bump();
-                    c.on_update = Some(self.ref_action()?);
+                    cons_decl.on_update = Some(self.ref_action()?);
                     continue;
                 }
                 if self.is_kw("cardinality") {
                     self.bump();
                     let a = self.heuser()?;
-                    let b = self.heuser()?;
-                    c.line = LineSpec::Cards(a, b);
+                    let card = self.heuser()?;
+                    cons_decl.line = LineSpec::Cards(a, card);
                     continue;
                 }
                 if self.is_kw("no") && self.is_kw_at(1, "link") {
                     self.bump();
                     self.bump();
-                    c.line = LineSpec::NoLine;
+                    cons_decl.line = LineSpec::NoLine;
                     continue;
                 }
                 break;
             }
-            cons.get_or_insert_with(Vec::new).push(c);
+            cons.get_or_insert_with(Vec::new).push(cons_decl);
             return Ok(());
         }
         let follows_end = matches!(self.peek_at(1), Tok::Semi | Tok::RBrace);
@@ -167,7 +168,7 @@ impl P {
         } else {
             None
         };
-        let mut f = FieldDecl {
+        let mut field_decl = FieldDecl {
             name,
             ty,
             pk: false,
@@ -180,34 +181,34 @@ impl P {
         loop {
             if self.is_kw("pk") {
                 self.bump();
-                f.pk = true;
+                field_decl.pk = true;
                 continue;
             }
             if self.is_kw("fk") {
                 self.bump();
-                f.fk = true;
+                field_decl.fk = true;
                 continue;
             }
             if self.is_kw("unique") {
                 self.bump();
-                f.unique = true;
+                field_decl.unique = true;
                 continue;
             }
             if self.is_kw("complement") {
                 self.bump();
-                f.complement = Some(self.string(tr!("interop.dsl.what.complement"))?);
+                field_decl.complement = Some(self.string(tr!("interop.dsl.what.complement"))?);
                 continue;
             }
             if self.is_kw("note") || self.is_kw("description") {
-                let mut c = std::mem::take(&mut f.clauses);
-                let r = self.clauses(&mut c, &mut |_, _| Ok(false));
-                f.clauses = c;
+                let mut clauses = std::mem::take(&mut field_decl.clauses);
+                let r = self.clauses(&mut clauses, &mut |_, _| Ok(false));
+                field_decl.clauses = clauses;
                 r?;
                 continue;
             }
             break;
         }
-        fields.push(f);
+        fields.push(field_decl);
         Ok(())
     }
 
@@ -239,8 +240,8 @@ impl P {
             match self.table_item(&mut fields, &mut cons, &mut exact) {
                 Ok(()) => {
                     if !self.eat(Tok::Semi) && *self.peek() != Tok::RBrace {
-                        let f = self.found();
-                        let _: R<()> = self.err(tr!("interop.dsl.expected_semi_item", found = f));
+                        let text = self.found();
+                        self.report(tr!("interop.dsl.expected_semi_item", found = text));
                         self.recover(false);
                     }
                 }

@@ -1,16 +1,16 @@
 use super::*;
 use cardinal_core::model::*;
 
-fn col(n: &str, t: &str, nullable: bool) -> SchemaColumn {
+fn col(n: &str, text: &str, nullable: bool) -> SchemaColumn {
     SchemaColumn {
         nullable,
-        ..SchemaColumn::new(n, t)
+        ..SchemaColumn::new(n, text)
     }
 }
 
 #[test]
 fn builds_tables_keys_and_lines() {
-    let s = Schema {
+    let schema = Schema {
         name: "x".into(),
         tables: vec![
             SchemaTable {
@@ -56,25 +56,27 @@ fn builds_tables_keys_and_lines() {
             },
         ],
     };
-    let mut imp = schema_to_imported(&s);
+    let mut imp = schema_to_imported(&schema);
     cardinal_layout::arrange(&mut imp.diagram, &cardinal_layout::LayoutOptions::default());
-    let d = &imp.diagram;
+    let diagram = &imp.diagram;
     assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
-    let ord = d.elements.iter().find(|e| e.text == "order").unwrap();
-    let t = ord.table().unwrap();
-    assert!(t.fields[1].foreign_key && !t.fields[0].foreign_key && t.fields[0].primary_key);
-    assert_eq!(t.fields[1].complement, "DEFAULT 1");
-    let fk = t
+    let ord = diagram.elements.iter().find(|e| e.text == "order").unwrap();
+    let table = ord.table().unwrap();
+    assert!(
+        table.fields[1].foreign_key && !table.fields[0].foreign_key && table.fields[0].primary_key
+    );
+    assert_eq!(table.fields[1].complement, "DEFAULT 1");
+    let fk = table
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey)
         .unwrap();
     assert_eq!(fk.referenced_fields, vec![0]);
     assert_eq!(fk.on_delete, "CASCADE");
-    let line = d.get(fk.line.unwrap()).unwrap().line().unwrap();
+    let line = diagram.get(fk.line.unwrap()).unwrap().line().unwrap();
     assert_eq!(line.a.element, Some(ord.id));
-    assert!(line.b.arrow);
-    let cards: Vec<(Card, bool)> = d
+    assert!(line.line_end.arrow);
+    let cards: Vec<(Card, bool)> = diagram
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
@@ -83,7 +85,7 @@ fn builds_tables_keys_and_lines() {
         })
         .collect();
     assert_eq!(cards, vec![(Card::ZeroMany, false), (Card::ZeroOne, true)]);
-    let cust = d
+    let cust = diagram
         .elements
         .iter()
         .find(|e| e.text == "customer")
@@ -92,7 +94,8 @@ fn builds_tables_keys_and_lines() {
         .unwrap();
     assert!(cust.fields[1].unique && cust.fields[1].complement == "NOT NULL");
     assert!(
-        d.elements
+        diagram
+            .elements
             .iter()
             .find(|e| e.text == "customer")
             .unwrap()

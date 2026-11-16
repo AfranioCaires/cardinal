@@ -70,8 +70,8 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     // Names of everything with an id, for parts and other elements the UML model keeps inside others.
     let mut names = HashMap::new();
     let mut flows = HashMap::new();
-    for (_, d) in &files {
-        collect_names(d, &mut names, &mut flows);
+    for (_, node) in &files {
+        collect_names(node, &mut names, &mut flows);
     }
     let mut pages = Vec::new();
     for d in file(&files, ".axmi") {
@@ -94,8 +94,8 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
 }
 
 /// The top-level elements of an XMI file (under `xmi:XMI`, or the root itself).
-fn roots(d: &XmlNode) -> impl Iterator<Item = &XmlNode> {
-    let top = d.children.iter().find(|c| !c.name.starts_with('?'));
+fn roots(node: &XmlNode) -> impl Iterator<Item = &XmlNode> {
+    let top = node.children.iter().find(|c| !c.name.starts_with('?'));
     let list: Vec<&XmlNode> = match top {
         Some(t) if t.name == "xmi:XMI" => t.children.iter().collect(),
         Some(t) => vec![t],
@@ -115,61 +115,61 @@ struct Named {
 /// The source and target of the information flow each connector realizes, by connector id.
 type Flows = HashMap<String, (String, String)>;
 
-fn collect_names(n: &XmlNode, out: &mut HashMap<String, Named>, flows: &mut Flows) {
+fn collect_names(node: &XmlNode, out: &mut HashMap<String, Named>, flows: &mut Flows) {
     if let (Some(c), Some(s), Some(t)) = (
-        n.attr("realizingConnector"),
-        n.attr("informationSource"),
-        n.attr("informationTarget"),
+        node.attr("realizingConnector"),
+        node.attr("informationSource"),
+        node.attr("informationTarget"),
     ) {
         for c in c.split_whitespace() {
             flows.insert(c.to_string(), (s.to_string(), t.to_string()));
         }
     }
-    if let Some(id) = n.attr("xmi:id") {
-        let kind = n
+    if let Some(id) = node.attr("xmi:id") {
+        let kind = node
             .attr("xmi:type")
-            .unwrap_or(&n.name)
+            .unwrap_or(&node.name)
             .rsplit(':')
             .next()
             .unwrap_or("")
             .to_string();
-        let text = match (n.attr("identifier"), n.attr("content")) {
+        let text = match (node.attr("identifier"), node.attr("content")) {
             (Some(i), Some(c)) if !c.is_empty() => format!("{i}\n{c}"),
             (Some(i), _) => i.to_string(),
-            _ => n.attr("name").unwrap_or("").to_string(),
+            _ => node.attr("name").unwrap_or("").to_string(),
         };
         out.insert(
             id.to_string(),
             Named {
                 kind,
                 text,
-                type_ref: n.attr("type").map(str::to_string),
+                type_ref: node.attr("type").map(str::to_string),
             },
         );
     }
-    for c in &n.children {
+    for c in &node.children {
         collect_names(c, out, flows);
     }
 }
 
 /// The id after `#` in an `href`.
 fn href(n: &XmlNode, child: &str) -> Option<String> {
-    let c = n.children.iter().find(|c| c.name == child)?;
-    let h = c.attr("href")?;
-    Some(h.rsplit('#').next().unwrap_or(h).to_string())
+    let node = n.children.iter().find(|c| c.name == child)?;
+    let text = node.attr("href")?;
+    Some(text.rsplit('#').next().unwrap_or(text).to_string())
 }
 
-fn f(n: &XmlNode, k: &str) -> f32 {
-    n.attr(k).and_then(|v| v.parse().ok()).unwrap_or(0.0)
+fn f(node: &XmlNode, text: &str) -> f32 {
+    node.attr(text).and_then(|v| v.parse().ok()).unwrap_or(0.0)
 }
 
 fn fill_of(p: &XmlNode) -> Option<cardinal_core::Color> {
     let style = p.child("localStyle")?;
-    let e = style
+    let node = style
         .children
         .iter()
         .find(|e| e.attr("key") == Some("fill.color"))?;
-    build::color(e.attr("value")?, &build::ASTAH_DEFAULT_FILLS)
+    build::color(node.attr("value")?, &build::ASTAH_DEFAULT_FILLS)
 }
 
 /// A SysML or UML diagram of `sysml-model.axmi`.
@@ -211,7 +211,7 @@ fn sysml_page(
             f(p, "height"),
         );
         let model = href(p, "model");
-        let mut v = NodeView {
+        let mut node_view = NodeView {
             rect,
             fill: fill_of(p),
             ..NodeView::default()
@@ -219,25 +219,25 @@ fn sysml_page(
         match model.clone() {
             // The block an internal block diagram shows the inside of: a frame around its parts.
             Some(id) if p.attr("subElements").is_some() => {
-                v.text = names.get(&id).map(|n| n.text.clone()).unwrap_or_default();
-                v.shape = Some("free_container");
+                node_view.text = names.get(&id).map(|n| n.text.clone()).unwrap_or_default();
+                node_view.shape = Some("free_container");
             }
-            Some(id) if m.get(&id).is_some() => v.model = Some(id),
+            Some(id) if m.get(&id).is_some() => node_view.model = Some(id),
             Some(id) => {
                 // Parts, ports and other elements the model keeps inside a block: `name : Type`.
-                let n = names.get(&id).cloned().unwrap_or_default();
-                let t = n
+                let named = names.get(&id).cloned().unwrap_or_default();
+                let t = named
                     .type_ref
                     .as_ref()
                     .and_then(|t| names.get(t))
                     .map(|t| t.text.clone())
                     .unwrap_or_default();
-                v.text = if t.is_empty() {
-                    n.text
+                node_view.text = if t.is_empty() {
+                    named.text
                 } else {
-                    format!("{} : {t}", n.text)
+                    format!("{} : {t}", named.text)
                 };
-                v.shape = Some(if ty.contains("Port") {
+                node_view.shape = Some(if ty.contains("Port") {
                     "free_rectangle"
                 } else {
                     "uml_class"
@@ -245,12 +245,12 @@ fn sysml_page(
             }
             None => {
                 // Plain rectangles group parts; as containers they sit behind them instead of covering them.
-                v.shape = Some(match ty {
+                node_view.shape = Some(match ty {
                     "NotePresentation" => build::note_shape(kind),
                     "RectPresentation" => "free_container",
                     _ => "free_rectangle",
                 });
-                v.text = p
+                node_view.text = p
                     .attr("body")
                     .or_else(|| p.attr("text"))
                     .unwrap_or("")
@@ -261,7 +261,7 @@ fn sysml_page(
             index.insert(i.to_string(), nodes.len());
         }
         shown.push(model);
-        nodes.push(v);
+        nodes.push(node_view);
     }
     // Item flows: the connector they travel on is drawn, pointing from the flow's source to its target.
     let ends: Vec<Option<bool>> = edges_raw
@@ -280,8 +280,11 @@ fn sysml_page(
                 .iter()
                 .filter(|c| c.name == "points")
                 .filter_map(|c| {
-                    let (x, y) = c.text.split_once(',')?;
-                    Some(Point::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
+                    let (x, text) = c.text.split_once(',')?;
+                    Some(Point::new(
+                        x.trim().parse().ok()?,
+                        text.trim().parse().ok()?,
+                    ))
                 })
                 .collect();
             EdgeView {
@@ -306,14 +309,14 @@ fn sysml_page(
         .map(|e| e.id)
         .collect();
     for (id, forward) in lines.into_iter().zip(ends) {
-        let (Some(forward), Some(e)) = (forward, d.get_mut(id)) else {
+        let (Some(forward), Some(element)) = (forward, d.get_mut(id)) else {
             continue;
         };
-        if let cardinal_core::ElementKind::Line(l) = &mut e.kind {
-            l.dashed = false;
-            l.open_arrow = false;
-            l.a.arrow = !forward;
-            l.b.arrow = forward;
+        if let cardinal_core::ElementKind::Line(line) = &mut element.kind {
+            line.dashed = false;
+            line.open_arrow = false;
+            line.a.arrow = !forward;
+            line.line_end.arrow = forward;
         }
     }
     Page { name, diagram: d }
@@ -343,7 +346,9 @@ fn notation_page(dg: &XmlNode, names: &HashMap<String, Named>, warnings: &mut Ve
         if s.attr("source").is_some() {
             continue;
         }
-        let Some(b) = s.child("bounds") else { continue };
+        let Some(node) = s.child("bounds") else {
+            continue;
+        };
         let model = href(s, "modelElement")
             .and_then(|i| names.get(&i).cloned())
             .unwrap_or_default();
@@ -366,7 +371,12 @@ fn notation_page(dg: &XmlNode, names: &HashMap<String, Named>, warnings: &mut Ve
             index.insert(i.to_string(), nodes.len());
         }
         nodes.push(NodeView {
-            rect: Rect::new(f(b, "x"), f(b, "y"), f(b, "width"), f(b, "height")),
+            rect: Rect::new(
+                f(node, "x"),
+                f(node, "y"),
+                f(node, "width"),
+                f(node, "height"),
+            ),
             text,
             shape: Some(shape),
             ..NodeView::default()
@@ -409,12 +419,12 @@ fn notation_page(dg: &XmlNode, names: &HashMap<String, Named>, warnings: &mut Ve
         .map(|e| e.id)
         .collect();
     for (id, (_, kind, text)) in lines.into_iter().zip(edges) {
-        if let Some(e) = d.get_mut(id) {
-            e.text = text;
-            if let cardinal_core::ElementKind::Line(l) = &mut e.kind {
-                l.dashed = false;
-                l.b.arrow = true;
-                l.open_arrow = kind == "InContextOf";
+        if let Some(element) = d.get_mut(id) {
+            element.text = text;
+            if let cardinal_core::ElementKind::Line(line) = &mut element.kind {
+                line.dashed = false;
+                line.line_end.arrow = true;
+                line.open_arrow = kind == "InContextOf";
             }
         }
     }

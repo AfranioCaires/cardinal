@@ -23,10 +23,10 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         let pages = umbrello::pages(&doc, &m, &mut warnings);
         (m, pages)
     } else {
-        let m = xmi2::read_model(&doc);
-        let mut pages = xmi2::diagram_pages(&doc, &m, &mut warnings);
-        pages.extend(ea_xmi::pages(&doc, &m, &mut warnings));
-        (m, pages)
+        let model = xmi2::read_model(&doc);
+        let mut pages = xmi2::diagram_pages(&doc, &model, &mut warnings);
+        pages.extend(ea_xmi::pages(&doc, &model, &mut warnings));
+        (model, pages)
     };
     model::finish(&m, pages, warnings)
 }

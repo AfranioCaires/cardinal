@@ -14,30 +14,37 @@ impl Workspace {
     /// sharp or round corners, each showing the value of `e`, the first selected element.
     pub(super) fn section_frame(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let current = e.style.border;
+        let current = element.style.border;
         let colors = std::iter::once(None).chain(STROKES.iter().copied().map(Some));
         let swatches = div()
             .flex()
             .gap(px(2.0))
             .children(colors.enumerate().map(|(i, c)| {
-                swatch(t, format!("frame-{i}"), c, None, c == current, 20.0, false).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.restyle_each(cx, move |e| e.style.border = c);
-                    }),
+                swatch(
+                    tokens,
+                    format!("frame-{i}"),
+                    c,
+                    None,
+                    c == current,
+                    20.0,
+                    false,
                 )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.restyle_each(cx, move |e| e.style.border = c);
+                }))
             }))
             .into_any_element();
         let mut out = vec![
-            crate::ui::section_label(t, tr!("inspector.frame")).into_any_element(),
-            row(t, tr!("inspector.frame_border"), swatches),
+            crate::ui::section_label(tokens, tr!("inspector.frame")).into_any_element(),
+            row(tokens, tr!("inspector.frame_border"), swatches),
         ];
         if current.is_some() {
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "frame-width",
                 tr!("inspector.sketch.width"),
                 &[
@@ -45,12 +52,12 @@ impl Workspace {
                     tr!("inspector.sketch.width_bold"),
                     tr!("inspector.sketch.width_extra"),
                 ],
-                index_of(&WIDTHS, &width_of(e), 1),
+                index_of(&WIDTHS, &width_of(element), 1),
                 cx,
                 |e, i| set_width(e, WIDTHS[i]),
             ));
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "frame-dash",
                 tr!("inspector.sketch.dash"),
                 &[
@@ -58,14 +65,14 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&StrokeStyle::ALL, &dash_of(e), 0),
+                index_of(&StrokeStyle::ALL, &dash_of(element), 0),
                 cx,
                 |e, i| set_dash(e, StrokeStyle::ALL[i]),
             ));
         }
-        let round = extra::rounded(&e.extra);
+        let round = extra::rounded(&element.extra);
         out.push(self.sketch_pick(
-            t,
+            tokens,
             "frame-edges",
             tr!("inspector.sketch.edges"),
             &[

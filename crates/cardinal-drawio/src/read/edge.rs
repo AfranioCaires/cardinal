@@ -60,7 +60,7 @@ pub(crate) fn line(
     bounds: &HashMap<String, Rect>,
     extra: &mut BTreeMap<String, String>,
 ) -> Line {
-    let s = c.style_map();
+    let style_map = c.style_map();
     let origin = cells.origin(c.parent.as_deref());
     let abs = |p: Point| p.offset(origin.x, origin.y);
     let waypoints: Vec<Point> = c.waypoints().into_iter().map(abs).collect();
@@ -96,8 +96,8 @@ pub(crate) fn line(
             .map(|r| r.center())
             .unwrap_or_else(|| fallback(waypoints.last().copied())),
     };
-    let (d, _) = decor(&s);
-    let (path, bends, jumps) = shape(&s);
+    let (d, _) = decor(&style_map);
+    let (path, bends, jumps) = shape(&style_map);
     let smart = waypoints.is_empty();
     let mut points = vec![start];
     points.extend(waypoints);
@@ -109,7 +109,7 @@ pub(crate) fn line(
             marker: d.a_marker,
             label: String::new(),
         },
-        b: LineEnd {
+        line_end: LineEnd {
             element: b_el,
             arrow: d.b_arrow,
             marker: d.b_marker,

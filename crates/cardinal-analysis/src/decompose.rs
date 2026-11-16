@@ -21,8 +21,8 @@ struct Planned {
     key: BTreeSet<String>,
 }
 
-fn names_of(t: &Table) -> Vec<String> {
-    t.fields.iter().map(|f| f.name.clone()).collect()
+fn names_of(table: &Table) -> Vec<String> {
+    table.fields.iter().map(|f| f.name.clone()).collect()
 }
 
 fn indexes(names: &[String], want: &[String]) -> Option<Vec<usize>> {
@@ -31,17 +31,18 @@ fn indexes(names: &[String], want: &[String]) -> Option<Vec<usize>> {
         .collect()
 }
 
-fn table_mut(d: &mut Diagram, id: ElementId) -> Option<&mut Table> {
-    match &mut d.get_mut(id)?.kind {
+fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
+    match &mut diagram.get_mut(id)?.kind {
         ElementKind::Table(t) => Some(t),
         _ => None,
     }
 }
 
-fn table_name(d: &Diagram, key: &BTreeSet<String>) -> String {
+fn table_name(diagram: &Diagram, key: &BTreeSet<String>) -> String {
     let base = key.iter().cloned().collect::<Vec<_>>().join("_");
     let taken = |n: &str| {
-        d.elements
+        diagram
+            .elements
             .iter()
             .any(|e| e.table().is_some() && e.text.eq_ignore_ascii_case(n))
     };
@@ -54,11 +55,14 @@ fn table_name(d: &Diagram, key: &BTreeSet<String>) -> String {
     name
 }
 
-fn repoint_line(d: &mut Diagram, line: Option<ElementId>, from: ElementId, to: ElementId) {
-    let Some(l) = line.and_then(|l| d.get_mut(l)).and_then(Element::line_mut) else {
+fn repoint_line(diagram: &mut Diagram, line: Option<ElementId>, from: ElementId, to: ElementId) {
+    let Some(l) = line
+        .and_then(|l| diagram.get_mut(l))
+        .and_then(Element::line_mut)
+    else {
         return;
     };
-    for end in [&mut l.a, &mut l.b] {
+    for end in [&mut l.a, &mut l.line_end] {
         if end.element == Some(from) {
             end.element = Some(to);
         }
@@ -69,11 +73,11 @@ fn repoint_line(d: &mut Diagram, line: Option<ElementId>, from: ElementId, to: E
 ///
 /// Column names are matched by text. Fails, leaving the diagram unchanged, when `table` does not exist or is not a table, when `rels` has fewer than two relations (the table is already normalized), or when a relation mentions a column the table does not have. The main relation is the first whose attributes include the whole primary key, or else the largest.
 pub fn apply_decomposition(
-    d: &mut Diagram,
+    diagram: &mut Diagram,
     table: ElementId,
     rels: &[Relation],
 ) -> Result<Vec<ElementId>, String> {
-    let orig = d
+    let orig = diagram
         .get(table)
         .ok_or(tr!("analysis.decompose.missing_table"))?
         .clone();
@@ -124,29 +128,34 @@ pub fn apply_decomposition(
     let mut created = Vec::new();
     let mut y = orig.bounds.y;
     let x = orig.bounds.right() + GAP;
-    for (i, r) in rels.iter().enumerate() {
-        let fields = fields_for(r);
+    for (i, relation) in rels.iter().enumerate() {
+        let fields = fields_for(relation);
         let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
         if i == main {
             let (w, h) = estimate_table_size(&orig.text, &fields);
-            let e = d
+            let element = diagram
                 .get_mut(table)
                 .ok_or(tr!("analysis.decompose.missing_table"))?;
-            e.bounds = Rect::new(e.bounds.x, e.bounds.y, e.bounds.w.max(w), h);
-            if let ElementKind::Table(t) = &mut e.kind {
+            element.bounds = Rect::new(
+                element.bounds.x,
+                element.bounds.y,
+                element.bounds.w.max(w),
+                h,
+            );
+            if let ElementKind::Table(t) = &mut element.kind {
                 t.fields = fields;
                 t.constraints.clear();
             }
             planned.push(Planned {
                 id: table,
                 names,
-                key: r.key.clone(),
+                key: relation.key.clone(),
             });
             continue;
         }
-        let name = table_name(d, &r.key);
+        let name = table_name(diagram, &relation.key);
         let (w, h) = estimate_table_size(&name, &fields);
-        let id = d.add(
+        let id = diagram.add(
             ElementKind::Table(Table {
                 fields,
                 ..Table::default()
@@ -159,14 +168,14 @@ pub fn apply_decomposition(
         planned.push(Planned {
             id,
             names,
-            key: r.key.clone(),
+            key: relation.key.clone(),
         });
     }
 
     for p in &planned {
         let fields: Vec<usize> =
             indexes(&p.names, &p.key.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
-        if let (Some(t), false) = (table_mut(d, p.id), fields.is_empty()) {
+        if let (Some(t), false) = (table_mut(diagram, p.id), fields.is_empty()) {
             t.constraints.push(Constraint {
                 kind: ConstraintKind::PrimaryKey,
                 fields,
@@ -199,9 +208,9 @@ pub fn apply_decomposition(
         let target = planned[i].id;
         let fields = indexes(&planned[i].names, &cols).unwrap_or_default();
         if c.kind == ConstraintKind::ForeignKey {
-            repoint_line(d, c.line, table, target);
+            repoint_line(diagram, c.line, table, target);
         }
-        if let Some(t) = table_mut(d, target) {
+        if let Some(t) = table_mut(diagram, target) {
             for &f in &fields {
                 if c.kind == ConstraintKind::ForeignKey {
                     t.fields[f].foreign_key = true;
@@ -214,14 +223,16 @@ pub fn apply_decomposition(
         }
     }
 
-    let others: Vec<ElementId> = d
+    let others: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| e.id != table && !created.contains(&e.id) && e.table().is_some())
         .map(|e| e.id)
         .collect();
     for oid in others {
-        let Some(t) = table_mut(d, oid) else { continue };
+        let Some(t) = table_mut(diagram, oid) else {
+            continue;
+        };
         let mut moves = Vec::new();
         t.constraints.retain_mut(|c| {
             if c.references != Some(table) {
@@ -246,7 +257,7 @@ pub fn apply_decomposition(
             }
         });
         for (line, to) in moves {
-            repoint_line(d, line, table, to);
+            repoint_line(diagram, line, table, to);
         }
     }
 
@@ -268,11 +279,17 @@ pub fn apply_decomposition(
                 referenced_fields: remote,
                 ..Default::default()
             };
-            edit::add_foreign_key(d, child, parent, fk, Some((Card::ZeroMany, Card::OneOne)));
+            edit::add_foreign_key(
+                diagram,
+                child,
+                parent,
+                fk,
+                Some((Card::ZeroMany, Card::OneOne)),
+            );
         }
     }
     if !dead_lines.is_empty() {
-        edit::delete(d, &dead_lines);
+        edit::delete(diagram, &dead_lines);
     }
     Ok(created)
 }
@@ -293,9 +310,9 @@ mod tests {
     }
 
     fn sample() -> (Diagram, ElementId) {
-        let mut d = Diagram::new(DiagramKind::Logical, "test");
+        let mut diagram = Diagram::new(DiagramKind::Logical, "test");
         let id = edit::create(
-            &mut d,
+            &mut diagram,
             ElementKind::Table(Table {
                 fields: vec![
                     field("emp_id", true),
@@ -307,30 +324,30 @@ mod tests {
             }),
             Point::new(100.0, 100.0),
         );
-        d.get_mut(id).unwrap().text = "Employee".into();
-        (d, id)
+        diagram.get_mut(id).unwrap().text = "Employee".into();
+        (diagram, id)
     }
 
     #[test]
     fn splits_transitive_dependency_with_a_foreign_key() {
-        let (mut d, id) = sample();
-        let s = parse(
+        let (mut diagram, id) = sample();
+        let schema = parse(
             "Employee(emp_id, name, dept_id, dept_name)\n\
              emp_id -> name, dept_id\n\
              dept_id -> dept_name",
         )
         .unwrap();
-        let rels = synthesize_3nf(&s.attrs, &s.fds).unwrap();
-        let new = apply_decomposition(&mut d, id, &rels).unwrap();
+        let rels = synthesize_3nf(&schema.attrs, &schema.fds).unwrap();
+        let new = apply_decomposition(&mut diagram, id, &rels).unwrap();
         assert_eq!(new.len(), 1);
 
-        let main = d.get(id).unwrap();
+        let main = diagram.get(id).unwrap();
         assert_eq!(main.text, "Employee");
         let mt = main.table().unwrap();
         assert_eq!(names_of(mt), ["emp_id", "name", "dept_id"]);
         assert!(mt.fields[0].primary_key && mt.fields[2].foreign_key);
 
-        let dep = d.get(new[0]).unwrap();
+        let dep = diagram.get(new[0]).unwrap();
         assert_eq!(dep.text, "dept_id");
         let dt = dep.table().unwrap();
         assert_eq!(names_of(dt), ["dept_id", "dept_name"]);
@@ -345,19 +362,19 @@ mod tests {
         assert_eq!(fk.references, Some(new[0]));
         assert_eq!(fk.fields, [2]);
         assert_eq!(fk.referenced_fields, [0]);
-        assert!(fk.line.and_then(|l| d.get(l)).is_some());
+        assert!(fk.line.and_then(|l| diagram.get(l)).is_some());
     }
 
     #[test]
     fn rejects_unknown_columns_and_nothing_to_do() {
-        let (mut d, id) = sample();
-        let s = parse("a -> b\nb -> c").unwrap();
-        let rels = synthesize_3nf(&s.attrs, &s.fds).unwrap();
-        assert!(apply_decomposition(&mut d, id, &rels)
+        let (mut diagram, id) = sample();
+        let schema = parse("a -> b\nb -> c").unwrap();
+        let rels = synthesize_3nf(&schema.attrs, &schema.fds).unwrap();
+        assert!(apply_decomposition(&mut diagram, id, &rels)
             .unwrap_err()
             .contains("does not exist"));
         let one = parse("Employee(emp_id, name)\nemp_id -> name").unwrap();
         let rels = synthesize_3nf(&one.attrs, &one.fds).unwrap();
-        assert!(apply_decomposition(&mut d, id, &rels).is_err());
+        assert!(apply_decomposition(&mut diagram, id, &rels).is_err());
     }
 }

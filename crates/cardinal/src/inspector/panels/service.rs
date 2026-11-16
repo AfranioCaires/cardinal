@@ -14,16 +14,16 @@ impl Workspace {
     /// between the shape and the bare icon; empty for shapes that can't stand for one.
     pub(super) fn section_service(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         kind: DiagramKind,
-        e: &Element,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(shape) = bindable_shape(e, kind) else {
+        let Some(shape) = bindable_shape(element, kind) else {
             return Vec::new();
         };
-        let icon = services::bound(e);
-        let id = e.id;
+        let icon = services::bound(element);
+        let id = element.id;
         let bare = shape == cardinal_core::shapes::ICON_SHAPE;
         let name = icon.map_or_else(
             || tr!("inspector.service_none").to_string(),
@@ -39,7 +39,7 @@ impl Workspace {
             .pb(px(6.0))
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "service-pick",
                     tr!("inspector.service_pick"),
                     ui::Kind::Quiet,
@@ -49,7 +49,7 @@ impl Workspace {
             .when(icon.is_some() && !bare, |b| {
                 b.child(
                     ui::button(
-                        t,
+                        tokens,
                         "service-unbind",
                         tr!("inspector.service_unbind"),
                         ui::Kind::Quiet,
@@ -58,7 +58,7 @@ impl Workspace {
                 )
                 .child(
                     ui::button(
-                        t,
+                        tokens,
                         "service-bare",
                         tr!("inspector.service_as_icon"),
                         ui::Kind::Quiet,
@@ -71,7 +71,7 @@ impl Workspace {
             .when(card, |b| {
                 b.child(
                     ui::button(
-                        t,
+                        tokens,
                         "service-card",
                         tr!("inspector.service_as_card"),
                         ui::Kind::Quiet,
@@ -82,7 +82,7 @@ impl Workspace {
                 )
             });
         vec![
-            row(t, tr!("inspector.service"), muted(t, &name)),
+            row(tokens, tr!("inspector.service"), muted(tokens, &name)),
             buttons.into_any_element(),
         ]
     }

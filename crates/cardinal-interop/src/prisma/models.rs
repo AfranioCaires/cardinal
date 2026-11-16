@@ -18,7 +18,7 @@ use crate::util::Namer;
 /// Returns the models, the names of skipped tables (separators only) and a map from table element to model index.
 /// Model and field names are made unique and Prisma-safe; a field is optional unless it is not-null or a key.
 pub(super) fn build_models(
-    d: &Diagram,
+    diagram: &Diagram,
     provider: PrismaProvider,
 ) -> (Vec<Model<'_>>, Vec<String>, HashMap<ElementId, usize>) {
     let mut model_namer = Namer::folding();
@@ -28,42 +28,42 @@ pub(super) fn build_models(
     let mut models: Vec<Model> = Vec::new();
     let mut skipped = Vec::new();
     let mut index_of: HashMap<ElementId, usize> = HashMap::new();
-    for (e, t) in graph::tables(d) {
+    for (element, t) in graph::tables(diagram) {
         if t.fields.iter().all(|f| f.separator) {
-            skipped.push(e.text.clone());
+            skipped.push(element.text.clone());
             continue;
         }
-        let name = model_namer.unique(&pascal(&e.text));
+        let name = model_namer.unique(&pascal(&element.text));
         let mut namer = Namer::folding();
         let mut scalars = Vec::new();
         let mut of_field = Vec::new();
-        for (i, f) in t.fields.iter().enumerate() {
-            if f.separator {
+        for (i, field) in t.fields.iter().enumerate() {
+            if field.separator {
                 of_field.push(None);
                 continue;
             }
-            let fname = namer.unique(&field_ident(&f.name));
-            let ty = map_type(&f.data_type, provider);
+            let fname = namer.unique(&field_ident(&field.name));
+            let ty = map_type(&field.data_type, provider);
             let optional = !graph::not_null(t, i) && !graph::pk_fields(t).contains(&i);
             let comment = if ty.unknown {
-                cardinal_i18n::tr!("interop.prisma_original_type", ty = f.data_type.trim())
+                cardinal_i18n::tr!("interop.prisma_original_type", ty = field.data_type.trim())
             } else {
                 String::new()
             };
             of_field.push(Some(scalars.len()));
             scalars.push(Scalar {
                 name: fname,
-                column: f.name.clone(),
+                column: field.name.clone(),
                 ty,
                 optional,
                 attrs: Vec::new(),
-                doc: graph::describe(&f.dictionary, &f.notes),
+                doc: graph::describe(&field.dictionary, &field.notes),
                 comment,
             });
         }
-        index_of.insert(e.id, models.len());
+        index_of.insert(element.id, models.len());
         models.push(Model {
-            el: e,
+            el: element,
             table: t,
             name,
             scalars,
@@ -82,12 +82,12 @@ pub(super) fn build_models(
 /// Defaults are translated only when the literal fits the Prisma type (numbers, quoted strings, booleans, now()).
 pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
     for m in models.iter_mut() {
-        let t = m.table;
-        let pk: Vec<usize> = graph::pk_fields(t)
+        let table = m.table;
+        let pk: Vec<usize> = graph::pk_fields(table)
             .into_iter()
             .filter_map(|i| m.of_field.get(i).copied().flatten())
             .collect();
-        let pk_name = t
+        let pk_name = table
             .constraints
             .iter()
             .find(|c| c.kind == ConstraintKind::PrimaryKey)
@@ -97,19 +97,21 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
         match pk.len() {
             0 => {}
             1 => {
-                let s = &mut m.scalars[pk[0]];
-                s.attrs.push(match map(&pk_name) {
+                let scalar = &mut m.scalars[pk[0]];
+                scalar.attrs.push(match map(&pk_name) {
                     Some(mp) => format!("@id({mp})"),
                     None => "@id".into(),
                 });
-                let f = &t.fields[t
+                let field = &table.fields[table
                     .fields
                     .iter()
                     .enumerate()
                     .position(|(i, _)| m.of_field[i] == Some(pk[0]))
                     .unwrap_or(0)];
-                if (is_increment(f) || s.ty.serial) && matches!(s.ty.base, "Int" | "BigInt") {
-                    s.attrs.push("@default(autoincrement())".into());
+                if (is_increment(field) || scalar.ty.serial)
+                    && matches!(scalar.ty.base, "Int" | "BigInt")
+                {
+                    scalar.attrs.push("@default(autoincrement())".into());
                 }
                 m.has_unique = true;
             }
@@ -126,7 +128,7 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
             v.sort_unstable();
             v
         });
-        for c in t
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::Unique)
@@ -165,7 +167,7 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
             }
             m.has_unique = true;
         }
-        for (i, f) in t.fields.iter().enumerate() {
+        for (i, f) in table.fields.iter().enumerate() {
             if let Some(s) = m.of_field[i] {
                 if f.unique && done.insert(vec![s]) {
                     m.scalars[s].attrs.push("@unique".into());
@@ -173,19 +175,19 @@ pub(super) fn add_keys_and_defaults(models: &mut [Model], native_names: bool) {
                 }
             }
         }
-        for (i, f) in t.fields.iter().enumerate() {
+        for (i, field) in table.fields.iter().enumerate() {
             let Some(s) = m.of_field[i] else { continue };
             let sc = &mut m.scalars[s];
             if sc.attrs.iter().any(|a| a.starts_with("@default")) {
                 continue;
             }
-            if let Some(v) = default_of(&f.complement) {
-                let up = v.to_uppercase();
+            if let Some(text) = default_of(&field.complement) {
+                let up = text.to_uppercase();
                 let val = match sc.ty.base {
-                    "Int" | "BigInt" | "Float" | "Decimal" if v.parse::<f64>().is_ok() => {
-                        Some(v.clone())
+                    "Int" | "BigInt" | "Float" | "Decimal" if text.parse::<f64>().is_ok() => {
+                        Some(text.clone())
                     }
-                    "String" if v.starts_with('\'') => Some(quote(v.trim_matches('\''))),
+                    "String" if text.starts_with('\'') => Some(quote(text.trim_matches('\''))),
                     "Boolean" if up == "TRUE" || up == "1" => Some("true".into()),
                     "Boolean" if up == "FALSE" || up == "0" => Some("false".into()),
                     "DateTime"

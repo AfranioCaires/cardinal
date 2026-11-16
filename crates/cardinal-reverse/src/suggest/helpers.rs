@@ -9,7 +9,7 @@ use cardinal_core::model::*;
 /// A logical table with the key information the suggestion needs.
 pub(super) struct Tab<'a> {
     pub(super) el: &'a Element,
-    pub(super) t: &'a Table,
+    pub(super) table: &'a Table,
     /// Indices of the primary key fields, from constraints and from field flags.
     pub(super) pk: BTreeSet<usize>,
     /// Foreign keys whose target is a table in the same diagram.
@@ -27,39 +27,43 @@ impl Tab<'_> {
 }
 
 /// Sets the relationship's text and widens its box, keeping it centred, to fit the name.
-pub(super) fn name_relationship(d: &mut Diagram, r: ElementId, name: &str) {
-    if let Some(x) = d.get_mut(r) {
-        x.text = name.to_string();
+pub(super) fn name_relationship(diagram: &mut Diagram, element_id: ElementId, name: &str) {
+    if let Some(element) = diagram.get_mut(element_id) {
+        element.text = name.to_string();
         let w = (name.chars().count() as f32 * 7.5 + 50.0)
-            .max(x.bounds.w)
+            .max(element.bounds.w)
             .round();
-        x.bounds.x -= ((w - x.bounds.w) / 2.0).round();
-        x.bounds.w = w;
+        element.bounds.x -= ((w - element.bounds.w) / 2.0).round();
+        element.bounds.w = w;
     }
 }
 
 /// Sets the cardinality of a cardinality label element.
-pub(super) fn set_card(d: &mut Diagram, id: ElementId, card: Card) {
-    if let Some(ElementKind::Cardinality(c)) = d.get_mut(id).map(|e| &mut e.kind) {
-        c.card = card;
+pub(super) fn set_card(diagram: &mut Diagram, id: ElementId, card: Card) {
+    if let Some(ElementKind::Cardinality(card_label)) = diagram.get_mut(id).map(|e| &mut e.kind) {
+        card_label.card = card;
     }
 }
 
 /// Attaches attributes to `owner`, to the right of it.
 ///
 /// Each tuple is `(name, data type, is identifier)`.
-pub(super) fn add_attributes(d: &mut Diagram, owner: ElementId, fields: &[(String, String, bool)]) {
-    let anchor = d
+pub(super) fn add_attributes(
+    diagram: &mut Diagram,
+    owner: ElementId,
+    fields: &[(String, String, bool)],
+) {
+    let anchor = diagram
         .get(owner)
         .map(|e| Point::new(e.bounds.right() + 200.0, e.bounds.y))
         .unwrap_or_default();
     for (name, ty, ident) in fields {
-        let made = edit::attach_attribute(d, Some(owner), anchor, *ident);
-        if let Some(e) = made.first().and_then(|id| d.get_mut(*id)) {
-            e.text = name.clone();
-            e.bounds.w = edit::attribute_width(name);
-            if let ElementKind::Attribute(a) = &mut e.kind {
-                a.data_type = ty.clone();
+        let made = edit::attach_attribute(diagram, Some(owner), anchor, *ident);
+        if let Some(element) = made.first().and_then(|id| diagram.get_mut(*id)) {
+            element.text = name.clone();
+            element.bounds.w = edit::attribute_width(name);
+            if let ElementKind::Attribute(attribute) = &mut element.kind {
+                attribute.data_type = ty.clone();
             }
         }
     }

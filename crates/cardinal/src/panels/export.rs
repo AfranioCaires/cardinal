@@ -98,20 +98,20 @@ impl Workspace {
 
     /// Renders the preview again for the current choices, small enough to fit the dialog.
     fn refresh_export_preview(&mut self) {
-        let o = ImageOptions {
+        let image_options = ImageOptions {
             embed: false,
             ..self.export_options()
         };
         let preview = self.doc().and_then(|doc| {
-            let (w, h) = export::png_size(&doc.diagram, &o, 1.0);
+            let (w, h) = export::png_size(&doc.diagram, &image_options, 1.0);
             let fit = (PREVIEW.0 * 2.0 / w.max(1) as f32)
                 .min(PREVIEW.1 * 2.0 / h.max(1) as f32)
                 .min(2.0);
-            let bytes = export::png_with(&doc.diagram, &o, fit).ok()?;
+            let bytes = export::png_with(&doc.diagram, &image_options, fit).ok()?;
             Some(Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
         });
-        if let Some(d) = &mut self.export_dialog {
-            d.preview = preview;
+        if let Some(export_dialog) = &mut self.export_dialog {
+            export_dialog.preview = preview;
         }
     }
 
@@ -125,7 +125,7 @@ impl Workspace {
     /// Asks where to save, then writes the image with the dialog's choices.
     pub fn save_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let (id, o, prefs) = (doc.id, self.export_options(), self.export_prefs);
+        let (id, image_options, prefs) = (doc.id, self.export_options(), self.export_prefs);
         let ext = ["svg", "png"][prefs.png as usize];
         let sug = io::suggested_path(doc).with_extension(ext);
         self.close_export(window, cx);
@@ -140,10 +140,13 @@ impl Workspace {
                     return;
                 };
                 let res = if prefs.png {
-                    export::png_with(&doc.diagram, &o, prefs.scale as f32)
+                    export::png_with(&doc.diagram, &image_options, prefs.scale as f32)
                         .and_then(|b| io::write_file(&path, &b))
                 } else {
-                    io::write_file(&path, export::svg_with(&doc.diagram, &o).as_bytes())
+                    io::write_file(
+                        &path,
+                        export::svg_with(&doc.diagram, &image_options).as_bytes(),
+                    )
                 };
                 match res {
                     Ok(()) => this.say(
@@ -164,26 +167,26 @@ impl Workspace {
     ///
     /// It goes as a PNG, which keeps transparency, and on Windows also as a bitmap for programs that read only that.
     fn copy_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let o = self.export_options();
+        let image_options = self.export_options();
         self.close_export(window, cx);
-        self.copy_image_with(&o, cx);
+        self.copy_image_with(&image_options, cx);
     }
 
     /// Puts the selection, or the whole diagram when nothing is selected, on the clipboard as an image, skipping the
     /// export dialog. Uses the scale and background last chosen there.
     pub fn copy_image(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let o = ImageOptions {
+        let image_options = ImageOptions {
             only: doc.selection.clone(),
             transparent: self.export_prefs.transparent,
             embed: false,
         };
-        self.copy_image_with(&o, cx);
+        self.copy_image_with(&image_options, cx);
     }
 
-    fn copy_image_with(&mut self, o: &ImageOptions, cx: &mut Context<Self>) {
+    fn copy_image_with(&mut self, image_options: &ImageOptions, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let res = export::pixmap_with(&doc.diagram, o, self.export_prefs.scale as f32)
+        let res = export::pixmap_with(&doc.diagram, image_options, self.export_prefs.scale as f32)
             .and_then(|pix| Ok((pix.encode_png()?, pix)));
         match res {
             Ok((bytes, _pix)) => {
@@ -202,15 +205,19 @@ impl Workspace {
     }
 
     /// The export dialog over a dimmed window: preview, choices, then Copy image, Cancel and Save.
-    pub(crate) fn render_export(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_export(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let prefs = self.export_prefs;
         let dlg = self.export_dialog.as_ref();
         let selection = dlg.is_some_and(|d| d.selection);
         let picked = self.doc().map_or(0, |d| d.selection.len());
-        let o = self.export_options();
+        let image_options = self.export_options();
         let size = self
             .doc()
-            .map(|d| export::png_size(&d.diagram, &o, prefs.scale as f32))
+            .map(|d| export::png_size(&d.diagram, &image_options, prefs.scale as f32))
             .unwrap_or_default();
         let ent = cx.entity();
         let pick = |f: fn(&mut Workspace, usize, &mut Context<Workspace>)| {
@@ -222,7 +229,7 @@ impl Workspace {
         let whole = tr!("canvas.export_whole").to_string();
         let only = match picked {
             0 => tr!("canvas.export_selection").to_string(),
-            n => tr_n!("canvas.export_selection_n", n).to_string(),
+            n => tr_n!("canvas.export_selection_n", n),
         };
         let preview = div()
             .h(px(PREVIEW.1))
@@ -230,7 +237,7 @@ impl Workspace {
             .relative()
             .rounded(px(8.0))
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .bg(gpui::rgb(0xffffff))
             .when(prefs.transparent, |d| {
                 d.child(
@@ -253,7 +260,7 @@ impl Workspace {
                     .object_fit(ObjectFit::Contain)
             }));
         let caption = if prefs.png {
-            tr!("canvas.export_pixels", w = size.0, h = size.1).to_string()
+            tr!("canvas.export_pixels", w = size.0, h = size.1)
         } else {
             tr!("canvas.export_vector").to_string()
         };
@@ -262,7 +269,7 @@ impl Workspace {
                 .w(px(96.0))
                 .flex_none()
                 .text_size(px(12.5))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(SharedString::from(text.to_string()))
         };
         let row = |name: &str, control: gpui::AnyElement| {
@@ -282,7 +289,7 @@ impl Workspace {
             .child(row(
                 tr!("canvas.export_format"),
                 ui::segmented(
-                    t,
+                    tokens,
                     "exp-format",
                     &["SVG", "PNG"],
                     prefs.png as usize,
@@ -292,14 +299,14 @@ impl Workspace {
             .child(row(
                 tr!("canvas.export_content"),
                 ui::segmented(
-                    t,
+                    tokens,
                     "exp-scope",
                     &[&whole, &only],
                     selection as usize,
                     pick(|this, i, cx| {
                         let has = this.doc().is_some_and(|d| !d.selection.is_empty());
-                        if let Some(d) = &mut this.export_dialog {
-                            d.selection = i == 1 && has;
+                        if let Some(export_dialog) = &mut this.export_dialog {
+                            export_dialog.selection = i == 1 && has;
                         }
                         this.refresh_export_preview();
                         cx.notify();
@@ -310,7 +317,7 @@ impl Workspace {
                 d.child(row(
                     tr!("canvas.export_scale"),
                     ui::segmented(
-                        t,
+                        tokens,
                         "exp-scale",
                         &["1×", "2×", "3×"],
                         prefs.scale as usize - 1,
@@ -319,7 +326,7 @@ impl Workspace {
                 ))
             })
             .child(div().pt(px(4.0)).child(ui::toggle(
-                t,
+                tokens,
                 "exp-transparent",
                 tr!("canvas.export_transparent"),
                 prefs.transparent,
@@ -329,7 +336,7 @@ impl Workspace {
                 }),
             )))
             .child(ui::toggle(
-                t,
+                tokens,
                 "exp-embed",
                 tr!("canvas.export_embed"),
                 prefs.embed,
@@ -339,7 +346,7 @@ impl Workspace {
             .child(
                 div()
                     .text_size(px(11.5))
-                    .text_color(t.text_faint)
+                    .text_color(tokens.text_faint)
                     .child(tr!("canvas.export_embed_hint")),
             );
         let footer = div()
@@ -350,20 +357,25 @@ impl Workspace {
             .items_center()
             .gap(px(8.0))
             .child(
-                ui::button(t, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
+                ui::button(tokens, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
                     .h(px(30.0))
                     .px(px(12.0))
                     .on_click(cx.listener(|this, _, window, cx| this.copy_export(window, cx))),
             )
             .child(div().flex_1())
             .child(
-                ui::button(t, "exp-cancel", tr!("canvas.export_cancel"), Kind::Quiet)
-                    .h(px(30.0))
-                    .px(px(12.0))
-                    .on_click(cx.listener(|this, _, window, cx| this.close_export(window, cx))),
+                ui::button(
+                    tokens,
+                    "exp-cancel",
+                    tr!("canvas.export_cancel"),
+                    Kind::Quiet,
+                )
+                .h(px(30.0))
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| this.close_export(window, cx))),
             )
             .child(
-                ui::button(t, "exp-save", tr!("canvas.export_save"), Kind::Primary)
+                ui::button(tokens, "exp-save", tr!("canvas.export_save"), Kind::Primary)
                     .h(px(30.0))
                     .px(px(14.0))
                     .on_click(cx.listener(|this, _, window, cx| this.save_export(window, cx))),
@@ -377,12 +389,12 @@ impl Workspace {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .bg(t.raised)
+            .bg(tokens.raised)
             .rounded(px(10.0))
             .border_1()
-            .border_color(t.hairline_strong)
+            .border_color(tokens.hairline_strong)
             .shadow(vec![gpui::BoxShadow {
-                color: t.shadow,
+                color: tokens.shadow,
                 offset: gpui::point(px(0.0), px(12.0)),
                 blur_radius: px(32.0),
                 spread_radius: px(0.0),
@@ -412,7 +424,7 @@ impl Workspace {
                     .px(px(20.0))
                     .pt(px(6.0))
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(caption),
             )
             .child(choices)
@@ -426,7 +438,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .bg(if t.dark {
+            .bg(if tokens.dark {
                 gpui::hsla(0.0, 0.0, 0.0, 0.45)
             } else {
                 gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)

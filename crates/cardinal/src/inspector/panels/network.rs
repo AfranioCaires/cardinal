@@ -18,32 +18,41 @@ const FIBER: Color = Color(0xe8, 0x89, 0x0c, 255);
 const SPEEDS: [&str; 4] = ["100 Mb", "1 Gb", "10 Gb", "40 Gb"];
 
 /// Which of [`CABLES`] line `e` is drawn as.
-fn cable_of(e: &Element) -> usize {
-    let dashed = e.line().is_some_and(|l| l.dashed);
-    let fiber = e.style.border == Some(FIBER);
+fn cable_of(element: &Element) -> usize {
+    let dashed = element.line().is_some_and(|l| l.dashed);
+    let fiber = element.style.border == Some(FIBER);
     [[0, 1][fiber as usize], 2][dashed as usize]
 }
 
 impl Workspace {
     /// The IP box of a network device or the address block box of a zone, with a warning under it when the
     /// address cannot be read or a device's falls outside its zone; empty for anything else.
-    pub(super) fn section_address(&self, t: &Tokens, d: &Diagram, e: &Element) -> Vec<AnyElement> {
+    pub(super) fn section_address(
+        &self,
+        tokens: &Tokens,
+        diagram: &Diagram,
+        element: &Element,
+    ) -> Vec<AnyElement> {
         let mut out = Vec::new();
-        match e.glyph() {
+        match element.glyph() {
             Some(Glyph::Device(_)) => {
-                out.push(row(t, tr!("inspector.ip"), self.mono_input(Key::Ip)));
-                let warning = address_problem(d, e).map(|p| match p {
+                out.push(row(tokens, tr!("inspector.ip"), self.mono_input(Key::Ip)));
+                let warning = address_problem(diagram, element).map(|p| match p {
                     AddressProblem::Unreadable => tr!("inspector.ip_unreadable"),
                     AddressProblem::OutsideZone => tr!("inspector.ip_outside"),
                 });
-                out.extend(warning.map(|w| muted(t, w).pb(px(6.0)).into_any_element()));
+                out.extend(warning.map(|w| muted(tokens, w).pb(px(6.0)).into_any_element()));
             }
             Some(Glyph::Zone) => {
-                out.push(row(t, tr!("inspector.cidr"), self.mono_input(Key::Cidr)));
-                let cidr = e.extra.get(CIDR).map_or("", |c| c.trim());
+                out.push(row(
+                    tokens,
+                    tr!("inspector.cidr"),
+                    self.mono_input(Key::Cidr),
+                ));
+                let cidr = element.extra.get(CIDR).map_or("", |c| c.trim());
                 if !cidr.is_empty() && parse_cidr(cidr).is_none() {
                     out.push(
-                        muted(t, tr!("inspector.cidr_unreadable"))
+                        muted(tokens, tr!("inspector.cidr_unreadable"))
                             .pb(px(6.0))
                             .into_any_element(),
                     );
@@ -57,8 +66,8 @@ impl Workspace {
     /// The kind, speed and port labels of a cable in a network diagram.
     pub(super) fn section_cable(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let ent = cx.entity().downgrade();
@@ -67,42 +76,52 @@ impl Workspace {
             tr!("inspector.cable_fiber"),
             tr!("inspector.cable_wireless"),
         ];
-        let kind = ui::segmented(t, "cable-kind", &names, cable_of(e), move |i, _, cx| {
-            let _ = ent.update(cx, |this, cx| {
-                this.edit_one(tr!("inspector.cable"), cx, |d, id| {
-                    let Some(e) = d.get_mut(id) else { return };
-                    e.style.border = [None, Some(FIBER), None][i];
-                    if let Some(l) = e.line_mut() {
-                        l.dashed = CABLES[i] == "wireless";
-                    }
-                })
-            });
-        });
+        let kind = ui::segmented(
+            tokens,
+            "cable-kind",
+            &names,
+            cable_of(element),
+            move |i, _, cx| {
+                if let Some(ent) = ent.upgrade() {
+                    ent.update(cx, |this, cx| {
+                        this.edit_one(tr!("inspector.cable"), cx, |d, id| {
+                            let Some(e) = d.get_mut(id) else { return };
+                            e.style.border = [None, Some(FIBER), None][i];
+                            if let Some(line) = e.line_mut() {
+                                line.dashed = CABLES[i] == "wireless";
+                            }
+                        })
+                    });
+                }
+            },
+        );
         let ent = cx.entity().downgrade();
         let speed = ui::segmented(
-            t,
+            tokens,
             "cable-speed",
             &SPEEDS,
             SPEEDS
                 .iter()
-                .position(|s| *s == e.text)
+                .position(|s| *s == element.text)
                 .unwrap_or(usize::MAX),
             move |i, _, cx| {
-                let _ = ent.update(cx, |this, cx| {
-                    this.edit_one(tr!("inspector.cable_speed"), cx, |d, id| {
-                        if let Some(e) = d.get_mut(id) {
-                            e.set_text(SPEEDS[i].to_string());
-                        }
-                    })
-                });
+                if let Some(ent) = ent.upgrade() {
+                    ent.update(cx, |this, cx| {
+                        this.edit_one(tr!("inspector.cable_speed"), cx, |d, id| {
+                            if let Some(element) = d.get_mut(id) {
+                                element.set_text(SPEEDS[i].to_string());
+                            }
+                        })
+                    });
+                }
             },
         );
         vec![
-            ui::section_label(t, tr!("inspector.cable")).into_any_element(),
-            row(t, tr!("inspector.cable_kind"), kind),
-            row(t, tr!("inspector.cable_speed"), speed),
-            row(t, tr!("inspector.port_a"), self.mono_input(Key::EndA)),
-            row(t, tr!("inspector.port_b"), self.mono_input(Key::EndB)),
+            ui::section_label(tokens, tr!("inspector.cable")).into_any_element(),
+            row(tokens, tr!("inspector.cable_kind"), kind),
+            row(tokens, tr!("inspector.cable_speed"), speed),
+            row(tokens, tr!("inspector.port_a"), self.mono_input(Key::EndA)),
+            row(tokens, tr!("inspector.port_b"), self.mono_input(Key::EndB)),
         ]
     }
 }

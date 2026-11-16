@@ -13,16 +13,16 @@ impl Workspace {
     /// The turn of a shape that can turn: its angle, quarter turns either way and straightening.
     pub(super) fn section_rotation(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if !layout::turns(e) {
+        if !layout::turns(element) {
             return Vec::new();
         }
-        let upright = e.rotation == 0.0;
+        let upright = element.rotation == 0.0;
         let tool = |id: &'static str, icon: IconName, tip: &'static str, enabled: bool| {
-            ui::icon_button_if(t, id, icon, false, enabled)
+            ui::icon_button_if(tokens, id, icon, false, enabled)
                 .size(px(26.0))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
         };
@@ -34,10 +34,10 @@ impl Workspace {
                 div()
                     .min_w(px(48.0))
                     .text_size(px(13.0))
-                    .text_color(t.text)
+                    .text_color(tokens.text)
                     .child(SharedString::from(format!(
                         "{}°",
-                        e.rotation.round() as i32
+                        element.rotation.round() as i32
                     ))),
             )
             .child(
@@ -69,6 +69,6 @@ impl Workspace {
                     b.on_click(cx.listener(|this, _, _, cx| this.rotate_selection(None, cx)))
                 }),
             );
-        vec![row(t, tr!("inspector.rotation"), controls)]
+        vec![row(tokens, tr!("inspector.rotation"), controls)]
     }
 }

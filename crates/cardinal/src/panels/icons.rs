@@ -23,17 +23,17 @@ const CELL: f32 = 46.0;
 const PICTURE: f32 = 30.0;
 
 /// Whether `icon` matches the lowercase search `q`, by product name, category or id.
-fn matches(icon: &ServiceIcon, q: &str) -> bool {
-    q.is_empty()
-        || icon.label.to_lowercase().contains(q)
-        || icon.category.contains(q)
-        || icon.id.contains(q)
+fn matches(icon: &ServiceIcon, text: &str) -> bool {
+    text.is_empty()
+        || icon.label.to_lowercase().contains(text)
+        || icon.category.contains(text)
+        || icon.id.contains(text)
 }
 
 impl Workspace {
     /// The icons matching the search box and the chosen set, in manifest order.
     fn shown_icons(&self, cx: &App) -> Vec<&'static ServiceIcon> {
-        let q = self
+        let text = self
             .panes
             .icon_search
             .read(cx)
@@ -44,7 +44,7 @@ impl Workspace {
         ICONS
             .iter()
             .filter(|i| set.is_none_or(|s| i.set == s))
-            .filter(|i| matches(i, &q))
+            .filter(|i| matches(i, &text))
             .collect()
     }
 
@@ -69,10 +69,10 @@ impl Workspace {
         let mut made = None;
         doc.edit(tr!("side.edit.insert_icon"), |d| {
             let id = edit::create_shape(d, def, mid);
-            if let Some(e) = d.get_mut(id) {
-                e.text = icon.label.to_string();
-                e.extra.insert(extra::ICON.into(), icon.id.into());
-                e.layer = layer;
+            if let Some(element) = d.get_mut(id) {
+                element.text = icon.label.to_string();
+                element.extra.insert(extra::ICON.into(), icon.id.into());
+                element.layer = layer;
             }
             made = Some(id);
         });
@@ -82,7 +82,7 @@ impl Workspace {
     }
 
     /// The note on top of the grid while the panel picks the service of a shape, naming it, with a way out.
-    fn picking_banner(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    fn picking_banner(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let id = self.panes.icon_target?;
         let name = self
             .doc()?
@@ -101,9 +101,9 @@ impl Workspace {
                 .px(px(8.0))
                 .py(px(6.0))
                 .rounded(px(6.0))
-                .bg(t.accent_wash)
+                .bg(tokens.accent_wash)
                 .text_size(px(12.0))
-                .text_color(t.text)
+                .text_color(tokens.text)
                 .child(
                     div()
                         .flex_1()
@@ -111,7 +111,7 @@ impl Workspace {
                 )
                 .child(
                     ui::button(
-                        t,
+                        tokens,
                         "icon-pick-cancel",
                         tr!("workspace.cancel"),
                         ui::Kind::Quiet,
@@ -123,7 +123,7 @@ impl Workspace {
     }
 
     /// The icons panel: a search box, the set filter and a grid of the matching icons; a click inserts one.
-    pub fn render_icons(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_icons(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown_icons(cx);
         let me = cx.entity().downgrade();
         let sets = [
@@ -134,7 +134,7 @@ impl Workspace {
             tr!("side.icons_brands"),
         ];
         let filter = ui::segmented(
-            t,
+            tokens,
             "icon-set",
             &sets,
             self.panes.icon_set,
@@ -146,7 +146,7 @@ impl Workspace {
                 .ok();
             },
         );
-        let hov = t.hover;
+        let hov = tokens.hover;
         let cells = shown.iter().map(|icon| {
             let icon: &'static ServiceIcon = icon;
             let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
@@ -183,18 +183,18 @@ impl Workspace {
             .overflow_y_scrollbar()
             .child(Input::new(&self.panes.icon_search).small().prefix(ui::icon(
                 IconName::Search,
-                t.text_muted,
+                tokens.text_muted,
                 13.0,
             )))
             .child(filter)
-            .children(self.picking_banner(t, cx))
+            .children(self.picking_banner(tokens, cx))
             .child(grid)
             .when(empty, |d| {
                 d.child(
                     div()
                         .px(px(4.0))
                         .text_size(px(12.0))
-                        .text_color(t.text_muted)
+                        .text_color(tokens.text_muted)
                         .child(tr!("side.icons_none")),
                 )
             })
@@ -202,7 +202,7 @@ impl Workspace {
                 div()
                     .px(px(4.0))
                     .text_size(px(11.5))
-                    .text_color(t.text_faint)
+                    .text_color(tokens.text_faint)
                     .child(tr!("side.icons_hint")),
             )
     }

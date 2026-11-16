@@ -4,6 +4,7 @@ use gpui::Window;
 ///
 /// This is how a torn-off tab keeps moving with the pointer, as in browsers. Returns whether the move started.
 #[cfg(windows)]
+#[allow(unsafe_code)]
 pub(crate) fn follow_pointer(window: &Window) -> bool {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
@@ -37,6 +38,7 @@ pub(crate) fn follow_pointer(window: &Window) -> bool {
 
 /// Whether the left mouse button is held, read from the system so it works while another window has the pointer.
 #[cfg(windows)]
+#[allow(unsafe_code)]
 pub(crate) fn button_down() -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     // SAFETY: reads the global key state; no pointers are involved.

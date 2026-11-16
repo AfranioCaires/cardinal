@@ -3,24 +3,24 @@ use super::*;
 
 impl Workspace {
     pub(super) fn review_pane(
-        t: &Tokens,
+        tokens: &Tokens,
         side_left: bool,
         prims: Vec<scene::Prim>,
-        d: Diagram,
+        diagram: Diagram,
         cell: Rc<Cell<Option<View>>>,
         label: String,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let sheet = t.sheet;
+        let sheet = tokens.sheet;
         let cell2 = cell.clone();
-        let d2 = d.clone();
+        let d2 = diagram.clone();
         div()
             .flex_1()
             .min_w(px(0.0))
             .h_full()
             .flex()
             .flex_col()
-            .bg(t.sheet)
+            .bg(tokens.sheet)
             .child(
                 div()
                     .h(px(30.0))
@@ -28,11 +28,11 @@ impl Workspace {
                     .px(px(12.0))
                     .flex()
                     .items_center()
-                    .bg(t.panel)
+                    .bg(tokens.panel)
                     .border_b_1()
-                    .border_color(t.hairline)
+                    .border_color(tokens.hairline)
                     .text_size(px(12.0))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(
                         div()
                             .min_w(px(0.0))
@@ -50,8 +50,8 @@ impl Workspace {
                     .bg(sheet)
                     .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                         let Some(v) = cell2.get() else { return };
-                        let p = v.to_diagram(ev.position);
-                        let hit = layout::hit(&d2, p, crate::canvas::HIT_PX / v.zoom)
+                        let point = v.to_diagram(ev.position);
+                        let hit = layout::hit(&d2, point, crate::canvas::HIT_PX / v.zoom)
                             .map(|h| h.id())
                             .filter(|id| d2.get(*id).is_some_and(|e| !e.kind.is_connector()));
                         let f = hit.map(|id| {
@@ -73,11 +73,11 @@ impl Workspace {
                         canvas(
                             |_, _, _| {},
                             move |b, _, window, cx| {
-                                let v = fit_view(&d, b);
-                                cell.set(Some(v));
+                                let view = fit_view(&diagram, b);
+                                cell.set(Some(view));
                                 window.with_content_mask(
                                     Some(gpui::ContentMask { bounds: b }),
-                                    |window| paint::paint(&prims, &v, window, cx),
+                                    |window| paint::paint(&prims, &view, window, cx),
                                 );
                             },
                         )

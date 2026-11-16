@@ -116,13 +116,13 @@ pub(super) fn transpose(
     };
     for _ in 0..8 {
         let mut improved = false;
-        for li in 0..layers.len() {
-            for i in 0..layers[li].len().saturating_sub(1) {
-                let (u, v) = (layers[li][i], layers[li][i + 1]);
+        for layer in layers.iter_mut() {
+            for i in 0..layer.len().saturating_sub(1) {
+                let (u, v) = (layer[i], layer[i + 1]);
                 let now = pair(u, v, preds, pos) + pair(u, v, succs, pos);
                 let swapped = pair(v, u, preds, pos) + pair(v, u, succs, pos);
                 if swapped < now {
-                    layers[li].swap(i, i + 1);
+                    layer.swap(i, i + 1);
                     pos[u] = i + 1;
                     pos[v] = i;
                     improved = true;

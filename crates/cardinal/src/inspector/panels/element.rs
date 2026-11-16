@@ -19,129 +19,146 @@ impl Workspace {
     /// Returns the sections of the inspector for element `e`, in display order.
     pub(super) fn panel_element(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
-        e: &Element,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let d = &doc.diagram;
-        if matches!(e.kind, ElementKind::Group) {
-            return self.panel_group(t, d, e, cx);
+        let diagram = &doc.diagram;
+        if matches!(element.kind, ElementKind::Group) {
+            return self.panel_group(tokens, diagram, element, cx);
         }
-        let mut out = self.section_name(t, d, e);
-        out.extend(self.section_picture(t, e, cx));
-        if e.picture.is_some() {
-            out.extend(self.section_frame(t, e, cx));
-            if d.kind.spec().whiteboard {
-                out.extend(self.section_link(t, doc, e, cx));
+        let mut out = self.section_name(tokens, diagram, element);
+        out.extend(self.section_picture(tokens, element, cx));
+        if element.picture.is_some() {
+            out.extend(self.section_frame(tokens, element, cx));
+            if diagram.kind.spec().whiteboard {
+                out.extend(self.section_link(tokens, doc, element, cx));
             }
             return out;
         }
-        out.extend(self.section_service(t, d.kind, e, cx));
-        out.extend(self.section_ui_icon(t, e, cx));
-        out.extend(self.section_area(t, e));
-        out.extend(self.section_status(t, e, cx));
-        out.extend(self.section_address(t, d, e));
-        out.extend(self.section_c4(t, e, cx));
-        out.extend(self.section_dfd(t, e, cx));
-        out.extend(self.section_sticky(t, e, cx));
-        out.extend(self.section_bpmn(t, e, cx));
-        if d.kind.spec().whiteboard {
-            out.extend(self.section_sketch(t, e, cx));
-            out.extend(self.section_rotation(t, e, cx));
-            if let ElementKind::Line(l) = &e.kind {
-                out.extend(self.section_line(t, d, e.id, l, cx));
+        out.extend(self.section_service(tokens, diagram.kind, element, cx));
+        out.extend(self.section_ui_icon(tokens, element, cx));
+        out.extend(self.section_area(tokens, element));
+        out.extend(self.section_status(tokens, element, cx));
+        out.extend(self.section_address(tokens, diagram, element));
+        out.extend(self.section_c4(tokens, element, cx));
+        out.extend(self.section_dfd(tokens, element, cx));
+        out.extend(self.section_sticky(tokens, element, cx));
+        out.extend(self.section_bpmn(tokens, element, cx));
+        if diagram.kind.spec().whiteboard {
+            out.extend(self.section_sketch(tokens, element, cx));
+            out.extend(self.section_rotation(tokens, element, cx));
+            if let ElementKind::Line(line) = &element.kind {
+                out.extend(self.section_line(tokens, diagram, element.id, line, cx));
             }
-            out.extend(self.section_link(t, doc, e, cx));
+            out.extend(self.section_link(tokens, doc, element, cx));
             return out;
         }
-        out.extend(self.section_format(t, cx));
-        out.extend(self.section_rotation(t, e, cx));
-        match &e.kind {
+        out.extend(self.section_format(tokens, cx));
+        out.extend(self.section_rotation(tokens, element, cx));
+        match &element.kind {
             ElementKind::AssociativeEntity => {
                 out.push(row(
-                    t,
+                    tokens,
                     tr!("inspector.internal_relationship"),
                     self.input(Key::RelName),
                 ));
             }
-            ElementKind::Attribute(a) => out.extend(self.section_attribute(t, a, cx)),
-            ElementKind::Cardinality(c) => out.extend(self.section_cardinality(t, c, cx)),
+            ElementKind::Attribute(a) => out.extend(self.section_attribute(tokens, a, cx)),
+            ElementKind::Cardinality(c) => out.extend(self.section_cardinality(tokens, c, cx)),
             ElementKind::Specialization(s) | ElementKind::Union(s) => {
-                let is_spec = matches!(e.kind, ElementKind::Specialization(_));
-                out.extend(self.section_specialization(t, d, e.id, s, is_spec, cx));
+                let is_spec = matches!(element.kind, ElementKind::Specialization(_));
+                out.extend(
+                    self.section_specialization(tokens, diagram, element.id, s, is_spec, cx),
+                );
             }
-            ElementKind::Line(l) => out.extend(self.section_line(t, d, e.id, l, cx)),
+            ElementKind::Line(l) => {
+                out.extend(self.section_line(tokens, diagram, element.id, l, cx))
+            }
             ElementKind::Table(tb) => {
-                let field = doc.field.filter(|(x, _)| *x == e.id).map(|f| f.1);
+                let field = doc.field.filter(|(x, _)| *x == element.id).map(|f| f.1);
                 out.push(
-                    self.render_fields(t, e.id, tb, field, cx)
+                    self.render_fields(tokens, element.id, tb, field, cx)
                         .into_any_element(),
                 );
             }
             _ => {}
         }
-        if e.kind.takes_attributes() {
-            out.extend(self.section_attributes(t, d, e, cx));
+        if element.kind.takes_attributes() {
+            out.extend(self.section_attributes(tokens, diagram, element, cx));
         }
-        if e.kind.is_entity() {
-            out.push(ui::section_label(t, tr!("inspector.hidden_attributes")).into_any_element());
+        if element.kind.is_entity() {
+            out.push(
+                ui::section_label(tokens, tr!("inspector.hidden_attributes")).into_any_element(),
+            );
             out.push(row(
-                t,
+                tokens,
                 tr!("inspector.hidden_hint"),
                 self.area(Area::Hidden),
             ));
         }
-        let editing_field = matches!(e.kind, ElementKind::Table(_)) && doc.field.is_some();
-        if !e.kind.is_line() && e.kind != ElementKind::Text && !editing_field {
-            out.push(ui::section_label(t, tr!("inspector.data_dictionary")).into_any_element());
+        let editing_field = matches!(element.kind, ElementKind::Table(_)) && doc.field.is_some();
+        if !element.kind.is_line() && element.kind != ElementKind::Text && !editing_field {
+            out.push(
+                ui::section_label(tokens, tr!("inspector.data_dictionary")).into_any_element(),
+            );
             out.push(self.area(Area::Dict).into_any_element());
             out.push(
                 div()
                     .pt(px(10.0))
-                    .child(row(t, tr!("inspector.notes"), self.area(Area::Notes)))
+                    .child(row(tokens, tr!("inspector.notes"), self.area(Area::Notes)))
                     .into_any_element(),
             );
         }
-        if !e.kind.is_line() {
-            out.extend(self.section_links(t, d, e, cx));
+        if !element.kind.is_line() {
+            out.extend(self.section_links(tokens, diagram, element, cx));
         }
-        out.extend(self.section_container(t, d, e, cx));
-        out.extend(self.section_link(t, doc, e, cx));
-        if !matches!(e.kind, ElementKind::Cardinality(_)) {
-            out.extend(self.section_colors(t, &e.style, e.line().is_some(), cx));
+        out.extend(self.section_container(tokens, diagram, element, cx));
+        out.extend(self.section_link(tokens, doc, element, cx));
+        if !matches!(element.kind, ElementKind::Cardinality(_)) {
+            out.extend(self.section_colors(tokens, &element.style, element.line().is_some(), cx));
         }
         out
     }
 
     /// The box that names the element: the multi-line content of a class box, the label of a line in a UML
     /// diagram, the text of a text box, or the name of anything else. Other lines and cardinalities have none.
-    fn section_name(&self, t: &Tokens, d: &Diagram, e: &Element) -> Vec<AnyElement> {
-        match super::widget::widget_of(e) {
-            Some(cardinal_core::shapes::Widget::Table) => return self.section_table_text(t),
+    fn section_name(
+        &self,
+        tokens: &Tokens,
+        diagram: &Diagram,
+        element: &Element,
+    ) -> Vec<AnyElement> {
+        match super::widget::widget_of(element) {
+            Some(cardinal_core::shapes::Widget::Table) => return self.section_table_text(tokens),
             Some(cardinal_core::shapes::Widget::Icon) => return Vec::new(),
             _ => {}
         }
-        if cardinal_core::uml::is_class_box(e) {
+        if cardinal_core::uml::is_class_box(element) {
             return vec![
-                ui::section_label(t, tr!("inspector.class_content")).into_any_element(),
+                ui::section_label(tokens, tr!("inspector.class_content")).into_any_element(),
                 self.tall_area(Area::Body, 160.0).into_any_element(),
-                muted(t, tr!("inspector.class_hint"))
+                muted(tokens, tr!("inspector.class_hint"))
                     .pt(px(4.0))
                     .into_any_element(),
             ];
         }
-        if e.kind.is_line() && d.kind.is_uml() {
-            return vec![row(t, tr!("inspector.line_label"), self.input(Key::Name))];
+        if element.kind.is_line() && diagram.kind.is_uml() {
+            return vec![row(
+                tokens,
+                tr!("inspector.line_label"),
+                self.input(Key::Name),
+            )];
         }
-        if e.kind.is_connector() {
+        if element.kind.is_connector() {
             return Vec::new();
         }
-        let label = if matches!(e.kind, ElementKind::Text) {
+        let label = if matches!(element.kind, ElementKind::Text) {
             tr!("inspector.text")
         } else {
             tr!("inspector.name")
         };
-        vec![row(t, label, self.input(Key::Name))]
+        vec![row(tokens, label, self.input(Key::Name))]
     }
 }

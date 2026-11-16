@@ -17,10 +17,10 @@ fn widths_follow_helvetica() {
 #[test]
 fn writes_a_valid_skeleton() {
     let bytes = include_bytes!("../../../../cardinal-brmodelo/fixtures/rich.brM3");
-    let d = cardinal_brmodelo::open(bytes, "rich")
+    let diagram = cardinal_brmodelo::open(bytes, "rich")
         .expect("fixture")
         .diagram;
-    let bytes = pdf(&d);
+    let bytes = pdf(&diagram);
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.starts_with("%PDF-1.4"));
     assert!(text.trim_end().ends_with("%%EOF"));

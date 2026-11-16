@@ -4,16 +4,16 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::*;
 
-pub(super) fn norm(s: &str) -> String {
-    s.trim().to_lowercase()
+pub(super) fn norm(text: &str) -> String {
+    text.trim().to_lowercase()
 }
 
 pub(super) fn keys(
-    d: &Diagram,
+    diagram: &Diagram,
     trace: &BTreeMap<ElementId, Vec<ElementId>>,
 ) -> BTreeMap<String, ElementId> {
     let mut out = BTreeMap::new();
-    for e in &d.elements {
+    for e in &diagram.elements {
         if e.table().is_none() {
             continue;
         }
@@ -31,29 +31,29 @@ pub(super) fn keys(
             }
             None => format!("name:{}", norm(&e.text)),
         };
-        let k = if out.contains_key(&k) {
+        let text = if out.contains_key(&k) {
             format!("{k}|{}", norm(&e.text))
         } else {
             k
         };
-        out.insert(k, e.id);
+        out.insert(text, e.id);
     }
     out
 }
 
-pub(super) fn field_eq(a: &Field, b: &Field) -> bool {
-    norm(&a.name) == norm(&b.name)
-        && a.data_type == b.data_type
-        && a.complement == b.complement
-        && a.primary_key == b.primary_key
-        && a.unique == b.unique
+pub(super) fn field_eq(a: &Field, field: &Field) -> bool {
+    norm(&a.name) == norm(&field.name)
+        && a.data_type == field.data_type
+        && a.complement == field.complement
+        && a.primary_key == field.primary_key
+        && a.unique == field.unique
 }
 
-pub(super) fn table_eq(a: &Element, b: &Element) -> bool {
-    let (Some(ta), Some(tb)) = (a.table(), b.table()) else {
+pub(super) fn table_eq(a: &Element, element: &Element) -> bool {
+    let (Some(ta), Some(tb)) = (a.table(), element.table()) else {
         return false;
     };
-    norm(&a.text) == norm(&b.text)
+    norm(&a.text) == norm(&element.text)
         && ta.fields.len() == tb.fields.len()
         && ta
             .fields
@@ -70,26 +70,26 @@ pub(super) struct FkSig {
 }
 
 pub(super) fn fk_sigs(
-    d: &Diagram,
+    diagram: &Diagram,
     key_of: &HashMap<ElementId, String>,
 ) -> BTreeMap<FkSig, (ElementId, usize)> {
     let mut out = BTreeMap::new();
-    for e in &d.elements {
-        let Some(t) = e.table() else { continue };
+    for e in &diagram.elements {
+        let Some(table) = e.table() else { continue };
         let Some(tk) = key_of.get(&e.id) else {
             continue;
         };
-        for (ci, c) in t.constraints.iter().enumerate() {
-            if c.kind != ConstraintKind::ForeignKey {
+        for (ci, constraint) in table.constraints.iter().enumerate() {
+            if constraint.kind != ConstraintKind::ForeignKey {
                 continue;
             }
-            let Some(pk) = c.references.and_then(|p| key_of.get(&p)) else {
+            let Some(pk) = constraint.references.and_then(|p| key_of.get(&p)) else {
                 continue;
             };
-            let mut fields: Vec<String> = c
+            let mut fields: Vec<String> = constraint
                 .fields
                 .iter()
-                .filter_map(|&i| t.fields.get(i))
+                .filter_map(|&i| table.fields.get(i))
                 .map(|f| norm(&f.name))
                 .collect();
             fields.sort();

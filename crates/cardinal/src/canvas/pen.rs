@@ -9,16 +9,16 @@ const MIN_STEP_PX: f32 = 2.0;
 
 impl Workspace {
     /// Adds `p` to the stroke being drawn, unless it is too close to the last point.
-    pub(crate) fn extend_stroke(&mut self, p: Point, cx: &mut Context<Self>) {
+    pub(crate) fn extend_stroke(&mut self, point: Point, cx: &mut Context<Self>) {
         let zoom = self.doc().map_or(1.0, |d| d.zoom);
         let Drag::Pen { pts } = &mut self.drag else {
             return;
         };
         let far = pts
             .last()
-            .is_none_or(|q| (p.x - q.x).hypot(p.y - q.y) * zoom >= MIN_STEP_PX);
+            .is_none_or(|q| (point.x - q.x).hypot(point.y - q.y) * zoom >= MIN_STEP_PX);
         if far {
-            pts.push(p);
+            pts.push(point);
             cx.notify();
         }
     }
@@ -44,10 +44,10 @@ impl Workspace {
                 width: 1.5,
                 ..Line::default()
             };
-            let mut e = Element::new(id, ElementKind::Line(line), bounds, "");
-            e.extra.insert(extra::FREEHAND.into(), "1".into());
-            e.layer = layer;
-            d.elements.push(e);
+            let mut element = Element::new(id, ElementKind::Line(line), bounds, "");
+            element.extra.insert(extra::FREEHAND.into(), "1".into());
+            element.layer = layer;
+            d.elements.push(element);
         });
         cx.notify();
     }

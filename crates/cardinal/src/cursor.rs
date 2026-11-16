@@ -6,20 +6,17 @@
 //! cursor style.
 
 #[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
 mod imp {
-    use std::ffi::c_void;
+    use windows_sys::core::PCWSTR;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        LoadCursorW, SetCursor, IDC_ARROW, IDC_SIZEALL,
+    };
 
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn SetCursor(cursor: *mut c_void) -> *mut c_void;
-        fn LoadCursorW(inst: *mut c_void, name: *const u16) -> *mut c_void;
-    }
-
-    const IDC_ARROW: usize = 32512;
-    const IDC_SIZEALL: usize = 32646;
-
-    fn show(id: usize) {
-        unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), id as *const u16)) };
+    fn show(id: PCWSTR) {
+        // SAFETY: `id` is one of the system cursor ids, which LoadCursorW reads with no module handle; the
+        // returned shared cursor is never freed, and SetCursor accepts any cursor handle, null included.
+        unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), id)) };
     }
 
     pub fn hand() {

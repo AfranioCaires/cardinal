@@ -25,46 +25,40 @@ impl Workspace {
         if self.docs.is_empty() {
             return;
         }
-        let p = self.to_diagram(ev.position);
+        let point = self.to_diagram(ev.position);
         match self.drag.clone() {
-            Drag::Pen { .. } => self.extend_stroke(p, cx),
-            Drag::Erase { .. } | Drag::Lasso { .. } => self.extend_trace(p, cx),
+            Drag::Pen { .. } => self.extend_stroke(point, cx),
+            Drag::Erase { .. } | Drag::Lasso { .. } => self.extend_trace(point, cx),
             Drag::Draw {
                 from, start, arrow, ..
             } => {
                 self.drag = Drag::Draw {
                     from,
                     start,
-                    cur: p,
+                    cur: point,
                     arrow,
                 };
-                let zoom = self.doc().map_or(1.0, |d| d.zoom);
-                self.hover = layout::hit(
-                    &self.doc().unwrap().diagram,
-                    p,
-                    crate::canvas::HIT_PX / zoom,
-                );
+                self.hover = self
+                    .doc()
+                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
                 cx.notify();
             }
             Drag::None => {
                 if self.tool == Tool::Hand || self.space_down {
                     crate::cursor::open_hand();
                 }
-                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-                let h = layout::hit(
-                    &self.doc().unwrap().diagram,
-                    p,
-                    crate::canvas::HIT_PX / zoom,
-                );
-                let handle = self.handle_at(p).map(|(_, i, _)| i);
-                let ports = self.port_owner_near(p);
+                let h = self
+                    .doc()
+                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
+                let handle = self.handle_at(point).map(|(_, i, _)| i);
+                let ports = self.port_owner_near(point);
                 let changed =
                     h != self.hover || handle != self.hover_handle || ports != self.port_owner;
                 self.hover = h;
                 self.hover_handle = handle;
                 self.port_owner = ports;
-                let on = self.port_at(p).is_some();
-                let link = self.link_badge_at(p).is_some();
+                let on = self.port_at(point).is_some();
+                let link = self.link_badge_at(point).is_some();
                 if changed || on != self.over_port || link != self.over_link {
                     self.over_port = on;
                     self.over_link = link;
@@ -73,7 +67,9 @@ impl Workspace {
             }
             Drag::Pan { start, ox, oy } => {
                 crate::cursor::closed_hand();
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 doc.ox = ox + f32::from(ev.position.x - start.x);
                 doc.oy = oy + f32::from(ev.position.y - start.y);
                 cx.notify();
@@ -84,9 +80,11 @@ impl Workspace {
                 recorded,
                 then_pick,
             } => {
-                let raw = Point::new(p.x - start.x, p.y - start.y);
+                let raw = Point::new(point.x - start.x, point.y - start.y);
                 let free = ev.modifiers.alt != self.settings.snap_off;
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let ids = doc.selection.clone();
                 let mut travelling = ids.clone();
                 travelling.extend(doc.diagram.held_by(&ids));
@@ -110,7 +108,9 @@ impl Workspace {
                     return;
                 }
                 self.guides = shown;
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 if !recorded {
                     doc.record(if ids.len() == 1 {
                         tr!("canvas.edit.move_element")
@@ -129,7 +129,11 @@ impl Workspace {
                 cx.notify();
             }
             Drag::Band { start, add, .. } => {
-                self.drag = Drag::Band { start, cur: p, add };
+                self.drag = Drag::Band {
+                    start,
+                    cur: point,
+                    add,
+                };
                 cx.notify();
             }
             Drag::Resize {
@@ -141,9 +145,11 @@ impl Workspace {
             } => {
                 if self.crop_target() == Some(id) {
                     if !recorded {
-                        self.doc_mut().unwrap().record(tr!("canvas.edit.crop"));
+                        if let Some(doc) = self.doc_mut() {
+                            doc.record(tr!("canvas.edit.crop"));
+                        }
                     }
-                    self.drag_crop(id, handle, orig, start, p);
+                    self.drag_crop(id, handle, orig, start, point);
                     self.drag = Drag::Resize {
                         id,
                         handle,
@@ -154,13 +160,18 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 if !recorded {
                     doc.record(tr!("canvas.edit.resize"));
                 }
                 let angle = doc.diagram.get(id).map_or(0.0, layout::turn);
                 let c0 = orig.center();
-                let (here, from) = (layout::spin(p, c0, -angle), layout::spin(start, c0, -angle));
+                let (here, from) = (
+                    layout::spin(point, c0, -angle),
+                    layout::spin(start, c0, -angle),
+                );
                 let (dx, dy) = (here.x - from.x, here.y - from.y);
                 let (mut l, mut t, mut r, mut b) =
                     super::super::geometry::dragged_edges(orig, handle, dx, dy);
@@ -173,7 +184,7 @@ impl Workspace {
                     }
                 }
                 if b - t < min {
-                    if matches!(handle, 0 | 1 | 2) {
+                    if matches!(handle, 0..=2) {
                         t = b - min
                     } else {
                         b = t + min
@@ -215,15 +226,17 @@ impl Workspace {
                 center,
                 recorded,
             } => {
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 if !recorded {
                     doc.record(tr!("canvas.edit.rotate"));
                 }
-                let raw = (p.y - center.y).atan2(p.x - center.x).to_degrees() + 90.0;
+                let raw = (point.y - center.y).atan2(point.x - center.x).to_degrees() + 90.0;
                 let step = [1.0, 15.0][ev.modifiers.shift as usize];
                 let degrees = ((raw / step).round() * step).rem_euclid(360.0);
-                if let Some(e) = doc.diagram.get_mut(id) {
-                    e.rotation = degrees;
+                if let Some(element) = doc.diagram.get_mut(id) {
+                    element.rotation = degrees;
                 }
                 doc.touch();
                 self.drag = Drag::Rotate {
@@ -233,9 +246,9 @@ impl Workspace {
                 };
                 cx.notify();
             }
-            Drag::Pin { .. } => self.drag_pin(p, cx),
+            Drag::Pin { .. } => self.drag_pin(point, cx),
             Drag::Bend { id, bend, recorded } => {
-                self.drag_bend(id, bend, recorded, p);
+                self.drag_bend(id, bend, recorded, point);
                 cx.notify();
             }
             Drag::Link {
@@ -244,19 +257,16 @@ impl Workspace {
                 let outside = self
                     .doc()
                     .and_then(|d| d.diagram.get(from))
-                    .is_some_and(|e| !layout::drawn_bounds(e).contains(p));
+                    .is_some_and(|e| !layout::drawn_bounds(e).contains(point));
                 self.drag = Drag::Link {
                     from,
-                    cur: p,
+                    cur: point,
                     left: left || outside,
                     armed,
                 };
-                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-                self.hover = layout::hit(
-                    &self.doc().unwrap().diagram,
-                    p,
-                    crate::canvas::HIT_PX / zoom,
-                );
+                self.hover = self
+                    .doc()
+                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
                 cx.notify();
             }
         }
@@ -279,24 +289,26 @@ impl Workspace {
             restore();
             window.on_next_frame(move |_, _| restore());
         }
-        let p = self.to_diagram(ev.position);
+        let point = self.to_diagram(ev.position);
         match drag {
             Drag::Pin { id, cur, moved, .. } => self.drop_pin(id, cur, moved, window, cx),
             Drag::Pen { mut pts } => {
-                pts.push(p);
+                pts.push(point);
                 self.finish_stroke(pts, cx);
             }
             Drag::Erase { doomed, .. } => self.finish_erase(doomed, cx),
             Drag::Lasso { pts, add } => self.finish_lasso(pts, add, cx),
             Drag::Draw {
                 from, start, arrow, ..
-            } => self.finish_draw(from, start, p, arrow, ev.modifiers.control, cx),
+            } => self.finish_draw(from, start, point, arrow, ev.modifiers.control, cx),
             Drag::Band { start, cur, add } => {
-                let r = Rect::from_points(start, cur);
-                if r.w > 2.0 || r.h > 2.0 {
-                    let doc = self.doc_mut().unwrap();
+                let rect = Rect::from_points(start, cur);
+                if rect.w > 2.0 || rect.h > 2.0 {
+                    let Some(doc) = self.doc_mut() else {
+                        return;
+                    };
                     let mut ids: Vec<ElementId> = Vec::new();
-                    for id in layout::in_rect(&doc.diagram, r) {
+                    for id in layout::in_rect(&doc.diagram, rect) {
                         let top = doc.diagram.pick_target(id, &[]);
                         if !ids.contains(&top) {
                             ids.push(top);
@@ -316,7 +328,9 @@ impl Workspace {
             }
             Drag::Move { recorded: true, .. } => {
                 // Still part of the move's undo step.
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let ids = doc.selection.clone();
                 doc.diagram.adopt(&ids);
                 // A node dragged by hand stays where it was dropped instead of snapping back into the layout.
@@ -335,28 +349,30 @@ impl Workspace {
             Drag::Link {
                 from, left, armed, ..
             } => {
-                let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
                 let shape = self
                     .doc()
                     .and_then(|d| d.diagram.get(from))
                     .map(layout::drawn_bounds);
                 // Released on the port it started from: a click, which adds a linked copy on that side.
-                let click = !armed && !ev.modifiers.shift && self.port_at(p) == Some(from);
-                if let Some(r) = shape.filter(|_| click) {
-                    self.port_click(from, crate::canvas::sprout::port_side(r, p), window, cx);
+                let click = !armed && !ev.modifiers.shift && self.port_at(point) == Some(from);
+                if let Some(rect) = shape.filter(|_| click) {
+                    self.port_click(
+                        from,
+                        crate::canvas::sprout::port_side(rect, point),
+                        window,
+                        cx,
+                    );
                     cx.notify();
                     return;
                 }
-                let target = layout::hit(
-                    &self.doc().unwrap().diagram,
-                    p,
-                    crate::canvas::HIT_PX / zoom,
-                )
-                .map(|h| h.id());
+                let target = self
+                    .doc()
+                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom))
+                    .map(|h| h.id());
                 if target == Some(from) && !left && !armed {
                     self.drag = Drag::Link {
                         from,
-                        cur: p,
+                        cur: point,
                         left: false,
                         armed: true,
                     };
@@ -364,7 +380,7 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
-                self.finish_link(from, p, left, ev.modifiers.control);
+                self.finish_link(from, point, left, ev.modifiers.control);
             }
             _ => {}
         }

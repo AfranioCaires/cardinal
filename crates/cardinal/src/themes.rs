@@ -312,27 +312,27 @@ impl Appearance {
     /// Before theme families existed settings stored `theme` (a Solarized id) and a `dark`
     /// flag; these are used when the newer `family` and `mode` are absent. Unknown ids
     /// fall back to the defaults.
-    pub fn from_settings(s: &crate::io::Settings) -> Self {
-        let old = s.theme.as_deref().unwrap_or("");
-        let fam = family(s.family.as_deref().unwrap_or_else(|| {
+    pub fn from_settings(settings: &crate::io::Settings) -> Self {
+        let old = settings.theme.as_deref().unwrap_or("");
+        let fam = family(settings.family.as_deref().unwrap_or_else(|| {
             if old.starts_with("solarized") {
                 "solarized"
             } else {
                 "cardinal"
             }
         }));
-        let old_mode = match s.dark {
+        let old_mode = match settings.dark {
             Some(true) => Mode::Dark,
             Some(false) => Mode::Light,
             None => Mode::System,
         };
-        let mode = s
+        let mode = settings
             .mode
             .as_deref()
             .and_then(Mode::from_id)
             .unwrap_or(old_mode);
         let accent = fam
-            .accent(canonical_accent(s.accent.as_deref().unwrap_or("")))
+            .accent(canonical_accent(settings.accent.as_deref().unwrap_or("")))
             .id;
         Self {
             family: fam.id,
@@ -342,12 +342,12 @@ impl Appearance {
     }
 
     /// Writes the appearance into `s` and clears the obsolete `theme` and `dark` fields. The caller still has to call `Settings::save`.
-    pub fn save(&self, s: &mut crate::io::Settings) {
-        s.family = Some(self.family.to_string());
-        s.mode = Some(self.mode.id().to_string());
-        s.accent = Some(self.accent.to_string());
-        s.theme = None;
-        s.dark = None;
+    pub fn save(&self, settings: &mut crate::io::Settings) {
+        settings.family = Some(self.family.to_string());
+        settings.mode = Some(self.mode.id().to_string());
+        settings.accent = Some(self.accent.to_string());
+        settings.theme = None;
+        settings.dark = None;
     }
 
     /// The resolved [`Family`].
@@ -401,31 +401,31 @@ impl Appearance {
 }
 
 fn mix(c: u32, base: u32, t: f32) -> Rgba {
-    let (a, b) = (rgb(c), rgb(base));
+    let (a, color) = (rgb(c), rgb(base));
     Rgba {
-        r: a.r * t + b.r * (1.0 - t),
-        g: a.g * t + b.g * (1.0 - t),
-        b: a.b * t + b.b * (1.0 - t),
+        r: a.r * t + color.r * (1.0 - t),
+        g: a.g * t + color.g * (1.0 - t),
+        b: a.b * t + color.b * (1.0 - t),
         a: 1.0,
     }
 }
 
-fn compose(mut t: Tokens, a: Accent, wash: f32) -> Tokens {
-    t.accent = rgb(a.accent);
-    t.accent_hover = if t.dark {
-        mix(a.accent, 0xFFFFFF, 0.84)
+fn compose(mut tokens: Tokens, accent: Accent, wash: f32) -> Tokens {
+    tokens.accent = rgb(accent.accent);
+    tokens.accent_hover = if tokens.dark {
+        mix(accent.accent, 0xFFFFFF, 0.84)
     } else {
-        mix(a.accent, 0x000000, 0.86)
+        mix(accent.accent, 0x000000, 0.86)
     };
-    t.accent_text = rgb(a.text);
-    t.on_accent = rgb(a.on);
-    t.accent_wash = rgb(a.wash);
-    t.selection = rgb(a.selection);
-    t.selection_wash = Rgba {
+    tokens.accent_text = rgb(accent.text);
+    tokens.on_accent = rgb(accent.on);
+    tokens.accent_wash = rgb(accent.wash);
+    tokens.selection = rgb(accent.selection);
+    tokens.selection_wash = Rgba {
         a: wash,
-        ..rgb(a.selection)
+        ..rgb(accent.selection)
     };
-    t
+    tokens
 }
 
 #[cfg(test)]
@@ -435,14 +435,14 @@ mod tests {
 
     #[test]
     fn old_settings_carry_over() {
-        let s = Settings {
+        let settings = Settings {
             theme: Some("solarized-escuro".into()),
             dark: Some(true),
             ..Default::default()
         };
-        let a = Appearance::from_settings(&s);
+        let appearance = Appearance::from_settings(&settings);
         assert_eq!(
-            (a.family, a.mode, a.accent),
+            (appearance.family, appearance.mode, appearance.accent),
             ("solarized", Mode::Dark, "blue")
         );
         let fresh = Appearance::from_settings(&Settings::default());
@@ -456,43 +456,43 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(a.with_family("solarized").accent, "violet");
-        let p = Appearance {
+        let appearance = Appearance {
             accent: "teal",
             ..Default::default()
         };
-        assert_eq!(p.with_family("solarized").accent, "blue");
+        assert_eq!(appearance.with_family("solarized").accent, "blue");
     }
 
     #[test]
     fn system_mode_follows_the_os() {
-        let a = Appearance::default();
-        assert!(a.resolve(true).dark);
-        assert!(!a.resolve(false).dark);
+        let appearance = Appearance::default();
+        assert!(appearance.resolve(true).dark);
+        assert!(!appearance.resolve(false).dark);
         let light = Appearance {
             mode: Mode::Light,
             accent: "teal",
             ..Default::default()
         };
-        let t = light.resolve(true);
-        assert!(!t.dark);
-        assert_eq!(t.accent, light.resolve(false).accent);
+        let tokens = light.resolve(true);
+        assert!(!tokens.dark);
+        assert_eq!(tokens.accent, light.resolve(false).accent);
         let dark = Appearance {
             mode: Mode::Dark,
             ..light
         };
-        assert_ne!(t.accent, dark.resolve(false).accent);
+        assert_ne!(tokens.accent, dark.resolve(false).accent);
     }
 
     #[test]
     fn old_portuguese_ids_still_load() {
-        let s = Settings {
+        let settings = Settings {
             family: Some("cardinal".into()),
             mode: Some("escuro".into()),
             accent: Some("petroleo".into()),
             ..Default::default()
         };
-        let a = Appearance::from_settings(&s);
-        assert_eq!((a.mode, a.accent), (Mode::Dark, "teal"));
+        let appearance = Appearance::from_settings(&settings);
+        assert_eq!((appearance.mode, appearance.accent), (Mode::Dark, "teal"));
         assert_eq!(Mode::from_id("sistema"), Some(Mode::System));
         assert_eq!(Mode::from_id("claro"), Some(Mode::Light));
     }

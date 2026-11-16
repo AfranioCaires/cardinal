@@ -7,12 +7,12 @@ const LOCAL: u32 = 0x0403_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
 const END: u32 = 0x0605_4b50;
 
-fn u16_at(b: &[u8], i: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?))
+fn u16_at(bytes: &[u8], i: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(bytes.get(i..i + 2)?.try_into().ok()?))
 }
 
-fn u32_at(b: &[u8], i: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
+fn u32_at(bytes: &[u8], i: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(i..i + 4)?.try_into().ok()?))
 }
 
 /// Whether `bytes` starts like a ZIP archive.
@@ -74,19 +74,19 @@ pub fn entries(bytes: &[u8]) -> Vec<Entry> {
 }
 
 /// The uncompressed content of `e`, or `None` for an unsupported method or a damaged archive.
-pub fn extract(bytes: &[u8], e: &Entry) -> Option<Vec<u8>> {
-    if u32_at(bytes, e.local)? != LOCAL {
+pub fn extract(bytes: &[u8], entry: &Entry) -> Option<Vec<u8>> {
+    if u32_at(bytes, entry.local)? != LOCAL {
         return None;
     }
-    let n = u16_at(bytes, e.local + 26)? as usize;
-    let x = u16_at(bytes, e.local + 28)? as usize;
-    let start = e.local + 30 + n + x;
-    let data = bytes.get(start..start.checked_add(e.compressed)?)?;
-    match e.method {
+    let n = u16_at(bytes, entry.local + 26)? as usize;
+    let x = u16_at(bytes, entry.local + 28)? as usize;
+    let start = entry.local + 30 + n + x;
+    let data = bytes.get(start..start.checked_add(entry.compressed)?)?;
+    match entry.method {
         0 => Some(data.to_vec()),
         8 => {
             let out = miniz_oxide::inflate::decompress_to_vec(data).ok()?;
-            (e.size == 0 || out.len() == e.size).then_some(out)
+            (entry.size == 0 || out.len() == entry.size).then_some(out)
         }
         _ => None,
     }

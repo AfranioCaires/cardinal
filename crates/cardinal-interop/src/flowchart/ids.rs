@@ -29,9 +29,10 @@ const RESERVED: &[&str] = &[
 /// prefixed with `n_` when they would start with a digit or be a Mermaid keyword. An element with no
 /// usable label gets `n<element id>`. Repeated slugs get `_2`, `_3`, ... in element order, so the
 /// result is deterministic and lets an editor map text lines back to elements.
-pub fn mermaid_ids(d: &Diagram) -> Vec<(ElementId, String)> {
+pub fn mermaid_ids(diagram: &Diagram) -> Vec<(ElementId, String)> {
     let mut used = HashSet::new();
-    d.elements
+    diagram
+        .elements
         .iter()
         .filter(|e| emitted(e))
         .map(|e| {
@@ -47,13 +48,13 @@ pub fn mermaid_ids(d: &Diagram) -> Vec<(ElementId, String)> {
 fn slug(label: &str) -> Option<String> {
     let mut s = cardinal_core::convert::sanitize(label).to_ascii_lowercase();
     s.truncate(MAX_SLUG);
-    let s = s.trim_matches('_');
-    if s.is_empty() {
+    let text = s.trim_matches('_');
+    if text.is_empty() {
         return None;
     }
-    let bad_start = s.starts_with(|c: char| c.is_ascii_digit());
-    if bad_start || RESERVED.contains(&s) {
-        return Some(format!("n_{s}"));
+    let bad_start = text.starts_with(|c: char| c.is_ascii_digit());
+    if bad_start || RESERVED.contains(&text) {
+        return Some(format!("n_{text}"));
     }
-    Some(s.to_string())
+    Some(text.to_string())
 }

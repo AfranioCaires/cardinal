@@ -20,8 +20,8 @@ const CONSTRAINTS: &str = "SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, t.CONSTRAINT_
     WHERE k.TABLE_SCHEMA = ? AND t.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')
     ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION";
 
-fn s(r: &Row, i: usize) -> Option<String> {
-    match r.as_ref(i)? {
+fn s(row: &Row, i: usize) -> Option<String> {
+    match row.as_ref(i)? {
         Value::NULL => None,
         Value::Bytes(b) => Some(String::from_utf8_lossy(b).into_owned()),
         Value::Int(v) => Some(v.to_string()),
@@ -29,11 +29,11 @@ fn s(r: &Row, i: usize) -> Option<String> {
         v => Some(format!("{v:?}")),
     }
 }
-fn st(r: &Row, i: usize) -> String {
-    s(r, i).unwrap_or_default()
+fn st(row: &Row, i: usize) -> String {
+    s(row, i).unwrap_or_default()
 }
-fn int(r: &Row, i: usize) -> i64 {
-    s(r, i).and_then(|v| v.parse().ok()).unwrap_or(0)
+fn int(row: &Row, i: usize) -> i64 {
+    s(row, i).and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
 /// Quotes a literal default that `information_schema` reports bare.
@@ -73,19 +73,19 @@ pub(crate) fn quote_default(d: &str, data_type: &str, extra: &str) -> String {
     }
 }
 
-fn map_err(p: &ConnectParams, e: mysql::Error) -> ReverseError {
-    match &e {
+fn map_err(connect_params: &ConnectParams, error: mysql::Error) -> ReverseError {
+    match &error {
         mysql::Error::MySqlError(m) if m.code == 1045 || m.code == 1044 => ReverseError::Auth {
-            user: p.user.clone(),
+            user: connect_params.user.clone(),
         },
         mysql::Error::MySqlError(m) if m.code == 1049 => {
-            ReverseError::NoDatabase(p.database.clone())
+            ReverseError::NoDatabase(connect_params.database.clone())
         }
-        mysql::Error::MySqlError(_) => ReverseError::Query(e.to_string()),
+        mysql::Error::MySqlError(_) => ReverseError::Query(error.to_string()),
         _ => ReverseError::Connect {
-            host: p.host().to_string(),
-            port: p.port(),
-            detail: e.to_string(),
+            host: connect_params.host().to_string(),
+            port: connect_params.port(),
+            detail: error.to_string(),
         },
     }
 }
@@ -93,16 +93,16 @@ fn map_err(p: &ConnectParams, e: mysql::Error) -> ReverseError {
 /// Reads tables, columns and key constraints of the connected database.
 ///
 /// The `DEFAULT_GENERATED` marker is removed from the extra clauses of columns.
-pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
+pub fn read(connect_params: &ConnectParams) -> Result<Schema, ReverseError> {
     let opts = OptsBuilder::new()
-        .ip_or_hostname(Some(p.host().to_string()))
-        .tcp_port(p.port())
-        .user(Some(p.user.clone()))
-        .pass(Some(p.password.clone()))
-        .db_name(Some(p.database.clone()))
-        .tcp_connect_timeout(Some(p.timeout()));
-    let mut conn = Conn::new(opts).map_err(|e| map_err(p, e))?;
-    let db = p.database.clone();
+        .ip_or_hostname(Some(connect_params.host().to_string()))
+        .tcp_port(connect_params.port())
+        .user(Some(connect_params.user.clone()))
+        .pass(Some(connect_params.password.clone()))
+        .db_name(Some(connect_params.database.clone()))
+        .tcp_connect_timeout(Some(connect_params.timeout()));
+    let mut conn = Conn::new(opts).map_err(|e| map_err(connect_params, e))?;
+    let db = connect_params.database.clone();
     let mut q = |sql: &str| -> Result<Vec<Row>, ReverseError> {
         conn.exec(sql, (db.clone(),))
             .map_err(|e| ReverseError::Query(e.to_string()))
@@ -154,7 +154,7 @@ pub fn read(p: &ConnectParams) -> Result<Schema, ReverseError> {
         })
         .collect();
     Ok(schema_from_rows(
-        &p.database,
+        &connect_params.database,
         &tables,
         &columns,
         &constraints,

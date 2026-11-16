@@ -11,12 +11,12 @@ const W: f32 = 132.0;
 const H: f32 = 84.0;
 
 /// A miniature window showing how the tool rail looks in `mode`.
-fn preview(t: &Tokens, mode: RailMode) -> Div {
+fn preview(tokens: &Tokens, mode: RailMode) -> Div {
     let dot = |on: bool| {
         div().size(px(8.0)).flex_none().rounded(px(2.0)).bg(if on {
-            t.accent
+            tokens.accent
         } else {
-            t.hairline_strong
+            tokens.hairline_strong
         })
     };
     let bar = |w: f32| {
@@ -24,7 +24,7 @@ fn preview(t: &Tokens, mode: RailMode) -> Div {
             .w(px(w))
             .h(px(4.0))
             .rounded(px(2.0))
-            .bg(t.hairline_strong)
+            .bg(tokens.hairline_strong)
     };
     let narrow = || {
         div()
@@ -36,9 +36,9 @@ fn preview(t: &Tokens, mode: RailMode) -> Div {
             .items_center()
             .gap(px(5.0))
             .pt(px(7.0))
-            .bg(t.chrome)
+            .bg(tokens.chrome)
             .border_r_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(dot(true))
             .children((0..5).map(|_| dot(false)))
     };
@@ -52,9 +52,9 @@ fn preview(t: &Tokens, mode: RailMode) -> Div {
             .gap(px(5.0))
             .pt(px(7.0))
             .px(px(5.0))
-            .bg(t.chrome)
+            .bg(tokens.chrome)
             .border_r_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .children((0..6).map(|i| {
                 div()
                     .flex()
@@ -72,18 +72,18 @@ fn preview(t: &Tokens, mode: RailMode) -> Div {
             .w(px(28.0))
             .h(px(14.0))
             .rounded(px(2.0))
-            .bg(t.shape_fill)
+            .bg(tokens.shape_fill)
             .border_1()
-            .border_color(t.ink_muted)
+            .border_color(tokens.ink_muted)
     };
     let sheet = div()
         .relative()
         .flex_1()
         .h_full()
-        .bg(t.sheet)
+        .bg(tokens.sheet)
         .child(shape(28.0, 16.0))
         .child(shape(52.0, 50.0));
-    let frame = div().relative().w(px(W)).h(px(H)).flex().bg(t.chrome);
+    let frame = div().relative().w(px(W)).h(px(H)).flex().bg(tokens.chrome);
     match mode {
         RailMode::Compact => frame.child(narrow()).child(sheet),
         RailMode::Wide => frame.child(wide()).child(sheet),
@@ -96,7 +96,7 @@ impl Workspace {
     /// Used by the settings dialog and the first-run setup.
     pub(crate) fn rail_mode_picker(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         id: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -120,7 +120,7 @@ impl Workspace {
                             .p(px(2.0))
                             .border_2()
                             .border_color(if on {
-                                t.accent
+                                tokens.accent
                             } else {
                                 gpui::transparent_black().into()
                             })
@@ -128,19 +128,19 @@ impl Workspace {
                                 div()
                                     .rounded(px(6.0))
                                     .border_1()
-                                    .border_color(t.hairline_strong)
+                                    .border_color(tokens.hairline_strong)
                                     .overflow_hidden()
-                                    .child(preview(t, mode)),
+                                    .child(preview(tokens, mode)),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
                             .when(on, |d| {
-                                d.text_color(t.accent_text)
+                                d.text_color(tokens.accent_text)
                                     .font_weight(FontWeight::SEMIBOLD)
                             })
-                            .when(!on, |d| d.text_color(t.text_muted))
+                            .when(!on, |d| d.text_color(tokens.text_muted))
                             .child(mode.label()),
                     )
             })

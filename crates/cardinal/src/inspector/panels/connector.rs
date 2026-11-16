@@ -15,74 +15,78 @@ impl Workspace {
     /// How the line runs: straight or orthogonal, how it turns at its bends, and whether it hops over crossings.
     pub(super) fn section_connector(
         &self,
-        t: &Tokens,
-        l: &Line,
+        tokens: &Tokens,
+        line: &Line,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let ent = cx.entity().downgrade();
         let path_ent = ent.clone();
-        let jumps = l.jumps;
+        let jumps = line.jumps;
         vec![
             row(
-                t,
+                tokens,
                 tr!("inspector.line_path"),
                 ui::segmented(
-                    t,
+                    tokens,
                     "ln-path",
                     &[
                         tr!("inspector.path_straight"),
                         tr!("inspector.path_orthogonal"),
                     ],
-                    PATHS.iter().position(|p| *p == l.path).unwrap_or(0),
+                    PATHS.iter().position(|p| *p == line.path).unwrap_or(0),
                     move |i, _, cx| {
-                        let _ = path_ent.update(cx, |this, cx| {
-                            this.edit_one(tr!("inspector.line_path"), cx, |d, id| {
-                                if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                                    l.path = PATHS[i];
-                                }
-                            })
-                        });
+                        if let Some(path_ent) = path_ent.upgrade() {
+                            path_ent.update(cx, |this, cx| {
+                                this.edit_one(tr!("inspector.line_path"), cx, |d, id| {
+                                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                                        l.path = PATHS[i];
+                                    }
+                                })
+                            });
+                        }
                     },
                 ),
             ),
             row(
-                t,
+                tokens,
                 tr!("inspector.line_bends"),
                 ui::segmented(
-                    t,
+                    tokens,
                     "ln-bends",
                     &[
                         tr!("inspector.bends_sharp"),
                         tr!("inspector.bends_rounded"),
                         tr!("inspector.bends_curved"),
                     ],
-                    BENDS.iter().position(|b| *b == l.bends).unwrap_or(0),
+                    BENDS.iter().position(|b| *b == line.bends).unwrap_or(0),
                     move |i, _, cx| {
-                        let _ = ent.update(cx, |this, cx| {
-                            this.edit_one(tr!("inspector.line_bends"), cx, |d, id| {
-                                if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                                    l.bends = BENDS[i];
-                                }
-                            })
-                        });
+                        if let Some(ent) = ent.upgrade() {
+                            ent.update(cx, |this, cx| {
+                                this.edit_one(tr!("inspector.line_bends"), cx, |d, id| {
+                                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                                        l.bends = BENDS[i];
+                                    }
+                                })
+                            });
+                        }
                     },
                 ),
             ),
             ui::toggle(
-                t,
+                tokens,
                 "ln-jumps",
                 tr!("inspector.line_jumps"),
                 jumps,
                 true,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.line_jumps"), cx, |d, id| {
-                        if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                            l.jumps = !jumps;
+                        if let Some(line) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                            line.jumps = !jumps;
                         }
                     })
                 }),
             ),
-            muted(t, tr!("inspector.bend_hint"))
+            muted(tokens, tr!("inspector.bend_hint"))
                 .pt(px(4.0))
                 .pb(px(6.0))
                 .into_any_element(),

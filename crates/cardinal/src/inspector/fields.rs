@@ -21,7 +21,7 @@ impl Workspace {
     /// Builds the field list and, when `selected` is a valid index, the editor for that field: name, type, constraints, key and unique switches, reorder and delete.
     pub(crate) fn render_fields(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         table: ElementId,
         tb: &cardinal_core::Table,
         selected: Option<usize>,
@@ -37,7 +37,7 @@ impl Workspace {
                 .items_center()
                 .justify_between()
                 .child(ui::section_label(
-                    t,
+                    tokens,
                     &tr!("inspector.fields_n", n = tb.fields.len()),
                 ))
                 .child(
@@ -46,17 +46,29 @@ impl Workspace {
                         .gap(px(4.0))
                         .when(!document, |d| {
                             d.child(
-                                ui::button(t, "add-key", tr!("inspector.add_key_btn"), Kind::Quiet)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                ui::button(
+                                    tokens,
+                                    "add-key",
+                                    tr!("inspector.add_key_btn"),
+                                    Kind::Quiet,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
                                         this.add_field(table, true, window, cx)
-                                    })),
+                                    },
+                                )),
                             )
                         })
                         .child(
-                            ui::button(t, "add-field", tr!("inspector.add_field_btn"), Kind::Quiet)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.add_field(table, false, window, cx)
-                                })),
+                            ui::button(
+                                tokens,
+                                "add-field",
+                                tr!("inspector.add_field_btn"),
+                                Kind::Quiet,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| this.add_field(table, false, window, cx),
+                            )),
                         ),
                 ),
         );
@@ -65,21 +77,21 @@ impl Workspace {
             .flex_col()
             .rounded(px(6.0))
             .border_1()
-            .border_color(t.hairline)
-            .bg(t.raised)
+            .border_color(tokens.hairline)
+            .bg(tokens.raised)
             .overflow_hidden();
         if tb.fields.is_empty() {
             list = list.child(
                 div()
                     .p(px(10.0))
                     .text_size(px(12.0))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(tr!("inspector.no_fields")),
             );
         }
         for (i, f) in tb.fields.iter().enumerate() {
             let sel = selected == Some(i);
-            let hov = t.hover;
+            let hov = tokens.hover;
             let tag = crate::render::scene::key_tag(f);
             list = list.child(
                 div()
@@ -92,8 +104,8 @@ impl Workspace {
                     .gap(px(8.0))
                     .text_size(px(12.5))
                     .cursor_pointer()
-                    .when(i > 0, |d| d.border_t_1().border_color(t.hairline))
-                    .when(sel, |d| d.bg(t.accent_wash))
+                    .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
+                    .when(sel, |d| d.bg(tokens.accent_wash))
                     .when(!sel, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
@@ -113,9 +125,9 @@ impl Workspace {
                             .font_family(MONO_FONT)
                             .text_size(px(10.0))
                             .text_color(if f.primary_key {
-                                t.accent_text
+                                tokens.accent_text
                             } else {
-                                t.text_muted
+                                tokens.text_muted
                             })
                             .child(tag),
                     )
@@ -139,14 +151,14 @@ impl Workspace {
                             .truncate()
                             .font_family(MONO_FONT)
                             .text_size(px(11.0))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(f.data_type.clone())),
                     ),
             );
         }
         col = col.child(list);
         if let Some(i) = selected.filter(|i| *i < tb.fields.len()) {
-            let f = tb.fields[i].clone();
+            let field = tb.fields[i].clone();
             let n = tb.fields.len();
             let row = |label: &str, el: AnyElement| {
                 div()
@@ -157,12 +169,12 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(11.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(label.to_string())),
                     )
                     .child(el)
             };
-            col = col.child(ui::section_label(t, tr!("inspector.selected_field")));
+            col = col.child(ui::section_label(tokens, tr!("inspector.selected_field")));
             col = col.child(row(
                 tr!("inspector.name"),
                 self.input(Key::FieldName).into_any_element(),
@@ -172,7 +184,7 @@ impl Workspace {
                 self.mono_input(Key::FieldType).into_any_element(),
             ));
             if document {
-                col = col.child(self.nested_field_tools(t, table, i, &f, cx));
+                col = col.child(self.nested_field_tools(tokens, table, i, &field, cx));
             }
             col = col.when(!document, |col| {
                 col.child(row(
@@ -182,15 +194,15 @@ impl Workspace {
             });
             col = col.when(!document, |col| {
                 col.child(ui::toggle(
-                    t,
+                    tokens,
                     "f-pk",
                     tr!("inspector.primary_key"),
-                    f.primary_key,
+                    field.primary_key,
                     true,
                     cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
                             doc.edit(tr!("inspector.primary_key"), |d| {
-                                edit::set_primary_key(d, table, i, !f.primary_key)
+                                edit::set_primary_key(d, table, i, !field.primary_key)
                             });
                         }
                         cx.notify();
@@ -199,15 +211,15 @@ impl Workspace {
             });
             col = col.when(!document, |col| {
                 col.child(ui::toggle(
-                    t,
+                    tokens,
                     "f-uq",
                     tr!("inspector.unique"),
-                    f.unique,
+                    field.unique,
                     true,
                     cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
                             doc.edit(tr!("inspector.unique"), |d| {
-                                edit::set_unique(d, table, i, !f.unique)
+                                edit::set_unique(d, table, i, !field.unique)
                             });
                         }
                         cx.notify();
@@ -221,7 +233,7 @@ impl Workspace {
                     .gap(px(6.0))
                     .pt(px(8.0))
                     .child(
-                        ui::button_if(t, "f-up", tr!("inspector.move_up"), Kind::Quiet, i > 0)
+                        ui::button_if(tokens, "f-up", tr!("inspector.move_up"), Kind::Quiet, i > 0)
                             .when(i > 0, |d| {
                                 d.on_click(cx.listener(move |this, _, _, cx| {
                                     this.move_field(table, i, true, cx)
@@ -230,7 +242,7 @@ impl Workspace {
                     )
                     .child(
                         ui::button_if(
-                            t,
+                            tokens,
                             "f-down",
                             tr!("inspector.move_down"),
                             Kind::Quiet,
@@ -244,7 +256,7 @@ impl Workspace {
                     )
                     .child(div().flex_1())
                     .child(
-                        ui::button(t, "f-del", tr!("inspector.delete_field"), Kind::Danger)
+                        ui::button(tokens, "f-del", tr!("inspector.delete_field"), Kind::Danger)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(doc) = this.doc_mut() {
                                     doc.edit(tr!("inspector.delete_field"), |d| {
@@ -257,7 +269,7 @@ impl Workspace {
                             })),
                     ),
             );
-            col = col.child(ui::section_label(t, tr!("inspector.data_dictionary")));
+            col = col.child(ui::section_label(tokens, tr!("inspector.data_dictionary")));
             col = col.child(self.area(Area::Dict));
         }
         col.into_any_element()

@@ -45,11 +45,13 @@ impl<'s> AnnotationReader<'s> {
 
     pub fn read_i32(&mut self) -> Option<i32> {
         self.read_bytes(4)
-            .map(|b| i32::from_be_bytes(b.try_into().unwrap()))
+            .and_then(|b| b.try_into().ok())
+            .map(i32::from_be_bytes)
     }
     pub fn read_i64(&mut self) -> Option<i64> {
         self.read_bytes(8)
-            .map(|b| i64::from_be_bytes(b.try_into().unwrap()))
+            .and_then(|b| b.try_into().ok())
+            .map(i64::from_be_bytes)
     }
     pub fn read_f32(&mut self) -> Option<f32> {
         self.read_i32().map(|v| f32::from_bits(v as u32))

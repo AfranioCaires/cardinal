@@ -7,8 +7,8 @@ use crate::model::*;
 use crate::shapes::{self, Glyph, C4};
 
 /// The C4 element `e` is, when it is one.
-pub fn kind_of(e: &Element) -> Option<C4> {
-    match &e.kind {
+pub fn kind_of(element: &Element) -> Option<C4> {
+    match &element.kind {
         ElementKind::Shape { shape } => match shapes::glyph(shape) {
             Glyph::C4(k) => Some(k),
             _ => None,
@@ -18,10 +18,10 @@ pub fn kind_of(e: &Element) -> Option<C4> {
 }
 
 /// The id of the shape that draws C4 element kind `k`.
-pub fn shape_id(k: C4) -> &'static str {
+pub fn shape_id(c4: C4) -> &'static str {
     shapes::SHAPES
         .iter()
-        .find(|d| matches!(d.glyph, Glyph::C4(g) if g == k))
+        .find(|d| matches!(d.glyph, Glyph::C4(g) if g == c4))
         .map_or("", |d| d.id)
 }
 
@@ -39,11 +39,11 @@ pub const MACROS: &[(C4, &str)] = &[
 ];
 
 /// The macro element kind `k` is written with; `container` picks the container boundary over the system one.
-pub fn macro_name(k: C4, container: bool) -> &'static str {
+pub fn macro_name(c4: C4, container: bool) -> &'static str {
     MACROS
         .iter()
-        .filter(|(m, _)| *m == k)
-        .nth((k == C4::Boundary && container) as usize)
+        .filter(|(m, _)| *m == c4)
+        .nth((c4 == C4::Boundary && container) as usize)
         .map_or("", |(_, name)| name)
 }
 
@@ -56,13 +56,14 @@ pub fn from_macro(name: &str) -> Option<(C4, bool)> {
 }
 
 /// The name of C4 element `e`: the first line of its text.
-pub fn name(e: &Element) -> &str {
-    e.text.lines().next().unwrap_or("").trim()
+pub fn name(element: &Element) -> &str {
+    element.text.lines().next().unwrap_or("").trim()
 }
 
 /// The description of C4 element `e`: the lines of its text after the name, joined.
-pub fn description(e: &Element) -> String {
-    e.text
+pub fn description(element: &Element) -> String {
+    element
+        .text
         .lines()
         .skip(1)
         .map(str::trim)
@@ -72,36 +73,36 @@ pub fn description(e: &Element) -> String {
 }
 
 /// The technology of C4 element `e`, possibly empty.
-pub fn tech(e: &Element) -> &str {
-    e.extra.get(TECH).map_or("", |t| t.trim())
+pub fn tech(element: &Element) -> &str {
+    element.extra.get(TECH).map_or("", |t| t.trim())
 }
 
 /// The bracketed type line under the name of C4 element `e`, such as `[Container: React]`.
-pub fn type_line(e: &Element) -> String {
-    let Some(k) = kind_of(e) else {
+pub fn type_line(element: &Element) -> String {
+    let Some(c4) = kind_of(element) else {
         return String::new();
     };
-    let word = match k {
+    let word = match c4 {
         C4::Person => tr!("core.c4.person"),
         C4::System => tr!("core.c4.system"),
         C4::External => tr!("core.c4.external"),
         C4::Container | C4::Database => tr!("core.c4.container"),
         C4::Component => tr!("core.c4.component"),
-        C4::Boundary if crate::extra::container_boundary(&e.extra) => {
+        C4::Boundary if crate::extra::container_boundary(&element.extra) => {
             tr!("core.c4.container")
         }
         C4::Boundary => tr!("core.c4.system"),
     };
-    let t = tech(e);
-    if t.is_empty() {
+    let text = tech(element);
+    if text.is_empty() {
         return format!("[{word}]");
     }
-    format!("[{word}: {t}]")
+    format!("[{word}: {text}]")
 }
 
 /// The level a diagram zoomed in from element kind `k` shows, or `None` when `k` has nothing inside to show.
-pub fn level_below(k: C4) -> Option<&'static str> {
-    match k {
+pub fn level_below(c4: C4) -> Option<&'static str> {
+    match c4 {
         C4::System => Some(tr!("core.c4.level_containers")),
         C4::Container | C4::Database => Some(tr!("core.c4.level_components")),
         _ => None,
@@ -115,29 +116,30 @@ const AROUND: f32 = 180.0;
 /// with the people and systems linked to the element copied around it and linked to the boundary the same way,
 /// sources on the left and targets on the right. Returns the diagram and the boundary, or `None` when the element
 /// has no level below.
-pub fn zoom_in(d: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)> {
-    let e = d.get(id)?;
-    let level = level_below(kind_of(e)?)?;
-    let mut out = Diagram::new(DiagramKind::C4, &format!("{} · {level}", name(e)));
+pub fn zoom_in(diagram: &Diagram, id: ElementId) -> Option<(Diagram, ElementId)> {
+    let element = diagram.get(id)?;
+    let level = level_below(kind_of(element)?)?;
+    let mut out = Diagram::new(DiagramKind::C4, format!("{} · {level}", name(element)));
     let frame = Rect::new(300.0, 40.0, 520.0, 340.0);
-    let def = shapes::def("c4_boundary").expect("the C4 boundary is defined");
+    let def = shapes::def("c4_boundary")?;
     let boundary = create_shape(&mut out, def, frame.center());
     if let Some(b) = out.get_mut(boundary) {
         b.bounds = frame;
         b.container = true;
-        b.set_text(name(e).to_string());
-        let container = matches!(kind_of(e), Some(C4::Container | C4::Database));
+        b.set_text(name(element).to_string());
+        let container = matches!(kind_of(element), Some(C4::Container | C4::Database));
         crate::extra::set_container_boundary(&mut b.extra, container);
     }
-    let neighbors =
-        crate::zoom::copy_neighbors(d, id, &mut out, frame, AROUND, |o| kind_of(o).is_some());
+    let neighbors = crate::zoom::copy_neighbors(diagram, id, &mut out, frame, AROUND, |o| {
+        kind_of(o).is_some()
+    });
     for n in neighbors {
-        let (a, b) = [(boundary, n.copy), (n.copy, boundary)][n.source as usize];
-        let line = connect_shapes(&mut out, a, b)
+        let (a, element_id) = [(boundary, n.copy), (n.copy, boundary)][n.source as usize];
+        let line = connect_shapes(&mut out, a, element_id)
             .ok()
             .and_then(|l| l.last().copied());
-        if let Some(l) = line.and_then(|l| out.get_mut(l)) {
-            l.text = n.label;
+        if let Some(element) = line.and_then(|l| out.get_mut(l)) {
+            element.text = n.label;
         }
     }
     Some((out, boundary))
@@ -150,21 +152,22 @@ mod tests {
 
     #[test]
     fn zooming_into_a_system_frames_it_and_keeps_its_neighbors() {
-        let mut d = Diagram::new(DiagramKind::C4, "t");
+        let mut diagram = Diagram::new(DiagramKind::C4, "t");
         let def = |id| shapes::def(id).unwrap();
-        let user = create_shape(&mut d, def("c4_person"), Point::new(0.0, 0.0));
-        let shop = create_shape(&mut d, def("c4_system"), Point::new(300.0, 0.0));
-        let pay = create_shape(&mut d, def("c4_external"), Point::new(600.0, 0.0));
-        d.get_mut(shop)
+        let user = create_shape(&mut diagram, def("c4_person"), Point::new(0.0, 0.0));
+        let shop = create_shape(&mut diagram, def("c4_system"), Point::new(300.0, 0.0));
+        let pay = create_shape(&mut diagram, def("c4_external"), Point::new(600.0, 0.0));
+        diagram
+            .get_mut(shop)
             .unwrap()
             .set_text("Shop\nSells things".into());
-        let l = connect_shapes(&mut d, user, shop).unwrap()[0];
-        d.get_mut(l).unwrap().text = "uses".into();
-        connect_shapes(&mut d, shop, pay).unwrap();
-        assert_eq!(name(d.get(shop).unwrap()), "Shop");
-        assert_eq!(description(d.get(shop).unwrap()), "Sells things");
+        let element_id = connect_shapes(&mut diagram, user, shop).unwrap()[0];
+        diagram.get_mut(element_id).unwrap().text = "uses".into();
+        connect_shapes(&mut diagram, shop, pay).unwrap();
+        assert_eq!(name(diagram.get(shop).unwrap()), "Shop");
+        assert_eq!(description(diagram.get(shop).unwrap()), "Sells things");
 
-        let (inner, boundary) = zoom_in(&d, shop).unwrap();
+        let (inner, boundary) = zoom_in(&diagram, shop).unwrap();
         assert_eq!(inner.get(boundary).unwrap().text, "Shop");
         let people: Vec<_> = inner
             .elements
@@ -181,17 +184,20 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(lines
             .iter()
-            .any(|(e, l)| e.text == "uses" && l.b.element == Some(boundary)));
-        assert!(zoom_in(&d, user).is_none(), "a person has no level below");
+            .any(|(e, l)| e.text == "uses" && l.line_end.element == Some(boundary)));
+        assert!(
+            zoom_in(&diagram, user).is_none(),
+            "a person has no level below"
+        );
     }
 
     #[test]
     fn every_kind_has_a_shape_and_its_macros_read_back() {
-        for &(k, m) in MACROS {
-            assert!(shapes::def(shape_id(k)).is_some(), "{k:?}");
-            let container = m == "Container_Boundary";
-            assert_eq!(macro_name(k, container), m);
-            assert_eq!(from_macro(m), Some((k, container)));
+        for &(c4, text) in MACROS {
+            assert!(shapes::def(shape_id(c4)).is_some(), "{c4:?}");
+            let container = text == "Container_Boundary";
+            assert_eq!(macro_name(c4, container), text);
+            assert_eq!(from_macro(text), Some((c4, container)));
         }
     }
 }

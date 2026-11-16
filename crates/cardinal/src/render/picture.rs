@@ -14,8 +14,8 @@ const SCREEN_MAX: u32 = 2048;
 pub fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     if cardinal_core::model::picture::sniff(bytes) == Some("image/svg+xml") {
         let tree = svg_tree(bytes)?;
-        let s = tree.size();
-        return Some((s.width().round() as u32, s.height().round() as u32));
+        let size = tree.size();
+        return Some((size.width().round() as u32, size.height().round() as u32));
     }
     image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -55,11 +55,11 @@ pub fn rgba(pic: &Picture, max: u32) -> Option<RgbaImage> {
 /// An SVG drawn so its longer side is `max` pixels.
 fn svg_rgba(bytes: &[u8], max: u32) -> Option<RgbaImage> {
     let tree = svg_tree(bytes)?;
-    let s = tree.size();
-    let k = max as f32 / s.width().max(s.height()).max(1.0);
+    let size = tree.size();
+    let k = max as f32 / size.width().max(size.height()).max(1.0);
     let (w, h) = (
-        ((s.width() * k).round() as u32).max(1),
-        ((s.height() * k).round() as u32).max(1),
+        ((size.width() * k).round() as u32).max(1),
+        ((size.height() * k).round() as u32).max(1),
     );
     let mut pix = resvg::tiny_skia::Pixmap::new(w, h)?;
     resvg::render(
@@ -71,8 +71,13 @@ fn svg_rgba(bytes: &[u8], max: u32) -> Option<RgbaImage> {
         .pixels()
         .iter()
         .flat_map(|p| {
-            let c = p.demultiply();
-            [c.red(), c.green(), c.blue(), c.alpha()]
+            let color_u8 = p.demultiply();
+            [
+                color_u8.red(),
+                color_u8.green(),
+                color_u8.blue(),
+                color_u8.alpha(),
+            ]
         })
         .collect();
     RgbaImage::from_raw(w, h, data)
@@ -136,17 +141,17 @@ mod tests {
 
     #[test]
     fn exports_carry_the_image() {
-        let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Free, "x");
+        let mut diagram = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Free, "x");
         let pic = Picture::from_bytes("image/png", &tiny_png());
         cardinal_core::edit::create_picture(
-            &mut d,
+            &mut diagram,
             pic.clone(),
             cardinal_core::Point::new(60.0, 40.0),
             (90.0, 60.0),
         );
-        let svg = crate::render::export::svg_with(&d, &Default::default());
+        let svg = crate::render::export::svg_with(&diagram, &Default::default());
         assert!(svg.contains(pic.url()), "{svg}");
-        let png = crate::render::export::pixmap_with(&d, &Default::default(), 1.0).unwrap();
+        let png = crate::render::export::pixmap_with(&diagram, &Default::default(), 1.0).unwrap();
         let red = png
             .pixels()
             .iter()
@@ -156,7 +161,7 @@ mod tests {
             red > 100,
             "the PNG shows the image's red third, found {red} red pixels"
         );
-        let pdf = crate::render::pdf::pdf(&d);
+        let pdf = crate::render::pdf::pdf(&diagram);
         assert!(String::from_utf8_lossy(&pdf).contains("/Width 3 /Height 2"));
     }
 }

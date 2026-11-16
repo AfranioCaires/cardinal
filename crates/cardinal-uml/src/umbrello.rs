@@ -12,13 +12,13 @@ use crate::model::{draw, EdgeView, Model, NodeView};
 use crate::{build, xmi1, Page};
 
 /// The diagrams Umbrello keeps in the `XMI.extension` of its models.
-pub fn pages(doc: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
+pub fn pages(doc: &XmlNode, model: &Model, warnings: &mut Vec<String>) -> Vec<Page> {
     let mut diagrams = Vec::new();
     xmi1::descendants(doc, "diagram", &mut diagrams);
     diagrams
         .into_iter()
         .filter(|d| d.child("widgets").is_some())
-        .map(|dg| page(dg, m, warnings))
+        .map(|dg| page(dg, model, warnings))
         .collect()
 }
 
@@ -39,7 +39,7 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
         for w in &ws.children {
             let rect = Rect::new(num(w, "x"), num(w, "y"), num(w, "width"), num(w, "height"));
             let id = w.attr("xmi.id").map(str::to_string);
-            let mut v = NodeView {
+            let mut node_view = NodeView {
                 model: id.clone().filter(|i| m.get(i).is_some()),
                 rect,
                 fill: (w.attr("usefillcolor") == Some("1"))
@@ -50,31 +50,31 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             };
             match w.name.as_str() {
                 "notewidget" => {
-                    v.model = None;
-                    v.shape = Some(build::note_shape(kind));
-                    v.text = w.attr("text").unwrap_or("").to_string();
+                    node_view.model = None;
+                    node_view.shape = Some(build::note_shape(kind));
+                    node_view.text = w.attr("text").unwrap_or("").to_string();
                 }
                 "floatingtext" => {
                     // Labels of lines and messages are drawn with the lines.
                     if w.attr("role").is_some_and(|r| r != "700") {
                         continue;
                     }
-                    v.model = None;
-                    v.shape = Some("free_text");
-                    v.text = w.attr("text").unwrap_or("").to_string();
+                    node_view.model = None;
+                    node_view.shape = Some("free_text");
+                    node_view.text = w.attr("text").unwrap_or("").to_string();
                 }
                 "boxwidget" => {
-                    v.model = None;
-                    v.shape = Some("free_container");
+                    node_view.model = None;
+                    node_view.shape = Some("free_container");
                     // Umbrello's box is a frame drawn behind other widgets.
-                    v.fill = None;
+                    node_view.fill = None;
                 }
                 "objectwidget" if kind == DiagramKind::Sequence => {
-                    v.shape = Some("uml_lifeline");
-                    v.text = w.attr("instancename").unwrap_or("").to_string();
+                    node_view.shape = Some("uml_lifeline");
+                    node_view.text = w.attr("instancename").unwrap_or("").to_string();
                 }
                 "statewidget" => {
-                    v.shape = Some(match w.attr("statetype").unwrap_or("0") {
+                    node_view.shape = Some(match w.attr("statetype").unwrap_or("0") {
                         "1" => "uml_initial_state",
                         "2" => "uml_final_state",
                         "3" | "4" => "uml_fork_join",
@@ -82,31 +82,31 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                         "8" => "uml_choice",
                         _ => "uml_state",
                     });
-                    if v.model.is_none() {
-                        v.text = w.attr("statename").unwrap_or("").to_string();
+                    if node_view.model.is_none() {
+                        node_view.text = w.attr("statename").unwrap_or("").to_string();
                     }
                 }
                 "activitywidget" => {
-                    v.shape = Some(match w.attr("activitytype").unwrap_or("1") {
+                    node_view.shape = Some(match w.attr("activitytype").unwrap_or("1") {
                         "0" => "activity_initial",
                         "2" | "3" => "activity_final",
                         "4" => "activity_decision",
                         _ => "activity_action",
                     });
-                    if v.model.is_none() {
-                        v.text = w.attr("activityname").unwrap_or("").to_string();
+                    if node_view.model.is_none() {
+                        node_view.text = w.attr("activityname").unwrap_or("").to_string();
                     }
                 }
                 "forkjoin" => {
-                    v.shape = Some(if kind == DiagramKind::Activity {
+                    node_view.shape = Some(if kind == DiagramKind::Activity {
                         "activity_fork_join"
                     } else {
                         "uml_fork_join"
                     })
                 }
                 "combinedFragmentwidget" => {
-                    v.shape = Some("uml_fragment");
-                    v.text = w
+                    node_view.shape = Some("uml_fragment");
+                    node_view.text = w
                         .attr("combinedFragmentname")
                         .or_else(|| w.attr("CombinedFragmentname"))
                         .unwrap_or("")
@@ -114,9 +114,9 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                 }
                 _ => {}
             }
-            if v.model.is_none() && v.shape.is_none() {
-                v.shape = Some("free_rectangle");
-                v.text = w
+            if node_view.model.is_none() && node_view.shape.is_none() {
+                node_view.shape = Some("free_rectangle");
+                node_view.text = w
                     .attr("text")
                     .or_else(|| w.attr("name"))
                     .unwrap_or("")
@@ -127,7 +127,7 @@ fn page(dg: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
                     index.entry(i.to_string()).or_insert(nodes.len());
                 }
             }
-            nodes.push(v);
+            nodes.push(node_view);
         }
     }
     let mut edges = Vec::new();

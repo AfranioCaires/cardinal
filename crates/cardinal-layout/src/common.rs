@@ -57,59 +57,65 @@ pub(crate) fn layered(align_top: bool, horizontal: bool) -> sugiyama::Params {
 }
 
 /// True for elements the layout positions: everything except lines and cardinality labels, and except children, which move with their parent.
-pub fn is_node(e: &Element) -> bool {
-    !e.kind.is_connector() && e.parent.is_none()
+pub fn is_node(element: &Element) -> bool {
+    !element.kind.is_connector() && element.parent.is_none()
 }
 
 /// Width and height of the element as drawn, at least one unit each.
-pub(crate) fn node_size(e: &Element) -> (f32, f32) {
-    let b = layout::drawn_bounds(e);
-    (b.w.max(1.0), b.h.max(1.0))
+pub(crate) fn node_size(element: &Element) -> (f32, f32) {
+    let bounds = layout::drawn_bounds(element);
+    (bounds.w.max(1.0), bounds.h.max(1.0))
 }
 
 /// Moves the element so its top-left corner is at `at`, carrying every descendant (labels, attributes owned by `parent`) by the same offset.
-pub(crate) fn place(d: &mut Diagram, id: ElementId, at: Point) {
-    let Some(e) = d.get_mut(id) else { return };
-    let (dx, dy) = (at.x - e.bounds.x, at.y - e.bounds.y);
-    e.bounds.x = at.x;
-    e.bounds.y = at.y;
+pub(crate) fn place(diagram: &mut Diagram, id: ElementId, at: Point) {
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    let (dx, dy) = (at.x - element.bounds.x, at.y - element.bounds.y);
+    element.bounds.x = at.x;
+    element.bounds.y = at.y;
     if dx == 0.0 && dy == 0.0 {
         return;
     }
-    let carried = d.descendants(&[id]);
-    for c in d.elements.iter_mut().filter(|c| carried.contains(&c.id)) {
+    let carried = diagram.descendants(&[id]);
+    for c in diagram
+        .elements
+        .iter_mut()
+        .filter(|c| carried.contains(&c.id))
+    {
         c.bounds = c.bounds.translate(dx, dy);
     }
 }
 
 /// Gives a table the size it was laid out with, which [`node_size`] may have measured larger than its stored bounds.
-pub(crate) fn keep_table_size(d: &mut Diagram, id: ElementId, (w, h): (f32, f32)) {
-    if let Some(e) = d.get_mut(id).filter(|e| e.table().is_some()) {
-        e.bounds.w = w;
-        e.bounds.h = h;
+pub(crate) fn keep_table_size(diagram: &mut Diagram, id: ElementId, (w, h): (f32, f32)) {
+    if let Some(element) = diagram.get_mut(id).filter(|e| e.table().is_some()) {
+        element.bounds.w = w;
+        element.bounds.h = h;
     }
 }
 
 /// Adds an edge for every line between two nodes of `index` that `covered` does not already link, either way round,
 /// and marks the pair covered.
 pub(crate) fn line_edges(
-    d: &Diagram,
+    diagram: &Diagram,
     index: &HashMap<ElementId, usize>,
     covered: &mut HashSet<(ElementId, ElementId)>,
     edges: &mut Vec<(usize, usize)>,
 ) {
-    for e in &d.elements {
-        let Some(l) = e.line() else { continue };
-        let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+    for e in &diagram.elements {
+        let Some(line) = e.line() else { continue };
+        let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
             continue;
         };
-        if covered.contains(&(a, b)) {
+        if covered.contains(&(a, element_id)) {
             continue;
         }
-        if let (Some(&ia), Some(&ib)) = (index.get(&a), index.get(&b)) {
+        if let (Some(&ia), Some(&ib)) = (index.get(&a), index.get(&element_id)) {
             edges.push((ia, ib));
-            covered.insert((a, b));
-            covered.insert((b, a));
+            covered.insert((a, element_id));
+            covered.insert((element_id, a));
         }
     }
 }
@@ -143,21 +149,21 @@ pub(crate) fn pack_rows(
 /// by hand to automatic placement.
 ///
 /// Two-point centre-to-centre lines: cardinal_core::layout::route clips them to the shapes when drawing.
-pub(crate) fn reset_lines(d: &mut Diagram) {
-    let anchors: HashMap<ElementId, Point> = d
+pub(crate) fn reset_lines(diagram: &mut Diagram) {
+    let anchors: HashMap<ElementId, Point> = diagram
         .elements
         .iter()
         .filter(|e| !e.kind.is_connector())
         .map(|e| (e.id, layout::anchor(e)))
         .collect();
-    for e in d.elements.iter_mut() {
+    for e in diagram.elements.iter_mut() {
         match &mut e.kind {
             ElementKind::Line(l) => {
-                if let (Some(a), Some(b)) = (
+                if let (Some(a), Some(point)) = (
                     l.a.element.and_then(|x| anchors.get(&x)),
-                    l.b.element.and_then(|x| anchors.get(&x)),
+                    l.line_end.element.and_then(|x| anchors.get(&x)),
                 ) {
-                    l.points = vec![*a, *b];
+                    l.points = vec![*a, *point];
                 }
             }
             ElementKind::Cardinality(c) => c.manual = false,

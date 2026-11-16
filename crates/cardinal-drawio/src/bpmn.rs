@@ -81,24 +81,27 @@ fn tags_of<T: PartialEq>(table: &[(T, &'static [&'static str])], v: T) -> &'stat
 }
 
 /// The BPMN 2.0 tag written for element `e` of kind `k`.
-fn tag(e: &Element, k: Bpmn) -> &'static str {
-    let tags = match k {
-        Bpmn::Task => tags_of(TASKS, task_type(e)),
-        Bpmn::Gateway => tags_of(GATEWAYS, gateway(e)),
-        Bpmn::Intermediate if trigger(e) != Trigger::None => &tags_of(NODES, k)[1..],
+fn tag(element: &Element, bpmn: Bpmn) -> &'static str {
+    let tags = match bpmn {
+        Bpmn::Task => tags_of(TASKS, task_type(element)),
+        Bpmn::Gateway => tags_of(GATEWAYS, gateway(element)),
+        Bpmn::Intermediate if trigger(element) != Trigger::None => &tags_of(NODES, bpmn)[1..],
         k => tags_of(NODES, k),
     };
     tags[0]
 }
 
 /// The tag of a flow node: `None` for pools and lanes, which are written apart.
-fn flow_tag(e: &Element, k: Bpmn) -> Option<&'static str> {
-    (!matches!(k, Bpmn::Pool | Bpmn::Lane)).then(|| tag(e, k))
+fn flow_tag(element: &Element, bpmn: Bpmn) -> Option<&'static str> {
+    (!matches!(bpmn, Bpmn::Pool | Bpmn::Lane)).then(|| tag(element, bpmn))
 }
 
 /// The event definition tag of trigger `t`, if it has one.
-fn definition(t: Trigger) -> Option<&'static str> {
-    TRIGGERS.iter().find(|(x, _)| *x == t).map(|(_, tag)| *tag)
+fn definition(trigger: Trigger) -> Option<&'static str> {
+    TRIGGERS
+        .iter()
+        .find(|(x, _)| *x == trigger)
+        .map(|(_, tag)| *tag)
 }
 
 /// `name` without its namespace prefix, such as `task` for `bpmn:task`.
@@ -114,44 +117,46 @@ mod tests {
     use cardinal_core::extra::{BPMN_TASK, BPMN_TRIGGER};
     use cardinal_core::{shapes, Diagram, DiagramKind, ElementId, Point, Rect};
 
-    fn add(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
-        let e = create_shape(d, shapes::def(id).unwrap(), Point::new(x, y));
-        d.get_mut(e).unwrap().text = text.into();
-        e
+    fn add(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
+        let element_id = create_shape(diagram, shapes::def(id).unwrap(), Point::new(x, y));
+        diagram.get_mut(element_id).unwrap().text = text.into();
+        element_id
     }
 
     fn sample() -> Diagram {
-        let mut d = Diagram::new(DiagramKind::Bpmn, "Orders");
-        let shop = add(&mut d, "bpmn_pool", 450.0, 120.0, "Shop & Co");
-        d.get_mut(shop).unwrap().bounds = Rect::new(0.0, 0.0, 900.0, 240.0);
-        d.get_mut(shop).unwrap().container = true;
-        let bank = add(&mut d, "bpmn_pool", 450.0, 420.0, "Bank");
-        d.get_mut(bank).unwrap().bounds = Rect::new(0.0, 300.0, 900.0, 240.0);
-        d.get_mut(bank).unwrap().container = true;
-        let start = add(&mut d, "bpmn_start", 100.0, 120.0, "Order received");
-        d.get_mut(start)
+        let mut diagram = Diagram::new(DiagramKind::Bpmn, "Orders");
+        let shop = add(&mut diagram, "bpmn_pool", 450.0, 120.0, "Shop & Co");
+        diagram.get_mut(shop).unwrap().bounds = Rect::new(0.0, 0.0, 900.0, 240.0);
+        diagram.get_mut(shop).unwrap().container = true;
+        let bank = add(&mut diagram, "bpmn_pool", 450.0, 420.0, "Bank");
+        diagram.get_mut(bank).unwrap().bounds = Rect::new(0.0, 300.0, 900.0, 240.0);
+        diagram.get_mut(bank).unwrap().container = true;
+        let start = add(&mut diagram, "bpmn_start", 100.0, 120.0, "Order received");
+        diagram
+            .get_mut(start)
             .unwrap()
             .extra
             .insert(BPMN_TRIGGER.into(), "message".into());
-        let task = add(&mut d, "bpmn_task", 300.0, 120.0, "Check order");
-        d.get_mut(task)
+        let task = add(&mut diagram, "bpmn_task", 300.0, 120.0, "Check order");
+        diagram
+            .get_mut(task)
             .unwrap()
             .extra
             .insert(BPMN_TASK.into(), "user".into());
-        let gate = add(&mut d, "bpmn_gateway", 500.0, 120.0, "Paid?");
-        let order = add(&mut d, "bpmn_data_object", 300.0, 200.0, "Order");
-        let charge = add(&mut d, "bpmn_task", 300.0, 420.0, "Charge");
-        d.adopt(&[start, task, gate, order, charge]);
+        let gate = add(&mut diagram, "bpmn_gateway", 500.0, 120.0, "Paid?");
+        let order = add(&mut diagram, "bpmn_data_object", 300.0, 200.0, "Order");
+        let charge = add(&mut diagram, "bpmn_task", 300.0, 420.0, "Charge");
+        diagram.adopt(&[start, task, gate, order, charge]);
         for (a, b, text) in [
             (start, task, ""),
             (task, gate, "checked"),
             (task, order, ""),
             (task, charge, "charge"),
         ] {
-            let l = connect_shapes(&mut d, a, b).unwrap()[0];
-            d.get_mut(l).unwrap().text = text.into();
+            let element_id = connect_shapes(&mut diagram, a, b).unwrap()[0];
+            diagram.get_mut(element_id).unwrap().text = text.into();
         }
-        d
+        diagram
     }
 
     #[test]
@@ -204,10 +209,13 @@ mod tests {
         let xml = format!(
             r#"<?xml version="1.0"?><definitions xmlns="{MODEL}"><process id="p"><callActivity id="c" name="Bill"/><eventBasedGateway id="g"/></process><BPMNDiagram><BPMNPlane bpmnElement="p"><BPMNShape bpmnElement="c"><Bounds x="10" y="10" width="100" height="80"/></BPMNShape><BPMNShape bpmnElement="g"><Bounds x="200" y="25" width="50" height="50"/></BPMNShape></BPMNPlane></BPMNDiagram></definitions>"#
         );
-        let d = read_bpmn(&xml, "x").unwrap();
-        let kinds: Vec<_> = d.elements.iter().filter_map(part_of).collect();
+        let diagram = read_bpmn(&xml, "x").unwrap();
+        let kinds: Vec<_> = diagram.elements.iter().filter_map(part_of).collect();
         assert_eq!(kinds, [Bpmn::Subprocess, Bpmn::Gateway]);
-        assert_eq!(d.elements[0].bounds, Rect::new(10.0, 10.0, 100.0, 80.0));
+        assert_eq!(
+            diagram.elements[0].bounds,
+            Rect::new(10.0, 10.0, 100.0, 80.0)
+        );
         assert!(read_bpmn("<definitions/>", "x").is_err());
     }
 }

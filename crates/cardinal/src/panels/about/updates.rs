@@ -16,38 +16,38 @@ impl Workspace {
     /// The update card of the about dialog: an icon, what is going on and the next step.
     pub(super) fn render_update_panel(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (icon, color, title, detail): (IconName, _, String, Option<String>) = match &self.update
         {
             State::Idle => (
                 IconName::RefreshCw,
-                t.text_muted,
+                tokens.text_muted,
                 tr!("about.update.idle").into(),
                 None,
             ),
             State::Checking => (
                 IconName::RefreshCw,
-                t.text_muted,
+                tokens.text_muted,
                 tr!("about.update.checking").into(),
                 None,
             ),
             State::Current => (
                 IconName::CircleCheck,
-                t.success,
+                tokens.success,
                 tr!("about.update.current").into(),
                 None,
             ),
             State::Available(r) => (
                 IconName::Download,
-                t.accent_text,
+                tokens.accent_text,
                 tr!("about.update.available", version = r.version),
                 Some(tr!("about.update.size", size = mb(r.size))),
             ),
             State::Downloading { release, done } => (
                 IconName::Download,
-                t.accent_text,
+                tokens.accent_text,
                 tr!("about.update.downloading", version = release.version),
                 Some(tr!(
                     "about.update.progress",
@@ -57,28 +57,33 @@ impl Workspace {
             ),
             State::Ready { release, .. } => (
                 IconName::CircleCheck,
-                t.accent_text,
+                tokens.accent_text,
                 tr!("about.update.ready", version = release.version),
                 Some(tr!("about.update.ready_detail").into()),
             ),
             State::Failed(e) => (
                 IconName::Info,
-                t.danger,
+                tokens.danger,
                 tr!("about.update.failed").into(),
                 Some(e.clone()),
             ),
         };
         let action: Option<AnyElement> = match &self.update {
             State::Idle | State::Current | State::Failed(_) => Some(
-                ui::button(t, "update-check", tr!("about.update.check"), Kind::Quiet)
-                    .h(px(28.0))
-                    .px(px(12.0))
-                    .on_click(cx.listener(|this, _, _, cx| this.check_updates(true, cx)))
-                    .into_any_element(),
+                ui::button(
+                    tokens,
+                    "update-check",
+                    tr!("about.update.check"),
+                    Kind::Quiet,
+                )
+                .h(px(28.0))
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, _, cx| this.check_updates(true, cx)))
+                .into_any_element(),
             ),
             State::Available(_) => Some(
                 ui::button(
-                    t,
+                    tokens,
                     "update-download",
                     tr!("about.update.download"),
                     Kind::Primary,
@@ -90,7 +95,7 @@ impl Workspace {
             ),
             State::Ready { .. } => Some(
                 ui::button(
-                    t,
+                    tokens,
                     "update-install",
                     tr!("about.update.install"),
                     Kind::Primary,
@@ -112,9 +117,9 @@ impl Workspace {
             .mx(px(24.0))
             .p(px(12.0))
             .rounded(px(8.0))
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .flex()
             .flex_col()
             .gap(px(10.0))
@@ -134,7 +139,7 @@ impl Workspace {
                             .children(detail.map(|d| {
                                 div()
                                     .text_size(px(11.5))
-                                    .text_color(t.text_muted)
+                                    .text_color(tokens.text_muted)
                                     .overflow_hidden()
                                     .text_ellipsis()
                                     .whitespace_nowrap()
@@ -148,13 +153,13 @@ impl Workspace {
                     .h(px(4.0))
                     .w_full()
                     .rounded(px(2.0))
-                    .bg(t.hairline)
+                    .bg(tokens.hairline)
                     .child(
                         div()
                             .h_full()
                             .w(gpui::relative(f))
                             .rounded(px(2.0))
-                            .bg(t.accent),
+                            .bg(tokens.accent),
                     )
             }))
     }

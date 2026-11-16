@@ -15,7 +15,7 @@ enum Classifier {
 
 /// A class box split into its parts.
 struct Class<'a> {
-    e: &'a Element,
+    element: &'a Element,
     classifier: Classifier,
     name: &'a str,
     /// Stereotypes other than the one that decided [`Class::classifier`], without their guillemets.
@@ -43,15 +43,15 @@ fn classifier_of(stereotype: &str) -> Option<Classifier> {
 }
 
 impl<'a> Class<'a> {
-    fn parse(e: &'a Element) -> Self {
-        let parts = compartments(&e.text);
+    fn parse(element: &'a Element) -> Self {
+        let parts = compartments(&element.text);
         let header = parts.first().cloned().unwrap_or_default();
         let all_stereotypes: Vec<&str> = header
             .iter()
             .filter(|l| is_stereotype(l))
             .map(|l| unwrap_stereotype(l))
             .collect();
-        let from_shape = match super::shape_id(e) {
+        let from_shape = match super::shape_id(element) {
             Some("uml_interface") => Classifier::Interface,
             Some("uml_abstract_class") => Classifier::Abstract,
             Some("uml_enumeration") => Classifier::Enumeration,
@@ -62,7 +62,7 @@ impl<'a> Class<'a> {
             .find_map(|s| classifier_of(s))
             .unwrap_or(from_shape);
         Class {
-            e,
+            element,
             classifier,
             name: header
                 .iter()
@@ -87,25 +87,25 @@ impl<'a> Class<'a> {
     }
 }
 
-fn classes(d: &Diagram) -> Vec<Class<'_>> {
-    shapes_drawn(d, |g| g == Glyph::Class)
+fn classes(diagram: &Diagram) -> Vec<Class<'_>> {
+    shapes_drawn(diagram, |g| g == Glyph::Class)
         .map(Class::parse)
         .collect()
 }
 
 /// Mermaid `classDiagram`: each class declared with its label, annotations and members as `Id : member`
 /// lines, then one line per relationship between two classes.
-pub(super) fn mermaid(d: &Diagram) -> String {
-    let classes = classes(d);
-    let ids = idents(classes.iter().map(|c| c.e), |e| {
+pub(super) fn mermaid(diagram: &Diagram) -> String {
+    let classes = classes(diagram);
+    let ids = idents(classes.iter().map(|c| c.element), |e| {
         classes
             .iter()
-            .find(|c| c.e.id == e.id)
+            .find(|c| c.element.id == e.id)
             .map_or("Class", |c| c.name)
     });
-    let mut out = Dialect::Mermaid.header(d, "classDiagram");
+    let mut out = Dialect::Mermaid.header(diagram, "classDiagram");
     for c in &classes {
-        let id = &ids[&c.e.id];
+        let id = &ids[&c.element.id];
         if id.as_str() == c.name {
             out.push_str(&format!("    class {id}\n"));
         } else {
@@ -124,21 +124,21 @@ pub(super) fn mermaid(d: &Diagram) -> String {
             out.push_str(&format!("    {id} : {}\n", safe_line(m)));
         }
     }
-    out.push_str(&relations(d, &ids));
+    out.push_str(&relations(diagram, &ids));
     out
 }
 
 /// PlantUML class diagram: each classifier with its keyword (`class`, `interface`, `abstract class`, `enum`),
 /// extra stereotypes and its compartments separated by `--`, then the relationships.
-pub(super) fn plantuml(d: &Diagram) -> String {
-    let classes = classes(d);
-    let ids = idents(classes.iter().map(|c| c.e), |e| {
+pub(super) fn plantuml(diagram: &Diagram) -> String {
+    let classes = classes(diagram);
+    let ids = idents(classes.iter().map(|c| c.element), |e| {
         classes
             .iter()
-            .find(|c| c.e.id == e.id)
+            .find(|c| c.element.id == e.id)
             .map_or("Class", |c| c.name)
     });
-    let mut out = Dialect::PlantUml.header(d, "");
+    let mut out = Dialect::PlantUml.header(diagram, "");
     for c in &classes {
         let keyword = match c.classifier {
             Classifier::Class => "class",
@@ -150,7 +150,7 @@ pub(super) fn plantuml(d: &Diagram) -> String {
         out.push_str(&format!(
             "{keyword} \"{}\" as {}{stereotypes} {{\n",
             safe_line(c.name),
-            ids[&c.e.id]
+            ids[&c.element.id]
         ));
         for (i, compartment) in c.members.iter().enumerate() {
             if i > 0 {
@@ -162,21 +162,21 @@ pub(super) fn plantuml(d: &Diagram) -> String {
         }
         out.push_str("}\n");
     }
-    out.push_str(&relations(d, &ids));
+    out.push_str(&relations(diagram, &ids));
     out.push_str(Dialect::PlantUml.footer());
     out
 }
 
 /// One relationship line per link whose two ends are classes. Mermaid and PlantUML share the arrow syntax.
-fn relations(d: &Diagram, ids: &HashMap<ElementId, String>) -> String {
+fn relations(diagram: &Diagram, ids: &HashMap<ElementId, String>) -> String {
     let mut out = String::new();
-    for link in Link::all(d) {
-        let (Some(a), Some(b)) = (ids.get(&link.a), ids.get(&link.b)) else {
+    for link in Link::all(diagram) {
+        let (Some(a), Some(text)) = (ids.get(&link.a), ids.get(&link.element_id)) else {
             continue;
         };
         out.push_str(&format!(
             "{}\n",
-            relation_line(link.relation(d), a, b, &link)
+            relation_line(link.relation(diagram), a, text, &link)
         ));
     }
     out

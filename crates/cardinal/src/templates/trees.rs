@@ -37,7 +37,7 @@ fn node(line: &str) -> Node<'_> {
 /// A tree diagram built from `outline`, one node per line linked from the closest less indented line above it,
 /// each drawn as the shape `shape` picks for it, then laid out.
 fn tree(outline: &str, shape: fn(&Node) -> &'static str) -> Diagram {
-    let mut d = Diagram::new(DiagramKind::Tree, "");
+    let mut diagram = Diagram::new(DiagramKind::Tree, "");
     let mut parents: Vec<ElementId> = Vec::new();
     for (i, n) in outline
         .lines()
@@ -45,27 +45,29 @@ fn tree(outline: &str, shape: fn(&Node) -> &'static str) -> Diagram {
         .map(node)
         .enumerate()
     {
-        let def = shapes::def(shape(&n)).expect("tree shapes are defined");
-        let id = create_shape(&mut d, def, Point::new(0.0, i as f32 * 80.0));
-        if let Some(e) = d.get_mut(id) {
+        let Some(def) = shapes::def(shape(&n)) else {
+            continue;
+        };
+        let id = create_shape(&mut diagram, def, Point::new(0.0, i as f32 * 80.0));
+        if let Some(e) = diagram.get_mut(id) {
             e.set_text(n.text.to_string());
             if let Some(s) = n.status {
                 e.extra.insert(STATUS.into(), s.into());
             }
         }
         parents.truncate(n.depth);
-        if let Some(p) = parents.last().copied() {
-            let line = connect_shapes(&mut d, p, id)
+        if let Some(element_id) = parents.last().copied() {
+            let line = connect_shapes(&mut diagram, element_id, id)
                 .ok()
                 .and_then(|l| l.first().copied());
-            if let (Some(e), Some(a)) = (line.and_then(|l| d.get_mut(l)), n.answer) {
-                e.set_text(a.to_string());
+            if let (Some(element), Some(text)) = (line.and_then(|l| diagram.get_mut(l)), n.answer) {
+                element.set_text(text.to_string());
             }
         }
         parents.push(id);
     }
-    cardinal_layout::keep_arranged(&mut d);
-    d
+    cardinal_layout::keep_arranged(&mut diagram);
+    diagram
 }
 
 /// A discount policy as questions with yes and no branches leading to outcomes.
@@ -82,10 +84,10 @@ pub fn features() -> Diagram {
 
 /// A mind map read from Markdown `outline`.
 fn mind(outline: &str) -> Diagram {
-    let mut d = cardinal_interop::outline::mind_map_from_markdown(outline, "")
-        .expect("the starter outline parses");
-    cardinal_layout::keep_arranged(&mut d);
-    d
+    let mut diagram = cardinal_interop::outline::mind_map_from_markdown(outline, "")
+        .unwrap_or_else(|| Diagram::new(DiagramKind::MindMap, ""));
+    cardinal_layout::keep_arranged(&mut diagram);
+    diagram
 }
 
 /// A product launch plan as a mind map.
@@ -126,8 +128,12 @@ mod tests {
 
     #[test]
     fn the_decision_starter_labels_every_branch() {
-        let d = decision();
-        let lines: Vec<_> = d.elements.iter().filter(|e| e.line().is_some()).collect();
+        let diagram = decision();
+        let lines: Vec<_> = diagram
+            .elements
+            .iter()
+            .filter(|e| e.line().is_some())
+            .collect();
         assert!(lines.len() >= 4);
         assert!(lines.iter().all(|l| !l.text.is_empty()));
     }

@@ -141,29 +141,33 @@ impl Workspace {
                 &crate::formats::readable_extensions(),
             );
         cx.spawn(async move |this, cx| {
-            let Some(f) = dlg.pick_file().await else {
+            let Some(file_handle) = dlg.pick_file().await else {
                 return;
             };
             #[cfg(not(target_family = "wasm"))]
-            let _ = this.update(cx, |this, cx| {
-                let source = Source::File(f.path().to_path_buf());
-                let mut all = sources;
-                all.push(source.clone());
-                this.compare_with(source, all, cx);
-            });
-            #[cfg(target_family = "wasm")]
-            {
-                let (name, bytes) = (f.file_name(), f.read().await);
-                let _ = this.update(cx, |this, cx| {
-                    let Some(model) = this.doc().map(|d| d.active_model.clone()) else {
-                        return;
-                    };
-                    let before = super::model::model_from_bytes(bytes, &name, &model);
-                    let source = Source::File(name.into());
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    let source = Source::File(file_handle.path().to_path_buf());
                     let mut all = sources;
                     all.push(source.clone());
-                    this.compare_loaded(source, before, all, cx);
+                    this.compare_with(source, all, cx);
                 });
+            }
+            #[cfg(target_family = "wasm")]
+            {
+                let (name, bytes) = (file_handle.file_name(), file_handle.read().await);
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| {
+                        let Some(model) = this.doc().map(|d| d.active_model.clone()) else {
+                            return;
+                        };
+                        let before = super::model::model_from_bytes(bytes, &name, &model);
+                        let source = Source::File(name.into());
+                        let mut all = sources;
+                        all.push(source.clone());
+                        this.compare_loaded(source, before, all, cx);
+                    });
+                }
             }
         })
         .detach();

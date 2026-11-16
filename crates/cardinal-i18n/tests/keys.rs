@@ -5,13 +5,13 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         return;
     };
     for e in rd.flatten() {
-        let p = e.path();
-        let name = p.file_name().unwrap_or_default().to_string_lossy();
-        if p.is_dir() && name != "target" && name != "node_modules" {
-            sources(&p, out);
+        let path = e.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if path.is_dir() && name != "target" && name != "node_modules" {
+            sources(&path, out);
         }
-        if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
+        if path.extension().is_some_and(|x| x == "rs") {
+            out.push(path);
         }
     }
 }

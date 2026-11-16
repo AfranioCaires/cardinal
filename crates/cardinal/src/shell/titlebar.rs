@@ -14,8 +14,8 @@ use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 
 /// Paints the brand mark `h` pixels tall; the width follows from the 45-unit design height.
-pub(crate) fn brand_mark_sized(t: &Tokens, h: f32) -> gpui::Canvas<()> {
-    let (ink, acc) = (t.text, t.accent);
+pub(crate) fn brand_mark_sized(tokens: &Tokens, h: f32) -> gpui::Canvas<()> {
+    let (ink, acc) = (tokens.text, tokens.accent);
     let k = h / 45.0;
     gpui::canvas(
         |_, _, _| {},
@@ -34,27 +34,27 @@ pub(crate) fn brand_mark_sized(t: &Tokens, h: f32) -> gpui::Canvas<()> {
                 if let Ok(path) = s.build() {
                     window.paint_path(path, color);
                 }
-                let mut f = gpui::PathBuilder::fill();
+                let mut path_builder = gpui::PathBuilder::fill();
                 for &(a, c) in segs.iter().flat_map(|(m, n)| [m, n]) {
-                    let o = p(a, c);
-                    f.move_to(gpui::point(o.x + px(w / 2.0), o.y));
-                    f.arc_to(
+                    let point = p(a, c);
+                    path_builder.move_to(gpui::point(point.x + px(w / 2.0), point.y));
+                    path_builder.arc_to(
                         gpui::point(px(w / 2.0), px(w / 2.0)),
                         px(0.0),
                         false,
                         true,
-                        gpui::point(o.x - px(w / 2.0), o.y),
+                        gpui::point(point.x - px(w / 2.0), point.y),
                     );
-                    f.arc_to(
+                    path_builder.arc_to(
                         gpui::point(px(w / 2.0), px(w / 2.0)),
                         px(0.0),
                         false,
                         true,
-                        gpui::point(o.x + px(w / 2.0), o.y),
+                        gpui::point(point.x + px(w / 2.0), point.y),
                     );
-                    f.close();
+                    path_builder.close();
                 }
-                if let Ok(path) = f.build() {
+                if let Ok(path) = path_builder.build() {
                     window.paint_path(path, color);
                 }
             };
@@ -76,8 +76,11 @@ pub(crate) fn brand_mark_sized(t: &Tokens, h: f32) -> gpui::Canvas<()> {
 }
 
 /// The brand mark at title-bar size.
-pub(crate) fn brand_mark(t: &Tokens) -> impl IntoElement {
-    div().flex().items_center().child(brand_mark_sized(t, 13.0))
+pub(crate) fn brand_mark(tokens: &Tokens) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .child(brand_mark_sized(tokens, 13.0))
 }
 
 /// Narrowest a tab gets when many are open: its kind tag and close button stay visible, the title is cut.
@@ -180,7 +183,9 @@ impl Workspace {
                         },
                         move |drag, _, _, cx| {
                             let doc = drag.doc;
-                            let _ = ws.update(cx, |w, _| w.tab_drag = Some(doc));
+                            if let Some(ws) = ws.upgrade() {
+                                ws.update(cx, |w, _| w.tab_drag = Some(doc));
+                            }
                             crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
                         },
                     )

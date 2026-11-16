@@ -55,19 +55,19 @@ struct Look {
 }
 
 impl Look {
-    fn of(s: &Span) -> Self {
+    fn of(span: &Span) -> Self {
         Self {
-            bold: s.bold,
-            italic: s.italic,
-            underline: s.underline,
-            strike: s.strike,
-            color: s.color,
-            highlight: s.highlight,
+            bold: span.bold,
+            italic: span.italic,
+            underline: span.underline,
+            strike: span.strike,
+            color: span.color,
+            highlight: span.highlight,
         }
     }
 
-    fn flag(&self, f: Flag) -> Option<bool> {
-        match f {
+    fn flag(&self, flag: Flag) -> Option<bool> {
+        match flag {
             Flag::Bold => self.bold,
             Flag::Italic => self.italic,
             Flag::Underline => self.underline,
@@ -75,8 +75,8 @@ impl Look {
         }
     }
 
-    fn apply(&mut self, m: Mark) {
-        match m {
+    fn apply(&mut self, mark: Mark) {
+        match mark {
             Mark::Set(Flag::Bold, on) => self.bold = Some(on),
             Mark::Set(Flag::Italic, on) => self.italic = Some(on),
             Mark::Set(Flag::Underline, on) => self.underline = Some(on),
@@ -152,9 +152,9 @@ impl RichText {
     }
 
     /// `r` clamped to the text and widened to whole characters.
-    fn clamp(&self, r: Range<usize>) -> Range<usize> {
-        let mut a = r.start.min(self.text.len());
-        let mut b = r.end.clamp(a, self.text.len());
+    fn clamp(&self, range: Range<usize>) -> Range<usize> {
+        let mut a = range.start.min(self.text.len());
+        let mut b = range.end.clamp(a, self.text.len());
         while !self.text.is_char_boundary(a) {
             a -= 1;
         }
@@ -165,40 +165,43 @@ impl RichText {
     }
 
     /// Applies `m` to the bytes of `r`.
-    pub fn mark(&mut self, r: Range<usize>, m: Mark) {
-        let r = self.clamp(r);
+    pub fn mark(&mut self, r: Range<usize>, mark: Mark) {
+        let range = self.clamp(r);
         let mut looks = self.looks();
-        looks[r].iter_mut().for_each(|l| l.apply(m));
+        looks[range].iter_mut().for_each(|l| l.apply(mark));
         self.set_looks(&looks);
     }
 
     /// Removes every stretch style from the bytes of `r`.
     pub fn clear(&mut self, r: Range<usize>) {
-        let r = self.clamp(r);
+        let range = self.clamp(r);
         let mut looks = self.looks();
-        looks[r].fill(Look::default());
+        looks[range].fill(Look::default());
         self.set_looks(&looks);
     }
 
     /// Whether `f` is on for every character of `r`, where `base` is what the element's font says for unstyled text.
     ///
     /// An empty range looks at the character before it, the one that typing would continue.
-    pub fn has(&self, r: Range<usize>, f: Flag, base: bool) -> bool {
-        let r = self.clamp(r);
+    pub fn has(&self, r: Range<usize>, flag: Flag, base: bool) -> bool {
+        let range = self.clamp(r);
         let looks = self.looks();
-        let at = |i: usize| looks.get(i).and_then(|l| l.flag(f)).unwrap_or(base);
-        if r.is_empty() {
-            return r.start.checked_sub(1).map_or(base, at);
+        let at = |i: usize| looks.get(i).and_then(|l| l.flag(flag)).unwrap_or(base);
+        if range.is_empty() {
+            return range.start.checked_sub(1).map_or(base, at);
         }
-        r.filter(|i| self.text.is_char_boundary(*i)).all(at)
+        range.filter(|i| self.text.is_char_boundary(*i)).all(at)
     }
 
     /// The text color of the first character of `r` when every character of `r` shares it.
     pub fn color(&self, r: Range<usize>) -> Option<Color> {
-        let r = self.clamp(r);
+        let range = self.clamp(r);
         let looks = self.looks();
-        let first = looks.get(r.start)?.color;
-        looks[r].iter().all(|l| l.color == first).then_some(first)?
+        let first = looks.get(range.start)?.color;
+        looks[range]
+            .iter()
+            .all(|l| l.color == first)
+            .then_some(first)?
     }
 
     /// Moves the spans over to `text`, the old text after an edit: the unchanged start and end keep their looks and
@@ -243,8 +246,9 @@ impl RichText {
 mod tests {
     use super::*;
 
-    fn bold(r: &RichText) -> Vec<(usize, usize)> {
-        r.spans
+    fn bold(rich_text: &RichText) -> Vec<(usize, usize)> {
+        rich_text
+            .spans
             .iter()
             .filter(|s| s.bold == Some(true))
             .map(|s| (s.start, s.end))
@@ -253,52 +257,53 @@ mod tests {
 
     #[test]
     fn marks_merge_and_clear() {
-        let mut r = RichText::new("hello world");
-        r.mark(0..5, Mark::Set(Flag::Bold, true));
-        r.mark(3..8, Mark::Set(Flag::Bold, true));
-        assert_eq!(bold(&r), vec![(0, 8)]);
-        assert!(r.has(0..8, Flag::Bold, false));
-        assert!(!r.has(0..9, Flag::Bold, false));
-        r.clear(2..4);
-        assert_eq!(bold(&r), vec![(0, 2), (4, 8)]);
-        r.clear(0..11);
-        assert!(r.spans.is_empty());
+        let mut rich_text = RichText::new("hello world");
+        rich_text.mark(0..5, Mark::Set(Flag::Bold, true));
+        rich_text.mark(3..8, Mark::Set(Flag::Bold, true));
+        assert_eq!(bold(&rich_text), vec![(0, 8)]);
+        assert!(rich_text.has(0..8, Flag::Bold, false));
+        assert!(!rich_text.has(0..9, Flag::Bold, false));
+        rich_text.clear(2..4);
+        assert_eq!(bold(&rich_text), vec![(0, 2), (4, 8)]);
+        rich_text.clear(0..11);
+        assert!(rich_text.spans.is_empty());
     }
 
     #[test]
     fn base_counts_for_plain_text() {
-        let mut r = RichText::new("title");
-        assert!(r.has(0..5, Flag::Bold, true));
-        r.mark(0..2, Mark::Set(Flag::Bold, false));
-        assert!(!r.has(0..5, Flag::Bold, true));
-        assert!(r.has(2..5, Flag::Bold, true));
+        let mut rich_text = RichText::new("title");
+        assert!(rich_text.has(0..5, Flag::Bold, true));
+        rich_text.mark(0..2, Mark::Set(Flag::Bold, false));
+        assert!(!rich_text.has(0..5, Flag::Bold, true));
+        assert!(rich_text.has(2..5, Flag::Bold, true));
     }
 
     #[test]
     fn rebase_follows_typing() {
-        let mut r = RichText::new("ab cd");
-        r.mark(0..2, Mark::Set(Flag::Italic, true));
-        r.rebase("abX cd");
-        assert_eq!((r.spans[0].start, r.spans[0].end), (0, 3));
-        r.rebase("ZabX cd");
-        assert_eq!((r.spans[0].start, r.spans[0].end), (0, 4));
-        r.rebase("Z cd");
-        assert_eq!((r.spans[0].start, r.spans[0].end), (0, 1));
-        r.rebase(" cd");
-        assert!(r.spans.is_empty());
+        let mut rich_text = RichText::new("ab cd");
+        rich_text.mark(0..2, Mark::Set(Flag::Italic, true));
+        rich_text.rebase("abX cd");
+        assert_eq!((rich_text.spans[0].start, rich_text.spans[0].end), (0, 3));
+        rich_text.rebase("ZabX cd");
+        assert_eq!((rich_text.spans[0].start, rich_text.spans[0].end), (0, 4));
+        rich_text.rebase("Z cd");
+        assert_eq!((rich_text.spans[0].start, rich_text.spans[0].end), (0, 1));
+        rich_text.rebase(" cd");
+        assert!(rich_text.spans.is_empty());
     }
 
     #[test]
     fn multibyte_text_stays_on_char_boundaries() {
-        let mut r = RichText::new("naïve café");
-        r.mark(3..3, Mark::Color(Some(Color(255, 0, 0, 255))));
-        r.mark(2..3, Mark::Color(Some(Color(255, 0, 0, 255))));
-        assert_eq!((r.spans[0].start, r.spans[0].end), (2, 4));
-        assert_eq!(r.color(2..4), Some(Color(255, 0, 0, 255)));
-        r.rebase("naïve cafés");
-        assert!(r
+        let mut rich_text = RichText::new("naïve café");
+        rich_text.mark(3..3, Mark::Color(Some(Color(255, 0, 0, 255))));
+        rich_text.mark(2..3, Mark::Color(Some(Color(255, 0, 0, 255))));
+        assert_eq!((rich_text.spans[0].start, rich_text.spans[0].end), (2, 4));
+        assert_eq!(rich_text.color(2..4), Some(Color(255, 0, 0, 255)));
+        rich_text.rebase("naïve cafés");
+        assert!(rich_text
             .spans
             .iter()
-            .all(|s| r.text.is_char_boundary(s.start) && r.text.is_char_boundary(s.end)));
+            .all(|s| rich_text.text.is_char_boundary(s.start)
+                && rich_text.text.is_char_boundary(s.end)));
     }
 }

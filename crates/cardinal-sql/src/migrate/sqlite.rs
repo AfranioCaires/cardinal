@@ -28,7 +28,13 @@ use crate::{Dialect, Severity};
 /// is referenced, is `NOT NULL` without a default, or has a non-constant default.
 /// Other changes use plain `ALTER`. The pragma, transaction and `foreign_key_check`
 /// wrapper is emitted only when at least one table is rebuilt.
-pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx, out: &mut Out) {
+pub(super) fn sqlite_script(
+    changes: &[Change],
+    analysis: &Analysis,
+    co: &Ctx,
+    cn: &Ctx,
+    out: &mut Out,
+) {
     let (removed, added, renamed, per) = group(changes);
     let (old, new) = (co.diagram, cn.diagram);
 
@@ -50,7 +56,7 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
                     .any(|c| c.references == Some(id) && c.referenced_fields.contains(&i))
             })
         };
-        let pair = a.pair_by_new(p.new);
+        let pair = analysis.pair_by_new(p.new);
         let alter_needs_rebuild = cc.alters.iter().any(|(name, (ty, comp))| {
             let Some((j, nf)) = field_named(nt, name) else {
                 return false;
@@ -72,10 +78,10 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
             })
             || cc.adds.iter().any(|n| {
                 field_named(nt, n).is_some_and(|(i, f)| {
-                    let c = Complement::parse(&f.complement);
+                    let complement = Complement::parse(&f.complement);
                     in_cons(nt, i)
-                        || (c.not_null == Some(true) && c.default.is_none())
-                        || c.default.as_deref().is_some_and(|d| {
+                        || (complement.not_null == Some(true) && complement.default.is_none())
+                        || complement.default.as_deref().is_some_and(|d| {
                             d.starts_with('(') || d.to_uppercase().starts_with("CURRENT_")
                         })
                 })
@@ -99,15 +105,17 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
         }
     }
     let table_of = |p: &TablePair| new.get(p.new).and_then(|e| e.table().map(|t| (e, t)));
-    for (p, cc) in per.iter().filter(|(p, _)| !rebuild.contains(p)) {
-        let Some((e, t)) = table_of(p) else { continue };
+    for (table_pair, cc) in per.iter().filter(|(p, _)| !rebuild.contains(p)) {
+        let Some((e, t)) = table_of(table_pair) else {
+            continue;
+        };
         for (from, to) in &cc.renames {
             out.stmts.push(rename_column(cn, &e.text, from, to));
         }
         for name in &cc.adds {
-            if let Some((_, f)) = field_named(t, name) {
-                let s = add_column(cn, e, f, &mut out.problems);
-                out.stmts.push(s);
+            if let Some((_, field)) = field_named(t, name) {
+                let text = add_column(cn, e, field, &mut out.problems);
+                out.stmts.push(text);
             }
         }
         for name in &cc.drops {
@@ -142,12 +150,12 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
         );
         let tmp_raw = format!("new_{}", cn.raw_table(&e.text));
         let tmp = match cn.schema() {
-            Some(s) => format!("{}.{}", cn.d.ident(s), cn.d.ident(&tmp_raw)),
-            None => cn.d.ident(&tmp_raw),
+            Some(s) => format!("{}.{}", cn.dialect.ident(s), cn.dialect.ident(&tmp_raw)),
+            None => cn.dialect.ident(&tmp_raw),
         };
         let td = cn.table_ddl_as(e, t, &tmp, &mut out.problems);
         out.stmts.push(td.create);
-        let pair = a.pair_by_old(p.old);
+        let pair = analysis.pair_by_old(p.old);
         let copied: Vec<(String, String)> = t
             .fields
             .iter()
@@ -175,9 +183,13 @@ pub(super) fn sqlite_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx
         out.stmts.extend(cn.fk_indexes(e, t));
     }
     for id in &added {
-        let Some(e) = new.get(*id) else { continue };
-        let Some(t) = e.table() else { continue };
-        let (create, td) = create_added_table(cn, e, t, &mut out.problems);
+        let Some(element) = new.get(*id) else {
+            continue;
+        };
+        let Some(table) = element.table() else {
+            continue;
+        };
+        let (create, td) = create_added_table(cn, element, table, &mut out.problems);
         out.stmts.push(create);
         out.stmts.extend(td.after);
         out.stmts.extend(td.indexes);

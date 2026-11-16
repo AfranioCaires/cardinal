@@ -50,9 +50,11 @@ impl Workspace {
             dlg = dlg.set_file_name(name.to_string_lossy());
         }
         cx.spawn(async move |this, cx| {
-            if let Some(h) = dlg.save_file().await {
-                let path = h.path().to_path_buf();
-                let _ = this.update(cx, |this, cx| then(this, path, cx));
+            if let Some(file_handle) = dlg.save_file().await {
+                let path = file_handle.path().to_path_buf();
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| then(this, path, cx));
+                }
             }
         })
         .detach();
@@ -77,11 +79,15 @@ impl Workspace {
             };
             for f in files {
                 #[cfg(not(target_family = "wasm"))]
-                let _ = this.update(cx, |this, cx| this.open_path(f.path(), cx));
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| this.open_path(f.path(), cx));
+                }
                 #[cfg(target_family = "wasm")]
                 {
                     let (name, bytes) = (f.file_name(), f.read().await);
-                    let _ = this.update(cx, |this, cx| this.open_bytes(bytes, &name, cx));
+                    if let Some(this) = this.upgrade() {
+                        this.update(cx, |this, cx| this.open_bytes(bytes, &name, cx));
+                    }
                 }
             }
         })

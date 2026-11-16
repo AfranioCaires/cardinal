@@ -157,10 +157,10 @@ impl StrokeStyle {
         ["solid", "dashed", "dotted"][self as usize]
     }
 
-    pub fn parse(s: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         Self::ALL
             .into_iter()
-            .find(|v| v.name() == s)
+            .find(|v| v.name() == text)
             .unwrap_or_default()
     }
 
@@ -197,8 +197,8 @@ impl FillStyle {
         ["hachure", "cross-hatch", "solid"][self as usize]
     }
 
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|v| v.name() == s)
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.name() == text)
     }
 
     pub fn of(extra: &Extra) -> Self {
@@ -314,11 +314,11 @@ pub fn set_schema_prefix(extra: &mut Extra, prefix: String) {
 }
 
 /// Stores `v` under `key`, or removes the setting when `v` is empty.
-pub fn set_or_remove(extra: &mut Extra, key: &str, v: String) {
-    if v.is_empty() {
+pub fn set_or_remove(extra: &mut Extra, key: &str, text: String) {
+    if text.is_empty() {
         extra.remove(key);
     } else {
-        extra.insert(key.into(), v);
+        extra.insert(key.into(), text);
     }
 }
 

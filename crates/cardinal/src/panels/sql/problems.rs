@@ -10,12 +10,12 @@ use gpui::AnyElement;
 impl Workspace {
     pub(super) fn sql_problems(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         ddl: &cardinal_sql::Ddl,
         fixable: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let hov = t.hover;
+        let hov = tokens.hover;
         let n = ddl.problems.len();
         let errors = ddl
             .problems
@@ -24,7 +24,11 @@ impl Workspace {
             .count();
         let open = self.sql_problems_open.unwrap_or(errors > 0);
         let summary = (n > 0).then(|| {
-            let col = if errors > 0 { t.danger } else { t.warning };
+            let col = if errors > 0 {
+                tokens.danger
+            } else {
+                tokens.warning
+            };
             let text = match (errors, n) {
                 (0, n) => tr_n!("sql_panel.warnings", n),
                 (e, n) if e == n => tr!("sql_panel.to_fix", n = n),
@@ -44,14 +48,14 @@ impl Workspace {
                 .gap(px(8.0))
                 .cursor_pointer()
                 .border_b_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .hover(move |s| s.bg(hov))
                 .child(div().size(px(7.0)).rounded_full().bg(col))
                 .child(
                     div()
                         .flex_1()
                         .text_size(px(12.0))
-                        .text_color(t.text)
+                        .text_color(tokens.text)
                         .child(SharedString::from(text)),
                 )
                 .child(ui::icon(
@@ -60,7 +64,7 @@ impl Workspace {
                     } else {
                         gpui_kit_assets::IconName::ChevronDown
                     },
-                    t.text_muted,
+                    tokens.text_muted,
                     13.0,
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -69,21 +73,21 @@ impl Workspace {
                 }))
         });
         let mut problems = div().flex().flex_col().py(px(4.0));
-        for (i, p) in ddl.problems.iter().enumerate().filter(|_| open) {
-            let id = p.element;
-            let col = match p.severity {
-                cardinal_sql::Severity::Error => t.danger,
-                cardinal_sql::Severity::Warning => t.warning,
-                cardinal_sql::Severity::Info => t.text_faint,
+        for (i, problem) in ddl.problems.iter().enumerate().filter(|_| open) {
+            let id = problem.element;
+            let col = match problem.severity {
+                cardinal_sql::Severity::Error => tokens.danger,
+                cardinal_sql::Severity::Warning => tokens.warning,
+                cardinal_sql::Severity::Info => tokens.text_faint,
             };
             let mut fixes = div().flex().flex_wrap().gap(px(4.0)).pt(px(4.0));
             let small = |label: &'static str, key: String| {
-                ui::button(t, SharedString::from(key), label, Kind::Quiet)
+                ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
                     .h(px(22.0))
                     .px(px(7.0))
                     .text_size(px(11.5))
             };
-            match p.fix.clone().filter(|_| fixable) {
+            match problem.fix.clone().filter(|_| fixable) {
                 Some(cardinal_sql::Fix::SetType { field }) => {
                     for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
                         let f = field.clone();
@@ -91,11 +95,11 @@ impl Workspace {
                             cx.listener(move |this, _, _, cx| this.fix_field_type(id, &f, ty, cx)),
                         ));
                     }
-                    let f = field.clone();
+                    let text = field.clone();
                     fixes = fixes.child(
                         small(tr!("sql_panel.other"), format!("fix-{i}-other")).on_click(
                             cx.listener(move |this, _, window, cx| {
-                                this.show_field(id, &f, window, cx)
+                                this.show_field(id, &text, window, cx)
                             }),
                         ),
                     );
@@ -155,8 +159,8 @@ impl Workspace {
                             .flex()
                             .flex_col()
                             .text_size(px(12.0))
-                            .text_color(t.text)
-                            .child(SharedString::from(p.message.clone()))
+                            .text_color(tokens.text)
+                            .child(SharedString::from(problem.message.clone()))
                             .child(fixes),
                     ),
             );
@@ -167,7 +171,7 @@ impl Workspace {
                     .px(px(12.0))
                     .py(px(6.0))
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(tr!("sql_panel.logical_only_hint")),
             );
         }
@@ -179,7 +183,7 @@ impl Workspace {
                 .id("sql-problems")
                 .overflow_y_scrollbar()
                 .border_b_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .child(problems)
                 .into_any_element()
         });

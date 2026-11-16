@@ -28,8 +28,9 @@ pub fn find(id: &str) -> Option<&'static ServiceIcon> {
 }
 
 /// The service `e` is bound to: the icon it shows, when bundled.
-pub fn bound(e: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
-    e.extra
+pub fn bound(element: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
+    element
+        .extra
         .get(cardinal_core::extra::ICON)
         .and_then(|id| find(id))
 }
@@ -89,9 +90,9 @@ impl ServiceIcon {
 
 /// A copy of `d` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
 /// reading the file back restores them.
-pub fn drawio_ready(d: &cardinal_core::Diagram) -> cardinal_core::Diagram {
+pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;
-    let mut out = d.clone();
+    let mut out = diagram.clone();
     for e in &mut out.elements {
         let bare = matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE);
         let Some(icon) = bound(e).filter(|_| bare) else {
@@ -135,22 +136,23 @@ mod tests {
     #[test]
     fn icons_survive_a_draw_io_round_trip_and_carry_their_picture() {
         use cardinal_core::{edit, extra, shapes, Diagram, DiagramKind, Point};
-        let mut d = Diagram::new(DiagramKind::SystemDesign, "icons");
+        let mut diagram = Diagram::new(DiagramKind::SystemDesign, "icons");
         let def = shapes::def(cardinal_core::shapes::ICON_SHAPE).unwrap();
-        let id = edit::create_shape(&mut d, def, Point::new(100.0, 100.0));
-        d.get_mut(id)
+        let id = edit::create_shape(&mut diagram, def, Point::new(100.0, 100.0));
+        diagram
+            .get_mut(id)
             .unwrap()
             .extra
             .insert(extra::ICON.into(), "aws/ec2".into());
-        let xml = cardinal_drawio::write(&[("icons", &drawio_ready(&d))]);
+        let xml = cardinal_drawio::write(&[("icons", &drawio_ready(&diagram))]);
         assert!(xml.contains("image=data:image/svg+xml,"));
         let back = cardinal_drawio::read(&xml).unwrap();
-        let e = &back[0].diagram.elements[0];
+        let element = &back[0].diagram.elements[0];
         assert!(
-            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE)
+            matches!(&element.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE)
         );
         assert_eq!(
-            e.extra.get(extra::ICON).map(String::as_str),
+            element.extra.get(extra::ICON).map(String::as_str),
             Some("aws/ec2")
         );
     }
@@ -158,22 +160,23 @@ mod tests {
     #[test]
     fn a_bound_shape_keeps_its_shape_and_service_through_draw_io() {
         use cardinal_core::{edit, extra, shapes, Diagram, DiagramKind, Point};
-        let mut d = Diagram::new(DiagramKind::SystemDesign, "bound");
+        let mut diagram = Diagram::new(DiagramKind::SystemDesign, "bound");
         let id = edit::create_shape(
-            &mut d,
+            &mut diagram,
             shapes::def("sys_bucket").unwrap(),
             Point::new(0.0, 0.0),
         );
-        d.get_mut(id)
+        diagram
+            .get_mut(id)
             .unwrap()
             .extra
             .insert(extra::ICON.into(), "aws/s3".into());
-        let xml = cardinal_drawio::write(&[("bound", &drawio_ready(&d))]);
+        let xml = cardinal_drawio::write(&[("bound", &drawio_ready(&diagram))]);
         let back = cardinal_drawio::read(&xml).unwrap();
-        let e = &back[0].diagram.elements[0];
+        let element = &back[0].diagram.elements[0];
         assert!(
-            matches!(&e.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_bucket")
+            matches!(&element.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_bucket")
         );
-        assert_eq!(bound(e).map(|i| i.id), Some("aws/s3"));
+        assert_eq!(bound(element).map(|i| i.id), Some("aws/s3"));
     }
 }

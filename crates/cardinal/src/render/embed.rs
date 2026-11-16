@@ -15,14 +15,14 @@ pub struct Payload {
 
 impl Payload {
     /// Both forms of `d`, as a project holding that one model.
-    pub fn of(d: &Diagram) -> Self {
-        let mut project = Project::new(d.name.clone());
-        project.add_model(d.clone());
+    pub fn of(diagram: &Diagram) -> Self {
+        let mut project = Project::new(diagram.name.clone());
+        project.add_model(diagram.clone());
         Self {
             native: cardinal_core::format::write(&project).unwrap_or_default(),
             drawio: cardinal_drawio::write(&[(
-                d.name.as_str(),
-                &crate::render::services::drawio_ready(d),
+                diagram.name.as_str(),
+                &crate::render::services::drawio_ready(diagram),
             )]),
         }
     }
@@ -58,9 +58,9 @@ pub fn extract(bytes: &[u8]) -> Option<Embedded> {
 }
 
 /// Percent-encodes `s` the way JavaScript's `encodeURIComponent` does, which is how draw.io stores text in PNG chunks.
-fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
+fn percent_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
         let keep = b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b);
         if keep {
             out.push(b as char);
@@ -72,13 +72,13 @@ fn percent_encode(s: &str) -> String {
 }
 
 /// Reverses [`percent_encode`]; malformed escapes are kept as they are.
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         let hex = (bytes[i] == b'%')
-            .then(|| s.get(i + 1..i + 3))
+            .then(|| text.get(i + 1..i + 3))
             .flatten()
             .and_then(|h| u8::from_str_radix(h, 16).ok());
         match hex {
@@ -137,7 +137,7 @@ fn chunks(png: &[u8]) -> Vec<(&[u8], &[u8])> {
 }
 
 /// `png` with the payload added as two `tEXt` chunks right after the header. Returns `png` unchanged when it has no header.
-pub fn png_embed(png: &[u8], p: &Payload) -> Vec<u8> {
+pub fn png_embed(png: &[u8], payload: &Payload) -> Vec<u8> {
     let Some((kind, data)) = chunks(png).first().copied() else {
         return png.to_vec();
     };
@@ -146,8 +146,8 @@ pub fn png_embed(png: &[u8], p: &Payload) -> Vec<u8> {
     }
     let split = PNG_SIGNATURE.len() + 12 + data.len();
     let mut out = png[..split].to_vec();
-    out.extend(text_chunk(DRAWIO_KEY, &percent_encode(&p.drawio)));
-    out.extend(text_chunk(NATIVE_KEY, &percent_encode(&p.native)));
+    out.extend(text_chunk(DRAWIO_KEY, &percent_encode(&payload.drawio)));
+    out.extend(text_chunk(NATIVE_KEY, &percent_encode(&payload.native)));
     out.extend_from_slice(&png[split..]);
     out
 }
@@ -173,8 +173,8 @@ fn png_extract(png: &[u8]) -> Option<Embedded> {
 }
 
 /// Escapes `s` for an XML attribute or text node, newlines included so attribute values keep them.
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
+fn xml_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -199,10 +199,10 @@ fn xml_unescape(s: &str) -> String {
             _ => None,
         };
         let numeric = || {
-            let n = entity.strip_prefix('#')?;
-            let code = match n.strip_prefix(['x', 'X']) {
+            let text = entity.strip_prefix('#')?;
+            let code = match text.strip_prefix(['x', 'X']) {
                 Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => n.parse().ok()?,
+                None => text.parse().ok()?,
             };
             char::from_u32(code)
         };
@@ -222,12 +222,12 @@ fn xml_unescape(s: &str) -> String {
 }
 
 /// The attribute and element that put the payload into an SVG: `content` on the root, which draw.io opens, and a `metadata` element for Cardinal.
-pub fn svg_parts(p: &Payload) -> (String, String) {
+pub fn svg_parts(payload: &Payload) -> (String, String) {
     (
-        format!(" content=\"{}\"", xml_escape(&p.drawio)),
+        format!(" content=\"{}\"", xml_escape(&payload.drawio)),
         format!(
             "<metadata id=\"{NATIVE_KEY}\">{}</metadata>\n",
-            xml_escape(&p.native)
+            xml_escape(&payload.native)
         ),
     )
 }
@@ -262,32 +262,35 @@ mod tests {
     #[test]
     fn percent_encoding_round_trips_and_matches_encode_uri_component() {
         assert_eq!(percent_encode("a b<é>"), "a%20b%3C%C3%A9%3E");
-        let s = "plain (ok) 100% \"quoted\" ção";
-        assert_eq!(percent_decode(&percent_encode(s)), s);
+        let text = "plain (ok) 100% \"quoted\" ção";
+        assert_eq!(percent_decode(&percent_encode(text)), text);
     }
 
     #[test]
     fn an_exported_selection_opens_again_with_only_what_was_selected() {
         use crate::render::export::{png_with, svg_with, ImageOptions};
         use cardinal_core::{DiagramKind, ElementKind, Rect};
-        let mut d = Diagram::new(DiagramKind::Conceptual, "shop");
-        let order = d.add(
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "shop");
+        let order = diagram.add(
             ElementKind::Entity,
             Rect::new(0.0, 0.0, 100.0, 40.0),
             "Order",
         );
-        d.add(
+        diagram.add(
             ElementKind::Entity,
             Rect::new(200.0, 0.0, 100.0, 40.0),
             "Client",
         );
-        let o = ImageOptions {
+        let image_options = ImageOptions {
             only: vec![order],
             transparent: true,
             embed: true,
         };
-        let svg = svg_with(&d, &o).into_bytes();
-        for (file, bytes) in [("a.png", png_with(&d, &o, 1.0).unwrap()), ("a.svg", svg)] {
+        let svg = svg_with(&diagram, &image_options).into_bytes();
+        for (file, bytes) in [
+            ("a.png", png_with(&diagram, &image_options, 1.0).unwrap()),
+            ("a.svg", svg),
+        ] {
             let docs = crate::io::open_bytes(bytes, file, None, &mut 0).unwrap();
             let texts: Vec<&str> = docs[0]
                 .diagram
@@ -298,7 +301,7 @@ mod tests {
             assert_eq!(texts, ["Order"], "{file}");
             assert!(docs[0].path.is_none());
         }
-        let plain = png_with(&d, &ImageOptions::default(), 1.0).unwrap();
+        let plain = png_with(&diagram, &ImageOptions::default(), 1.0).unwrap();
         assert!(crate::io::open_bytes(plain, "b.png", None, &mut 0).is_err());
     }
 
@@ -320,7 +323,7 @@ mod tests {
         png.extend(crc32(&[b"IEND"]).to_be_bytes());
         let p = payload();
         let out = png_embed(&png, &p);
-        assert_eq!(extract(&out), Some(Embedded::Native(p.native.clone())));
+        assert_eq!(extract(&out), Some(Embedded::Native(p.native)));
         let kinds: Vec<&[u8]> = chunks(&out).into_iter().map(|(k, _)| k).collect();
         assert_eq!(kinds, [b"IHDR", b"tEXt", b"tEXt", b"IEND"]);
         assert_eq!(extract(&png), None);
@@ -338,7 +341,7 @@ mod tests {
         let drawio_only = format!("<?xml version=\"1.0\"?>\n<svg{attr}><rect/></svg>");
         assert_eq!(
             extract(drawio_only.as_bytes()),
-            Some(Embedded::Drawio(p.drawio.clone()))
+            Some(Embedded::Drawio(p.drawio))
         );
         assert_eq!(extract(b"<svg><rect/></svg>"), None);
     }

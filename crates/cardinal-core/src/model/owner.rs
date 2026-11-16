@@ -48,32 +48,38 @@ impl Layer {
 
 impl Diagram {
     /// Position of `e`'s layer in [`Diagram::layers`]. Elements without a layer, or on one that no longer exists, are on the first.
-    pub fn layer_index(&self, e: &Element) -> usize {
-        e.layer
+    pub fn layer_index(&self, element: &Element) -> usize {
+        element
+            .layer
             .and_then(|l| self.layers.iter().position(|x| x.id == l))
             .unwrap_or(0)
     }
 
-    fn layer_of(&self, e: &Element) -> Option<&Layer> {
-        self.layers.get(self.layer_index(e))
+    fn layer_of(&self, element: &Element) -> Option<&Layer> {
+        self.layers.get(self.layer_index(element))
     }
 
     /// Whether `e` is drawn, which it is unless its layer is hidden or it sits in a folded mind map branch.
-    pub fn shown(&self, e: &Element) -> bool {
-        !self.layer_of(e).is_some_and(|l| l.hidden) && !crate::extra::folded(&e.extra)
+    pub fn shown(&self, element: &Element) -> bool {
+        !self.layer_of(element).is_some_and(|l| l.hidden) && !crate::extra::folded(&element.extra)
     }
 
     /// Whether the canvas may pick `e`: drawn, not locked itself and not on a locked layer.
-    pub fn pickable(&self, e: &Element) -> bool {
-        !e.locked
-            && !crate::extra::folded(&e.extra)
-            && self.layer_of(e).is_none_or(|l| !l.hidden && !l.locked)
+    pub fn pickable(&self, element: &Element) -> bool {
+        !element.locked
+            && !crate::extra::folded(&element.extra)
+            && self
+                .layer_of(element)
+                .is_none_or(|l| !l.hidden && !l.locked)
     }
 
     /// Whether a marquee or Select All takes `e` on its own: [pickable](Self::pickable), and neither a cardinality
     /// label (it goes with its line) nor a group (its members are taken instead).
-    pub fn selectable(&self, e: &Element) -> bool {
-        !matches!(e.kind, ElementKind::Cardinality(_) | ElementKind::Group) && self.pickable(e)
+    pub fn selectable(&self, element: &Element) -> bool {
+        !matches!(
+            element.kind,
+            ElementKind::Cardinality(_) | ElementKind::Group
+        ) && self.pickable(element)
     }
 
     /// One above the highest layer id.
@@ -84,14 +90,16 @@ impl Diagram {
     /// `id` followed by its owner, its owner's owner and so on.
     pub fn owner_path(&self, id: ElementId) -> Vec<ElementId> {
         let mut path = vec![id];
+        let mut current = id;
         while path.len() < MAX_DEPTH {
-            let Some(next) = self.get(*path.last().unwrap()).and_then(|e| e.owner) else {
+            let Some(next) = self.get(current).and_then(|e| e.owner) else {
                 break;
             };
             if path.contains(&next) {
                 break;
             }
             path.push(next);
+            current = next;
         }
         path
     }
@@ -181,10 +189,10 @@ impl Diagram {
             .then(|| owners.into_iter().next().flatten())
             .flatten();
         let id = self.next_id();
-        let mut g = Element::new(id, ElementKind::Group, Rect::default(), "");
-        g.owner = shared;
-        g.layer = self.elements[first].layer;
-        self.elements.insert(first, g);
+        let mut element = Element::new(id, ElementKind::Group, Rect::default(), "");
+        element.owner = shared;
+        element.layer = self.elements[first].layer;
+        self.elements.insert(first, element);
         for e in self.elements.iter_mut().filter(|e| members.contains(&e.id)) {
             e.owner = Some(id);
         }
@@ -201,8 +209,12 @@ impl Diagram {
             .map(|e| (e.id, e.owner))
             .collect();
         let mut freed = Vec::new();
-        for (g, up) in &groups {
-            for e in self.elements.iter_mut().filter(|e| e.owner == Some(*g)) {
+        for (element_id, up) in &groups {
+            for e in self
+                .elements
+                .iter_mut()
+                .filter(|e| e.owner == Some(*element_id))
+            {
                 e.owner = *up;
                 freed.push(e.id);
             }
@@ -221,30 +233,33 @@ impl Diagram {
             .filter(|e| matches!(e.kind, ElementKind::Group))
             .map(|e| (self.owner_path(e.id).len(), e.id))
             .collect();
-        groups.sort_by(|a, b| b.0.cmp(&a.0));
+        groups.sort_by_key(|g| std::cmp::Reverse(g.0));
         let mut empty = Vec::new();
-        for (_, g) in groups {
+        for (_, element_id) in groups {
             let around = self
                 .elements
                 .iter()
-                .filter(|e| e.owner == Some(g) && !e.kind.is_line())
+                .filter(|e| e.owner == Some(element_id) && !e.kind.is_line())
                 .map(drawn_bounds)
                 .reduce(|a, b| a.union(&b));
-            match (around, self.get_mut(g)) {
+            match (around, self.get_mut(element_id)) {
                 (Some(r), Some(e)) => e.bounds = r,
-                _ => empty.push(g),
+                _ => empty.push(element_id),
             }
         }
         self.elements.retain(|e| !empty.contains(&e.id));
     }
 
     /// The topmost shown container whose box holds `p`, ignoring the elements in `skip`.
-    pub fn container_at(&self, p: Point, skip: &HashSet<ElementId>) -> Option<ElementId> {
+    pub fn container_at(&self, point: Point, skip: &HashSet<ElementId>) -> Option<ElementId> {
         self.elements
             .iter()
             .rev()
             .find(|e| {
-                e.container && !skip.contains(&e.id) && self.shown(e) && drawn_bounds(e).contains(p)
+                e.container
+                    && !skip.contains(&e.id)
+                    && self.shown(e)
+                    && drawn_bounds(e).contains(point)
             })
             .map(|e| e.id)
     }
@@ -273,13 +288,13 @@ impl Diagram {
             if target == e.owner {
                 continue;
             }
-            if let Some(e) = self.get_mut(id) {
-                e.owner = target;
+            if let Some(element) = self.get_mut(id) {
+                element.owner = target;
             }
-            if let Some(t) = target {
+            if let Some(element_id) = target {
                 let mut lift = vec![id];
                 lift.extend(self.held_by(&[id]));
-                self.raise_above(&lift, t);
+                self.raise_above(&lift, element_id);
             }
         }
     }
@@ -309,70 +324,70 @@ mod tests {
     use crate::DiagramKind;
 
     fn sheet() -> (Diagram, ElementId, ElementId, ElementId) {
-        let mut d = Diagram::new(DiagramKind::Free, "t");
-        let a = d.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
-        let b = d.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
-        let c = d.add(ElementKind::Text, Rect::new(100.0, 0.0, 10.0, 10.0), "c");
-        (d, a, b, c)
+        let mut diagram = Diagram::new(DiagramKind::Free, "t");
+        let a = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 10.0, 10.0), "a");
+        let b = diagram.add(ElementKind::Text, Rect::new(20.0, 0.0, 10.0, 10.0), "b");
+        let element_id = diagram.add(ElementKind::Text, Rect::new(100.0, 0.0, 10.0, 10.0), "c");
+        (diagram, a, b, element_id)
     }
 
     #[test]
     fn groups_fit_their_members_and_clicks_go_in_one_level_at_a_time() {
-        let (mut d, a, b, c) = sheet();
-        let inner = d.group(&[a, b]).unwrap();
+        let (mut diagram, a, b, element_id) = sheet();
+        let inner = diagram.group(&[a, b]).unwrap();
         assert_eq!(
-            d.get(inner).unwrap().bounds,
+            diagram.get(inner).unwrap().bounds,
             Rect::new(0.0, 0.0, 30.0, 10.0)
         );
-        let outer = d.group(&[inner, c]).unwrap();
-        assert_eq!(d.pick_target(a, &[]), outer);
-        assert_eq!(d.pick_target(a, &[outer]), inner);
-        assert_eq!(d.pick_target(a, &[inner]), a);
-        assert_eq!(d.pick_target(c, &[outer]), c);
-        assert_eq!(d.held_by(&[outer]).len(), 4);
+        let outer = diagram.group(&[inner, element_id]).unwrap();
+        assert_eq!(diagram.pick_target(a, &[]), outer);
+        assert_eq!(diagram.pick_target(a, &[outer]), inner);
+        assert_eq!(diagram.pick_target(a, &[inner]), a);
+        assert_eq!(diagram.pick_target(element_id, &[outer]), element_id);
+        assert_eq!(diagram.held_by(&[outer]).len(), 4);
     }
 
     #[test]
     fn ungrouping_hands_members_to_the_outer_group_and_empty_groups_vanish() {
-        let (mut d, a, b, c) = sheet();
-        let inner = d.group(&[a, b]).unwrap();
-        let outer = d.group(&[inner, c]).unwrap();
-        d.ungroup(&[inner]);
-        assert_eq!(d.get(a).unwrap().owner, Some(outer));
-        d.remove(&[a, b, c]);
-        d.refit_groups();
-        assert!(d.get(outer).is_none());
+        let (mut diagram, a, b, element_id) = sheet();
+        let inner = diagram.group(&[a, b]).unwrap();
+        let outer = diagram.group(&[inner, element_id]).unwrap();
+        diagram.ungroup(&[inner]);
+        assert_eq!(diagram.get(a).unwrap().owner, Some(outer));
+        diagram.remove(&[a, b, element_id]);
+        diagram.refit_groups();
+        assert!(diagram.get(outer).is_none());
     }
 
     #[test]
     fn dropping_into_a_container_adopts_and_raises_and_leaving_releases() {
-        let (mut d, a, b, _) = sheet();
-        let frame = d.add(
+        let (mut diagram, a, element_id, _) = sheet();
+        let frame = diagram.add(
             ElementKind::Text,
             Rect::new(-10.0, -10.0, 60.0, 40.0),
             "frame",
         );
-        d.get_mut(frame).unwrap().container = true;
-        d.adopt(&[a, b]);
-        assert_eq!(d.get(a).unwrap().owner, Some(frame));
-        let order: Vec<ElementId> = d.elements.iter().map(|e| e.id).collect();
+        diagram.get_mut(frame).unwrap().container = true;
+        diagram.adopt(&[a, element_id]);
+        assert_eq!(diagram.get(a).unwrap().owner, Some(frame));
+        let order: Vec<ElementId> = diagram.elements.iter().map(|e| e.id).collect();
         assert!(order.iter().position(|x| *x == frame) < order.iter().position(|x| *x == a));
-        d.get_mut(a).unwrap().bounds = Rect::new(500.0, 0.0, 10.0, 10.0);
-        d.adopt(&[a]);
-        assert_eq!(d.get(a).unwrap().owner, None);
-        d.remove(&[frame]);
-        assert!(d.get(b).is_none());
+        diagram.get_mut(a).unwrap().bounds = Rect::new(500.0, 0.0, 10.0, 10.0);
+        diagram.adopt(&[a]);
+        assert_eq!(diagram.get(a).unwrap().owner, None);
+        diagram.remove(&[frame]);
+        assert!(diagram.get(element_id).is_none());
     }
 
     #[test]
     fn hidden_and_locked_layers_stop_picking() {
-        let (mut d, a, _, _) = sheet();
+        let (mut diagram, element_id, _, _) = sheet();
         let mut top = Layer::new(LayerId(2), "top");
         top.locked = true;
-        d.layers = vec![Layer::new(LayerId(1), "base"), top];
-        d.get_mut(a).unwrap().layer = Some(LayerId(2));
-        let e = d.get(a).unwrap();
-        assert!(d.shown(e) && !d.pickable(e));
-        assert_eq!(d.layer_index(e), 1);
+        diagram.layers = vec![Layer::new(LayerId(1), "base"), top];
+        diagram.get_mut(element_id).unwrap().layer = Some(LayerId(2));
+        let element = diagram.get(element_id).unwrap();
+        assert!(diagram.shown(element) && !diagram.pickable(element));
+        assert_eq!(diagram.layer_index(element), 1);
     }
 }

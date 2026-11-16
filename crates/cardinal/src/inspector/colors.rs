@@ -53,19 +53,19 @@ impl Slot {
         }
     }
 
-    pub(crate) fn get(self, s: &Style) -> Option<Color> {
+    pub(crate) fn get(self, style: &Style) -> Option<Color> {
         match self {
-            Slot::Fill => s.fill,
-            Slot::Border => s.border,
-            Slot::Text => s.text_color,
+            Slot::Fill => style.fill,
+            Slot::Border => style.border,
+            Slot::Text => style.text_color,
         }
     }
 
-    fn set(self, s: &mut Style, c: Option<Color>) {
+    fn set(self, style: &mut Style, c: Option<Color>) {
         match self {
-            Slot::Fill => s.fill = c,
-            Slot::Border => s.border = c,
-            Slot::Text => s.text_color = c,
+            Slot::Fill => style.fill = c,
+            Slot::Border => style.border = c,
+            Slot::Text => style.text_color = c,
         }
     }
 
@@ -89,14 +89,14 @@ impl Slot {
 }
 
 /// `c` as `#RRGGBB`.
-pub(crate) fn to_hex(c: Color) -> String {
-    format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2)
+pub(crate) fn to_hex(color: Color) -> String {
+    format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2)
 }
 
 /// Reads `#RGB` or `#RRGGBB`, with or without the `#`.
 pub(crate) fn parse_hex(s: &str) -> Option<Color> {
-    let s = s.trim().trim_start_matches('#');
-    let digits: Vec<u8> = s
+    let text = s.trim().trim_start_matches('#');
+    let digits: Vec<u8> = text
         .chars()
         .map(|c| c.to_digit(16).map(|d| d as u8))
         .collect::<Option<_>>()?;
@@ -107,15 +107,15 @@ pub(crate) fn parse_hex(s: &str) -> Option<Color> {
     }
 }
 
-pub(crate) fn rgba(c: Color) -> Rgba {
-    gpui::rgb(u32::from(c.0) << 16 | u32::from(c.1) << 8 | u32::from(c.2))
+pub(crate) fn rgba(color: Color) -> Rgba {
+    gpui::rgb(u32::from(color.0) << 16 | u32::from(color.1) << 8 | u32::from(color.2))
 }
 
 /// A color swatch of `size` pixels: round when `round`, a rounded square otherwise.
 ///
 /// `fill` is drawn inside an outline of `edge`; `None` is the theme default, shown crossed out. `on` rings it in the accent.
 pub(crate) fn swatch(
-    t: &Tokens,
+    tokens: &Tokens,
     id: impl Into<SharedString>,
     fill: Option<Color>,
     edge: Option<Color>,
@@ -123,7 +123,7 @@ pub(crate) fn swatch(
     size: f32,
     round: bool,
 ) -> Stateful<Div> {
-    let accent = t.accent;
+    let accent = tokens.accent;
     let radius = if round { size / 2.0 } else { 5.0 };
     let face = div()
         .size(px(size))
@@ -131,14 +131,14 @@ pub(crate) fn swatch(
         .flex()
         .items_center()
         .justify_center()
-        .border_color(edge.map_or(t.hairline_strong, rgba))
+        .border_color(edge.map_or(tokens.hairline_strong, rgba))
         .when(edge.is_some(), |d| d.border_2())
         .when(edge.is_none(), |d| d.border_1())
         .when_some(fill, |d, c| d.bg(rgba(c)))
         .when(fill.is_none() && edge.is_none(), |d| {
             d.child(crate::ui::icon(
                 gpui_kit_assets::IconName::X,
-                t.text_muted,
+                tokens.text_muted,
                 size * 0.55,
             ))
         });
@@ -161,8 +161,8 @@ impl Workspace {
     /// The style of the first selected element and whether it is a line, or `None` without a selection.
     pub(crate) fn selection_style(&self) -> Option<(Style, bool)> {
         let doc = self.doc()?;
-        let e = doc.selection.iter().find_map(|id| doc.diagram.get(*id))?;
-        Some((e.style.clone(), e.line().is_some()))
+        let element = doc.selection.iter().find_map(|id| doc.diagram.get(*id))?;
+        Some((element.style.clone(), element.line().is_some()))
     }
 
     /// Runs `f` on the style of every selected element, as one undoable edit.
@@ -172,8 +172,8 @@ impl Workspace {
         };
         self.edit_doc(cardinal_i18n::tr!("inspector.edit.colors"), cx, move |d| {
             for id in &ids {
-                if let Some(e) = d.get_mut(*id) {
-                    f(&mut e.style);
+                if let Some(element) = d.get_mut(*id) {
+                    f(&mut element.style);
                 }
             }
         });

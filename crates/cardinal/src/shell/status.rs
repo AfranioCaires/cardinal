@@ -9,7 +9,11 @@ use crate::theme::{self, Tokens, STATUS_H};
 
 impl Workspace {
     /// Renders the bar. A status message disappears after 8 seconds, except errors, which stay until replaced.
-    pub(crate) fn render_status(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_status(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let doc = self.doc();
         let mut left = div()
             .flex()
@@ -22,20 +26,20 @@ impl Workspace {
                 div()
                     .flex_none()
                     .whitespace_nowrap()
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(SharedString::from(d.diagram.kind.label().to_string())),
             );
-            if let Some(l) = &d.imported {
+            if let Some(import_origin) = &d.imported {
                 left = left.child(
                     div()
                         .flex_none()
                         .whitespace_nowrap()
                         .px(px(6.0))
                         .rounded(px(3.0))
-                        .bg(t.accent_wash)
-                        .text_color(t.accent_text)
+                        .bg(tokens.accent_wash)
+                        .text_color(tokens.accent_text)
                         .text_size(px(11.0))
-                        .child(SharedString::from(l.label.clone())),
+                        .child(SharedString::from(import_origin.label.clone())),
                 );
             }
             let n = d.selection.len();
@@ -71,7 +75,7 @@ impl Workspace {
                 left = left.child(
                     div()
                         .min_w(px(0.0))
-                        .text_color(t.text_muted)
+                        .text_color(tokens.text_muted)
                         .truncate()
                         .child(SharedString::from(label)),
                 );
@@ -80,9 +84,9 @@ impl Workspace {
         if let Some((msg, tone, at)) = &self.status {
             if at.elapsed() < Duration::from_secs(8) || *tone == Tone::Error {
                 let col = match tone {
-                    Tone::Error => t.danger,
-                    Tone::Ok => t.success,
-                    Tone::Info => t.text,
+                    Tone::Error => tokens.danger,
+                    Tone::Ok => tokens.success,
+                    Tone::Info => tokens.text,
                 };
                 left = left.child(
                     div()
@@ -97,13 +101,15 @@ impl Workspace {
         if let Some(d) = doc {
             if let Some(at) = self.last_autosave.filter(|_| d.dirty) {
                 let secs = at.elapsed().as_secs();
-                right = right.child(div().text_color(t.text_muted).child(SharedString::from(
-                    if secs < 60 {
-                        tr!("shell.backup_now").to_string()
-                    } else {
-                        tr!("shell.backup_ago", n = secs / 60)
-                    },
-                )));
+                right = right.child(
+                    div()
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(if secs < 60 {
+                            tr!("shell.backup_now").to_string()
+                        } else {
+                            tr!("shell.backup_ago", n = secs / 60)
+                        })),
+                );
             }
             let count = d
                 .diagram
@@ -113,10 +119,10 @@ impl Workspace {
                 .count();
             right = right.child(
                 div()
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(SharedString::from(tr_n!("shell.elements", count))),
             );
-            let hov = t.hover;
+            let hov = tokens.hover;
             let snap_on = !self.settings.snap_off;
             right = right.child(
                 div()
@@ -129,10 +135,18 @@ impl Workspace {
                     .rounded(px(4.0))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
-                    .text_color(if snap_on { t.accent_text } else { t.text_muted })
+                    .text_color(if snap_on {
+                        tokens.accent_text
+                    } else {
+                        tokens.text_muted
+                    })
                     .child(crate::ui::icon(
                         gpui_kit_assets::IconName::Magnet,
-                        if snap_on { t.accent_text } else { t.text_faint },
+                        if snap_on {
+                            tokens.accent_text
+                        } else {
+                            tokens.text_faint
+                        },
                         12.0,
                     ))
                     .child(if snap_on {
@@ -158,7 +172,7 @@ impl Workspace {
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
                     .font_family(theme::MONO_FONT)
-                    .text_color(t.text)
+                    .text_color(tokens.text)
                     .tooltip(|w, cx| {
                         gpui_component::tooltip::Tooltip::new(tr!("shell.fit_tip")).build(w, cx)
                     })
@@ -174,9 +188,9 @@ impl Workspace {
             .justify_between()
             .gap(px(12.0))
             .px(px(10.0))
-            .bg(t.chrome)
+            .bg(tokens.chrome)
             .border_t_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .text_size(px(11.5))
             .child(left)
             .child(right)

@@ -137,7 +137,7 @@ impl Workspace {
     /// Renders the side area with its tabs and the active panel, or only a reopen button when it is hidden.
     pub fn render_side(
         &mut self,
-        t: &Tokens,
+        tokens: &Tokens,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -151,7 +151,7 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .child(
-                    ui::icon_button(t, "side-show", IconName::PanelRight, false)
+                    ui::icon_button(tokens, "side-show", IconName::PanelRight, false)
                         .tooltip(|w, cx| {
                             gpui_component::tooltip::Tooltip::new(tr!("side.show_panel"))
                                 .build(w, cx)
@@ -178,7 +178,7 @@ impl Workspace {
             .filter(|s| s.fits(kind) && !matches!(s, Side::Comments | Side::Layers));
         for side in text_tabs {
             let active = side == shown;
-            let hov = t.hover;
+            let hov = tokens.hover;
             tabs = tabs.child(
                 div()
                     .id(SharedString::from(format!("side-{side:?}")))
@@ -192,11 +192,15 @@ impl Workspace {
                     .rounded_t(px(4.0))
                     .border_b_2()
                     .border_color(if active {
-                        t.accent
+                        tokens.accent
                     } else {
                         gpui::transparent_black().into()
                     })
-                    .text_color(if active { t.text } else { t.text_muted })
+                    .text_color(if active {
+                        tokens.text
+                    } else {
+                        tokens.text_muted
+                    })
                     .when(!active, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.side = side;
@@ -213,7 +217,7 @@ impl Workspace {
             .pl(px(8.0))
             .pr(px(4.0))
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(tabs)
             .child(
                 div()
@@ -223,18 +227,20 @@ impl Workspace {
                     .items_center()
                     .gap(px(2.0))
                     .child(
-                        ui::icon_button(t, "side-layers", IconName::Layers, shown == Side::Layers)
-                            .tooltip(|w, cx| {
-                                gpui_component::tooltip::Tooltip::new(tr!("side.layers"))
-                                    .build(w, cx)
-                            })
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.toggle_side(Side::Layers, cx)),
-                            ),
+                        ui::icon_button(
+                            tokens,
+                            "side-layers",
+                            IconName::Layers,
+                            shown == Side::Layers,
+                        )
+                        .tooltip(|w, cx| {
+                            gpui_component::tooltip::Tooltip::new(tr!("side.layers")).build(w, cx)
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side(Side::Layers, cx))),
                     )
                     .child(
                         ui::icon_button(
-                            t,
+                            tokens,
                             "side-comments",
                             IconName::MessageSquare,
                             shown == Side::Comments,
@@ -247,7 +253,7 @@ impl Workspace {
                         ),
                     )
                     .child(
-                        ui::icon_button(t, "side-hide", IconName::PanelRightClose, false)
+                        ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
                             .tooltip(|w, cx| {
                                 gpui_component::tooltip::Tooltip::new(tr!("side.hide_panel"))
                                     .build(w, cx)
@@ -256,7 +262,7 @@ impl Workspace {
                     ),
             );
         let width = self.side_width();
-        let hairline = t.hairline_strong;
+        let hairline = tokens.hairline_strong;
         let handle = div()
             .id("side-resize")
             .absolute()
@@ -275,12 +281,12 @@ impl Workspace {
                 }),
             );
         let body = match shown {
-            Side::Inspector => self.render_inspector(t, window, cx).into_any_element(),
-            Side::Check => self.render_check(t, cx).into_any_element(),
-            Side::Sql => self.render_sql(t, cx).into_any_element(),
-            Side::Text => self.render_text(t, window, cx).into_any_element(),
-            Side::Comments => self.render_comments(t, window, cx).into_any_element(),
-            Side::Layers => self.render_layers(t, cx).into_any_element(),
+            Side::Inspector => self.render_inspector(tokens, window, cx).into_any_element(),
+            Side::Check => self.render_check(tokens, cx).into_any_element(),
+            Side::Sql => self.render_sql(tokens, cx).into_any_element(),
+            Side::Text => self.render_text(tokens, window, cx).into_any_element(),
+            Side::Comments => self.render_comments(tokens, window, cx).into_any_element(),
+            Side::Layers => self.render_layers(tokens, cx).into_any_element(),
         };
         div()
             .relative()
@@ -289,9 +295,9 @@ impl Workspace {
             .h_full()
             .flex()
             .flex_col()
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_l_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(tabs)
             .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body))
             .child(handle)

@@ -18,29 +18,29 @@ fn is_body(c: char) -> bool {
 }
 
 /// Splits a node id off the start of `s`. A `-` belongs to the id only when a letter, digit or `_` follows it.
-pub(super) fn id(s: &str) -> (&str, &str) {
+pub(super) fn id(text: &str) -> (&str, &str) {
     let mut end = 0;
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    for (i, c) in s.char_indices() {
-        let dash_in_id = c == '-' && s[i + 1..].chars().next().is_some_and(word);
+    for (i, c) in text.char_indices() {
+        let dash_in_id = c == '-' && text[i + 1..].chars().next().is_some_and(word);
         if !(word(c) || dash_in_id) {
             break;
         }
         end = i + c.len_utf8();
     }
-    s.split_at(end)
+    text.split_at(end)
 }
 
 /// Reads a bracketed label at the start of `s`: `(label, form index, rest)`.
 ///
 /// Longer openers win (`((` over `(`); among forms sharing an opener, the closer found first wins. An
 /// unquoted label may not contain the last character of its own closer.
-pub(super) fn shape(s: &str) -> Option<(String, usize, &str)> {
+pub(super) fn shape(text: &str) -> Option<(String, usize, &str)> {
     let mut opens: Vec<&str> = FORMS.iter().map(|f| f.open).collect();
     opens.sort_by_key(|o| std::cmp::Reverse(o.len()));
     opens.dedup();
-    for open in opens.into_iter().filter(|o| s.starts_with(*o)) {
-        let inner = &s[open.len()..];
+    for open in opens.into_iter().filter(|o| text.starts_with(*o)) {
+        let inner = &text[open.len()..];
         let best = FORMS
             .iter()
             .enumerate()
@@ -57,15 +57,15 @@ pub(super) fn shape(s: &str) -> Option<(String, usize, &str)> {
 /// Finds `close` after a label at the start of `inner`: the decoded label and the byte offset past `close`.
 fn closed(inner: &str, close: &str) -> Option<(String, usize)> {
     let lead = inner.len() - inner.trim_start().len();
-    if let Some(q) = inner[lead..].strip_prefix('"') {
-        let qend = q.find('"')?;
-        let after = &q[qend + 1..];
+    if let Some(text) = inner[lead..].strip_prefix('"') {
+        let qend = text.find('"')?;
+        let after = &text[qend + 1..];
         let gap = after.len() - after.trim_start().len();
         if !after[gap..].starts_with(close) {
             return None;
         }
         let end = inner.len() - after.len() + gap + close.len();
-        return Some((decode(&q[..qend], true), end));
+        return Some((decode(&text[..qend], true), end));
     }
     let at = inner.find(close)?;
     let raw = &inner[..at];
@@ -90,8 +90,8 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
     }
     let mut r = s;
     let marked = |r: &str| {
-        let mut c = r.chars();
-        matches!(c.next(), Some('o' | 'x')) && c.next().is_some_and(is_body)
+        let mut chars = r.chars();
+        matches!(chars.next(), Some('o' | 'x')) && chars.next().is_some_and(is_body)
     };
     let tail = r.starts_with('<') || marked(r);
     if tail {
@@ -119,8 +119,8 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
         let n = after.find(|c: char| !is_body(c)).unwrap_or(after.len());
         (head, r) = end_head(&after[n..]);
     }
-    let t = r.trim_start();
-    if let Some(p) = t.strip_prefix('|') {
+    let text = r.trim_start();
+    if let Some(p) = text.strip_prefix('|') {
         let close = p.find('|')?;
         label = decode(p[..close].trim(), false);
         r = &p[close + 1..];
@@ -136,17 +136,17 @@ pub(super) fn op(s: &str) -> Option<(Op, &str)> {
 }
 
 /// Reads the head closing an edge body: `>`, or `o` / `x` when no id character follows.
-fn end_head(r: &str) -> (bool, &str) {
-    if let Some(rest) = r.strip_prefix('>') {
+fn end_head(text: &str) -> (bool, &str) {
+    if let Some(rest) = text.strip_prefix('>') {
         return (true, rest);
     }
-    let mut c = r.chars();
-    let mark = matches!(c.next(), Some('o' | 'x'));
-    let alone = c.next().is_none_or(|n| n.is_whitespace() || n == '|');
+    let mut chars = text.chars();
+    let mark = matches!(chars.next(), Some('o' | 'x'));
+    let alone = chars.next().is_none_or(|n| n.is_whitespace() || n == '|');
     if mark && alone {
-        return (true, &r[1..]);
+        return (true, &text[1..]);
     }
-    (false, r)
+    (false, text)
 }
 
 /// Turns label text back into plain text: quotes, Markdown backticks, `<br>` and `#code;` entities.
@@ -180,17 +180,17 @@ pub(super) fn decode(raw: &str, quoted: bool) -> String {
 }
 
 /// Decodes one `<br>` variant or `#name;` / `#123;` entity at the start of `s`, or passes one character through.
-fn token(s: &str) -> (String, usize) {
+fn token(text: &str) -> (String, usize) {
     for br in ["<br>", "<br/>", "<br />"] {
-        if s.len() >= br.len() && s[..br.len()].eq_ignore_ascii_case(br) {
+        if text.len() >= br.len() && text[..br.len()].eq_ignore_ascii_case(br) {
             return ("\n".into(), br.len());
         }
     }
-    let first = s.chars().next().map_or(1, char::len_utf8);
-    let Some(end) = s.find(';').filter(|e| *e > 1 && s.starts_with('#')) else {
-        return (s[..first].to_string(), first);
+    let first = text.chars().next().map_or(1, char::len_utf8);
+    let Some(end) = text.find(';').filter(|e| *e > 1 && text.starts_with('#')) else {
+        return (text[..first].to_string(), first);
     };
-    let name = &s[1..end];
+    let name = &text[1..end];
     let named = match name {
         "quot" => Some('"'),
         "amp" => Some('&'),
@@ -201,6 +201,6 @@ fn token(s: &str) -> (String, usize) {
     let c = named.or_else(|| name.parse::<u32>().ok().and_then(char::from_u32));
     match c {
         Some(c) => (c.to_string(), end + 1),
-        None => (s[..first].to_string(), first),
+        None => (text[..first].to_string(), first),
     }
 }

@@ -66,25 +66,26 @@ impl Notation {
     }
 
     /// The notation of `d`. Missing, unknown or unsuitable values (for example Chen on a logical diagram) give [`Notation::MinMax`].
-    pub fn of(d: &Diagram) -> Notation {
-        d.extra
+    pub fn of(diagram: &Diagram) -> Notation {
+        diagram
+            .extra
             .get(KEY)
             .and_then(|v| Notation::ALL.into_iter().find(|n| n.name() == v))
-            .filter(|n| n.fits(d.kind))
+            .filter(|n| n.fits(diagram.kind))
             .unwrap_or_default()
     }
 
     /// Stores this notation in `d`. `MinMax`, the default, is stored as the absence of the entry so untouched diagrams stay unchanged.
-    pub fn set(self, d: &mut Diagram) {
+    pub fn set(self, diagram: &mut Diagram) {
         match self {
-            Notation::MinMax => d.extra.remove(KEY),
-            n => d.extra.insert(KEY.into(), n.name().into()),
+            Notation::MinMax => diagram.extra.remove(KEY),
+            n => diagram.extra.insert(KEY.into(), n.name().into()),
         };
     }
 }
 
-fn uml(c: Card) -> &'static str {
-    match c {
+fn uml(card: Card) -> &'static str {
+    match card {
         Card::ZeroOne => "0..1",
         Card::OneOne => "1",
         Card::ZeroMany => "0..*",
@@ -92,8 +93,8 @@ fn uml(c: Card) -> &'static str {
     }
 }
 
-fn max(c: Card) -> &'static str {
-    match c {
+fn max(card: Card) -> &'static str {
+    match card {
         Card::ZeroOne | Card::OneOne => "1",
         Card::ZeroMany | Card::OneMany => "N",
     }
@@ -102,12 +103,12 @@ fn max(c: Card) -> &'static str {
 /// The text to print next to a line end for cardinality `c` under notation `n`, followed by the role name when there is one.
 ///
 /// Returns `None` when there is nothing to print, which is the case for crow's-foot without a role since its symbol carries the meaning.
-pub fn card_text(c: &CardLabel, n: Notation) -> Option<String> {
-    let role = c.role.trim();
-    let base = match n {
-        Notation::MinMax => c.card.label(),
-        Notation::Chen => max(c.card),
-        Notation::Uml => uml(c.card),
+pub fn card_text(card_label: &CardLabel, notation: Notation) -> Option<String> {
+    let role = card_label.role.trim();
+    let base = match notation {
+        Notation::MinMax => card_label.card.label(),
+        Notation::Chen => max(card_label.card),
+        Notation::Uml => uml(card_label.card),
         Notation::CrowsFoot => "",
     };
     match (base, role) {
@@ -125,13 +126,13 @@ mod tests {
 
     #[test]
     fn chen_keeps_each_maximum_on_its_own_side() {
-        let d = cardinal_brmodelo::open(
+        let diagram = cardinal_brmodelo::open(
             include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")
         .diagram;
-        let labels: Vec<(Card, String)> = d
+        let labels: Vec<(Card, String)> = diagram
             .elements
             .iter()
             .filter_map(|e| match &e.kind {
@@ -150,13 +151,13 @@ mod tests {
 
     #[test]
     fn unknown_or_unfit_notation_falls_back() {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "x");
-        Notation::CrowsFoot.set(&mut d);
-        assert_eq!(Notation::of(&d), Notation::MinMax);
-        Notation::Chen.set(&mut d);
-        assert_eq!(Notation::of(&d), Notation::Chen);
-        Notation::MinMax.set(&mut d);
-        assert!(d.extra.is_empty());
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "x");
+        Notation::CrowsFoot.set(&mut diagram);
+        assert_eq!(Notation::of(&diagram), Notation::MinMax);
+        Notation::Chen.set(&mut diagram);
+        assert_eq!(Notation::of(&diagram), Notation::Chen);
+        Notation::MinMax.set(&mut diagram);
+        assert!(diagram.extra.is_empty());
     }
 
     /// A diagram saved with the old Portuguese key and value.
@@ -168,10 +169,10 @@ mod tests {
 
     #[test]
     fn saved_notation_loads() {
-        let mut d = loaded(DiagramKind::Conceptual, "chen");
-        assert_eq!(Notation::of(&d), Notation::Chen);
-        Notation::MinMax.set(&mut d);
-        assert!(d.extra.is_empty());
+        let mut diagram = loaded(DiagramKind::Conceptual, "chen");
+        assert_eq!(Notation::of(&diagram), Notation::Chen);
+        Notation::MinMax.set(&mut diagram);
+        assert!(diagram.extra.is_empty());
 
         let logical = loaded(DiagramKind::Logical, "crows_foot");
         assert_eq!(Notation::of(&logical), Notation::CrowsFoot);

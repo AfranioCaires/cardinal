@@ -202,11 +202,13 @@ impl Workspace {
             .set_title((spec.title)())
             .add_filter((spec.filter)(), spec.dialog);
         cx.spawn(async move |this, cx| {
-            let Some(f) = dlg.pick_file().await else {
+            let Some(file_handle) = dlg.pick_file().await else {
                 return;
             };
-            let (name, bytes) = (f.file_name(), f.read().await);
-            let _ = this.update(cx, |this, cx| this.import_bytes(kind, &name, bytes, cx));
+            let (name, bytes) = (file_handle.file_name(), file_handle.read().await);
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| this.import_bytes(kind, &name, bytes, cx));
+            }
         })
         .detach();
     }
@@ -359,11 +361,14 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let s = cardinal_reverse::suggest_conceptual(&doc.diagram);
-        let mut d = s.diagram;
+        let suggestion = cardinal_reverse::suggest_conceptual(&doc.diagram);
+        let mut d = suggestion.diagram;
         cardinal_layout::arrange(&mut d, &Default::default());
-        if !s.notes.is_empty() {
-            d.notes = tr!("workspace.deduced_note", list = s.notes.join("\n- "));
+        if !suggestion.notes.is_empty() {
+            d.notes = tr!(
+                "workspace.deduced_note",
+                list = suggestion.notes.join("\n- ")
+            );
         }
         doc.add_model(d);
         doc.needs_fit = true;

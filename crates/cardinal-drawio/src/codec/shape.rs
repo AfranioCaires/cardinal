@@ -13,8 +13,8 @@ pub(crate) const DEFAULT_SIZE: f32 = 12.0;
 
 /// draw.io style for a shape glyph, as the closest built-in draw.io shape. Read backwards, its shape name gives
 /// the catalogue shape of cells made in draw.io (see [`shape_for`]).
-pub(crate) fn glyph_style(g: Glyph) -> StyleMap {
-    let base = match g {
+pub(crate) fn glyph_style(glyph: Glyph) -> StyleMap {
+    let base = match glyph {
         Glyph::Rect => "rounded=0;whiteSpace=wrap;html=1;",
         Glyph::Rounded => "rounded=1;whiteSpace=wrap;html=1;",
         Glyph::Tile(_) => "rounded=1;whiteSpace=wrap;html=1;verticalAlign=bottom;spacingBottom=8;",
@@ -66,8 +66,8 @@ pub(crate) fn glyph_style(g: Glyph) -> StyleMap {
 }
 
 /// Plain boxes and labels laid out like the widget, since the exact look travels in the shape id.
-fn widget_style(w: Widget) -> &'static str {
-    match w {
+fn widget_style(widget: Widget) -> &'static str {
+    match widget {
         Widget::Window | Widget::Browser | Widget::Phone | Widget::Panel | Widget::Tabs => {
             "rounded=1;arcSize=4;whiteSpace=wrap;html=1;container=1;verticalAlign=top;align=left;spacingLeft=8;"
         }
@@ -83,8 +83,8 @@ fn widget_style(w: Widget) -> &'static str {
 }
 
 /// draw.io's network stencils, with the label below the picture as Cardinal draws it.
-fn device_style(d: Device) -> &'static str {
-    match d {
+fn device_style(device: Device) -> &'static str {
+    match device {
         Device::Router => "shape=mxgraph.cisco.routers.router;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Device::Switch => "shape=mxgraph.cisco.switches.workgroup_switch;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Device::Firewall => "shape=mxgraph.cisco.security.firewall;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
@@ -96,8 +96,8 @@ fn device_style(d: Device) -> &'static str {
     }
 }
 
-fn c4_style(k: C4) -> &'static str {
-    match k {
+fn c4_style(c4: C4) -> &'static str {
+    match c4 {
         C4::Person => "shape=mxgraph.c4.person2;whiteSpace=wrap;html=1;",
         C4::Database => "shape=cylinder3;whiteSpace=wrap;html=1;size=10;",
         C4::External => "rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#E9ECEF;",
@@ -106,8 +106,8 @@ fn c4_style(k: C4) -> &'static str {
     }
 }
 
-fn dfd_style(k: Dfd) -> &'static str {
-    match k {
+fn dfd_style(dfd: Dfd) -> &'static str {
+    match dfd {
         Dfd::Entity => "rounded=0;shadow=1;whiteSpace=wrap;html=1;",
         Dfd::Process => "rounded=1;arcSize=10;whiteSpace=wrap;html=1;",
         Dfd::Bubble => "ellipse;aspect=fixed;whiteSpace=wrap;html=1;",
@@ -116,15 +116,19 @@ fn dfd_style(k: Dfd) -> &'static str {
 }
 
 /// Paper in the method's color, without an outline.
-fn sticky_style(k: Sticky) -> StyleMap {
-    let mut s = StyleMap::parse("rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;");
-    s.set("fillColor", format_color(cardinal_core::storm::color(k)));
-    s
+fn sticky_style(sticky: Sticky) -> StyleMap {
+    let mut style_map =
+        StyleMap::parse("rounded=0;whiteSpace=wrap;html=1;shadow=1;strokeColor=none;");
+    style_map.set(
+        "fillColor",
+        format_color(cardinal_core::storm::color(sticky)),
+    );
+    style_map
 }
 
 /// draw.io's BPMN stencils.
-fn bpmn_style(k: Bpmn) -> &'static str {
-    match k {
+fn bpmn_style(bpmn: Bpmn) -> &'static str {
+    match bpmn {
         Bpmn::Start => "shape=mxgraph.bpmn.event;outline=standard;symbol=general;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Bpmn::Intermediate => "shape=mxgraph.bpmn.event;outline=catching;symbol=general;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
         Bpmn::End => "shape=mxgraph.bpmn.event;outline=end;symbol=terminate2;html=1;verticalLabelPosition=bottom;verticalAlign=top;",
@@ -175,11 +179,12 @@ const NOT_SHAPES: &[&str] = &["html", "whiteSpace", "edgeLabel", "group"];
 pub(crate) const PARTIAL: &[&str] = &["partialRectangle", "tableRow"];
 
 /// The draw.io shape name of a style: `shape=...`, else the first bare token, else empty (a rectangle).
-pub(crate) fn shape_name(s: &StyleMap) -> String {
-    if let Some(shape) = s.get("shape") {
+pub(crate) fn shape_name(style_map: &StyleMap) -> String {
+    if let Some(shape) = style_map.get("shape") {
         return shape.to_string();
     }
-    s.tokens()
+    style_map
+        .tokens()
         .find(|t| !NOT_SHAPES.contains(t))
         .unwrap_or_default()
         .to_string()
@@ -210,12 +215,12 @@ fn written_names() -> &'static HashMap<String, &'static str> {
 
 /// The image of a style's `image` value when it is embedded: draw.io writes `data:image/png,` followed by base64,
 /// dropping the `;base64` a style cannot hold. Web addresses give `None`.
-pub(crate) fn picture(v: &str) -> Option<cardinal_core::Picture> {
-    let rest = v.strip_prefix("data:image/")?;
+pub(crate) fn picture(text: &str) -> Option<cardinal_core::Picture> {
+    let rest = text.strip_prefix("data:image/")?;
     let (head, body) = rest.split_once(',')?;
     let plain = head.contains(";base64") || body.starts_with('%') || body.starts_with('<');
     if plain {
-        return cardinal_core::Picture::from_url(v);
+        return cardinal_core::Picture::from_url(text);
     }
     cardinal_core::Picture::from_url(&format!("data:image/{head};base64,{body}"))
 }
@@ -230,16 +235,16 @@ pub(crate) enum Approx {
 }
 
 /// Catalogue shape for a vertex style, with a note when it is only an approximation.
-pub(crate) fn shape_for(s: &StyleMap) -> (&'static str, Option<Approx>) {
-    if let Some(id) = s
+pub(crate) fn shape_for(style_map: &StyleMap) -> (&'static str, Option<Approx>) {
+    if let Some(id) = style_map
         .get(cardinal_core::codec::SHAPE_KEY)
         .and_then(shapes::def)
         .map(|d| d.id)
     {
         return (id, None);
     }
-    let name = shape_name(s);
-    if s.has("image") || name == "image" || s.get("image").is_some() {
+    let name = shape_name(style_map);
+    if style_map.has("image") || name == "image" || style_map.get("image").is_some() {
         return ("free_rectangle", Some(Approx::Image));
     }
     let exact = READ_ONLY
@@ -254,23 +259,23 @@ pub(crate) fn shape_for(s: &StyleMap) -> (&'static str, Option<Approx>) {
         return (id, Some(Approx::Shape(name)));
     }
     if matches!(name.as_str(), "" | "rect" | "rectangle" | "label") {
-        return (rect_like(s), None);
+        return (rect_like(style_map), None);
     }
     ("free_rectangle", Some(Approx::Shape(name)))
 }
 
-fn rect_like(s: &StyleMap) -> &'static str {
-    let none = |k: &str| s.get(k).and_then(parse_paint) == Some(Paint::None);
-    if s.flag("container") {
+fn rect_like(style_map: &StyleMap) -> &'static str {
+    let none = |k: &str| style_map.get(k).and_then(parse_paint) == Some(Paint::None);
+    if style_map.flag("container") {
         return "free_container";
     }
     if none("fillColor") && none("strokeColor") {
         return "free_text";
     }
-    if !s.flag("rounded") {
+    if !style_map.flag("rounded") {
         return "free_rectangle";
     }
-    if s.num("arcSize").is_some_and(|a| a >= 50.0) && !s.flag("absoluteArcSize") {
+    if style_map.num("arcSize").is_some_and(|a| a >= 50.0) && !style_map.flag("absoluteArcSize") {
         return "flow_terminator";
     }
     "free_rounded_rectangle"
@@ -284,8 +289,8 @@ pub(crate) fn rounded_glyph(id: &str) -> bool {
 const SIDE_KEYS: [&str; 4] = ["top", "right", "bottom", "left"];
 
 /// The bordered sides of a partial rectangle style; draw.io borders a side unless its key is `0`.
-pub(crate) fn read_sides(s: &StyleMap) -> Sides {
-    let [top, right, bottom, left] = SIDE_KEYS.map(|k| s.get(k) != Some("0"));
+pub(crate) fn read_sides(style_map: &StyleMap) -> Sides {
+    let [top, right, bottom, left] = SIDE_KEYS.map(|k| style_map.get(k) != Some("0"));
     Sides {
         top,
         right,
@@ -296,25 +301,25 @@ pub(crate) fn read_sides(s: &StyleMap) -> Sides {
 
 /// Turns `s` into a partial rectangle bordering `sides`, unless it names a stencil other than a rectangle,
 /// which draw.io cannot draw with single borders.
-pub(crate) fn write_sides(s: &mut StyleMap, sides: Sides) {
-    let name = shape_name(s);
+pub(crate) fn write_sides(style_map: &mut StyleMap, sides: Sides) {
+    let name = shape_name(style_map);
     if !(name.is_empty() || PARTIAL.contains(&name.as_str())) {
         return;
     }
-    s.set("shape", "partialRectangle");
+    style_map.set("shape", "partialRectangle");
     let on = [sides.top, sides.right, sides.bottom, sides.left];
-    for (k, on) in SIDE_KEYS.iter().zip(on) {
-        s.set(k, if on { "1" } else { "0" });
+    for (text, on) in SIDE_KEYS.iter().zip(on) {
+        style_map.set(text, if on { "1" } else { "0" });
     }
 }
 
 /// The sides catalogue shape `id` borders by its own draw.io style, such as the open-ended data store; `None` when
 /// the style borders a whole outline.
 pub(crate) fn own_sides(id: &str) -> Option<Sides> {
-    let s = glyph_style(shapes::glyph(id));
+    let style_map = glyph_style(shapes::glyph(id));
     PARTIAL
-        .contains(&shape_name(&s).as_str())
-        .then(|| read_sides(&s))
+        .contains(&shape_name(&style_map).as_str())
+        .then(|| read_sides(&style_map))
 }
 
 /// draw.io `fontStyle` bits Cardinal models.
@@ -335,15 +340,15 @@ pub(crate) fn font_style(old: i32, font: &Font) -> i32 {
 }
 
 /// Cardinal style for a cell style, for vertices and edges alike. `bounds` sizes the corner radius.
-pub(crate) fn element_style(s: &StyleMap, bounds: Rect, rounded_glyph: bool) -> Style {
-    let color = |k: &str| s.get(k).and_then(parse_paint).map(paint_color);
-    let font_style = s.num("fontStyle").unwrap_or(0.0) as i32;
-    let alpha = s
+pub(crate) fn element_style(style_map: &StyleMap, bounds: Rect, rounded_glyph: bool) -> Style {
+    let color = |k: &str| style_map.get(k).and_then(parse_paint).map(paint_color);
+    let font_style = style_map.num("fontStyle").unwrap_or(0.0) as i32;
+    let alpha = style_map
         .num("opacity")
-        .or_else(|| s.num("fillOpacity"))
+        .or_else(|| style_map.num("fillOpacity"))
         .map(|o| (o / 100.0).clamp(0.0, 1.0));
     let fill = color("fillColor");
-    let gradient = match s.get("gradientColor").and_then(parse_paint) {
+    let gradient = match style_map.get("gradientColor").and_then(parse_paint) {
         Some(Paint::Color(end)) => Some(Gradient {
             start: fill.unwrap_or(cardinal_core::Color::WHITE),
             end,
@@ -353,8 +358,11 @@ pub(crate) fn element_style(s: &StyleMap, bounds: Rect, rounded_glyph: bool) -> 
     };
     Style {
         font: Some(Font {
-            family: s.get("fontFamily").unwrap_or(DEFAULT_FAMILY).to_string(),
-            size: s.num("fontSize").unwrap_or(DEFAULT_SIZE),
+            family: style_map
+                .get("fontFamily")
+                .unwrap_or(DEFAULT_FAMILY)
+                .to_string(),
+            size: style_map.num("fontSize").unwrap_or(DEFAULT_SIZE),
             bold: font_style & BOLD != 0,
             italic: font_style & ITALIC != 0,
         }),
@@ -363,9 +371,9 @@ pub(crate) fn element_style(s: &StyleMap, bounds: Rect, rounded_glyph: bool) -> 
         border: color("strokeColor"),
         gradient,
         alpha,
-        corner_radius: corner_radius(s, bounds).filter(|_| rounded_glyph),
+        corner_radius: corner_radius(style_map, bounds).filter(|_| rounded_glyph),
         sides: None,
-        align: match s.get("align") {
+        align: match style_map.get("align") {
             Some("left") => Some(cardinal_core::TextAlign::Left),
             Some("right") => Some(cardinal_core::TextAlign::Right),
             _ => None,
@@ -374,15 +382,15 @@ pub(crate) fn element_style(s: &StyleMap, bounds: Rect, rounded_glyph: bool) -> 
 }
 
 /// Corner radius draw.io uses for `rounded=1`: a percentage of the short side, or absolute with `absoluteArcSize=1`.
-fn corner_radius(s: &StyleMap, b: Rect) -> Option<f32> {
-    if !s.flag("rounded") {
+fn corner_radius(style_map: &StyleMap, bounds: Rect) -> Option<f32> {
+    if !style_map.flag("rounded") {
         return None;
     }
-    if s.flag("absoluteArcSize") {
-        return Some(s.num("arcSize").unwrap_or(20.0) / 2.0);
+    if style_map.flag("absoluteArcSize") {
+        return Some(style_map.num("arcSize").unwrap_or(20.0) / 2.0);
     }
-    let factor = s.num("arcSize").unwrap_or(15.0) / 100.0;
-    Some((b.w.min(b.h) * factor).round())
+    let factor = style_map.num("arcSize").unwrap_or(15.0) / 100.0;
+    Some((bounds.w.min(bounds.h) * factor).round())
 }
 
 #[cfg(test)]

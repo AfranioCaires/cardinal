@@ -7,7 +7,7 @@ use super::*;
 impl Workspace {
     pub(super) fn findings_section(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -23,14 +23,14 @@ impl Workspace {
             ),
         };
         let mut out = vec![
-            heading(t, tr!("check.review_heading")).into_any_element(),
+            heading(tokens, tr!("check.review_heading")).into_any_element(),
             div()
                 .pb(px(6.0))
                 .text_size(px(12.5))
                 .child(SharedString::from(summary))
                 .into_any_element(),
         ];
-        let hov = t.hover;
+        let hov = tokens.hover;
         for (i, f) in findings.iter().cloned().enumerate() {
             let ids = f.elements.clone();
             let repair = f.fix.zip(f.elements.first().copied());
@@ -52,7 +52,7 @@ impl Workspace {
                             .text_size(px(12.5))
                             .child(
                                 div()
-                                    .text_color(severity_color(t, f.severity))
+                                    .text_color(severity_color(tokens, f.severity))
                                     .child(SharedString::from(f.severity.label())),
                             )
                             .child(SharedString::from(f.message)),
@@ -60,11 +60,11 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(11.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(f.why)),
                     )
                     .when_some(repair, |d, (fix, target)| {
-                        d.child(Self::fix_buttons(t, i, target, fix, cx))
+                        d.child(Self::fix_buttons(tokens, i, target, fix, cx))
                     })
                     .into_any_element(),
             );
@@ -74,7 +74,7 @@ impl Workspace {
 
     pub(super) fn rules_section(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -84,7 +84,7 @@ impl Workspace {
             .pt(px(10.0))
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "rules-toggle",
                     if open {
                         tr!("check.hide_rules")
@@ -102,14 +102,14 @@ impl Workspace {
         if !open {
             return out;
         }
-        for (i, r) in RuleId::all().iter().copied().enumerate() {
+        for (i, rule_id) in RuleId::all().iter().copied().enumerate() {
             out.push(ui::toggle(
-                t,
+                tokens,
                 SharedString::from(format!("rule-{i}")),
-                r.title(),
-                !disabled.contains(&r),
+                rule_id.title(),
+                !disabled.contains(&rule_id),
                 true,
-                cx.listener(move |this, _, _, cx| this.toggle_rule(r, cx)),
+                cx.listener(move |this, _, _, cx| this.toggle_rule(rule_id, cx)),
             ));
         }
         out

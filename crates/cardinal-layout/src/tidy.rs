@@ -14,10 +14,10 @@ use crate::*;
 /// Separates overlapping nodes, moving as few as possible.
 ///
 /// When `selection` is empty every node may move. Otherwise only the selected nodes move and the others act as fixed obstacles. A node is displaced along the axis in which it is farthest from the obstacle, and snapped up to the grid; nodes clear of every other stay exactly where they are.
-pub fn tidy(d: &mut Diagram, selection: &[ElementId]) {
+pub fn tidy(diagram: &mut Diagram, selection: &[ElementId]) {
     let margin = (H_GAP / 2.0).max(GRID);
     let sel: HashSet<ElementId> = selection.iter().copied().collect();
-    let nodes: Vec<(ElementId, Rect)> = d
+    let nodes: Vec<(ElementId, Rect)> = diagram
         .elements
         .iter()
         .filter(|e| is_node(e))
@@ -47,26 +47,26 @@ pub fn tidy(d: &mut Diagram, selection: &[ElementId]) {
     let up = |v: f32| (v / GRID).ceil() * GRID;
     let mut moves: Vec<(ElementId, f32, f32)> = Vec::new();
     for (id, orig) in order {
-        let mut r = orig;
+        let mut rect = orig;
         for _ in 0..10_000 {
-            let Some(o) = placed
-                .iter()
-                .find(|o| o.inflate(margin / 2.0).intersects(&r.inflate(margin / 2.0)))
-            else {
+            let Some(o) = placed.iter().find(|o| {
+                o.inflate(margin / 2.0)
+                    .intersects(&rect.inflate(margin / 2.0))
+            }) else {
                 break;
             };
             let (oc, rc) = (o.center(), orig.center());
-            let rx = (rc.x - oc.x) / (o.w + r.w).max(1.0);
-            let ry = (rc.y - oc.y) / (o.h + r.h).max(1.0);
+            let rx = (rc.x - oc.x) / (o.w + rect.w).max(1.0);
+            let ry = (rc.y - oc.y) / (o.h + rect.h).max(1.0);
             if rx > ry {
-                r.x = up(o.right() + margin);
+                rect.x = up(o.right() + margin);
             } else {
-                r.y = up(o.bottom() + margin);
+                rect.y = up(o.bottom() + margin);
             }
         }
-        placed.push(r);
-        if r.x != orig.x || r.y != orig.y {
-            moves.push((id, r.x - orig.x, r.y - orig.y));
+        placed.push(rect);
+        if rect.x != orig.x || rect.y != orig.y {
+            moves.push((id, rect.x - orig.x, rect.y - orig.y));
         }
     }
     for (id, dx, dy) in moves {
@@ -83,7 +83,7 @@ pub fn tidy(d: &mut Diagram, selection: &[ElementId]) {
             );
             i += 1;
         }
-        layout::move_elements(d, &group, dx, dy);
+        layout::move_elements(diagram, &group, dx, dy);
     }
 }
 

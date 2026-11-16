@@ -42,41 +42,43 @@ pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> u
 }
 
 /// The width of the outline of `e`, in diagram units.
-pub(super) fn width_of(e: &Element) -> f32 {
-    match e.line() {
+pub(super) fn width_of(element: &Element) -> f32 {
+    match element.line() {
         Some(l) => l.width,
-        None => extra::stroke_width(&e.extra).unwrap_or(1.0),
+        None => extra::stroke_width(&element.extra).unwrap_or(1.0),
     }
 }
 
-pub(super) fn dash_of(e: &Element) -> StrokeStyle {
-    match StrokeStyle::of(&e.extra) {
-        StrokeStyle::Solid if e.line().is_some_and(|l| l.dashed) => StrokeStyle::Dashed,
+pub(super) fn dash_of(element: &Element) -> StrokeStyle {
+    match StrokeStyle::of(&element.extra) {
+        StrokeStyle::Solid if element.line().is_some_and(|l| l.dashed) => StrokeStyle::Dashed,
         s => s,
     }
 }
 
 /// Sets the outline dash of `e`, keeping a line's own dashed flag in step.
-pub(super) fn set_dash(e: &mut Element, dash: StrokeStyle) {
-    dash.store(&mut e.extra);
-    if let Some(l) = e.line_mut() {
-        l.dashed = dash != StrokeStyle::Solid;
+pub(super) fn set_dash(element: &mut Element, dash: StrokeStyle) {
+    dash.store(&mut element.extra);
+    if let Some(line) = element.line_mut() {
+        line.dashed = dash != StrokeStyle::Solid;
     }
 }
 
 /// Sets the outline width of `e`.
-pub(super) fn set_width(e: &mut Element, w: f32) {
-    match e.line_mut() {
+pub(super) fn set_width(element: &mut Element, w: f32) {
+    match element.line_mut() {
         Some(l) => l.width = w,
         None => {
-            e.extra.insert(extra::STROKE_WIDTH.into(), w.to_string());
+            element
+                .extra
+                .insert(extra::STROKE_WIDTH.into(), w.to_string());
         }
     }
 }
 
 /// Whether `e` is drawn as a rectangle, whose corners can be rounded.
-fn has_corners(e: &Element) -> bool {
-    e.glyph() == Some(cardinal_core::shapes::Glyph::Rect)
+fn has_corners(element: &Element) -> bool {
+    element.glyph() == Some(cardinal_core::shapes::Glyph::Rect)
 }
 
 impl Workspace {
@@ -84,29 +86,32 @@ impl Workspace {
     /// edges and font, each showing the value of `e`, the first selected element.
     pub(super) fn section_sketch(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let line = e.line().is_some();
-        let text = matches!(e.kind, ElementKind::Text);
+        let line = element.line().is_some();
+        let text = matches!(element.kind, ElementKind::Text);
         let shape = !line && !text;
         let mut out = Vec::new();
-        let ink = e.style.border.or(e.style.text_color.filter(|_| text));
+        let ink = element
+            .style
+            .border
+            .or(element.style.text_color.filter(|_| text));
         out.push(row(
-            t,
+            tokens,
             tr!("inspector.sketch.stroke"),
-            self.sketch_swatches(t, "sk-stroke", &STROKES, ink, true, cx),
+            self.sketch_swatches(tokens, "sk-stroke", &STROKES, ink, true, cx),
         ));
         if shape {
             out.push(row(
-                t,
+                tokens,
                 tr!("inspector.sketch.background"),
-                self.sketch_swatches(t, "sk-bg", &BACKGROUNDS, e.style.fill, false, cx),
+                self.sketch_swatches(tokens, "sk-bg", &BACKGROUNDS, element.style.fill, false, cx),
             ));
-            let fill = FillStyle::of(&e.extra);
+            let fill = FillStyle::of(&element.extra);
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-fill",
                 tr!("inspector.sketch.fill"),
                 &[
@@ -123,7 +128,7 @@ impl Workspace {
         }
         if !text {
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-width",
                 tr!("inspector.sketch.width"),
                 &[
@@ -131,12 +136,12 @@ impl Workspace {
                     tr!("inspector.sketch.width_bold"),
                     tr!("inspector.sketch.width_extra"),
                 ],
-                index_of(&WIDTHS, &width_of(e), 1),
+                index_of(&WIDTHS, &width_of(element), 1),
                 cx,
                 |e, i| set_width(e, WIDTHS[i]),
             ));
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-dash",
                 tr!("inspector.sketch.dash"),
                 &[
@@ -144,13 +149,13 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&StrokeStyle::ALL, &dash_of(e), 0),
+                index_of(&StrokeStyle::ALL, &dash_of(element), 0),
                 cx,
                 |e, i| set_dash(e, StrokeStyle::ALL[i]),
             ));
-            let rough = extra::roughness(&e.extra).unwrap_or(1).min(2) as usize;
+            let rough = extra::roughness(&element.extra).unwrap_or(1).min(2) as usize;
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-rough",
                 tr!("inspector.sketch.sloppiness"),
                 &[
@@ -165,10 +170,10 @@ impl Workspace {
                 },
             ));
         }
-        if has_corners(e) {
-            let round = extra::rounded(&e.extra);
+        if has_corners(element) {
+            let round = extra::rounded(&element.extra);
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-edges",
                 tr!("inspector.sketch.edges"),
                 &[
@@ -182,15 +187,15 @@ impl Workspace {
                 },
             ));
         }
-        let freehand = extra::freehand(&e.extra);
-        if let Some(l) = e.line().filter(|_| !freehand) {
+        let freehand = extra::freehand(&element.extra);
+        if let Some(l) = element.line().filter(|_| !freehand) {
             let kind = if l.path == LinePath::Orthogonal {
                 2
             } else {
                 (l.bends == Bends::Curved) as usize
             };
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-arrow",
                 tr!("inspector.sketch.arrow_type"),
                 &[
@@ -212,10 +217,10 @@ impl Workspace {
                 },
             ));
         }
-        if !line || !e.text.trim().is_empty() {
-            let font = e.style.font.clone().unwrap_or_default();
+        if !line || !element.text.trim().is_empty() {
+            let font = element.style.font.clone().unwrap_or_default();
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-size",
                 tr!("inspector.sketch.font_size"),
                 &["S", "M", "L", "XL"],
@@ -224,7 +229,7 @@ impl Workspace {
                 |e, i| font_of(e).size = SIZES[i],
             ));
             out.push(self.sketch_pick(
-                t,
+                tokens,
                 "sk-family",
                 tr!("inspector.sketch.font_family"),
                 &[
@@ -244,7 +249,7 @@ impl Workspace {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn sketch_pick(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         id: &str,
         caption: &str,
         options: &[&str],
@@ -253,11 +258,11 @@ impl Workspace {
         apply: impl Fn(&mut Element, usize) + Copy + 'static,
     ) -> AnyElement {
         let me = cx.entity().downgrade();
-        let control = ui::segmented(t, id, options, selected, move |i, _, cx| {
+        let control = ui::segmented(tokens, id, options, selected, move |i, _, cx| {
             me.update(cx, |this, cx| this.restyle_each(cx, move |e| apply(e, i)))
                 .ok();
         });
-        row(t, caption, control)
+        row(tokens, caption, control)
     }
 
     /// A row of quick color swatches; `stroke` sets the outline (and a text box's text), otherwise the fill.
@@ -266,7 +271,7 @@ impl Workspace {
     /// is drawn crossed out.
     fn sketch_swatches(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         id: &str,
         colors: &[Color],
         current: Option<Color>,
@@ -282,9 +287,9 @@ impl Workspace {
             .gap(px(2.0))
             .children(colors.iter().copied().enumerate().map(|(i, c)| {
                 let shown = Some(c).filter(|c| c.3 > 0);
-                let stored = Some(c).filter(|_| !(stroke && i == 0));
+                let stored = (!(stroke && i == 0)).then_some(c);
                 swatch(
-                    t,
+                    tokens,
                     format!("{id}-{i}"),
                     shown,
                     None,
@@ -320,8 +325,8 @@ impl Workspace {
         };
         self.edit_doc(tr!("inspector.edit.look"), cx, move |d| {
             for id in &ids {
-                if let Some(e) = d.get_mut(*id) {
-                    f(e);
+                if let Some(element) = d.get_mut(*id) {
+                    f(element);
                 }
             }
         });
@@ -329,8 +334,8 @@ impl Workspace {
 }
 
 /// The font of `e`, created from Excalidraw's defaults when it has none.
-fn font_of(e: &mut Element) -> &mut Font {
-    e.style.font.get_or_insert_with(|| Font {
+fn font_of(element: &mut Element) -> &mut Font {
+    element.style.font.get_or_insert_with(|| Font {
         family: Font::HAND_FAMILY.into(),
         size: 20.0,
         bold: false,

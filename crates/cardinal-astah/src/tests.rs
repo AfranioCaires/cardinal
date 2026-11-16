@@ -26,14 +26,18 @@ fn reads_the_class_diagram() {
     let p = page();
     assert_eq!(p.name, "Class Diagram0");
     assert_eq!(p.diagram.kind, DiagramKind::Class);
-    let d = &p.diagram;
-    let boxes: Vec<_> = d.elements.iter().filter(|e| uml::is_class_box(e)).collect();
+    let diagram = &p.diagram;
+    let boxes: Vec<_> = diagram
+        .elements
+        .iter()
+        .filter(|e| uml::is_class_box(e))
+        .collect();
     assert_eq!(boxes.len(), 31);
     let admin = boxes
         .iter()
         .find(|e| e.text.lines().next() == Some("Administrador"))
         .expect("Administrador");
-    assert_eq!(admin.bounds.x, 85.49609375);
+    assert_eq!(admin.bounds.x, 85.496_09);
     assert_eq!(admin.bounds.y, -17.0);
     assert_eq!(
         admin.extra.get(keys::METACLASS).map(String::as_str),
@@ -51,13 +55,13 @@ fn every_line_is_attached_at_both_ends() {
         .filter_map(|e| e.line().map(|l| (e, l)))
         .collect();
     assert_eq!(lines.len(), 17 + 8);
-    for (e, l) in lines {
+    for (element, line) in lines {
         assert!(
-            l.a.element.is_some() && l.b.element.is_some(),
+            line.a.element.is_some() && line.line_end.element.is_some(),
             "{:?}",
-            e.extra
+            element.extra
         );
-        assert!(l.points.len() >= 2);
+        assert!(line.points.len() >= 2);
     }
 }
 
@@ -72,8 +76,8 @@ fn dependencies_are_dashed_arrows() {
         .collect();
     assert_eq!(deps.len(), 8);
     for e in deps {
-        let l = e.line().unwrap();
-        assert!(l.dashed && l.b.arrow && l.b.marker == Marker::None);
+        let line = e.line().unwrap();
+        assert!(line.dashed && line.line_end.arrow && line.line_end.marker == Marker::None);
     }
 }
 
@@ -88,12 +92,12 @@ fn enumerations_and_members_render_as_text() {
         .collect();
     assert_eq!(enums.len(), 7);
     assert!(enums.iter().all(|e| e.text.starts_with("«enumeration»\n")));
-    let c = enums
+    let element = enums
         .iter()
         .find(|e| e.text.contains("\nClassificacao"))
         .expect("Classificacao");
     assert_eq!(
-        uml::compartments(&c.text)[1],
+        uml::compartments(&element.text)[1],
         [
             "MUITO_BAIXO",
             "BAIXO",

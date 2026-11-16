@@ -3,10 +3,11 @@
 //! Keys are relative paths such as `settings.json` or `autosave/3.cardinal`. On
 //! native targets they are files under the data directory: next to the executable
 //! when a `portable` marker exists, otherwise the OS config directory. On the web they are
-//! `localStorage` entries under a `cardinal/` prefix. Data left by the former
-//! `brModelo4` name is migrated on first use in both cases. All operations are
+//! `localStorage` entries under a `cardinal/` prefix. All operations are
 //! best effort: failures read as missing data and writes are dropped.
 
+// Each `.ok()` in the two `imp` modules drops an error on purpose: the store is best effort, and settings or an
+// autosave that fail to save are not worth interrupting the user for.
 #[cfg(not(target_family = "wasm"))]
 mod imp {
     use std::fs;
@@ -18,40 +19,24 @@ mod imp {
         dir.join("portable").exists().then(|| dir.join("data"))
     }
 
-    /// Returns the data directory, creating it and migrating the old `brModelo4` folder if needed.
+    /// Returns the data directory, creating it if needed.
     pub fn data_dir() -> PathBuf {
         if let Some(d) = portable_dir() {
-            let _ = fs::create_dir_all(&d);
+            fs::create_dir_all(&d).ok();
             return d;
         }
         let base = dirs::config_dir().unwrap_or_else(std::env::temp_dir);
-        let d = base.join("Cardinal");
-        if !d.exists() {
-            copy_dir(&base.join("brModelo4"), &d);
-        }
-        let _ = fs::create_dir_all(&d);
-        d
-    }
-
-    fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
-        let Ok(rd) = fs::read_dir(from) else { return };
-        let _ = fs::create_dir_all(to);
-        for e in rd.flatten() {
-            let (src, dst) = (e.path(), to.join(e.file_name()));
-            if src.is_dir() {
-                copy_dir(&src, &dst);
-            } else {
-                let _ = fs::copy(&src, &dst);
-            }
-        }
+        let path = base.join("Cardinal");
+        fs::create_dir_all(&path).ok();
+        path
     }
 
     fn path(name: &str) -> PathBuf {
-        let p = data_dir().join(name);
-        if let Some(dir) = p.parent() {
-            let _ = fs::create_dir_all(dir);
+        let path = data_dir().join(name);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).ok();
         }
-        p
+        path
     }
 
     /// Returns the stored text, or `None` if the key is missing or unreadable.
@@ -61,12 +46,12 @@ mod imp {
 
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
     pub fn write(name: &str, text: &str) {
-        let _ = fs::write(path(name), text);
+        fs::write(path(name), text).ok();
     }
 
     /// Deletes `name`; a missing key is not an error.
     pub fn remove(name: &str) {
-        let _ = fs::remove_file(path(name));
+        fs::remove_file(path(name)).ok();
     }
 
     /// Returns the keys directly under `dir` as `dir/<file>` strings, in no particular order.
@@ -97,14 +82,14 @@ mod imp {
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
     pub fn write(name: &str, text: &str) {
         if let Some(s) = storage() {
-            let _ = s.set_item(&format!("{PREFIX}{name}"), text);
+            s.set_item(&format!("{PREFIX}{name}"), text).ok();
         }
     }
 
     /// Deletes `name`; a missing key is not an error.
     pub fn remove(name: &str) {
         if let Some(s) = storage() {
-            let _ = s.remove_item(&format!("{PREFIX}{name}"));
+            s.remove_item(&format!("{PREFIX}{name}")).ok();
         }
     }
 

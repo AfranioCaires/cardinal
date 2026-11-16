@@ -69,11 +69,11 @@ impl Workspace {
     }
 
     /// The open drawer between the tool rail and the canvas, with its name and a close button on top.
-    pub fn render_drawer(&mut self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn render_drawer(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
         let drawer = self.shown_drawer()?;
         let body = match drawer {
-            Drawer::Library => self.render_library(t, cx).into_any_element(),
-            Drawer::Icons => self.render_icons(t, cx).into_any_element(),
+            Drawer::Library => self.render_library(tokens, cx).into_any_element(),
+            Drawer::Icons => self.render_icons(tokens, cx).into_any_element(),
         };
         let head = div()
             .h(px(36.0))
@@ -83,7 +83,7 @@ impl Workspace {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex_1()
@@ -92,7 +92,7 @@ impl Workspace {
                     .child(drawer.label()),
             )
             .child(
-                ui::icon_button(t, "drawer-close", IconName::Close, false)
+                ui::icon_button(tokens, "drawer-close", IconName::Close, false)
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle_drawer(drawer, cx))),
             );
         Some(
@@ -102,9 +102,9 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .flex_col()
-                .bg(t.panel)
+                .bg(tokens.panel)
                 .border_r_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .child(head)
                 .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body))
                 .into_any_element(),

@@ -35,8 +35,11 @@ pub(super) fn group(
     let mut added = Vec::new();
     let mut renamed = Vec::new();
     let mut per: BTreeMap<TablePair, ColumnChanges> = BTreeMap::new();
-    fn entry(per: &mut BTreeMap<TablePair, ColumnChanges>, p: TablePair) -> &mut ColumnChanges {
-        per.entry(p).or_insert_with(|| ColumnChanges {
+    fn entry(
+        per: &mut BTreeMap<TablePair, ColumnChanges>,
+        table_pair: TablePair,
+    ) -> &mut ColumnChanges {
+        per.entry(table_pair).or_insert_with(|| ColumnChanges {
             renames: vec![],
             adds: vec![],
             drops: vec![],

@@ -29,12 +29,12 @@ pub(crate) struct FkParts {
 impl FkParts {
     /// Joins the key into `FOREIGN KEY (...) REFERENCES t (...) [actions]`, separating the parts with `joiner` (a space inline, a newline and indent for `ALTER TABLE`).
     pub fn body(&self, joiner: &str) -> String {
-        let mut s = format!("FOREIGN KEY {}{joiner}REFERENCES {}", self.cols, self.refs);
+        let mut text = format!("FOREIGN KEY {}{joiner}REFERENCES {}", self.cols, self.refs);
         if !self.actions.is_empty() {
-            s.push_str(joiner);
-            s.push_str(&self.actions.join(" "));
+            text.push_str(joiner);
+            text.push_str(&self.actions.join(" "));
         }
-        s
+        text
     }
 
     /// The key as an `ALTER TABLE tref ADD CONSTRAINT` statement, its parts separated by `joiner`.
@@ -48,12 +48,15 @@ impl FkParts {
 }
 
 /// The `ON DELETE` and `ON UPDATE` clauses of `c` exactly as typed, as the generic dialect writes them.
-fn verbatim_actions(c: &Constraint) -> Vec<String> {
-    [("DELETE", &c.on_delete), ("UPDATE", &c.on_update)]
-        .into_iter()
-        .filter(|(_, a)| !a.trim().is_empty())
-        .map(|(which, a)| format!("ON {which} {}", a.trim()))
-        .collect()
+fn verbatim_actions(constraint: &Constraint) -> Vec<String> {
+    [
+        ("DELETE", &constraint.on_delete),
+        ("UPDATE", &constraint.on_update),
+    ]
+    .into_iter()
+    .filter(|(_, a)| !a.trim().is_empty())
+    .map(|(which, a)| format!("ON {which} {}", a.trim()))
+    .collect()
 }
 
 impl Ctx<'_> {
@@ -66,85 +69,89 @@ impl Ctx<'_> {
     /// has no `RESTRICT` (written as `NO ACTION`), and MySQL's `SET DEFAULT` is kept with a warning.
     fn action(
         &self,
-        e: &Element,
+        element: &Element,
         which: &str,
         raw: &str,
         problems: &mut Vec<Problem>,
     ) -> Option<String> {
-        let a = raw
+        let text = raw
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
             .to_uppercase();
-        if a.is_empty() {
+        if text.is_empty() {
             return None;
         }
         let known = matches!(
-            a.as_str(),
+            text.as_str(),
             "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
         );
         if !known {
             problem(
                 problems,
-                e.id,
+                element.id,
                 Severity::Warning,
                 tr!(
                     "sql.problem.unknown_action",
                     which = which,
                     action = raw.trim(),
-                    table = e.text
+                    table = element.text
                 ),
             );
             return Some(format!("ON {which} {}", raw.trim()));
         }
-        match self.d {
+        match self.dialect {
             Dialect::Oracle if which == "UPDATE" => {
-                if !matches!(a.as_str(), "NO ACTION" | "RESTRICT") {
+                if !matches!(text.as_str(), "NO ACTION" | "RESTRICT") {
                     problem(
                         problems,
-                        e.id,
+                        element.id,
                         Severity::Warning,
-                        tr!("sql.problem.oracle_on_update", action = a, table = e.text),
+                        tr!(
+                            "sql.problem.oracle_on_update",
+                            action = text,
+                            table = element.text
+                        ),
                     );
                 }
                 None
             }
-            Dialect::Oracle => match a.as_str() {
-                "CASCADE" | "SET NULL" => Some(format!("ON DELETE {a}")),
+            Dialect::Oracle => match text.as_str() {
+                "CASCADE" | "SET NULL" => Some(format!("ON DELETE {text}")),
                 "SET DEFAULT" => {
                     problem(
                         problems,
-                        e.id,
+                        element.id,
                         Severity::Warning,
-                        tr!("sql.problem.oracle_set_default", table = e.text),
+                        tr!("sql.problem.oracle_set_default", table = element.text),
                     );
                     None
                 }
                 _ => None,
             },
-            Dialect::SqlServer if a == "RESTRICT" => {
+            Dialect::SqlServer if text == "RESTRICT" => {
                 problem(
                     problems,
-                    e.id,
+                    element.id,
                     Severity::Info,
-                    tr!("sql.problem.sqlserver_restrict", table = e.text),
+                    tr!("sql.problem.sqlserver_restrict", table = element.text),
                 );
                 Some(format!("ON {which} NO ACTION"))
             }
-            Dialect::MySql if a == "SET DEFAULT" => {
+            Dialect::MySql if text == "SET DEFAULT" => {
                 problem(
                     problems,
-                    e.id,
+                    element.id,
                     Severity::Warning,
                     tr!(
                         "sql.problem.mysql_set_default",
                         which = which,
-                        table = e.text
+                        table = element.text
                     ),
                 );
-                Some(format!("ON {which} {a}"))
+                Some(format!("ON {which} {text}"))
             }
-            _ => Some(format!("ON {which} {a}")),
+            _ => Some(format!("ON {which} {text}")),
         }
     }
 
@@ -156,48 +163,48 @@ impl Ctx<'_> {
     /// paired columns as a warning, but the key is still produced.
     pub fn fk_parts(
         &self,
-        e: &Element,
+        element: &Element,
         t: &Table,
         ci: usize,
-        c: &Constraint,
+        constraint: &Constraint,
         problems: &mut Vec<Problem>,
     ) -> Option<FkParts> {
-        let name = self.fk_name(&e.text, ci, c);
-        let Some((r, rt)) = crate::checks::fk_target(self.diagram, c) else {
+        let name = self.fk_name(&element.text, ci, constraint);
+        let Some((r, rt)) = crate::checks::fk_target(self.diagram, constraint) else {
             problem(
                 problems,
-                e.id,
+                element.id,
                 Severity::Error,
-                tr!("sql.problem.fk_no_table", table = e.text),
+                tr!("sql.problem.fk_no_table", table = element.text),
             );
             return self.generic().then(|| FkParts {
                 name,
-                cols: self.cols(t, &c.fields),
+                cols: self.cols(t, &constraint.fields),
                 refs: "??? (???)".into(),
-                actions: verbatim_actions(c),
+                actions: verbatim_actions(constraint),
                 dangling: true,
             });
         };
-        if c.fields.len() != c.referenced_fields.len() {
+        if constraint.fields.len() != constraint.referenced_fields.len() {
             problem(
                 problems,
-                e.id,
+                element.id,
                 Severity::Error,
                 tr!(
                     "sql.problem.fk_field_count",
-                    table = e.text,
+                    table = element.text,
                     referenced = r.text
                 ),
             );
         }
-        for (fa, fb) in crate::checks::fk_type_mismatches(t, rt, c) {
+        for (fa, fb) in crate::checks::fk_type_mismatches(t, rt, constraint) {
             problem(
                 problems,
-                e.id,
+                element.id,
                 Severity::Warning,
                 tr!(
                     "sql.problem.fk_type_mismatch",
-                    table = e.text,
+                    table = element.text,
                     field = fa.name,
                     field_type = fa.data_type,
                     ref_table = r.text,
@@ -207,19 +214,19 @@ impl Ctx<'_> {
             );
         }
         let actions = if self.generic() {
-            verbatim_actions(c)
+            verbatim_actions(constraint)
         } else {
-            let delete = self.action(e, "DELETE", &c.on_delete, problems);
-            let update = self.action(e, "UPDATE", &c.on_update, problems);
+            let delete = self.action(element, "DELETE", &constraint.on_delete, problems);
+            let update = self.action(element, "UPDATE", &constraint.on_update, problems);
             delete.into_iter().chain(update).collect()
         };
         Some(FkParts {
             name,
-            cols: self.cols(t, &c.fields),
+            cols: self.cols(t, &constraint.fields),
             refs: format!(
                 "{} {}",
                 self.table(&r.text),
-                self.cols(rt, &c.referenced_fields)
+                self.cols(rt, &constraint.referenced_fields)
             ),
             actions,
             dangling: false,

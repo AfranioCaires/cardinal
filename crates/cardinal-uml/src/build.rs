@@ -13,10 +13,10 @@ const VISIBILITIES: &[(&str, &str)] = &[
 ];
 
 /// The UML symbol of a visibility name (`public`, `private`...), any case, or empty when unknown.
-pub fn visibility(v: &str) -> &'static str {
+pub fn visibility(text: &str) -> &'static str {
     VISIBILITIES
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(v))
+        .find(|(name, _)| name.eq_ignore_ascii_case(text))
         .map_or("", |(_, symbol)| symbol)
 }
 
@@ -84,32 +84,35 @@ pub struct Attribute<'a> {
 
 /// `«st» - /name: Type [0..*] = default {static} {readOnly}`. Class-scope members get UML's `{static}`, since
 /// plain text cannot be underlined; a multiplicity of exactly one is not written.
-pub fn attribute_text(a: &Attribute) -> String {
+pub fn attribute_text(attribute: &Attribute) -> String {
     let mut out = String::new();
-    if !a.stereotypes.is_empty() {
-        out += &format!("«{}» ", a.stereotypes);
+    if !attribute.stereotypes.is_empty() {
+        out += &format!("«{}» ", attribute.stereotypes);
     }
-    if !a.visibility.is_empty() {
-        out += a.visibility;
+    if !attribute.visibility.is_empty() {
+        out += attribute.visibility;
         out.push(' ');
     }
-    if a.derived {
+    if attribute.derived {
         out.push('/');
     }
-    out += a.name;
-    if !a.type_name.is_empty() {
-        out += &format!(": {}", a.type_name);
+    out += attribute.name;
+    if !attribute.type_name.is_empty() {
+        out += &format!(": {}", attribute.type_name);
     }
-    if !a.multiplicity.is_empty() && a.multiplicity != "1" && a.multiplicity != "1..1" {
-        out += &format!(" [{}]", a.multiplicity);
+    if !attribute.multiplicity.is_empty()
+        && attribute.multiplicity != "1"
+        && attribute.multiplicity != "1..1"
+    {
+        out += &format!(" [{}]", attribute.multiplicity);
     }
-    if !a.default.is_empty() {
-        out += &format!(" = {}", a.default);
+    if !attribute.default.is_empty() {
+        out += &format!(" = {}", attribute.default);
     }
-    if a.is_static {
+    if attribute.is_static {
         out += " {static}";
     }
-    if a.read_only {
+    if attribute.read_only {
         out += " {readOnly}";
     }
     out
@@ -137,17 +140,17 @@ pub struct Operation<'a> {
 }
 
 /// `«st» + name(p: T, out q: U): R {abstract} {static}`.
-pub fn operation_text(o: &Operation) -> String {
+pub fn operation_text(operation: &Operation) -> String {
     let mut out = String::new();
-    if !o.stereotypes.is_empty() {
-        out += &format!("«{}» ", o.stereotypes);
+    if !operation.stereotypes.is_empty() {
+        out += &format!("«{}» ", operation.stereotypes);
     }
-    if !o.visibility.is_empty() {
-        out += o.visibility;
+    if !operation.visibility.is_empty() {
+        out += operation.visibility;
         out.push(' ');
     }
-    out += o.name;
-    let args: Vec<String> = o
+    out += operation.name;
+    let args: Vec<String> = operation
         .parameters
         .iter()
         .map(|p| {
@@ -163,13 +166,13 @@ pub fn operation_text(o: &Operation) -> String {
         })
         .collect();
     out += &format!("({})", args.join(", "));
-    if !o.return_type.is_empty() {
-        out += &format!(": {}", o.return_type);
+    if !operation.return_type.is_empty() {
+        out += &format!(": {}", operation.return_type);
     }
-    if o.is_abstract {
+    if operation.is_abstract {
         out += " {abstract}";
     }
-    if o.is_static {
+    if operation.is_static {
         out += " {static}";
     }
     out
@@ -235,25 +238,25 @@ pub fn end_label(visibility: &str, name: &str, multiplicity: &str) -> String {
 
 /// Transition text: `event [guard] / effect`.
 pub fn transition_text(event: &str, guard: &str, effect: &str) -> String {
-    let mut t = event.to_string();
+    let mut text = event.to_string();
     if !guard.is_empty() {
-        if !t.is_empty() {
-            t.push(' ');
+        if !text.is_empty() {
+            text.push(' ');
         }
-        t += &format!("[{}]", guard.trim_matches(['[', ']']));
+        text += &format!("[{}]", guard.trim_matches(['[', ']']));
     }
     if !effect.is_empty() {
-        t += &format!(" / {effect}");
+        text += &format!(" / {effect}");
     }
-    t
+    text
 }
 
 /// A color as tools write it: `#RRGGBB` or a Java color name (`red`, `light_gray`...), quoted or not. `None`
 /// when unset, malformed or the same color as one of `defaults`, which the Cardinal theme draws instead.
 pub fn color(v: &str, defaults: &[&str]) -> Option<Color> {
     fn parse(v: &str) -> Option<Color> {
-        let v = v.trim().trim_matches(['\'', '"']);
-        let (r, g, b) = match v.to_ascii_lowercase().as_str() {
+        let text = v.trim().trim_matches(['\'', '"']);
+        let (r, g, b) = match text.to_ascii_lowercase().as_str() {
             "black" => (0, 0, 0),
             "white" => (255, 255, 255),
             "red" => (255, 0, 0),
@@ -267,13 +270,13 @@ pub fn color(v: &str, defaults: &[&str]) -> Option<Color> {
             "cyan" => (0, 255, 255),
             "magenta" => (255, 0, 255),
             "pink" => (255, 175, 175),
-            _ if v.trim_start_matches('#').len() == 6 => return Color::from_hex(v),
+            _ if text.trim_start_matches('#').len() == 6 => return Color::from_hex(text),
             _ => return None,
         };
         Some(Color(r, g, b, 255))
     }
-    let c = parse(v)?;
-    (!defaults.iter().any(|d| parse(d) == Some(c))).then_some(c)
+    let color = parse(v)?;
+    (!defaults.iter().any(|d| parse(d) == Some(color))).then_some(color)
 }
 
 /// The fills Astah gives new shapes (in `.asta` and `.axmz` files alike). Shapes left at them take the
@@ -281,8 +284,8 @@ pub fn color(v: &str, defaults: &[&str]) -> Option<Color> {
 pub const ASTAH_DEFAULT_FILLS: [&str; 2] = ["#FFFFCC", "#FFFFFF"];
 
 /// The crow's foot drawn at a relationship end with cardinality `m`.
-pub fn crow(m: &str) -> Marker {
-    match m.replace(' ', "").as_str() {
+pub fn crow(text: &str) -> Marker {
+    match text.replace(' ', "").as_str() {
         "1" | "1..1" => Marker::MandatoryOne,
         "0..1" => Marker::ZeroOrOne,
         "1..*" | "1..n" => Marker::OneOrMany,
@@ -295,8 +298,8 @@ pub fn crow(m: &str) -> Marker {
 /// The diagram kind a tool's diagram type names, such as `Class Diagram`, `UMLStatechartDiagram` or
 /// `umldi:UMLUseCaseDiagram`; `None` when the name says nothing Cardinal draws differently.
 pub fn kind_from_name(name: &str) -> Option<DiagramKind> {
-    let t = name.to_ascii_lowercase().replace([' ', '_', '-'], "");
-    let has = |s: &str| t.contains(s);
+    let text = name.to_ascii_lowercase().replace([' ', '_', '-'], "");
+    let has = |s: &str| text.contains(s);
     Some(if has("usecase") {
         DiagramKind::UseCase
     } else if has("sequence") {
@@ -311,7 +314,7 @@ pub fn kind_from_name(name: &str) -> Option<DiagramKind> {
         DiagramKind::MindMap
     } else if has("dataflow") || has("dfd") {
         DiagramKind::Dfd
-    } else if t == "erdiagram" || t.starts_with("er") && has("diagram") {
+    } else if text == "erdiagram" || text.starts_with("er") && has("diagram") {
         DiagramKind::Logical
     } else if [
         "class",
@@ -342,36 +345,41 @@ pub fn is_class_shape(shape: &str) -> bool {
 /// Grows a shape so its text fits Cardinal's font: class boxes to their compartments, tables to their
 /// columns, text boxes to their lines. Tools size boxes for their own fonts, so boxes only grow, and class
 /// boxes and tables only in height.
-pub fn fit(e: &mut Element) {
-    if uml::is_class_box(e) {
+pub fn fit(element: &mut Element) {
+    if uml::is_class_box(element) {
         // The tool chose the width; growing it would cover the neighbours. Rows only add height.
-        let (_, h) = uml::class_size(&e.text);
-        e.bounds.h = e.bounds.h.max(h);
+        let (_, h) = uml::class_size(&element.text);
+        element.bounds.h = element.bounds.h.max(h);
     }
-    if let ElementKind::Table(t) = &e.kind {
-        let (_, h) = cardinal_core::convert::estimate_table_size(&e.text, &t.fields);
-        e.bounds.h = e.bounds.h.max(h);
+    if let ElementKind::Table(table) = &element.kind {
+        let (_, h) = cardinal_core::convert::estimate_table_size(&element.text, &table.fields);
+        element.bounds.h = element.bounds.h.max(h);
     }
-    if matches!(e.kind, ElementKind::Text) {
-        fit_text(e);
+    if matches!(element.kind, ElementKind::Text) {
+        fit_text(element);
     }
 }
 
 /// Grows a text element to the lines of its text: a box shorter than a line hides it.
-pub fn fit_text(e: &mut Element) {
-    let lines = e.text.lines().count().max(1) as f32;
-    let widest = e.text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-    e.bounds.w = e.bounds.w.max(widest * 7.5 + 12.0);
-    e.bounds.h = e.bounds.h.max(lines * 20.0 + 6.0);
+pub fn fit_text(element: &mut Element) {
+    let lines = element.text.lines().count().max(1) as f32;
+    let widest = element
+        .text
+        .lines()
+        .map(|l| l.chars().count())
+        .max()
+        .unwrap_or(0) as f32;
+    element.bounds.w = element.bounds.w.max(widest * 7.5 + 12.0);
+    element.bounds.h = element.bounds.h.max(lines * 20.0 + 6.0);
 }
 
 /// Moves every element down by `factor` times its distance from the top, so boxes that grew to fit their
 /// text (tables drawn with shorter rows by the tool) do not cover the ones below them. Sizes are kept.
-pub fn spread(d: &mut Diagram, factor: f32) {
+pub fn spread(diagram: &mut Diagram, factor: f32) {
     if factor <= 1.01 {
         return;
     }
-    let top = d
+    let top = diagram
         .elements
         .iter()
         .filter(|e| e.line().is_none())
@@ -380,9 +388,9 @@ pub fn spread(d: &mut Diagram, factor: f32) {
     if !top.is_finite() {
         return;
     }
-    for e in &mut d.elements {
-        if let ElementKind::Line(l) = &mut e.kind {
-            for p in &mut l.points {
+    for e in &mut diagram.elements {
+        if let ElementKind::Line(line) = &mut e.kind {
+            for p in &mut line.points {
                 p.y = top + (p.y - top) * factor;
             }
         } else {
@@ -392,15 +400,15 @@ pub fn spread(d: &mut Diagram, factor: f32) {
 }
 
 /// The name under an icon-notation element (an interface lollipop), as a separate text. Returns the text.
-pub fn icon_label(d: &mut Diagram, icon: ElementId, name: &str) -> Option<ElementId> {
-    let r = d.get(icon)?.bounds;
+pub fn icon_label(diagram: &mut Diagram, icon: ElementId, name: &str) -> Option<ElementId> {
+    let rect = diagram.get(icon)?.bounds;
     if name.trim().is_empty() {
         return None;
     }
     let w = name.chars().count() as f32 * 7.5 + 12.0;
-    Some(d.add(
+    Some(diagram.add(
         ElementKind::Text,
-        Rect::new(r.center().x - w / 2.0, r.bottom() + 2.0, w, 22.0),
+        Rect::new(rect.center().x - w / 2.0, rect.bottom() + 2.0, w, 22.0),
         name,
     ))
 }
@@ -425,16 +433,21 @@ pub fn is_container(shape: &str) -> bool {
 
 /// The element of `d` under `p` that a line end there attaches to: the smallest non-line element whose
 /// bounds, grown by `tolerance`, contain the point.
-pub fn element_at(d: &Diagram, p: cardinal_core::Point, tolerance: f32) -> Option<ElementId> {
-    d.elements
+pub fn element_at(
+    diagram: &Diagram,
+    point: cardinal_core::Point,
+    tolerance: f32,
+) -> Option<ElementId> {
+    diagram
+        .elements
         .iter()
         .filter(|e| e.line().is_none())
         .filter(|e| {
-            let r = e.bounds;
-            p.x >= r.x - tolerance
-                && p.x <= r.right() + tolerance
-                && p.y >= r.y - tolerance
-                && p.y <= r.bottom() + tolerance
+            let rect = e.bounds;
+            point.x >= rect.x - tolerance
+                && point.x <= rect.right() + tolerance
+                && point.y >= rect.y - tolerance
+                && point.y <= rect.bottom() + tolerance
         })
         .min_by(|a, b| {
             (a.bounds.w * a.bounds.h)

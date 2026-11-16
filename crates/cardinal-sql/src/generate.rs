@@ -18,22 +18,26 @@ use crate::{Ddl, Dialect, Options, Severity};
 /// the drops, then lists each table with its `before` comments, `CREATE TABLE`,
 /// extras (such as `COMMENT ON`) and finally all foreign keys. Never fails: anything
 /// questionable is reported in [`Ddl::problems`] and the script is still produced.
-pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
-    let ctx = Ctx::new(d, dialect, opts);
+pub fn generate(diagram: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
+    let ctx = Ctx::new(diagram, dialect, opts);
     let sep = ctx.sep.clone();
     let mut problems = Vec::new();
     let generic = dialect == Dialect::Generic;
-    let (dep_order, cyclic) = table_order(d);
+    let (dep_order, cyclic) = table_order(diagram);
     let order: Vec<&Element> = if generic {
-        d.elements.iter().filter(|e| e.table().is_some()).collect()
+        diagram
+            .elements
+            .iter()
+            .filter(|e| e.table().is_some())
+            .collect()
     } else {
         dep_order.clone()
     };
 
     let mut out = if generic {
-        format!("/* {}: */\n", d.name)
+        format!("/* {}: */\n", diagram.name)
     } else {
-        format!("/* {} ({}): */\n", d.name, dialect.label())
+        format!("/* {} ({}): */\n", diagram.name, dialect.label())
     };
     if opts.include_drop && !order.is_empty() {
         out.push_str(&drops(&ctx, &dep_order, cyclic, &mut problems));
@@ -42,8 +46,8 @@ pub fn generate(d: &Diagram, dialect: Dialect, opts: &Options) -> Ddl {
     // MySQL builds its own index for a foreign key unless one exists already, so ours go in first.
     let mut indexes = String::new();
     for e in &order {
-        let Some(t) = e.table() else { continue };
-        let td = ctx.table_ddl(e, t, &mut problems);
+        let Some(table) = e.table() else { continue };
+        let td = ctx.table_ddl(e, table, &mut problems);
         out.push('\n');
         for c in &td.before {
             out.push_str(c);
@@ -99,19 +103,19 @@ fn drops(
         s.push_str(sep);
         s.push('\n');
     };
-    match ctx.d {
+    match ctx.dialect {
         Dialect::MySql => line("SET FOREIGN_KEY_CHECKS = 0".into()),
         Dialect::Sqlite => line("PRAGMA foreign_keys = OFF".into()),
         Dialect::SqlServer if cyclic => {
             for e in order {
-                let Some(t) = e.table() else { continue };
-                for (ci, c) in t
+                let Some(table) = e.table() else { continue };
+                for (ci, constraint) in table
                     .constraints
                     .iter()
                     .enumerate()
                     .filter(|(_, c)| c.kind == ConstraintKind::ForeignKey)
                 {
-                    let name = ctx.fk_name(&e.text, ci, c);
+                    let name = ctx.fk_name(&e.text, ci, constraint);
                     let raw = name
                         .trim_start_matches('[')
                         .trim_end_matches(']')
@@ -122,10 +126,10 @@ fn drops(
             }
         }
         Dialect::Generic if cyclic => {
-            if let Some(e) = order.first() {
+            if let Some(element) = order.first() {
                 problem(
                     problems,
-                    e.id,
+                    element.id,
                     Severity::Warning,
                     tr!("sql.fk_cycle").into(),
                 );
@@ -134,15 +138,15 @@ fn drops(
         _ => {}
     }
     for e in order.iter().rev() {
-        let t = ctx.table(&e.text);
-        line(match ctx.d {
-            Dialect::Generic => format!("DROP TABLE {t}"),
-            Dialect::PostgreSql => format!("DROP TABLE IF EXISTS {t} CASCADE"),
-            Dialect::Oracle => format!("DROP TABLE {t} CASCADE CONSTRAINTS"),
-            _ => format!("DROP TABLE IF EXISTS {t}"),
+        let text = ctx.table(&e.text);
+        line(match ctx.dialect {
+            Dialect::Generic => format!("DROP TABLE {text}"),
+            Dialect::PostgreSql => format!("DROP TABLE IF EXISTS {text} CASCADE"),
+            Dialect::Oracle => format!("DROP TABLE {text} CASCADE CONSTRAINTS"),
+            _ => format!("DROP TABLE IF EXISTS {text}"),
         });
     }
-    match ctx.d {
+    match ctx.dialect {
         Dialect::MySql => line("SET FOREIGN_KEY_CHECKS = 1".into()),
         Dialect::Sqlite => line("PRAGMA foreign_keys = ON".into()),
         _ => {}

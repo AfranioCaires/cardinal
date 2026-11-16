@@ -96,14 +96,14 @@ pub fn snap_straight(moving: Rect, others: &[Rect], straight: &[Rect], tol: f32)
     let at = moving.translate(dx, dy);
     let mut guides = lines(&at, others, false);
     guides.extend(lines(&at, others, true));
-    let c = at.center();
+    let point = at.center();
     for o in straight {
         let oc = o.center();
-        if (oc.x - c.x).abs() < 0.5 && (oc.y - c.y).abs() >= 0.5 {
-            guides.push((oc, c));
+        if (oc.x - point.x).abs() < 0.5 && (oc.y - point.y).abs() >= 0.5 {
+            guides.push((oc, point));
         }
-        if (oc.y - c.y).abs() < 0.5 && (oc.x - c.x).abs() >= 0.5 {
-            guides.push((oc, c));
+        if (oc.y - point.y).abs() < 0.5 && (oc.x - point.x).abs() >= 0.5 {
+            guides.push((oc, point));
         }
     }
     Snap { dx, dy, guides }
@@ -112,36 +112,38 @@ pub fn snap_straight(moving: Rect, others: &[Rect], straight: &[Rect], tol: f32)
 /// Bounds of the shapes directly linked to `ids` but not themselves in `ids`, used as the `straight` input of [`snap_straight`].
 ///
 /// Links to attributes are ignored, since attributes hang off their owner and should not attract it.
-pub fn linked_bounds(d: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
+pub fn linked_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
     let attr = |id: ElementId| {
-        d.get(id)
+        diagram
+            .get(id)
             .is_none_or(|e| matches!(e.kind, ElementKind::Attribute(_)))
     };
     let mut out: Vec<ElementId> = Vec::new();
-    for e in &d.elements {
-        let Some(l) = e.line() else { continue };
-        let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+    for e in &diagram.elements {
+        let Some(line) = e.line() else { continue };
+        let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
             continue;
         };
-        if ids.contains(&a) == ids.contains(&b) {
+        if ids.contains(&a) == ids.contains(&element_id) {
             continue;
         }
-        let other = if ids.contains(&a) { b } else { a };
-        if attr(a) || attr(b) || out.contains(&other) {
+        let other = if ids.contains(&a) { element_id } else { a };
+        if attr(a) || attr(element_id) || out.contains(&other) {
             continue;
         }
         out.push(other);
     }
     out.iter()
-        .filter_map(|id| d.get(*id))
+        .filter_map(|id| diagram.get(*id))
         .filter(|e| e.is_top_box())
         .map(layout::drawn_bounds)
         .collect()
 }
 
 /// Union of the drawn bounds of the selected shapes, or `None` when none of `ids` is a shape.
-pub fn selection_bounds(d: &Diagram, ids: &[ElementId]) -> Option<Rect> {
-    d.elements
+pub fn selection_bounds(diagram: &Diagram, ids: &[ElementId]) -> Option<Rect> {
+    diagram
+        .elements
         .iter()
         .filter(|e| e.is_top_box() && ids.contains(&e.id))
         .map(layout::drawn_bounds)
@@ -149,8 +151,9 @@ pub fn selection_bounds(d: &Diagram, ids: &[ElementId]) -> Option<Rect> {
 }
 
 /// Drawn bounds of every shape that is not selected.
-pub fn other_bounds(d: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
-    d.elements
+pub fn other_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
+    diagram
+        .elements
         .iter()
         .filter(|e| e.is_top_box() && !ids.contains(&e.id))
         .map(layout::drawn_bounds)
@@ -234,7 +237,7 @@ pub fn arrange(rects: &[Rect], how: Arrange) -> Vec<(f32, f32)> {
         }
         out
     };
-    let c = all.center();
+    let point = all.center();
     match how {
         Arrange::SpreadX => spread(false),
         Arrange::SpreadY => spread(true),
@@ -242,10 +245,10 @@ pub fn arrange(rects: &[Rect], how: Arrange) -> Vec<(f32, f32)> {
             .iter()
             .map(|r| match how {
                 Arrange::Left => (all.x - r.x, 0.0),
-                Arrange::CenterX => (c.x - (r.x + r.w / 2.0), 0.0),
+                Arrange::CenterX => (point.x - (r.x + r.w / 2.0), 0.0),
                 Arrange::Right => (all.right() - r.right(), 0.0),
                 Arrange::Top => (0.0, all.y - r.y),
-                Arrange::Middle => (0.0, c.y - (r.y + r.h / 2.0)),
+                Arrange::Middle => (0.0, point.y - (r.y + r.h / 2.0)),
                 _ => (0.0, all.bottom() - r.bottom()),
             })
             .collect(),
@@ -280,9 +283,9 @@ mod tests {
     #[test]
     fn linked_centres_pull_from_further() {
         let linked = [Rect::new(0.0, 0.0, 100.0, 50.0)];
-        let s = snap_straight(Rect::new(32.0, 200.0, 60.0, 40.0), &linked, &linked, 6.0);
-        assert_eq!(s.dx, -12.0);
-        assert!(s
+        let snap = snap_straight(Rect::new(32.0, 200.0, 60.0, 40.0), &linked, &linked, 6.0);
+        assert_eq!(snap.dx, -12.0);
+        assert!(snap
             .guides
             .contains(&(Point::new(50.0, 25.0), Point::new(50.0, 220.0))));
     }

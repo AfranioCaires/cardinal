@@ -40,32 +40,34 @@ pub fn diamond_width(text: &str, current: f32) -> f32 {
 ///
 /// The extra width grows toward the side with fewer connected neighbors, so lines on
 /// the busier side keep their attachment points.
-pub fn rename_relationship(d: &mut Diagram, id: ElementId, name: String) {
-    let pull: Vec<f32> = d
+pub fn rename_relationship(diagram: &mut Diagram, id: ElementId, name: String) {
+    let pull: Vec<f32> = diagram
         .neighbors(id)
         .iter()
-        .filter_map(|n| d.get(*n))
+        .filter_map(|n| diagram.get(*n))
         .map(|n| n.bounds.center().x)
         .collect();
-    let Some(e) = d.get_mut(id) else { return };
-    let w = diamond_width(&name, e.bounds.w);
-    let grow = w - e.bounds.w;
-    let cx = e.bounds.center().x;
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    let w = diamond_width(&name, element.bounds.w);
+    let grow = w - element.bounds.w;
+    let cx = element.bounds.center().x;
     let left = pull.iter().filter(|x| **x < cx).count();
     let right = pull.len() - left;
-    e.bounds.x -= match left.cmp(&right) {
+    element.bounds.x -= match left.cmp(&right) {
         std::cmp::Ordering::Greater => 0.0,
         std::cmp::Ordering::Less => grow,
         std::cmp::Ordering::Equal => grow / 2.0,
     };
-    e.bounds.w = w;
-    e.set_text(name);
+    element.bounds.w = w;
+    element.set_text(name);
 }
 
 /// Whether text element `e` of `d` is bare text, with no note box around it: its `text_kind` extra is `0`, or it has
 /// none on an Excalidraw board, where text is always bare.
-pub fn bare_text(d: &Diagram, e: &Element) -> bool {
-    crate::extra::TextBox::of(&e.extra).map_or(d.kind.spec().whiteboard, |b| {
+pub fn bare_text(diagram: &Diagram, element: &Element) -> bool {
+    crate::extra::TextBox::of(&element.extra).map_or(diagram.kind.spec().whiteboard, |b| {
         b == crate::extra::TextBox::None
     })
 }

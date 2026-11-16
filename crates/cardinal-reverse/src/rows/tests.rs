@@ -1,10 +1,10 @@
 use super::*;
 use cardinal_core::model::*;
 
-fn col(t: &str, n: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
+fn col(t: &str, text: &str, ty: &str, nullable: bool, pos: i64) -> ColumnRow {
     ColumnRow {
         table: t.into(),
-        name: n.into(),
+        name: text.into(),
         data_type: ty.into(),
         nullable,
         position: pos,
@@ -16,7 +16,7 @@ fn key(
     t: &str,
     n: &str,
     kind: KeyKind,
-    c: &str,
+    text: &str,
     pos: i64,
     r: Option<(&str, &str)>,
 ) -> ConstraintRow {
@@ -24,7 +24,7 @@ fn key(
         table: t.into(),
         name: n.into(),
         kind,
-        column: c.into(),
+        column: text.into(),
         position: pos,
         ref_table: r.map(|x| x.0.to_string()),
         ref_column: r.map(|x| x.1.to_string()),
@@ -77,23 +77,27 @@ fn fake_mysql_rows_map_to_schema_and_diagram() {
             Some(("customer", "id")),
         ),
     ];
-    let s = schema_from_rows("shop", &tables, &columns, &cons);
+    let schema = schema_from_rows("shop", &tables, &columns, &cons);
     assert_eq!(
-        s.tables.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        schema
+            .tables
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect::<Vec<_>>(),
         vec!["customer", "order"]
     );
-    let p = &s.tables[1];
-    assert_eq!(p.columns[0].name, "id");
-    assert_eq!(p.primary_key.as_ref().unwrap().name, "");
-    assert_eq!(p.foreign_keys[0].on_delete, "CASCADE");
-    assert_eq!(p.foreign_keys[0].on_update, "");
-    assert_eq!(p.comment, "Orders");
-    let d = crate::schema_to_imported(&s).diagram;
-    let ord = d.elements.iter().find(|e| e.text == "order").unwrap();
+    let schema_table = &schema.tables[1];
+    assert_eq!(schema_table.columns[0].name, "id");
+    assert_eq!(schema_table.primary_key.as_ref().unwrap().name, "");
+    assert_eq!(schema_table.foreign_keys[0].on_delete, "CASCADE");
+    assert_eq!(schema_table.foreign_keys[0].on_update, "");
+    assert_eq!(schema_table.comment, "Orders");
+    let diagram = crate::schema_to_imported(&schema).diagram;
+    let ord = diagram.elements.iter().find(|e| e.text == "order").unwrap();
     assert_eq!(ord.dictionary, "Orders");
-    let t = ord.table().unwrap();
-    assert!(t.fields[1].foreign_key);
-    let cust = d
+    let table = ord.table().unwrap();
+    assert!(table.fields[1].foreign_key);
+    let cust = diagram
         .elements
         .iter()
         .find(|e| e.text == "customer")
@@ -132,11 +136,11 @@ fn composite_keys_keep_column_order() {
         key("b", "fk", KeyKind::Foreign, "q", 2, Some(("a", "y"))),
         key("b", "fk", KeyKind::Foreign, "p", 1, Some(("a", "x"))),
     ];
-    let s = schema_from_rows("t", &tables, &columns, &cons);
+    let schema = schema_from_rows("t", &tables, &columns, &cons);
     assert_eq!(
-        s.tables[0].primary_key.as_ref().unwrap().columns,
+        schema.tables[0].primary_key.as_ref().unwrap().columns,
         vec!["x", "y"]
     );
-    assert_eq!(s.tables[1].foreign_keys[0].columns, vec!["p", "q"]);
-    assert_eq!(s.tables[1].foreign_keys[0].ref_columns, vec!["x", "y"]);
+    assert_eq!(schema.tables[1].foreign_keys[0].columns, vec!["p", "q"]);
+    assert_eq!(schema.tables[1].foreign_keys[0].ref_columns, vec!["x", "y"]);
 }

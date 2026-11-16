@@ -30,8 +30,8 @@ pub(crate) fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-pub(super) fn parse_secs(s: &str) -> Option<u64> {
-    let num = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+pub(super) fn parse_secs(text: &str) -> Option<u64> {
+    let num = |a: usize, b: usize| text.get(a..b)?.parse::<i64>().ok();
     let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
     let (hh, mm, ss) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
     let y = y - i64::from(m <= 2);

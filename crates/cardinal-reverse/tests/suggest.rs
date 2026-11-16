@@ -4,17 +4,18 @@ use cardinal_core::convert::{convert, DecisionKey, Options};
 use cardinal_core::*;
 use cardinal_reverse::suggest_conceptual;
 
-fn rels(d: &Diagram) -> Vec<(String, BTreeSet<String>)> {
-    let mut v: Vec<_> = d
+fn rels(diagram: &Diagram) -> Vec<(String, BTreeSet<String>)> {
+    let mut v: Vec<_> = diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
         .map(|r| {
             (
                 r.text.clone(),
-                d.neighbors(r.id)
+                diagram
+                    .neighbors(r.id)
                     .into_iter()
-                    .filter_map(|n| d.get(n))
+                    .filter_map(|n| diagram.get(n))
                     .filter(|e| {
                         matches!(e.kind, ElementKind::Entity | ElementKind::AssociativeEntity)
                     })
@@ -27,8 +28,9 @@ fn rels(d: &Diagram) -> Vec<(String, BTreeSet<String>)> {
     v
 }
 
-fn entities(d: &Diagram) -> BTreeSet<String> {
-    d.elements
+fn entities(diagram: &Diagram) -> BTreeSet<String> {
+    diagram
+        .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Entity))
         .map(|e| e.text.clone())
@@ -37,9 +39,9 @@ fn entities(d: &Diagram) -> BTreeSet<String> {
 
 #[test]
 fn rich_round_trip() {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../cardinal-brmodelo/fixtures/rich.brM3");
-    let src = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Shop")
+    let src = cardinal_brmodelo::open(&std::fs::read(path).unwrap(), "Shop")
         .unwrap()
         .diagram;
     let first = convert(&src, &Options::default());
@@ -51,11 +53,11 @@ fn rich_round_trip() {
         }
     }
     let logical = convert(&src, &opts).logical;
-    let s = suggest_conceptual(&logical);
-    for n in &s.notes {
+    let suggestion = suggest_conceptual(&logical);
+    for n in &suggestion.notes {
         eprintln!("- {n}");
     }
-    let got = entities(&s.diagram);
+    let got = entities(&suggestion.diagram);
     let want = entities(&src);
     eprintln!("original: {want:?}\nsuggested: {got:?}");
     assert!(want.is_subset(&got), "{want:?} not in {got:?}");
@@ -65,7 +67,7 @@ fn rich_round_trip() {
     );
 
     let orig = rels(&src);
-    let sugg = rels(&s.diagram);
+    let sugg = rels(&suggestion.diagram);
     eprintln!("original: {orig:?}\nsuggested: {sugg:?}");
     for (name, ends) in &orig {
         let hit = sugg
@@ -76,36 +78,39 @@ fn rich_round_trip() {
             assert_eq!(&hit.0, name);
         }
     }
-    let contains = s
+    let contains = suggestion
         .diagram
         .elements
         .iter()
         .find(|e| e.text == "Contém")
         .unwrap();
-    assert!(s
+    assert!(suggestion
         .diagram
         .neighbors(contains.id)
         .iter()
-        .any(|n| s.diagram.get(*n).is_some_and(|a| a.text == "Quantidade")));
-    let customer = s
+        .any(|n| suggestion
+            .diagram
+            .get(*n)
+            .is_some_and(|a| a.text == "Quantidade")));
+    let customer = suggestion
         .diagram
         .elements
         .iter()
         .find(|e| e.text == "Cliente")
         .unwrap();
-    assert!(s
+    assert!(suggestion
         .diagram
         .neighbors(customer.id)
         .iter()
-        .filter_map(|n| s.diagram.get(*n))
+        .filter_map(|n| suggestion.diagram.get(*n))
         .any(
             |a| a.text == "Código" && matches!(&a.kind, ElementKind::Attribute(x) if x.identifier)
         ));
     assert!(
-        s.notes.iter().any(|n| n.contains("weak entity")),
+        suggestion.notes.iter().any(|n| n.contains("weak entity")),
         "specialized children are identified by Cliente"
     );
-    let again = convert(&s.diagram, &opts).logical;
+    let again = convert(&suggestion.diagram, &opts).logical;
     let tables = |d: &Diagram| {
         d.elements
             .iter()
@@ -117,7 +122,7 @@ fn rich_round_trip() {
     if let Ok(dir) = std::env::var("LAYOUT_DUMP") {
         std::fs::write(
             std::path::Path::new(&dir).join("suggestion_rich.dump"),
-            format::to_string(&s.diagram).unwrap(),
+            format::to_string(&suggestion.diagram).unwrap(),
         )
         .unwrap();
     }

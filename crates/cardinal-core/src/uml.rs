@@ -27,23 +27,23 @@ pub const PADDING: f32 = 4.0;
 /// assert_eq!(c, vec![vec!["Order"], vec!["- id: Int"], vec!["+ total(): Money"]]);
 /// ```
 pub fn compartments(text: &str) -> Vec<Vec<&str>> {
-    let mut out = vec![Vec::new()];
+    let mut out = Vec::new();
+    let mut current = Vec::new();
     for line in text.lines() {
         if line.trim() == SEPARATOR {
-            out.push(Vec::new());
+            out.push(std::mem::take(&mut current));
             continue;
         }
-        out.last_mut()
-            .expect("starts with one compartment")
-            .push(line);
+        current.push(line);
     }
+    out.push(current);
     out
 }
 
 /// Whether a name-block line is a stereotype such as `«interface»` or `<<enumeration>>`, which is drawn in regular weight above the name.
 pub fn is_stereotype(line: &str) -> bool {
-    let l = line.trim();
-    l.starts_with('«') || l.starts_with("<<")
+    let text = line.trim();
+    text.starts_with('«') || text.starts_with("<<")
 }
 
 /// Height of a compartment holding `lines` text lines. An empty compartment keeps a small gap so it stays visible.
@@ -69,19 +69,19 @@ pub fn class_size(text: &str) -> (f32, f32) {
 }
 
 /// Whether `e` is drawn as a class box, whose text holds compartments rather than a single label.
-pub fn is_class_box(e: &Element) -> bool {
-    e.glyph() == Some(Glyph::Class)
+pub fn is_class_box(element: &Element) -> bool {
+    element.glyph() == Some(Glyph::Class)
 }
 
 /// Resizes a class box to its content: the height fits exactly and the width only grows, so a box the
 /// user widened keeps its width. Does nothing for other elements.
-pub fn fit_class_box(e: &mut Element) {
-    if !is_class_box(e) {
+pub fn fit_class_box(element: &mut Element) {
+    if !is_class_box(element) {
         return;
     }
-    let (w, h) = class_size(&e.text);
-    e.bounds.w = e.bounds.w.max(w);
-    e.bounds.h = h;
+    let (w, h) = class_size(&element.text);
+    element.bounds.w = element.bounds.w.max(w);
+    element.bounds.h = h;
 }
 
 /// Height of a lifeline's head box for a lifeline `h` units tall.
@@ -89,37 +89,37 @@ pub fn lifeline_head(h: f32) -> f32 {
     (h * 0.3).min(40.0)
 }
 
-fn is_lifeline(e: &Element) -> bool {
-    e.glyph() == Some(Glyph::Lifeline)
+fn is_lifeline(element: &Element) -> bool {
+    element.glyph() == Some(Glyph::Lifeline)
 }
 
 /// Vertical range a message may attach to: below the head of a lifeline, the whole height of anything else.
-fn span(e: &Element) -> (f32, f32) {
-    let b = e.bounds;
-    if is_lifeline(e) {
-        return (b.y + lifeline_head(b.h) + 6.0, b.bottom());
+fn span(element: &Element) -> (f32, f32) {
+    let bounds = element.bounds;
+    if is_lifeline(element) {
+        return (bounds.y + lifeline_head(bounds.h) + 6.0, bounds.bottom());
     }
-    (b.y, b.bottom())
+    (bounds.y, bounds.bottom())
 }
 
 /// Where a message meets `e`: the dashed center line of a lifeline, or the side of any other shape (such as an
 /// activation bar) that faces `toward`.
-fn attach_x(e: &Element, toward: f32) -> f32 {
-    let b = e.bounds;
-    if is_lifeline(e) {
-        return b.center().x;
+fn attach_x(element: &Element, toward: f32) -> f32 {
+    let bounds = element.bounds;
+    if is_lifeline(element) {
+        return bounds.center().x;
     }
-    if toward > b.center().x {
-        b.right()
+    if toward > bounds.center().x {
+        bounds.right()
     } else {
-        b.x
+        bounds.x
     }
 }
 
 /// Stores the height of sequence message `e`, which [`message_route`] keeps the message at. Does nothing for other elements.
-pub fn set_message_height(e: &mut Element, y: f32) {
-    if let Some(l) = e.line_mut() {
-        l.points = vec![Point::new(0.0, y), Point::new(0.0, y)];
+pub fn set_message_height(element: &mut Element, y: f32) {
+    if let Some(line) = element.line_mut() {
+        line.points = vec![Point::new(0.0, y), Point::new(0.0, y)];
     }
 }
 
@@ -129,25 +129,25 @@ pub fn set_message_height(e: &mut Element, y: f32) {
 ///
 /// Returns `None` outside sequence diagrams, for a line with a free end, or when the two ends share no
 /// vertical range; the line is then routed like any other.
-pub fn message_route(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
-    if d.kind != DiagramKind::Sequence {
+pub fn message_route(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
+    if diagram.kind != DiagramKind::Sequence {
         return None;
     }
-    let l = le.line()?;
-    let a = d.get(l.a.element?)?;
-    let b = d.get(l.b.element?)?;
+    let line = le.line()?;
+    let a = diagram.get(line.a.element?)?;
+    let element = diagram.get(line.line_end.element?)?;
     let (lo_a, hi_a) = span(a);
-    let (lo_b, hi_b) = span(b);
+    let (lo_b, hi_b) = span(element);
     let (lo, hi) = (lo_a.max(lo_b), hi_a.min(hi_b));
     if lo > hi {
         return None;
     }
-    let y = l
+    let y = line
         .points
         .first()
         .map_or((lo + hi) / 2.0, |p| p.y)
         .clamp(lo, hi);
-    if a.id == b.id {
+    if a.id == element.id {
         let x = attach_x(a, f32::INFINITY);
         return Some(vec![
             Point::new(x, y),
@@ -156,10 +156,10 @@ pub fn message_route(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
             Point::new(x, y + 22.0),
         ]);
     }
-    let (ca, cb) = (a.bounds.center().x, b.bounds.center().x);
+    let (ca, cb) = (a.bounds.center().x, element.bounds.center().x);
     Some(vec![
         Point::new(attach_x(a, cb), y),
-        Point::new(attach_x(b, ca), y),
+        Point::new(attach_x(element, ca), y),
     ])
 }
 
@@ -167,22 +167,23 @@ pub fn message_route(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
 /// leaving through the top edge and coming back through the right edge.
 ///
 /// Returns `None` outside UML diagrams and for lines between two different elements.
-pub fn self_loop_route(d: &Diagram, le: &Element) -> Option<Vec<Point>> {
-    let l = le.line()?;
-    let id =
-        l.a.element
-            .filter(|a| Some(*a) == l.b.element && d.kind.is_uml())?;
-    let b = d.get(id)?.bounds;
+pub fn self_loop_route(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
+    let line = le.line()?;
+    let id = line
+        .a
+        .element
+        .filter(|a| Some(*a) == line.line_end.element && diagram.kind.is_uml())?;
+    let bounds = diagram.get(id)?.bounds;
     let (x, y) = (
-        b.right() - (b.w * 0.25).min(24.0),
-        b.y + (b.h * 0.25).min(16.0),
+        bounds.right() - (bounds.w * 0.25).min(24.0),
+        bounds.y + (bounds.h * 0.25).min(16.0),
     );
     Some(vec![
-        Point::new(x, b.y),
-        Point::new(x, b.y - 24.0),
-        Point::new(b.right() + 24.0, b.y - 24.0),
-        Point::new(b.right() + 24.0, y),
-        Point::new(b.right(), y),
+        Point::new(x, bounds.y),
+        Point::new(x, bounds.y - 24.0),
+        Point::new(bounds.right() + 24.0, bounds.y - 24.0),
+        Point::new(bounds.right() + 24.0, y),
+        Point::new(bounds.right(), y),
     ])
 }
 
@@ -220,14 +221,14 @@ struct Signature {
 }
 
 impl Signature {
-    fn of(l: &Line) -> Self {
+    fn of(line: &Line) -> Self {
         Self {
-            dashed: l.dashed,
-            a_arrow: l.a.arrow,
-            b_arrow: l.b.arrow,
-            open: l.open_arrow && (l.a.arrow || l.b.arrow),
-            a_marker: l.a.marker,
-            b_marker: l.b.marker,
+            dashed: line.dashed,
+            a_arrow: line.a.arrow,
+            b_arrow: line.line_end.arrow,
+            open: line.open_arrow && (line.a.arrow || line.line_end.arrow),
+            a_marker: line.a.marker,
+            b_marker: line.line_end.marker,
         }
     }
 }
@@ -328,38 +329,40 @@ impl Relation {
     ///
     /// The stereotype text of include and extend is set, and a stereotype left over from a previous
     /// preset is cleared; other line text is kept. Does nothing if `e` is not a line.
-    pub fn apply(self, e: &mut Element) {
-        let Some(l) = e.line_mut() else { return };
-        let s = self.signature();
-        l.dashed = s.dashed;
-        l.a.arrow = s.a_arrow;
-        l.b.arrow = s.b_arrow;
-        l.open_arrow = s.open;
-        l.a.marker = s.a_marker;
-        l.b.marker = s.b_marker;
+    pub fn apply(self, element: &mut Element) {
+        let Some(line) = element.line_mut() else {
+            return;
+        };
+        let signature = self.signature();
+        line.dashed = signature.dashed;
+        line.a.arrow = signature.a_arrow;
+        line.line_end.arrow = signature.b_arrow;
+        line.open_arrow = signature.open;
+        line.a.marker = signature.a_marker;
+        line.line_end.marker = signature.b_marker;
         let leftover = Self::ALL
             .iter()
-            .any(|r| r.stereotype() == Some(e.text.as_str()));
+            .any(|r| r.stereotype() == Some(element.text.as_str()));
         if let Some(st) = self.stereotype() {
-            e.text = st.to_string();
+            element.text = st.to_string();
             return;
         }
         if leftover {
-            e.text.clear();
+            element.text.clear();
         }
     }
 
     /// The relation among `choices` that line element `e` currently matches, if any.
     ///
     /// Include and extend share their look with dependency, so they are told apart by the stereotype text.
-    pub fn of(e: &Element, choices: &[Relation]) -> Option<Relation> {
-        let l = e.line()?;
-        let sig = Signature::of(l);
+    pub fn of(element: &Element, choices: &[Relation]) -> Option<Relation> {
+        let line = element.line()?;
+        let sig = Signature::of(line);
         let looks = |r: &&Relation| r.signature() == sig;
         choices
             .iter()
             .filter(looks)
-            .find(|r| r.stereotype() == Some(e.text.as_str()))
+            .find(|r| r.stereotype() == Some(element.text.as_str()))
             .or_else(|| {
                 choices
                     .iter()
@@ -390,41 +393,41 @@ mod tests {
         for kind in DiagramKind::ALL {
             let choices = Relation::for_kind(kind);
             for &r in choices {
-                let mut e = line();
-                r.apply(&mut e);
-                assert_eq!(Relation::of(&e, choices), Some(r), "{kind:?} {r:?}");
+                let mut element = line();
+                r.apply(&mut element);
+                assert_eq!(Relation::of(&element, choices), Some(r), "{kind:?} {r:?}");
             }
         }
     }
 
     #[test]
     fn switching_away_from_include_clears_its_stereotype_only() {
-        let mut e = line();
-        Relation::Include.apply(&mut e);
-        assert_eq!(e.text, "«include»");
-        Relation::Association.apply(&mut e);
-        assert_eq!(e.text, "");
-        e.text = "owns".into();
-        Relation::Generalization.apply(&mut e);
-        assert_eq!(e.text, "owns");
+        let mut element = line();
+        Relation::Include.apply(&mut element);
+        assert_eq!(element.text, "«include»");
+        Relation::Association.apply(&mut element);
+        assert_eq!(element.text, "");
+        element.text = "owns".into();
+        Relation::Generalization.apply(&mut element);
+        assert_eq!(element.text, "owns");
     }
 
     #[test]
     fn messages_stay_horizontal_at_their_height() {
-        let mut d = Diagram::new(DiagramKind::Sequence, "s");
+        let mut diagram = Diagram::new(DiagramKind::Sequence, "s");
         let lifeline = crate::shapes::def("uml_lifeline").unwrap();
-        let a = crate::edit::create_shape(&mut d, lifeline, Point::new(100.0, 200.0));
-        let b = crate::edit::create_shape(&mut d, lifeline, Point::new(300.0, 200.0));
-        let m = crate::edit::connect_shapes(&mut d, a, b).unwrap()[0];
-        set_message_height(d.get_mut(m).unwrap(), 180.0);
-        let pts = crate::layout::route(&d, d.get(m).unwrap());
+        let a = crate::edit::create_shape(&mut diagram, lifeline, Point::new(100.0, 200.0));
+        let b = crate::edit::create_shape(&mut diagram, lifeline, Point::new(300.0, 200.0));
+        let element_id = crate::edit::connect_shapes(&mut diagram, a, b).unwrap()[0];
+        set_message_height(diagram.get_mut(element_id).unwrap(), 180.0);
+        let pts = crate::layout::route(&diagram, diagram.get(element_id).unwrap());
         assert_eq!(
             pts,
             vec![Point::new(100.0, 180.0), Point::new(300.0, 180.0)]
         );
-        set_message_height(d.get_mut(m).unwrap(), -500.0);
-        let top = crate::layout::route(&d, d.get(m).unwrap())[0].y;
-        assert!(top > d.get(a).unwrap().bounds.y + lifeline_head(320.0));
+        set_message_height(diagram.get_mut(element_id).unwrap(), -500.0);
+        let top = crate::layout::route(&diagram, diagram.get(element_id).unwrap())[0].y;
+        assert!(top > diagram.get(a).unwrap().bounds.y + lifeline_head(320.0));
     }
 
     #[test]

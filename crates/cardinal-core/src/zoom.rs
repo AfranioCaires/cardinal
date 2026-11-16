@@ -15,27 +15,27 @@ pub struct Neighbor {
 /// Copies into `out` the shapes of `d` linked to element `id` that `keep` accepts, with their text, extras and size:
 /// sources stacked down the left of `frame` and targets down its right, `gap` away from it.
 pub fn copy_neighbors(
-    d: &Diagram,
+    diagram: &Diagram,
     id: ElementId,
     out: &mut Diagram,
     frame: Rect,
     gap: f32,
     keep: impl Fn(&Element) -> bool,
 ) -> Vec<Neighbor> {
-    let links: Vec<(ElementId, bool, String)> = d
+    let links: Vec<(ElementId, bool, String)> = diagram
         .elements
         .iter()
         .filter_map(|l| l.line().map(|x| (l, x)))
         .filter_map(|(l, x)| {
-            let (a, b) = (x.a.element?, x.b.element?);
-            let other = [(a, true), (b, false)][(a == id) as usize];
-            (a == id || b == id).then(|| (other.0, other.1, l.text.clone()))
+            let (a, element_id) = (x.a.element?, x.line_end.element?);
+            let other = [(a, true), (element_id, false)][(a == id) as usize];
+            (a == id || element_id == id).then(|| (other.0, other.1, l.text.clone()))
         })
         .collect();
     let mut column = [0usize; 2];
     let mut copied = Vec::new();
     for (other, source, label) in links {
-        let Some(src) = d.get(other).filter(|o| keep(o)) else {
+        let Some(src) = diagram.get(other).filter(|o| keep(o)) else {
             continue;
         };
         let Some(def) = src.shape_def() else { continue };
@@ -47,12 +47,12 @@ pub fn copy_neighbors(
         let y = frame.y + 60.0 + column[side] as f32 * (src.bounds.h + 40.0);
         column[side] += 1;
         let copy = create_shape(out, def, Point::new(x, y));
-        if let Some(c) = out.get_mut(copy) {
-            c.set_text(src.text.clone());
-            c.extra = src.extra.clone();
-            c.bounds.w = src.bounds.w;
-            c.bounds.h = src.bounds.h;
-            c.bounds.x = x - src.bounds.w / 2.0;
+        if let Some(element) = out.get_mut(copy) {
+            element.set_text(src.text.clone());
+            element.extra = src.extra.clone();
+            element.bounds.w = src.bounds.w;
+            element.bounds.h = src.bounds.h;
+            element.bounds.x = x - src.bounds.w / 2.0;
         }
         copied.push(Neighbor {
             copy,

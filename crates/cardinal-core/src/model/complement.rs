@@ -39,12 +39,12 @@ pub fn referencing_type(ty: &str) -> String {
 }
 
 /// Splits `s` on whitespace, keeping quoted strings and parenthesised groups as single tokens.
-fn tokens(s: &str) -> Vec<String> {
+fn tokens(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
-    for c in s.chars() {
+    for c in text.chars() {
         match quote {
             Some(q) => {
                 cur.push(c);
@@ -100,7 +100,7 @@ impl Complement {
     /// ```
     pub fn parse(s: &str) -> Complement {
         let toks = tokens(s);
-        let mut c = Complement::default();
+        let mut complement = Complement::default();
         let mut i = 0;
         let up = |i: usize| {
             toks.get(i)
@@ -108,44 +108,44 @@ impl Complement {
                 .unwrap_or_default()
         };
         while i < toks.len() {
-            let t = up(i);
-            match t.as_str() {
+            let text = up(i);
+            match text.as_str() {
                 "NOT" if up(i + 1) == "NULL" => {
-                    c.not_null = Some(true);
+                    complement.not_null = Some(true);
                     i += 2;
                 }
                 "NULL" => {
-                    c.not_null = Some(false);
+                    complement.not_null = Some(false);
                     i += 1;
                 }
                 "DEFAULT" if i + 1 < toks.len() => {
-                    c.default = Some(toks[i + 1].clone());
+                    complement.default = Some(toks[i + 1].clone());
                     i += 2;
                 }
                 _ => match auto_clause_len(&toks, i) {
                     Some(n) => {
-                        c.auto_increment = true;
+                        complement.auto_increment = true;
                         i += n;
                     }
                     None => {
-                        c.rest.push(toks[i].clone());
+                        complement.rest.push(toks[i].clone());
                         i += 1;
                     }
                 },
             }
         }
-        c
+        complement
     }
 
     /// Removes the auto-increment clauses from `s` and returns the rest, so the generators can express them through the type instead (`SERIAL`, `AUTOINCREMENT`).
     ///
     /// Returns `s` trimmed when there is nothing to remove.
-    pub fn strip_auto(s: &str) -> String {
-        let c = Complement::parse(s);
-        if !c.auto_increment {
-            return s.trim().to_string();
+    pub fn strip_auto(text: &str) -> String {
+        let complement = Complement::parse(text);
+        if !complement.auto_increment {
+            return text.trim().to_string();
         }
-        let toks = tokens(s);
+        let toks = tokens(text);
         let mut out = Vec::new();
         let mut i = 0;
         while i < toks.len() {
@@ -206,13 +206,15 @@ fn auto_clause_len(toks: &[String], i: usize) -> Option<usize> {
             .map(|t| t.to_ascii_uppercase())
             .unwrap_or_default()
     };
-    let t = up(i);
-    if matches!(t.as_str(), "AUTO_INCREMENT" | "AUTOINCREMENT" | "IDENTITY")
-        || t.starts_with("IDENTITY(")
+    let text = up(i);
+    if matches!(
+        text.as_str(),
+        "AUTO_INCREMENT" | "AUTOINCREMENT" | "IDENTITY"
+    ) || text.starts_with("IDENTITY(")
     {
         return Some(1);
     }
-    if t != "GENERATED" {
+    if text != "GENERATED" {
         return None;
     }
     let mut j = i + 1;
@@ -232,10 +234,10 @@ mod tests {
 
     #[test]
     fn clauses_are_recognised_whatever_their_spelling() {
-        let c = Complement::parse("not null DEFAULT 'a b' CHECK (x IS NOT NULL)");
-        assert_eq!(c.not_null, Some(true));
-        assert_eq!(c.default.as_deref(), Some("'a b'"));
-        assert_eq!(c.rest, vec!["CHECK", "(x IS NOT NULL)"]);
+        let complement = Complement::parse("not null DEFAULT 'a b' CHECK (x IS NOT NULL)");
+        assert_eq!(complement.not_null, Some(true));
+        assert_eq!(complement.default.as_deref(), Some("'a b'"));
+        assert_eq!(complement.rest, vec!["CHECK", "(x IS NOT NULL)"]);
         assert_eq!(Complement::parse("NULL").not_null, Some(false));
         assert_eq!(Complement::parse("CHECK (x IS NOT NULL)").not_null, None);
         assert_eq!(Complement::parse("DEFAULT 'NOT NULL'").not_null, None);
@@ -258,9 +260,12 @@ mod tests {
 
     #[test]
     fn written_text_reads_back_the_same() {
-        let c = Complement::parse("default now() null auto_increment CHECK (x > 0)");
-        assert_eq!(c.write(), "NULL DEFAULT now() AUTO_INCREMENT CHECK (x > 0)");
-        assert_eq!(Complement::parse(&c.write()), c);
+        let complement = Complement::parse("default now() null auto_increment CHECK (x > 0)");
+        assert_eq!(
+            complement.write(),
+            "NULL DEFAULT now() AUTO_INCREMENT CHECK (x > 0)"
+        );
+        assert_eq!(Complement::parse(&complement.write()), complement);
         assert_eq!(Complement::default().write(), "");
     }
 }

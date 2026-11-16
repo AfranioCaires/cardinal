@@ -14,9 +14,9 @@ pub use cardinal_core::text::fold;
 /// assert_eq!(key("  Natural_Persón "), "natural person");
 /// ```
 pub fn key(s: &str) -> String {
-    let f = fold(s);
-    let mut out = String::with_capacity(f.len());
-    for w in f
+    let text = fold(s);
+    let mut out = String::with_capacity(text.len());
+    for w in text
         .split(|c: char| c.is_whitespace() || matches!(c, '_' | '-' | '.'))
         .filter(|w| !w.is_empty())
     {
@@ -31,10 +31,10 @@ pub fn key(s: &str) -> String {
 /// Strips a plural ending from one lowercase, folded word, using Portuguese rules (`ões`/`ães` to `ão`, `ais` to `al`, `ns` to `m`, ...) and falling back to dropping a trailing `s`.
 ///
 /// Words of three letters or fewer, and words not ending in `s`, are returned unchanged. The rules are heuristics meant to make two spellings of one name compare equal, not to produce correct dictionary forms.
-pub fn singular_word(w: &str) -> String {
-    let n = w.chars().count();
-    if n <= 3 || !w.ends_with('s') {
-        return w.to_string();
+pub fn singular_word(text: &str) -> String {
+    let n = text.chars().count();
+    if n <= 3 || !text.ends_with('s') {
+        return text.to_string();
     }
     for (suf, rep) in [
         ("oes", "ao"),
@@ -49,13 +49,13 @@ pub fn singular_word(w: &str) -> String {
         ("ses", "s"),
         ("les", "l"),
     ] {
-        if let Some(stem) = w.strip_suffix(suf) {
+        if let Some(stem) = text.strip_suffix(suf) {
             if !stem.is_empty() {
                 return format!("{stem}{rep}");
             }
         }
     }
-    w[..w.len() - 1].to_string()
+    text[..text.len() - 1].to_string()
 }
 
 /// [`key`] with every word singularized, so `"Orders"` and `"order"` compare equal.
@@ -68,8 +68,8 @@ pub fn singular_word(w: &str) -> String {
 /// assert_eq!(singular_key("Orders"), "order");
 /// assert_eq!(singular_key("Animais"), singular_key("Animal"));
 /// ```
-pub fn singular_key(s: &str) -> String {
-    key(s)
+pub fn singular_key(text: &str) -> String {
+    key(text)
         .split(' ')
         .map(singular_word)
         .collect::<Vec<_>>()
@@ -77,9 +77,9 @@ pub fn singular_key(s: &str) -> String {
 }
 
 /// Edit distance between `a` and `b`, counted in `char`s (insertions, deletions and substitutions).
-pub fn levenshtein(a: &str, b: &str) -> usize {
+pub fn levenshtein(a: &str, text: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
+    let b: Vec<char> = text.chars().collect();
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     let mut cur = vec![0; b.len() + 1];
     for i in 1..=a.len() {
@@ -95,19 +95,19 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
 
 /// True when `name`, sanitized the way the SQL generator does, is a word that makes a poor identifier in some dialect.
 pub fn is_reserved(name: &str) -> bool {
-    let n = cardinal_core::convert::sanitize(name).to_uppercase();
-    !n.is_empty() && cardinal_sql::reserved_widely(&n)
+    let text = cardinal_core::convert::sanitize(name).to_uppercase();
+    !text.is_empty() && cardinal_sql::reserved_widely(&text)
 }
 
 pub use cardinal_sql::is_portable;
 
 /// `s` trimmed and wrapped in double quotes for use in a message, or the localized word for "unnamed" when it is blank.
 pub fn quoted(s: &str) -> String {
-    let t = s.trim();
-    if t.is_empty() {
+    let text = s.trim();
+    if text.is_empty() {
         cardinal_i18n::tr!("analysis.unnamed").into()
     } else {
-        format!("\"{t}\"")
+        format!("\"{text}\"")
     }
 }
 

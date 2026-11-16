@@ -1,39 +1,47 @@
+// Integration tests may unwrap like unit tests; clippy only exempts `#[test]` functions themselves.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use cardinal_core::*;
 use cardinal_reverse::import_sql;
 use cardinal_sql::Dialect;
 
-fn table<'a>(d: &'a Diagram, n: &str) -> &'a Table {
-    d.elements
+fn table<'a>(diagram: &'a Diagram, text: &str) -> &'a Table {
+    diagram
+        .elements
         .iter()
-        .find(|e| e.text == n)
+        .find(|e| e.text == text)
         .and_then(|e| e.table())
-        .unwrap_or_else(|| panic!("no table {n}"))
+        .unwrap_or_else(|| panic!("no table {text}"))
 }
 
-fn field<'a>(t: &'a Table, n: &str) -> &'a Field {
-    t.fields
+fn field<'a>(table: &'a Table, text: &str) -> &'a Field {
+    table
+        .fields
         .iter()
-        .find(|f| f.name == n)
-        .unwrap_or_else(|| panic!("no field {n}"))
+        .find(|f| f.name == text)
+        .unwrap_or_else(|| panic!("no field {text}"))
 }
 
 type Fk = (String, Vec<String>, String, Vec<String>);
 
-fn fks(d: &Diagram) -> Vec<Fk> {
+fn fks(diagram: &Diagram) -> Vec<Fk> {
     let mut out = Vec::new();
-    for e in &d.elements {
-        let Some(t) = e.table() else { continue };
-        for c in t
+    for e in &diagram.elements {
+        let Some(table) = e.table() else { continue };
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let r = c.references.and_then(|r| d.get(r)).unwrap();
-            let rt = r.table().unwrap();
+            let element = c.references.and_then(|r| diagram.get(r)).unwrap();
+            let rt = element.table().unwrap();
             out.push((
                 e.text.clone(),
-                c.fields.iter().map(|&i| t.fields[i].name.clone()).collect(),
-                r.text.clone(),
+                c.fields
+                    .iter()
+                    .map(|&i| table.fields[i].name.clone())
+                    .collect(),
+                element.text.clone(),
                 c.referenced_fields
                     .iter()
                     .map(|&i| rt.fields[i].name.clone())
@@ -45,19 +53,19 @@ fn fks(d: &Diagram) -> Vec<Fk> {
     out
 }
 
-fn fk(t: &str, c: &[&str], r: &str, rc: &[&str]) -> Fk {
+fn fk(t: &str, c: &[&str], text: &str, rc: &[&str]) -> Fk {
     (
         t.into(),
         c.iter().map(|s| s.to_string()).collect(),
-        r.into(),
+        text.into(),
         rc.iter().map(|s| s.to_string()).collect(),
     )
 }
 
-fn check_lines(d: &Diagram) {
-    for e in &d.elements {
-        let Some(t) = e.table() else { continue };
-        for c in t
+fn check_lines(diagram: &Diagram) {
+    for e in &diagram.elements {
+        let Some(table) = e.table() else { continue };
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
@@ -66,35 +74,40 @@ fn check_lines(d: &Diagram) {
                 assert!(c.line.is_none());
                 continue;
             }
-            let l = d.get(c.line.expect("FK line")).unwrap().line().unwrap();
+            let l = diagram
+                .get(c.line.expect("FK line"))
+                .unwrap()
+                .line()
+                .unwrap();
             assert_eq!(l.a.element, Some(e.id));
-            assert_eq!(l.b.element, c.references);
-            assert!(l.b.arrow);
+            assert_eq!(l.line_end.element, c.references);
+            assert!(l.line_end.arrow);
             assert_eq!(
-                d.elements
+                diagram
+                    .elements
                     .iter()
                     .filter(|x| matches!(&x.kind, ElementKind::Cardinality(k) if k.line == c.line))
                     .count(),
                 2
             );
         }
-        for (i, f) in t.fields.iter().enumerate() {
-            let in_pk = t
+        for (i, field) in table.fields.iter().enumerate() {
+            let in_pk = table
                 .constraints
                 .iter()
                 .any(|c| c.kind == ConstraintKind::PrimaryKey && c.fields.contains(&i));
-            let in_fk = t
+            let in_fk = table
                 .constraints
                 .iter()
                 .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&i));
-            assert_eq!(f.primary_key, in_pk, "{}.{}", e.text, f.name);
-            assert_eq!(f.foreign_key, in_fk, "{}.{}", e.text, f.name);
+            assert_eq!(field.primary_key, in_pk, "{}.{}", e.text, field.name);
+            assert_eq!(field.foreign_key, in_fk, "{}.{}", e.text, field.name);
         }
     }
 }
 
-fn parent_card(d: &Diagram, line: Option<ElementId>) -> Option<Card> {
-    d.elements.iter().find_map(|e| match &e.kind {
+fn parent_card(diagram: &Diagram, line: Option<ElementId>) -> Option<Card> {
+    diagram.elements.iter().find_map(|e| match &e.kind {
         ElementKind::Cardinality(c) if c.line == line && c.at_b => Some(c.card),
         _ => None,
     })
@@ -127,8 +140,8 @@ fn generic() {
     ";
     let mut imp = import_sql(sql, Dialect::Generic).unwrap();
     cardinal_layout::arrange(&mut imp.diagram, &cardinal_layout::LayoutOptions::default());
-    let d = &imp.diagram;
-    assert_eq!(d.kind, DiagramKind::Logical);
+    let diagram = &imp.diagram;
+    assert_eq!(diagram.kind, DiagramKind::Logical);
     assert_eq!(imp.warnings.len(), 2, "{:?}", imp.warnings);
     assert!(
         imp.warnings[0].starts_with("Line 21:"),
@@ -140,12 +153,12 @@ fn generic() {
         "{:?}",
         imp.warnings
     );
-    let c = table(d, "customer");
+    let c = table(diagram, "customer");
     assert_eq!(field(c, "name").complement, "NOT NULL DEFAULT 'no name'");
     assert_eq!(field(c, "name").data_type, "VARCHAR(100)");
     assert!(field(c, "email").unique);
     assert_eq!(c.constraints[0].name, "pk_customer");
-    let p = table(d, "purchase");
+    let p = table(diagram, "purchase");
     assert_eq!(
         p.constraints
             .iter()
@@ -154,19 +167,27 @@ fn generic() {
             .on_delete,
         "CASCADE"
     );
-    let i = table(d, "item");
+    let i = table(diagram, "item");
     assert!(field(i, "purchase").primary_key && field(i, "purchase").foreign_key);
     assert_eq!(
-        fks(d),
+        fks(diagram),
         vec![
             fk("item", &["product"], "product", &["code"]),
             fk("item", &["purchase"], "purchase", &["number"]),
             fk("purchase", &["customer_id"], "customer", &["id"])
         ]
     );
-    check_lines(d);
+    check_lines(diagram);
     // Layers run left to right: a referenced table sits left of the tables that point to it.
-    let x = |n: &str| d.elements.iter().find(|e| e.text == n).unwrap().bounds.x;
+    let x = |n: &str| {
+        diagram
+            .elements
+            .iter()
+            .find(|e| e.text == n)
+            .unwrap()
+            .bounds
+            .x
+    };
     assert!(x("customer") < x("purchase") && x("purchase") < x("item"));
 }
 
@@ -193,8 +214,8 @@ fn postgresql() {
         CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;
     "#;
     let imp = import_sql(sql, Dialect::PostgreSql).unwrap();
-    let d = &imp.diagram;
-    let l = table(d, "book");
+    let diagram = &imp.diagram;
+    let l = table(diagram, "book");
     assert!(field(l, "isbn").unique);
     assert_eq!(field(l, "isbn").dictionary, "ISBN code");
     assert!(field(l, "Café").data_type.eq_ignore_ascii_case("text"));
@@ -206,24 +227,29 @@ fn postgresql() {
         field(l, "id").complement
     );
     assert_eq!(
-        d.elements
+        diagram
+            .elements
             .iter()
             .find(|e| e.text == "book")
             .unwrap()
             .dictionary,
         "Library books"
     );
-    let f = l
+    let constraint = l
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey)
         .unwrap();
     assert_eq!(
-        (f.on_delete.as_str(), f.on_update.as_str(), f.name.as_str()),
+        (
+            constraint.on_delete.as_str(),
+            constraint.on_update.as_str(),
+            constraint.name.as_str()
+        ),
         ("RESTRICT", "CASCADE", "book_author_fkey")
     );
     assert_eq!(
-        field(table(d, "author"), "created").complement,
+        field(table(diagram, "author"), "created").complement,
         "DEFAULT now()"
     );
     assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
@@ -232,8 +258,8 @@ fn postgresql() {
         "{:?}",
         imp.warnings
     );
-    assert_eq!(parent_card(d, f.line), Some(Card::OneOne));
-    check_lines(d);
+    assert_eq!(parent_card(diagram, constraint.line), Some(Card::OneOne));
+    check_lines(diagram);
 }
 
 #[test]
@@ -256,8 +282,8 @@ fn mysql() {
         SET FOREIGN_KEY_CHECKS = 1;
     ";
     let imp = import_sql(sql, Dialect::MySql).unwrap();
-    let d = &imp.diagram;
-    let c = table(d, "category");
+    let diagram = &imp.diagram;
+    let c = table(diagram, "category");
     assert!(
         field(c, "id")
             .complement
@@ -276,17 +302,17 @@ fn mysql() {
             .name,
         "uk_name"
     );
-    let p = table(d, "product");
+    let p = table(diagram, "product");
     assert_eq!(field(p, "price").complement, "NOT NULL DEFAULT '0.00'");
-    let f = p
+    let constraint = p
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey)
         .unwrap();
-    assert_eq!(f.on_delete, "SET NULL");
-    assert_eq!(parent_card(d, f.line), Some(Card::ZeroOne));
+    assert_eq!(constraint.on_delete, "SET NULL");
+    assert_eq!(parent_card(diagram, constraint.line), Some(Card::ZeroOne));
     assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
-    check_lines(d);
+    check_lines(diagram);
 }
 
 #[test]
@@ -310,9 +336,9 @@ fn sql_server() {
         GO
     ";
     let imp = import_sql(sql, Dialect::SqlServer).unwrap();
-    let d = &imp.diagram;
+    let diagram = &imp.diagram;
     assert!(imp.warnings.is_empty(), "{:#?}", imp.warnings);
-    let dep = table(d, "Department");
+    let dep = table(diagram, "Department");
     assert!(
         field(dep, "Id").complement.contains("IDENTITY(1, 1)"),
         "{}",
@@ -320,13 +346,13 @@ fn sql_server() {
     );
     assert_eq!(dep.constraints[0].name, "PK_Department");
     assert_eq!(
-        fks(d),
+        fks(diagram),
         vec![
             fk("Employee", &["DepartmentId"], "Department", &["Id"]),
             fk("Employee", &["ManagerId"], "Employee", &["Id"])
         ]
     );
-    check_lines(d);
+    check_lines(diagram);
 }
 
 #[test]
@@ -342,18 +368,18 @@ fn sqlite() {
         PRAGMA foreign_keys = ON;
     ";
     let imp = import_sql(sql, Dialect::Sqlite).unwrap();
-    let d = &imp.diagram;
-    assert_eq!(fks(d).len(), 2);
+    let diagram = &imp.diagram;
+    assert_eq!(fks(diagram).len(), 2);
     assert!(
-        field(table(d, "artist"), "id")
+        field(table(diagram, "artist"), "id")
             .complement
             .to_uppercase()
             .contains("AUTOINCREMENT"),
         "{}",
-        field(table(d, "artist"), "id").complement
+        field(table(diagram, "artist"), "id").complement
     );
     assert_eq!(imp.warnings.len(), 1, "{:?}", imp.warnings);
-    check_lines(d);
+    check_lines(diagram);
 }
 
 #[test]
@@ -362,30 +388,34 @@ fn errors() {
         import_sql("", Dialect::Generic),
         Err(cardinal_reverse::ReverseError::NoTables)
     ));
-    let e = import_sql("\n\nCREATE TABLE (x INT);", Dialect::Generic).unwrap_err();
-    assert!(e.to_string().starts_with("Line 3:"), "{e}");
+    let reverse_error = import_sql("\n\nCREATE TABLE (x INT);", Dialect::Generic).unwrap_err();
+    assert!(
+        reverse_error.to_string().starts_with("Line 3:"),
+        "{reverse_error}"
+    );
 }
 
 fn brmodelo(name: &str) -> Diagram {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../cardinal-brmodelo/fixtures")
         .join(name);
-    cardinal_brmodelo::open(&std::fs::read(p).unwrap(), name)
+    cardinal_brmodelo::open(&std::fs::read(path).unwrap(), name)
         .unwrap()
         .diagram
 }
 
 type Summary = Vec<(String, Vec<(String, String, bool, bool)>)>;
 
-fn summary(d: &Diagram) -> Summary {
-    let mut v: Summary = d
+fn summary(diagram: &Diagram) -> Summary {
+    let mut v: Summary = diagram
         .elements
         .iter()
         .filter_map(|e| {
-            let t = e.table()?;
+            let table = e.table()?;
             Some((
                 e.text.clone(),
-                t.fields
+                table
+                    .fields
                     .iter()
                     .filter(|f| !f.separator)
                     .map(|f| {
@@ -407,8 +437,8 @@ fn summary(d: &Diagram) -> Summary {
 fn round_trip(d: &Diagram) {
     let mut d = d.clone();
     for e in d.elements.iter_mut() {
-        if let ElementKind::Table(t) = &mut e.kind {
-            for f in t
+        if let ElementKind::Table(table) = &mut e.kind {
+            for f in table
                 .fields
                 .iter_mut()
                 .filter(|f| f.data_type.trim().is_empty())
@@ -417,12 +447,13 @@ fn round_trip(d: &Diagram) {
             }
         }
     }
-    let d = &d;
-    let sql = cardinal_sql::generate(d, Dialect::Generic, &cardinal_sql::Options::default()).text;
+    let diagram = &d;
+    let sql =
+        cardinal_sql::generate(diagram, Dialect::Generic, &cardinal_sql::Options::default()).text;
     let imp = import_sql(&sql, Dialect::Generic).unwrap_or_else(|e| panic!("{e}\n{sql}"));
     assert!(imp.warnings.is_empty(), "{:?}\n{sql}", imp.warnings);
-    assert_eq!(summary(&imp.diagram), summary(d), "{sql}");
-    assert_eq!(fks(&imp.diagram), fks(d), "{sql}");
+    assert_eq!(summary(&imp.diagram), summary(diagram), "{sql}");
+    assert_eq!(fks(&imp.diagram), fks(diagram), "{sql}");
     check_lines(&imp.diagram);
 }
 

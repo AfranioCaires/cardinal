@@ -10,7 +10,7 @@ const ELLIPSE_STEPS: usize = 48;
 
 /// Turns the outlines among `out` by `angle` radians clockwise about `c`. Rectangles and ellipses become polygons;
 /// text, icons and pictures keep standing upright where they are, since they can't be painted turned.
-pub(super) fn turn(out: &mut [Prim], c: Point, angle: f32) {
+pub(super) fn turn(out: &mut [Prim], point: Point, angle: f32) {
     for p in out {
         let turned = match p {
             Prim::Rect {
@@ -32,32 +32,32 @@ pub(super) fn turn(out: &mut [Prim], c: Point, angle: f32) {
             }),
             _ => None,
         };
-        if let Some(t) = turned {
-            *p = t;
+        if let Some(prim) = turned {
+            *p = prim;
         }
         if let Prim::Path { pts, .. } = p {
             for q in pts.iter_mut() {
-                *q = spin(*q, c, angle);
+                *q = spin(*q, point, angle);
             }
         }
     }
 }
 
-fn rounded(r: Rect, radius: f32) -> Vec<Point> {
-    let k = radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0);
+fn rounded(rect: Rect, radius: f32) -> Vec<Point> {
+    let k = radius.min(rect.w / 2.0).min(rect.h / 2.0).max(0.0);
     if k < 0.5 {
         return vec![
-            Point::new(r.x, r.y),
-            Point::new(r.right(), r.y),
-            Point::new(r.right(), r.bottom()),
-            Point::new(r.x, r.bottom()),
+            Point::new(rect.x, rect.y),
+            Point::new(rect.right(), rect.y),
+            Point::new(rect.right(), rect.bottom()),
+            Point::new(rect.x, rect.bottom()),
         ];
     }
     let corners = [
-        (r.right() - k, r.y + k, -90.0f32),
-        (r.right() - k, r.bottom() - k, 0.0),
-        (r.x + k, r.bottom() - k, 90.0),
-        (r.x + k, r.y + k, 180.0),
+        (rect.right() - k, rect.y + k, -90.0f32),
+        (rect.right() - k, rect.bottom() - k, 0.0),
+        (rect.x + k, rect.bottom() - k, 90.0),
+        (rect.x + k, rect.y + k, 180.0),
     ];
     corners
         .iter()
@@ -70,12 +70,15 @@ fn rounded(r: Rect, radius: f32) -> Vec<Point> {
         .collect()
 }
 
-fn oval(r: Rect) -> Vec<Point> {
-    let c = r.center();
+fn oval(rect: Rect) -> Vec<Point> {
+    let point = rect.center();
     (0..ELLIPSE_STEPS)
         .map(|i| {
             let a = i as f32 / ELLIPSE_STEPS as f32 * std::f32::consts::TAU;
-            Point::new(c.x + r.w / 2.0 * a.cos(), c.y + r.h / 2.0 * a.sin())
+            Point::new(
+                point.x + rect.w / 2.0 * a.cos(),
+                point.y + rect.h / 2.0 * a.sin(),
+            )
         })
         .collect()
 }

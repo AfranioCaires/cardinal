@@ -13,20 +13,23 @@ use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
 /// Closes `members` over attributes attached to a member, lines whose two ends are both in the set, and cardinality labels on those lines.
-pub fn expand(d: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {
+pub fn expand(diagram: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {
     let mut set: HashSet<ElementId> = members.iter().copied().collect();
     let is_attr = |id: ElementId| {
-        d.get(id)
+        diagram
+            .get(id)
             .is_some_and(|e| matches!(e.kind, ElementKind::Attribute(_)))
     };
-    let ends =
-        |e: &cardinal_core::Element| e.line().and_then(|l| Some((l.a.element?, l.b.element?)));
+    let ends = |e: &cardinal_core::Element| {
+        e.line()
+            .and_then(|l| Some((l.a.element?, l.line_end.element?)))
+    };
     loop {
         let before = set.len();
-        for (a, b) in d.elements.iter().filter_map(ends) {
-            let (has_a, has_b) = (set.contains(&a), set.contains(&b));
-            if has_a && !has_b && is_attr(b) {
-                set.insert(b);
+        for (a, element_id) in diagram.elements.iter().filter_map(ends) {
+            let (has_a, has_b) = (set.contains(&a), set.contains(&element_id));
+            if has_a && !has_b && is_attr(element_id) {
+                set.insert(element_id);
             }
             if !has_a && has_b && is_attr(a) {
                 set.insert(a);
@@ -36,14 +39,14 @@ pub fn expand(d: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {
             break;
         }
     }
-    let lines: Vec<ElementId> = d
+    let lines: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| ends(e).is_some_and(|(a, b)| set.contains(&a) && set.contains(&b)))
         .map(|e| e.id)
         .collect();
     set.extend(lines);
-    let cards: Vec<ElementId> = d
+    let cards: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| match &e.kind {
@@ -146,10 +149,10 @@ impl Workspace {
     }
 
     /// Renders the view chips, with a chip for the whole model.
-    pub fn render_views(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_views(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let views = self.views();
         let active = self.doc().and_then(|d| d.view.clone());
-        let hov = t.hover;
+        let hov = tokens.hover;
         let chip = |id: SharedString, label: String, on: bool| {
             div()
                 .id(id)
@@ -163,9 +166,11 @@ impl Workspace {
                 .text_size(px(11.5))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .when(on, |d| d.bg(t.accent_wash).text_color(t.accent_text))
+                .when(on, |d| {
+                    d.bg(tokens.accent_wash).text_color(tokens.accent_text)
+                })
                 .when(!on, |d| {
-                    d.text_color(t.text_muted).hover(move |s| s.bg(hov))
+                    d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
                 })
                 .child(
                     div()
@@ -181,7 +186,7 @@ impl Workspace {
             .pl(px(8.0))
             .ml(px(6.0))
             .border_l_1()
-            .border_color(t.hairline);
+            .border_color(tokens.hairline);
         if !views.is_empty() {
             row = row.child(
                 chip("view-all".into(), tr!("shell.all").into(), active.is_none())
@@ -198,20 +203,29 @@ impl Workspace {
             );
         }
         row.child(
-            ui::icon_button(t, "view-add", gpui_kit_assets::IconName::ScanEye, false)
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("shell.view_add_tip")).build(w, cx)
-                })
-                .on_click(cx.listener(|this, _, _, cx| this.add_view_from_selection(cx))),
+            ui::icon_button(
+                tokens,
+                "view-add",
+                gpui_kit_assets::IconName::ScanEye,
+                false,
+            )
+            .tooltip(|w, cx| {
+                gpui_component::tooltip::Tooltip::new(tr!("shell.view_add_tip")).build(w, cx)
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.add_view_from_selection(cx))),
         )
         .when(active.is_some(), |d| {
             d.child(
-                ui::icon_button(t, "view-remove", gpui_kit_assets::IconName::Trash, false)
-                    .tooltip(|w, cx| {
-                        gpui_component::tooltip::Tooltip::new(tr!("shell.view_remove_tip"))
-                            .build(w, cx)
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| this.remove_active_view(cx))),
+                ui::icon_button(
+                    tokens,
+                    "view-remove",
+                    gpui_kit_assets::IconName::Trash,
+                    false,
+                )
+                .tooltip(|w, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("shell.view_remove_tip")).build(w, cx)
+                })
+                .on_click(cx.listener(|this, _, _, cx| this.remove_active_view(cx))),
             )
         })
     }
@@ -223,22 +237,22 @@ mod tests {
 
     #[test]
     fn a_view_keeps_attributes_and_inner_lines() {
-        let d = cardinal_brmodelo::open(
+        let diagram = cardinal_brmodelo::open(
             include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")
         .diagram;
-        let cliente = d
+        let cliente = diagram
             .elements
             .iter()
             .find(|e| e.text == "Cliente")
             .expect("Cliente")
             .id;
-        let set = expand(&d, &[cliente]);
+        let set = expand(&diagram, &[cliente]);
         let names: Vec<&str> = set
             .iter()
-            .filter_map(|id| d.get(*id))
+            .filter_map(|id| diagram.get(*id))
             .map(|e| e.text.as_str())
             .collect();
         assert!(names.contains(&"Nome"));

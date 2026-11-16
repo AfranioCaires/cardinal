@@ -56,8 +56,8 @@ pub struct Recent {
 fn lenient_kind<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<cardinal_core::DiagramKind>, D::Error> {
-    let v = serde_json::Value::deserialize(d)?;
-    Ok(serde_json::from_value(v).ok())
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// Canvas background pattern.
@@ -200,8 +200,8 @@ impl Settings {
     }
     /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
     pub fn save(&self) {
-        if let Ok(s) = serde_json::to_string_pretty(self) {
-            store::write("settings.json", &s);
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            store::write("settings.json", &text);
         }
     }
     /// Moves `path` to the front of the recent list (at most 12 entries) and saves. Does nothing on the web, where there are no paths to reopen.
@@ -271,7 +271,7 @@ pub fn open_bytes(
     let registry = crate::formats::registry();
     let format = registry
         .detect(&bytes, &ext)
-        .expect("the brModelo format takes every file");
+        .ok_or_else(|| anyhow!("{}", tr!("files.nothing_recoverable")))?;
     let opened = format.read(&bytes, &name).map_err(|e| anyhow!("{e}"))?;
     Ok(opened
         .into_iter()
@@ -378,8 +378,8 @@ pub fn autosave(doc: &Document) {
         path: doc.path.clone(),
         source: doc.source.clone(),
     };
-    if let Ok(m) = serde_json::to_string(&meta) {
-        store::write(&autosave_name(doc.id, "json"), &m);
+    if let Ok(text) = serde_json::to_string(&meta) {
+        store::write(&autosave_name(doc.id, "json"), &text);
     }
 }
 
@@ -433,9 +433,9 @@ pub fn recover(next_id: &mut u64) -> Vec<Document> {
         let Some(project) = project else { continue };
         *next_id += 1;
         let mut doc = Document::from_project(*next_id, project);
-        if let Some(m) = meta {
-            doc.path = m.path;
-            doc.source = m.source;
+        if let Some(autosave_meta) = meta {
+            doc.path = autosave_meta.path;
+            doc.source = autosave_meta.source;
         }
         doc.dirty = true;
         out.push(doc);
@@ -470,12 +470,42 @@ impl Settings {
     }
 
     /// Sets the background, clears the obsolete `show_grid` override and saves.
-    pub fn set_background(&mut self, b: Background) {
-        self.background = b;
+    pub fn set_background(&mut self, background: Background) {
+        self.background = background;
         self.show_grid = None;
         self.save();
     }
 }
+
+/// Shows `path` selected in the system file manager. Does nothing on the web.
+pub fn reveal(path: &Path) {
+    // Revealing is a convenience: without a file manager to start there is nothing else to do.
+    #[cfg(target_os = "windows")]
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn()
+        .ok();
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn()
+        .ok();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(dir) = path.parent() {
+        std::process::Command::new("xdg-open").arg(dir).spawn().ok();
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = path;
+}
+
+/// Extension of draw.io files.
+pub const DRAWIO_EXTENSION: &str = "drawio";
+
+/// Extension of Excalidraw scenes.
+pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
+
+pub use crate::formats::{drawio_project, drawio_text, excalidraw_project};
 
 #[cfg(test)]
 mod tests {
@@ -531,7 +561,7 @@ mod tests {
             std::env::temp_dir().join(format!("cardinal-test-{}.excalidraw", std::process::id()));
         save(doc, &path).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).unwrap();
         assert!(cardinal_excalidraw::looks_like_excalidraw(
             written.as_bytes()
         ));
@@ -541,30 +571,3 @@ mod tests {
         );
     }
 }
-
-/// Shows `path` selected in the system file manager. Does nothing on the web.
-pub fn reveal(path: &Path) {
-    #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
-        .spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open")
-        .arg("-R")
-        .arg(path)
-        .spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if let Some(dir) = path.parent() {
-        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
-    }
-    #[cfg(target_family = "wasm")]
-    let _ = path;
-}
-
-/// Extension of draw.io files.
-pub const DRAWIO_EXTENSION: &str = "drawio";
-
-/// Extension of Excalidraw scenes.
-pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
-
-pub use crate::formats::{drawio_project, drawio_text, excalidraw_project};

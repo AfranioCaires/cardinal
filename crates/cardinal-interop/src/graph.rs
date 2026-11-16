@@ -28,23 +28,23 @@ impl AttrNode<'_> {
 ///
 /// `seen` is shared across owners: an attribute linked to two owners is listed once, under the first one walked.
 pub(crate) fn attr_tree<'a>(
-    d: &'a Diagram,
+    diagram: &'a Diagram,
     owner: ElementId,
     seen: &mut HashSet<ElementId>,
 ) -> Vec<AttrNode<'a>> {
     seen.insert(owner);
     let mut out = Vec::new();
-    for n in d.neighbors(owner) {
+    for n in diagram.neighbors(owner) {
         if seen.contains(&n) {
             continue;
         }
-        let Some(el) = d.get(n) else { continue };
-        if let ElementKind::Attribute(a) = &el.kind {
+        let Some(el) = diagram.get(n) else { continue };
+        if let ElementKind::Attribute(attribute) = &el.kind {
             seen.insert(n);
-            let children = attr_tree(d, n, seen);
+            let children = attr_tree(diagram, n, seen);
             out.push(AttrNode {
                 el,
-                attr: a,
+                attr: attribute,
                 children,
             });
         }
@@ -54,19 +54,19 @@ pub(crate) fn attr_tree<'a>(
 
 /// Flattens `n` into its leaf attributes, paired with their dotted path (`address.street`). `prefix` is the path of the parent.
 pub(crate) fn leaves<'a, 'b>(
-    n: &'b AttrNode<'a>,
+    attr_node: &'b AttrNode<'a>,
     prefix: &str,
     out: &mut Vec<(String, &'b AttrNode<'a>)>,
 ) {
     let path = if prefix.is_empty() {
-        n.el.text.clone()
+        attr_node.el.text.clone()
     } else {
-        format!("{prefix}.{}", n.el.text)
+        format!("{prefix}.{}", attr_node.el.text)
     };
-    if n.children.is_empty() {
-        out.push((path, n));
+    if attr_node.children.is_empty() {
+        out.push((path, attr_node));
     } else {
-        for c in &n.children {
+        for c in &attr_node.children {
             leaves(c, &path, out);
         }
     }
@@ -84,19 +84,20 @@ pub(crate) struct Leg {
 /// Lists the entities joined to relationship `rel`, one [`Leg`] per line.
 ///
 /// The card is the label on the line, which sits at the entity end (Heuser: how many instances of that entity relate to one instance of the other side). Lines without a label count as `0..N`.
-pub(crate) fn legs(d: &Diagram, rel: ElementId) -> Vec<Leg> {
-    d.lines_of(rel)
+pub(crate) fn legs(diagram: &Diagram, rel: ElementId) -> Vec<Leg> {
+    diagram
+        .lines_of(rel)
         .filter_map(|le| {
-            let l = le.line()?;
-            let other = if l.a.element == Some(rel) {
-                l.b.element?
+            let line = le.line()?;
+            let other = if line.a.element == Some(rel) {
+                line.line_end.element?
             } else {
-                l.a.element?
+                line.a.element?
             };
-            if other == rel || !d.get(other)?.kind.is_entity() {
+            if other == rel || !diagram.get(other)?.kind.is_entity() {
                 return None;
             }
-            let (card, role) = match d.card_of_line(le.id).map(|c| &c.kind) {
+            let (card, role) = match diagram.card_of_line(le.id).map(|c| &c.kind) {
                 Some(ElementKind::Cardinality(c)) => (c.card, c.role.trim().to_string()),
                 _ => (Card::ZeroMany, String::new()),
             };
@@ -112,25 +113,27 @@ pub(crate) fn legs(d: &Diagram, rel: ElementId) -> Vec<Leg> {
 /// Returns the general entity of a specialization triangle and its specialized (child) entities, without duplicates.
 ///
 /// The general entity is `None` when the triangle is not connected to one.
-pub(crate) fn triangle_members(d: &Diagram, t: ElementId) -> (Option<ElementId>, Vec<ElementId>) {
-    let general = d.triangle_general(t);
+pub(crate) fn triangle_members(
+    diagram: &Diagram,
+    element_id: ElementId,
+) -> (Option<ElementId>, Vec<ElementId>) {
+    let general = diagram.triangle_general(element_id);
     let mut children = Vec::new();
-    for le in d.lines_of(t) {
-        let Some(l) = le.line() else { continue };
-        let other = if l.a.element == Some(t) {
-            l.b.element
+    for le in diagram.lines_of(element_id) {
+        let Some(line) = le.line() else { continue };
+        let other = if line.a.element == Some(element_id) {
+            line.line_end.element
         } else {
-            l.a.element
+            line.a.element
         };
-        let Some(o) = other else { continue };
-        if Some(o) == general {
+        let Some(element_id) = other else { continue };
+        if Some(element_id) == general {
             continue;
         }
-        if d.get(o)
-            .is_some_and(|x| x.kind.is_entity())
-            && !children.contains(&o)
+        if diagram.get(element_id).is_some_and(|x| x.kind.is_entity())
+            && !children.contains(&element_id)
         {
-            children.push(o);
+            children.push(element_id);
         }
     }
     (general, children)
@@ -140,23 +143,23 @@ pub(crate) fn triangle_members(d: &Diagram, t: ElementId) -> (Option<ElementId>,
 ///
 /// Either is `None` when the end has no label. When both ends touch `child`, the `b` end counts as the child's.
 pub(crate) fn line_cards(
-    d: &Diagram,
+    diagram: &Diagram,
     line: ElementId,
     child: ElementId,
 ) -> (Option<Card>, Option<Card>) {
-    let Some(l) = d.get(line).and_then(|e| e.line()) else {
+    let Some(l) = diagram.get(line).and_then(|e| e.line()) else {
         return (None, None);
     };
-    let child_at_b = l.b.element == Some(child) && l.a.element != Some(child);
+    let child_at_b = l.line_end.element == Some(child) && l.a.element != Some(child);
     let mut mine = None;
     let mut other = None;
-    for e in &d.elements {
-        if let ElementKind::Cardinality(c) = &e.kind {
-            if c.line == Some(line) {
-                if c.at_b == child_at_b {
-                    mine = mine.or(Some(c.card));
+    for e in &diagram.elements {
+        if let ElementKind::Cardinality(card_label) = &e.kind {
+            if card_label.line == Some(line) {
+                if card_label.at_b == child_at_b {
+                    mine = mine.or(Some(card_label.card));
                 } else {
-                    other = other.or(Some(c.card));
+                    other = other.or(Some(card_label.card));
                 }
             }
         }
@@ -167,10 +170,14 @@ pub(crate) fn line_cards(
 /// Cardinalities of a foreign key as `(child side, parent side)`.
 ///
 /// Falls back to `0..N` for the child and `1..1` for the parent when the originating line has no labels.
-pub(crate) fn fk_cards(d: &Diagram, child: ElementId, c: &Constraint) -> (Card, Card) {
-    let (mine, other) = c
+pub(crate) fn fk_cards(
+    diagram: &Diagram,
+    child: ElementId,
+    constraint: &Constraint,
+) -> (Card, Card) {
+    let (mine, other) = constraint
         .line
-        .map(|l| line_cards(d, l, child))
+        .map(|l| line_cards(diagram, l, child))
         .unwrap_or((None, None));
     (
         mine.unwrap_or(Card::ZeroMany),
@@ -179,15 +186,19 @@ pub(crate) fn fk_cards(d: &Diagram, child: ElementId, c: &Constraint) -> (Card, 
 }
 
 /// Iterates the elements that are logical tables, with their table data.
-pub(crate) fn tables(d: &Diagram) -> impl Iterator<Item = (&Element, &Table)> {
-    d.elements.iter().filter_map(|e| e.table().map(|t| (e, t)))
+pub(crate) fn tables(diagram: &Diagram) -> impl Iterator<Item = (&Element, &Table)> {
+    diagram
+        .elements
+        .iter()
+        .filter_map(|e| e.table().map(|t| (e, t)))
 }
 
 /// Names of the fields at `idx`. An index outside the table renders as `#i` rather than failing.
-pub(crate) fn col_names(t: &Table, idx: &[usize]) -> Vec<String> {
+pub(crate) fn col_names(table: &Table, idx: &[usize]) -> Vec<String> {
     idx.iter()
         .map(|&i| {
-            t.fields
+            table
+                .fields
                 .get(i)
                 .map(|f| f.name.clone())
                 .unwrap_or_else(|| format!("#{i}"))
@@ -198,13 +209,14 @@ pub(crate) fn col_names(t: &Table, idx: &[usize]) -> Vec<String> {
 /// True when field `i` cannot be null: it is a primary key (flag or constraint) or its complement contains `NOT NULL`.
 ///
 /// An out-of-range index returns false.
-pub(crate) fn not_null(t: &Table, i: usize) -> bool {
-    let Some(f) = t.fields.get(i) else {
+pub(crate) fn not_null(table: &Table, i: usize) -> bool {
+    let Some(field) = table.fields.get(i) else {
         return false;
     };
-    f.primary_key
-        || in_pk(t, i)
-        || f.complement
+    field.primary_key
+        || in_pk(table, i)
+        || field
+            .complement
             .to_uppercase()
             .split_whitespace()
             .collect::<Vec<_>>()
@@ -213,8 +225,9 @@ pub(crate) fn not_null(t: &Table, i: usize) -> bool {
 }
 
 /// True when a primary-key constraint lists field `i`.
-pub(crate) fn in_pk(t: &Table, i: usize) -> bool {
-    t.constraints
+pub(crate) fn in_pk(table: &Table, i: usize) -> bool {
+    table
+        .constraints
         .iter()
         .any(|c| c.kind == ConstraintKind::PrimaryKey && c.fields.contains(&i))
 }
@@ -222,15 +235,16 @@ pub(crate) fn in_pk(t: &Table, i: usize) -> bool {
 /// Indices of the primary-key fields.
 ///
 /// A primary-key constraint wins; otherwise the fields flagged `primary_key` are used, skipping separators.
-pub(crate) fn pk_fields(t: &Table) -> Vec<usize> {
-    if let Some(c) = t
+pub(crate) fn pk_fields(table: &Table) -> Vec<usize> {
+    if let Some(constraint) = table
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::PrimaryKey && !c.fields.is_empty())
     {
-        return c.fields.clone();
+        return constraint.fields.clone();
     }
-    t.fields
+    table
+        .fields
         .iter()
         .enumerate()
         .filter(|(_, f)| f.primary_key && !f.separator)
@@ -239,9 +253,10 @@ pub(crate) fn pk_fields(t: &Table) -> Vec<usize> {
 }
 
 /// True when field `i` is unique on its own, via its flag or a single-column unique constraint.
-pub(crate) fn is_unique_col(t: &Table, i: usize) -> bool {
-    t.fields.get(i).is_some_and(|f| f.unique)
-        || t.constraints
+pub(crate) fn is_unique_col(table: &Table, i: usize) -> bool {
+    table.fields.get(i).is_some_and(|f| f.unique)
+        || table
+            .constraints
             .iter()
             .any(|c| c.kind == ConstraintKind::Unique && c.fields == [i])
 }
@@ -256,8 +271,10 @@ pub(crate) fn describe(dictionary: &str, notes: &str) -> String {
 }
 
 /// Iterates specialization triangles; the flag is true for a union (category) and false for a plain specialization.
-pub(crate) fn triangles(d: &Diagram) -> impl Iterator<Item = (&Element, &Specialization, bool)> {
-    d.elements.iter().filter_map(|e| match &e.kind {
+pub(crate) fn triangles(
+    diagram: &Diagram,
+) -> impl Iterator<Item = (&Element, &Specialization, bool)> {
+    diagram.elements.iter().filter_map(|e| match &e.kind {
         ElementKind::Specialization(s) => Some((e, s, false)),
         ElementKind::Union(s) => Some((e, s, true)),
         _ => None,
@@ -265,6 +282,6 @@ pub(crate) fn triangles(d: &Diagram) -> impl Iterator<Item = (&Element, &Special
 }
 
 /// Text of element `id`, or an empty string when it does not exist.
-pub(crate) fn name_of(d: &Diagram, id: ElementId) -> String {
-    d.get(id).map(|e| e.text.clone()).unwrap_or_default()
+pub(crate) fn name_of(diagram: &Diagram, id: ElementId) -> String {
+    diagram.get(id).map(|e| e.text.clone()).unwrap_or_default()
 }

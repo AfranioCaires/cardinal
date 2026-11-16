@@ -9,11 +9,11 @@ use super::*;
 ///
 /// The [`TextBox`] extra decides the frame, a square-cornered note box by default; on Excalidraw boards text without one
 /// is bare, as Excalidraw draws it.
-pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
-    let Style { t, tc, b, .. } = *s;
-    let rounded = TextBox::of(&e.extra) == Some(TextBox::Rounded);
-    if !cardinal_core::edit::bare_text(cx.d, e) {
-        let f = e
+pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
+    let Style { tokens: t, tc, bounds: b, .. } = *style;
+    let rounded = TextBox::of(&element.extra) == Some(TextBox::Rounded);
+    if !cardinal_core::edit::bare_text(cx.diagram, element) {
+        let f = element
             .style
             .fill
             .filter(|_| !t.dark)
@@ -31,13 +31,13 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
         });
     }
     let mut y = b.y + 6.0;
-    if let Some(title) = e
+    if let Some(title) = element
         .extra
         .get(cardinal_core::extra::TITLE)
         .filter(|s| !s.trim().is_empty())
     {
         cx.label(
-            e,
+            element,
             Rect::new(b.x + 8.0, y, b.w - 16.0, 17.0),
             title,
             tc,
@@ -47,14 +47,14 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
         );
         y += 19.0;
     }
-    let align = e.style.align.map_or(Align::Left, Align::from);
-    let step = 16.0 * e.style.font.as_ref().map_or(12.0, |f| f.size) / 12.0;
-    for ln in e.text.lines() {
+    let align = element.style.align.map_or(Align::Left, Align::from);
+    let step = 16.0 * element.style.font.as_ref().map_or(12.0, |f| f.size) / 12.0;
+    for ln in element.text.lines() {
         if y > b.bottom() - 8.0 {
             break;
         }
         cx.label(
-            e,
+            element,
             Rect::new(b.x + 8.0, y, b.w - 16.0, step),
             ln,
             tc,
@@ -67,8 +67,13 @@ pub(super) fn text(cx: &mut Ctx, e: &Element, s: &Style) {
 }
 
 /// Draws a legend element from its items.
-pub(super) fn legend(cx: &mut Ctx, e: &Element, items: &[cardinal_core::LegendItem], s: &Style) {
-    let Style { t, ink, tc, b, .. } = *s;
+pub(super) fn legend(
+    cx: &mut Ctx,
+    element: &Element,
+    items: &[cardinal_core::LegendItem],
+    style: &Style,
+) {
+    let Style { tokens: t, ink, tc, bounds: b, .. } = *style;
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(t.shape_fill),
@@ -80,11 +85,11 @@ pub(super) fn legend(cx: &mut Ctx, e: &Element, items: &[cardinal_core::LegendIt
         radius: 3.0,
     });
     let mut y = b.y + 6.0;
-    if !e.text.trim().is_empty() {
+    if !element.text.trim().is_empty() {
         cx.label(
-            e,
+            element,
             Rect::new(b.x + 8.0, y, b.w - 16.0, 16.0),
-            &e.text,
+            &element.text,
             tc,
             12.0,
             true,

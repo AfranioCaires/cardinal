@@ -21,17 +21,17 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
     let (s, w) = (10.0, 4.5);
     let base = Point::new(tip.x - ux * s, tip.y - uy * s);
     let l = Point::new(base.x - uy * w, base.y + ux * w);
-    let r = Point::new(base.x + uy * w, base.y - ux * w);
+    let point = Point::new(base.x + uy * w, base.y - ux * w);
     if open {
         cx.out.push(Prim::Path {
-            pts: vec![l, tip, r],
+            pts: vec![l, tip, point],
             closed: false,
             fill: None,
             stroke: cx.stroke(color),
         });
     } else {
         cx.out.push(Prim::Path {
-            pts: vec![l, tip, r],
+            pts: vec![l, tip, point],
             closed: true,
             fill: Some(color),
             stroke: cx.stroke(color),
@@ -40,39 +40,39 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
 }
 
 /// Appends the polyline of a link and its arrowheads. Lines with fewer than two route points are skipped.
-pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
-    let Some(l) = e.line() else { return };
-    let mut pts = layout::drawn_route(d, e);
+pub(super) fn line(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
+    let Some(line) = element.line() else { return };
+    let mut pts = layout::drawn_route(diagram, element);
     if pts.len() < 2 {
         return;
     }
-    if d.kind.spec().whiteboard {
-        if l.a.element.is_some() {
+    if diagram.kind.spec().whiteboard {
+        if line.a.element.is_some() {
             trim_start(&mut pts);
         }
-        if l.b.element.is_some() {
+        if line.line_end.element.is_some() {
             pts.reverse();
             trim_start(&mut pts);
             pts.reverse();
         }
     }
-    let path = if l.jumps {
+    let path = if line.jumps {
         layout::hops(&pts, &cx.drawn_lines)
     } else {
         pts.clone()
     };
     cx.drawn_lines.push(pts.clone());
-    let (ink, _) = cx.state(e.id);
-    let color = e
+    let (ink, _) = cx.state(element.id);
+    let color = element
         .style
         .border
         .map(|c| cx.adapt(rgba(c)))
-        .filter(|_| !cx.p.highlight.contains(&e.id))
+        .filter(|_| !cx.paint.highlight.contains(&element.id))
         .unwrap_or(ink);
-    let width = if d.kind.spec().whiteboard {
-        l.width
+    let width = if diagram.kind.spec().whiteboard {
+        line.width
     } else {
-        (l.width * 1.2).clamp(1.0, 6.0)
+        (line.width * 1.2).clamp(1.0, 6.0)
     };
     cx.out.push(Prim::Path {
         pts: path,
@@ -81,27 +81,35 @@ pub(super) fn line(cx: &mut Ctx, d: &Diagram, e: &Element) {
         stroke: Some(Stroke {
             color,
             width,
-            dash: super::line_dash(e, l.dashed),
+            dash: super::line_dash(element, line.dashed),
         }),
     });
     let n = pts.len();
-    if matches!(Notation::of(d), Notation::CrowsFoot | Notation::Uml) {
+    if matches!(Notation::of(diagram), Notation::CrowsFoot | Notation::Uml) {
         return;
     }
-    let (_, tc) = cx.state(e.id);
-    let tc = cx.text_color(e, tc);
-    let board = (d.kind.spec().whiteboard).then_some(width);
-    let reach = [0.0, 30.0][(l.bends == cardinal_core::Bends::Curved) as usize];
+    let (_, tc) = cx.state(element.id);
+    let tc = cx.text_color(element, tc);
+    let board = (diagram.kind.spec().whiteboard).then_some(width);
+    let reach = [0.0, 30.0][(line.bends == cardinal_core::Bends::Curved) as usize];
     let ends = [
-        (&l.a, pts[0], back_along(pts.iter(), reach)),
-        (&l.b, pts[n - 1], back_along(pts.iter().rev(), reach)),
+        (
+            &line.a,
+            pts[0],
+            back_along(pts[0], pts.iter().skip(1), reach),
+        ),
+        (
+            &line.line_end,
+            pts[n - 1],
+            back_along(pts[n - 1], pts.iter().rev().skip(1), reach),
+        ),
     ];
     for (end, tip, from) in ends {
-        decorate(cx, end, tip, from, l.open_arrow, color, board);
+        decorate(cx, end, tip, from, line.open_arrow, color, board);
         end_label(cx, &end.label, tip, from, tc);
     }
-    if !e.text.trim().is_empty() {
-        middle_label(cx, e, &pts, tc);
+    if !element.text.trim().is_empty() {
+        middle_label(cx, element, &pts, tc);
     }
 }
 
@@ -120,12 +128,12 @@ fn trim_start(pts: &mut Vec<Point>) {
     }
     let mut left = GAP;
     while pts.len() > 1 {
-        let (a, b) = (pts[0], pts[1]);
-        let len = (b.x - a.x).hypot(b.y - a.y);
+        let (a, point) = (pts[0], pts[1]);
+        let len = (point.x - a.x).hypot(point.y - a.y);
         if len > left {
             pts[0] = Point::new(
-                a.x + (b.x - a.x) / len * left,
-                a.y + (b.y - a.y) / len * left,
+                a.x + (point.x - a.x) / len * left,
+                a.y + (point.y - a.y) / len * left,
             );
             return;
         }
@@ -134,10 +142,9 @@ fn trim_start(pts: &mut Vec<Point>) {
     }
 }
 
-/// The point of the polyline `pts`, walked from its first point, at least `reach` away from that first point, or
-/// its second point when `reach` is zero; the last point when the line is shorter.
-fn back_along<'a>(mut pts: impl Iterator<Item = &'a Point>, reach: f32) -> Point {
-    let tip = *pts.next().expect("a drawn line has two points");
+/// The point of the polyline `pts`, walked on from `tip`, at least `reach` away from `tip`, or its first point
+/// when `reach` is zero; the last point when the line is shorter.
+fn back_along<'a>(tip: Point, pts: impl Iterator<Item = &'a Point>, reach: f32) -> Point {
     let mut last = tip;
     for p in pts {
         last = *p;
@@ -187,14 +194,14 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
             tip.y + back.0 * sin + back.1 * cos,
         )
     };
-    let (l, r) = (side(-angle), side(angle));
+    let (l, point) = (side(-angle), side(angle));
     let stroke = Some(Stroke {
         color,
         width,
         dash: None,
     });
     if open {
-        for p in [l, r] {
+        for p in [l, point] {
             cx.out.push(Prim::Path {
                 pts: vec![p, tip],
                 closed: false,
@@ -205,7 +212,7 @@ fn board_arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba, w
         return;
     }
     cx.out.push(Prim::Path {
-        pts: vec![tip, l, r],
+        pts: vec![tip, l, point],
         closed: true,
         fill: Some(color),
         stroke,
@@ -222,8 +229,8 @@ fn axes(tip: Point, from: Point) -> ((f32, f32), (f32, f32)) {
 
 /// The crow's-foot pieces of an ER marker: whether it has a fork, where its bars cross the line, and where its
 /// circle sits, all measured back from the tip.
-fn crow_parts(m: Marker) -> Option<(bool, &'static [f32], Option<f32>)> {
-    match m {
+fn crow_parts(marker: Marker) -> Option<(bool, &'static [f32], Option<f32>)> {
+    match marker {
         Marker::One => Some((false, &[10.0], None)),
         Marker::MandatoryOne => Some((false, &[6.0, 12.0], None)),
         Marker::Many => Some((true, &[], None)),
@@ -257,10 +264,10 @@ fn crow_marker(
         cx.out.push(open(vec![at(d, -7.0), at(d, 7.0)]));
     }
     if let Some(d) = circle {
-        let o = at(d, 0.0);
+        let point = at(d, 0.0);
         cx.out.push(Prim::Ellipse {
-            r: Rect::new(o.x - 4.0, o.y - 4.0, 8.0, 8.0),
-            fill: Some(cx.p.t.sheet),
+            r: Rect::new(point.x - 4.0, point.y - 4.0, 8.0, 8.0),
+            fill: Some(cx.paint.tokens.sheet),
             stroke,
         });
     }
@@ -268,7 +275,7 @@ fn crow_marker(
 
 /// Appends an end marker with its point at `tip`: a 14-unit hollow triangle, an 18-unit diamond that is hollow or
 /// filled, or a crow's-foot cardinality.
-fn marker(cx: &mut Ctx, tip: Point, from: Point, m: Marker, color: Rgba) {
+fn marker(cx: &mut Ctx, tip: Point, from: Point, marker: Marker, color: Rgba) {
     let (u, n) = axes(tip, from);
     let at = move |back: f32, side: f32| {
         Point::new(
@@ -276,11 +283,11 @@ fn marker(cx: &mut Ctx, tip: Point, from: Point, m: Marker, color: Rgba) {
             tip.y - u.1 * back + n.1 * side,
         )
     };
-    if let Some(parts) = crow_parts(m) {
+    if let Some(parts) = crow_parts(marker) {
         crow_marker(cx, at, parts, color);
         return;
     }
-    let (pts, fill) = match m {
+    let (pts, fill) = match marker {
         Marker::None
         | Marker::One
         | Marker::MandatoryOne
@@ -288,10 +295,13 @@ fn marker(cx: &mut Ctx, tip: Point, from: Point, m: Marker, color: Rgba) {
         | Marker::OneOrMany
         | Marker::ZeroOrMany
         | Marker::ZeroOrOne => return,
-        Marker::Triangle => (vec![tip, at(14.0, 8.0), at(14.0, -8.0)], cx.p.t.sheet),
+        Marker::Triangle => (
+            vec![tip, at(14.0, 8.0), at(14.0, -8.0)],
+            cx.paint.tokens.sheet,
+        ),
         Marker::Diamond => (
             vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)],
-            cx.p.t.sheet,
+            cx.paint.tokens.sheet,
         ),
         Marker::FilledDiamond => (vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)], color),
     };
@@ -309,17 +319,17 @@ fn end_label(cx: &mut Ctx, text: &str, tip: Point, from: Point, color: Rgba) {
         return;
     }
     let (u, n) = axes(tip, from);
-    let c = Point::new(
+    let point = Point::new(
         tip.x - u.0 * 22.0 + n.0 * 11.0,
         tip.y - u.1 * 22.0 + n.1 * 11.0,
     );
-    let r = Rect::new(c.x - 50.0, c.y - 7.0, 100.0, 14.0);
-    cx.text(r, text.trim(), 11.0, color, Align::Center, false, false);
+    let rect = Rect::new(point.x - 50.0, point.y - 7.0, 100.0, 14.0);
+    cx.text(rect, text.trim(), 11.0, color, Align::Center, false, false);
 }
 
 /// Draws the line's text beside the point halfway along `pts`: above a mostly horizontal segment, to the right
 /// of a mostly vertical one.
-fn middle_label(cx: &mut Ctx, e: &Element, pts: &[Point], color: Rgba) {
+fn middle_label(cx: &mut Ctx, element: &Element, pts: &[Point], color: Rgba) {
     let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
     let mut left = total / 2.0;
     for w in pts.windows(2) {
@@ -330,49 +340,54 @@ fn middle_label(cx: &mut Ctx, e: &Element, pts: &[Point], color: Rgba) {
         }
         let (u, _) = axes(w[1], w[0]);
         let mid = Point::new(w[0].x + u.0 * left, w[0].y + u.1 * left);
-        let text = e.text.replace('\n', " ");
+        let text = element.text.replace('\n', " ");
         if u.0.abs() < 0.5 {
             let r = Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0);
-            cx.label(e, r, &text, color, 11.5, false, Align::Left);
+            cx.label(element, r, &text, color, 11.5, false, Align::Left);
             return;
         }
-        let r = Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0);
-        cx.label(e, r, &text, color, 11.5, false, Align::Center);
+        let rect = Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0);
+        cx.label(element, rect, &text, color, 11.5, false, Align::Center);
         return;
     }
 }
 
 /// Appends the cardinality label of `e`: the crow's-foot symbol when that notation is active, plus the text from [`notation::card_text`] if any.
-pub(super) fn card(cx: &mut Ctx, d: &Diagram, e: &Element) {
-    let ElementKind::Cardinality(c) = &e.kind else {
+pub(super) fn card(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
+    let ElementKind::Cardinality(card_label) = &element.kind else {
         return;
     };
-    if c.line.and_then(|l| d.get(l)).is_none() {
+    if card_label.line.and_then(|l| diagram.get(l)).is_none() {
         return;
     }
-    let r = layout::card_rect(d, e);
-    let (_, tc) = cx.state(e.id);
-    let tc = if cx.p.highlight.is_empty() || cx.p.highlight.contains(&e.id) {
-        cx.text_color(e, tc)
+    let rect = layout::card_rect(diagram, element);
+    let (_, tc) = cx.state(element.id);
+    let tc = if cx.paint.highlight.is_empty() || cx.paint.highlight.contains(&element.id) {
+        cx.text_color(element, tc)
     } else {
         tc
     };
-    let n = Notation::of(d);
-    if n == Notation::CrowsFoot {
-        let (ink, _) = cx.state(e.id);
-        crows_foot(cx, d, c, ink);
+    let notation = Notation::of(diagram);
+    if notation == Notation::CrowsFoot {
+        let (ink, _) = cx.state(element.id);
+        crows_foot(cx, diagram, card_label, ink);
     }
-    let Some(text) = notation::card_text(c, n) else {
+    let Some(text) = notation::card_text(card_label, notation) else {
         return;
     };
-    cx.text(r, text, 11.5, tc, Align::Center, false, false);
+    cx.text(rect, text, 11.5, tc, Align::Center, false, false);
 }
 
 /// Draws the crow's-foot symbol for cardinality `c` at its end of the line.
 ///
 /// Measured along the line from the entity edge: a fork (many) or a single bar (one) for the maximum, then a bar (minimum one) or a small open circle (minimum zero).
-pub(super) fn crows_foot(cx: &mut Ctx, d: &Diagram, c: &cardinal_core::CardLabel, color: Rgba) {
-    let Some((pts, at_b)) = layout::card_end(d, c) else {
+pub(super) fn crows_foot(
+    cx: &mut Ctx,
+    diagram: &Diagram,
+    card_label: &cardinal_core::CardLabel,
+    color: Rgba,
+) {
+    let Some((pts, at_b)) = layout::card_end(diagram, card_label) else {
         return;
     };
     let mut path = pts;
@@ -398,7 +413,7 @@ pub(super) fn crows_foot(cx: &mut Ctx, d: &Diagram, c: &cardinal_core::CardLabel
     };
     let stroke = cx.stroke(color);
     let many = matches!(
-        c.card,
+        card_label.card,
         cardinal_core::Card::ZeroMany | cardinal_core::Card::OneMany
     );
     let max = if many {
@@ -412,7 +427,7 @@ pub(super) fn crows_foot(cx: &mut Ctx, d: &Diagram, c: &cardinal_core::CardLabel
         fill: None,
         stroke,
     });
-    if c.card.min() == 1 {
+    if card_label.card.min() == 1 {
         cx.out.push(Prim::Path {
             pts: vec![at(17.0, -7.0), at(17.0, 7.0)],
             closed: false,
@@ -421,10 +436,10 @@ pub(super) fn crows_foot(cx: &mut Ctx, d: &Diagram, c: &cardinal_core::CardLabel
         });
         return;
     }
-    let o = at(20.0, 0.0);
+    let point = at(20.0, 0.0);
     cx.out.push(Prim::Ellipse {
-        r: Rect::new(o.x - 4.0, o.y - 4.0, 8.0, 8.0),
-        fill: Some(cx.p.t.sheet),
+        r: Rect::new(point.x - 4.0, point.y - 4.0, 8.0, 8.0),
+        fill: Some(cx.paint.tokens.sheet),
         stroke,
     });
 }

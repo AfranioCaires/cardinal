@@ -1,4 +1,3 @@
-
 use std::rc::Rc;
 
 use cardinal_analysis::Finding;
@@ -14,8 +13,8 @@ impl Workspace {
     pub(super) fn findings(&self, doc: &Document) -> Rc<Vec<Finding>> {
         let cfg = config_of(doc);
         let mut cache = self.lint_cache.borrow_mut();
-        if let Some((id, rev, c, found)) = cache.as_ref() {
-            if *id == doc.id && *rev == doc.rev && *c == cfg {
+        if let Some((id, rev, config, found)) = cache.as_ref() {
+            if *id == doc.id && *rev == doc.rev && *config == cfg {
                 return found.clone();
             }
         }
@@ -35,7 +34,7 @@ impl Workspace {
     /// Nothing for other diagram kinds, for a clean model, or while the Check panel is already showing.
     pub(crate) fn render_lint_badge(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let doc = self.doc()?;
@@ -48,8 +47,12 @@ impl Workspace {
         if errors + warnings == 0 {
             return None;
         }
-        let tone = if errors > 0 { t.danger } else { t.warning };
-        let hov = t.hover;
+        let tone = if errors > 0 {
+            tokens.danger
+        } else {
+            tokens.warning
+        };
+        let hov = tokens.hover;
         let badge = div()
             .id("lint-badge")
             .absolute()
@@ -61,9 +64,9 @@ impl Workspace {
             .px(px(10.0))
             .py(px(5.0))
             .rounded(px(6.0))
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .text_size(px(12.0))
             .cursor_pointer()
             .hover(move |s| s.bg(hov))
@@ -80,7 +83,7 @@ impl Workspace {
                     .justify_center()
                     .rounded_full()
                     .bg(tone)
-                    .text_color(t.panel)
+                    .text_color(tokens.panel)
                     .text_size(px(11.0))
                     .font_weight(FontWeight::BOLD)
                     .child("!"),

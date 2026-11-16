@@ -13,15 +13,15 @@ use crate::util::{self, crow_left, crow_right, plain_quote};
 ///
 /// Primary-key fields come first, above a `--` rule. Columns carry `PK`, `FK` and `UQ` stereotypes and a
 /// leading `*` when mandatory. Foreign keys draw crow's-foot lines, solid when identifying and dotted otherwise.
-pub fn plantuml(d: &Diagram) -> String {
-    if let Some(uml) = crate::uml::plantuml(d) {
+pub fn plantuml(diagram: &Diagram) -> String {
+    if let Some(uml) = crate::uml::plantuml(diagram) {
         return uml;
     }
     let mut out = String::from("@startuml\n");
-    out.push_str(&util::plantuml_title(d.name.trim()));
+    out.push_str(&util::plantuml_title(diagram.name.trim()));
     out.push_str("hide circle\nskinparam linetype ortho\n\n");
-    let ids = util::ident_map(graph::tables(d).map(|(e, _)| (e.id, e.text.as_str())));
-    for (e, t) in graph::tables(d) {
+    let ids = util::ident_map(graph::tables(diagram).map(|(e, _)| (e.id, e.text.as_str())));
+    for (e, t) in graph::tables(diagram) {
         out.push_str(&format!(
             "entity \"{}\" as {} {{\n",
             plain_quote(&e.text),
@@ -68,15 +68,15 @@ pub fn plantuml(d: &Diagram) -> String {
             }
         }
         out.push_str("  --\n");
-        for (i, f) in t.fields.iter().enumerate() {
+        for (i, field) in t.fields.iter().enumerate() {
             if pk.contains(&i) {
                 continue;
             }
-            if f.separator {
+            if field.separator {
                 out.push_str("  ..\n");
                 continue;
             }
-            out.push_str(&row(i, f));
+            out.push_str(&row(i, field));
         }
         out.push_str("}\n");
         let desc = graph::describe(&e.dictionary, &e.notes);
@@ -88,17 +88,17 @@ pub fn plantuml(d: &Diagram) -> String {
         }
         out.push('\n');
     }
-    for (e, t) in graph::tables(d) {
-        for c in t
+    for (element, table) in graph::tables(diagram) {
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            let Some(p) = c.references.filter(|p| ids.contains_key(p)) else {
+            let Some(element_id) = c.references.filter(|p| ids.contains_key(p)) else {
                 continue;
             };
-            let (child_card, parent_card) = graph::fk_cards(d, e.id, c);
-            let pk = graph::pk_fields(t);
+            let (child_card, parent_card) = graph::fk_cards(diagram, element.id, c);
+            let pk = graph::pk_fields(table);
             let identifying = !c.fields.is_empty() && c.fields.iter().all(|f| pk.contains(f));
             let label = if c.name.trim().is_empty() {
                 String::new()
@@ -107,11 +107,11 @@ pub fn plantuml(d: &Diagram) -> String {
             };
             out.push_str(&format!(
                 "{} {}{}{} {}{label}\n",
-                ids[&p],
+                ids[&element_id],
                 crow_left(parent_card),
                 if identifying { "--" } else { ".." },
                 crow_right(child_card),
-                ids[&e.id]
+                ids[&element.id]
             ));
         }
     }

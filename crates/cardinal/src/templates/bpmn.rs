@@ -7,22 +7,30 @@ use super::{boxed, link};
 
 /// Adds BPMN shape `id` with `text`, its top left at (`x`, `y`) and its default size, with extra `key` set to
 /// `value` when that is not empty.
-fn add(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str, key: &str, value: &str) -> ElementId {
+fn add(
+    diagram: &mut Diagram,
+    id: &str,
+    x: f32,
+    y: f32,
+    text: &str,
+    key: &str,
+    value: &str,
+) -> ElementId {
     let (w, h) = cardinal_core::shapes::def(id).map_or((120.0, 80.0), |def| def.size);
-    let e = boxed(d, id, Rect::new(x, y, w, h), text);
-    if let Some(el) = d.get_mut(e) {
+    let element_id = boxed(diagram, id, Rect::new(x, y, w, h), text);
+    if let Some(el) = diagram.get_mut(element_id) {
         set_extra(el, key, value, "");
     }
-    e
+    element_id
 }
 
 /// Adds container shape `id` named `name` filling `r`.
-fn frame(d: &mut Diagram, id: &str, name: &str, r: Rect) -> ElementId {
-    let f = boxed(d, id, r, name);
-    if let Some(e) = d.get_mut(f) {
-        e.container = true;
+fn frame(diagram: &mut Diagram, id: &str, name: &str, rect: Rect) -> ElementId {
+    let element_id = boxed(diagram, id, rect, name);
+    if let Some(element) = diagram.get_mut(element_id) {
+        element.container = true;
     }
-    f
+    element_id
 }
 
 /// A process in one pool with two lanes: a message starts it, a person does a task that reads a data object, a
@@ -33,27 +41,27 @@ fn frame(d: &mut Diagram, id: &str, name: &str, r: Rect) -> ElementId {
 fn two_lanes(t: [&str; 14]) -> Diagram {
     let [pool, lane1, lane2, start, check, data, question, service, error, manual, wait, end, yes, no] =
         t;
-    let mut d = Diagram::new(DiagramKind::Bpmn, "");
+    let mut diagram = Diagram::new(DiagramKind::Bpmn, "");
     frame(
-        &mut d,
+        &mut diagram,
         "bpmn_pool",
         pool,
         Rect::new(20.0, 20.0, 1010.0, 400.0),
     );
     let lane1 = frame(
-        &mut d,
+        &mut diagram,
         "bpmn_lane",
         lane1,
         Rect::new(50.0, 20.0, 980.0, 220.0),
     );
     let lane2 = frame(
-        &mut d,
+        &mut diagram,
         "bpmn_lane",
         lane2,
         Rect::new(50.0, 240.0, 980.0, 180.0),
     );
     let start = add(
-        &mut d,
+        &mut diagram,
         "bpmn_start",
         100.0,
         82.0,
@@ -61,11 +69,19 @@ fn two_lanes(t: [&str; 14]) -> Diagram {
         BPMN_TRIGGER,
         "message",
     );
-    let check = add(&mut d, "bpmn_task", 180.0, 60.0, check, BPMN_TASK, "user");
-    let data = add(&mut d, "bpmn_data_object", 220.0, 165.0, data, "", "");
-    let gateway = add(&mut d, "bpmn_gateway", 355.0, 75.0, question, "", "");
+    let check = add(
+        &mut diagram,
+        "bpmn_task",
+        180.0,
+        60.0,
+        check,
+        BPMN_TASK,
+        "user",
+    );
+    let data = add(&mut diagram, "bpmn_data_object", 220.0, 165.0, data, "", "");
+    let gateway = add(&mut diagram, "bpmn_gateway", 355.0, 75.0, question, "", "");
     let service = add(
-        &mut d,
+        &mut diagram,
         "bpmn_task",
         470.0,
         60.0,
@@ -74,7 +90,7 @@ fn two_lanes(t: [&str; 14]) -> Diagram {
         "service",
     );
     let error = add(
-        &mut d,
+        &mut diagram,
         "bpmn_end",
         362.0,
         172.0,
@@ -83,7 +99,7 @@ fn two_lanes(t: [&str; 14]) -> Diagram {
         "error",
     );
     let manual = add(
-        &mut d,
+        &mut diagram,
         "bpmn_task",
         620.0,
         290.0,
@@ -92,7 +108,7 @@ fn two_lanes(t: [&str; 14]) -> Diagram {
         "manual",
     );
     let wait = add(
-        &mut d,
+        &mut diagram,
         "bpmn_intermediate",
         800.0,
         312.0,
@@ -100,19 +116,19 @@ fn two_lanes(t: [&str; 14]) -> Diagram {
         BPMN_TRIGGER,
         "timer",
     );
-    let end = add(&mut d, "bpmn_end", 920.0, 312.0, end, "", "");
-    d.adopt(&[lane1, lane2]);
-    d.adopt(&[start, check, data, gateway, service, error]);
-    d.adopt(&[manual, wait, end]);
-    link(&mut d, start, check, "");
-    link(&mut d, check, data, "");
-    link(&mut d, check, gateway, "");
-    link(&mut d, gateway, service, yes);
-    link(&mut d, gateway, error, no);
-    link(&mut d, service, manual, "");
-    link(&mut d, manual, wait, "");
-    link(&mut d, wait, end, "");
-    d
+    let end = add(&mut diagram, "bpmn_end", 920.0, 312.0, end, "", "");
+    diagram.adopt(&[lane1, lane2]);
+    diagram.adopt(&[start, check, data, gateway, service, error]);
+    diagram.adopt(&[manual, wait, end]);
+    link(&mut diagram, start, check, "");
+    link(&mut diagram, check, data, "");
+    link(&mut diagram, check, gateway, "");
+    link(&mut diagram, gateway, service, yes);
+    link(&mut diagram, gateway, error, no);
+    link(&mut diagram, service, manual, "");
+    link(&mut diagram, manual, wait, "");
+    link(&mut diagram, wait, end, "");
+    diagram
 }
 
 /// Order fulfillment in a shop with sales and warehouse lanes: an order message starts it, a stock check splits

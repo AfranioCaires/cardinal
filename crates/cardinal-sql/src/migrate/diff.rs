@@ -13,13 +13,13 @@ use super::change::Change;
 /// changes and constraint changes, then added tables. Types and complements are
 /// compared after whitespace and case normalisation, so cosmetic edits yield nothing.
 pub fn diff(old: &Diagram, new: &Diagram) -> Vec<Change> {
-    let a = analyze(old, new);
-    let mut out: Vec<Change> = a
+    let analysis = analyze(old, new);
+    let mut out: Vec<Change> = analysis
         .removed
         .iter()
         .map(|e| Change::TableRemoved { table: e.id })
         .collect();
-    for p in &a.pairs {
+    for p in &analysis.pairs {
         let table = p.ids();
         if p.old.text.trim() != p.new.text.trim() {
             out.push(Change::TableRenamed {
@@ -81,6 +81,11 @@ pub fn diff(old: &Diagram, new: &Diagram) -> Vec<Change> {
             });
         }
     }
-    out.extend(a.added.iter().map(|e| Change::TableAdded { table: e.id }));
+    out.extend(
+        analysis
+            .added
+            .iter()
+            .map(|e| Change::TableAdded { table: e.id }),
+    );
     out
 }

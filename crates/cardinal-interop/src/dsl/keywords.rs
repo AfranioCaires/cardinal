@@ -66,12 +66,12 @@ const ENGLISH: &[(&str, &str)] = &[
 /// A word that is not a keyword comes back normalized (lowercase, no accents), so callers compare the result to the
 /// canonical spelling and treat anything else as a name.
 pub fn keyword(word: &str) -> String {
-    let w = norm(word);
+    let text = norm(word);
     PORTUGUESE
         .iter()
         .chain(ENGLISH)
-        .find(|(alias, _)| *alias == w)
-        .map_or(w, |(_, canonical)| canonical.to_string())
+        .find(|(alias, _)| *alias == text)
+        .map_or(text, |(_, canonical)| canonical.to_string())
 }
 
 #[cfg(test)]

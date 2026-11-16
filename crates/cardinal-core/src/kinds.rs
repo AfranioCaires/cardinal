@@ -298,10 +298,10 @@ impl DiagramKind {
 
     /// Parses a brModelo 3 kind name, ignoring ASCII case. Names several kinds share read as the first of them
     /// in [`DiagramKind::ALL`]: `tpLogico` as logical, `tpLivre` as free-form.
-    pub fn from_brmodelo(s: &str) -> Option<Self> {
+    pub fn from_brmodelo(text: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|k| k.brmodelo_name().eq_ignore_ascii_case(s))
+            .find(|k| k.brmodelo_name().eq_ignore_ascii_case(text))
     }
 }
 

@@ -12,7 +12,7 @@ use crate::workspace::Workspace;
 
 /// The small square at the start of a color row: the fill itself, an outline in the border color, or an `A` in the
 /// text color.
-fn chip(t: &Tokens, slot: Slot, style: &Style) -> impl IntoElement {
+fn chip(tokens: &Tokens, slot: Slot, style: &Style) -> impl IntoElement {
     let c = slot.get(style).map(rgba);
     let base = div()
         .size(px(18.0))
@@ -24,16 +24,16 @@ fn chip(t: &Tokens, slot: Slot, style: &Style) -> impl IntoElement {
     match slot {
         Slot::Fill => base
             .border_1()
-            .border_color(t.hairline_strong)
-            .bg(c.unwrap_or(t.shape_fill)),
-        Slot::Border => base.border_2().border_color(c.unwrap_or(t.ink)),
+            .border_color(tokens.hairline_strong)
+            .bg(c.unwrap_or(tokens.shape_fill)),
+        Slot::Border => base.border_2().border_color(c.unwrap_or(tokens.ink)),
         Slot::Text => base
             .border_1()
-            .border_color(t.hairline_strong)
-            .bg(t.sheet)
+            .border_color(tokens.hairline_strong)
+            .bg(tokens.sheet)
             .text_size(px(11.0))
             .font_weight(FontWeight::BOLD)
-            .text_color(c.unwrap_or(t.ink))
+            .text_color(c.unwrap_or(tokens.ink))
             .child("A"),
     }
 }
@@ -44,13 +44,14 @@ impl Workspace {
     /// Changes apply to the whole selection; the rows show the colors of its first element.
     pub(super) fn section_colors(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         style: &Style,
         line: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let mut out = vec![crate::ui::section_label(t, tr!("inspector.colors")).into_any_element()];
-        let hov = t.hover;
+        let mut out =
+            vec![crate::ui::section_label(tokens, tr!("inspector.colors")).into_any_element()];
+        let hov = tokens.hover;
         let open_slot = self.inspector.color_slot;
         for &slot in Slot::of(line) {
             let open = open_slot == Some(slot);
@@ -75,13 +76,13 @@ impl Workspace {
                         this.show_hex(window, cx);
                         cx.notify();
                     }))
-                    .child(chip(t, slot, style))
+                    .child(chip(tokens, slot, style))
                     .child(div().flex_1().text_size(px(12.5)).child(slot.label(line)))
                     .child(
                         div()
                             .text_size(px(11.0))
                             .font_family(crate::theme::MONO_FONT)
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(value)),
                     )
                     .child(crate::ui::icon(
@@ -90,13 +91,16 @@ impl Workspace {
                         } else {
                             IconName::ChevronDown
                         },
-                        t.text_muted,
+                        tokens.text_muted,
                         12.0,
                     ))
                     .into_any_element(),
             );
             if open {
-                out.push(self.color_palette(t, slot, style, cx).into_any_element());
+                out.push(
+                    self.color_palette(tokens, slot, style, cx)
+                        .into_any_element(),
+                );
             }
         }
         out.push(
@@ -104,7 +108,7 @@ impl Workspace {
                 .id("color-reset")
                 .mt(px(4.0))
                 .text_size(px(12.0))
-                .text_color(t.accent_text)
+                .text_color(tokens.accent_text)
                 .cursor_pointer()
                 .hover(|s| s.underline())
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -120,7 +124,7 @@ impl Workspace {
     /// The palette under an open color row: the theme default, the slot's colors and a box for any hex color.
     fn color_palette(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         slot: Slot,
         style: &Style,
         cx: &mut Context<Self>,
@@ -132,7 +136,7 @@ impl Workspace {
             .map(|(i, c)| {
                 let tip = c.map_or(tr!("inspector.color_default"), |_| slot.label(false));
                 swatch(
-                    t,
+                    tokens,
                     format!("color-{slot:?}-{i}"),
                     c,
                     None,
@@ -153,8 +157,8 @@ impl Workspace {
             .p(px(8.0))
             .rounded(px(7.0))
             .border_1()
-            .border_color(t.hairline)
-            .bg(t.raised)
+            .border_color(tokens.hairline)
+            .bg(tokens.raised)
             .flex()
             .flex_col()
             .gap(px(8.0))
@@ -167,7 +171,7 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(11.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(tr!("inspector.color_custom")),
                     )
                     .child(div().flex_1().child(self.mono_input(Key::Hex))),

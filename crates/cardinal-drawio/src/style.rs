@@ -12,8 +12,8 @@ pub(crate) struct StyleMap {
 
 impl StyleMap {
     /// Splits `s` on `;`, skipping empty entries.
-    pub fn parse(s: &str) -> Self {
-        let entries = s
+    pub fn parse(text: &str) -> Self {
+        let entries = text
             .split(';')
             .map(str::trim)
             .filter(|e| !e.is_empty())
@@ -77,10 +77,10 @@ impl StyleMap {
 
 impl fmt::Display for StyleMap {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (k, v) in &self.entries {
+        for (text, v) in &self.entries {
             match v {
-                Some(v) => write!(f, "{k}={v};")?,
-                None => write!(f, "{k};")?,
+                Some(v) => write!(f, "{text}={v};")?,
+                None => write!(f, "{text};")?,
             }
         }
         Ok(())
@@ -115,22 +115,22 @@ const NAMED: &[(&str, Color)] = &[
 ///
 /// `default`, `inherit` and anything unrecognized give `None`, meaning "use the theme default".
 pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
-    let v = v.trim();
-    if v.eq_ignore_ascii_case("none") {
+    let text = v.trim();
+    if text.eq_ignore_ascii_case("none") {
         return Some(Paint::None);
     }
-    if let Some(inner) = v
+    if let Some(inner) = text
         .strip_prefix("light-dark(")
         .and_then(|r| r.strip_suffix(')'))
     {
         return parse_paint(inner.split(',').next()?);
     }
-    if let Some(hex) = v.strip_prefix('#') {
+    if let Some(hex) = text.strip_prefix('#') {
         return Color::from_hex(hex).map(Paint::Color);
     }
-    if let Some(inner) = v
+    if let Some(inner) = text
         .strip_prefix("rgb(")
-        .or_else(|| v.strip_prefix("rgba("))
+        .or_else(|| text.strip_prefix("rgba("))
         .and_then(|r| r.strip_suffix(')'))
     {
         let parts: Vec<u8> = inner
@@ -146,23 +146,23 @@ pub(crate) fn parse_paint(v: &str) -> Option<Paint> {
     }
     NAMED
         .iter()
-        .find(|(n, _)| n.eq_ignore_ascii_case(v))
+        .find(|(n, _)| n.eq_ignore_ascii_case(text))
         .map(|(_, c)| Paint::Color(*c))
 }
 
 /// Converts a paint into the color Cardinal stores, with `none` as fully transparent.
-pub(crate) fn paint_color(p: Paint) -> Color {
-    match p {
+pub(crate) fn paint_color(paint: Paint) -> Color {
+    match paint {
         Paint::None => TRANSPARENT,
         Paint::Color(c) => c,
     }
 }
 
 /// Formats a Cardinal color for a draw.io style; fully transparent colors become `none`.
-pub(crate) fn format_color(c: Color) -> String {
-    match c.3 {
+pub(crate) fn format_color(color: Color) -> String {
+    match color.3 {
         0 => "none".to_string(),
-        _ => c.to_hex(),
+        _ => color.to_hex(),
     }
 }
 

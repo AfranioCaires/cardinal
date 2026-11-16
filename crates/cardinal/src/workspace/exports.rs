@@ -130,7 +130,7 @@ impl TextExport {
     /// Produces the export text for `d`.
     pub fn render(self, d: &Diagram) -> String {
         let logical;
-        let d = if self.wants_tables() {
+        let diagram = if self.wants_tables() {
             logical = crate::panels::sql::as_logical(d);
             &*logical
         } else {
@@ -138,22 +138,22 @@ impl TextExport {
         };
         match self {
             TextExport::Sql(dialect) => {
-                cardinal_sql::generate(d, dialect, &Default::default()).text
+                cardinal_sql::generate(diagram, dialect, &Default::default()).text
             }
-            TextExport::Prisma => cardinal_interop::prisma(d, PrismaProvider::Postgresql),
-            TextExport::Dbml => cardinal_interop::dbml(d),
-            TextExport::Mermaid => cardinal_interop::mermaid(d),
-            TextExport::PlantUml => cardinal_interop::plantuml(d),
-            TextExport::Tikz => cardinal_interop::tikz_standalone(d),
-            TextExport::DictionaryMd => cardinal_interop::dictionary_markdown(d),
-            TextExport::DictionaryHtml => cardinal_interop::dictionary_html(d),
-            TextExport::BrModeloXml => cardinal_brmodelo::to_xml::to_xml(d),
-            TextExport::JsonSchema => cardinal_interop::nosql::json_schema(d),
-            TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(d),
-            TextExport::Outline => cardinal_interop::outline::markdown_from_mind(d),
-            TextExport::MermaidC4 => cardinal_interop::c4::mermaid_c4(d),
-            TextExport::Structurizr => cardinal_interop::c4::structurizr(d),
-            TextExport::Bpmn => cardinal_drawio::bpmn::write_bpmn(d),
+            TextExport::Prisma => cardinal_interop::prisma(diagram, PrismaProvider::Postgresql),
+            TextExport::Dbml => cardinal_interop::dbml(diagram),
+            TextExport::Mermaid => cardinal_interop::mermaid(diagram),
+            TextExport::PlantUml => cardinal_interop::plantuml(diagram),
+            TextExport::Tikz => cardinal_interop::tikz_standalone(diagram),
+            TextExport::DictionaryMd => cardinal_interop::dictionary_markdown(diagram),
+            TextExport::DictionaryHtml => cardinal_interop::dictionary_html(diagram),
+            TextExport::BrModeloXml => cardinal_brmodelo::to_xml::to_xml(diagram),
+            TextExport::JsonSchema => cardinal_interop::nosql::json_schema(diagram),
+            TextExport::MongoValidator => cardinal_interop::nosql::mongo_validators(diagram),
+            TextExport::Outline => cardinal_interop::outline::markdown_from_mind(diagram),
+            TextExport::MermaidC4 => cardinal_interop::c4::mermaid_c4(diagram),
+            TextExport::Structurizr => cardinal_interop::c4::structurizr(diagram),
+            TextExport::Bpmn => cardinal_drawio::bpmn::write_bpmn(diagram),
         }
     }
 }
@@ -214,9 +214,9 @@ mod tests {
                 .into_iter()
                 .find(|t| t.kind == k)
                 .map(|t| t.build());
-            let Some(d) = d else { continue };
+            let Some(diagram) = d else { continue };
             for f in TextExport::all(Some(k)) {
-                assert!(!f.render(&d).trim().is_empty(), "{k:?} {f:?}");
+                assert!(!f.render(&diagram).trim().is_empty(), "{k:?} {f:?}");
             }
         }
     }

@@ -47,16 +47,16 @@ impl Map {
         }
     }
 
-    fn to_map(&self, r: Rect) -> Rect {
+    fn to_map(self, rect: Rect) -> Rect {
         Rect::new(
-            (r.x - self.world.x) * self.scale + self.ox,
-            (r.y - self.world.y) * self.scale + self.oy,
-            r.w * self.scale,
-            r.h * self.scale,
+            (rect.x - self.world.x) * self.scale + self.ox,
+            (rect.y - self.world.y) * self.scale + self.oy,
+            rect.w * self.scale,
+            rect.h * self.scale,
         )
     }
 
-    fn to_world(&self, x: f32, y: f32) -> (f32, f32) {
+    fn to_world(self, x: f32, y: f32) -> (f32, f32) {
         (
             (x - self.ox) / self.scale + self.world.x,
             (y - self.oy) / self.scale + self.world.y,
@@ -79,12 +79,12 @@ thread_local! {
 fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
     let key = (doc.id, doc.rev, doc.active_model.0.clone());
     OUTLINE.with(|o| {
-        let mut o = o.borrow_mut();
-        if let Some(hit) = o.as_ref().filter(|h| h.key == key) {
+        let mut ref_mut = o.borrow_mut();
+        if let Some(hit) = ref_mut.as_ref().filter(|h| h.key == key) {
             return (hit.extent, hit.shapes.clone());
         }
-        let d = &doc.diagram;
-        let shapes: Vec<Rect> = d
+        let diagram = &doc.diagram;
+        let shapes: Vec<Rect> = diagram
             .elements
             .iter()
             .filter(|e| {
@@ -97,11 +97,11 @@ fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
             .collect();
         let made = Outline {
             key,
-            extent: layout::extent(d),
+            extent: layout::extent(diagram),
             shapes: Rc::new(shapes),
         };
         let out = (made.extent, made.shapes.clone());
-        *o = Some(made);
+        *ref_mut = Some(made);
         out
     })
 }
@@ -109,8 +109,8 @@ fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
 impl Workspace {
     fn viewport(&self) -> Option<Rect> {
         let doc = self.doc()?;
-        let b = self.canvas_bounds.get();
-        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let bounds = self.canvas_bounds.get();
+        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         Some(Rect::new(
             -doc.ox / doc.zoom,
             -doc.oy / doc.zoom,
@@ -141,11 +141,11 @@ impl Workspace {
 
     fn minimap_jump(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(map) = self.minimap() else { return };
-        let b = self.canvas_bounds.get();
-        let left = f32::from(b.origin.x + b.size.width) - MARGIN - W;
-        let top = f32::from(b.origin.y + b.size.height) - MARGIN - H;
+        let bounds = self.canvas_bounds.get();
+        let left = f32::from(bounds.origin.x + bounds.size.width) - MARGIN - W;
+        let top = f32::from(bounds.origin.y + bounds.size.height) - MARGIN - H;
         let (wx, wy) = map.to_world(f32::from(pos.x) - left, f32::from(pos.y) - top);
-        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let Some(doc) = self.doc_mut() else { return };
         doc.ox = w / 2.0 - wx * doc.zoom;
         doc.oy = h / 2.0 - wy * doc.zoom;
@@ -153,14 +153,18 @@ impl Workspace {
     }
 
     /// Builds the minimap overlay, or an empty element when it is hidden or there is nothing to show.
-    pub(crate) fn render_minimap(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_minimap(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let (Some(map), Some(doc), Some(view)) = (self.minimap(), self.doc(), self.viewport())
         else {
             return div().into_any_element();
         };
-        let mut shape = t.ink_muted;
+        let mut shape = tokens.ink_muted;
         shape.a *= 0.55;
-        let mut wash = t.accent;
+        let mut wash = tokens.accent;
         wash.a = 0.1;
         let rects = outline(doc).1;
         let shapes = canvas(
@@ -180,10 +184,10 @@ impl Workspace {
         .top_0()
         .left_0()
         .size_full();
-        let v = map.to_map(view);
+        let rect = map.to_map(view);
         let menu = self.minimap_menu.then(|| {
-            let hov = t.hover;
-            crate::ui::popover(t)
+            let hov = tokens.hover;
+            crate::ui::popover(tokens)
                 .absolute()
                 .right(px(MARGIN))
                 .bottom(px(MARGIN + H + 4.0))
@@ -196,7 +200,7 @@ impl Workspace {
                         .py(px(5.0))
                         .rounded(px(4.0))
                         .text_size(px(12.5))
-                        .text_color(t.text)
+                        .text_color(tokens.text)
                         .cursor_pointer()
                         .hover(move |s| s.bg(hov))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -213,9 +217,9 @@ impl Workspace {
             .h(px(H))
             .overflow_hidden()
             .rounded(px(6.0))
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .occlude()
             .cursor_pointer()
             .on_mouse_down(
@@ -250,13 +254,13 @@ impl Workspace {
             .child(
                 div()
                     .absolute()
-                    .left(px(v.x))
-                    .top(px(v.y))
-                    .w(px(v.w))
-                    .h(px(v.h))
+                    .left(px(rect.x))
+                    .top(px(rect.y))
+                    .w(px(rect.w))
+                    .h(px(rect.h))
                     .rounded(px(2.0))
                     .border_1()
-                    .border_color(t.accent)
+                    .border_color(tokens.accent)
                     .bg(wash),
             );
         div().child(map_box).children(menu).into_any_element()

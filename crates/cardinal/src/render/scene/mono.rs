@@ -13,11 +13,11 @@ pub struct Tones {
 
 impl Tones {
     /// The tones of theme `t`: its sheet as paper, its ink, and a pale wash of ink between them.
-    pub fn of(t: &Tokens) -> Self {
+    pub fn of(tokens: &Tokens) -> Self {
         Tones {
-            paper: t.sheet,
-            tint: super::mix(t.sheet, t.ink, 0.13),
-            ink: t.ink,
+            paper: tokens.sheet,
+            tint: super::mix(tokens.sheet, tokens.ink, 0.13),
+            ink: tokens.ink,
         }
     }
 }
@@ -31,15 +31,15 @@ enum Tone {
 }
 
 impl Tone {
-    fn pick(self, k: &Tones, alpha: f32) -> Rgba {
-        let c = [k.paper, k.tint, k.ink][self as usize];
-        Rgba { a: alpha, ..c }
+    fn pick(self, tones: &Tones, alpha: f32) -> Rgba {
+        let color = [tones.paper, tones.tint, tones.ink][self as usize];
+        Rgba { a: alpha, ..color }
     }
 }
 
 /// The tone of fill `c`: near white stays paper, dark becomes ink, anything between becomes the tint.
-fn fill_tone(c: Rgba) -> Tone {
-    let l = lum(c);
+fn fill_tone(color: Rgba) -> Tone {
+    let l = lum(color);
     if l > 0.93 {
         return Tone::Paper;
     }
@@ -47,38 +47,38 @@ fn fill_tone(c: Rgba) -> Tone {
 }
 
 /// The tone of text or an outline `c`: light marks stay light so they still read on the ink fills they sit on.
-fn mark_tone(c: Rgba) -> Tone {
-    [Tone::Ink, Tone::Paper][(lum(c) > 0.62) as usize]
+fn mark_tone(color: Rgba) -> Tone {
+    [Tone::Ink, Tone::Paper][(lum(color) > 0.62) as usize]
 }
 
-fn recolor_stroke(s: &mut Option<Stroke>, k: &Tones) {
-    if let Some(s) = s {
-        s.color = mark_tone(s.color).pick(k, s.color.a);
+fn recolor_stroke(s: &mut Option<Stroke>, tones: &Tones) {
+    if let Some(stroke) = s {
+        stroke.color = mark_tone(stroke.color).pick(tones, stroke.color.a);
     }
 }
 
-fn recolor_fill(f: &mut Option<Rgba>, k: &Tones) {
-    if let Some(c) = f {
-        *c = fill_tone(*c).pick(k, c.a);
+fn recolor_fill(f: &mut Option<Rgba>, tones: &Tones) {
+    if let Some(color) = f {
+        *color = fill_tone(*color).pick(tones, color.a);
     }
 }
 
 /// Redraws `prims`, built with the light theme, in the three tones `k`: every hue is dropped, fills keep only
 /// whether they were blank, pale or dark, and service icons become plain outlined squares.
-pub fn monochrome(prims: &mut [Prim], k: &Tones) {
+pub fn monochrome(prims: &mut [Prim], tones: &Tones) {
     for p in prims.iter_mut() {
         match p {
             Prim::Rect { fill, stroke, .. }
             | Prim::Ellipse { fill, stroke, .. }
             | Prim::Path { fill, stroke, .. } => {
-                recolor_fill(fill, k);
-                recolor_stroke(stroke, k);
+                recolor_fill(fill, tones);
+                recolor_stroke(stroke, tones);
             }
             Prim::Clip(_) => {}
             Prim::Text(t) => {
-                t.color = mark_tone(t.color).pick(k, t.color.a);
+                t.color = mark_tone(t.color).pick(tones, t.color.a);
                 for run in t.runs.iter_mut() {
-                    run.color = run.color.map(|c| mark_tone(c).pick(k, c.a));
+                    run.color = run.color.map(|c| mark_tone(c).pick(tones, c.a));
                 }
             }
             Prim::Image { r, .. } => {
@@ -87,9 +87,9 @@ pub fn monochrome(prims: &mut [Prim], k: &Tones) {
                     cardinal_core::Rect::new(r.x + (r.w - s) / 2.0, r.y + (r.h - s) / 2.0, s, s);
                 *p = Prim::Rect {
                     r: square,
-                    fill: Some(k.tint),
+                    fill: Some(tones.tint),
                     stroke: Some(Stroke {
-                        color: k.ink,
+                        color: tones.ink,
                         width: 1.2,
                         dash: None,
                     }),
@@ -99,9 +99,9 @@ pub fn monochrome(prims: &mut [Prim], k: &Tones) {
             Prim::Picture { frame, .. } => {
                 *p = Prim::Rect {
                     r: *frame,
-                    fill: Some(k.tint),
+                    fill: Some(tones.tint),
                     stroke: Some(Stroke {
-                        color: k.ink,
+                        color: tones.ink,
                         width: 1.2,
                         dash: None,
                     }),
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn hues_fall_into_three_tones_and_light_text_stays_light() {
-        let k = Tones::of(&Tokens::light());
+        let tones = Tones::of(&Tokens::light());
         let mut prims = vec![
             Prim::Rect {
                 r: cardinal_core::Rect::new(0.0, 0.0, 10.0, 10.0),
@@ -144,16 +144,16 @@ mod tests {
                 icon: "aws-lambda",
             },
         ];
-        monochrome(&mut prims, &k);
+        monochrome(&mut prims, &tones);
         let Prim::Rect { fill, stroke, .. } = &prims[0] else {
             panic!()
         };
-        assert_eq!(fill.unwrap(), k.tint);
-        assert_eq!(stroke.unwrap().color, k.ink);
+        assert_eq!(fill.unwrap(), tones.tint);
+        assert_eq!(stroke.unwrap().color, tones.ink);
         let Prim::Ellipse { fill, .. } = &prims[1] else {
             panic!()
         };
-        assert_eq!(fill.unwrap(), k.ink);
+        assert_eq!(fill.unwrap(), tones.ink);
         assert!(matches!(prims[2], Prim::Rect { .. }));
         assert!(matches!(mark_tone(c(1.0, 1.0, 1.0)), Tone::Paper));
     }

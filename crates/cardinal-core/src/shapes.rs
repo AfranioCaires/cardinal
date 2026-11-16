@@ -1724,10 +1724,10 @@ pub fn for_kind(kind: DiagramKind) -> impl Iterator<Item = &'static ShapeDef> {
 /// Shapes brModelo 3 lacks are written as the free-form shape with the same glyph, or as a free rectangle;
 /// unknown ids pass through unchanged.
 pub fn brmodelo_class(id: &str) -> &str {
-    let Some(d) = def(id) else { return id };
-    d.brmodelo_class.unwrap_or_else(|| {
+    let Some(shape) = def(id) else { return id };
+    shape.brmodelo_class.unwrap_or_else(|| {
         for_kind(DiagramKind::Free)
-            .find(|f| f.glyph == d.glyph)
+            .find(|f| f.glyph == shape.glyph)
             .and_then(|f| f.brmodelo_class)
             .unwrap_or("LivreRetangulo")
     })
@@ -1742,18 +1742,18 @@ pub fn takes_service(id: &str) -> bool {
 }
 
 /// Whether `e` is an Excalidraw frame.
-pub fn is_frame(e: &crate::Element) -> bool {
-    e.glyph() == Some(Glyph::Frame)
+pub fn is_frame(element: &crate::Element) -> bool {
+    element.glyph() == Some(Glyph::Frame)
 }
 
 /// Whether `e` is a shape whose glyph [is a container](Glyph::is_container).
-pub fn is_container(e: &crate::Element) -> bool {
-    e.glyph().is_some_and(Glyph::is_container)
+pub fn is_container(element: &crate::Element) -> bool {
+    element.glyph().is_some_and(Glyph::is_container)
 }
 
 /// Whether `e` holds the elements placed on it: marked as a container, or drawn as one.
-pub fn holds_others(e: &crate::Element) -> bool {
-    e.container || is_container(e)
+pub fn holds_others(element: &crate::Element) -> bool {
+    element.container || is_container(element)
 }
 
 /// Glyph of the shape with this id, defaulting to a plain rectangle for unknown ids.

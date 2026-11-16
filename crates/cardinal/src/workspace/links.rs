@@ -9,10 +9,10 @@ use super::{Tone, Workspace};
 use crate::doc::Document;
 
 /// The link badge of an element whose drawn box is `b`: a square of 14 pixels inside its bottom-right corner.
-pub fn badge_rect(b: Rect, zoom: f32) -> Rect {
+pub fn badge_rect(bounds: Rect, zoom: f32) -> Rect {
     let s = 14.0 / zoom;
     let m = 3.0 / zoom;
-    Rect::new(b.right() - s - m, b.bottom() - s - m, s, s)
+    Rect::new(bounds.right() - s - m, bounds.bottom() - s - m, s, s)
 }
 
 /// The page id that links to model `id` use: the one it was read with, else its model id.
@@ -44,8 +44,8 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
     {
         let wanted = page.clone();
         doc.edit_project(|p| {
-            if let Some(m) = p.model_mut(id) {
-                m.diagram.extra.insert(PAGE_ID.into(), wanted);
+            if let Some(model) = p.model_mut(id) {
+                model.diagram.extra.insert(PAGE_ID.into(), wanted);
             }
         });
     }
@@ -54,17 +54,20 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
 
 impl Workspace {
     /// The element whose link badge is under `p`.
-    pub(crate) fn link_badge_at(&self, p: Point) -> Option<ElementId> {
+    pub(crate) fn link_badge_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
-        let d = &doc.diagram;
-        d.elements
+        let diagram = &doc.diagram;
+        diagram
+            .elements
             .iter()
             .rev()
-            .filter(|e| !e.link.is_empty() && !matches!(e.kind, ElementKind::Line(_)) && d.shown(e))
+            .filter(|e| {
+                !e.link.is_empty() && !matches!(e.kind, ElementKind::Line(_)) && diagram.shown(e)
+            })
             .find(|e| {
                 badge_rect(drawn_bounds(e), doc.zoom)
                     .inflate(2.0 / doc.zoom)
-                    .contains(p)
+                    .contains(point)
             })
             .map(|e| e.id)
     }
@@ -100,8 +103,8 @@ impl Workspace {
         let [id] = doc.selection[..] else { return };
         let page = ensure_page(doc, &target);
         doc.edit(tr!("inspector.link"), |d| {
-            if let Some(e) = d.get_mut(id) {
-                e.link = page_link(&page);
+            if let Some(element) = d.get_mut(id) {
+                element.link = page_link(&page);
             }
         });
         self.inspector.invalidate();
@@ -113,26 +116,28 @@ impl Workspace {
     /// [`cardinal_core::dfd::explode`] for data flow processes. Returns whether the element has a level below to open.
     pub fn drill_down(&mut self, id: ElementId, cx: &mut Context<Self>) -> bool {
         let Some(doc) = self.doc() else { return false };
-        let d = &doc.diagram;
-        if !matches!(d.kind, DiagramKind::C4 | DiagramKind::Dfd) {
+        let diagram = &doc.diagram;
+        if !matches!(diagram.kind, DiagramKind::C4 | DiagramKind::Dfd) {
             return false;
         }
-        if d.get(id).is_some_and(|e| !e.link.trim().is_empty()) {
+        if diagram.get(id).is_some_and(|e| !e.link.trim().is_empty()) {
             self.open_link(id, cx);
             return true;
         }
-        let below = match d.kind {
-            DiagramKind::Dfd => cardinal_core::dfd::explode(d, id).map(|b| (b, None)),
-            _ => cardinal_core::c4::zoom_in(d, id).map(|(b, boundary)| (b, Some(boundary))),
+        let below = match diagram.kind {
+            DiagramKind::Dfd => cardinal_core::dfd::explode(diagram, id).map(|b| (b, None)),
+            _ => cardinal_core::c4::zoom_in(diagram, id).map(|(b, boundary)| (b, Some(boundary))),
         };
         let Some((mut below, back)) = below else {
             return false;
         };
-        let doc = self.doc_mut().unwrap();
+        let Some(doc) = self.doc_mut() else {
+            return false;
+        };
         let parent = doc.active_model.clone();
         let parent_page = ensure_page(doc, &parent);
-        if let Some(b) = back.and_then(|b| below.get_mut(b)) {
-            b.link = page_link(&parent_page);
+        if let Some(element) = back.and_then(|b| below.get_mut(b)) {
+            element.link = page_link(&parent_page);
         }
         let mut target = None;
         doc.edit_project(|p| target = Some(p.add_model(below)));

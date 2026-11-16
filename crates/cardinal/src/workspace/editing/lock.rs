@@ -43,10 +43,10 @@ impl Workspace {
     }
 }
 
-fn set_locked(d: &mut cardinal_core::Diagram, ids: &[ElementId], locked: bool) {
+fn set_locked(diagram: &mut cardinal_core::Diagram, ids: &[ElementId], locked: bool) {
     for id in ids {
-        if let Some(e) = d.get_mut(*id) {
-            e.locked = locked;
+        if let Some(element) = diagram.get_mut(*id) {
+            element.locked = locked;
         }
     }
 }

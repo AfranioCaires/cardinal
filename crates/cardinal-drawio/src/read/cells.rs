@@ -70,8 +70,8 @@ impl Cell {
 
     /// Geometry child `mxPoint` with `as="{name}"`.
     pub fn geometry_point(&self, name: &str) -> Option<Point> {
-        let g = self.geometry.as_ref()?;
-        g.children
+        let node = self.geometry.as_ref()?;
+        node.children
             .iter()
             .find(|c| c.name == "mxPoint" && c.attr("as") == Some(name))
             .map(|p| Point::new(p.num("x"), p.num("y")))
@@ -79,10 +79,10 @@ impl Cell {
 
     /// Waypoints from `<Array as="points">`, relative to the parent.
     pub fn waypoints(&self) -> Vec<Point> {
-        let Some(g) = &self.geometry else {
+        let Some(node) = &self.geometry else {
             return Vec::new();
         };
-        g.children
+        node.children
             .iter()
             .filter(|c| c.name == "Array" && c.attr("as") == Some("points"))
             .flat_map(|a| a.children.iter())
@@ -196,8 +196,8 @@ impl Cells {
         if cell.edge {
             return self.origin_at(cell.parent.as_deref(), depth + 1);
         }
-        let r = self.bounds_at(cell, depth + 1);
-        Point::new(r.x, r.y)
+        let rect = self.bounds_at(cell, depth + 1);
+        Point::new(rect.x, rect.y)
     }
 
     /// Absolute bounds of a vertex or group, resolving parent offsets and relative geometry.
@@ -206,10 +206,15 @@ impl Cells {
     }
 
     fn bounds_at(&self, cell: &Cell, depth: usize) -> Rect {
-        let Some(g) = &cell.geometry else {
+        let Some(node) = &cell.geometry else {
             return Rect::default();
         };
-        let (x, y, w, h) = (g.num("x"), g.num("y"), g.num("width"), g.num("height"));
+        let (x, y, w, h) = (
+            node.num("x"),
+            node.num("y"),
+            node.num("width"),
+            node.num("height"),
+        );
         let parent = cell.parent.as_deref();
         let parent_vertex = parent
             .and_then(|p| self.get(p))

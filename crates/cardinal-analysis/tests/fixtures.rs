@@ -2,17 +2,17 @@ use cardinal_analysis::validate::{validate, Config, RuleId, Severity};
 use cardinal_core::Diagram;
 
 fn open(name: &str) -> Diagram {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../cardinal-brmodelo/fixtures")
         .join(name);
-    let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
     cardinal_brmodelo::open(&bytes, name)
         .unwrap_or_else(|e| panic!("{name}: {e}"))
         .diagram
 }
 
-fn rules(d: &Diagram) -> Vec<(RuleId, String)> {
-    validate(d, &Config::default())
+fn rules(diagram: &Diagram) -> Vec<(RuleId, String)> {
+    validate(diagram, &Config::default())
         .into_iter()
         .map(|f| (f.rule, f.message))
         .collect()
@@ -20,8 +20,8 @@ fn rules(d: &Diagram) -> Vec<(RuleId, String)> {
 
 #[test]
 fn rich_conceptual() {
-    let d = open("rich.brM3");
-    let f = validate(&d, &Config::default());
+    let diagram = open("rich.brM3");
+    let f = validate(&diagram, &Config::default());
     for x in &f {
         eprintln!("{:?} {:?} {}", x.severity, x.rule, x.message);
     }

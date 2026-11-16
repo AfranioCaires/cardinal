@@ -35,12 +35,12 @@ pub(super) fn prisma_options(
 }
 
 /// The logical form of `d`: conceptual diagrams are converted with default options, other kinds are borrowed unchanged.
-pub fn as_logical(d: &Diagram) -> Cow<'_, Diagram> {
-    match d.kind {
+pub fn as_logical(diagram: &Diagram) -> Cow<'_, Diagram> {
+    match diagram.kind {
         DiagramKind::Conceptual => {
-            Cow::Owned(cardinal_core::convert::convert(d, &Default::default()).logical)
+            Cow::Owned(cardinal_core::convert::convert(diagram, &Default::default()).logical)
         }
-        _ => Cow::Borrowed(d),
+        _ => Cow::Borrowed(diagram),
     }
 }
 
@@ -73,8 +73,8 @@ impl Target {
         }
     }
 
-    pub(super) fn from_name(s: &str) -> Option<Target> {
-        Target::all().find(|t| t.name() == s)
+    pub(super) fn from_name(text: &str) -> Option<Target> {
+        Target::all().find(|t| t.name() == text)
     }
 
     pub(super) fn icon(self) -> &'static str {
@@ -121,12 +121,12 @@ thread_local! {
 /// [`script`], generated again only when the model, the project settings, the snapshots or `migration` changed.
 pub(super) fn cached_script(doc: &Document, migration: bool) -> std::rc::Rc<cardinal_sql::Ddl> {
     use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    (doc.id, doc.rev, &doc.active_model, migration).hash(&mut h);
-    let p = doc.project_ref();
-    format!("{:?}", p.settings).hash(&mut h);
-    p.snapshots.len().hash(&mut h);
-    let key = h.finish();
+    let mut default_hasher = std::collections::hash_map::DefaultHasher::new();
+    (doc.id, doc.rev, &doc.active_model, migration).hash(&mut default_hasher);
+    let project = doc.project_ref();
+    format!("{:?}", project.settings).hash(&mut default_hasher);
+    project.snapshots.len().hash(&mut default_hasher);
+    let key = default_hasher.finish();
     SCRIPT.with(|c| {
         if let Some((k, ddl)) = c.borrow().as_ref() {
             if *k == key {

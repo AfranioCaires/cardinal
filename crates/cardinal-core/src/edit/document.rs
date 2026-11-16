@@ -41,8 +41,8 @@ pub fn subtree_end(fields: &[Field], i: usize) -> usize {
         .map_or(fields.len() - 1, |n| i + n)
 }
 
-fn table_mut(d: &mut Diagram, id: ElementId) -> Option<&mut Table> {
-    match d.get_mut(id).map(|e| &mut e.kind) {
+fn table_mut(diagram: &mut Diagram, id: ElementId) -> Option<&mut Table> {
+    match diagram.get_mut(id).map(|e| &mut e.kind) {
         Some(ElementKind::Table(t)) => Some(t),
         _ => None,
     }
@@ -50,14 +50,14 @@ fn table_mut(d: &mut Diagram, id: ElementId) -> Option<&mut Table> {
 
 /// Adds a field nested under field `parent` of collection `table`, after the fields already nested there, and
 /// returns its index. The parent opens and becomes an `Object` if it held no nested fields.
-pub fn add_nested_field(d: &mut Diagram, table: ElementId, parent: usize) -> Option<usize> {
-    let t = table_mut(d, table)?;
-    let p = t.fields.get_mut(parent)?;
-    p.collapsed = false;
-    if !nests(&p.data_type) {
-        p.data_type = OBJECT.into();
+pub fn add_nested_field(diagram: &mut Diagram, table: ElementId, parent: usize) -> Option<usize> {
+    let t = table_mut(diagram, table)?;
+    let field = t.fields.get_mut(parent)?;
+    field.collapsed = false;
+    if !nests(&field.data_type) {
+        field.data_type = OBJECT.into();
     }
-    let depth = p.depth.saturating_add(1);
+    let depth = field.depth.saturating_add(1);
     let at = subtree_end(&t.fields, parent) + 1;
     let name = crate::codec::unique_name(tr!("core.new_name.field"), "", |c| {
         t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(c))
@@ -70,7 +70,7 @@ pub fn add_nested_field(d: &mut Diagram, table: ElementId, parent: usize) -> Opt
     });
     let mut i = t.fields.len() - 1;
     while i > at {
-        move_field(d, table, i, true);
+        move_field(diagram, table, i, true);
         i -= 1;
     }
     Some(at)
@@ -78,8 +78,10 @@ pub fn add_nested_field(d: &mut Diagram, table: ElementId, parent: usize) -> Opt
 
 /// Moves field `i` of `table`, with everything nested under it, one level deeper (under the field above it) or one
 /// level out. Does nothing when there is no field above to nest under or the field is already at the top.
-pub fn indent_field(d: &mut Diagram, table: ElementId, i: usize, deeper: bool) {
-    let Some(t) = table_mut(d, table) else { return };
+pub fn indent_field(diagram: &mut Diagram, table: ElementId, i: usize, deeper: bool) {
+    let Some(t) = table_mut(diagram, table) else {
+        return;
+    };
     let Some(depth) = t.fields.get(i).map(|f| f.depth) else {
         return;
     };
@@ -94,18 +96,23 @@ pub fn indent_field(d: &mut Diagram, table: ElementId, i: usize, deeper: bool) {
     }
     let parent = (0..i).rev().find(|&j| t.fields[j].depth < depth + 1);
     if let Some(p) = parent.filter(|_| deeper) {
-        let p = &mut t.fields[p];
-        p.collapsed = false;
-        if !nests(&p.data_type) {
-            p.data_type = OBJECT.into();
+        let field = &mut t.fields[p];
+        field.collapsed = false;
+        if !nests(&field.data_type) {
+            field.data_type = OBJECT.into();
         }
     }
 }
 
 /// Moves field `i` of `table`, with the fields nested under it, past its neighbor at the same level above or below
 /// (and everything nested under that one). Returns the field's new index, or `None` when there is no such neighbor.
-pub fn move_field_block(d: &mut Diagram, table: ElementId, i: usize, up: bool) -> Option<usize> {
-    let t = d.get(table)?.table()?;
+pub fn move_field_block(
+    diagram: &mut Diagram,
+    table: ElementId,
+    i: usize,
+    up: bool,
+) -> Option<usize> {
+    let t = diagram.get(table)?.table()?;
     let depth = t.fields.get(i)?.depth;
     let end = subtree_end(&t.fields, i);
     let sibling_above = (0..i)
@@ -123,7 +130,7 @@ pub fn move_field_block(d: &mut Diagram, table: ElementId, i: usize, up: bool) -
     for k in 0..=(block_end - block) {
         let mut at = block + k;
         while at > before + k {
-            move_field(d, table, at, true);
+            move_field(diagram, table, at, true);
             at -= 1;
         }
     }
@@ -131,9 +138,9 @@ pub fn move_field_block(d: &mut Diagram, table: ElementId, i: usize, up: bool) -
 }
 
 /// Shows or hides the fields nested under field `i` of `table`.
-pub fn toggle_collapsed(d: &mut Diagram, table: ElementId, i: usize) {
-    if let Some(f) = table_mut(d, table).and_then(|t| t.fields.get_mut(i)) {
-        f.collapsed = !f.collapsed;
+pub fn toggle_collapsed(diagram: &mut Diagram, table: ElementId, i: usize) {
+    if let Some(field) = table_mut(diagram, table).and_then(|t| t.fields.get_mut(i)) {
+        field.collapsed = !field.collapsed;
     }
 }
 
@@ -141,13 +148,13 @@ pub fn toggle_collapsed(d: &mut Diagram, table: ElementId, i: usize) {
 /// of type `ObjectId` in `child`, kept as a foreign key so the reference survives renames. Returns the line, or a
 /// localized error when an end is not a collection or both are the same.
 pub fn connect_collections(
-    d: &mut Diagram,
+    diagram: &mut Diagram,
     child: ElementId,
     parent: ElementId,
 ) -> Result<Vec<ElementId>, String> {
     let (ce, pe) = (
-        d.get(child).ok_or(tr!("core.link.missing_table"))?,
-        d.get(parent).ok_or(tr!("core.link.missing_table"))?,
+        diagram.get(child).ok_or(tr!("core.link.missing_table"))?,
+        diagram.get(parent).ok_or(tr!("core.link.missing_table"))?,
     );
     let (Some(_), Some(pt)) = (ce.table(), pe.table()) else {
         return Err(tr!("core.link.logical_tables").into());
@@ -157,20 +164,20 @@ pub fn connect_collections(
     }
     let pname = pe.text.clone();
     let keys: Vec<usize> = pt.primary_key().into_iter().collect();
-    let line = add_line(d, child, parent, true);
-    let t = table_mut(d, child).expect("checked above");
+    let line = add_line(diagram, child, parent, true);
+    let table = table_mut(diagram, child).ok_or(tr!("core.link.missing_table"))?;
     let base = format!("{pname}_id");
     let name = crate::codec::unique_name(&base, "_", |c| {
-        t.fields.iter().any(|x| x.name.eq_ignore_ascii_case(c))
+        table.fields.iter().any(|x| x.name.eq_ignore_ascii_case(c))
     });
-    t.fields.push(Field {
+    table.fields.push(Field {
         name,
         data_type: OBJECT_ID.into(),
         foreign_key: true,
         ..Field::default()
     });
-    let local = t.fields.len() - 1;
-    t.constraints.push(Constraint {
+    let local = table.fields.len() - 1;
+    table.constraints.push(Constraint {
         kind: ConstraintKind::ForeignKey,
         fields: vec![local],
         references: Some(parent),
@@ -178,36 +185,42 @@ pub fn connect_collections(
         line: Some(line),
         ..Default::default()
     });
-    set_embedded(d, line, false);
+    set_embedded(diagram, line, false);
     Ok(vec![line])
 }
 
 /// Whether the line between two collections embeds the documents of the collection it points to instead of
 /// referencing them.
-pub fn is_embedded(l: &Line) -> bool {
-    l.a.marker == Marker::FilledDiamond
+pub fn is_embedded(line: &Line) -> bool {
+    line.a.marker == Marker::FilledDiamond
 }
 
 /// Makes `line` an embedding, drawn solid with a filled diamond on the collection that holds the documents, or a
 /// reference, drawn as a dashed arrow to the referenced collection. The field the line stands for becomes an
 /// `Object` or an `ObjectId` to match.
-pub fn set_embedded(d: &mut Diagram, line: ElementId, on: bool) {
-    let Some(child) = d.get(line).and_then(|e| e.line()).and_then(|l| l.a.element) else {
+pub fn set_embedded(diagram: &mut Diagram, line: ElementId, on: bool) {
+    let Some(child) = diagram
+        .get(line)
+        .and_then(|e| e.line())
+        .and_then(|l| l.a.element)
+    else {
         return;
     };
-    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
+    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
         l.dashed = !on;
         l.open_arrow = true;
-        l.b.arrow = !on;
+        l.line_end.arrow = !on;
         l.a.marker = [Marker::None, Marker::FilledDiamond][on as usize];
     }
-    let Some(t) = table_mut(d, child) else { return };
-    let field = t
+    let Some(table) = table_mut(diagram, child) else {
+        return;
+    };
+    let field = table
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey && c.line == Some(line))
         .and_then(|c| c.fields.first().copied());
-    if let Some(f) = field.and_then(|i| t.fields.get_mut(i)) {
+    if let Some(f) = field.and_then(|i| table.fields.get_mut(i)) {
         f.data_type = [OBJECT_ID, OBJECT][on as usize].into();
     }
 }

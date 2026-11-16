@@ -49,12 +49,12 @@ impl Compare {
 impl Workspace {
     /// The middle column in migration mode: the dialect, what the script destroys, the script and ways to take it.
     pub(super) fn compare_migration(
-        t: &Tokens,
+        tokens: &Tokens,
         c: &Compare,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let ddl = c.ddl();
-        let hov = t.hover;
+        let hov = tokens.hover;
         let dialects = Dialect::ALL.into_iter().map(|d| {
             let on = d == c.dialect;
             div()
@@ -63,9 +63,17 @@ impl Workspace {
                 .py(px(3.0))
                 .rounded(px(5.0))
                 .border_1()
-                .border_color(if on { t.accent } else { t.hairline_strong })
+                .border_color(if on {
+                    tokens.accent
+                } else {
+                    tokens.hairline_strong
+                })
                 .text_size(px(12.0))
-                .text_color(if on { t.accent_text } else { t.text_muted })
+                .text_color(if on {
+                    tokens.accent_text
+                } else {
+                    tokens.text_muted
+                })
                 .cursor_pointer()
                 .when(!on, |e| e.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -78,9 +86,9 @@ impl Workspace {
         });
         let warnings = ddl.problems.iter().map(|p| {
             let color = match p.severity {
-                Severity::Error => t.danger,
-                Severity::Warning => t.warning,
-                Severity::Info => t.text_faint,
+                Severity::Error => tokens.danger,
+                Severity::Warning => tokens.warning,
+                Severity::Info => tokens.text_faint,
             };
             div()
                 .flex()
@@ -101,7 +109,7 @@ impl Workspace {
             .gap(px(6.0))
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "cmp-sql-copy",
                     tr!("compare.migration_copy"),
                     Kind::Quiet,
@@ -115,7 +123,7 @@ impl Workspace {
             )
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "cmp-sql-save",
                     tr!("compare.migration_save"),
                     Kind::Quiet,
@@ -137,7 +145,7 @@ impl Workspace {
             .child(
                 div()
                     .text_size(px(12.0))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(tr!("compare.migration_hint")),
             )
             .child(div().flex().flex_wrap().gap(px(4.0)).children(dialects))
@@ -149,9 +157,9 @@ impl Workspace {
                         .gap(px(4.0))
                         .p(px(8.0))
                         .rounded(px(6.0))
-                        .bg(t.raised)
+                        .bg(tokens.raised)
                         .border_1()
-                        .border_color(t.hairline)
+                        .border_color(tokens.hairline)
                         .children(warnings),
                 )
             })
@@ -159,13 +167,13 @@ impl Workspace {
                 div()
                     .p(px(10.0))
                     .rounded(px(6.0))
-                    .bg(t.sheet)
+                    .bg(tokens.sheet)
                     .border_1()
-                    .border_color(t.hairline)
+                    .border_color(tokens.hairline)
                     .font_family(MONO_FONT)
                     .text_size(px(11.5))
                     .when(empty, |d| {
-                        d.text_color(t.text_muted)
+                        d.text_color(tokens.text_muted)
                             .child(tr!("compare.migration_empty"))
                     })
                     .children(lines),
@@ -217,7 +225,7 @@ mod tests {
         let now =
             parse("model logical \"m\"\ntable clients { id: INT pk; email: VARCHAR(120); }\n");
         assert!(migratable(&before, &now));
-        let mut c = Compare {
+        let mut compare = Compare {
             doc_id: 1,
             source: Source::Saved,
             sources: Vec::new(),
@@ -233,15 +241,15 @@ mod tests {
             lview: Rc::new(Cell::new(None)),
             rview: Rc::new(Cell::new(None)),
         };
-        c.prepare_script(&now, 1);
-        let ddl = c.ddl();
+        compare.prepare_script(&now, 1);
+        let ddl = compare.ddl();
         assert!(ddl.text.contains("ADD COLUMN"), "{}", ddl.text);
         assert!(ddl.text.contains("DROP COLUMN"), "{}", ddl.text);
         assert!(!ddl.problems.is_empty());
-        c.dialect = Dialect::Sqlite;
-        c.prepare_script(&now, 1);
+        compare.dialect = Dialect::Sqlite;
+        compare.prepare_script(&now, 1);
         assert_ne!(
-            c.ddl().text,
+            compare.ddl().text,
             ddl.text,
             "changing the dialect remakes the script"
         );

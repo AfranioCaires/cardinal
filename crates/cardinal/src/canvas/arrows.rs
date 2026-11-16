@@ -11,10 +11,10 @@ const MIN_DRAG_PX: f32 = 4.0;
 
 impl Workspace {
     /// The shape an arrow end at `p` glues to: the topmost element under the pointer that lines can attach to.
-    pub(crate) fn glue_target(&self, p: Point) -> Option<ElementId> {
-        let d = self.doc()?;
-        let id = layout::hit(&d.diagram, p, crate::canvas::HIT_PX / d.zoom)?.id();
-        d.diagram
+    pub(crate) fn glue_target(&self, point: Point) -> Option<ElementId> {
+        let doc = self.doc()?;
+        let id = layout::hit(&doc.diagram, point, crate::canvas::HIT_PX / doc.zoom)?.id();
+        doc.diagram
             .get(id)
             .filter(|e| super::connectable(&e.kind))
             .map(|e| e.id)
@@ -42,8 +42,8 @@ impl Workspace {
         let mut made = None;
         doc.edit(label, |d| {
             made = edit::draw_line(d, (from, start), (to, end), arrow);
-            if let Some(e) = made.and_then(|id| d.get_mut(id)) {
-                e.layer = layer;
+            if let Some(element) = made.and_then(|id| d.get_mut(id)) {
+                element.layer = layer;
             }
         });
         doc.select(made.into_iter().collect());

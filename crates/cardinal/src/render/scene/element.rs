@@ -16,56 +16,64 @@ use super::{note, shape, table};
 ///
 /// User colors are kept on both themes: [`Ctx::fill_of`] darkens light fills on a dark theme, and the text color is
 /// checked against the fill so a label stays readable.
-pub(super) fn element(cx: &mut Ctx, e: &Element) {
-    let t = cx.p.t;
-    let (ink, tc) = cx.state(e.id);
-    let fill = cx.fill_of(e);
-    let ink = cx.border_of(e, ink);
-    let tc = cx.text_on(e, tc, fill);
-    let b = layout::drawn_bounds(e);
-    let s = Style {
-        t,
+pub(super) fn element(cx: &mut Ctx, element: &Element) {
+    let tokens = cx.paint.tokens;
+    let (ink, tc) = cx.state(element.id);
+    let fill = cx.fill_of(element);
+    let ink = cx.border_of(element, ink);
+    let tc = cx.text_on(element, tc, fill);
+    let bounds = layout::drawn_bounds(element);
+    let style = Style {
+        tokens,
         ink,
         tc,
         fill,
-        b,
+        bounds,
     };
-    match &e.kind {
+    match &element.kind {
         ElementKind::Entity => {
             cx.out.push(Prim::Rect {
-                r: b,
+                r: bounds,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),
                 radius: 0.0,
             });
-            cx.label(e, b.inflate(-4.0), &e.text, tc, 12.5, true, Align::Center);
+            cx.label(
+                element,
+                bounds.inflate(-4.0),
+                &element.text,
+                tc,
+                12.5,
+                true,
+                Align::Center,
+            );
         }
         ElementKind::AssociativeEntity => {
             cx.out.push(Prim::Rect {
-                r: b,
+                r: bounds,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),
                 radius: 0.0,
             });
-            let inner = b.inflate(-6.0);
+            let inner = bounds.inflate(-6.0);
             cx.out.push(Prim::Path {
                 pts: inner.diamond().to_vec(),
                 closed: true,
                 fill: None,
                 stroke: cx.stroke(ink),
             });
-            let rel = e
+            let rel = element
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
                 .cloned()
                 .unwrap_or_default();
             let name = if rel.trim().is_empty() {
-                e.text.clone()
+                element.text.clone()
             } else {
                 rel
             };
             cx.label(
-                e,
+                element,
                 inner.inflate(-8.0),
                 &name,
                 tc,
@@ -73,11 +81,11 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
                 false,
                 Align::Center,
             );
-            if name != e.text {
+            if name != element.text {
                 cx.label(
-                    e,
-                    Rect::new(b.x + 4.0, b.y - 18.0, b.w - 8.0, 16.0),
-                    &e.text,
+                    element,
+                    Rect::new(bounds.x + 4.0, bounds.y - 18.0, bounds.w - 8.0, 16.0),
+                    &element.text,
                     tc,
                     12.0,
                     true,
@@ -87,17 +95,22 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
         }
         ElementKind::Relationship => {
             cx.out.push(Prim::Path {
-                pts: b.diamond().to_vec(),
+                pts: bounds.diamond().to_vec(),
                 closed: true,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),
             });
-            let room = Rect::new(b.x + b.w * 0.15, b.y, b.w * 0.7, b.h);
-            let size = fitting_size(&e.text, room.w, 11.5);
-            cx.label(e, room, &e.text, tc, size, false, Align::Center);
+            let room = Rect::new(
+                bounds.x + bounds.w * 0.15,
+                bounds.y,
+                bounds.w * 0.7,
+                bounds.h,
+            );
+            let size = fitting_size(&element.text, room.w, 11.5);
+            cx.label(element, room, &element.text, tc, size, false, Align::Center);
         }
         ElementKind::Attribute(a) => {
-            let circle = layout::attribute_circle(e);
+            let circle = layout::attribute_circle(element);
             let stroke = Some(Stroke {
                 color: ink,
                 width: 1.3,
@@ -105,26 +118,31 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
             });
             cx.out.push(Prim::Ellipse {
                 r: circle,
-                fill: Some(if a.identifier { ink } else { t.sheet }),
+                fill: Some(if a.identifier { ink } else { tokens.sheet }),
                 stroke,
             });
-            let mut name = e.text.clone();
+            let mut name = element.text.clone();
             if a.multivalued {
                 name.push_str(&format!(" ({}, {})", a.card_min.trim(), a.card_max.trim()));
             }
-            let r = if a.direction != 0 {
+            let rect = if a.direction != 0 {
                 Rect::new(
-                    b.x - 200.0,
-                    b.y - 3.0,
-                    b.w - circle.w - 3.0 + 200.0,
-                    b.h + 6.0,
+                    bounds.x - 200.0,
+                    bounds.y - 3.0,
+                    bounds.w - circle.w - 3.0 + 200.0,
+                    bounds.h + 6.0,
                 )
             } else {
-                Rect::new(circle.right() + 3.0, b.y - 3.0, b.w + 200.0, b.h + 6.0)
+                Rect::new(
+                    circle.right() + 3.0,
+                    bounds.y - 3.0,
+                    bounds.w + 200.0,
+                    bounds.h + 6.0,
+                )
             };
             cx.label(
-                e,
-                r,
+                element,
+                rect,
                 &name,
                 tc,
                 11.5,
@@ -137,14 +155,14 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
             );
         }
         ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            let tri = layout::triangle(b, s.direction);
+            let tri = layout::triangle(bounds, s.direction);
             cx.out.push(Prim::Path {
                 pts: tri.to_vec(),
                 closed: true,
                 fill: Some(fill),
                 stroke: cx.stroke(ink),
             });
-            let mark = match (&e.kind, s.total) {
+            let mark = match (&element.kind, s.total) {
                 (ElementKind::Union(_), _) => "u",
                 (_, true) => "t",
                 (_, false) => "p",
@@ -162,11 +180,11 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
                 false,
                 true,
             );
-            if !e.text.trim().is_empty() {
+            if !element.text.trim().is_empty() {
                 cx.label(
-                    e,
-                    Rect::new(b.right() + 4.0, b.y, 160.0, b.h),
-                    &e.text,
+                    element,
+                    Rect::new(bounds.right() + 4.0, bounds.y, 160.0, bounds.h),
+                    &element.text,
                     tc,
                     11.0,
                     false,
@@ -174,13 +192,13 @@ pub(super) fn element(cx: &mut Ctx, e: &Element) {
                 );
             }
         }
-        ElementKind::Table(tb) => table::table(cx, e, tb, &s),
-        ElementKind::Text => note::text(cx, e, &s),
-        ElementKind::Legend { items } => note::legend(cx, e, items, &s),
+        ElementKind::Table(tb) => table::table(cx, element, tb, &style),
+        ElementKind::Text => note::text(cx, element, &style),
+        ElementKind::Legend { items } => note::legend(cx, element, items, &style),
         ElementKind::Shape { shape } if cardinal_core::shapes::def(shape).is_some() => {
-            shape::glyph_shape(cx, e, shape, &s)
+            shape::glyph_shape(cx, element, shape, &style)
         }
-        ElementKind::Shape { .. } => shape::outline_shape(cx, e, &s),
+        ElementKind::Shape { .. } => shape::outline_shape(cx, element, &style),
         ElementKind::Line(_) | ElementKind::Cardinality(_) | ElementKind::Group => {}
     }
 }

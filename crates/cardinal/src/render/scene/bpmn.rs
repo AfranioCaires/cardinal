@@ -13,31 +13,43 @@ const ICON: f32 = 16.0;
 /// Draws BPMN element `e` of kind `k`: events as thin, double or thick circles with their trigger inside, gateways
 /// as diamonds with their marker, tasks with their type icon, collapsed subprocesses with a plus, data objects as
 /// folded pages, and pools and lanes with their name down a band on the left.
-pub(super) fn bpmn(cx: &mut Ctx, e: &Element, k: Bpmn, s: &Style) {
-    let b = s.b;
-    let stroke = cx.stroke(s.ink);
+pub(super) fn bpmn(cx: &mut Ctx, element: &Element, bpmn: Bpmn, style: &Style) {
+    let bounds = style.bounds;
+    let stroke = cx.stroke(style.ink);
     let thick = stroke.map(|st| Stroke { width: 3.0, ..st });
-    match k {
+    match bpmn {
         Bpmn::Start | Bpmn::Intermediate | Bpmn::End => {
-            let ring = [stroke, thick][(k == Bpmn::End) as usize];
-            path(cx, glyphs::ellipse(b), true, Some(s.fill), ring);
-            if k == Bpmn::Intermediate {
-                path(cx, glyphs::ellipse(b.inflate(-3.0)), true, None, stroke);
+            let ring = [stroke, thick][(bpmn == Bpmn::End) as usize];
+            path(cx, glyphs::ellipse(bounds), true, Some(style.fill), ring);
+            if bpmn == Bpmn::Intermediate {
+                path(
+                    cx,
+                    glyphs::ellipse(bounds.inflate(-3.0)),
+                    true,
+                    None,
+                    stroke,
+                );
             }
-            let filled = k == Bpmn::End;
-            trigger_icon(cx, trigger(e), b.inflate(-b.w * 0.26), filled, s);
-            below(cx, e, s, b);
+            let filled = bpmn == Bpmn::End;
+            trigger_icon(
+                cx,
+                trigger(element),
+                bounds.inflate(-bounds.w * 0.26),
+                filled,
+                style,
+            );
+            below(cx, element, style, bounds);
         }
         Bpmn::Gateway => {
-            path(cx, glyphs::diamond(b), true, Some(s.fill), stroke);
-            gateway_marker(cx, gateway(e), b, thick, s);
-            let lines = super::wrap(e.text.trim(), b.w + 90.0, 12.0);
-            let top = b.y - 6.0 - lines.len() as f32 * LINE;
+            path(cx, glyphs::diamond(bounds), true, Some(style.fill), stroke);
+            gateway_marker(cx, gateway(element), bounds, thick, style);
+            let lines = super::wrap(element.text.trim(), bounds.w + 90.0, 12.0);
+            let top = bounds.y - 6.0 - lines.len() as f32 * LINE;
             text_lines(
                 cx,
-                e,
-                s,
-                Rect::new(b.x - 45.0, top, b.w + 90.0, 0.0),
+                element,
+                style,
+                Rect::new(bounds.x - 45.0, top, bounds.w + 90.0, 0.0),
                 &lines,
                 12.0,
             );
@@ -45,66 +57,73 @@ pub(super) fn bpmn(cx: &mut Ctx, e: &Element, k: Bpmn, s: &Style) {
         Bpmn::Task | Bpmn::Subprocess => {
             path(
                 cx,
-                glyphs::rounded(b, 10.0f32.min(b.h * 0.2)),
+                glyphs::rounded(bounds, 10.0f32.min(bounds.h * 0.2)),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 stroke,
             );
             task_icon(
                 cx,
-                task_type(e),
-                Rect::new(b.x + 7.0, b.y + 7.0, ICON, ICON),
-                s,
+                task_type(element),
+                Rect::new(bounds.x + 7.0, bounds.y + 7.0, ICON, ICON),
+                style,
             );
-            let mut r = b.inflate(-10.0);
-            if k == Bpmn::Subprocess {
-                let plus = Rect::new(b.center().x - 7.0, b.bottom() - 18.0, 14.0, 14.0);
+            let mut rect = bounds.inflate(-10.0);
+            if bpmn == Bpmn::Subprocess {
+                let plus = Rect::new(bounds.center().x - 7.0, bounds.bottom() - 18.0, 14.0, 14.0);
                 path(cx, glyphs::rect(plus), true, None, stroke);
                 cross(cx, plus.inflate(-3.0), false, stroke);
-                r.h -= 12.0;
+                rect.h -= 12.0;
             }
-            cx.centered_lines(e, r, s.tc, 12.5, LINE);
+            cx.centered_lines(element, rect, style.tc, 12.5, LINE);
         }
         Bpmn::DataObject => {
-            let fold = (b.w * 0.3).min(12.0);
+            let fold = (bounds.w * 0.3).min(12.0);
             let page = vec![
-                Point::new(b.x, b.y),
-                Point::new(b.right() - fold, b.y),
-                Point::new(b.right(), b.y + fold),
-                Point::new(b.right(), b.bottom()),
-                Point::new(b.x, b.bottom()),
+                Point::new(bounds.x, bounds.y),
+                Point::new(bounds.right() - fold, bounds.y),
+                Point::new(bounds.right(), bounds.y + fold),
+                Point::new(bounds.right(), bounds.bottom()),
+                Point::new(bounds.x, bounds.bottom()),
             ];
-            path(cx, page, true, Some(s.fill), stroke);
+            path(cx, page, true, Some(style.fill), stroke);
             let corner = vec![
-                Point::new(b.right() - fold, b.y),
-                Point::new(b.right() - fold, b.y + fold),
-                Point::new(b.right(), b.y + fold),
+                Point::new(bounds.right() - fold, bounds.y),
+                Point::new(bounds.right() - fold, bounds.y + fold),
+                Point::new(bounds.right(), bounds.y + fold),
             ];
             path(cx, corner, false, None, stroke);
-            below(cx, e, s, b);
+            below(cx, element, style, bounds);
         }
         Bpmn::Pool | Bpmn::Lane => {
-            path(cx, glyphs::rect(b), true, Some(s.fill), stroke);
-            let band = glyphs::BPMN_BAND.min(b.w / 3.0);
+            path(cx, glyphs::rect(bounds), true, Some(style.fill), stroke);
+            let band = glyphs::BPMN_BAND.min(bounds.w / 3.0);
             path(
                 cx,
                 vec![
-                    Point::new(b.x + band, b.y),
-                    Point::new(b.x + band, b.bottom()),
+                    Point::new(bounds.x + band, bounds.y),
+                    Point::new(bounds.x + band, bounds.bottom()),
                 ],
                 false,
                 None,
                 stroke,
             );
-            let name: Vec<char> = e.text.lines().next().unwrap_or("").trim().chars().collect();
+            let name: Vec<char> = element
+                .text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .chars()
+                .collect();
             let step = 13.0;
-            let mut y = b.center().y - name.len() as f32 * step / 2.0;
+            let mut y = bounds.center().y - name.len() as f32 * step / 2.0;
             for c in name {
                 cx.text(
-                    Rect::new(b.x, y, band, step),
+                    Rect::new(bounds.x, y, band, step),
                     c.to_string(),
                     11.5,
-                    s.tc,
+                    style.tc,
                     Align::Center,
                     false,
                     true,
@@ -125,14 +144,21 @@ fn path(cx: &mut Ctx, pts: Vec<Point>, closed: bool, fill: Option<Rgba>, stroke:
 }
 
 /// Writes `lines` of the text of `e` one under the other from the top of `r`, centered across it.
-fn text_lines(cx: &mut Ctx, e: &Element, s: &Style, r: Rect, lines: &[String], size: f32) {
-    let mut y = r.y;
+fn text_lines(
+    cx: &mut Ctx,
+    element: &Element,
+    style: &Style,
+    rect: Rect,
+    lines: &[String],
+    size: f32,
+) {
+    let mut y = rect.y;
     for line in lines {
         cx.label(
-            e,
-            Rect::new(r.x, y, r.w, LINE),
+            element,
+            Rect::new(rect.x, y, rect.w, LINE),
             line,
-            s.tc,
+            style.tc,
             size,
             false,
             Align::Center,
@@ -142,45 +168,68 @@ fn text_lines(cx: &mut Ctx, e: &Element, s: &Style, r: Rect, lines: &[String], s
 }
 
 /// Writes the name of `e` under its picture `b`, as events and data objects carry it.
-fn below(cx: &mut Ctx, e: &Element, s: &Style, b: Rect) {
-    let w = b.w + 84.0;
-    let lines: Vec<String> = e
+fn below(cx: &mut Ctx, element: &Element, style: &Style, bounds: Rect) {
+    let w = bounds.w + 84.0;
+    let lines: Vec<String> = element
         .text
         .lines()
         .flat_map(|l| super::wrap(l.trim(), w, 12.0))
         .collect();
     text_lines(
         cx,
-        e,
-        s,
-        Rect::new(b.center().x - w / 2.0, b.bottom() + 4.0, w, 0.0),
+        element,
+        style,
+        Rect::new(bounds.center().x - w / 2.0, bounds.bottom() + 4.0, w, 0.0),
         &lines,
         12.0,
     );
 }
 
 /// Two strokes crossing in `r`: an X when `diagonal` holds, else a plus.
-fn cross(cx: &mut Ctx, r: Rect, diagonal: bool, stroke: Option<Stroke>) {
-    let c = r.center();
+fn cross(cx: &mut Ctx, rect: Rect, diagonal: bool, stroke: Option<Stroke>) {
+    let point = rect.center();
     let strokes = [
         [
-            (Point::new(c.x, r.y), Point::new(c.x, r.bottom())),
-            (Point::new(r.x, c.y), Point::new(r.right(), c.y)),
+            (
+                Point::new(point.x, rect.y),
+                Point::new(point.x, rect.bottom()),
+            ),
+            (
+                Point::new(rect.x, point.y),
+                Point::new(rect.right(), point.y),
+            ),
         ],
         [
-            (Point::new(r.x, r.y), Point::new(r.right(), r.bottom())),
-            (Point::new(r.right(), r.y), Point::new(r.x, r.bottom())),
+            (
+                Point::new(rect.x, rect.y),
+                Point::new(rect.right(), rect.bottom()),
+            ),
+            (
+                Point::new(rect.right(), rect.y),
+                Point::new(rect.x, rect.bottom()),
+            ),
         ],
     ][diagonal as usize];
-    for (a, b) in strokes {
-        path(cx, vec![a, b], false, None, stroke);
+    for (a, point) in strokes {
+        path(cx, vec![a, point], false, None, stroke);
     }
 }
 
 /// The marker inside a gateway filling `b`: an X, a plus or a circle.
-fn gateway_marker(cx: &mut Ctx, g: Gateway, b: Rect, thick: Option<Stroke>, s: &Style) {
-    let inner = Rect::new(b.x + b.w * 0.32, b.y + b.h * 0.32, b.w * 0.36, b.h * 0.36);
-    match g {
+fn gateway_marker(
+    cx: &mut Ctx,
+    gateway: Gateway,
+    bounds: Rect,
+    thick: Option<Stroke>,
+    style: &Style,
+) {
+    let inner = Rect::new(
+        bounds.x + bounds.w * 0.32,
+        bounds.y + bounds.h * 0.32,
+        bounds.w * 0.36,
+        bounds.h * 0.36,
+    );
+    match gateway {
         Gateway::Exclusive => cross(cx, inner, true, thick),
         Gateway::Parallel => cross(cx, inner.inflate(2.0), false, thick),
         Gateway::Inclusive => {
@@ -189,7 +238,7 @@ fn gateway_marker(cx: &mut Ctx, g: Gateway, b: Rect, thick: Option<Stroke>, s: &
                 cx,
                 glyphs::ellipse(inner.inflate(2.0)),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 ring,
             );
         }
@@ -197,29 +246,29 @@ fn gateway_marker(cx: &mut Ctx, g: Gateway, b: Rect, thick: Option<Stroke>, s: &
 }
 
 /// The picture of trigger `t` filling `r`, filled in for events that throw rather than catch.
-fn trigger_icon(cx: &mut Ctx, t: Trigger, r: Rect, filled: bool, s: &Style) {
-    let stroke = cx.stroke(s.ink);
-    let fill = filled.then_some(s.ink);
-    match t {
+fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style: &Style) {
+    let stroke = cx.stroke(style.ink);
+    let fill = filled.then_some(style.ink);
+    match trigger {
         Trigger::None => {}
         Trigger::Message => envelope(
             cx,
-            Rect::new(r.x, r.y + r.h * 0.18, r.w, r.h * 0.64),
+            Rect::new(rect.x, rect.y + rect.h * 0.18, rect.w, rect.h * 0.64),
             filled,
-            s,
+            style,
         ),
         Trigger::Timer => {
-            path(cx, glyphs::ellipse(r), true, Some(s.fill), stroke);
-            let c = r.center();
+            path(cx, glyphs::ellipse(rect), true, Some(style.fill), stroke);
+            let point = rect.center();
             let hands = vec![
-                Point::new(c.x, r.y + r.h * 0.18),
-                c,
-                Point::new(r.right() - r.w * 0.22, c.y),
+                Point::new(point.x, rect.y + rect.h * 0.18),
+                point,
+                Point::new(rect.right() - rect.w * 0.22, point.y),
             ];
             path(cx, hands, false, None, stroke);
         }
         Trigger::Error => {
-            let p = |x: f32, y: f32| Point::new(r.x + r.w * x, r.y + r.h * y);
+            let p = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
             let bolt = vec![
                 p(0.1, 0.9),
                 p(0.35, 0.2),
@@ -234,39 +283,44 @@ fn trigger_icon(cx: &mut Ctx, t: Trigger, r: Rect, filled: bool, s: &Style) {
 }
 
 /// An envelope filling `r`, solid when `filled` holds.
-fn envelope(cx: &mut Ctx, r: Rect, filled: bool, s: &Style) {
-    let stroke = cx.stroke(s.ink);
+fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
+    let stroke = cx.stroke(style.ink);
     path(
         cx,
-        glyphs::rect(r),
+        glyphs::rect(rect),
         true,
-        Some([s.fill, s.ink][filled as usize]),
+        Some([style.fill, style.ink][filled as usize]),
         stroke,
     );
     let flap = vec![
-        Point::new(r.x, r.y),
-        Point::new(r.center().x, r.y + r.h * 0.55),
-        Point::new(r.right(), r.y),
+        Point::new(rect.x, rect.y),
+        Point::new(rect.center().x, rect.y + rect.h * 0.55),
+        Point::new(rect.right(), rect.y),
     ];
     let line = stroke.map(|st| Stroke {
-        color: [s.ink, s.fill][filled as usize],
+        color: [style.ink, style.fill][filled as usize],
         ..st
     });
     path(cx, flap, false, None, line);
 }
 
 /// The icon of task type `t` filling `r`.
-fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
-    let stroke = cx.stroke(s.ink);
-    let p = |x: f32, y: f32| Point::new(r.x + r.w * x, r.y + r.h * y);
-    match t {
+fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
+    let stroke = cx.stroke(style.ink);
+    let p = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
+    match task_type {
         TaskType::None => {}
         TaskType::User => {
             path(
                 cx,
-                glyphs::ellipse(Rect::new(r.x + r.w * 0.3, r.y, r.w * 0.4, r.h * 0.4)),
+                glyphs::ellipse(Rect::new(
+                    rect.x + rect.w * 0.3,
+                    rect.y,
+                    rect.w * 0.4,
+                    rect.h * 0.4,
+                )),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 stroke,
             );
             let body: Vec<Point> = (0..=12)
@@ -275,7 +329,7 @@ fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
                     p(0.5 + 0.45 * a.cos(), 1.0 + 0.55 * a.sin())
                 })
                 .collect();
-            path(cx, body, true, Some(s.fill), stroke);
+            path(cx, body, true, Some(style.fill), stroke);
         }
         TaskType::Service => {
             let teeth: Vec<Point> = (0..16)
@@ -285,14 +339,14 @@ fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
                     p(0.5 + radius * a.cos(), 0.5 + radius * a.sin())
                 })
                 .collect();
-            path(cx, teeth, true, Some(s.fill), stroke);
+            path(cx, teeth, true, Some(style.fill), stroke);
             path(
                 cx,
                 glyphs::ellipse(Rect::new(
-                    r.x + r.w * 0.36,
-                    r.y + r.h * 0.36,
-                    r.w * 0.28,
-                    r.h * 0.28,
+                    rect.x + rect.w * 0.36,
+                    rect.y + rect.h * 0.36,
+                    rect.w * 0.28,
+                    rect.h * 0.28,
                 )),
                 true,
                 None,
@@ -302,9 +356,12 @@ fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
         TaskType::Manual => {
             path(
                 cx,
-                glyphs::rounded(Rect::new(r.x, r.y + r.h * 0.35, r.w * 0.6, r.h * 0.6), 2.0),
+                glyphs::rounded(
+                    Rect::new(rect.x, rect.y + rect.h * 0.35, rect.w * 0.6, rect.h * 0.6),
+                    2.0,
+                ),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 stroke,
             );
             for (y, len) in [(0.42, 1.0), (0.6, 1.0), (0.78, 0.92)] {
@@ -315,9 +372,14 @@ fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
         TaskType::Script => {
             path(
                 cx,
-                glyphs::rect(Rect::new(r.x + r.w * 0.15, r.y, r.w * 0.7, r.h)),
+                glyphs::rect(Rect::new(
+                    rect.x + rect.w * 0.15,
+                    rect.y,
+                    rect.w * 0.7,
+                    rect.h,
+                )),
                 true,
-                Some(s.fill),
+                Some(style.fill),
                 stroke,
             );
             for y in [0.25, 0.5, 0.75] {
@@ -327,9 +389,9 @@ fn task_icon(cx: &mut Ctx, t: TaskType, r: Rect, s: &Style) {
         TaskType::Send | TaskType::Receive => {
             envelope(
                 cx,
-                Rect::new(r.x, r.y + r.h * 0.15, r.w, r.h * 0.7),
-                t == TaskType::Send,
-                s,
+                Rect::new(rect.x, rect.y + rect.h * 0.15, rect.w, rect.h * 0.7),
+                task_type == TaskType::Send,
+                style,
             );
         }
     }

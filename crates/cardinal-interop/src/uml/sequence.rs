@@ -25,14 +25,14 @@ enum Step {
 /// A message attached to an activation bar or another shape belongs to the lifeline whose center is nearest
 /// horizontally. Messages with a free end are left out. A fragment opens before a message at the same height
 /// and closes after it.
-fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
-    let mut lifelines: Vec<&Element> = shapes_drawn(d, |g| g == Glyph::Lifeline).collect();
+fn read(diagram: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
+    let mut lifelines: Vec<&Element> = shapes_drawn(diagram, |g| g == Glyph::Lifeline).collect();
     lifelines.sort_by(|a, b| a.bounds.x.total_cmp(&b.bounds.x));
     let ids = idents(lifelines.iter().copied(), |e| {
         e.text.trim().trim_start_matches(':')
     });
     let owner = |id: ElementId| -> Option<String> {
-        let x = d.get(id)?.bounds.center().x;
+        let x = diagram.get(id)?.bounds.center().x;
         lifelines
             .iter()
             .min_by(|a, b| {
@@ -43,7 +43,7 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
             .map(|l| ids[&l.id].clone())
     };
     let mut steps: Vec<(f32, u8, Step)> = Vec::new();
-    for f in shapes_drawn(d, |g| g == Glyph::Fragment) {
+    for f in shapes_drawn(diagram, |g| g == Glyph::Fragment) {
         let first = f.text.lines().next().unwrap_or("").trim();
         let (op, guard) = first.split_once(' ').unwrap_or((first, ""));
         steps.push((
@@ -53,11 +53,11 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
         ));
         steps.push((f.bounds.bottom(), 2, Step::Close));
     }
-    for link in Link::all(d) {
-        let (Some(from), Some(to)) = (owner(link.a), owner(link.b)) else {
+    for link in Link::all(diagram) {
+        let (Some(from), Some(to)) = (owner(link.a), owner(link.element_id)) else {
             continue;
         };
-        let y = cardinal_core::layout::route(d, link.line)
+        let y = cardinal_core::layout::route(diagram, link.line)
             .first()
             .map_or(0.0, |p| p.y);
         steps.push((
@@ -66,7 +66,7 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
             Step::Message {
                 from,
                 to,
-                relation: link.relation(d),
+                relation: link.relation(diagram),
                 text: link.text().unwrap_or_default(),
             },
         ));
@@ -80,9 +80,9 @@ fn read(d: &Diagram) -> (Vec<(String, String)>, Vec<Step>) {
 }
 
 /// Mermaid `sequenceDiagram`. Synchronous messages are `->>`, asynchronous ones `-)` and replies `-->>`.
-pub(super) fn mermaid(d: &Diagram) -> String {
-    let (participants, steps) = read(d);
-    let mut out = Dialect::Mermaid.header(d, "sequenceDiagram");
+pub(super) fn mermaid(diagram: &Diagram) -> String {
+    let (participants, steps) = read(diagram);
+    let mut out = Dialect::Mermaid.header(diagram, "sequenceDiagram");
     for (id, label) in participants {
         out.push_str(&format!("    participant {id} as {label}\n"));
     }
@@ -124,9 +124,9 @@ pub(super) fn mermaid(d: &Diagram) -> String {
 }
 
 /// PlantUML sequence diagram. Synchronous messages are `->`, asynchronous ones `->>` and replies `-->`.
-pub(super) fn plantuml(d: &Diagram) -> String {
-    let (participants, steps) = read(d);
-    let mut out = Dialect::PlantUml.header(d, "");
+pub(super) fn plantuml(diagram: &Diagram) -> String {
+    let (participants, steps) = read(diagram);
+    let mut out = Dialect::PlantUml.header(diagram, "");
     for (id, label) in participants {
         out.push_str(&format!("participant \"{label}\" as {id}\n"));
     }

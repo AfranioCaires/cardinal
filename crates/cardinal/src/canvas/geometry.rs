@@ -38,13 +38,16 @@ const KNOB_OUT: f32 = 22.0;
 
 /// The eight resize handles of `e` turned with it, as [`handles`] orders them, then for shapes that turn the
 /// rotation knob above the middle of the top edge.
-pub(crate) fn handle_points(e: &Element, zoom: f32) -> Vec<Point> {
-    let r = layout::drawn_bounds(e);
-    let mut out: Vec<Point> = handles(r).iter().map(|&p| layout::to_world(e, p)).collect();
-    if layout::turns(e) {
+pub(crate) fn handle_points(element: &Element, zoom: f32) -> Vec<Point> {
+    let rect = layout::drawn_bounds(element);
+    let mut out: Vec<Point> = handles(rect)
+        .iter()
+        .map(|&p| layout::to_world(element, p))
+        .collect();
+    if layout::turns(element) {
         out.push(layout::to_world(
-            e,
-            Point::new(r.x + r.w / 2.0, r.y - KNOB_OUT / zoom),
+            element,
+            Point::new(rect.x + rect.w / 2.0, rect.y - KNOB_OUT / zoom),
         ));
     }
     out
@@ -133,9 +136,9 @@ pub(crate) const PORT_R: f32 = 4.5;
 const PORT_OUT: f32 = 14.0;
 
 /// True for the element kinds that can be an end of a link and therefore show ports.
-pub(crate) fn connectable(k: &ElementKind) -> bool {
+pub(crate) fn connectable(kind: &ElementKind) -> bool {
     matches!(
-        k,
+        kind,
         ElementKind::Entity
             | ElementKind::AssociativeEntity
             | ElementKind::Relationship
@@ -163,13 +166,13 @@ pub(crate) fn ports(r: Rect, zoom: f32) -> [Point; 4] {
 /// `s` is the base stroke; its width is scaled by 2.4 for lines so a thin line stays easy to see.
 pub(crate) fn push_outline(
     over: &mut Vec<Prim>,
-    d: &cardinal_core::Diagram,
-    e: &cardinal_core::Element,
+    diagram: &cardinal_core::Diagram,
+    element: &cardinal_core::Element,
     s: Stroke,
 ) {
-    match &e.kind {
+    match &element.kind {
         ElementKind::Line(_) => {
-            let pts = layout::drawn_route(d, e);
+            let pts = layout::drawn_route(diagram, element);
             over.push(Prim::Path {
                 pts,
                 closed: false,
@@ -180,8 +183,9 @@ pub(crate) fn push_outline(
                 }),
             });
         }
-        _ if layout::turn(e) != 0.0 => {
-            let pts = layout::turned_corners(e, layout::drawn_bounds(e).inflate(3.0)).to_vec();
+        _ if layout::turn(element) != 0.0 => {
+            let pts = layout::turned_corners(element, layout::drawn_bounds(element).inflate(3.0))
+                .to_vec();
             over.push(Prim::Path {
                 pts,
                 closed: true,
@@ -190,9 +194,9 @@ pub(crate) fn push_outline(
             });
         }
         _ => {
-            let r = layout::element_rect(d, e).inflate(3.0);
+            let rect = layout::element_rect(diagram, element).inflate(3.0);
             over.push(Prim::Rect {
-                r,
+                r: rect,
                 fill: None,
                 stroke: Some(s),
                 radius: 3.0,

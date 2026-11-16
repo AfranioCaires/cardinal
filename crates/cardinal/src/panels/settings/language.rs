@@ -15,8 +15,8 @@ use crate::workspace::Workspace;
 /// True when `query` is empty or found, ignoring case and accents, in the language's own name, its name in the
 /// active language, its English name or its code.
 fn matches(query: &str, code: &str) -> bool {
-    let q = fold(query.trim());
-    q.is_empty()
+    let text = fold(query.trim());
+    text.is_empty()
         || [
             code,
             language_name(code),
@@ -24,7 +24,7 @@ fn matches(query: &str, code: &str) -> bool {
             cardinal_i18n::english_language_name(code),
         ]
         .iter()
-        .any(|s| fold(s).contains(&q))
+        .any(|s| fold(s).contains(&text))
 }
 
 /// The languages listed for `query`: the system's on its own when it matches, then the others by their own names.
@@ -49,7 +49,7 @@ fn child_index(system: Option<&str>, rest: &[&str], code: &str) -> Option<usize>
 }
 
 /// The small heading over a group of the list, with how many languages it holds when `count` is given.
-fn group(t: &Tokens, text: &'static str, count: Option<usize>) -> Div {
+fn group(tokens: &Tokens, text: &'static str, count: Option<usize>) -> Div {
     div()
         .flex_none()
         .flex()
@@ -59,7 +59,7 @@ fn group(t: &Tokens, text: &'static str, count: Option<usize>) -> Div {
         .pb(px(4.0))
         .text_size(px(11.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(t.text_faint)
+        .text_color(tokens.text_faint)
         .child(text)
         .children(count.map(|n| div().font_family(MONO_FONT).child(n.to_string())))
 }
@@ -125,7 +125,7 @@ impl Workspace {
     /// of the interface it translates when that is not all of it.
     fn language_row(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         code: &'static str,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -133,7 +133,7 @@ impl Workspace {
         let own = language_name(code);
         let label = language_label(code);
         let share = completeness(code);
-        let hov = t.hover;
+        let hov = tokens.hover;
         div()
             .id(SharedString::from(format!("lang-{code}")))
             .h(px(if label == own { 34.0 } else { 44.0 }))
@@ -144,7 +144,7 @@ impl Workspace {
             .gap(px(10.0))
             .rounded(px(6.0))
             .cursor_pointer()
-            .when(on, |d| d.bg(t.accent_wash))
+            .when(on, |d| d.bg(tokens.accent_wash))
             .when(!on, |d| d.hover(move |s| s.bg(hov)))
             .on_click(
                 cx.listener(move |this, _, window, cx| {
@@ -152,7 +152,7 @@ impl Workspace {
                 }),
             )
             .child(div().w(px(14.0)).flex_none().when(on, |d| {
-                d.child(ui::icon(IconName::Check, t.accent_text, 14.0))
+                d.child(ui::icon(IconName::Check, tokens.accent_text, 14.0))
             }))
             .child(
                 div()
@@ -164,14 +164,14 @@ impl Workspace {
                         div()
                             .text_size(px(13.0))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(if on { t.accent_text } else { t.text })
+                            .text_color(if on { tokens.accent_text } else { tokens.text })
                             .child(own),
                     )
                     .when(label != own, |d| {
                         d.child(
                             div()
                                 .text_size(px(11.5))
-                                .text_color(t.text_faint)
+                                .text_color(tokens.text_faint)
                                 .child(label),
                         )
                     }),
@@ -183,7 +183,7 @@ impl Workspace {
                         .id(SharedString::from(format!("lang-{code}-share")))
                         .text_size(px(11.0))
                         .font_family(MONO_FONT)
-                        .text_color(t.text_faint)
+                        .text_color(tokens.text_faint)
                         .tooltip(move |w, cx| {
                             gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
                         })
@@ -195,7 +195,7 @@ impl Workspace {
     /// The settings page's language choice: one card per language, two to a row, applied as soon as it is picked.
     /// Each card shows the language in its own words, its name in the active language, whether it is the system's
     /// and how much of the interface it translates when that is not all of it.
-    pub(crate) fn language_cards(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn language_cards(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let system = cardinal_i18n::system_language();
         let mut codes: Vec<&'static str> = cardinal_i18n::languages().to_vec();
         codes.sort_by_cached_key(|c| (*c != system, fold(language_name(c))));
@@ -204,7 +204,7 @@ impl Workspace {
             let own = language_name(code);
             let label = language_label(code);
             let share = completeness(code);
-            let hov = t.hover;
+            let hov = tokens.hover;
             let mono: String = code.split('-').next().unwrap_or(code).to_uppercase();
             div()
                 .id(SharedString::from(format!("lang-card-{code}")))
@@ -217,10 +217,10 @@ impl Workspace {
                 .rounded(px(10.0))
                 .border_1()
                 .cursor_pointer()
-                .when(on, |d| d.bg(t.accent_wash).border_color(t.accent))
+                .when(on, |d| d.bg(tokens.accent_wash).border_color(tokens.accent))
                 .when(!on, |d| {
-                    d.bg(t.raised)
-                        .border_color(t.hairline)
+                    d.bg(tokens.raised)
+                        .border_color(tokens.hairline)
                         .hover(move |s| s.bg(hov))
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -237,8 +237,8 @@ impl Workspace {
                         .text_size(px(11.5))
                         .font_weight(FontWeight::BOLD)
                         .font_family(MONO_FONT)
-                        .when(on, |d| d.bg(t.accent).text_color(t.on_accent))
-                        .when(!on, |d| d.bg(t.hover).text_color(t.text_muted))
+                        .when(on, |d| d.bg(tokens.accent).text_color(tokens.on_accent))
+                        .when(!on, |d| d.bg(tokens.hover).text_color(tokens.text_muted))
                         .child(mono),
                 )
                 .child(
@@ -257,7 +257,11 @@ impl Workspace {
                                     div()
                                         .text_size(px(14.0))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(if on { t.accent_text } else { t.text })
+                                        .text_color(if on {
+                                            tokens.accent_text
+                                        } else {
+                                            tokens.text
+                                        })
                                         .whitespace_nowrap()
                                         .child(own),
                                 )
@@ -266,9 +270,9 @@ impl Workspace {
                                         div()
                                             .px(px(6.0))
                                             .rounded(px(4.0))
-                                            .bg(t.hover)
+                                            .bg(tokens.hover)
                                             .text_size(px(10.5))
-                                            .text_color(t.text_muted)
+                                            .text_color(tokens.text_muted)
                                             .child(tr!("settings.language_system")),
                                     )
                                 }),
@@ -276,7 +280,7 @@ impl Workspace {
                         .child(
                             div()
                                 .text_size(px(11.5))
-                                .text_color(t.text_faint)
+                                .text_color(tokens.text_faint)
                                 .whitespace_nowrap()
                                 .child(if share < 100 {
                                     SharedString::from(format!(
@@ -289,7 +293,7 @@ impl Workspace {
                         ),
                 )
                 .when(on, |d| {
-                    d.child(ui::icon(IconName::CircleCheck, t.accent_text, 18.0))
+                    d.child(ui::icon(IconName::CircleCheck, tokens.accent_text, 18.0))
                 })
                 .into_any_element()
         });
@@ -310,7 +314,7 @@ impl Workspace {
     /// languages are added.
     pub(crate) fn language_picker(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         width: f32,
         height: f32,
         cx: &mut Context<Self>,
@@ -319,14 +323,16 @@ impl Workspace {
         let empty = system.is_none() && rest.is_empty();
         let mut rows: Vec<AnyElement> = Vec::new();
         if let Some(code) = system {
-            rows.push(group(t, tr!("settings.language_system"), None).into_any_element());
-            rows.push(self.language_row(t, code, cx).into_any_element());
+            rows.push(group(tokens, tr!("settings.language_system"), None).into_any_element());
+            rows.push(self.language_row(tokens, code, cx).into_any_element());
         }
         if !rest.is_empty() {
-            rows.push(group(t, tr!("settings.language_all"), Some(rest.len())).into_any_element());
+            rows.push(
+                group(tokens, tr!("settings.language_all"), Some(rest.len())).into_any_element(),
+            );
             rows.extend(
                 rest.iter()
-                    .map(|c| self.language_row(t, c, cx).into_any_element()),
+                    .map(|c| self.language_row(tokens, c, cx).into_any_element()),
             );
         }
         let total = cardinal_i18n::languages().len();
@@ -337,12 +343,12 @@ impl Workspace {
             .gap(px(8.0))
             .child(
                 Input::new(&self.panes.lang_search)
-                    .prefix(ui::icon(IconName::Search, t.text_muted, 13.0))
+                    .prefix(ui::icon(IconName::Search, tokens.text_muted, 13.0))
                     .suffix(
                         div()
                             .text_size(px(11.0))
                             .font_family(MONO_FONT)
-                            .text_color(t.text_faint)
+                            .text_color(tokens.text_faint)
                             .child(total.to_string()),
                     ),
             )
@@ -357,14 +363,14 @@ impl Workspace {
                     .p(px(4.0))
                     .rounded(px(8.0))
                     .border_1()
-                    .border_color(t.hairline_strong)
-                    .bg(t.raised)
+                    .border_color(tokens.hairline_strong)
+                    .bg(tokens.raised)
                     .children(rows)
                     .when(empty, |d| {
                         d.items_center().justify_center().child(
                             div()
                                 .text_size(px(12.5))
-                                .text_color(t.text_muted)
+                                .text_color(tokens.text_muted)
                                 .child(tr!("settings.language_none")),
                         )
                     }),

@@ -42,33 +42,37 @@ pub struct Review {
 
 impl Review {
     pub(super) fn highlights(&self) -> (HashSet<ElementId>, HashSet<ElementId>) {
-        let c = &self.conv;
+        let conversion = &self.conv;
         let mut l = HashSet::new();
         let mut r = HashSet::new();
         match self.focus {
             Some(Focus::Decision(i)) => {
-                if let Some(d) = c.decisions.get(i) {
-                    l.extend(d.sources.iter().copied());
-                    for s in c.steps.iter().filter(|s| s.decision == Some(d.key)) {
+                if let Some(decision) = conversion.decisions.get(i) {
+                    l.extend(decision.sources.iter().copied());
+                    for s in conversion
+                        .steps
+                        .iter()
+                        .filter(|s| s.decision == Some(decision.key))
+                    {
                         r.extend(s.results.iter().copied());
                     }
                 }
             }
             Some(Focus::Step(i)) => {
-                if let Some(s) = c.steps.get(i) {
-                    l.extend(s.sources.iter().copied());
-                    r.extend(s.results.iter().copied());
+                if let Some(step) = conversion.steps.get(i) {
+                    l.extend(step.sources.iter().copied());
+                    r.extend(step.results.iter().copied());
                 }
             }
             Some(Focus::Concept(id)) => {
                 l.insert(id);
-                for s in c.steps.iter().filter(|s| s.sources.contains(&id)) {
+                for s in conversion.steps.iter().filter(|s| s.sources.contains(&id)) {
                     r.extend(s.results.iter().copied());
                 }
             }
             Some(Focus::Logic(id)) => {
                 r.insert(id);
-                for s in c.steps.iter().filter(|s| s.results.contains(&id)) {
+                for s in conversion.steps.iter().filter(|s| s.results.contains(&id)) {
                     l.extend(s.sources.iter().copied());
                 }
             }
@@ -100,22 +104,22 @@ impl Review {
 
 /// Converts `source` with `opts` and lays the logical result out.
 pub(super) fn laid_out(source: &Diagram, opts: &Options) -> convert::Conversion {
-    let mut c = convert::convert(source, opts);
-    cardinal_layout::arrange(&mut c.logical, &Default::default());
-    c
+    let mut conversion = convert::convert(source, opts);
+    cardinal_layout::arrange(&mut conversion.logical, &Default::default());
+    conversion
 }
 
 /// Zoom and offset that center `d` inside `b` with a 28 px margin, with the zoom clamped to 0.08..=1.1.
-pub(crate) fn fit_view(d: &Diagram, b: gpui::Bounds<gpui::Pixels>) -> View {
-    let r = scene::bounds(d);
-    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+pub(crate) fn fit_view(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
+    let rect = scene::bounds(diagram);
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let pad = 28.0;
-    let z = ((w - pad * 2.0) / r.w.max(1.0))
-        .min((h - pad * 2.0) / r.h.max(1.0))
+    let z = ((w - pad * 2.0) / rect.w.max(1.0))
+        .min((h - pad * 2.0) / rect.h.max(1.0))
         .clamp(0.08, 1.1);
     View {
-        ox: f32::from(b.origin.x) + (w - r.w * z) / 2.0 - r.x * z,
-        oy: f32::from(b.origin.y) + (h - r.h * z) / 2.0 - r.y * z,
+        ox: f32::from(bounds.origin.x) + (w - rect.w * z) / 2.0 - rect.x * z,
+        oy: f32::from(bounds.origin.y) + (h - rect.h * z) / 2.0 - rect.y * z,
         zoom: z,
     }
 }

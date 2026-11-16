@@ -29,72 +29,72 @@ pub struct View {
 
 impl View {
     /// Converts a diagram point to window pixels.
-    pub fn to_screen(&self, p: Point) -> gpui::Point<Pixels> {
+    pub fn to_screen(self, p: Point) -> gpui::Point<Pixels> {
         point(px(self.ox + p.x * self.zoom), px(self.oy + p.y * self.zoom))
     }
     /// Converts a diagram rectangle to window pixels.
-    pub fn rect(&self, r: Rect) -> Bounds<Pixels> {
+    pub fn rect(&self, rect: Rect) -> Bounds<Pixels> {
         Bounds {
-            origin: self.to_screen(Point::new(r.x, r.y)),
-            size: size(px(r.w * self.zoom), px(r.h * self.zoom)),
+            origin: self.to_screen(Point::new(rect.x, rect.y)),
+            size: size(px(rect.w * self.zoom), px(rect.h * self.zoom)),
         }
     }
     /// Converts window pixels back to diagram units.
-    pub fn to_diagram(&self, p: gpui::Point<Pixels>) -> Point {
+    pub fn to_diagram(self, point: gpui::Point<Pixels>) -> Point {
         Point::new(
-            (f32::from(p.x) - self.ox) / self.zoom,
-            (f32::from(p.y) - self.oy) / self.zoom,
+            (f32::from(point.x) - self.ox) / self.zoom,
+            (f32::from(point.y) - self.oy) / self.zoom,
         )
     }
 }
 
-fn hsla(c: Rgba) -> Hsla {
-    c.into()
+fn hsla(color: Rgba) -> Hsla {
+    color.into()
 }
 
-fn ellipse_pts(r: Rect) -> Vec<Point> {
-    r.ellipse_points(if r.w.max(r.h) < 24.0 { 24 } else { 48 })
+fn ellipse_pts(rect: Rect) -> Vec<Point> {
+    rect.ellipse_points(if rect.w.max(rect.h) < 24.0 { 24 } else { 48 })
 }
 
-fn fill_poly(v: &View, pts: &[Point], color: Rgba, window: &mut Window) {
+fn fill_poly(view: &View, pts: &[Point], color: Rgba, window: &mut Window) {
     if pts.len() < 3 {
         return;
     }
-    let mut b = PathBuilder::fill();
-    b.move_to(v.to_screen(pts[0]));
+    let mut path_builder = PathBuilder::fill();
+    path_builder.move_to(view.to_screen(pts[0]));
     for p in &pts[1..] {
-        b.line_to(v.to_screen(*p));
+        path_builder.line_to(view.to_screen(*p));
     }
-    b.close();
-    if let Ok(path) = b.build() {
+    path_builder.close();
+    if let Ok(path) = path_builder.build() {
         window.paint_path(path, hsla(color));
     }
 }
 
-fn stroke_poly(v: &View, pts: &[Point], closed: bool, s: &Stroke, window: &mut Window) {
+fn stroke_poly(view: &View, pts: &[Point], closed: bool, stroke: &Stroke, window: &mut Window) {
     if pts.len() < 2 {
         return;
     }
-    let w = (s.width * v.zoom).max(0.75);
-    let mut b = PathBuilder::stroke(px(w));
-    if let Some([on, off]) = s.dash {
-        b = b.dash_array(&[px(on * v.zoom), px(off * v.zoom)]);
+    let w = (stroke.width * view.zoom).max(0.75);
+    let mut path_builder = PathBuilder::stroke(px(w));
+    if let Some([on, off]) = stroke.dash {
+        path_builder = path_builder.dash_array(&[px(on * view.zoom), px(off * view.zoom)]);
     }
-    b.move_to(v.to_screen(pts[0]));
+    path_builder.move_to(view.to_screen(pts[0]));
     for p in &pts[1..] {
-        b.line_to(v.to_screen(*p));
+        path_builder.line_to(view.to_screen(*p));
     }
     if closed {
-        b.close();
+        path_builder.close();
     }
-    if let Ok(path) = b.build() {
-        window.paint_path(path, hsla(s.color));
+    if let Ok(path) = path_builder.build() {
+        window.paint_path(path, hsla(stroke.color));
     }
 }
 
-fn extent(p: &Prim) -> Rect {
+fn extent(prim: &Prim) -> Rect {
     let pad = |s: &Option<Stroke>| s.as_ref().map_or(0.0, |s| s.width);
-    match p {
+    match prim {
         Prim::Rect { r, stroke, .. } | Prim::Ellipse { r, stroke, .. } => r.inflate(pad(stroke)),
         Prim::Path { pts, stroke, .. } => {
             Rect::around(pts).map_or(Rect::default(), |r| r.inflate(pad(stroke) + 1.0))
@@ -111,32 +111,33 @@ const GREEK_BELOW_PX: f32 = 5.5;
 ///
 /// Strokes are at least 0.75 pixels wide so hairlines stay visible when zoomed out. Text under 5.5 pixels on
 /// screen is drawn as a faint placeholder bar instead of shaped text.
-pub fn paint(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
+pub fn paint(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
     let mut rest = prims;
     loop {
         let at = rest
             .iter()
             .position(|p| matches!(p, Prim::Clip(Some(_))))
             .unwrap_or(rest.len());
-        paint_unclipped(&rest[..at], v, window, cx);
-        let Some(Prim::Clip(Some(r))) = rest.get(at) else {
+        paint_unclipped(&rest[..at], view, window, cx);
+        let Some(Prim::Clip(Some(rect))) = rest.get(at) else {
             return;
         };
         let inner = &rest[at + 1..];
         let end = crate::render::scene::clip_end(inner);
-        let bounds = v.rect(*r);
+        let bounds = view.rect(*rect);
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-            paint(&inner[..end], v, window, cx)
+            paint(&inner[..end], view, window, cx)
         });
         rest = inner.get(end + 1..).unwrap_or_default();
     }
 }
 
 /// Paints `prims`, which hold no clip.
-fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) {
+fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
+    // A paint call that fails leaves its piece blank for one frame; the next frame tries again.
     let mask = window.content_mask().bounds;
-    let tl = v.to_diagram(mask.origin);
-    let br = v.to_diagram(mask.bottom_right());
+    let tl = view.to_diagram(mask.origin);
+    let br = view.to_diagram(mask.bottom_right());
     let visible = Rect::new(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
     for p in prims.iter().filter(|p| extent(p).intersects(&visible)) {
         match p {
@@ -146,16 +147,16 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                 stroke,
                 radius,
             } => {
-                let b = v.rect(*r);
+                let b = view.rect(*r);
                 let (bw, bc) = match stroke {
-                    Some(s) => (px((s.width * v.zoom).max(0.75)), hsla(s.color)),
+                    Some(s) => (px((s.width * view.zoom).max(0.75)), hsla(s.color)),
                     None => (px(0.0), gpui::transparent_black()),
                 };
-                if stroke.is_some_and(|s| s.dash.is_some()) {
+                if let Some(dashed) = stroke.as_ref().filter(|s| s.dash.is_some()) {
                     if let Some(f) = fill {
                         window.paint_quad(quad(
                             b,
-                            px(radius * v.zoom),
+                            px(radius * view.zoom),
                             Background::from(hsla(*f)),
                             px(0.0),
                             gpui::transparent_black(),
@@ -168,12 +169,12 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                         Point::new(r.right(), r.bottom()),
                         Point::new(r.x, r.bottom()),
                     ];
-                    stroke_poly(v, &pts, true, stroke.as_ref().unwrap(), window);
+                    stroke_poly(view, &pts, true, dashed, window);
                 } else {
                     let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
                     window.paint_quad(quad(
                         b,
-                        px(radius * v.zoom),
+                        px(radius * view.zoom),
                         Background::from(bg),
                         bw,
                         bc,
@@ -183,15 +184,15 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
             }
             Prim::Ellipse { r, fill, stroke } => {
                 if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
-                    let b = v.rect(*r);
+                    let b = view.rect(*r);
                     let (bw, bc) = match stroke {
-                        Some(s) => (px((s.width * v.zoom).max(0.75)), hsla(s.color)),
+                        Some(s) => (px((s.width * view.zoom).max(0.75)), hsla(s.color)),
                         None => (px(0.0), gpui::transparent_black()),
                     };
                     let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
                     window.paint_quad(quad(
                         b,
-                        px(r.w * v.zoom / 2.0),
+                        px(r.w * view.zoom / 2.0),
                         Background::from(bg),
                         bw,
                         bc,
@@ -200,10 +201,10 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                 } else {
                     let pts = ellipse_pts(*r);
                     if let Some(f) = fill {
-                        fill_poly(v, &pts, *f, window);
+                        fill_poly(view, &pts, *f, window);
                     }
                     if let Some(s) = stroke {
-                        stroke_poly(v, &pts, true, s, window);
+                        stroke_poly(view, &pts, true, s, window);
                     }
                 }
             }
@@ -214,13 +215,13 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                 stroke,
             } => {
                 if let Some(f) = fill {
-                    fill_poly(v, pts, *f, window);
+                    fill_poly(view, pts, *f, window);
                 }
                 if let Some(s) = stroke {
-                    stroke_poly(v, pts, *closed, s, window);
+                    stroke_poly(view, pts, *closed, s, window);
                 }
             }
-            Prim::Image { r, icon } => paint_icon(v, *r, icon, window),
+            Prim::Image { r, icon } => paint_icon(view, *r, icon, window),
             Prim::Clip(_) => {}
             Prim::Picture {
                 r,
@@ -229,15 +230,16 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                 radius,
             } => {
                 if let Some(image) = crate::render::picture::render_image(pic) {
-                    let corners = Corners::all(px(radius * v.zoom));
-                    let _ =
-                        window.paint_image(v.rect(*frame), v.rect(*r), corners, image, 0, false);
+                    let corners = Corners::all(px(radius * view.zoom));
+                    window
+                        .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
+                        .ok();
                 }
             }
             Prim::Text(t) => {
-                let size_px = t.size * v.zoom;
+                let size_px = t.size * view.zoom;
                 if size_px < GREEK_BELOW_PX {
-                    greek(t, v, window);
+                    greek(t, view, window);
                     continue;
                 }
                 let family = t.family.clone().unwrap_or_else(|| {
@@ -287,41 +289,45 @@ fn paint_unclipped(prims: &[Prim], v: &View, window: &mut Window, cx: &mut App) 
                     &runs,
                     None,
                 );
-                let b = v.rect(t.rect);
+                let bounds = view.rect(t.rect);
                 let w = shaped.width;
                 let x = match t.align {
-                    Align::Left => b.origin.x,
-                    Align::Center => b.origin.x + (b.size.width - w) / 2.0,
-                    Align::Right => b.origin.x + b.size.width - w,
+                    Align::Left => bounds.origin.x,
+                    Align::Center => bounds.origin.x + (bounds.size.width - w) / 2.0,
+                    Align::Right => bounds.origin.x + bounds.size.width - w,
                 };
-                let y = b.origin.y + (b.size.height - line_h) / 2.0;
-                let _ =
-                    shaped.paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx);
-                let _ = shaped.paint(point(x, y), line_h, TextAlign::Left, None, window, cx);
+                let y = bounds.origin.y + (bounds.size.height - line_h) / 2.0;
+                shaped
+                    .paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx)
+                    .ok();
+                shaped
+                    .paint(point(x, y), line_h, TextAlign::Left, None, window, cx)
+                    .ok();
             }
         }
     }
 }
 
-fn greek(t: &crate::render::scene::TextPrim, v: &View, window: &mut Window) {
-    let chars = t.text.chars().count() as f32;
+fn greek(text_prim: &crate::render::scene::TextPrim, view: &View, window: &mut Window) {
+    let chars = text_prim.text.chars().count() as f32;
     if chars == 0.0 {
         return;
     }
-    let w = (chars * t.size * crate::render::scene::CHAR_EM).min(t.rect.w.max(t.size));
-    let h = t.size * 0.42;
-    let x = match t.align {
-        Align::Left => t.rect.x,
-        Align::Center => t.rect.x + (t.rect.w - w) / 2.0,
-        Align::Right => t.rect.right() - w,
+    let w = (chars * text_prim.size * crate::render::scene::CHAR_EM)
+        .min(text_prim.rect.w.max(text_prim.size));
+    let h = text_prim.size * 0.42;
+    let x = match text_prim.align {
+        Align::Left => text_prim.rect.x,
+        Align::Center => text_prim.rect.x + (text_prim.rect.w - w) / 2.0,
+        Align::Right => text_prim.rect.right() - w,
     };
-    let y = t.rect.y + (t.rect.h - h) / 2.0;
-    let mut c = hsla(t.color);
-    c.a *= 0.28;
+    let y = text_prim.rect.y + (text_prim.rect.h - h) / 2.0;
+    let mut color = hsla(text_prim.color);
+    color.a *= 0.28;
     window.paint_quad(quad(
-        v.rect(Rect::new(x, y, w, h)),
-        px(h * v.zoom / 2.0),
-        Background::from(c),
+        view.rect(Rect::new(x, y, w, h)),
+        px(h * view.zoom / 2.0),
+        Background::from(color),
         px(0.0),
         gpui::transparent_black(),
         Default::default(),
@@ -336,13 +342,21 @@ thread_local! {
 
 /// Paints service icon `id` in the largest square centered in `r`, from a picture drawn at its on-screen size
 /// rounded up to 16 pixels so zooming reuses pictures.
-fn paint_icon(v: &View, r: Rect, id: &'static str, window: &mut Window) {
-    let s = r.w.min(r.h);
-    let square = Rect::new(r.x + (r.w - s) / 2.0, r.y + (r.h - s) / 2.0, s, s);
-    let side = ((s * v.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
+fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
+    // A failed paint leaves the icon blank for one frame.
+    let s = rect.w.min(rect.h);
+    let square = Rect::new(
+        rect.x + (rect.w - s) / 2.0,
+        rect.y + (rect.h - s) / 2.0,
+        s,
+        s,
+    );
+    let side = ((s * view.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
     if let Some(image) = icon_picture(id, side) {
-        let b = v.rect(square);
-        let _ = window.paint_image(b, b, Corners::default(), image, 0, false);
+        let bounds = view.rect(square);
+        window
+            .paint_image(bounds, bounds, Corners::default(), image, 0, false)
+            .ok();
     }
 }
 
@@ -365,8 +379,13 @@ fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
     let pix = crate::render::services::find(id)?.raster(side, side)?;
     let mut data = Vec::with_capacity(pix.data().len());
     for px in pix.pixels() {
-        let c = px.demultiply();
-        data.extend([c.red(), c.green(), c.blue(), c.alpha()]);
+        let color_u8 = px.demultiply();
+        data.extend([
+            color_u8.red(),
+            color_u8.green(),
+            color_u8.blue(),
+            color_u8.alpha(),
+        ]);
     }
     let buffer = image::RgbaImage::from_raw(side, side, data)?;
     Some(crate::render::picture::gpui_image(buffer))

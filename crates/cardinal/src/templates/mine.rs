@@ -35,7 +35,7 @@ mod tests {
             name: "x".into(),
             diagram: crate::templates::Template::ALL[0].build(),
         };
-        let text = serde_json::to_string(&[mine.clone()]).unwrap();
+        let text = serde_json::to_string(std::slice::from_ref(&mine)).unwrap();
         let back: Vec<Mine> = serde_json::from_str(&text).unwrap();
         assert_eq!(back, vec![mine]);
     }

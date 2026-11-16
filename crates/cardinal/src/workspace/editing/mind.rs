@@ -16,15 +16,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(doc) = self.doc() else { return false };
-        let d = &doc.diagram;
+        let diagram = &doc.diagram;
         let sel = match doc.selection.as_slice() {
-            [id] if d.kind == DiagramKind::MindMap => *id,
+            [id] if diagram.kind == DiagramKind::MindMap => *id,
             _ => return false,
         };
-        if !d.get(sel).is_some_and(mind::is_topic) {
+        if !diagram.get(sel).is_some_and(mind::is_topic) {
             return false;
         }
-        let parent = mind::parents(d).get(&sel).copied().filter(|_| sibling);
+        let parent = mind::parents(diagram)
+            .get(&sel)
+            .copied()
+            .filter(|_| sibling);
         self.grow_topic(parent.unwrap_or(sel), window, cx);
         true
     }
@@ -50,7 +53,9 @@ impl Workspace {
             }
         };
         cardinal_layout::keep_arranged(&mut probe);
-        let doc = self.doc_mut().unwrap();
+        let Some(doc) = self.doc_mut() else {
+            return;
+        };
         doc.commit(tr!("canvas.edit.add_topic"), probe);
         doc.select(vec![id]);
         self.inspector.invalidate();
@@ -69,20 +74,21 @@ impl Workspace {
     }
 
     /// The topic whose fold button is under `p`: shown on folded topics, and on selected topics with children.
-    pub(crate) fn fold_badge_at(&self, p: Point) -> Option<ElementId> {
+    pub(crate) fn fold_badge_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
-        let d = &doc.diagram;
-        if d.kind != DiagramKind::MindMap {
+        let diagram = &doc.diagram;
+        if diagram.kind != DiagramKind::MindMap {
             return None;
         }
-        let links = mind::parents(d);
-        d.elements
+        let links = mind::parents(diagram);
+        diagram
+            .elements
             .iter()
-            .filter(|e| mind::is_topic(e) && d.shown(e))
+            .filter(|e| mind::is_topic(e) && diagram.shown(e))
             .filter(|e| collapsed(&e.extra) || doc.selection.contains(&e.id))
             .find(|e| {
-                mind::fold_badge(d, &links, e.id)
-                    .is_some_and(|r| r.inflate(3.0 / doc.zoom).contains(p))
+                mind::fold_badge(diagram, &links, e.id)
+                    .is_some_and(|r| r.inflate(3.0 / doc.zoom).contains(point))
             })
             .map(|e| e.id)
     }
@@ -97,14 +103,14 @@ impl Workspace {
         let Some(topics) = cardinal_interop::outline::topics_from_markdown(text) else {
             return false;
         };
-        let d = &doc.diagram;
+        let diagram = &doc.diagram;
         let parent = match doc.selection.as_slice() {
-            [id] => Some(*id).filter(|id| d.get(*id).is_some_and(mind::is_topic)),
+            [id] => Some(*id).filter(|id| diagram.get(*id).is_some_and(mind::is_topic)),
             _ => None,
         };
         self.edit_doc(tr!("canvas.edit.add_topic"), cx, |d| {
-            if let Some(p) = parent {
-                mind::set_collapsed(d, p, false);
+            if let Some(element_id) = parent {
+                mind::set_collapsed(d, element_id, false);
             }
             cardinal_interop::outline::add_topics(d, parent, &topics);
             cardinal_layout::keep_arranged(d);

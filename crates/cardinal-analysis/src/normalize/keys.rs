@@ -38,10 +38,10 @@ pub(super) fn check(attrs: &Attrs, fds: &[Fd]) -> Result<(), NormalizeError> {
         return Err(NormalizeError::NoAttributes);
     }
     for f in fds {
-        if let Some(a) = f.lhs.iter().chain(&f.rhs).find(|a| !attrs.contains(*a)) {
+        if let Some(text) = f.lhs.iter().chain(&f.rhs).find(|a| !attrs.contains(*a)) {
             return Err(NormalizeError::UnknownAttribute {
                 fd: format_fd(f),
-                attr: a.clone(),
+                attr: text.clone(),
             });
         }
     }
@@ -168,11 +168,11 @@ pub fn minimal_cover(fds: &[Fd]) -> Vec<Fd> {
     g.dedup();
     let mut i = 0;
     while i < g.len() {
-        let f = g.remove(i);
-        if closure(&f.lhs, &g).is_superset(&f.rhs) {
+        let fd = g.remove(i);
+        if closure(&fd.lhs, &g).is_superset(&fd.rhs) {
             continue;
         }
-        g.insert(i, f);
+        g.insert(i, fd);
         i += 1;
     }
     g

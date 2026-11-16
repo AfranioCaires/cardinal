@@ -46,14 +46,14 @@ pub fn write_bpmn(d: &Diagram) -> String {
         .elements
         .iter()
         .filter_map(|e| {
-            let l = e.line()?;
-            let (a, b) = (l.a.element?, l.b.element?);
+            let line = e.line()?;
+            let (a, element_id) = (line.a.element?, line.line_end.element?);
             Some(Edge {
                 id: format!("Flow_{}", e.id.0),
                 from: (a, ids.get(&a)?.clone()),
-                to: (b, ids.get(&b)?.clone()),
+                to: (element_id, ids.get(&element_id)?.clone()),
                 text: e.text.trim(),
-                flow: flow_of(d, l),
+                flow: flow_of(d, line),
                 points: cardinal_core::layout::route(d, e),
             })
         })
@@ -112,9 +112,11 @@ pub fn write_bpmn(d: &Diagram) -> String {
             process.children.push(set);
         }
         for (e, k) in parts.iter().filter(|(e, _)| process_of(e.id) == i) {
-            let Some(t) = flow_tag(e, *k) else { continue };
+            let Some(text) = flow_tag(e, *k) else {
+                continue;
+            };
             let id = ids[&e.id].clone();
-            let mut node = Node::new(&format!("bpmn:{t}"))
+            let mut node = Node::new(&format!("bpmn:{text}"))
                 .with("id", id.clone())
                 .with("name", name(e));
             if *k == Bpmn::DataObject {
@@ -159,14 +161,14 @@ pub fn write_bpmn(d: &Diagram) -> String {
     let mut plane = Node::new("bpmndi:BPMNPlane")
         .with("id", "BPMNPlane_1")
         .with("bpmnElement", plane_of);
-    for (e, k) in &parts {
+    for (element, bpmn) in &parts {
         let mut shape = Node::new("bpmndi:BPMNShape")
-            .with("id", format!("{}_di", ids[&e.id]))
-            .with("bpmnElement", ids[&e.id].clone());
-        if matches!(k, Bpmn::Pool | Bpmn::Lane) {
+            .with("id", format!("{}_di", ids[&element.id]))
+            .with("bpmnElement", ids[&element.id].clone());
+        if matches!(bpmn, Bpmn::Pool | Bpmn::Lane) {
             shape.set("isHorizontal", "true");
         }
-        shape.children.push(bounds(e.bounds));
+        shape.children.push(bounds(element.bounds));
         plane.children.push(shape);
     }
     for edge in &edges {
@@ -193,8 +195,9 @@ pub fn write_bpmn(d: &Diagram) -> String {
 }
 
 /// The name of `e`: its text with lines joined by spaces.
-fn name(e: &Element) -> String {
-    e.text
+fn name(element: &Element) -> String {
+    element
+        .text
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
@@ -204,23 +207,23 @@ fn name(e: &Element) -> String {
 
 /// A sequence or message flow element named `kind` for `edge`.
 fn flow_node(kind: &str, edge: &Edge) -> Node {
-    let mut n = Node::new(kind)
+    let mut node = Node::new(kind)
         .with("id", edge.id.clone())
         .with("sourceRef", edge.from.1.clone())
         .with("targetRef", edge.to.1.clone());
     if !edge.text.is_empty() {
-        n.set("name", edge.text);
+        node.set("name", edge.text);
     }
-    n
+    node
 }
 
 /// The `dc:Bounds` of `r`.
-fn bounds(r: Rect) -> Node {
+fn bounds(rect: Rect) -> Node {
     Node::new("dc:Bounds")
-        .with("x", num(r.x))
-        .with("y", num(r.y))
-        .with("width", num(r.w))
-        .with("height", num(r.h))
+        .with("x", num(rect.x))
+        .with("y", num(rect.y))
+        .with("width", num(rect.w))
+        .with("height", num(rect.h))
 }
 
 /// `v` rounded to whole units.

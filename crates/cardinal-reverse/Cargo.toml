@@ -20,3 +20,6 @@ mysql = { version = "28.0.4", optional = true, default-features = false, feature
 [dev-dependencies]
 cardinal-layout.workspace = true
 cardinal-brmodelo.workspace = true
+
+[lints]
+workspace = true

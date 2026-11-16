@@ -38,15 +38,15 @@ pub(super) fn reconcile_fks(
             .and_then(|t| t.constraints.get(ci))
             .and_then(|c| c.line);
         if let Some(ElementKind::Table(t)) = result.get_mut(tid).map(|e| &mut e.kind) {
-            let c = t.constraints.remove(ci);
-            for i in c.fields {
-                if let Some(f) = t.fields.get_mut(i) {
-                    f.foreign_key = false;
+            let constraint = t.constraints.remove(ci);
+            for i in constraint.fields {
+                if let Some(field) = t.fields.get_mut(i) {
+                    field.foreign_key = false;
                 }
             }
         }
-        if let Some(l) = line {
-            result.remove(&[l]);
+        if let Some(element_id) = line {
+            result.remove(&[element_id]);
         }
         let name = result.get(tid).map(|e| e.text.clone()).unwrap_or_default();
         changes.push(SyncChange {

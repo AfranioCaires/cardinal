@@ -29,6 +29,23 @@ quick-xml = "0.42"
 thiserror = "2"
 anyhow = "1"
 
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+declare_interior_mutable_const = "deny"
+undocumented_unsafe_blocks = "deny"
+redundant_clone = "warn"
+redundant_else = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+let_underscore_must_use = "warn"
+type_complexity = "allow"
+too_many_arguments = "allow"
+large_enum_variant = "allow"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

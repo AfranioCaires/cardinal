@@ -15,12 +15,12 @@ use super::{one_line, problem_fix, Ctx, Inline, TableDdl};
 use crate::{Dialect, Fix, Problem, Severity};
 
 /// Warns that the table of element `e` has no primary key.
-fn warn_no_pk(e: &Element, problems: &mut Vec<Problem>) {
+fn warn_no_pk(element: &Element, problems: &mut Vec<Problem>) {
     problem_fix(
         problems,
-        e.id,
+        element.id,
         Severity::Warning,
-        tr!("sql.problem.table_no_pk", table = e.text),
+        tr!("sql.problem.table_no_pk", table = element.text),
         Fix::AddPrimaryKey,
     );
 }
@@ -30,54 +30,65 @@ impl Ctx<'_> {
     ///
     /// Problems found (no fields, no primary key, bad foreign keys, column notes) are
     /// appended to `problems`; the statements are produced regardless.
-    pub fn table_ddl(&self, e: &Element, t: &Table, problems: &mut Vec<Problem>) -> TableDdl {
+    pub fn table_ddl(
+        &self,
+        element: &Element,
+        table: &Table,
+        problems: &mut Vec<Problem>,
+    ) -> TableDdl {
         let mut out = if self.generic() {
-            self.generic_table_ddl(e, t, problems)
+            self.generic_table_ddl(element, table, problems)
         } else {
-            self.table_ddl_as(e, t, &self.table(&e.text), problems)
+            self.table_ddl_as(element, table, &self.table(&element.text), problems)
         };
-        out.indexes = self.fk_indexes(e, t);
+        out.indexes = self.fk_indexes(element, table);
         out
     }
 
     /// One `CREATE INDEX` per foreign key of `t` that no primary or unique key starts with, when the diagram's
     /// [`cardinal_core::extra::INDEX_FOREIGN_KEYS`] is on.
-    pub fn fk_indexes(&self, e: &Element, t: &Table) -> Vec<String> {
+    pub fn fk_indexes(&self, element: &Element, table: &Table) -> Vec<String> {
         let on = cardinal_core::extra::indexes_foreign_keys(&self.diagram.extra);
         if !on {
             return Vec::new();
         }
-        t.constraints
+        table
+            .constraints
             .iter()
-            .filter(|c| c.kind == ConstraintKind::ForeignKey && !t.key_leads_with(&c.fields))
+            .filter(|c| c.kind == ConstraintKind::ForeignKey && !table.key_leads_with(&c.fields))
             .map(|c| {
                 let cols: Vec<&str> = c
                     .fields
                     .iter()
-                    .filter_map(|&i| t.fields.get(i))
+                    .filter_map(|&i| table.fields.get(i))
                     .map(|f| f.name.as_str())
                     .collect();
                 format!(
                     "CREATE INDEX {} ON {} {}",
-                    self.cname(&format!("IX_{}_{}", e.text, cols.join("_"))),
-                    self.table(&e.text),
-                    self.cols(t, &c.fields)
+                    self.cname(&format!("IX_{}_{}", element.text, cols.join("_"))),
+                    self.table(&element.text),
+                    self.cols(table, &c.fields)
                 )
             })
             .collect()
     }
 
     /// Generic renderer: names and types verbatim, single-column unnamed keys inline, foreign keys always out of line.
-    fn generic_table_ddl(&self, e: &Element, t: &Table, problems: &mut Vec<Problem>) -> TableDdl {
+    fn generic_table_ddl(
+        &self,
+        element: &Element,
+        table: &Table,
+        problems: &mut Vec<Problem>,
+    ) -> TableDdl {
         let pre = &self.pre;
-        let tname = self.table(&e.text);
+        let tname = self.table(&element.text);
         let mut out = TableDdl::default();
-        let columns = self.visible_columns(e, t, problems);
-        let pk = t.primary_key_constraint();
+        let columns = self.visible_columns(element, table, problems);
+        let pk = table.primary_key_constraint();
         let inline_pk = pk
             .filter(|c| c.name.is_empty() && c.fields.len() == 1)
             .map(|c| c.fields[0]);
-        let inline_uniques: Vec<usize> = t
+        let inline_uniques: Vec<usize> = table
             .constraints
             .iter()
             .filter(|c| {
@@ -86,29 +97,32 @@ impl Ctx<'_> {
             .map(|c| c.fields[0])
             .collect();
         if self.opts.include_comments {
-            self.comment_lines(e, t, &mut out.before);
+            self.comment_lines(element, table, &mut out.before);
         }
         let mut lines: Vec<String> = Vec::new();
-        for (i, f) in &columns {
+        for (i, field) in &columns {
             let pkc = Inline::unnamed_if(inline_pk == Some(*i));
             let uqc = Inline::unnamed_if(inline_uniques.contains(i));
-            lines.push(format!("    {}", self.column_def(e, f, pkc, uqc, problems)));
+            lines.push(format!(
+                "    {}",
+                self.column_def(element, field, pkc, uqc, problems)
+            ));
         }
         if pk.is_none() {
-            warn_no_pk(e, problems);
+            warn_no_pk(element, problems);
         }
         if let Some(c) = pk.filter(|c| c.name.is_empty() && c.fields.len() > 1) {
-            lines.push(self.key_line(t, None, "PRIMARY KEY", c));
+            lines.push(self.key_line(table, None, "PRIMARY KEY", c));
         }
-        for c in t
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::Unique && c.name.is_empty() && c.fields.len() > 1)
         {
-            lines.push(self.key_line(t, None, "UNIQUE", c));
+            lines.push(self.key_line(table, None, "UNIQUE", c));
         }
         out.create = format!("CREATE TABLE {tname} (\n{}\n)", lines.join(",\n"));
-        for c in t
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind != ConstraintKind::ForeignKey && !c.name.is_empty())
@@ -121,16 +135,17 @@ impl Ctx<'_> {
             out.after.push(format!(
                 "ALTER TABLE {tname} ADD CONSTRAINT {pre}{} {what} {}",
                 c.name,
-                self.cols(t, &c.fields)
+                self.cols(table, &c.fields)
             ));
         }
-        for (ci, c) in t
+        for (ci, constraint) in table
             .constraints
             .iter()
             .enumerate()
             .filter(|(_, c)| c.kind == ConstraintKind::ForeignKey)
         {
-            out.fks.extend(self.fk_parts(e, t, ci, c, problems));
+            out.fks
+                .extend(self.fk_parts(element, table, ci, constraint, problems));
         }
         out
     }
@@ -138,7 +153,7 @@ impl Ctx<'_> {
     /// Non-separator fields of `t` with their indices; reports an error when there are none.
     fn visible_columns<'t>(
         &self,
-        e: &Element,
+        element: &Element,
         t: &'t Table,
         problems: &mut Vec<Problem>,
     ) -> Vec<(usize, &'t Field)> {
@@ -146,9 +161,9 @@ impl Ctx<'_> {
         if columns.is_empty() {
             problem_fix(
                 problems,
-                e.id,
+                element.id,
                 Severity::Error,
-                tr!("sql.problem.table_no_fields", table = e.text),
+                tr!("sql.problem.table_no_fields", table = element.text),
                 Fix::AddField,
             );
         }
@@ -156,8 +171,14 @@ impl Ctx<'_> {
     }
 
     /// Table-level `PRIMARY KEY (...)` or `UNIQUE (...)` line, prefixed by `CONSTRAINT name` when named.
-    fn key_line(&self, t: &Table, name: Option<&str>, kw: &str, c: &Constraint) -> String {
-        let cols = self.cols(t, &c.fields);
+    fn key_line(
+        &self,
+        table: &Table,
+        name: Option<&str>,
+        kw: &str,
+        constraint: &Constraint,
+    ) -> String {
+        let cols = self.cols(table, &constraint.fields);
         match name {
             Some(n) => format!("    CONSTRAINT {n} {kw} {cols}"),
             None => format!("    {kw} {cols}"),
@@ -165,18 +186,22 @@ impl Ctx<'_> {
     }
 
     /// Appends `-- table: text` and `-- table.field: text` lines for every non-empty dictionary entry.
-    fn comment_lines(&self, e: &Element, t: &Table, before: &mut Vec<String>) {
-        if !e.dictionary.trim().is_empty() {
-            before.push(format!("-- {}: {}", e.text, one_line(&e.dictionary)));
+    fn comment_lines(&self, element: &Element, table: &Table, before: &mut Vec<String>) {
+        if !element.dictionary.trim().is_empty() {
+            before.push(format!(
+                "-- {}: {}",
+                element.text,
+                one_line(&element.dictionary)
+            ));
         }
-        for f in t
+        for f in table
             .fields
             .iter()
             .filter(|f| !f.separator && !f.dictionary.trim().is_empty())
         {
             before.push(format!(
                 "-- {}.{}: {}",
-                e.text,
+                element.text,
                 f.name,
                 one_line(&f.dictionary)
             ));
@@ -191,63 +216,67 @@ impl Ctx<'_> {
     /// go inline in SQLite, which cannot add them later, and into [`TableDdl::fks`] elsewhere.
     pub fn table_ddl_as(
         &self,
-        e: &Element,
-        t: &Table,
+        element: &Element,
+        table: &Table,
         tref: &str,
         problems: &mut Vec<Problem>,
     ) -> TableDdl {
-        let d = self.d;
+        let dialect = self.dialect;
         let mut out = TableDdl::default();
-        let columns = self.visible_columns(e, t, problems);
-        let pk = t.primary_key_constraint();
+        let columns = self.visible_columns(element, table, problems);
+        let pk = table.primary_key_constraint();
         if pk.is_none() {
-            warn_no_pk(e, problems);
+            warn_no_pk(element, problems);
         }
-        let pk_name = pk.and_then(|c| self.key_name(&e.text, t, c));
-        let sqlite_auto_pk = d == Dialect::Sqlite
+        let pk_name = pk.and_then(|c| self.key_name(&element.text, table, c));
+        let sqlite_auto_pk = dialect == Dialect::Sqlite
             && pk.is_some_and(|c| {
                 c.fields.len() == 1
-                    && t.fields
+                    && table
+                        .fields
                         .get(c.fields[0])
                         .is_some_and(|f| crate::types::SqlType::of(f).is_auto())
             });
         let inline_pk = pk
             .filter(|c| c.fields.len() == 1 && (c.name.is_empty() || sqlite_auto_pk))
             .map(|c| c.fields[0]);
-        let uniques: Vec<&Constraint> = t
+        let uniques: Vec<&Constraint> = table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::Unique && !c.fields.is_empty())
             .collect();
         let inline_uq = |c: &&Constraint| c.fields.len() == 1 && c.name.is_empty();
-        if self.opts.include_comments && matches!(d, Dialect::Sqlite) {
-            self.comment_lines(e, t, &mut out.before);
+        if self.opts.include_comments && matches!(dialect, Dialect::Sqlite) {
+            self.comment_lines(element, table, &mut out.before);
         }
         let mut lines: Vec<String> = Vec::new();
-        for (i, f) in &columns {
+        for (i, field) in &columns {
             let pkc = Inline::named_if(inline_pk == Some(*i), pk_name.as_deref());
             let uq = uniques.iter().find(|c| inline_uq(c) && c.fields[0] == *i);
-            let uq_name = uq.and_then(|c| self.key_name(&e.text, t, c));
+            let uq_name = uq.and_then(|c| self.key_name(&element.text, table, c));
             let uqc = Inline::named_if(uq.is_some(), uq_name.as_deref());
-            lines.push(format!("    {}", self.column_def(e, f, pkc, uqc, problems)));
+            lines.push(format!(
+                "    {}",
+                self.column_def(element, field, pkc, uqc, problems)
+            ));
         }
         if let Some(c) = pk.filter(|_| inline_pk.is_none()) {
-            lines.push(self.key_line(t, pk_name.as_deref(), "PRIMARY KEY", c));
+            lines.push(self.key_line(table, pk_name.as_deref(), "PRIMARY KEY", c));
         }
         for c in uniques.iter().filter(|c| !inline_uq(c)) {
-            let name = self.key_name(&e.text, t, c);
-            lines.push(self.key_line(t, name.as_deref(), "UNIQUE", c));
+            let name = self.key_name(&element.text, table, c);
+            lines.push(self.key_line(table, name.as_deref(), "UNIQUE", c));
         }
-        for (ci, c) in t
+        for (ci, constraint) in table
             .constraints
             .iter()
             .enumerate()
             .filter(|(_, c)| c.kind == ConstraintKind::ForeignKey)
         {
-            let Some(parts) = self.fk_parts(e, t, ci, c, problems) else {
+            let Some(parts) = self.fk_parts(element, table, ci, constraint, problems) else {
                 continue;
             };
-            if d == Dialect::Sqlite {
+            if dialect == Dialect::Sqlite {
                 lines.push(format!("    CONSTRAINT {} {}", parts.name, parts.body(" ")));
             } else {
                 out.fks.push(parts);
@@ -255,7 +284,7 @@ impl Ctx<'_> {
         }
         let mut create = format!("CREATE TABLE {tref} (\n{}\n)", lines.join(",\n"));
         if self.opts.include_comments {
-            self.comments_after(e, t, tref, &mut create, &mut out.after);
+            self.comments_after(element, table, tref, &mut create, &mut out.after);
         }
         out.create = create;
         out
@@ -269,7 +298,7 @@ impl Ctx<'_> {
     /// lines elsewhere.
     fn comments_after(
         &self,
-        e: &Element,
+        element: &Element,
         t: &Table,
         tref: &str,
         create: &mut String,
@@ -280,8 +309,8 @@ impl Ctx<'_> {
                 .iter()
                 .filter(|f| !f.separator && !f.dictionary.trim().is_empty())
         };
-        let tdict = e.dictionary.trim();
-        match self.d {
+        let tdict = element.dictionary.trim();
+        match self.dialect {
             Dialect::PostgreSql | Dialect::Oracle => {
                 if !tdict.is_empty() {
                     after.push(format!(
@@ -304,7 +333,7 @@ impl Ctx<'_> {
             }
             Dialect::SqlServer => {
                 let schema = self.schema().unwrap_or("dbo").replace('\'', "''");
-                let table = self.raw_table(&e.text).replace('\'', "''");
+                let table = self.raw_table(&element.text).replace('\'', "''");
                 let base = |value: &str| {
                     format!(
                         "EXEC sp_addextendedproperty @name = N'MS_Description', @value = {}, @level0type = N'SCHEMA', @level0name = N'{schema}', @level1type = N'TABLE', @level1name = N'{table}'",

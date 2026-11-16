@@ -7,6 +7,9 @@
 //! anything else aborts the build. Languages missing keys that `en` has produce a
 //! cargo warning, not an error, because lookups fall back to English at runtime.
 
+// A build script that fails stops the build with its message, which is what a panic here does.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;

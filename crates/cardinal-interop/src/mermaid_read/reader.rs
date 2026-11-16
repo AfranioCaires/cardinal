@@ -38,8 +38,8 @@ const WORDS: &[(&str, &str)] = &[
 ];
 
 /// Finds the cardinality for a mark or word in one of the tables above.
-fn lookup(table: &[(&str, &'static str)], k: &str) -> Option<&'static str> {
-    table.iter().find(|(m, _)| *m == k).map(|(_, c)| *c)
+fn lookup(table: &[(&str, &'static str)], text: &str) -> Option<&'static str> {
+    table.iter().find(|(m, _)| *m == text).map(|(_, c)| *c)
 }
 
 /// Builds a parse error at column 1 of `line` (1-based).
@@ -54,8 +54,8 @@ fn take_name(s: &str) -> Option<(String, String, &str)> {
     let s = s.trim_start();
     if let Some(r) = s.strip_prefix('"') {
         let end = r.find('"')?;
-        let n = r[..end].to_string();
-        return Some((n.clone(), n, &r[end + 1..]));
+        let text = r[..end].to_string();
+        return Some((text.clone(), text, &r[end + 1..]));
     }
     let end = s
         .find(|c: char| c.is_whitespace() || c == '{' || c == '[' || c == ':')
@@ -65,9 +65,9 @@ fn take_name(s: &str) -> Option<(String, String, &str)> {
     }
     let id = s[..end].to_string();
     let rest = &s[end..];
-    if let Some(r) = rest.strip_prefix("[\"") {
-        let close = r.find("\"]")?;
-        return Some((id, r[..close].to_string(), &r[close + 2..]));
+    if let Some(text) = rest.strip_prefix("[\"") {
+        let close = text.find("\"]")?;
+        return Some((id, text[..close].to_string(), &text[close + 2..]));
     }
     Some((id.clone(), id, rest))
 }
@@ -84,7 +84,7 @@ fn relation(line: &str, names: &HashMap<String, String>) -> Option<Rel> {
     let rest = rest.trim();
     let (marks, b) = rest.rsplit_once(char::is_whitespace)?;
     let marks = marks.trim();
-    let b = b.trim_matches('"');
+    let text = b.trim_matches('"');
     let (ca, cb) = match marks.find("--").or_else(|| marks.find("..")) {
         Some(i) if marks.len() == i + 4 && i == 2 => (
             crow(crow_left, &marks[..2])?,
@@ -100,7 +100,7 @@ fn relation(line: &str, names: &HashMap<String, String>) -> Option<Rel> {
     let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
     Some(Rel {
         a: name(&a),
-        b: name(b),
+        text: name(text),
         ca,
         cb,
         label,
@@ -120,7 +120,7 @@ fn attribute(line: &str) -> Option<Attr> {
         .filter(|w| !w.is_empty());
     let ty = words.next()?.to_string();
     let name = words.next()?.trim_start_matches('*').to_string();
-    let mut a = Attr {
+    let mut attr = Attr {
         ty: restore_type(&ty),
         name,
         pk: false,
@@ -132,14 +132,14 @@ fn attribute(line: &str) -> Option<Attr> {
     };
     for k in words {
         match k.to_ascii_uppercase().as_str() {
-            "PK" => a.pk = true,
-            "FK" => a.fk = true,
-            "UK" => a.uk = true,
+            "PK" => attr.pk = true,
+            "FK" => attr.fk = true,
+            "UK" => attr.uk = true,
             _ => return None,
         }
     }
-    restore(&mut a);
-    Some(a)
+    restore(&mut attr);
+    Some(attr)
 }
 
 /// Inverse of `crate::mermaid`: `VARCHAR_80` → `VARCHAR(80)`, and `text` (`texto` before) stands for "no type".
@@ -162,16 +162,16 @@ fn restore_type(ty: &str) -> String {
 }
 
 /// Inverse of the attribute comment written by `crate::mermaid`.
-fn restore(a: &mut Attr) {
-    let comment = std::mem::take(&mut a.comment);
-    let same = |s: &str| crate::mermaid::word(s, "") == a.name;
+fn restore(attr: &mut Attr) {
+    let comment = std::mem::take(&mut attr.comment);
+    let same = |s: &str| crate::mermaid::word(s, "") == attr.name;
     let rest = match comment.split_once(": ") {
         Some((head, rest)) if same(head) => {
-            a.name = head.to_string();
+            attr.name = head.to_string();
             rest.to_string()
         }
         _ if !comment.is_empty() && same(&comment) => {
-            a.name = comment.clone();
+            attr.name = comment.clone();
             String::new()
         }
         _ => comment,
@@ -179,18 +179,20 @@ fn restore(a: &mut Attr) {
     let mut notes = Vec::new();
     for part in rest.split("; ").filter(|s| !s.is_empty()) {
         if matches!(part, "optional" | "opcional") {
-            a.optional = true;
+            attr.optional = true;
             continue;
         }
         match part
             .strip_prefix("multivalued ")
             .or_else(|| part.strip_prefix("multivalorado "))
         {
-            Some(c) if c.starts_with('(') && c.ends_with(')') => a.card = Some(c.replace(' ', "")),
+            Some(c) if c.starts_with('(') && c.ends_with(')') => {
+                attr.card = Some(c.replace(' ', ""))
+            }
             _ => notes.push(part),
         }
     }
-    a.comment = notes.join("; ");
+    attr.comment = notes.join("; ");
 }
 
 /// Parses a whole `erDiagram` document, collecting every error before failing.
@@ -198,7 +200,7 @@ fn restore(a: &mut Attr) {
 /// Skips `%%` comments, the title in the YAML front matter and `direction` lines. Fails with a "no entity"
 /// error when the document declares nothing.
 pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
-    let mut m = Model::default();
+    let mut model = Model::default();
     let mut errors = Vec::new();
     let mut names: HashMap<String, String> = HashMap::new();
     let mut open: Option<String> = None;
@@ -212,7 +214,7 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
         }
         if front {
             if let Some(t) = line.strip_prefix("title:") {
-                m.title = t.trim().trim_matches('"').to_string();
+                model.title = t.trim().trim_matches('"').to_string();
             }
             continue;
         }
@@ -225,7 +227,7 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
                 continue;
             }
             match attribute(line) {
-                Some(a) => m.attrs.get_mut(&owner).expect("opened").push(a),
+                Some(a) => model.attrs.entry(owner).or_default().push(a),
                 None => errors.push(err(
                     n,
                     tr!("interop.mermaid.unknown_attribute", line = line),
@@ -240,7 +242,7 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
         let rest = rest.trim();
         if rest.is_empty() || rest.starts_with('{') {
             names.insert(id, name.clone());
-            m.entity(&name);
+            model.entity(&name);
             match rest.trim_start_matches('{').trim() {
                 "" if rest.starts_with('{') => open = Some(name),
                 "" | "}" => {}
@@ -250,9 +252,9 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
         }
         match relation(line, &names) {
             Some(r) => {
-                m.entity(&r.a);
-                m.entity(&r.b);
-                m.rels.push(r);
+                model.entity(&r.a);
+                model.entity(&r.text);
+                model.rels.push(r);
             }
             None => errors.push(err(n, tr!("interop.mermaid.unknown_relation", line = line))),
         }
@@ -263,11 +265,11 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
             tr!("interop.mermaid.unclosed_block"),
         ));
     }
-    if m.order.is_empty() && errors.is_empty() {
+    if model.order.is_empty() && errors.is_empty() {
         errors.push(err(1, tr!("interop.mermaid.no_entity")));
     }
     if errors.is_empty() {
-        Ok(m)
+        Ok(model)
     } else {
         Err(errors)
     }

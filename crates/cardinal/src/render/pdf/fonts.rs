@@ -50,8 +50,8 @@ impl Font {
     }
 
     /// Width of `s` in points at font size `size`.
-    pub(super) fn text_width(self, s: &str, size: f32) -> f32 {
-        s.chars().map(|c| self.width(c)).sum::<f32>() * size / 1000.0
+    pub(super) fn text_width(self, text: &str, size: f32) -> f32 {
+        text.chars().map(|c| self.width(c)).sum::<f32>() * size / 1000.0
     }
 }
 
@@ -76,7 +76,7 @@ pub(super) const HELVETICA_BOLD: [u16; 95] = [
 /// Encodes `s` as a PDF literal string in WinAnsi, escaping parentheses and backslashes.
 ///
 /// Characters that WinAnsi lacks become `?`; the typographic punctuation in the 0x80 to 0x97 range is mapped explicitly.
-pub(super) fn pdf_string(s: &str) -> Vec<u8> {
+pub(super) fn pdf_string(text: &str) -> Vec<u8> {
     const EXTRA: [(char, u8); 9] = [
         ('€', 0x80),
         ('…', 0x85),
@@ -89,7 +89,7 @@ pub(super) fn pdf_string(s: &str) -> Vec<u8> {
         ('—', 0x97),
     ];
     let mut out = vec![b'('];
-    for c in s.chars() {
+    for c in text.chars() {
         let b = match c as u32 {
             0x20..=0x7E | 0xA0..=0xFF => c as u32 as u8,
             _ => EXTRA.iter().find(|e| e.0 == c).map_or(b'?', |e| e.1),

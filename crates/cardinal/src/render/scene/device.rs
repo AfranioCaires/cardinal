@@ -11,26 +11,31 @@ const BAD_ADDRESS: u32 = 0xe03131;
 
 /// Draws network device `e`: its picture, then its name and, below that, its address, in red when the address
 /// is unreadable or outside the subnet of the zone holding the device.
-pub(super) fn device(cx: &mut Ctx, e: &Element, d: Device, s: &Style) {
-    cx.parts(devices::parts(d, s.b), Some(s.fill), s.ink, true);
-    let r = devices::device_label(s.b);
-    let name = e.text.lines().next().unwrap_or("");
+pub(super) fn device(cx: &mut Ctx, element: &Element, device: Device, style: &Style) {
+    cx.parts(
+        devices::parts(device, style.bounds),
+        Some(style.fill),
+        style.ink,
+        true,
+    );
+    let rect = devices::device_label(style.bounds);
+    let name = element.text.lines().next().unwrap_or("");
     cx.label(
-        e,
-        Rect::new(r.x, r.y, r.w, 16.0),
+        element,
+        Rect::new(rect.x, rect.y, rect.w, 16.0),
         name,
-        s.tc,
+        style.tc,
         12.0,
         false,
         Align::Center,
     );
-    let Some(ip) = e.extra.get(IP).filter(|v| !v.trim().is_empty()) else {
+    let Some(ip) = element.extra.get(IP).filter(|v| !v.trim().is_empty()) else {
         return;
     };
-    let muted = super::table::muted(cx, e, s);
-    let color = [muted, gpui::rgb(BAD_ADDRESS)][address_problem(cx.d, e).is_some() as usize];
+    let muted = super::table::muted(cx, element, style);
+    let color = [muted, gpui::rgb(BAD_ADDRESS)][address_problem(cx.diagram, element).is_some() as usize];
     cx.text(
-        Rect::new(r.x, r.y + 15.0, r.w, 14.0),
+        Rect::new(rect.x, rect.y + 15.0, rect.w, 14.0),
         ip.trim().to_string(),
         10.5,
         color,
@@ -41,36 +46,36 @@ pub(super) fn device(cx: &mut Ctx, e: &Element, d: Device, s: &Style) {
 }
 
 /// Draws network zone `e`: the dashed frame, its name in bold and its address block after it.
-pub(super) fn zone(cx: &mut Ctx, e: &Element, s: &Style) {
+pub(super) fn zone(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
-        r: s.b,
-        fill: Some(s.fill),
-        stroke: cx.stroke(s.ink).map(|st| Stroke {
+        r: style.bounds,
+        fill: Some(style.fill),
+        stroke: cx.stroke(style.ink).map(|st| Stroke {
             dash: Some(DASH),
             ..st
         }),
         radius: 8.0,
     });
-    let r = devices::zone_label(s.b);
-    let name = e.text.lines().next().unwrap_or("");
-    let cidr = e.extra.get(CIDR).map_or("", |c| c.trim());
-    let name_w = (name.chars().count() as f32 * 12.0 * 0.5 + 6.0).min(r.w);
+    let rect = devices::zone_label(style.bounds);
+    let name = element.text.lines().next().unwrap_or("");
+    let cidr = element.extra.get(CIDR).map_or("", |c| c.trim());
+    let name_w = (name.chars().count() as f32 * 12.0 * 0.5 + 6.0).min(rect.w);
     cx.label(
-        e,
-        Rect::new(r.x, r.y, name_w, r.h),
+        element,
+        Rect::new(rect.x, rect.y, name_w, rect.h),
         name,
-        s.tc,
+        style.tc,
         12.0,
         true,
         Align::Left,
     );
-    let muted = super::table::muted(cx, e, s);
+    let muted = super::table::muted(cx, element, style);
     let block = format!("· {cidr}");
     if cidr.is_empty() {
         return;
     }
     cx.text(
-        Rect::new(r.x + name_w, r.y, (r.w - name_w).max(0.0), r.h),
+        Rect::new(rect.x + name_w, rect.y, (rect.w - name_w).max(0.0), rect.h),
         block,
         11.0,
         muted,

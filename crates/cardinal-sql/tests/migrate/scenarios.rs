@@ -58,9 +58,9 @@ fn several_changes_in_safe_order() {
     let t = table_mut(&mut new, b.customer);
     t.fields[2].name = "e_mail".into();
     t.fields.push(f("phone", "VARCHAR(20)"));
-    let p = table_mut(&mut new, b.order);
-    p.constraints.remove(1);
-    p.fields.remove(1);
+    let table = table_mut(&mut new, b.order);
+    table.constraints.remove(1);
+    table.fields.remove(1);
     snapshot("mig_several", &scripts(&b.d, &new));
     let pg = migration_script(
         &diff(&b.d, &new),
@@ -115,14 +115,14 @@ fn changes_serialize() {
 #[test]
 fn quoting_and_schema_in_migrations() {
     let mut old = diagram();
-    let t = table(
+    let element_id = table(
         &mut old,
         "Order",
         vec![f("id", "INT"), f("User", "INT")],
         vec![pk(&[0])],
     );
     let mut new = old.clone();
-    table_mut(&mut new, t).fields[1].name = "Account".into();
+    table_mut(&mut new, element_id).fields[1].name = "Account".into();
     let ch = diff(&old, &new);
     let ms = migration_script(&ch, &old, &new, Dialect::SqlServer, &Options::default()).text;
     assert_eq!(
@@ -137,7 +137,7 @@ fn quoting_and_schema_in_migrations() {
         pg,
         "ALTER TABLE shop.\"Order\" RENAME COLUMN \"User\" TO Account;\n"
     );
-    new.get_mut(t).unwrap().text = "Purchase".into();
+    new.get_mut(element_id).unwrap().text = "Purchase".into();
     let ch = diff(&old, &new);
     let pg = migration_script(&ch, &old, &new, Dialect::PostgreSql, &opts).text;
     assert!(
@@ -154,9 +154,9 @@ fn quoting_and_schema_in_migrations() {
 #[test]
 fn migration_between_two_conversions_of_a_real_fixture() {
     use cardinal_core::convert::{convert, DecisionKey, Options as ConvOptions};
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../cardinal-brmodelo/fixtures/rich.brM3");
-    let src = cardinal_brmodelo::open(&std::fs::read(p).unwrap(), "Shop")
+    let src = cardinal_brmodelo::open(&std::fs::read(path).unwrap(), "Shop")
         .unwrap()
         .diagram;
     let first = convert(&src, &ConvOptions::default());

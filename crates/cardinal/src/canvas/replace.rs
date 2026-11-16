@@ -11,19 +11,19 @@ use crate::workspace::{Tone, Workspace};
 
 /// Replaces `find` with `with` in the texts of `e` a search looks at: its label and, for a line, both end labels.
 /// Returns whether anything changed.
-pub(crate) fn rewrite(e: &mut Element, find: &str, with: &str) -> bool {
-    if !super::find::searched(e) {
+pub(crate) fn rewrite(element: &mut Element, find: &str, with: &str) -> bool {
+    if !super::find::searched(element) {
         return false;
     }
     let mut changed = false;
-    if let Some(t) = replace_folded(&e.text, find, with) {
-        e.set_text(t);
+    if let Some(t) = replace_folded(&element.text, find, with) {
+        element.set_text(t);
         changed = true;
     }
-    if let ElementKind::Line(l) = &mut e.kind {
-        for label in [&mut l.a.label, &mut l.b.label] {
-            if let Some(t) = replace_folded(label, find, with) {
-                *label = t;
+    if let ElementKind::Line(line) = &mut element.kind {
+        for label in [&mut line.a.label, &mut line.line_end.label] {
+            if let Some(text) = replace_folded(label, find, with) {
+                *label = text;
                 changed = true;
             }
         }
@@ -32,8 +32,9 @@ pub(crate) fn rewrite(e: &mut Element, find: &str, with: &str) -> bool {
 }
 
 /// How many elements of `d` hold `find`.
-fn count_in(d: &Diagram, find: &str) -> usize {
-    d.elements
+fn count_in(diagram: &Diagram, find: &str) -> usize {
+    diagram
+        .elements
         .iter()
         .filter(|e| rewrite(&mut (*e).clone(), find, ""))
         .count()
@@ -43,25 +44,25 @@ impl Workspace {
     /// Opens the find bar with the replace row showing, focused on the search text.
     pub fn open_replace(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         self.open_find(window, cx);
-        if let Some(f) = &mut self.find {
-            f.replacing = true;
+        if let Some(find_state) = &mut self.find {
+            find_state.replacing = true;
         }
         cx.notify();
     }
 
     /// Shows or hides the replace row.
     pub(crate) fn toggle_replace(&mut self, cx: &mut Context<Self>) {
-        if let Some(f) = &mut self.find {
-            f.replacing = !f.replacing;
+        if let Some(find_state) = &mut self.find {
+            find_state.replacing = !find_state.replacing;
         }
         cx.notify();
     }
 
     /// The search and replacement texts, when the bar is open and the search isn't blank.
     fn replace_terms(&self, cx: &Context<Self>) -> Option<(String, String)> {
-        let f = self.find.as_ref()?;
-        let find = f.input.read(cx).value().trim().to_string();
-        let with = f.with.read(cx).value().to_string();
+        let find_state = self.find.as_ref()?;
+        let find = find_state.input.read(cx).value().trim().to_string();
+        let with = find_state.with.read(cx).value().to_string();
         (!find.is_empty()).then_some((find, with))
     }
 
@@ -82,8 +83,8 @@ impl Workspace {
             return;
         }
         doc.edit(tr!("canvas.edit.replace"), |d| {
-            if let Some(e) = d.get_mut(id) {
-                rewrite(e, &find, &with);
+            if let Some(element) = d.get_mut(id) {
+                rewrite(element, &find, &with);
             }
         });
         self.inspector.invalidate();
@@ -104,14 +105,14 @@ impl Workspace {
         };
         let mut total = 0;
         for m in models {
-            let Some(d) = doc.model_diagram(&m) else {
+            let Some(diagram) = doc.model_diagram(&m) else {
                 continue;
             };
-            let n = count_in(d, &find);
+            let n = count_in(diagram, &find);
             if n == 0 {
                 continue;
             }
-            let mut next = d.clone();
+            let mut next = diagram.clone();
             for e in &mut next.elements {
                 rewrite(e, &find, &with);
             }
@@ -135,11 +136,11 @@ impl Workspace {
     /// The row under the find bar with the replacement text and the two replace buttons.
     pub(crate) fn render_replace_row(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        let f = self.find.as_ref().filter(|f| f.replacing)?;
-        let ready = !f.input.read(cx).value().trim().is_empty();
+        let find_state = self.find.as_ref().filter(|f| f.replacing)?;
+        let ready = !find_state.input.read(cx).value().trim().is_empty();
         Some(
             div()
                 .h(px(40.0))
@@ -149,27 +150,33 @@ impl Workspace {
                 .items_center()
                 .gap(px(6.0))
                 .border_t_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .child(ui::icon(
                     gpui_kit_assets::IconName::Replace,
-                    t.text_muted,
+                    tokens.text_muted,
                     15.0,
                 ))
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.0))
-                        .child(Input::new(&f.with).appearance(false)),
-                )
-                .child(
-                    ui::button_if(t, "replace-one", tr!("canvas.replace"), Kind::Quiet, ready)
-                        .when(ready, |b| {
-                            b.on_click(cx.listener(|this, _, _, cx| this.replace_one(cx)))
-                        }),
+                        .child(Input::new(&find_state.with).appearance(false)),
                 )
                 .child(
                     ui::button_if(
-                        t,
+                        tokens,
+                        "replace-one",
+                        tr!("canvas.replace"),
+                        Kind::Quiet,
+                        ready,
+                    )
+                    .when(ready, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.replace_one(cx)))
+                    }),
+                )
+                .child(
+                    ui::button_if(
+                        tokens,
                         "replace-all",
                         tr!("canvas.replace_all"),
                         Kind::Quiet,
@@ -190,20 +197,24 @@ mod tests {
 
     #[test]
     fn rewriting_touches_labels_and_line_ends() {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = d.add(
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+        let a = diagram.add(
             ElementKind::Entity,
             Rect::new(0.0, 0.0, 10.0, 10.0),
             "Cliente",
         );
-        let b = d.add(
+        let element_id = diagram.add(
             ElementKind::Entity,
             Rect::new(0.0, 0.0, 10.0, 10.0),
             "Pedido",
         );
-        assert!(rewrite(d.get_mut(a).unwrap(), "cliente", "Comprador"));
-        assert_eq!(d.get(a).unwrap().text, "Comprador");
-        assert!(!rewrite(d.get_mut(b).unwrap(), "cliente", "x"));
-        assert_eq!(count_in(&d, "pedido"), 1);
+        assert!(rewrite(diagram.get_mut(a).unwrap(), "cliente", "Comprador"));
+        assert_eq!(diagram.get(a).unwrap().text, "Comprador");
+        assert!(!rewrite(
+            diagram.get_mut(element_id).unwrap(),
+            "cliente",
+            "x"
+        ));
+        assert_eq!(count_in(&diagram, "pedido"), 1);
     }
 }

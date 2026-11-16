@@ -32,15 +32,15 @@ impl AttrNode {
 ///
 /// Siblings are ordered by their current position (top to bottom, then left to right), which preserves the order the user drew.
 pub(super) fn attr_tree(
-    d: &Diagram,
+    diagram: &Diagram,
     owner: ElementId,
     claimed: &mut HashSet<ElementId>,
 ) -> Vec<AttrNode> {
     claimed.insert(owner);
-    let mut found: Vec<&Element> = d
+    let mut found: Vec<&Element> = diagram
         .neighbors(owner)
         .into_iter()
-        .filter_map(|n| d.get(n))
+        .filter_map(|n| diagram.get(n))
         .filter(|e| {
             matches!(e.kind, ElementKind::Attribute(_))
                 && e.parent.is_none()
@@ -62,7 +62,7 @@ pub(super) fn attr_tree(
         .into_iter()
         .map(|e| {
             let w = e.bounds.w.max(attribute_width(&e.text));
-            let children = attr_tree(d, e.id, claimed);
+            let children = attr_tree(diagram, e.id, claimed);
             AttrNode {
                 id: e.id,
                 w,
@@ -104,20 +104,24 @@ pub(super) fn place_column(
     let span = (first_last.0 + first_last.1) as f32 * ROW / 2.0;
     let mut y = (core.1 / 2.0 - ATTR_H / 2.0 - span).round();
     fn walk(
-        n: &AttrNode,
+        attr_node: &AttrNode,
         x_anchor: f32,
         right: bool,
         y: &mut f32,
         out: &mut Vec<(ElementId, Rect, u8)>,
     ) {
-        let x = if right { x_anchor } else { x_anchor - n.w };
+        let x = if right {
+            x_anchor
+        } else {
+            x_anchor - attr_node.w
+        };
         out.push((
-            n.id,
-            Rect::new(x.round(), *y, n.w, ATTR_H),
+            attr_node.id,
+            Rect::new(x.round(), *y, attr_node.w, ATTR_H),
             if right { 0 } else { 1 },
         ));
         *y += ROW;
-        for c in &n.children {
+        for c in &attr_node.children {
             let a = if right {
                 x_anchor + INDENT
             } else {
@@ -150,10 +154,10 @@ pub(super) fn place_stack(
     } else {
         -SIDE_GAP - ATTR_H - (rows - 1) as f32 * ROW
     };
-    fn walk(n: &AttrNode, x: f32, y: &mut f32, out: &mut Vec<(ElementId, Rect, u8)>) {
-        out.push((n.id, Rect::new(x, *y, n.w, ATTR_H), 0));
+    fn walk(attr_node: &AttrNode, x: f32, y: &mut f32, out: &mut Vec<(ElementId, Rect, u8)>) {
+        out.push((attr_node.id, Rect::new(x, *y, attr_node.w, ATTR_H), 0));
         *y += ROW;
-        for c in &n.children {
+        for c in &attr_node.children {
             walk(c, x + INDENT, y, out);
         }
     }
@@ -167,7 +171,7 @@ pub(super) fn place_stack(
 /// With `horizontal` the attributes hang in a column under the core, or over it when `left_side` is `Some(true)`,
 /// spilling to the other side when one column would be more than two rows taller. Otherwise `left_side` forces all attributes to one side (`Some(true)` is left). Blocks with satellite relationships always put attributes on the left and the satellites on the right. Without a forced side, attributes keep their current side unless that leaves one column more than two rows taller than the other.
 pub(super) fn make_block(
-    d: &Diagram,
+    diagram: &Diagram,
     core: &Element,
     tree: Vec<AttrNode>,
     sats: &[(ElementId, (f32, f32))],
@@ -181,7 +185,7 @@ pub(super) fn make_block(
     let cx = core.bounds.center().x;
     let (mut left, mut right): (Vec<&AttrNode>, Vec<&AttrNode>) = (Vec::new(), Vec::new());
     for n in &tree {
-        let on_left = d.get(n.id).is_some_and(|a| a.bounds.center().x < cx);
+        let on_left = diagram.get(n.id).is_some_and(|a| a.bounds.center().x < cx);
         if on_left {
             left.push(n);
         } else {
@@ -201,12 +205,16 @@ pub(super) fn make_block(
     }
     let rows = |v: &Vec<&AttrNode>| v.iter().map(|n| n.rows()).sum::<usize>();
     while forced.is_none() && rows(&right) > rows(&left) + 2 {
-        let n = right.pop().unwrap();
+        let Some(n) = right.pop() else {
+            break;
+        };
         left.push(n);
     }
     while forced.is_none() && rows(&left) > rows(&right) + 2 {
-        let n = left.pop().unwrap();
-        right.push(n);
+        let Some(attr_node) = left.pop() else {
+            break;
+        };
+        right.push(attr_node);
     }
     let mut attrs = Vec::new();
     place_column(&right, true, size, &mut attrs);
@@ -242,10 +250,10 @@ fn stacked_block(
     let mut spill: Vec<&AttrNode> = Vec::new();
     let rows = |v: &Vec<&AttrNode>| v.iter().map(|n| n.rows()).sum::<usize>();
     while !raised && rows(&main) > rows(&spill) + 2 && rows(&main) > 4 {
-        let n = main
-            .pop()
-            .expect("a column taller than the other is not empty");
-        spill.insert(0, n);
+        let Some(attr_node) = main.pop() else {
+            break;
+        };
+        spill.insert(0, attr_node);
     }
     let (under, over) = if raised { (spill, main) } else { (main, spill) };
     let mut attrs = Vec::new();

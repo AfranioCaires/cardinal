@@ -41,9 +41,9 @@ pub fn uq(idx: &[usize]) -> Constraint {
     }
 }
 
-pub fn named(mut c: Constraint, name: &str) -> Constraint {
-    c.name = name.into();
-    c
+pub fn named(mut constraint: Constraint, name: &str) -> Constraint {
+    constraint.name = name.into();
+    constraint
 }
 
 pub fn fk(idx: &[usize], to: ElementId, ref_idx: &[usize]) -> Constraint {
@@ -56,14 +56,14 @@ pub fn fk(idx: &[usize], to: ElementId, ref_idx: &[usize]) -> Constraint {
     }
 }
 
-pub fn fk_actions(mut c: Constraint, on_delete: &str, on_update: &str) -> Constraint {
-    c.on_delete = on_delete.into();
-    c.on_update = on_update.into();
-    c
+pub fn fk_actions(mut constraint: Constraint, on_delete: &str, on_update: &str) -> Constraint {
+    constraint.on_delete = on_delete.into();
+    constraint.on_update = on_update.into();
+    constraint
 }
 
 pub fn table(
-    d: &mut Diagram,
+    diagram: &mut Diagram,
     name: &str,
     mut fields: Vec<Field>,
     constraints: Vec<Constraint>,
@@ -79,7 +79,7 @@ pub fn table(
             }
         }
     }
-    d.add(
+    diagram.add(
         ElementKind::Table(Table {
             fields,
             constraints,
@@ -90,25 +90,25 @@ pub fn table(
     )
 }
 
-pub fn table_mut(d: &mut Diagram, id: ElementId) -> &mut Table {
-    match &mut d.get_mut(id).unwrap().kind {
+pub fn table_mut(diagram: &mut Diagram, id: ElementId) -> &mut Table {
+    match &mut diagram.get_mut(id).unwrap().kind {
         ElementKind::Table(t) => t,
         _ => panic!("not a table"),
     }
 }
 
 pub fn snapshot(name: &str, text: &str) {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/snapshots")
         .join(format!("{name}.sql"));
     if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
-        std::fs::write(&p, text).unwrap();
+        std::fs::write(&path, text).unwrap();
         return;
     }
-    let expected = std::fs::read_to_string(&p).unwrap_or_else(|_| {
+    let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
         panic!(
             "missing snapshot: {} (run with UPDATE_SNAPSHOTS=1)",
-            p.display()
+            path.display()
         )
     });
     let expected = expected.replace("\r\n", "\n");

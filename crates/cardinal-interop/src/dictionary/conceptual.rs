@@ -63,44 +63,48 @@ fn attr_grid(nodes: &[AttrNode]) -> Option<Grid> {
 }
 
 /// Participant text such as `Cliente 1..N (role)`, using the cardinality label.
-fn leg_text(d: &Diagram, l: &graph::Leg) -> String {
-    let mut s = format!("{} {}", graph::name_of(d, l.entity), l.card.label());
-    if !l.role.is_empty() {
-        s.push_str(&tr!("interop.dict.role", role = l.role));
+fn leg_text(diagram: &Diagram, leg: &graph::Leg) -> String {
+    let mut text = format!(
+        "{} {}",
+        graph::name_of(diagram, leg.entity),
+        leg.card.label()
+    );
+    if !leg.role.is_empty() {
+        text.push_str(&tr!("interop.dict.role", role = leg.role));
     }
-    s
+    text
 }
 
 /// Builds the entities, relationships and (when present) specializations parts.
 ///
 /// Attributes shared by two owners are listed under the first, as in [`graph::attr_tree`].
-pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
+pub(super) fn build_conceptual(diagram: &Diagram) -> Vec<Part> {
     let mut seen = HashSet::new();
     let mut entities = Vec::new();
-    for e in d.elements.iter().filter(|e| e.kind.is_entity()) {
-        let attrs = graph::attr_tree(d, e.id, &mut seen);
+    for e in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
+        let attrs = graph::attr_tree(diagram, e.id, &mut seen);
         let assoc = matches!(e.kind, ElementKind::AssociativeEntity);
         let mut facts = Vec::new();
         if assoc {
-            let legs: Vec<String> = graph::legs(d, e.id)
+            let legs: Vec<String> = graph::legs(diagram, e.id)
                 .iter()
-                .map(|l| leg_text(d, l))
+                .map(|l| leg_text(diagram, l))
                 .collect();
             if !legs.is_empty() {
                 facts.push((tr!("interop.dict.relates").to_string(), legs.join("; ")));
             }
-            if let Some(r) = e
+            if let Some(text) = e
                 .extra
                 .get(cardinal_core::extra::RELATIONSHIP)
                 .filter(|r| !r.trim().is_empty())
             {
-                facts.push((tr!("interop.dict.inner_relationship").into(), r.clone()));
+                facts.push((tr!("interop.dict.inner_relationship").into(), text.clone()));
             }
         }
-        for (t, _, union) in graph::triangles(d) {
-            let (g, children) = graph::triangle_members(d, t.id);
+        for (t, _, union) in graph::triangles(diagram) {
+            let (g, children) = graph::triangle_members(diagram, t.id);
             if children.contains(&e.id) {
-                if let Some(g) = g {
+                if let Some(element_id) = g {
                     facts.push((
                         if union {
                             tr!("interop.dict.joins_in")
@@ -108,7 +112,7 @@ pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
                             tr!("interop.dict.specializes")
                         }
                         .to_string(),
-                        graph::name_of(d, g),
+                        graph::name_of(diagram, element_id),
                     ));
                 }
             }
@@ -124,13 +128,13 @@ pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
         });
     }
     let mut rels = Vec::new();
-    for r in d
+    for r in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
     {
-        let attrs = graph::attr_tree(d, r.id, &mut seen);
-        let legs = graph::legs(d, r.id);
+        let attrs = graph::attr_tree(diagram, r.id, &mut seen);
+        let legs = graph::legs(diagram, r.id);
         rels.push(Section {
             title: if r.text.trim().is_empty() {
                 tr!("interop.dict.unnamed").into()
@@ -147,15 +151,15 @@ pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
             desc: graph::describe(&r.dictionary, &r.notes),
             facts: Vec::new(),
             grid: attr_grid(&attrs),
-            bullets: legs.iter().map(|l| leg_text(d, l)).collect(),
+            bullets: legs.iter().map(|l| leg_text(diagram, l)).collect(),
             bullets_title: tr!("interop.dict.participants"),
         });
     }
     let mut tri = Vec::new();
-    for (t, s, union) in graph::triangles(d) {
-        let (g, children) = graph::triangle_members(d, t.id);
+    for (element, specialization, union) in graph::triangles(diagram) {
+        let (g, children) = graph::triangle_members(diagram, element.id);
         let gname = g
-            .map(|g| graph::name_of(d, g))
+            .map(|g| graph::name_of(diagram, g))
             .unwrap_or_else(|| tr!("interop.dict.no_generic_entity").into());
         tri.push(Section {
             title: if union {
@@ -165,21 +169,24 @@ pub(super) fn build_conceptual(d: &Diagram) -> Vec<Part> {
             },
             tag: Some(format!(
                 "{}, {}",
-                if s.total {
+                if specialization.total {
                     tr!("interop.dict.total")
                 } else {
                     tr!("interop.dict.partial")
                 },
-                if s.exclusive {
+                if specialization.exclusive {
                     tr!("interop.dict.exclusive")
                 } else {
                     tr!("interop.dict.shared")
                 }
             )),
-            desc: graph::describe(&t.dictionary, &t.notes),
+            desc: graph::describe(&element.dictionary, &element.notes),
             facts: Vec::new(),
             grid: None,
-            bullets: children.iter().map(|c| graph::name_of(d, *c)).collect(),
+            bullets: children
+                .iter()
+                .map(|c| graph::name_of(diagram, *c))
+                .collect(),
             bullets_title: if union {
                 tr!("interop.dict.united_entities")
             } else {

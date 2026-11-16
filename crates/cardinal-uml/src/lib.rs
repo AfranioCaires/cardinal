@@ -124,13 +124,13 @@ impl std::error::Error for Error {
 }
 
 impl From<serde_json::Error> for Error {
-    fn from(e: serde_json::Error) -> Self {
-        Error::Json(e)
+    fn from(error: serde_json::Error) -> Self {
+        Error::Json(error)
     }
 }
 
 impl From<cardinal_readers::xml::XmlError> for Error {
-    fn from(e: cardinal_readers::xml::XmlError) -> Self {
-        Error::Xml(e)
+    fn from(xml_error: cardinal_readers::xml::XmlError) -> Self {
+        Error::Xml(xml_error)
     }
 }

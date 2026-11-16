@@ -14,3 +14,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 cardinal-interop.workspace = true
+
+[lints]
+workspace = true

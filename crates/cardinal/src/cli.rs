@@ -54,10 +54,10 @@ fn first_diagram(path: &str) -> anyhow::Result<Diagram> {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut d = cardinal_interop::nosql::diagram_from_json(&text, &stem)
+        let mut diagram = cardinal_interop::nosql::diagram_from_json(&text, &stem)
             .map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
-        cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-        return Ok(d);
+        cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+        return Ok(diagram);
     }
     let mut next = 0;
     let docs = io::open(Path::new(path), &mut next)?;
@@ -69,17 +69,20 @@ fn first_diagram(path: &str) -> anyhow::Result<Diagram> {
 }
 
 fn export(kind: &str, input: &str, output: &str, arrange: bool) -> anyhow::Result<()> {
-    let mut d = first_diagram(input)?;
+    let mut diagram = first_diagram(input)?;
     if arrange {
-        cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
+        cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
     }
     match kind {
         "--png" => std::fs::write(
             output,
-            render::export::png_with(&d, &Default::default(), 2.0)?,
+            render::export::png_with(&diagram, &Default::default(), 2.0)?,
         )?,
-        "--pdf" => std::fs::write(output, render::pdf::pdf(&d))?,
-        _ => std::fs::write(output, render::export::svg_with(&d, &Default::default()))?,
+        "--pdf" => std::fs::write(output, render::pdf::pdf(&diagram))?,
+        _ => std::fs::write(
+            output,
+            render::export::svg_with(&diagram, &Default::default()),
+        )?,
     }
     Ok(())
 }

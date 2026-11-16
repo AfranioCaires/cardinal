@@ -34,37 +34,37 @@ pub struct FindState {
 }
 
 /// Whether find and replace look at `e`. Cardinalities are left out because they only repeat `(0,n)` style numbers.
-pub(crate) fn searched(e: &Element) -> bool {
-    !matches!(e.kind, ElementKind::Cardinality(_))
+pub(crate) fn searched(element: &Element) -> bool {
+    !matches!(element.kind, ElementKind::Cardinality(_))
 }
 
 /// The text of `e` a search looks at: its label, plus both end labels for a line.
-fn haystack(e: &Element) -> Option<String> {
-    searched(e).then(|| match &e.kind {
-        ElementKind::Line(l) => format!("{} {} {}", e.text, l.a.label, l.b.label),
-        _ => e.text.clone(),
+fn haystack(element: &Element) -> Option<String> {
+    searched(element).then(|| match &element.kind {
+        ElementKind::Line(l) => format!("{} {} {}", element.text, l.a.label, l.line_end.label),
+        _ => element.text.clone(),
     })
 }
 
 /// Elements of `d` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
-pub fn matches(d: &Diagram, query: &str) -> Vec<ElementId> {
+pub fn matches(diagram: &Diagram, query: &str) -> Vec<ElementId> {
     let q = fold(query);
     let words: Vec<&str> = q.split_whitespace().collect();
     if words.is_empty() {
         return Vec::new();
     }
-    let mut found: Vec<(ElementId, f32, f32)> = d
+    let mut found: Vec<(ElementId, f32, f32)> = diagram
         .elements
         .iter()
         .filter(|e| {
             haystack(e).is_some_and(|h| {
-                let h = fold(&h);
-                words.iter().all(|w| h.contains(w))
+                let text = fold(&h);
+                words.iter().all(|w| text.contains(w))
             })
         })
         .map(|e| {
-            let r = element_rect(d, e);
-            (e.id, r.y, r.x)
+            let rect = element_rect(diagram, e);
+            (e.id, rect.y, rect.x)
         })
         .collect();
     found.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
@@ -85,10 +85,14 @@ fn hits(doc: &Document, query: &str, all: bool) -> Vec<(ModelId, ElementId)> {
         if model == active {
             continue;
         }
-        let Some(d) = doc.model_diagram(&model) else {
+        let Some(diagram) = doc.model_diagram(&model) else {
             continue;
         };
-        v.extend(matches(d, query).into_iter().map(|id| (model.clone(), id)));
+        v.extend(
+            matches(diagram, query)
+                .into_iter()
+                .map(|id| (model.clone(), id)),
+        );
     }
     v
 }
@@ -99,8 +103,8 @@ impl Workspace {
         if self.doc().is_none() {
             return;
         }
-        if let Some(f) = &self.find {
-            let input = f.input.clone();
+        if let Some(find_state) = &self.find {
+            let input = find_state.input.clone();
             input.update(cx, |s, cx| s.focus(window, cx));
             window.dispatch_action(Box::new(SelectAll), cx);
             return;
@@ -165,28 +169,30 @@ impl Workspace {
             .doc()
             .map(|doc| hits(doc, &query, all))
             .unwrap_or_default();
-        if let Some(f) = &mut self.find {
-            f.at = at.min(found.len().saturating_sub(1));
-            f.hits = found;
+        if let Some(find_state) = &mut self.find {
+            find_state.at = at.min(found.len().saturating_sub(1));
+            find_state.hits = found;
         }
         self.show_hit(cx);
     }
 
     /// Moves `delta` matches forward, wrapping around at both ends.
     pub(super) fn step_find(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(f) = &mut self.find else { return };
-        let n = f.hits.len() as isize;
+        let Some(find_state) = &mut self.find else {
+            return;
+        };
+        let n = find_state.hits.len() as isize;
         if n == 0 {
             return;
         }
-        f.at = (f.at as isize + delta).rem_euclid(n) as usize;
+        find_state.at = (find_state.at as isize + delta).rem_euclid(n) as usize;
         self.show_hit(cx);
     }
 
     /// Switches between searching the active model and the whole project.
     fn toggle_find_scope(&mut self, cx: &mut Context<Self>) {
-        if let Some(f) = &mut self.find {
-            f.all_models = !f.all_models;
+        if let Some(find_state) = &mut self.find {
+            find_state.all_models = !find_state.all_models;
         }
         self.refresh_find(cx);
     }
@@ -211,9 +217,9 @@ impl Workspace {
 
     /// The matches in the active model, which the canvas draws at full strength while it dims the rest. `None` when there are none.
     pub(crate) fn find_set(&self) -> Option<HashSet<ElementId>> {
-        let f = self.find.as_ref()?;
+        let find_state = self.find.as_ref()?;
         let active = &self.doc()?.active_model;
-        let set: HashSet<ElementId> = f
+        let set: HashSet<ElementId> = find_state
             .hits
             .iter()
             .filter(|(m, _)| m == active)
@@ -225,22 +231,27 @@ impl Workspace {
     /// The floating find bar at the top of the canvas, or nothing while it is closed.
     pub(crate) fn render_find(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        let f = self.find.as_ref()?;
-        let typed = !f.input.read(cx).value().trim().is_empty();
-        let count: SharedString = match f.hits.len() {
+        let find_state = self.find.as_ref()?;
+        let typed = !find_state.input.read(cx).value().trim().is_empty();
+        let count: SharedString = match find_state.hits.len() {
             0 => tr!("canvas.find_none").into(),
-            n => tr!("canvas.find_count", at = f.at + 1, n = n).into(),
+            n => tr!("canvas.find_count", at = find_state.at + 1, n = n).into(),
         };
         let many = self.doc().is_some_and(|d| d.models().len() > 1);
         let tool = |name: &str, icon: IconName, active: bool, tip: &'static str| {
-            ui::icon_button(t, SharedString::from(format!("find-{name}")), icon, active)
-                .size(px(26.0))
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            ui::icon_button(
+                tokens,
+                SharedString::from(format!("find-{name}")),
+                icon,
+                active,
+            )
+            .size(px(26.0))
+            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
         };
-        let replace_row = self.render_replace_row(t, cx);
+        let replace_row = self.render_replace_row(tokens, cx);
         let row = div()
             .h(px(40.0))
             .pl(px(10.0))
@@ -255,31 +266,31 @@ impl Workspace {
             .max_w_full()
             .flex()
             .flex_col()
-            .bg(t.raised)
+            .bg(tokens.raised)
             .border_1()
-            .border_color(t.hairline_strong)
+            .border_color(tokens.hairline_strong)
             .rounded(px(8.0))
             .shadow(vec![gpui::BoxShadow {
-                color: t.shadow,
+                color: tokens.shadow,
                 offset: gpui::point(px(0.0), px(6.0)),
                 blur_radius: px(18.0),
                 spread_radius: px(0.0),
                 inset: false,
             }]);
         let row = row
-            .child(ui::icon(IconName::Search, t.text_muted, 15.0))
+            .child(ui::icon(IconName::Search, tokens.text_muted, 15.0))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
-                    .child(Input::new(&f.input).appearance(false)),
+                    .child(Input::new(&find_state.input).appearance(false)),
             )
             .when(typed, |d| {
                 d.child(
                     div()
                         .px(px(4.0))
                         .text_size(px(12.0))
-                        .text_color(t.text_muted)
+                        .text_color(tokens.text_muted)
                         .whitespace_nowrap()
                         .child(count),
                 )
@@ -289,7 +300,7 @@ impl Workspace {
                     tool(
                         "scope",
                         IconName::Files,
-                        f.all_models,
+                        find_state.all_models,
                         tr!("canvas.find_all_models"),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_find_scope(cx))),
@@ -312,7 +323,7 @@ impl Workspace {
                 tool(
                     "replace",
                     IconName::Replace,
-                    f.replacing,
+                    find_state.replacing,
                     tr!("canvas.replace_toggle"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_replace(cx))),
@@ -341,17 +352,17 @@ mod tests {
     use cardinal_core::{DiagramKind, Rect};
 
     fn diagram(texts: &[(&str, f32, f32)]) -> Diagram {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "test");
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "test");
         for (text, x, y) in texts {
-            d.add(ElementKind::Entity, Rect::new(*x, *y, 100.0, 40.0), *text);
+            diagram.add(ElementKind::Entity, Rect::new(*x, *y, 100.0, 40.0), *text);
         }
-        d
+        diagram
     }
 
-    fn texts(d: &Diagram, query: &str) -> Vec<String> {
-        matches(d, query)
+    fn texts(diagram: &Diagram, query: &str) -> Vec<String> {
+        matches(diagram, query)
             .into_iter()
-            .map(|id| d.get(id).unwrap().text.clone())
+            .map(|id| diagram.get(id).unwrap().text.clone())
             .collect()
     }
 

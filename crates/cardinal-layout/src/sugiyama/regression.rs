@@ -11,14 +11,14 @@ pub(super) fn isotonic(z: &[f32], w: &[f32]) -> Vec<f32> {
             weight: wi,
             len: 1,
         });
-        while let [.., a, b] = blocks[..] {
-            let violates = a.mean() > b.mean();
+        while let [.., a, block] = blocks[..] {
+            let violates = a.mean() > block.mean();
             if !violates {
                 break;
             }
             blocks.pop();
             if let Some(last) = blocks.last_mut() {
-                *last = a.merge(b);
+                *last = a.merge(block);
             }
         }
     }

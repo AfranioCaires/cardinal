@@ -5,15 +5,15 @@ use gpui::{
 };
 
 use super::preview;
-use crate::io::{Background, RailMode};
 use crate::commands::Cmd;
+use crate::io::{Background, RailMode};
 use crate::theme::Tokens;
 use crate::themes::Mode;
 use crate::workspace::Workspace;
 
 /// A labelled group of choices, with the current value named on the right when `value` is given.
 fn field(
-    t: &Tokens,
+    tokens: &Tokens,
     label: &'static str,
     value: Option<&'static str>,
     body: impl IntoElement,
@@ -32,7 +32,7 @@ fn field(
                 .children(value.map(|v| {
                     div()
                         .font_weight(FontWeight::NORMAL)
-                        .text_color(t.text_faint)
+                        .text_color(tokens.text_faint)
                         .child(v)
                 })),
         )
@@ -41,13 +41,13 @@ fn field(
 
 /// A choice shown as a picture over its name, filled with the accent wash when chosen.
 fn option(
-    t: &Tokens,
+    tokens: &Tokens,
     id: SharedString,
     on: bool,
     picture: impl IntoElement,
     label: &'static str,
 ) -> Stateful<Div> {
-    let hov = t.hover;
+    let hov = tokens.hover;
     div()
         .id(id)
         .flex_1()
@@ -62,14 +62,14 @@ fn option(
         .text_size(px(12.0))
         .font_weight(FontWeight::MEDIUM)
         .when(on, |d| {
-            d.border_color(t.accent)
-                .bg(t.accent_wash)
-                .text_color(t.text)
+            d.border_color(tokens.accent)
+                .bg(tokens.accent_wash)
+                .text_color(tokens.text)
         })
         .when(!on, |d| {
-            d.border_color(t.hairline)
-                .bg(t.panel)
-                .text_color(t.text_muted)
+            d.border_color(tokens.hairline)
+                .bg(tokens.panel)
+                .text_color(tokens.text_muted)
                 .hover(move |s| s.bg(hov))
         })
         .child(
@@ -77,7 +77,7 @@ fn option(
                 .rounded(px(4.0))
                 .overflow_hidden()
                 .border_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .child(picture),
         )
         .child(label)
@@ -85,7 +85,7 @@ fn option(
 
 impl Workspace {
     /// Light, dark or system mode as tiny windows, then the accent colors of the current theme family.
-    pub(super) fn onboarding_look(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn onboarding_look(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let look = self.theme.appearance.clone();
         let family = look.family();
         let accent = look.accent_def();
@@ -102,7 +102,7 @@ impl Workspace {
                     .child(preview::mini(&dark, 42.0)),
             };
             option(
-                t,
+                tokens,
                 SharedString::from(format!("onboarding-mode-{m:?}")),
                 m == look.mode,
                 picture,
@@ -115,7 +115,7 @@ impl Workspace {
         let accents =
             family.accents.iter().map(|a| {
                 let id = a.id;
-                let c = gpui::rgb([a.light.accent, a.dark.accent][t.dark as usize]);
+                let color = gpui::rgb([a.light.accent, a.dark.accent][tokens.dark as usize]);
                 let on = id == accent.id;
                 let name = a.label();
                 div()
@@ -127,7 +127,7 @@ impl Workspace {
                     .rounded_full()
                     .border_2()
                     .border_color(if on {
-                        t.text
+                        tokens.text
                     } else {
                         gpui::transparent_black().into()
                     })
@@ -136,20 +136,20 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.run_cmd(Cmd::Accent(id), window, cx)
                     }))
-                    .child(div().size(px(22.0)).rounded_full().bg(c))
+                    .child(div().size(px(22.0)).rounded_full().bg(color))
             });
         div()
             .flex()
             .flex_col()
             .gap(px(22.0))
             .child(field(
-                t,
+                tokens,
                 tr!("onboarding.look.mode"),
                 None,
                 div().flex().gap(px(8.0)).children(modes),
             ))
             .child(field(
-                t,
+                tokens,
                 tr!("onboarding.look.accent"),
                 Some(accent.label()),
                 div().flex().flex_wrap().gap(px(6.0)).children(accents),
@@ -158,29 +158,29 @@ impl Workspace {
     }
 
     /// The sheet background as swatches, then the rail mode as a two-way switch.
-    pub(super) fn onboarding_canvas(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn onboarding_canvas(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let current = self.settings.background();
         let patterns = Background::ALL.iter().map(|b| {
-            let b = *b;
+            let background = *b;
             option(
-                t,
-                SharedString::from(format!("onboarding-bg-{b:?}")),
-                b == current,
-                preview::swatch(t, b),
-                b.label(),
+                tokens,
+                SharedString::from(format!("onboarding-bg-{background:?}")),
+                background == current,
+                preview::swatch(tokens, background),
+                background.label(),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.run_cmd(Cmd::Background(b), window, cx);
+                this.run_cmd(Cmd::Background(background), window, cx);
                 cx.notify();
             }))
         });
         let rail = self.settings.tool_rail;
-        let hov = t.hover;
+        let hov = tokens.hover;
         let modes = RailMode::ALL.iter().map(|m| {
-            let m = *m;
-            let on = m == rail;
+            let rail_mode = *m;
+            let on = rail_mode == rail;
             div()
-                .id(SharedString::from(format!("onboarding-rail-{m:?}")))
+                .id(SharedString::from(format!("onboarding-rail-{rail_mode:?}")))
                 .flex_1()
                 .h(px(30.0))
                 .flex()
@@ -190,38 +190,40 @@ impl Workspace {
                 .cursor_pointer()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .when(on, |d| d.bg(t.raised).text_color(t.text).shadow_sm())
-                .when(!on, |d| {
-                    d.text_color(t.text_muted).hover(move |s| s.bg(hov))
+                .when(on, |d| {
+                    d.bg(tokens.raised).text_color(tokens.text).shadow_sm()
                 })
-                .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(m, cx)))
-                .child(m.label())
+                .when(!on, |d| {
+                    d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
+                })
+                .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(rail_mode, cx)))
+                .child(rail_mode.label())
         });
         let switch = div()
             .flex()
             .p(px(2.0))
             .gap(px(2.0))
             .rounded(px(6.0))
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .children(modes);
         let hint = div()
             .text_size(px(11.5))
-            .text_color(t.text_faint)
+            .text_color(tokens.text_faint)
             .child(tr!("onboarding.canvas.rail_hint"));
         div()
             .flex()
             .flex_col()
             .gap(px(22.0))
             .child(field(
-                t,
+                tokens,
                 tr!("onboarding.canvas.background"),
                 None,
                 div().flex().gap(px(8.0)).children(patterns),
             ))
             .child(field(
-                t,
+                tokens,
                 tr!("onboarding.canvas.rail"),
                 None,
                 div()

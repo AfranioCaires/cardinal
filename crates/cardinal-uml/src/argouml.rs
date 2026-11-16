@@ -69,13 +69,13 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     model::finish(&model, pages, warnings)
 }
 
-fn collect_members(n: &XmlNode, out: &mut Vec<String>) {
-    if n.name == "member" && n.attr("type") == Some("pgml") {
-        if let Some(name) = n.attr("name") {
+fn collect_members(node: &XmlNode, out: &mut Vec<String>) {
+    if node.name == "member" && node.attr("type") == Some("pgml") {
+        if let Some(name) = node.attr("name") {
             out.push(name.to_string());
         }
     }
-    for c in &n.children {
+    for c in &node.children {
         collect_members(c, out);
     }
 }
@@ -98,16 +98,16 @@ fn figure(desc: &str) -> (&str, Option<Rect>) {
 
 /// `key="value"` from the `<private>` text of an edge figure.
 fn private(n: &XmlNode, key: &str) -> Option<String> {
-    let p = n.child("private")?;
-    let t = &p.text;
-    let i = t.find(&format!("{key}=\""))? + key.len() + 2;
-    let j = t[i..].find('"')? + i;
-    Some(t[i..j].to_string())
+    let node = n.child("private")?;
+    let text = &node.text;
+    let i = text.find(&format!("{key}=\""))? + key.len() + 2;
+    let j = text[i..].find('"')? + i;
+    Some(text[i..j].to_string())
 }
 
-fn path_points(n: &XmlNode) -> Vec<Point> {
+fn path_points(node: &XmlNode) -> Vec<Point> {
     let mut out = Vec::new();
-    let path = n.children.iter().find(|c| c.name == "path");
+    let path = node.children.iter().find(|c| c.name == "path");
     for p in path.map(|p| p.children.as_slice()).unwrap_or(&[]) {
         if let (Some(x), Some(y)) = (
             p.attr("x").and_then(|v| v.parse().ok()),
@@ -168,7 +168,7 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
             }
             _ => continue,
         };
-        let mut v = NodeView {
+        let mut node_view = NodeView {
             model,
             rect,
             fill: (g.attr("fill") != Some("0"))
@@ -179,37 +179,39 @@ fn page(root: &XmlNode, m: &Model, warnings: &mut Vec<String>) -> Page {
         };
         match class {
             "FigComment" | "FigNote" => {
-                v.shape = Some(build::note_shape(kind));
-                if v.model.is_none() {
-                    v.text = g.text.trim().to_string();
+                node_view.shape = Some(build::note_shape(kind));
+                if node_view.model.is_none() {
+                    node_view.text = g.text.trim().to_string();
                 }
             }
-            "FigClassifierRole" if kind == DiagramKind::Sequence => v.shape = Some("uml_lifeline"),
+            "FigClassifierRole" if kind == DiagramKind::Sequence => {
+                node_view.shape = Some("uml_lifeline")
+            }
             "FigText" | "FigTextEditor" => {
-                v.model = None;
-                v.shape = Some("free_text");
-                v.text = g.text.trim().to_string();
+                node_view.model = None;
+                node_view.shape = Some("free_text");
+                node_view.text = g.text.trim().to_string();
             }
             "FigRect" | "FigRRect" => {
-                v.model = None;
-                v.shape = Some("free_rectangle");
+                node_view.model = None;
+                node_view.shape = Some("free_rectangle");
             }
             "FigCircle" => {
-                v.model = None;
-                v.shape = Some("free_circle");
+                node_view.model = None;
+                node_view.shape = Some("free_circle");
             }
-            _ if v.model.is_none() => continue,
+            _ if node_view.model.is_none() => continue,
             _ => {}
         }
         if g.name == "text" {
-            v.model = None;
-            v.shape = Some("free_text");
-            v.text = g.text.trim().to_string();
+            node_view.model = None;
+            node_view.shape = Some("free_text");
+            node_view.text = g.text.trim().to_string();
         }
-        if let Some(n) = g.attr("name") {
-            index.insert(n.to_string(), nodes.len());
+        if let Some(text) = g.attr("name") {
+            index.insert(text.to_string(), nodes.len());
         }
-        nodes.push(v);
+        nodes.push(node_view);
     }
     let mut edges = Vec::new();
     for g in edges_raw {

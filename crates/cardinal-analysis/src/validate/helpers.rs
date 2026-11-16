@@ -10,52 +10,57 @@ use cardinal_i18n::tr;
 use crate::text::{self, quoted};
 
 /// Kind of the element `id`, or `None` when absent or dangling.
-pub(super) fn kind_of(d: &Diagram, id: Option<ElementId>) -> Option<&ElementKind> {
-    id.and_then(|i| d.get(i)).map(|e| &e.kind)
+pub(super) fn kind_of(diagram: &Diagram, id: Option<ElementId>) -> Option<&ElementKind> {
+    id.and_then(|i| diagram.get(i)).map(|e| &e.kind)
 }
 
 /// Cardinality written on `line`, if any.
-pub(crate) fn card_of(d: &Diagram, line: ElementId) -> Option<Card> {
-    match d.card_of_line(line).map(|e| &e.kind) {
+pub(crate) fn card_of(diagram: &Diagram, line: ElementId) -> Option<Card> {
+    match diagram.card_of_line(line).map(|e| &e.kind) {
         Some(ElementKind::Cardinality(c)) => Some(c.card),
         _ => None,
     }
 }
 
 /// Attributes directly connected to `owner`, without duplicates.
-pub(crate) fn attributes_of(d: &Diagram, owner: ElementId) -> Vec<&Element> {
+pub(crate) fn attributes_of(diagram: &Diagram, owner: ElementId) -> Vec<&Element> {
     let mut seen = BTreeSet::new();
-    d.neighbors(owner)
+    diagram
+        .neighbors(owner)
         .into_iter()
         .filter(|n| seen.insert(*n))
-        .filter_map(|n| d.get(n))
+        .filter_map(|n| diagram.get(n))
         .filter(|e| matches!(e.kind, ElementKind::Attribute(_)))
         .collect()
 }
 
 /// Attributes nested under the composite attribute `attr`, excluding its owner `parent`, which is also a neighbor.
-pub(crate) fn sub_attributes(d: &Diagram, attr: ElementId, parent: ElementId) -> Vec<&Element> {
-    attributes_of(d, attr)
+pub(crate) fn sub_attributes(
+    diagram: &Diagram,
+    attr: ElementId,
+    parent: ElementId,
+) -> Vec<&Element> {
+    attributes_of(diagram, attr)
         .into_iter()
         .filter(|e| e.id != parent)
         .collect()
 }
 
 /// True when `e` is connected to a specialization or union triangle and is not its general entity.
-pub(crate) fn is_subtype(d: &Diagram, e: ElementId) -> bool {
-    d.neighbors(e).into_iter().any(|n| {
+pub(crate) fn is_subtype(diagram: &Diagram, element_id: ElementId) -> bool {
+    diagram.neighbors(element_id).into_iter().any(|n| {
         matches!(
-            kind_of(d, Some(n)),
+            kind_of(diagram, Some(n)),
             Some(ElementKind::Specialization(_) | ElementKind::Union(_))
-        ) && d.triangle_general(n) != Some(e)
+        ) && diagram.triangle_general(n) != Some(element_id)
     })
 }
 
 /// Quoted names of `ids` joined into a localized list, for messages.
-pub(super) fn names(d: &Diagram, ids: &[ElementId]) -> String {
+pub(super) fn names(diagram: &Diagram, ids: &[ElementId]) -> String {
     let v: Vec<String> = ids
         .iter()
-        .map(|i| quoted(d.get(*i).map_or("", |e| e.text.as_str())))
+        .map(|i| quoted(diagram.get(*i).map_or("", |e| e.text.as_str())))
         .collect();
     join_pt(&v)
 }
@@ -79,9 +84,9 @@ pub(super) fn duplicates<'a>(
 ) -> Vec<Vec<ElementId>> {
     let mut groups: BTreeMap<String, Vec<ElementId>> = BTreeMap::new();
     for (id, name) in items {
-        let k = text::key(name);
-        if !k.is_empty() {
-            groups.entry(k).or_default().push(id);
+        let text = text::key(name);
+        if !text.is_empty() {
+            groups.entry(text).or_default().push(id);
         }
     }
     let mut v: Vec<Vec<ElementId>> = groups.into_values().filter(|g| g.len() > 1).collect();

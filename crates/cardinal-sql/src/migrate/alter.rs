@@ -26,7 +26,13 @@ use crate::Dialect;
 /// and on SQL Server also a primary or unique key, that involves a column whose type or
 /// complement changes is dropped before the alteration and re-created after it,
 /// because the databases refuse to alter such columns in place.
-pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx, out: &mut Out) {
+pub(super) fn alter_script(
+    changes: &[Change],
+    analysis: &Analysis,
+    co: &Ctx,
+    cn: &Ctx,
+    out: &mut Out,
+) {
     let (removed, added, renamed, per) = group(changes);
     let (old, new) = (co.diagram, cn.diagram);
 
@@ -44,21 +50,23 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
         })
         .collect();
     let mut temp: Vec<(TablePair, usize, usize)> = Vec::new();
-    for p in &a.pairs {
+    for p in &analysis.pairs {
         for &(oi, ni) in &p.cons {
-            let c = &p.nt.constraints[ni];
-            let own = c
+            let constraint = &p.nt.constraints[ni];
+            let own = constraint
                 .fields
                 .iter()
                 .any(|&i| changed_cols.contains(&(p.new.id, i)));
-            let referenced = c.kind == ConstraintKind::ForeignKey
-                && c.references.is_some_and(|r| {
-                    c.referenced_fields
+            let referenced = constraint.kind == ConstraintKind::ForeignKey
+                && constraint.references.is_some_and(|r| {
+                    constraint
+                        .referenced_fields
                         .iter()
                         .any(|&i| changed_cols.contains(&(r, i)))
                 });
-            let keys_too = cn.d == Dialect::SqlServer && c.kind != ConstraintKind::ForeignKey;
-            if (c.kind == ConstraintKind::ForeignKey || keys_too) && (own || referenced) {
+            let keys_too =
+                cn.dialect == Dialect::SqlServer && constraint.kind != ConstraintKind::ForeignKey;
+            if (constraint.kind == ConstraintKind::ForeignKey || keys_too) && (own || referenced) {
                 temp.push((p.ids(), oi, ni));
             }
         }
@@ -120,15 +128,15 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
     for (p, cc) in &per {
         let Some((e, t)) = table_of(p) else { continue };
         for name in &cc.adds {
-            if let Some((_, f)) = field_named(t, name) {
-                let s = add_column(cn, e, f, &mut out.problems);
-                out.stmts.push(s);
+            if let Some((_, field)) = field_named(t, name) {
+                let text = add_column(cn, e, field, &mut out.problems);
+                out.stmts.push(text);
             }
         }
     }
     for (p, cc) in &per {
         let Some((e, t)) = table_of(p) else { continue };
-        let pair = a.pair_by_new(p.new);
+        let pair = analysis.pair_by_new(p.new);
         for (name, (ty, comp)) in &cc.alters {
             let Some((j, nf)) = field_named(t, name) else {
                 continue;
@@ -176,9 +184,11 @@ pub(super) fn alter_script(changes: &[Change], a: &Analysis, co: &Ctx, cn: &Ctx,
             out.stmts.push(add_key(cn, e, t, c));
         }
     }
-    for (p, ni) in &key_adds {
-        if let Some((e, Some(t), c)) = new_cons(p, *ni).filter(|x| is_fk(x.2)) {
-            let s = add_fk(cn, e, t, *ni, c, &mut out.problems);
+    for (table_pair, ni) in &key_adds {
+        if let Some((element, Some(table), constraint)) =
+            new_cons(table_pair, *ni).filter(|x| is_fk(x.2))
+        {
+            let s = add_fk(cn, element, table, *ni, constraint, &mut out.problems);
             out.stmts.extend(s);
         }
     }

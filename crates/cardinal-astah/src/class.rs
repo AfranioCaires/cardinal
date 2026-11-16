@@ -26,8 +26,8 @@ struct Show {
 }
 
 /// A boolean display option: the presentation field when present, otherwise `default`.
-fn flag(p: Obj, field: &str, default: bool) -> bool {
-    p.bool_field(field).unwrap_or(default)
+fn flag(object: Obj, field: &str, default: bool) -> bool {
+    object.bool_field(field).unwrap_or(default)
 }
 
 /// A boolean diagram-wide display option from the diagram's `styleMap`.
@@ -36,52 +36,52 @@ fn diagram_flag(diagram: Obj, key: &str, default: bool) -> bool {
 }
 
 impl Show {
-    fn of(p: Obj, diagram: Obj) -> Self {
+    fn of(object: Obj, diagram: Obj) -> Self {
         Self {
-            attributes: flag(p, "allAttributeVisibility", true)
+            attributes: flag(object, "allAttributeVisibility", true)
                 && diagram_flag(diagram, "attribute.compartment.visibility", true),
-            operations: flag(p, "allOperationVisibility", true)
+            operations: flag(object, "allOperationVisibility", true)
                 && diagram_flag(diagram, "operation.compartment.visibility", true),
-            literals: flag(p, "allEnumerationLiteralVisibility", true)
+            literals: flag(object, "allEnumerationLiteralVisibility", true)
                 && diagram_flag(diagram, "enum.literal.compartment.visibility", true),
-            visibility: flag(p, "visibilityKindVisibility", true),
-            attribute_type: flag(p, "attributeTypeVisibility", true)
+            visibility: flag(object, "visibilityKindVisibility", true),
+            attribute_type: flag(object, "attributeTypeVisibility", true)
                 && diagram_flag(diagram, "attribute.type.visibility", true),
-            initial_value: flag(p, "attributeInitValueVisibility", true)
+            initial_value: flag(object, "attributeInitValueVisibility", true)
                 && diagram_flag(diagram, "attribute.initial.value.visibility", true),
-            parameters: flag(p, "parameterVisibility", true),
-            parameter_type: flag(p, "parameterTypeVisibility", true)
+            parameters: flag(object, "parameterVisibility", true),
+            parameter_type: flag(object, "parameterTypeVisibility", true)
                 && diagram_flag(diagram, "operation.parameter.type.visibility", true),
-            return_type: flag(p, "returnTypeVisibility", true)
+            return_type: flag(object, "returnTypeVisibility", true)
                 && diagram_flag(diagram, "operation.return.type.visibility", true),
-            stereotypes: flag(p, "stereotypeVisibility", true)
+            stereotypes: flag(object, "stereotypeVisibility", true)
                 && diagram_flag(diagram, "class.stereotype.visibility", true),
         }
     }
 }
 
 /// Whether the diagram shows members with visibility `v` (`+`, `-`, `#`, `~`) of the given feature kind (`attribute` or `operation`).
-fn visible(diagram: Obj, feature: &str, v: &str) -> bool {
-    let Some(level) = build::visibility_name(v) else {
+fn visible(diagram: Obj, feature: &str, text: &str) -> bool {
+    let Some(level) = build::visibility_name(text) else {
         return true;
     };
     diagram_flag(diagram, &format!("{level}.{feature}.visibility"), true)
 }
 
 /// Ids of the members this presentation hides one by one (`invisibleFeatures`).
-fn hidden(p: Obj<'_>) -> Vec<&str> {
-    list(p, "invisibleFeatures")
+fn hidden(object: Obj<'_>) -> Vec<&str> {
+    list(object, "invisibleFeatures")
         .into_iter()
         .filter_map(|f| f.str_field("id"))
         .collect()
 }
 
-fn is_static(o: Obj) -> bool {
-    kind(o, "ownerScope") == "classifier"
+fn is_static(object: Obj) -> bool {
+    kind(object, "ownerScope") == "classifier"
 }
 
 /// What `show` lets a member line show of a part.
-fn shown<'a>(on: bool, part: &'a str) -> &'a str {
+fn shown(on: bool, part: &str) -> &str {
     if on {
         part
     } else {
@@ -90,25 +90,28 @@ fn shown<'a>(on: bool, part: &'a str) -> &'a str {
 }
 
 /// One attribute line, such as `- id: Int [0..1] = 0`.
-fn attribute(a: Obj, show: &Show) -> String {
-    let stereotypes = stereotypes(a).join(", ");
+fn attribute(object: Obj, show: &Show) -> String {
+    let stereotypes = stereotypes(object).join(", ");
     build::attribute_text(&build::Attribute {
         stereotypes: shown(show.stereotypes, &stereotypes),
-        visibility: shown(show.visibility, visibility(a)),
+        visibility: shown(show.visibility, visibility(object)),
         derived: false,
-        name: name(a),
-        type_name: shown(show.attribute_type, type_name(a)),
-        multiplicity: &multiplicity(a),
-        default: shown(show.initial_value, model::text(a, "initialValue").trim()),
-        is_static: is_static(a),
-        read_only: kind(a, "changeable") == "frozen",
+        name: name(object),
+        type_name: shown(show.attribute_type, type_name(object)),
+        multiplicity: &multiplicity(object),
+        default: shown(
+            show.initial_value,
+            model::text(object, "initialValue").trim(),
+        ),
+        is_static: is_static(object),
+        read_only: kind(object, "changeable") == "frozen",
     })
 }
 
 /// One operation line, such as `+ total(items: List): Money`.
-fn operation(o: Obj, show: &Show) -> String {
-    let stereotypes = stereotypes(o).join(", ");
-    let (ret, args): (Vec<Obj>, Vec<Obj>) = list(o, "parameter")
+fn operation(object: Obj, show: &Show) -> String {
+    let stereotypes = stereotypes(object).join(", ");
+    let (ret, args): (Vec<Obj>, Vec<Obj>) = list(object, "parameter")
         .into_iter()
         .partition(|p| kind(*p, "kind") == "return");
     let parameters = if show.parameters {
@@ -122,29 +125,29 @@ fn operation(o: Obj, show: &Show) -> String {
     } else {
         Vec::new()
     };
-    let r = ret.first().map(|p| type_name(*p)).unwrap_or("");
+    let text = ret.first().map(|p| type_name(*p)).unwrap_or("");
     build::operation_text(&build::Operation {
         stereotypes: shown(show.stereotypes, &stereotypes),
-        visibility: shown(show.visibility, visibility(o)),
-        name: name(o),
+        visibility: shown(show.visibility, visibility(object)),
+        name: name(object),
         parameters,
-        return_type: shown(show.return_type && r != "void", r),
-        is_abstract: o.bool_field("isAbst") == Some(true),
-        is_static: is_static(o),
+        return_type: shown(show.return_type && text != "void", text),
+        is_abstract: object.bool_field("isAbst") == Some(true),
+        is_static: is_static(object),
     })
 }
 
 /// Whether classifier `c` is an enumeration, which lists its literals instead of attributes.
-pub fn is_enumeration(c: Obj) -> bool {
-    stereotypes(c)
+pub fn is_enumeration(object: Obj) -> bool {
+    stereotypes(object)
         .iter()
         .any(|s| s.eq_ignore_ascii_case("enumeration"))
 }
 
 /// Text of the class box presentation `p` of classifier `c` in `diagram`.
-pub fn text(c: Obj, p: Obj, diagram: Obj) -> String {
-    let show = Show::of(p, diagram);
-    let hidden = hidden(p);
+pub fn text(c: Obj, object: Obj, diagram: Obj) -> String {
+    let show = Show::of(object, diagram);
+    let hidden = hidden(object);
     let shown = |f: &Obj| f.str_field("id").is_none_or(|id| !hidden.contains(&id));
     let mut lines: Vec<String> = Vec::new();
     if show.stereotypes {

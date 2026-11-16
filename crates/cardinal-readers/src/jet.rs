@@ -32,7 +32,7 @@ struct Format {
 /// An open database file.
 pub struct Db<'a> {
     bytes: &'a [u8],
-    f: Format,
+    format: Format,
 }
 
 impl<'a> Db<'a> {
@@ -44,12 +44,13 @@ impl<'a> Db<'a> {
         let page = if jet4 { 4096 } else { 2048 };
         Some(Db {
             bytes,
-            f: Format { page, jet4 },
+            format: Format { page, jet4 },
         })
     }
 
     fn page(&self, n: usize) -> Option<&'a [u8]> {
-        self.bytes.get(n * self.f.page..(n + 1) * self.f.page)
+        self.bytes
+            .get(n * self.format.page..(n + 1) * self.format.page)
     }
 
     /// The user tables and the page holding each one's definition.
@@ -65,9 +66,9 @@ impl<'a> Db<'a> {
             .iter()
             .filter(|r| r.get(ty).and_then(Value::int) == Some(1))
             .filter_map(|r| {
-                let n = r.get(name)?.text()?;
+                let text = r.get(name)?.text()?;
                 let page = (r.get(id)?.int()? & 0x00ff_ffff) as usize;
-                Some((n, page))
+                Some((text, page))
             })
             .collect()
     }
@@ -91,16 +92,16 @@ impl<'a> Db<'a> {
         let mut next = le32(first, 4) as usize;
         let mut hops = 0;
         while next != 0 && hops < 256 {
-            let p = self.page(next)?;
-            buf.extend_from_slice(&p[8..]);
-            next = le32(p, 4) as usize;
+            let bytes = self.page(next)?;
+            buf.extend_from_slice(&bytes[8..]);
+            next = le32(bytes, 4) as usize;
             hops += 1;
         }
         Some(buf)
     }
 
     fn columns(&self, def: &[u8]) -> Option<Vec<Column>> {
-        let j4 = self.f.jet4;
+        let j4 = self.format.jet4;
         let (num_cols_at, ridx_at, cols_start, ridx_size, entry) = if j4 {
             (45, 51, 63, 12, 25)
         } else {
@@ -111,15 +112,27 @@ impl<'a> Db<'a> {
         let mut at = cols_start + num_ridx * ridx_size;
         let mut cols = Vec::with_capacity(num_cols);
         for _ in 0..num_cols {
-            let e = def.get(at..at + entry)?;
+            let bytes = def.get(at..at + entry)?;
             let (num, var, flags, fixed_off, len) = if j4 {
-                (le16(e, 5), le16(e, 7), e[15], le16(e, 21), le16(e, 23))
+                (
+                    le16(bytes, 5),
+                    le16(bytes, 7),
+                    bytes[15],
+                    le16(bytes, 21),
+                    le16(bytes, 23),
+                )
             } else {
-                (le16(e, 1), le16(e, 3), e[13], le16(e, 14), le16(e, 16))
+                (
+                    le16(bytes, 1),
+                    le16(bytes, 3),
+                    bytes[13],
+                    le16(bytes, 14),
+                    le16(bytes, 16),
+                )
             };
             cols.push(Column {
                 name: String::new(),
-                ty: e[0],
+                ty: bytes[0],
                 num: num as usize,
                 var_index: var as usize,
                 fixed_offset: fixed_off as usize,
@@ -148,20 +161,20 @@ impl<'a> Db<'a> {
         let def = self.definition(tdef)?;
         let cols = self.columns(&def)?;
         let mut rows = Vec::new();
-        let pages = self.bytes.len() / self.f.page;
+        let pages = self.bytes.len() / self.format.page;
         for n in 1..pages {
-            let Some(p) = self.page(n) else { break };
-            if p[0] != 0x01 || le32(p, 4) as usize != tdef {
+            let Some(bytes) = self.page(n) else { break };
+            if bytes[0] != 0x01 || le32(bytes, 4) as usize != tdef {
                 continue;
             }
-            let (count_at, first) = if self.f.jet4 { (12, 14) } else { (8, 10) };
-            let count = le16(p, count_at) as usize;
+            let (count_at, first) = if self.format.jet4 { (12, 14) } else { (8, 10) };
+            let count = le16(bytes, count_at) as usize;
             for i in 0..count {
-                let off = le16(p, first + 2 * i);
+                let off = le16(bytes, first + 2 * i);
                 if off & 0x8000 != 0 {
                     continue;
                 }
-                let Some((pg, start, end)) = self.row_bounds(p, n, i, first) else {
+                let Some((pg, start, end)) = self.row_bounds(bytes, n, i, first) else {
                     continue;
                 };
                 if off & 0x4000 != 0 {
@@ -192,28 +205,28 @@ impl<'a> Db<'a> {
     /// The start and inclusive end of row `i` of data page `p`.
     fn row_bounds(
         &self,
-        p: &'a [u8],
+        bytes: &'a [u8],
         _n: usize,
         i: usize,
         first: usize,
     ) -> Option<(&'a [u8], usize, usize)> {
-        let start = (le16(p, first + 2 * i) & 0x1fff) as usize;
+        let start = (le16(bytes, first + 2 * i) & 0x1fff) as usize;
         let end = if i == 0 {
-            self.f.page - 1
+            self.format.page - 1
         } else {
-            ((le16(p, first + 2 * (i - 1)) & 0x1fff) as usize).checked_sub(1)?
+            ((le16(bytes, first + 2 * (i - 1)) & 0x1fff) as usize).checked_sub(1)?
         };
-        (start <= end && end < p.len()).then_some((p, start, end))
+        (start <= end && end < bytes.len()).then_some((bytes, start, end))
     }
 
     fn row_at(&self, page: usize, row: usize) -> Option<(&'a [u8], usize, usize)> {
-        let p = self.page(page)?;
-        let first = if self.f.jet4 { 14 } else { 10 };
-        self.row_bounds(p, page, row, first)
+        let bytes = self.page(page)?;
+        let first = if self.format.jet4 { 14 } else { 10 };
+        self.row_bounds(bytes, page, row, first)
     }
 
     fn crack(&self, pg: &[u8], start: usize, end: usize, cols: &[Column]) -> Option<Vec<Value>> {
-        let j4 = self.f.jet4;
+        let j4 = self.format.jet4;
         let row_cols = if j4 {
             le16(pg, start) as usize
         } else {
@@ -274,18 +287,19 @@ impl<'a> Db<'a> {
         Some(out)
     }
 
-    fn value(&self, ty: u8, d: &[u8]) -> Value {
+    fn value(&self, ty: u8, bytes: &[u8]) -> Value {
         match ty {
-            0x02 => Value::Int(d.first().copied().unwrap_or(0) as i64),
-            0x03 => Value::Int(le16(d, 0) as i16 as i64),
-            0x04 => Value::Int(le32(d, 0) as i32 as i64),
+            0x02 => Value::Int(bytes.first().copied().unwrap_or(0) as i64),
+            0x03 => Value::Int(le16(bytes, 0) as i16 as i64),
+            0x04 => Value::Int(le32(bytes, 0) as i32 as i64),
             0x06 => Value::Real(
-                d.get(0..4)
+                bytes
+                    .get(0..4)
                     .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     as f64,
             ),
             0x05 | 0x07 | 0x08 => {
-                let b: [u8; 8] = d
+                let b: [u8; 8] = bytes
                     .get(0..8)
                     .and_then(|b| b.try_into().ok())
                     .unwrap_or([0; 8]);
@@ -295,15 +309,15 @@ impl<'a> Db<'a> {
                     Value::Real(f64::from_le_bytes(b))
                 }
             }
-            0x0A => Value::Text(self.text(d)),
-            0x0C => Value::Text(self.text(&self.long_value(d))),
-            0x0B | 0x09 | 0x0F => Value::Blob(d.to_vec()),
-            _ => Value::Blob(d.to_vec()),
+            0x0A => Value::Text(self.text(bytes)),
+            0x0C => Value::Text(self.text(&self.long_value(bytes))),
+            0x0B | 0x09 | 0x0F => Value::Blob(bytes.to_vec()),
+            _ => Value::Blob(bytes.to_vec()),
         }
     }
 
     fn text(&self, d: &[u8]) -> String {
-        if !self.f.jet4 {
+        if !self.format.jet4 {
             return cp1252(d);
         }
         if d.starts_with(&[0xff, 0xfe]) {
@@ -336,16 +350,16 @@ impl<'a> Db<'a> {
     }
 
     /// The bytes of a memo or OLE field: inline, on one long value page, or chained across several.
-    fn long_value(&self, d: &[u8]) -> Vec<u8> {
-        if d.len() < 12 {
+    fn long_value(&self, bytes: &[u8]) -> Vec<u8> {
+        if bytes.len() < 12 {
             return Vec::new();
         }
-        let head = le32(d, 0);
+        let head = le32(bytes, 0);
         let len = (head & 0x3fff_ffff) as usize;
         if head & 0x8000_0000 != 0 {
-            return d[12..].iter().take(len).copied().collect();
+            return bytes[12..].iter().take(len).copied().collect();
         }
-        let (mut row, mut page) = (d[4] as usize, le24(d, 5) as usize);
+        let (mut row, mut page) = (bytes[4] as usize, le24(bytes, 5) as usize);
         let mut out = Vec::new();
         if head & 0x4000_0000 != 0 {
             if let Some((p, s, e)) = self.row_at(page, row) {
@@ -355,10 +369,10 @@ impl<'a> Db<'a> {
         }
         let mut hops = 0;
         while page != 0 && out.len() < len && hops < 100_000 {
-            let Some((p, s, e)) = self.row_at(page, row) else {
+            let Some((bytes, s, e)) = self.row_at(page, row) else {
                 break;
             };
-            let chunk = &p[s..=e];
+            let chunk = &bytes[s..=e];
             if chunk.len() < 4 {
                 break;
             }
@@ -372,24 +386,29 @@ impl<'a> Db<'a> {
     }
 }
 
-fn le16(p: &[u8], at: usize) -> u16 {
-    p.get(at..at + 2)
+fn le16(bytes: &[u8], at: usize) -> u16 {
+    bytes
+        .get(at..at + 2)
         .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
 }
 
-fn le24(p: &[u8], at: usize) -> u32 {
-    p.get(at..at + 3)
+fn le24(bytes: &[u8], at: usize) -> u32 {
+    bytes
+        .get(at..at + 3)
         .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], 0]))
 }
 
-fn le32(p: &[u8], at: usize) -> u32 {
-    p.get(at..at + 4)
+fn le32(bytes: &[u8], at: usize) -> u32 {
+    bytes
+        .get(at..at + 4)
         .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 fn utf16(raw: &[u8]) -> String {
     let units: Vec<u16> = raw
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
     String::from_utf16_lossy(&units)

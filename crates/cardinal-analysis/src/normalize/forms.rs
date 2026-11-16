@@ -106,14 +106,18 @@ pub fn normal_form_with_limit(
         if is_superkey(&f.lhs, attrs, fds) {
             continue;
         }
-        let Some(a) = f.rhs.iter().next() else {
+        let Some(text) = f.rhs.iter().next() else {
             continue;
         };
-        if prime.contains(a) {
+        if prime.contains(text) {
             bcnf.push(Violation {
                 fd: f.clone(),
                 breaks: NormalForm::Bcnf,
-                explanation: tr!("analysis.normalize.explain_bcnf", lhs = s(&f.lhs), attr = a),
+                explanation: tr!(
+                    "analysis.normalize.explain_bcnf",
+                    lhs = s(&f.lhs),
+                    attr = text
+                ),
             });
             continue;
         }
@@ -125,7 +129,7 @@ pub fn normal_form_with_limit(
             breaks: NormalForm::Third,
             explanation: tr!(
                 "analysis.normalize.explain_transitive",
-                attr = a,
+                attr = text,
                 lhs = s(&f.lhs)
             ),
         });

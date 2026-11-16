@@ -10,9 +10,9 @@ use crate::*;
 /// Each level gets its own column, or its own row when the diagram's [`cardinal_core::extra::TREE_DIRECTION`] is `down`; children keep their current order
 /// and sit side by side, and every parent is centered on its children. Nodes without a parent each start a tree,
 /// placed one after another. The drawing keeps its top-left corner, and lines are reset afterwards.
-pub(crate) fn layout_tree(d: &mut Diagram) {
-    let horizontal = !cardinal_core::extra::tree_down(&d.extra);
-    let nodes: Vec<ElementId> = d
+pub(crate) fn layout_tree(diagram: &mut Diagram) {
+    let horizontal = !cardinal_core::extra::tree_down(&diagram.extra);
+    let nodes: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| is_node(e))
@@ -20,13 +20,13 @@ pub(crate) fn layout_tree(d: &mut Diagram) {
         .collect();
     let Some(origin) = nodes
         .iter()
-        .filter_map(|id| d.get(*id))
+        .filter_map(|id| diagram.get(*id))
         .map(|e| Point::new(e.bounds.x, e.bounds.y))
         .reduce(|a, b| Point::new(a.x.min(b.x), a.y.min(b.y)))
     else {
         return;
     };
-    let tree = Tree::of(d, &nodes, horizontal);
+    let tree = Tree::of(diagram, &nodes, horizontal);
     let gaps = Gaps {
         sibling: [H_GAP, H_GAP / 2.0][horizontal as usize],
         level: V_GAP,
@@ -38,12 +38,12 @@ pub(crate) fn layout_tree(d: &mut Diagram) {
         .copied()
         .reduce(|a, b| Point::new(a.x.min(b.x), a.y.min(b.y)))
         .unwrap_or(origin);
-    for (id, p) in at {
-        let x = snap(origin.x, GRID) + snap(p.x - min.x, GRID);
-        let y = snap(origin.y, GRID) + snap(p.y - min.y, GRID);
-        place(d, id, Point::new(x, y));
+    for (id, point) in at {
+        let x = snap(origin.x, GRID) + snap(point.x - min.x, GRID);
+        let y = snap(origin.y, GRID) + snap(point.y - min.y, GRID);
+        place(diagram, id, Point::new(x, y));
     }
-    reset_lines(d);
+    reset_lines(diagram);
 }
 
 /// Spaces between trees' nodes.
@@ -66,11 +66,11 @@ struct Tree {
 impl Tree {
     /// The forest drawn by the lines between `nodes` of `d`. A node keeps the first parent found; lines that would
     /// close a cycle are ignored. Siblings and roots are ordered by where they are now along the breadth axis.
-    fn of(d: &Diagram, nodes: &[ElementId], horizontal: bool) -> Tree {
+    fn of(diagram: &Diagram, nodes: &[ElementId], horizontal: bool) -> Tree {
         let set: HashSet<ElementId> = nodes.iter().copied().collect();
         let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
-        for l in d.elements.iter().filter_map(|e| e.line()) {
-            let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+        for l in diagram.elements.iter().filter_map(|e| e.line()) {
+            let (Some(a), Some(b)) = (l.a.element, l.line_end.element) else {
                 continue;
             };
             let known = set.contains(&a) && set.contains(&b) && a != b;
@@ -79,8 +79,11 @@ impl Tree {
             }
         }
         let key = |id: &ElementId| {
-            let c = d.get(*id).map(|e| e.bounds.center()).unwrap_or_default();
-            ([c.x, c.y][horizontal as usize], *id)
+            let point = diagram
+                .get(*id)
+                .map(|e| e.bounds.center())
+                .unwrap_or_default();
+            ([point.x, point.y][horizontal as usize], *id)
         };
         let order = |v: &mut Vec<ElementId>| {
             v.sort_by(|a, b| {
@@ -89,8 +92,8 @@ impl Tree {
             })
         };
         let mut children: HashMap<ElementId, Vec<ElementId>> = HashMap::new();
-        for (child, p) in &parent {
-            children.entry(*p).or_default().push(*child);
+        for (child, element_id) in &parent {
+            children.entry(*element_id).or_default().push(*child);
         }
         children.values_mut().for_each(order);
         let mut roots: Vec<ElementId> = nodes
@@ -102,7 +105,7 @@ impl Tree {
         let size = nodes
             .iter()
             .map(|id| {
-                let (w, h) = d.get(*id).map(node_size).unwrap_or((1.0, 1.0));
+                let (w, h) = diagram.get(*id).map(node_size).unwrap_or((1.0, 1.0));
                 (*id, [(w, h), (h, w)][horizontal as usize])
             })
             .collect();
@@ -163,9 +166,9 @@ impl Tree {
             let (breadth, _) = self.size[&id];
             let along = c - breadth / 2.0;
             let across = level_at[depth_of[&id]];
-            let p =
+            let point =
                 [Point::new(along, across), Point::new(across, along)][self.horizontal as usize];
-            at.insert(id, p);
+            at.insert(id, point);
         }
     }
 
@@ -198,13 +201,13 @@ impl Tree {
 }
 
 /// Whether `a` is `b` or one of its ancestors under `parent`.
-fn ancestor(parent: &HashMap<ElementId, ElementId>, a: ElementId, b: ElementId) -> bool {
-    let mut at = Some(b);
-    while let Some(x) = at {
-        if x == a {
+fn ancestor(parent: &HashMap<ElementId, ElementId>, a: ElementId, element_id: ElementId) -> bool {
+    let mut at = Some(element_id);
+    while let Some(element_id) = at {
+        if element_id == a {
             return true;
         }
-        at = parent.get(&x).copied();
+        at = parent.get(&element_id).copied();
     }
     false
 }

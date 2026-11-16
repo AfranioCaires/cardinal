@@ -13,20 +13,20 @@ enum Node {
 /// A state machine in the `stateDiagram-v2` syntax that Mermaid and PlantUML both accept: named states
 /// declared with their label, choice and fork pseudo-states with their stereotype, and one
 /// `from --> to : text` line per transition, with `[*]` for the initial and final states.
-pub(super) fn write(d: &Diagram, dialect: Dialect) -> String {
-    let named: Vec<&Element> = shapes_drawn(d, |g| {
+pub(super) fn write(diagram: &Diagram, dialect: Dialect) -> String {
+    let named: Vec<&Element> = shapes_drawn(diagram, |g| {
         matches!(g, Glyph::Rounded | Glyph::Diamond | Glyph::Bar)
     })
     .collect();
-    let ids = idents(named.iter().copied(), |e| match glyph_in(d, e) {
+    let ids = idents(named.iter().copied(), |e| match glyph_in(diagram, e) {
         Some(Glyph::Diamond) => "choice",
         Some(Glyph::Bar) => "fork",
         _ => e.text.trim(),
     });
-    let mut out = dialect.header(d, "stateDiagram-v2");
+    let mut out = dialect.header(diagram, "stateDiagram-v2");
     for e in &named {
         let id = &ids[&e.id];
-        match glyph_in(d, e) {
+        match glyph_in(diagram, e) {
             Some(Glyph::Diamond) => out.push_str(&format!("    state {id} <<choice>>\n")),
             Some(Glyph::Bar) => out.push_str(&format!("    state {id} <<fork>>\n")),
             _ => out.push_str(&format!("    state \"{}\" as {id}\n", safe_line(&e.text))),
@@ -36,8 +36,9 @@ pub(super) fn write(d: &Diagram, dialect: Dialect) -> String {
         if let Some(name) = ids.get(&id) {
             return Some(Node::Named(name.clone()));
         }
-        d.get(id)
-            .and_then(|e| glyph_in(d, e))
+        diagram
+            .get(id)
+            .and_then(|e| glyph_in(diagram, e))
             .filter(|g| matches!(g, Glyph::Dot | Glyph::Bullseye))
             .map(|_| Node::Terminal)
     };
@@ -45,8 +46,8 @@ pub(super) fn write(d: &Diagram, dialect: Dialect) -> String {
         Node::Terminal => "[*]".to_string(),
         Node::Named(s) => s,
     };
-    for link in Link::all(d) {
-        let (Some(a), Some(b)) = (node(link.a), node(link.b)) else {
+    for link in Link::all(diagram) {
+        let (Some(a), Some(b)) = (node(link.a), node(link.element_id)) else {
             continue;
         };
         let label = link.text().map(|t| format!(" : {t}")).unwrap_or_default();

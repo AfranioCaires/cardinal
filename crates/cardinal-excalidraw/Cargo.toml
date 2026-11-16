@@ -10,3 +10,6 @@ cardinal-core.workspace = true
 cardinal-i18n.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[lints]
+workspace = true

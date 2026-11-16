@@ -13,7 +13,7 @@ const INTERVALS: [u32; 4] = [10, 20, 60, 300];
 
 /// A labelled control, with an optional line of explanation under the label.
 fn field(
-    t: &Tokens,
+    tokens: &Tokens,
     label: &'static str,
     hint: Option<&'static str>,
     control: AnyElement,
@@ -27,9 +27,12 @@ fn field(
                 .flex()
                 .flex_col()
                 .child(div().text_size(px(12.5)).child(label))
-                .children(
-                    hint.map(|h| div().text_size(px(11.5)).text_color(t.text_muted).child(h)),
-                ),
+                .children(hint.map(|h| {
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(tokens.text_muted)
+                        .child(h)
+                })),
         )
         .child(control)
         .into_any_element()
@@ -56,7 +59,7 @@ fn interval_label(secs: u32) -> String {
 impl Workspace {
     pub(super) fn settings_appearance(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         run: &Runner,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -64,7 +67,7 @@ impl Workspace {
         let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
         let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
         let r = run.clone();
-        let mode = ui::segmented(t, "settings-mode", &modes, mode_at, move |i, w, cx| {
+        let mode = ui::segmented(tokens, "settings-mode", &modes, mode_at, move |i, w, cx| {
             r(Cmd::Mode(Mode::ALL[i]), w, cx)
         });
 
@@ -74,9 +77,13 @@ impl Workspace {
             .position(|f| f.id == look.family)
             .unwrap_or(0);
         let r = run.clone();
-        let family = ui::segmented(t, "settings-family", &names, fam_at, move |i, w, cx| {
-            r(Cmd::Family(FAMILIES[i].id), w, cx)
-        });
+        let family = ui::segmented(
+            tokens,
+            "settings-family",
+            &names,
+            fam_at,
+            move |i, w, cx| r(Cmd::Family(FAMILIES[i].id), w, cx),
+        );
 
         let current = look.accent_def().id;
         let accents: Vec<_> = look
@@ -85,7 +92,7 @@ impl Workspace {
             .iter()
             .map(|a| {
                 let id = a.id;
-                let c = gpui::rgb(if t.dark {
+                let color = gpui::rgb(if tokens.dark {
                     a.dark.accent
                 } else {
                     a.light.accent
@@ -101,7 +108,7 @@ impl Workspace {
                     .rounded_full()
                     .border_2()
                     .border_color(if on {
-                        c
+                        color
                     } else {
                         gpui::transparent_black().into()
                     })
@@ -110,20 +117,20 @@ impl Workspace {
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.set_accent(id, window, cx)),
                     )
-                    .child(div().size(px(18.0)).rounded_full().bg(c))
+                    .child(div().size(px(18.0)).rounded_full().bg(color))
             })
             .collect();
 
-        let background = self.background_picker(t, "settings-bg", cx);
+        let background = self.background_picker(tokens, "settings-bg", cx);
 
         div()
             .flex()
             .flex_col()
             .gap(px(18.0))
-            .child(field(t, tr!("settings.mode"), None, mode))
-            .child(field(t, tr!("settings.family"), None, family))
+            .child(field(tokens, tr!("settings.mode"), None, mode))
+            .child(field(tokens, tr!("settings.family"), None, family))
             .child(field(
-                t,
+                tokens,
                 tr!("settings.accent"),
                 None,
                 div()
@@ -133,7 +140,7 @@ impl Workspace {
                     .into_any_element(),
             ))
             .child(field(
-                t,
+                tokens,
                 tr!("settings.background"),
                 Some(tr!("settings.background_hint")),
                 background,
@@ -143,13 +150,13 @@ impl Workspace {
 
     pub(super) fn settings_editing(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         run: &Runner,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let switch = |id: &'static str, label: &'static str, on: bool, cmd: Cmd| {
             let r = run.clone();
-            ui::toggle(t, id, label, on, true, move |_, w, cx| {
+            ui::toggle(tokens, id, label, on, true, move |_, w, cx| {
                 r(cmd.clone(), w, cx)
             })
         };
@@ -181,29 +188,31 @@ impl Workspace {
                 ],
             ))
             .child(field(
-                t,
+                tokens,
                 tr!("settings.rail"),
                 Some(tr!("settings.rail_hint")),
-                self.rail_mode_picker(t, "settings-rail", cx),
+                self.rail_mode_picker(tokens, "settings-rail", cx),
             ))
             .into_any_element()
     }
 
-    pub(super) fn settings_files(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_files(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let on = !self.settings.autosave_off;
         let ws = cx.entity().downgrade();
         let toggle = ui::toggle(
-            t,
+            tokens,
             "settings-autosave",
             tr!("settings.autosave"),
             on,
             true,
             move |_, _, cx| {
-                let _ = ws.update(cx, |w, cx| {
-                    w.settings.autosave_off = !w.settings.autosave_off;
-                    w.settings.save();
-                    cx.notify();
-                });
+                if let Some(ws) = ws.upgrade() {
+                    ws.update(cx, |w, cx| {
+                        w.settings.autosave_off = !w.settings.autosave_off;
+                        w.settings.save();
+                        cx.notify();
+                    });
+                }
             },
         );
         let labels: Vec<String> = INTERVALS.iter().map(|s| interval_label(*s)).collect();
@@ -211,12 +220,14 @@ impl Workspace {
         let every = self.settings.autosave_interval();
         let at = INTERVALS.iter().position(|s| *s == every).unwrap_or(1);
         let ws = cx.entity().downgrade();
-        let interval = ui::segmented(t, "settings-interval", &refs, at, move |i, _, cx| {
-            let _ = ws.update(cx, |w, cx| {
-                w.settings.autosave_secs = INTERVALS[i];
-                w.settings.save();
-                cx.notify();
-            });
+        let interval = ui::segmented(tokens, "settings-interval", &refs, at, move |i, _, cx| {
+            if let Some(ws) = ws.upgrade() {
+                ws.update(cx, |w, cx| {
+                    w.settings.autosave_secs = INTERVALS[i];
+                    w.settings.save();
+                    cx.notify();
+                });
+            }
         });
         let recent = self.settings.recent.len();
         div()
@@ -226,14 +237,14 @@ impl Workspace {
             .child(switches(tr!("settings.recovery"), vec![toggle]))
             .when(on, |d| {
                 d.child(field(
-                    t,
+                    tokens,
                     tr!("settings.autosave_every"),
                     Some(tr!("settings.autosave_hint")),
                     interval,
                 ))
             })
             .child(field(
-                t,
+                tokens,
                 tr!("settings.recent"),
                 None,
                 div()
@@ -244,7 +255,7 @@ impl Workspace {
                         div()
                             .flex_1()
                             .text_size(px(12.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(cardinal_i18n::tr_n!(
                                 "settings.recent_count",
                                 recent
@@ -252,7 +263,7 @@ impl Workspace {
                     )
                     .child(
                         ui::button_if(
-                            t,
+                            tokens,
                             "settings-clear-recent",
                             tr!("settings.clear_recent"),
                             Kind::Quiet,
@@ -273,14 +284,14 @@ impl Workspace {
             .into_any_element()
     }
 
-    pub(super) fn settings_general(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let language = self.language_cards(t, cx);
+    pub(super) fn settings_general(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let language = self.language_cards(tokens, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(18.0))
             .child(field(
-                t,
+                tokens,
                 tr!("settings.language"),
                 Some(tr!("settings.language_hint")),
                 language,
@@ -289,18 +300,18 @@ impl Workspace {
     }
 
     /// Version, updates, platform and license; the same content as the about dialog.
-    pub(super) fn settings_about(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_about(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(px(14.0))
-            .child(self.about_header(t))
+            .child(self.about_header(tokens))
             .children(
-                self.about_updates(t, cx)
+                self.about_updates(tokens, cx)
                     .map(|u| div().mx(px(-24.0)).child(u)),
             )
-            .child(self.about_details(t))
-            .child(self.about_links(t, cx))
+            .child(self.about_details(tokens))
+            .child(self.about_links(tokens, cx))
             .into_any_element()
     }
 }

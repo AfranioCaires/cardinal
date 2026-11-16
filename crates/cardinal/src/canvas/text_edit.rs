@@ -28,9 +28,9 @@ pub(crate) struct TextDraft {
 
 /// Whether the label of `e` is written straight on the canvas by a double click: text, ER shapes, table names,
 /// free shapes and the label in the middle of a line. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
-pub(crate) fn editable_in_place(e: &cardinal_core::Element) -> bool {
+pub(crate) fn editable_in_place(element: &cardinal_core::Element) -> bool {
     let kind = matches!(
-        e.kind,
+        element.kind,
         ElementKind::Text
             | ElementKind::Entity
             | ElementKind::AssociativeEntity
@@ -40,7 +40,7 @@ pub(crate) fn editable_in_place(e: &cardinal_core::Element) -> bool {
             | ElementKind::Shape { .. }
             | ElementKind::Line(_)
     );
-    kind && e.picture.is_none() && !cardinal_core::uml::is_class_box(e)
+    kind && element.picture.is_none() && !cardinal_core::uml::is_class_box(element)
 }
 
 /// The point halfway along polyline `pts`, where a line's label is drawn.
@@ -86,13 +86,18 @@ impl Workspace {
     }
 
     /// Starts new bare text with its top left corner at `p`, as Excalidraw's text tool does.
-    pub(crate) fn write_text_at(&mut self, p: Point, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn write_text_at(
+        &mut self,
+        point: Point,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.doc() else { return };
         let draft = TextDraft {
             doc: doc.id,
             model: doc.active_model.clone(),
             size: 12.0,
-            at: p,
+            at: point,
             id: None,
             width: 0.0,
         };
@@ -108,25 +113,25 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(doc) = self.doc() else { return false };
-        let Some(e) = doc
+        let Some(element) = doc
             .diagram
             .get(id)
             .filter(|e| editable_in_place(e) && !e.locked)
         else {
             return false;
         };
-        let size = e.style.font.as_ref().map_or(12.0, |f| f.size);
-        let b = e.bounds;
-        let (at, width, size) = match e.kind {
-            ElementKind::Text => (Point::new(b.x, b.y), b.w, size),
-            ElementKind::Table(_) => (Point::new(b.x, b.y + 2.0), b.w, size),
+        let size = element.style.font.as_ref().map_or(12.0, |f| f.size);
+        let bounds = element.bounds;
+        let (at, width, size) = match element.kind {
+            ElementKind::Text => (Point::new(bounds.x, bounds.y), bounds.w, size),
+            ElementKind::Table(_) => (Point::new(bounds.x, bounds.y + 2.0), bounds.w, size),
             ElementKind::Line(_) => {
-                let mid = halfway(&cardinal_core::layout::drawn_route(&doc.diagram, e));
+                let mid = halfway(&cardinal_core::layout::drawn_route(&doc.diagram, element));
                 (Point::new(mid.x - 90.0, mid.y - 20.0), 180.0, 11.5)
             }
             _ => {
-                let top = b.y + ((b.h - size * 1.5) / 2.0).max(0.0);
-                (Point::new(b.x, top), b.w, size)
+                let top = bounds.y + ((bounds.h - size * 1.5) / 2.0).max(0.0);
+                (Point::new(bounds.x, top), bounds.w, size)
             }
         };
         let draft = TextDraft {
@@ -137,7 +142,7 @@ impl Workspace {
             id: Some(id),
             width,
         };
-        let text = e.text.clone();
+        let text = element.text.clone();
         self.open_text(draft, &text, window, cx);
         true
     }
@@ -202,10 +207,10 @@ impl Workspace {
                         edit::delete(d, &[id]);
                         return;
                     }
-                    if let Some(e) = d.get_mut(id) {
-                        e.set_text(text.clone());
+                    if let Some(element) = d.get_mut(id) {
+                        element.set_text(text.clone());
                         if bare {
-                            fit(e);
+                            fit(element);
                         }
                     }
                 });
@@ -218,7 +223,7 @@ impl Workspace {
     /// The editor of the text being written, over the canvas where the text goes; Escape or a click elsewhere keeps it.
     pub(crate) fn render_text_edit(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let draft = self.panes.text_draft.as_ref()?;
@@ -234,10 +239,10 @@ impl Workspace {
                 .top(px(y))
                 .w(px((draft.width * z).max(MIN_EDITOR_W)))
                 .rounded(px(3.0))
-                .bg(t.sheet)
+                .bg(tokens.sheet)
                 .border_1()
-                .border_color(t.accent)
-                .text_color(t.ink)
+                .border_color(tokens.accent)
+                .text_color(tokens.ink)
                 .text_size(px(draft.size * z))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

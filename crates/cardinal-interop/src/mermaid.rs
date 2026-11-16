@@ -23,20 +23,20 @@ use crate::util::{self, crow_left, crow_right, plain_quote};
 /// entities become boxes with flattened attributes, binary relationships without attributes become a
 /// single labelled line, and n-ary or attributed relationships are reified as boxes.
 /// [`crate::parse_mermaid`] reads this output back.
-pub fn mermaid(d: &Diagram) -> String {
-    if let Some(uml) = crate::uml::mermaid(d) {
+pub fn mermaid(diagram: &Diagram) -> String {
+    if let Some(uml) = crate::uml::mermaid(diagram) {
         return uml;
     }
-    match d.kind {
-        k if !k.is_data() => crate::flowchart(d),
-        DiagramKind::Logical => logical(d),
-        _ => conceptual(d),
+    match diagram.kind {
+        k if !k.is_data() => crate::flowchart(diagram),
+        DiagramKind::Logical => logical(diagram),
+        _ => conceptual(diagram),
     }
 }
 
 /// Writes the optional YAML title front matter and the `erDiagram` keyword.
-fn header(d: &Diagram) -> String {
-    util::mermaid_title(&d.name) + "erDiagram\n"
+fn header(diagram: &Diagram) -> String {
+    util::mermaid_title(&diagram.name) + "erDiagram\n"
 }
 
 /// Renders an entity declaration: the bare id, or `id["label"]` when the label differs.
@@ -63,14 +63,14 @@ pub(crate) fn word(s: &str, fallback: &str) -> String {
             }
         })
         .collect();
-    let w = w.trim_matches('_').to_string();
-    if w.is_empty() {
+    let text = w.trim_matches('_').to_string();
+    if text.is_empty() {
         return fallback.to_string();
     }
-    if w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
-        w
+    if text.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+        text
     } else {
-        format!("_{w}")
+        format!("_{text}")
     }
 }
 
@@ -98,17 +98,17 @@ fn attr_line(out: &mut String, ty: &str, name: &str, keys: &[&str], comment: &st
 }
 
 /// Mermaid body for a logical diagram.
-fn logical(d: &Diagram) -> String {
-    let mut out = header(d);
-    let ids = util::ident_map(graph::tables(d).map(|(e, _)| (e.id, e.text.as_str())));
-    for (e, t) in graph::tables(d) {
+fn logical(diagram: &Diagram) -> String {
+    let mut out = header(diagram);
+    let ids = util::ident_map(graph::tables(diagram).map(|(e, _)| (e.id, e.text.as_str())));
+    for (e, t) in graph::tables(diagram) {
         out.push_str(&format!("    {} {{\n", entity_ref(&ids[&e.id], &e.text)));
-        for (i, f) in t.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
+        for (i, field) in t.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
             let mut keys = Vec::new();
-            if f.primary_key || graph::in_pk(t, i) {
+            if field.primary_key || graph::in_pk(t, i) {
                 keys.push("PK");
             }
-            if f.foreign_key
+            if field.foreign_key
                 || t.constraints
                     .iter()
                     .any(|c| c.kind == ConstraintKind::ForeignKey && c.fields.contains(&i))
@@ -122,13 +122,13 @@ fn logical(d: &Diagram) -> String {
             {
                 keys.push("UK");
             }
-            let comment = graph::describe(&f.dictionary, &f.notes);
-            attr_line(&mut out, &f.data_type, &f.name, &keys, &comment);
+            let comment = graph::describe(&field.dictionary, &field.notes);
+            attr_line(&mut out, &field.data_type, &field.name, &keys, &comment);
         }
         out.push_str("    }\n");
     }
-    for (e, t) in graph::tables(d) {
-        for c in t
+    for (element, table) in graph::tables(diagram) {
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
@@ -136,11 +136,11 @@ fn logical(d: &Diagram) -> String {
             let Some(parent) = c.references.filter(|p| ids.contains_key(p)) else {
                 continue;
             };
-            let (child_card, parent_card) = graph::fk_cards(d, e.id, c);
-            let pk = graph::pk_fields(t);
+            let (child_card, parent_card) = graph::fk_cards(diagram, element.id, c);
+            let pk = graph::pk_fields(table);
             let identifying = !c.fields.is_empty() && c.fields.iter().all(|f| pk.contains(f));
             let label = if c.name.trim().is_empty() {
-                graph::col_names(t, &c.fields).join(", ")
+                graph::col_names(table, &c.fields).join(", ")
             } else {
                 c.name.clone()
             };
@@ -150,7 +150,7 @@ fn logical(d: &Diagram) -> String {
                 crow_left(parent_card),
                 if identifying { "--" } else { ".." },
                 crow_right(child_card),
-                ids[&e.id],
+                ids[&element.id],
                 plain_quote(&label)
             ));
         }
@@ -159,15 +159,15 @@ fn logical(d: &Diagram) -> String {
 }
 
 /// Mermaid body for a conceptual diagram, including specialization and union lines.
-fn conceptual(d: &Diagram) -> String {
-    let mut out = header(d);
+fn conceptual(diagram: &Diagram) -> String {
+    let mut out = header(diagram);
     let mut seen = HashSet::new();
     let mut boxes: Vec<(ElementId, Vec<AttrNode>)> = Vec::new();
     let mut names: Vec<(ElementId, &str)> = Vec::new();
-    for e in d.elements.iter().filter(|e| e.kind.is_entity()) {
+    for e in diagram.elements.iter().filter(|e| e.kind.is_entity()) {
         names.push((e.id, &e.text));
     }
-    for e in d
+    for e in diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Relationship))
@@ -176,21 +176,22 @@ fn conceptual(d: &Diagram) -> String {
     }
     let ids = util::ident_map(names.into_iter());
     let mut attrs_of: HashMap<ElementId, Vec<AttrNode>> = HashMap::new();
-    for e in d
+    for e in diagram
         .elements
         .iter()
         .filter(|e| e.kind.is_entity() || matches!(e.kind, ElementKind::Relationship))
     {
-        attrs_of.insert(e.id, graph::attr_tree(d, e.id, &mut seen));
+        attrs_of.insert(e.id, graph::attr_tree(diagram, e.id, &mut seen));
     }
     let with_attrs: HashSet<ElementId> = attrs_of
         .iter()
         .filter(|(_, a)| !a.is_empty())
         .map(|(id, _)| *id)
         .collect();
-    let reified =
-        |r: &Element| -> bool { graph::legs(d, r.id).len() != 2 || with_attrs.contains(&r.id) };
-    for e in &d.elements {
+    let reified = |r: &Element| -> bool {
+        graph::legs(diagram, r.id).len() != 2 || with_attrs.contains(&r.id)
+    };
+    for e in &diagram.elements {
         let is_box =
             e.kind.is_entity() || (matches!(e.kind, ElementKind::Relationship) && reified(e));
         if !is_box {
@@ -200,7 +201,7 @@ fn conceptual(d: &Diagram) -> String {
         boxes.push((e.id, attrs));
     }
     for (id, attrs) in &boxes {
-        let e = d.get(*id).unwrap();
+        let Some(e) = diagram.get(*id) else { continue };
         out.push_str(&format!("    {} {{\n", entity_ref(&ids[id], &e.text)));
         for a in attrs {
             let mut lv = Vec::new();
@@ -208,15 +209,15 @@ fn conceptual(d: &Diagram) -> String {
             for (path, leaf) in lv {
                 let mut notes = Vec::new();
                 if a.attr.multivalued || leaf.attr.multivalued {
-                    let x = if leaf.attr.multivalued {
+                    let attribute = if leaf.attr.multivalued {
                         leaf.attr
                     } else {
                         a.attr
                     };
                     notes.push(format!(
                         "multivalued ({},{})",
-                        x.card_min.trim(),
-                        x.card_max.trim()
+                        attribute.card_min.trim(),
+                        attribute.card_max.trim()
                     ));
                 }
                 if leaf.attr.optional {
@@ -244,13 +245,13 @@ fn conceptual(d: &Diagram) -> String {
         }
         out.push_str("    }\n");
     }
-    for r in &d.elements {
+    for r in &diagram.elements {
         let is_rel = matches!(r.kind, ElementKind::Relationship);
         let is_assoc = matches!(r.kind, ElementKind::AssociativeEntity);
         if !is_rel && !is_assoc {
             continue;
         }
-        let legs = graph::legs(d, r.id);
+        let legs = graph::legs(diagram, r.id);
         if is_rel && !reified(r) {
             let (a, b) = (&legs[0], &legs[1]);
             out.push_str(&format!(
@@ -284,9 +285,9 @@ fn conceptual(d: &Diagram) -> String {
             ));
         }
     }
-    for (t, s, union) in graph::triangles(d) {
-        let (general, children) = graph::triangle_members(d, t.id);
-        let Some(g) = general.filter(|g| ids.contains_key(g)) else {
+    for (element, s, union) in graph::triangles(diagram) {
+        let (general, children) = graph::triangle_members(diagram, element.id);
+        let Some(element_id) = general.filter(|g| ids.contains_key(g)) else {
             continue;
         };
         let kind = if union { "union" } else { "specialization" };
@@ -303,12 +304,12 @@ fn conceptual(d: &Diagram) -> String {
             if union {
                 out.push_str(&format!(
                     "    {} ||--o| {} : \"{kind} ({flags})\"\n",
-                    ids[c], ids[&g]
+                    ids[c], ids[&element_id]
                 ));
             } else {
                 out.push_str(&format!(
                     "    {} ||--o| {} : \"{kind} ({flags})\"\n",
-                    ids[&g], ids[c]
+                    ids[&element_id], ids[c]
                 ));
             }
         }
@@ -317,8 +318,8 @@ fn conceptual(d: &Diagram) -> String {
 }
 
 /// Relationship label with the participants' roles appended as `name (role / role)`.
-fn rel_label(name: &str, a: &graph::Leg, b: &graph::Leg) -> String {
-    let roles: Vec<&str> = [a.role.as_str(), b.role.as_str()]
+fn rel_label(name: &str, a: &graph::Leg, leg: &graph::Leg) -> String {
+    let roles: Vec<&str> = [a.role.as_str(), leg.role.as_str()]
         .into_iter()
         .filter(|r| !r.is_empty())
         .collect();
@@ -336,17 +337,17 @@ mod tests {
 
     #[test]
     fn conceptual_binary_uses_heuser_sides() {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = edit::create(&mut d, ElementKind::Entity, Point::new(0.0, 0.0));
-        let b = edit::create(&mut d, ElementKind::Entity, Point::new(400.0, 0.0));
-        d.get_mut(a).unwrap().text = "Cliente".into();
-        d.get_mut(b).unwrap().text = "Pedido".into();
-        let made = edit::connect_conceptual(&mut d, a, b).unwrap();
-        d.get_mut(made[0]).unwrap().text = "Faz".into();
-        if let ElementKind::Cardinality(c) = &mut d.get_mut(made[2]).unwrap().kind {
-            c.card = Card::OneOne;
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+        let a = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
+        let element_id = edit::create(&mut diagram, ElementKind::Entity, Point::new(400.0, 0.0));
+        diagram.get_mut(a).unwrap().text = "Cliente".into();
+        diagram.get_mut(element_id).unwrap().text = "Pedido".into();
+        let made = edit::connect_conceptual(&mut diagram, a, element_id).unwrap();
+        diagram.get_mut(made[0]).unwrap().text = "Faz".into();
+        if let ElementKind::Cardinality(card_label) = &mut diagram.get_mut(made[2]).unwrap().kind {
+            card_label.card = Card::OneOne;
         }
-        let m = mermaid(&d);
-        assert!(m.contains("Cliente ||--o{ Pedido : \"Faz\""), "{m}");
+        let text = mermaid(&diagram);
+        assert!(text.contains("Cliente ||--o{ Pedido : \"Faz\""), "{text}");
     }
 }

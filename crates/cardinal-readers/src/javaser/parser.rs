@@ -54,31 +54,31 @@ const MAX_DEPTH: usize = 100_000;
 const PARSE_STACK: usize = 2 << 30;
 
 fn parse_here(bytes: &[u8]) -> Result<Stream> {
-    let mut p = Parser {
+    let mut parser = Parser {
         depth: 0,
         buf: bytes,
         pos: 0,
         nodes: Vec::new(),
         base: 0,
     };
-    if p.u16()? != STREAM_MAGIC {
+    if parser.u16()? != STREAM_MAGIC {
         return Err(SerError::BadMagic);
     }
-    let v = p.u16()?;
+    let v = parser.u16()?;
     if v != STREAM_VERSION {
         return Err(SerError::BadVersion(v));
     }
     let mut contents = Vec::new();
-    while p.pos < p.buf.len() {
-        if p.peek()? == TC_RESET {
-            p.pos += 1;
-            p.reset();
+    while parser.pos < parser.buf.len() {
+        if parser.peek()? == TC_RESET {
+            parser.pos += 1;
+            parser.reset();
             continue;
         }
-        contents.push(p.content()?);
+        contents.push(parser.content()?);
     }
     Ok(Stream {
-        nodes: p.nodes,
+        nodes: parser.nodes,
         contents,
     })
 }
@@ -104,9 +104,9 @@ impl<'a> Parser<'a> {
         if end > self.buf.len() {
             return Err(SerError::Eof(self.pos));
         }
-        let s = &self.buf[self.pos..end];
+        let bytes = &self.buf[self.pos..end];
         self.pos = end;
-        Ok(s)
+        Ok(bytes)
     }
     fn peek(&self) -> Result<u8> {
         self.buf
@@ -114,20 +114,21 @@ impl<'a> Parser<'a> {
             .copied()
             .ok_or(SerError::Eof(self.pos))
     }
+    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+        let pos = self.pos;
+        self.take(N)?.try_into().map_err(|_| SerError::Eof(pos))
+    }
     fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        Ok(u8::from_be_bytes(self.array()?))
     }
     fn u16(&mut self) -> Result<u16> {
-        let b = self.take(2)?;
-        Ok(u16::from_be_bytes([b[0], b[1]]))
+        Ok(u16::from_be_bytes(self.array()?))
     }
     fn i32(&mut self) -> Result<i32> {
-        let b = self.take(4)?;
-        Ok(i32::from_be_bytes(b.try_into().unwrap()))
+        Ok(i32::from_be_bytes(self.array()?))
     }
     fn i64(&mut self) -> Result<i64> {
-        let b = self.take(8)?;
-        Ok(i64::from_be_bytes(b.try_into().unwrap()))
+        Ok(i64::from_be_bytes(self.array()?))
     }
 
     fn utf(&mut self) -> Result<String> {
@@ -195,8 +196,8 @@ impl<'a> Parser<'a> {
             }
             TC_LONGSTRING => {
                 let h = self.new_handle();
-                let s = self.long_utf()?;
-                self.nodes[h.0] = Node::Str(s);
+                let text = self.long_utf()?;
+                self.nodes[h.0] = Node::Str(text);
                 Ok(Value::Ref(h))
             }
             TC_CLASSDESC | TC_PROXYCLASSDESC => {
@@ -240,10 +241,10 @@ impl<'a> Parser<'a> {
                 let class = self
                     .class_desc()?
                     .ok_or_else(|| SerError::Shape("object without class".into()))?;
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let data = self.class_data(class)?;
-                self.nodes[h.0] = Node::Object { class, data };
-                Ok(Value::Ref(h))
+                self.nodes[handle.0] = Node::Object { class, data };
+                Ok(Value::Ref(handle))
             }
             TC_EXCEPTION => Err(SerError::Exception),
             TC_RESET => {
@@ -254,8 +255,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn string_of(&self, v: &Value) -> Option<String> {
-        match v {
+    fn string_of(&self, value: &Value) -> Option<String> {
+        match value {
             Value::Ref(h) => match &self.nodes[h.0] {
                 Node::Str(s) => Some(s.clone()),
                 _ => None,
@@ -283,8 +284,8 @@ impl<'a> Parser<'a> {
                     let type_code = self.u8()?;
                     let fname = self.utf()?;
                     let class_name = if type_code == b'L' || type_code == b'[' {
-                        let v = self.object()?;
-                        self.string_of(&v)
+                        let value = self.object()?;
+                        self.string_of(&value)
                     } else {
                         None
                     };
@@ -306,7 +307,7 @@ impl<'a> Parser<'a> {
                 Ok(Some(h))
             }
             TC_PROXYCLASSDESC => {
-                let h = self.new_handle();
+                let handle = self.new_handle();
                 let n = self.i32()?;
                 let mut ifaces = Vec::new();
                 for _ in 0..n {
@@ -314,14 +315,14 @@ impl<'a> Parser<'a> {
                 }
                 self.skip_annotation()?;
                 let super_class = self.class_desc()?;
-                self.nodes[h.0] = Node::ClassDesc(ClassDesc {
+                self.nodes[handle.0] = Node::ClassDesc(ClassDesc {
                     name: format!("$Proxy[{}]", ifaces.join(",")),
                     serial_version_uid: 0,
                     flags: SC_SERIALIZABLE,
                     fields: Vec::new(),
                     super_class,
                 });
-                Ok(Some(h))
+                Ok(Some(handle))
             }
             code => Err(SerError::UnexpectedTc { code, pos: start }),
         }
@@ -346,10 +347,10 @@ impl<'a> Parser<'a> {
         // Hierarchy from the topmost serializable superclass down to `class`.
         let mut chain = Vec::new();
         let mut cur = Some(class);
-        while let Some(h) = cur {
-            match &self.nodes[h.0] {
+        while let Some(handle) = cur {
+            match &self.nodes[handle.0] {
                 Node::ClassDesc(d) => {
-                    chain.push(h);
+                    chain.push(handle);
                     cur = d.super_class;
                 }
                 _ => {
@@ -366,26 +367,26 @@ impl<'a> Parser<'a> {
             let Node::ClassDesc(d) = &self.nodes[h.0] else {
                 unreachable!()
             };
-            let d = d.clone();
+            let class_desc = d.clone();
             let mut cd = ClassData {
-                class_name: d.name.clone(),
+                class_name: class_desc.name.clone(),
                 fields: Vec::new(),
                 annotation: Vec::new(),
             };
-            if d.flags & SC_EXTERNALIZABLE != 0 {
-                if d.flags & SC_BLOCK_DATA == 0 {
-                    return Err(SerError::ExternalProtocol1(d.name));
+            if class_desc.flags & SC_EXTERNALIZABLE != 0 {
+                if class_desc.flags & SC_BLOCK_DATA == 0 {
+                    return Err(SerError::ExternalProtocol1(class_desc.name));
                 }
                 cd.annotation = self.annotation()?;
                 out.push(cd);
                 continue;
             }
-            if d.flags & SC_SERIALIZABLE != 0 {
-                for f in &d.fields {
-                    let v = self.value_of_type(f.type_code)?;
-                    cd.fields.push((f.name.clone(), v));
+            if class_desc.flags & SC_SERIALIZABLE != 0 {
+                for f in &class_desc.fields {
+                    let value = self.value_of_type(f.type_code)?;
+                    cd.fields.push((f.name.clone(), value));
                 }
-                if d.flags & SC_WRITE_METHOD != 0 {
+                if class_desc.flags & SC_WRITE_METHOD != 0 {
                     cd.annotation = self.annotation()?;
                 }
             }
@@ -416,25 +417,25 @@ impl<'a> Parser<'a> {
 }
 
 /// Decodes Java modified UTF-8, where NUL is `C0 80` and supplementary characters are surrogate pairs. Malformed bytes become U+FFFD.
-pub(super) fn decode_modified_utf8(b: &[u8]) -> String {
-    let mut units: Vec<u16> = Vec::with_capacity(b.len());
+pub(super) fn decode_modified_utf8(bytes: &[u8]) -> String {
+    let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
     let mut i = 0;
-    while i < b.len() {
-        let c = b[i];
+    while i < bytes.len() {
+        let c = bytes[i];
         match c {
             0x00..=0x7F => {
                 units.push(c as u16);
                 i += 1;
             }
-            0xC0..=0xDF if i + 1 < b.len() => {
-                units.push((((c & 0x1F) as u16) << 6) | (b[i + 1] & 0x3F) as u16);
+            0xC0..=0xDF if i + 1 < bytes.len() => {
+                units.push((((c & 0x1F) as u16) << 6) | (bytes[i + 1] & 0x3F) as u16);
                 i += 2;
             }
-            0xE0..=0xEF if i + 2 < b.len() => {
+            0xE0..=0xEF if i + 2 < bytes.len() => {
                 units.push(
                     (((c & 0x0F) as u16) << 12)
-                        | (((b[i + 1] & 0x3F) as u16) << 6)
-                        | (b[i + 2] & 0x3F) as u16,
+                        | (((bytes[i + 1] & 0x3F) as u16) << 6)
+                        | (bytes[i + 2] & 0x3F) as u16,
                 );
                 i += 3;
             }

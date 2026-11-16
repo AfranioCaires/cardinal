@@ -3,7 +3,7 @@ use super::*;
 
 impl Workspace {
     pub(super) fn review_header(
-        t: &Tokens,
+        tokens: &Tokens,
         r: &Review,
         tables: usize,
         cx: &mut Context<Self>,
@@ -23,9 +23,9 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_between()
-            .bg(t.panel)
+            .bg(tokens.panel)
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex()
@@ -41,26 +41,29 @@ impl Workspace {
                                 tr!("review.title_review")
                             }),
                     )
-                    .child(div().text_size(px(12.0)).text_color(t.text_muted).child(
-                        SharedString::from(tr!(
-                            "review.summary",
-                            decisions = tr_n!("review.decisions", ndec),
-                            tables = tables,
-                            changed = if changed > 0 {
-                                tr!("review.changed_suffix", n = changed)
-                            } else {
-                                String::new()
-                            }
-                        )),
-                    )),
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(tokens.text_muted)
+                            .child(SharedString::from(tr!(
+                                "review.summary",
+                                decisions = tr_n!("review.decisions", ndec),
+                                tables = tables,
+                                changed = if changed > 0 {
+                                    tr!("review.changed_suffix", n = changed)
+                                } else {
+                                    String::new()
+                                }
+                            ))),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .gap(px(8.0))
                     .child(
-                        ui::button(t, "rv-cancel", tr!("review.cancel"), Kind::Quiet)
-                            .child(ui::kbd(t, "Esc"))
+                        ui::button(tokens, "rv-cancel", tr!("review.cancel"), Kind::Quiet)
+                            .child(ui::kbd(tokens, "Esc"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.review = None;
                                 cx.notify();
@@ -68,7 +71,7 @@ impl Workspace {
                     )
                     .child(
                         ui::button(
-                            t,
+                            tokens,
                             "rv-apply",
                             if syncing {
                                 tr!("review.apply_changes")

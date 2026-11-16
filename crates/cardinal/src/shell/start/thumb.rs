@@ -15,8 +15,8 @@ enum Mark {
     Dashed(Vec<Point>),
 }
 
-fn shape(g: Glyph, x: f32, y: f32, w: f32, h: f32) -> Mark {
-    Mark::Shape(g, Rect::new(x, y, w, h))
+fn shape(glyph: Glyph, x: f32, y: f32, w: f32, h: f32) -> Mark {
+    Mark::Shape(glyph, Rect::new(x, y, w, h))
 }
 
 fn line(pts: &[(f32, f32)]) -> Mark {
@@ -257,12 +257,12 @@ struct Fit {
 }
 
 impl Fit {
-    fn new(b: Bounds<Pixels>) -> Self {
-        let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
+    fn new(bounds: Bounds<Pixels>) -> Self {
+        let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let k = (bw / W).min(bh / H);
         Fit {
-            x: f32::from(b.origin.x) + (bw - W * k) / 2.0,
-            y: f32::from(b.origin.y) + (bh - H * k) / 2.0,
+            x: f32::from(bounds.origin.x) + (bw - W * k) / 2.0,
+            y: f32::from(bounds.origin.y) + (bh - H * k) / 2.0,
             k,
         }
     }
@@ -272,37 +272,37 @@ impl Fit {
     }
 }
 
-fn stroke(f: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, window: &mut Window) {
+fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, window: &mut Window) {
     let Some((first, rest)) = pts.split_first() else {
         return;
     };
-    let mut b = PathBuilder::stroke(px(1.0));
+    let mut path_builder = PathBuilder::stroke(px(1.0));
     if dashed {
-        b = b.dash_array(&[px(3.0), px(3.0)]);
+        path_builder = path_builder.dash_array(&[px(3.0), px(3.0)]);
     }
-    b.move_to(f.at(*first));
+    path_builder.move_to(fit.at(*first));
     for p in rest {
-        b.line_to(f.at(*p));
+        path_builder.line_to(fit.at(*p));
     }
     if closed {
-        b.close();
+        path_builder.close();
     }
-    if let Ok(path) = b.build() {
+    if let Ok(path) = path_builder.build() {
         window.paint_path(path, color);
     }
 }
 
-fn fill(f: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
+fn fill(fit: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
     let Some((first, rest)) = pts.split_first() else {
         return;
     };
-    let mut b = PathBuilder::fill();
-    b.move_to(f.at(*first));
+    let mut path_builder = PathBuilder::fill();
+    path_builder.move_to(fit.at(*first));
     for p in rest {
-        b.line_to(f.at(*p));
+        path_builder.line_to(fit.at(*p));
     }
-    b.close();
-    if let Ok(path) = b.build() {
+    path_builder.close();
+    if let Ok(path) = path_builder.build() {
         window.paint_path(path, color);
     }
 }
@@ -312,20 +312,20 @@ pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement 
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
-            let f = Fit::new(b);
+            let fit = Fit::new(b);
             for m in sketch(kind) {
                 match m {
-                    Mark::Shape(g, r) => {
-                        for p in glyphs::parts(g, r) {
+                    Mark::Shape(glyph, rect) => {
+                        for p in glyphs::parts(glyph, rect) {
                             let color = if p.solid { ink } else { paper };
                             if p.closed {
-                                fill(&f, &p.pts, color, window);
+                                fill(&fit, &p.pts, color, window);
                             }
-                            stroke(&f, &p.pts, p.closed, p.dashed, ink, window);
+                            stroke(&fit, &p.pts, p.closed, p.dashed, ink, window);
                         }
                     }
-                    Mark::Line(pts) => stroke(&f, &pts, false, false, ink, window),
-                    Mark::Dashed(pts) => stroke(&f, &pts, false, true, ink, window),
+                    Mark::Line(pts) => stroke(&fit, &pts, false, false, ink, window),
+                    Mark::Dashed(pts) => stroke(&fit, &pts, false, true, ink, window),
                 }
             }
         },
@@ -342,8 +342,11 @@ mod tests {
         for kind in DiagramKind::ALL {
             for m in sketch(kind) {
                 let pts = match m {
-                    Mark::Shape(_, r) => {
-                        vec![Point::new(r.x, r.y), Point::new(r.right(), r.bottom())]
+                    Mark::Shape(_, rect) => {
+                        vec![
+                            Point::new(rect.x, rect.y),
+                            Point::new(rect.right(), rect.bottom()),
+                        ]
                     }
                     Mark::Line(p) | Mark::Dashed(p) => p,
                 };

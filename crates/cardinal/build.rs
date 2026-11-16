@@ -5,6 +5,9 @@
 //! links the compiled resource into the binaries. If none is installed the build still succeeds, with a warning
 //! and no icon. Other targets do nothing.
 
+// A build script that fails stops the build with its message, which is what a panic here does.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 fn main() {
     println!("cargo:rerun-if-changed=assets/logo/cardinal.ico");
     println!("cargo:rerun-if-changed=build.rs");

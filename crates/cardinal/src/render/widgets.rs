@@ -26,19 +26,19 @@ pub const SAMPLE_TABS: &str = "A | B | C";
 pub const SAMPLE_TABLE: &str = "a | b\nc | d";
 
 /// Height of the bar at the top of `w`: the title bar, tool bar or tab strip, or zero.
-fn bar(w: Widget, r: Rect) -> f32 {
-    let h = match w {
+fn bar(widget: Widget, rect: Rect) -> f32 {
+    let h = match widget {
         Widget::Window => TITLE_H,
         Widget::Browser => BAR_H,
         Widget::Tabs => TAB_H,
         _ => 0.0,
     };
-    h.min(r.h * 0.3)
+    h.min(rect.h * 0.3)
 }
 
 /// Side of the mark of a check box, radio button or switch drawn in `r`.
-fn mark(r: Rect) -> f32 {
-    MARK.min(r.h)
+fn mark(rect: Rect) -> f32 {
+    MARK.min(rect.h)
 }
 
 /// The cells of one line of a tab strip or table: the text between `|` separators, trimmed.
@@ -60,20 +60,20 @@ pub fn tab_names(text: &str) -> Vec<&str> {
 }
 
 /// The tabs of a strip of `n` tabs over `r`, left to right.
-pub fn tab_rects(r: Rect, n: usize) -> Vec<Rect> {
-    let h = bar(Widget::Tabs, r);
-    let w = (r.w / n.max(1) as f32).min(TAB_W);
+pub fn tab_rects(rect: Rect, n: usize) -> Vec<Rect> {
+    let h = bar(Widget::Tabs, rect);
+    let w = (rect.w / n.max(1) as f32).min(TAB_W);
     (0..n)
-        .map(|i| Rect::new(r.x + i as f32 * w, r.y, w, h))
+        .map(|i| Rect::new(rect.x + i as f32 * w, rect.y, w, h))
         .collect()
 }
 
 /// Row height and number of rows of a table with `lines` text lines drawn in `r`: rows keep their height and empty
 /// ones fill the rest, unless the text needs more rows than fit.
-pub fn table_rows(r: Rect, lines: usize) -> (f32, usize) {
-    let fit = ((r.h / ROW_H).floor() as usize).max(1);
+pub fn table_rows(rect: Rect, lines: usize) -> (f32, usize) {
+    let fit = ((rect.h / ROW_H).floor() as usize).max(1);
     if lines > fit {
-        (r.h / lines as f32, lines)
+        (rect.h / lines as f32, lines)
     } else {
         (ROW_H, fit)
     }
@@ -90,12 +90,12 @@ pub fn table_columns(text: &str) -> usize {
 
 /// The parts of widget `w` drawn in `r`, with `text` laying out tabs and table rows and `icon` naming the symbol
 /// of an icon.
-pub fn parts(w: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
+pub fn parts(widget: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
     let p = Point::new;
     let cy = r.center().y;
-    match w {
+    match widget {
         Widget::Window | Widget::Browser => {
-            let h = bar(w, r);
+            let h = bar(widget, r);
             let mut out = vec![
                 part(rounded(r, 6.0f32.min(r.h * 0.1)), true, false),
                 stroke_only(vec![p(r.x, r.y + h), p(r.right(), r.y + h)]),
@@ -112,7 +112,7 @@ pub fn parts(w: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
                     true,
                 ));
             }
-            if w == Widget::Browser {
+            if widget == Widget::Browser {
                 let left = (DOTS_W + 12.0).min(r.w * 0.3);
                 let field = Rect::new(
                     r.x + left,
@@ -146,14 +146,14 @@ pub fn parts(w: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
         Widget::Button => vec![part(rounded(r, 6.0f32.min(r.h / 2.0)), true, false)],
         Widget::Input => vec![part(rounded(r, 4.0f32.min(r.h / 4.0)), true, false)],
         Widget::Select => {
-            let c = p(r.right() - CHEVRON_W.min(r.w * 0.3) / 2.0, cy);
+            let point = p(r.right() - CHEVRON_W.min(r.w * 0.3) / 2.0, cy);
             let s = (r.h * 0.14).min(4.0);
             vec![
                 part(rounded(r, 4.0f32.min(r.h / 4.0)), true, false),
                 stroke_only(vec![
-                    p(c.x - s, c.y - s / 2.0),
-                    p(c.x, c.y + s / 2.0),
-                    p(c.x + s, c.y - s / 2.0),
+                    p(point.x - s, point.y - s / 2.0),
+                    p(point.x, point.y + s / 2.0),
+                    p(point.x + s, point.y - s / 2.0),
                 ]),
             ]
         }
@@ -171,10 +171,10 @@ pub fn parts(w: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
         }
         Widget::Radio => {
             let m = mark(r);
-            let b = Rect::new(r.x, cy - m / 2.0, m, m);
+            let bounds = Rect::new(r.x, cy - m / 2.0, m, m);
             vec![
-                part(ellipse(b), true, false),
-                part(ellipse(b.inflate(-m * 0.28)), true, true),
+                part(ellipse(bounds), true, false),
+                part(ellipse(bounds.inflate(-m * 0.28)), true, true),
             ]
         }
         Widget::Toggle => {
@@ -237,16 +237,16 @@ pub fn parts(w: Widget, r: Rect, text: &str, icon: &str) -> Vec<Part> {
 }
 
 /// The strokes of icon `name` (one of [`cardinal_core::shapes::UI_ICONS`]) inside the square centered in `r`.
-fn symbol(name: &str, r: Rect) -> Vec<Part> {
-    let s = r.w.min(r.h);
-    let b = Rect::new(r.center().x - s / 2.0, r.center().y - s / 2.0, s, s);
-    let at = |x: f32, y: f32| Point::new(b.x + x * s, b.y + y * s);
+fn symbol(name: &str, rect: Rect) -> Vec<Part> {
+    let s = rect.w.min(rect.h);
+    let bounds = Rect::new(rect.center().x - s / 2.0, rect.center().y - s / 2.0, s, s);
+    let at = |x: f32, y: f32| Point::new(bounds.x + x * s, bounds.y + y * s);
     let line = |pts: &[(f32, f32)]| stroke_only(pts.iter().map(|&(x, y)| at(x, y)).collect());
     let circle = |x: f32, y: f32, rad: f32| {
         part(
             ellipse(Rect::new(
-                b.x + (x - rad) * s,
-                b.y + (y - rad) * s,
+                bounds.x + (x - rad) * s,
+                bounds.y + (y - rad) * s,
                 rad * 2.0 * s,
                 rad * 2.0 * s,
             )),
@@ -331,22 +331,34 @@ fn symbol(name: &str, r: Rect) -> Vec<Part> {
 }
 
 /// Where the text of widget `w` drawn in `r` goes, for the label and the inline editor.
-pub fn label_rect(w: Widget, r: Rect) -> Rect {
-    let m = mark(r);
-    match w {
-        Widget::Window => Rect::new(r.x + DOTS_W, r.y, r.w - DOTS_W - 8.0, bar(w, r)),
+pub fn label_rect(widget: Widget, rect: Rect) -> Rect {
+    let m = mark(rect);
+    match widget {
+        Widget::Window => Rect::new(
+            rect.x + DOTS_W,
+            rect.y,
+            rect.w - DOTS_W - 8.0,
+            bar(widget, rect),
+        ),
         Widget::Browser => {
-            let h = bar(w, r);
-            let left = (DOTS_W + 22.0).min(r.w * 0.35);
-            Rect::new(r.x + left, r.y, r.w - left - 16.0, h)
+            let h = bar(widget, rect);
+            let left = (DOTS_W + 22.0).min(rect.w * 0.35);
+            Rect::new(rect.x + left, rect.y, rect.w - left - 16.0, h)
         }
-        Widget::Panel => Rect::new(r.x + 10.0, r.y + 6.0, r.w - 20.0, 20.0),
-        Widget::Input => Rect::new(r.x + 8.0, r.y, r.w - 16.0, r.h),
-        Widget::Select => Rect::new(r.x + 8.0, r.y, r.w - 8.0 - CHEVRON_W, r.h),
-        Widget::Checkbox | Widget::Radio => Rect::new(r.x + m + 8.0, r.y, r.w - m - 8.0, r.h),
-        Widget::Toggle => Rect::new(r.x + m * 1.8 + 8.0, r.y, r.w - m * 1.8 - 8.0, r.h),
-        Widget::Tabs => Rect::new(r.x, r.y, r.w, bar(w, r)),
-        Widget::Table => r,
-        Widget::Button | Widget::Phone | Widget::Image | Widget::Icon => r.inflate(-4.0),
+        Widget::Panel => Rect::new(rect.x + 10.0, rect.y + 6.0, rect.w - 20.0, 20.0),
+        Widget::Input => Rect::new(rect.x + 8.0, rect.y, rect.w - 16.0, rect.h),
+        Widget::Select => Rect::new(rect.x + 8.0, rect.y, rect.w - 8.0 - CHEVRON_W, rect.h),
+        Widget::Checkbox | Widget::Radio => {
+            Rect::new(rect.x + m + 8.0, rect.y, rect.w - m - 8.0, rect.h)
+        }
+        Widget::Toggle => Rect::new(
+            rect.x + m * 1.8 + 8.0,
+            rect.y,
+            rect.w - m * 1.8 - 8.0,
+            rect.h,
+        ),
+        Widget::Tabs => Rect::new(rect.x, rect.y, rect.w, bar(widget, rect)),
+        Widget::Table => rect,
+        Widget::Button | Widget::Phone | Widget::Image | Widget::Icon => rect.inflate(-4.0),
     }
 }

@@ -128,9 +128,10 @@ fn shown(key: &str) -> String {
     mods.split('-')
         .filter(|m| !m.is_empty())
         .map(|m| {
-            let mut c = m.chars();
-            c.next()
-                .map(|f| f.to_uppercase().chain(c).collect::<String>())
+            let mut chars = m.chars();
+            chars
+                .next()
+                .map(|f| f.to_uppercase().chain(chars).collect::<String>())
                 .unwrap_or_default()
         })
         .chain([last])

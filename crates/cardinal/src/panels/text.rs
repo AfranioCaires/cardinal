@@ -74,7 +74,7 @@ impl Workspace {
     /// Renders the editor, its Apply button and any parse errors, regenerating the text first when the document changed.
     pub fn render_text(
         &mut self,
-        t: &Tokens,
+        tokens: &Tokens,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -85,14 +85,14 @@ impl Workspace {
             .map_or(cardinal_core::DiagramKind::Conceptual, |d| d.diagram.kind);
         let only_mermaid = super::text_sync::mermaid_only(kind);
         let read_only = !super::text_sync::writable(kind);
-        let look = (t.dark, self.panes.dsl_mermaid || only_mermaid);
+        let look = (tokens.dark, self.panes.dsl_mermaid || only_mermaid);
         if self.panes.dsl_highlight != Some(look) {
             let lang = if look.1 {
                 super::syntax::Lang::Mermaid
             } else {
                 super::syntax::Lang::Model
             };
-            let factory = super::syntax::factory(t, lang);
+            let factory = super::syntax::factory(tokens, lang);
             self.panes
                 .dsl_input
                 .update(cx, |s, cx| s.set_highlighter_factory(factory, cx));
@@ -106,7 +106,7 @@ impl Workspace {
             div()
                 .py(px(2.0))
                 .text_size(px(12.0))
-                .text_color(t.danger)
+                .text_color(tokens.danger)
                 .child(SharedString::from(e.clone()))
         });
         let mermaid = self.panes.dsl_mermaid || only_mermaid;
@@ -116,18 +116,20 @@ impl Workspace {
         ][read_only as usize];
         let ent = cx.entity().downgrade();
         let language = ui::segmented(
-            t,
+            tokens,
             "dsl-language",
             &["Cardinal", "Mermaid"],
             mermaid as usize,
             move |i, window, cx| {
-                let _ = ent.update(cx, |this, cx| {
-                    if this.panes.dsl_mermaid != (i == 1) {
-                        this.panes.dsl_mermaid = i == 1;
-                        this.sync_dsl(true, window, cx);
-                    }
-                    cx.notify();
-                });
+                if let Some(ent) = ent.upgrade() {
+                    ent.update(cx, |this, cx| {
+                        if this.panes.dsl_mermaid != (i == 1) {
+                            this.panes.dsl_mermaid = i == 1;
+                            this.sync_dsl(true, window, cx);
+                        }
+                        cx.notify();
+                    });
+                }
             },
         );
         div()
@@ -142,7 +144,7 @@ impl Workspace {
             .child(
                 div()
                     .text_size(px(12.0))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(hint),
             )
             .child(
@@ -150,13 +152,13 @@ impl Workspace {
                     .flex()
                     .gap(px(6.0))
                     .child(
-                        ui::button(t, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)
+                        ui::button(tokens, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.apply_dsl(window, cx)),
                             ),
                     )
                     .child(
-                        ui::button(t, "dsl-reload", tr!("text_panel.reload"), Kind::Quiet)
+                        ui::button(tokens, "dsl-reload", tr!("text_panel.reload"), Kind::Quiet)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.sync_dsl(true, window, cx);
                                 cx.notify();
@@ -167,7 +169,7 @@ impl Workspace {
                 d.child(
                     div()
                         .text_size(px(12.0))
-                        .text_color(t.warning)
+                        .text_color(tokens.warning)
                         .child(tr!("text_panel.outdated")),
                 )
             })

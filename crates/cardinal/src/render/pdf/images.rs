@@ -26,8 +26,13 @@ fn pixels(source: &Source) -> (u32, u32, Vec<u8>) {
                     .pixels()
                     .iter()
                     .flat_map(|px| {
-                        let c = px.demultiply();
-                        [c.red(), c.green(), c.blue(), c.alpha()]
+                        let color_u8 = px.demultiply();
+                        [
+                            color_u8.red(),
+                            color_u8.green(),
+                            color_u8.blue(),
+                            color_u8.alpha(),
+                        ]
                     })
                     .collect();
                 (SIDE, SIDE, data)
@@ -51,7 +56,7 @@ pub(super) fn xobjects(sources: &[Source], first: usize) -> (String, Vec<Vec<u8>
         let (w, h, data) = pixels(source);
         let mut rgb = Vec::with_capacity((w * h * 3) as usize);
         let mut alpha = Vec::with_capacity((w * h) as usize);
-        for px in data.chunks_exact(4) {
+        for px in data.as_chunks::<4>().0 {
             rgb.extend_from_slice(&px[..3]);
             alpha.push(px[3]);
         }

@@ -17,7 +17,7 @@ use crate::{Dialect, Severity};
 /// toggling auto-increment or editing an unrecognised clause, are reported as manual steps.
 pub(super) fn alter_column(
     cn: &Ctx,
-    e: &Element,
+    element: &Element,
     t: &Table,
     of: &Field,
     nf: &Field,
@@ -30,7 +30,7 @@ pub(super) fn alter_column(
         .iter()
         .position(|f| std::ptr::eq(f, nf))
         .is_some_and(|i| t.primary_key().contains(&i));
-    let tref = cn.table(&e.text);
+    let tref = cn.table(&element.text);
     let c = cn.col(&nf.name);
     let (ot, nt) = (SqlType::of(of), SqlType::of(nf));
     let (oc, nc) = (
@@ -45,23 +45,23 @@ pub(super) fn alter_column(
     let base_type = if cn.generic() {
         nf.data_type.trim().to_string()
     } else {
-        nt.base().render(cn.d)
+        nt.base().render(cn.dialect)
     };
     let manual = |out: &mut Out, what: &str| {
         problem(
             &mut out.problems,
-            e.id,
+            element.id,
             Severity::Warning,
             tr!(
                 "sql.problem.manual_change",
                 what = what,
-                table = e.text,
+                table = element.text,
                 column = nf.name
             ),
         );
     };
-    if cn.d == Dialect::MySql {
-        let def = cn.column_def(e, nf, Inline::No, Inline::No, &mut out.problems);
+    if cn.dialect == Dialect::MySql {
+        let def = cn.column_def(element, nf, Inline::No, Inline::No, &mut out.problems);
         out.stmts
             .push(format!("ALTER TABLE {tref} MODIFY COLUMN {def}"));
         return;
@@ -72,7 +72,7 @@ pub(super) fn alter_column(
     if rest_changed {
         manual(out, tr!("sql.manual.complement_part"));
     }
-    match cn.d {
+    match cn.dialect {
         Dialect::PostgreSql | Dialect::Generic => {
             if type_changed {
                 let kw = if cn.generic() {
@@ -106,13 +106,13 @@ pub(super) fn alter_column(
         }
         Dialect::SqlServer => {
             if type_changed || nn_changed {
-                let n = if nc.not_null == Some(true) || in_pk {
+                let text = if nc.not_null == Some(true) || in_pk {
                     "NOT NULL"
                 } else {
                     "NULL"
                 };
                 out.stmts.push(format!(
-                    "ALTER TABLE {tref} ALTER COLUMN {c} {base_type} {n}"
+                    "ALTER TABLE {tref} ALTER COLUMN {c} {base_type} {text}"
                 ));
             }
             if def_changed {

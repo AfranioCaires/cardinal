@@ -36,13 +36,13 @@ use tree::layout_tree;
 /// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, tidy trees
 /// and mind maps for theirs, and only overlap removal ([`tidy`]) for every other kind, whose drawings are left in
 /// the shape they were made.
-pub fn arrange(d: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
-    match engine(d.kind) {
-        Engine::Logical => layout_logical(d, opts),
-        Engine::Conceptual => layout_conceptual(d, opts),
-        Engine::Tree => layout_tree(d),
-        Engine::Mind => layout_mind(d),
-        Engine::Tidy => tidy(d, &[]),
+pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
+    match engine(diagram.kind) {
+        Engine::Logical => layout_logical(diagram, opts),
+        Engine::Conceptual => layout_conceptual(diagram, opts),
+        Engine::Tree => layout_tree(diagram),
+        Engine::Mind => layout_mind(diagram),
+        Engine::Tidy => tidy(diagram, &[]),
     }
 }
 
@@ -77,21 +77,21 @@ fn self_arranging(kind: cardinal_core::DiagramKind) -> bool {
 }
 
 /// Whether `d` lays itself out right now: its kind lays itself out and nobody placed its nodes by hand.
-pub fn arranges_itself(d: &cardinal_core::Diagram) -> bool {
-    self_arranging(d.kind) && !cardinal_core::extra::manual_layout(&d.extra)
+pub fn arranges_itself(diagram: &cardinal_core::Diagram) -> bool {
+    self_arranging(diagram.kind) && !cardinal_core::extra::manual_layout(&diagram.extra)
 }
 
 /// Records that the user placed nodes of `d` by hand, so [`keep_arranged`] stops moving them.
-pub fn placed_by_hand(d: &mut cardinal_core::Diagram) {
-    if self_arranging(d.kind) {
-        cardinal_core::extra::set_manual_layout(&mut d.extra, true);
+pub fn placed_by_hand(diagram: &mut cardinal_core::Diagram) {
+    if self_arranging(diagram.kind) {
+        cardinal_core::extra::set_manual_layout(&mut diagram.extra, true);
     }
 }
 
 /// Runs [`arrange`] with the default options when `d` [`arranges_itself`].
-pub fn keep_arranged(d: &mut cardinal_core::Diagram) {
-    if arranges_itself(d) {
-        arrange(d, &LayoutOptions::default());
+pub fn keep_arranged(diagram: &mut cardinal_core::Diagram) {
+    if arranges_itself(diagram) {
+        arrange(diagram, &LayoutOptions::default());
     }
 }
 

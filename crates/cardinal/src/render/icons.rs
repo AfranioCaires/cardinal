@@ -71,8 +71,8 @@ const SHIELD: &[Unit] = &[
 ];
 
 /// Ellipses of an icon as center and the two radii in unit coordinates, each drawn after its polylines.
-fn circles(i: Icon) -> &'static [(f32, f32, f32, f32)] {
-    match i {
+fn circles(icon: Icon) -> &'static [(f32, f32, f32, f32)] {
+    match icon {
         Icon::Balancer => &[
             (0.5, 0.18, 0.12, 0.12),
             (0.12, 0.84, 0.1, 0.1),
@@ -86,8 +86,8 @@ fn circles(i: Icon) -> &'static [(f32, f32, f32, f32)] {
     }
 }
 
-fn lines(i: Icon) -> &'static [Unit] {
-    match i {
+fn lines(icon: Icon) -> &'static [Unit] {
+    match icon {
         Icon::Monitor => MONITOR,
         Icon::Phone => PHONE,
         Icon::Gateway => GATEWAY,
@@ -101,13 +101,13 @@ fn lines(i: Icon) -> &'static [Unit] {
 }
 
 /// The strokes of icon `i` fitted in the square `b`. Every part is an outline; none is filled.
-pub fn icon(i: Icon, b: Rect) -> Vec<Part> {
-    let at = |x: f32, y: f32| Point::new(b.x + x * b.w, b.y + y * b.h);
-    let mut out: Vec<Part> = lines(i)
+pub fn icon(icon: Icon, bounds: Rect) -> Vec<Part> {
+    let at = |x: f32, y: f32| Point::new(bounds.x + x * bounds.w, bounds.y + y * bounds.h);
+    let mut out: Vec<Part> = lines(icon)
         .iter()
         .map(|(pts, closed)| outline(pts.iter().map(|&(x, y)| at(x, y)).collect(), *closed))
         .collect();
-    for &(cx, cy, rx, ry) in circles(i) {
+    for &(cx, cy, rx, ry) in circles(icon) {
         let ring = (0..24)
             .map(|k| {
                 let a = k as f32 / 24.0 * TAU;
@@ -116,7 +116,7 @@ pub fn icon(i: Icon, b: Rect) -> Vec<Part> {
             .collect();
         out.push(outline(ring, true));
     }
-    match i {
+    match icon {
         Icon::Gear => out.extend((0..8).map(|k| {
             let a = k as f32 / 8.0 * TAU;
             outline(

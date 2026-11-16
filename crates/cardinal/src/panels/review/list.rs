@@ -3,7 +3,7 @@ use super::*;
 use gpui::Div;
 
 impl Workspace {
-    pub(super) fn review_list(t: &Tokens, r: &Review, cx: &mut Context<Self>) -> Div {
+    pub(super) fn review_list(tokens: &Tokens, r: &Review, cx: &mut Context<Self>) -> Div {
         let ndec = r.conv.decisions.len();
         let mut list = div().flex().flex_col();
         if !r.conv.errors.is_empty() {
@@ -12,14 +12,14 @@ impl Workspace {
                 .flex_col()
                 .gap(px(4.0))
                 .p(px(12.0))
-                .bg(t.danger_wash)
+                .bg(tokens.danger_wash)
                 .border_b_1()
-                .border_color(t.hairline);
+                .border_color(tokens.hairline);
             for msg in &r.conv.errors {
                 e = e.child(
                     div()
                         .text_size(px(12.0))
-                        .text_color(t.danger)
+                        .text_color(tokens.danger)
                         .child(SharedString::from(msg.clone())),
                 );
             }
@@ -45,15 +45,15 @@ impl Workspace {
                     .px(px(14.0))
                     .pb(px(8.0))
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(tr!("review.keep_edits")),
             );
-            for (ci, c) in ch.iter().enumerate() {
-                let (mark, color) = match c.kind {
-                    ChangeKind::Added => ("+", t.success),
-                    ChangeKind::Removed => ("−", t.danger),
-                    ChangeKind::Changed => ("~", t.accent_text),
-                    ChangeKind::Conflict => ("!", t.warning),
+            for (ci, sync_change) in ch.iter().enumerate() {
+                let (mark, color) = match sync_change.kind {
+                    ChangeKind::Added => ("+", tokens.success),
+                    ChangeKind::Removed => ("−", tokens.danger),
+                    ChangeKind::Changed => ("~", tokens.accent_text),
+                    ChangeKind::Conflict => ("!", tokens.warning),
                 };
                 list = list.child(
                     div()
@@ -63,7 +63,9 @@ impl Workspace {
                         .flex()
                         .gap(px(8.0))
                         .text_size(px(12.0))
-                        .when(c.kind == ChangeKind::Conflict, |d| d.bg(t.hover))
+                        .when(sync_change.kind == ChangeKind::Conflict, |d| {
+                            d.bg(tokens.hover)
+                        })
                         .child(
                             div()
                                 .w(px(16.0))
@@ -76,7 +78,7 @@ impl Workspace {
                             div()
                                 .flex_1()
                                 .min_w(px(0.0))
-                                .child(SharedString::from(c.message.clone())),
+                                .child(SharedString::from(sync_change.message.clone())),
                         ),
                 );
             }
@@ -100,7 +102,7 @@ impl Workspace {
                     .px(px(14.0))
                     .pb(px(10.0))
                     .text_size(px(12.0))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .child(tr!("review.single_translation")),
             );
         }
@@ -114,8 +116,8 @@ impl Workspace {
                 .flex_col()
                 .gap(px(6.0))
                 .border_t_1()
-                .border_color(t.hairline)
-                .when(focused, |d| d.bg(t.accent_wash))
+                .border_color(tokens.hairline)
+                .when(focused, |d| d.bg(tokens.accent_wash))
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     this.hover_focus(Focus::Decision(i), *hovered, cx)
                 }))
@@ -129,7 +131,7 @@ impl Workspace {
                                 .flex_none()
                                 .font_family(MONO_FONT)
                                 .text_size(px(11.5))
-                                .text_color(t.text_muted)
+                                .text_color(tokens.text_muted)
                                 .child(SharedString::from(format!("{}", i + 1))),
                         )
                         .child(
@@ -148,7 +150,7 @@ impl Workspace {
                                     d.child(
                                         div()
                                             .text_size(px(11.5))
-                                            .text_color(t.text_muted)
+                                            .text_color(tokens.text_muted)
                                             .child(SharedString::from(dec.detail.clone())),
                                     )
                                 }),
@@ -157,7 +159,7 @@ impl Workspace {
             for (oi, opt) in dec.options.iter().enumerate() {
                 let chosen = dec.chosen == oi;
                 let key = dec.key;
-                let hov = t.hover;
+                let hov = tokens.hover;
                 item = item.child(
                     div()
                         .id(SharedString::from(format!("dec-{i}-{oi}")))
@@ -169,7 +171,7 @@ impl Workspace {
                         .items_center()
                         .gap(px(8.0))
                         .text_size(px(12.0))
-                        .when(!opt.enabled, |d| d.text_color(t.text_faint))
+                        .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
                         .when(opt.enabled, |d| {
                             d.cursor_pointer()
                                 .hover(move |s| s.bg(hov))
@@ -187,12 +189,16 @@ impl Workspace {
                                 .flex_none()
                                 .rounded(px(7.0))
                                 .border_1()
-                                .border_color(if chosen { t.accent } else { t.hairline_strong })
+                                .border_color(if chosen {
+                                    tokens.accent
+                                } else {
+                                    tokens.hairline_strong
+                                })
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .when(chosen, |d| {
-                                    d.child(div().size(px(7.0)).rounded(px(4.0)).bg(t.accent))
+                                    d.child(div().size(px(7.0)).rounded(px(4.0)).bg(tokens.accent))
                                 }),
                         )
                         .child(
@@ -206,7 +212,7 @@ impl Workspace {
                                 div()
                                     .flex_none()
                                     .text_size(px(10.5))
-                                    .text_color(t.accent_text)
+                                    .text_color(tokens.accent_text)
                                     .child(tr!("review.recommended")),
                             )
                         }),
@@ -220,7 +226,7 @@ impl Workspace {
                 .pt(px(18.0))
                 .pb(px(6.0))
                 .border_t_1()
-                .border_color(t.hairline)
+                .border_color(tokens.hairline)
                 .text_size(px(12.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(tr!(
@@ -243,7 +249,7 @@ impl Workspace {
                     .flex()
                     .gap(px(8.0))
                     .text_size(px(12.0))
-                    .when(focused || linked, |d| d.bg(t.accent_wash))
+                    .when(focused || linked, |d| d.bg(tokens.accent_wash))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         this.hover_focus(Focus::Step(i), *hovered, cx)
                     }))
@@ -253,7 +259,7 @@ impl Workspace {
                             .flex_none()
                             .font_family(MONO_FONT)
                             .text_size(px(11.0))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(format!("{}", i + 1))),
                     )
                     .child(
@@ -261,9 +267,9 @@ impl Workspace {
                             .flex_1()
                             .min_w(px(0.0))
                             .text_color(if s.decision.is_some() {
-                                t.text
+                                tokens.text
                             } else {
-                                t.text_muted
+                                tokens.text_muted
                             })
                             .child(SharedString::from(s.rule.clone())),
                     ),

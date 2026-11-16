@@ -62,20 +62,26 @@ impl Workspace {
         );
         cx.spawn(async move |this, cx| {
             if answer.await.ok() == Some(0) {
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(doc) = this.doc_mut() {
-                        doc.remove_model(&id);
-                    }
-                    this.say(tr!("shell.model_removed", name = name), Tone::Ok);
-                    this.after_switch(cx);
-                });
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| {
+                        if let Some(doc) = this.doc_mut() {
+                            doc.remove_model(&id);
+                        }
+                        this.say(tr!("shell.model_removed", name = name), Tone::Ok);
+                        this.after_switch(cx);
+                    });
+                }
             }
         })
         .detach();
     }
 
     /// Renders the model tabs followed by the view chips, or an empty element when there is nothing to choose between.
-    pub fn render_model_bar(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_model_bar(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
@@ -92,7 +98,7 @@ impl Workspace {
             .iter()
             .map(|l| l.to.clone())
             .collect();
-        let hov = t.hover;
+        let hov = tokens.hover;
         let side_hidden = self.settings.side_hidden;
         let mut bar = div()
             .id("model-bar")
@@ -103,9 +109,9 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(2.0))
-            .bg(t.chrome)
+            .bg(tokens.chrome)
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .overflow_x_scroll();
         for (id, kind, name) in models {
             let is_active = id == active;
@@ -124,7 +130,7 @@ impl Workspace {
                     .rounded(px(4.0))
                     .cursor_pointer()
                     .when(is_active, |d| {
-                        d.bg(t.panel).border_1().border_color(t.hairline)
+                        d.bg(tokens.panel).border_1().border_color(tokens.hairline)
                     })
                     .when(!is_active, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| this.switch_model(&target, cx)))
@@ -133,9 +139,9 @@ impl Workspace {
                             .text_size(px(10.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(if is_active {
-                                t.accent_text
+                                tokens.accent_text
                             } else {
-                                t.text_faint
+                                tokens.text_faint
                             })
                             .child((crate::kinds::ui(kind).chip)()),
                     )
@@ -144,7 +150,11 @@ impl Workspace {
                             .min_w(px(0.0))
                             .text_size(px(12.0))
                             .truncate()
-                            .text_color(if is_active { t.text } else { t.text_muted })
+                            .text_color(if is_active {
+                                tokens.text
+                            } else {
+                                tokens.text_muted
+                            })
                             .child(SharedString::from(name)),
                     )
                     .when(is_linked, |d| {
@@ -159,7 +169,7 @@ impl Workspace {
                                 })
                                 .child(ui::icon(
                                     gpui_kit_assets::IconName::Network,
-                                    t.text_faint,
+                                    tokens.text_faint,
                                     11.0,
                                 )),
                         )
@@ -168,7 +178,7 @@ impl Workspace {
         }
         bar = bar.when(several, |b| {
             b.child(
-                ui::icon_button(t, "model-add", gpui_kit_assets::IconName::Plus, false)
+                ui::icon_button(tokens, "model-add", gpui_kit_assets::IconName::Plus, false)
                     .tooltip(|w, cx| {
                         gpui_component::tooltip::Tooltip::new(tr!("shell.model_add_tip"))
                             .build(w, cx)
@@ -182,6 +192,6 @@ impl Workspace {
                     })),
             )
         });
-        bar.child(self.render_views(t, cx)).into_any_element()
+        bar.child(self.render_views(tokens, cx)).into_any_element()
     }
 }

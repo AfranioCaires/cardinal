@@ -20,11 +20,12 @@ pub(crate) fn writable(kind: DiagramKind) -> bool {
 }
 
 /// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
-fn names(d: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {
-    if mermaid && mermaid_only(d.kind) {
-        return cardinal_interop::mermaid_ids(d);
+fn names(diagram: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {
+    if mermaid && mermaid_only(diagram.kind) {
+        return cardinal_interop::mermaid_ids(diagram);
     }
-    d.elements
+    diagram
+        .elements
         .iter()
         .filter(|e| !e.kind.is_line() && !e.text.trim().is_empty())
         .map(|e| {
@@ -44,11 +45,11 @@ fn names(d: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {
 
 /// The leading identifier of `line`, the way node declarations and entity blocks start.
 fn lead(line: &str) -> &str {
-    let t = line.trim_start();
-    let end = t
+    let text = line.trim_start();
+    let end = text
         .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
-        .unwrap_or(t.len());
-    &t[..end]
+        .unwrap_or(text.len());
+    &text[..end]
 }
 
 /// Byte range of the first line of `text` declaring `name`.
@@ -75,11 +76,13 @@ impl Workspace {
         let gen = self.panes.dsl_gen;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.panes.dsl_gen == gen {
-                    this.apply_live(cx);
-                }
-            });
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    if this.panes.dsl_gen == gen {
+                        this.apply_live(cx);
+                    }
+                });
+            }
         })
         .detach();
     }
@@ -181,8 +184,8 @@ mod tests {
     #[test]
     fn lines_are_found_by_their_leading_name() {
         let text = "flowchart LR\n    start([Start])\n    pay{Paid?}\n    start --> pay\n";
-        let r = line_of(text, "pay").unwrap();
-        assert_eq!(&text[r], "    pay{Paid?}");
+        let range = line_of(text, "pay").unwrap();
+        assert_eq!(&text[range], "    pay{Paid?}");
         assert_eq!(lead("  order_2[\"Order\"]"), "order_2");
         assert!(line_of(text, "ship").is_none());
     }

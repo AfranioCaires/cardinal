@@ -20,27 +20,27 @@ const BUTTON_W: f32 = 42.0;
 const LOOKS_W: f32 = 70.0;
 
 /// Rough width of the style group offering `o`.
-pub(super) fn group_width(o: &Offer) -> f32 {
+pub(super) fn group_width(offer: &Offer) -> f32 {
     let buttons = [
-        o.fill,
-        o.border,
-        o.line,
-        o.corners.is_some(),
-        o.service.is_some(),
+        offer.fill,
+        offer.border,
+        offer.line,
+        offer.corners.is_some(),
+        offer.service.is_some(),
     ];
-    buttons.iter().filter(|b| **b).count() as f32 * BUTTON_W + [0.0, LOOKS_W][o.looks as usize]
+    buttons.iter().filter(|b| **b).count() as f32 * BUTTON_W + [0.0, LOOKS_W][offer.looks as usize]
 }
 
 /// A plain bar button showing `face`, running `act` on click.
 fn act_button(
-    t: &Tokens,
+    tokens: &Tokens,
     id: &'static str,
     tip: &'static str,
     face: AnyElement,
     cx: &Context<Workspace>,
     act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
 ) -> AnyElement {
-    let hov = t.hover;
+    let hov = tokens.hover;
     div()
         .id(id)
         .h(px(28.0))
@@ -57,25 +57,25 @@ fn act_button(
 }
 
 /// A square with sharp or `round` corners, the face of the corners button.
-fn corner(t: &Tokens, round: bool) -> AnyElement {
+fn corner(tokens: &Tokens, round: bool) -> AnyElement {
     div()
         .size(px(14.0))
         .border_2()
-        .border_color(t.text)
+        .border_color(tokens.text)
         .rounded(px([1.0, 5.0][round as usize]))
         .into_any_element()
 }
 
 /// A bar button opening the list `which` under the bar, showing `face` and a caret.
 pub(super) fn pop_button(
-    t: &Tokens,
+    tokens: &Tokens,
     which: ColorPop,
     open: Option<ColorPop>,
     tip: &'static str,
     face: AnyElement,
     cx: &Context<Workspace>,
 ) -> AnyElement {
-    let hov = t.hover;
+    let hov = tokens.hover;
     div()
         .id(SharedString::from(format!("fmt-pop-{which:?}")))
         .h(px(28.0))
@@ -85,7 +85,7 @@ pub(super) fn pop_button(
         .gap(px(3.0))
         .rounded(px(5.0))
         .cursor_pointer()
-        .when(open == Some(which), |d| d.bg(t.accent_wash))
+        .when(open == Some(which), |d| d.bg(tokens.accent_wash))
         .hover(move |s| s.bg(hov))
         .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -93,17 +93,17 @@ pub(super) fn pop_button(
             cx.notify();
         }))
         .child(face)
-        .child(ui::icon(IconName::ChevronDown, t.text_muted, 10.0))
+        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
         .into_any_element()
 }
 
 /// A round chip filled with `fill`.
-fn dot(t: &Tokens, fill: Rgba) -> AnyElement {
+fn dot(tokens: &Tokens, fill: Rgba) -> AnyElement {
     div()
         .size(px(16.0))
         .rounded_full()
         .border_1()
-        .border_color(t.hairline_strong)
+        .border_color(tokens.hairline_strong)
         .bg(fill)
         .into_any_element()
 }
@@ -118,26 +118,26 @@ fn ring(color: Rgba) -> AnyElement {
 }
 
 /// Three strokes of growing weight, the face of the line look button.
-fn weights(t: &Tokens) -> AnyElement {
+fn weights(tokens: &Tokens) -> AnyElement {
     div()
         .w(px(16.0))
         .flex()
         .flex_col()
         .gap(px(2.0))
-        .children([1.0, 2.0, 3.0].map(|h| div().h(px(h)).w_full().bg(t.text)))
+        .children([1.0, 2.0, 3.0].map(|h| div().h(px(h)).w_full().bg(tokens.text)))
         .into_any_element()
 }
 
 /// A row of option buttons with the one at `on` raised.
 fn options(
-    t: &Tokens,
+    tokens: &Tokens,
     id: &str,
     faces: Vec<AnyElement>,
     on: Option<usize>,
     cx: &Context<Workspace>,
     pick: fn(&mut Workspace, usize, &mut Context<Workspace>),
 ) -> AnyElement {
-    let hov = t.hover;
+    let hov = tokens.hover;
     let cells = faces.into_iter().enumerate().map(|(i, face)| {
         div()
             .id(SharedString::from(format!("{id}-{i}")))
@@ -149,7 +149,7 @@ fn options(
             .justify_center()
             .rounded(px(5.0))
             .border_1()
-            .border_color([t.hairline_strong, t.accent][(on == Some(i)) as usize])
+            .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
             .cursor_pointer()
             .hover(move |s| s.bg(hov))
             .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
@@ -163,52 +163,52 @@ impl Workspace {
     /// the corners of images and the service of a system design shape.
     pub(super) fn style_buttons(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         style: &Style,
-        o: &Offer,
+        offer: &Offer,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let open = self.format_pop;
-        let border = style.border.map_or(t.ink, rgba);
+        let border = style.border.map_or(tokens.ink, rgba);
         let mut out = Vec::new();
-        if o.fill {
+        if offer.fill {
             out.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Fill,
                 open,
                 Slot::Fill.label(false),
-                dot(t, style.fill.map_or(t.shape_fill, rgba)),
+                dot(tokens, style.fill.map_or(tokens.shape_fill, rgba)),
                 cx,
             ));
         }
-        if o.border {
+        if offer.border {
             out.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Border,
                 open,
-                Slot::Border.label(o.line),
+                Slot::Border.label(offer.line),
                 ring(border),
                 cx,
             ));
         }
-        if o.line {
+        if offer.line {
             out.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Line,
                 open,
                 tr!("canvas.format.line"),
-                weights(t),
+                weights(tokens),
                 cx,
             ));
         }
-        if o.looks {
+        if offer.looks {
             let looks = div()
                 .text_size(px(12.0))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(tr!("menu.looks"))
                 .into_any_element();
             out.push(pop_button(
-                t,
+                tokens,
                 ColorPop::Looks,
                 open,
                 tr!("menu.looks"),
@@ -216,22 +216,22 @@ impl Workspace {
                 cx,
             ));
         }
-        if let Some(round) = o.corners {
+        if let Some(round) = offer.corners {
             out.push(act_button(
-                t,
+                tokens,
                 "fmt-corners",
                 tr!("canvas.format.corners"),
-                corner(t, round),
+                corner(tokens, round),
                 cx,
                 move |this, cx| this.round_corners(!round, cx),
             ));
         }
-        if let Some(id) = o.service {
+        if let Some(id) = offer.service {
             out.push(act_button(
-                t,
+                tokens,
                 "fmt-service",
                 tr!("inspector.service_pick"),
-                ui::icon(IconName::Server, t.text, 15.0).into_any_element(),
+                ui::icon(IconName::Server, tokens.text, 15.0).into_any_element(),
                 cx,
                 move |this, cx| this.pick_service(id, cx),
             ));
@@ -246,9 +246,11 @@ impl Workspace {
         };
         self.edit_doc(tr!("inspector.edit.look"), cx, move |d| {
             for id in &ids {
-                let Some(e) = d.get_mut(*id) else { continue };
-                e.style.corner_radius = None;
-                cardinal_core::extra::set_rounded(&mut e.extra, round);
+                let Some(element) = d.get_mut(*id) else {
+                    continue;
+                };
+                element.style.corner_radius = None;
+                cardinal_core::extra::set_rounded(&mut element.extra, round);
             }
         });
     }
@@ -256,7 +258,7 @@ impl Workspace {
     /// The list `which` opens under the bar for the selection styled `style`, or `None` when it is a text list.
     pub(super) fn style_pop(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         which: ColorPop,
         style: &Style,
         cx: &Context<Self>,
@@ -267,7 +269,7 @@ impl Workspace {
                 .enumerate()
                 .map(|(i, c): (usize, Option<Color>)| {
                     swatch(
-                        t,
+                        tokens,
                         format!("fmt-{slot:?}-{i}"),
                         c,
                         None,
@@ -293,7 +295,7 @@ impl Workspace {
                             None => style.fill.is_none() && style.border.is_none(),
                         };
                         swatch(
-                            t,
+                            tokens,
                             format!("fmt-look-{i}"),
                             look.map(|l| l.0),
                             look.map(|l| l.1),
@@ -306,20 +308,20 @@ impl Workspace {
                     });
                 Some(div().flex().gap(px(2.0)).children(cells).into_any_element())
             }
-            ColorPop::Line => Some(self.line_pop(t, cx)),
+            ColorPop::Line => Some(self.line_pop(tokens, cx)),
             ColorPop::Text | ColorPop::Highlight => None,
         }
     }
 
     /// Width, dash and arrow choices for the selected lines, showing those of the first.
-    fn line_pop(&self, t: &Tokens, cx: &Context<Self>) -> AnyElement {
+    fn line_pop(&self, tokens: &Tokens, cx: &Context<Self>) -> AnyElement {
         let first = self
             .doc()
             .and_then(|d| d.selection.iter().find_map(|id| d.diagram.get(*id)?.line()))
             .cloned();
         let width = first.as_ref().map_or(1.0, |l| l.width);
         let dashed = first.as_ref().is_some_and(|l| l.dashed);
-        let arrow = first.as_ref().is_some_and(|l| l.b.arrow);
+        let arrow = first.as_ref().is_some_and(|l| l.line_end.arrow);
         let on_width = WIDTHS.iter().position(|w| (w - width).abs() < 0.01);
         let bars = WIDTHS
             .iter()
@@ -327,7 +329,7 @@ impl Workspace {
                 div()
                     .w(px(20.0))
                     .h(px(w.max(1.0)))
-                    .bg(t.text)
+                    .bg(tokens.text)
                     .into_any_element()
             })
             .collect();
@@ -335,17 +337,19 @@ impl Workspace {
             div()
                 .flex()
                 .gap(px([0.0, 3.0][gap as usize]))
-                .children(
-                    (0..[1, 3][gap as usize])
-                        .map(|_| div().w(px([20.0, 5.0][gap as usize])).h(px(1.5)).bg(t.text)),
-                )
+                .children((0..[1, 3][gap as usize]).map(|_| {
+                    div()
+                        .w(px([20.0, 5.0][gap as usize]))
+                        .h(px(1.5))
+                        .bg(tokens.text)
+                }))
                 .into_any_element()
         };
         let label = |s: &'static str| {
             div()
                 .w(px(52.0))
                 .text_size(px(11.5))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(s)
         };
         let ends = vec![
@@ -362,7 +366,7 @@ impl Workspace {
                     .items_center()
                     .child(label(tr!("canvas.format.width")))
                     .child(options(
-                        t,
+                        tokens,
                         "fmt-width",
                         bars,
                         on_width,
@@ -376,7 +380,7 @@ impl Workspace {
                     .items_center()
                     .child(label(tr!("canvas.format.dash")))
                     .child(options(
-                        t,
+                        tokens,
                         "fmt-dash",
                         vec![dash(false), dash(true)],
                         Some(dashed as usize),
@@ -390,12 +394,12 @@ impl Workspace {
                     .items_center()
                     .child(label(tr!("canvas.format.arrow")))
                     .child(options(
-                        t,
+                        tokens,
                         "fmt-arrow",
                         ends,
                         Some(arrow as usize),
                         cx,
-                        |this, i, cx| this.edit_lines(cx, move |l| l.b.arrow = i == 1),
+                        |this, i, cx| this.edit_lines(cx, move |l| l.line_end.arrow = i == 1),
                     )),
             )
             .into_any_element()
@@ -412,8 +416,8 @@ impl Workspace {
         };
         self.edit_doc(tr!("canvas.format.line"), cx, move |d| {
             for id in &ids {
-                if let Some(l) = d.get_mut(*id).and_then(|e| e.line_mut()) {
-                    f(l);
+                if let Some(line) = d.get_mut(*id).and_then(|e| e.line_mut()) {
+                    f(line);
                 }
             }
         });

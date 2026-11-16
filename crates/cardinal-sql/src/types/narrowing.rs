@@ -13,8 +13,8 @@ impl SqlType {
     /// as narrowing.
     pub fn is_narrowing(&self, new: &SqlType) -> bool {
         use SqlType::*;
-        let (a, b) = (self.base(), new.base());
-        if a == b {
+        let (a, sql_type) = (self.base(), new.base());
+        if a == sql_type {
             return false;
         }
         let int_rank = |t: &SqlType| match t {
@@ -28,7 +28,7 @@ impl SqlType {
             2 => 10,
             _ => 19,
         };
-        match (&a, &b) {
+        match (&a, &sql_type) {
             (Missing, _) | (_, Missing) | (Unknown(_), _) | (_, Unknown(_)) => false,
             (_, Text) | (_, Varchar(None)) => false,
             (x, y) if int_rank(x).is_some() && int_rank(y).is_some() => int_rank(y) < int_rank(x),

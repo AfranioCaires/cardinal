@@ -9,56 +9,56 @@ use super::{boxed, link};
 /// processes, the store, the second and third entities, then the six flows.
 fn level_one(t: [&str; 13]) -> Diagram {
     let [source, first, second, third, store, partner, receiver, f1, f2, f3, f4, f5, f6] = t;
-    let mut d = Diagram::new(DiagramKind::Dfd, "");
+    let mut diagram = Diagram::new(DiagramKind::Dfd, "");
     let source = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_entity",
         Rect::new(20.0, 175.0, 150.0, 80.0),
         source,
     );
     let first = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_process",
         Rect::new(250.0, 160.0, 150.0, 110.0),
         first,
     );
     let second = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_process",
         Rect::new(500.0, 300.0, 150.0, 110.0),
         second,
     );
     let third = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_process",
         Rect::new(750.0, 30.0, 150.0, 110.0),
         third,
     );
     let store = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_store",
         Rect::new(480.0, 60.0, 190.0, 50.0),
         store,
     );
     let partner = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_entity",
         Rect::new(750.0, 315.0, 150.0, 80.0),
         partner,
     );
     let receiver = boxed(
-        &mut d,
+        &mut diagram,
         "dfd_entity",
         Rect::new(990.0, 45.0, 150.0, 80.0),
         receiver,
     );
-    link(&mut d, source, first, f1);
-    link(&mut d, first, store, f2);
-    link(&mut d, first, second, f3);
-    link(&mut d, second, partner, f4);
-    link(&mut d, store, third, f5);
-    link(&mut d, third, receiver, f6);
-    d
+    link(&mut diagram, source, first, f1);
+    link(&mut diagram, first, store, f2);
+    link(&mut diagram, first, second, f3);
+    link(&mut diagram, second, partner, f4);
+    link(&mut diagram, store, third, f5);
+    link(&mut diagram, third, receiver, f6);
+    diagram
 }
 
 /// Order handling at level 1: a customer's order is taken and stored, billed through a payment provider and

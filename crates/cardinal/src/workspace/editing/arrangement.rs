@@ -80,8 +80,11 @@ impl Workspace {
 }
 
 /// Lays out the elements in the closure of `sel` as a separate diagram and moves the result back to where the group was, then untangles the whole diagram.
-pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core::ElementId]) {
-    let keep = crate::shell::views::expand(d, sel);
+pub(super) fn organize_part(
+    diagram: &mut cardinal_core::Diagram,
+    sel: &[cardinal_core::ElementId],
+) {
+    let keep = crate::shell::views::expand(diagram, sel);
     let inside = |e: &cardinal_core::Element| {
         keep.contains(&e.id) || e.parent.is_some_and(|p| keep.contains(&p))
     };
@@ -92,8 +95,10 @@ pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core
             .map(layout::drawn_bounds)
             .reduce(|a, b| a.union(&b))
     };
-    let Some(before) = bounds(d) else { return };
-    let mut part = d.clone();
+    let Some(before) = bounds(diagram) else {
+        return;
+    };
+    let mut part = diagram.clone();
     part.elements.retain(|e| inside(e));
     cardinal_layout::arrange(&mut part, &cardinal_layout::LayoutOptions::default());
     let Some(after) = bounds(&part) else { return };
@@ -105,9 +110,9 @@ pub(super) fn organize_part(d: &mut cardinal_core::Diagram, sel: &[cardinal_core
         .collect();
     layout::move_elements(&mut part, &ids, before.x - after.x, before.y - after.y);
     for e in part.elements {
-        if let Some(slot) = d.get_mut(e.id) {
+        if let Some(slot) = diagram.get_mut(e.id) {
             *slot = e;
         }
     }
-    cardinal_layout::tidy(d, &ids);
+    cardinal_layout::tidy(diagram, &ids);
 }

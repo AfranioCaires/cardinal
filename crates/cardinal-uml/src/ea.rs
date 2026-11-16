@@ -61,20 +61,20 @@ impl T {
 struct R<'a>(&'a Rows, &'a [Value]);
 
 impl R<'_> {
-    fn s(&self, c: &str) -> String {
+    fn s(&self, text: &str) -> String {
         self.0
-            .get(self.1, c)
+            .get(self.1, text)
             .text()
             .map(|t| t.trim().to_string())
             .unwrap_or_default()
     }
 
-    fn i(&self, c: &str) -> i64 {
-        self.0.get(self.1, c).int().unwrap_or(0)
+    fn i(&self, text: &str) -> i64 {
+        self.0.get(self.1, text).int().unwrap_or(0)
     }
 
-    fn id(&self, c: &str) -> String {
-        match self.i(c) {
+    fn id(&self, text: &str) -> String {
+        match self.i(text) {
             0 => String::new(),
             n => n.to_string(),
         }
@@ -82,10 +82,10 @@ impl R<'_> {
 }
 
 /// EA notes may carry its rich-text markup (`<b>`, `<font>`, entities).
-fn plain(s: &str) -> String {
+fn plain(text: &str) -> String {
     let mut out = String::new();
     let mut tag = false;
-    for c in s.chars() {
+    for c in text.chars() {
         match c {
             '<' => tag = true,
             '>' if tag => tag = false,
@@ -97,15 +97,15 @@ fn plain(s: &str) -> String {
 }
 
 /// The value of `key` in EA's `key=value;` style strings.
-fn style<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    s.split(';')
+fn style<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.split(';')
         .find_map(|p| p.trim().strip_prefix(key)?.strip_prefix('='))
 }
 
 /// The UML metaclass and pseudostate kind of an EA object type, or `None` for types Cardinal does not draw.
 /// Types named after their UML metaclass keep their name.
 fn object_kind(ty: &str, ntype: i64) -> Option<(&str, &'static str)> {
-    let k = match ty {
+    let text = match ty {
         "PrimitiveType" => "DataType",
         "Device" | "ExecutionEnvironment" => "Node",
         "Note" | "Constraint" => "Comment",
@@ -134,7 +134,7 @@ fn object_kind(ty: &str, ntype: i64) -> Option<(&str, &'static str)> {
         | "ActivityPartition" => ty,
         _ => return None,
     };
-    Some((k, ""))
+    Some((text, ""))
 }
 
 fn read_model(
@@ -197,7 +197,7 @@ fn read_model(
     }
     let mut attrs: Vec<(i64, String, Feature, bool)> = Vec::new();
     for a in T::load(get, "t_attribute", warnings).rows() {
-        let f = Feature {
+        let feature = Feature {
             id: format!("a{}", a.id("ID")),
             visibility: a.s("Scope"),
             name: a.s("Name"),
@@ -211,7 +211,7 @@ fn read_model(
         attrs.push((
             a.i("Pos"),
             a.id("Object_ID"),
-            f,
+            feature,
             a.s("Stereotype").eq_ignore_ascii_case("enum"),
         ));
     }
@@ -268,16 +268,16 @@ fn read_model(
         ));
     }
     ops.sort_by_key(|o| o.0);
-    for (_, owner, f) in ops {
+    for (_, owner, feature) in ops {
         if let Some(e) = m.elems.get_mut(&owner) {
-            e.operations.push(f);
+            e.operations.push(feature);
         }
     }
     for c in T::load(get, "t_connector", warnings).rows() {
         let ty = c.s("Connector_Type");
         let st = c.s("Stereotype");
         let (start, end) = (c.id("Start_Object_ID"), c.id("End_Object_ID"));
-        let mut e = El {
+        let mut el = El {
             id: format!("c{}", c.id("Connector_ID")),
             name: c.s("Name"),
             source: Some(start.clone()),
@@ -285,7 +285,7 @@ fn read_model(
             ..El::default()
         };
         let lower = st.to_ascii_lowercase();
-        e.kind = match ty.as_str() {
+        el.kind = match ty.as_str() {
             "Association" | "Aggregation" | "Assembly" | "Connector" | "Delegate" => "Association",
             "Generalization" => "Generalization",
             "Realisation" | "Realization" => "InterfaceRealization",
@@ -308,11 +308,11 @@ fn read_model(
         }
         .into();
         if ty == "Usage" && st.is_empty() {
-            e.stereotypes.push("use".into());
+            el.stereotypes.push("use".into());
         } else if !st.is_empty() && !matches!(lower.as_str(), "include" | "extend") {
-            e.stereotypes.push(st);
+            el.stereotypes.push(st);
         }
-        match e.kind.as_str() {
+        match el.kind.as_str() {
             "Association" => {
                 let dir = c.s("Direction");
                 let nav = |flag: &str, toward: bool| -> Option<bool> {
@@ -337,7 +337,6 @@ fn read_model(
                     multiplicity: c.s("SourceCard"),
                     aggregation: agg(c.i("SourceIsAggregate")).into(),
                     navigable: nav("SourceIsNavigable", true),
-                    ..End::default()
                 };
                 let mut dst = End {
                     participant: Some(end.clone()),
@@ -345,7 +344,6 @@ fn read_model(
                     multiplicity: c.s("DestCard"),
                     aggregation: agg(c.i("DestIsAggregate")).into(),
                     navigable: nav("DestIsNavigable", false),
-                    ..End::default()
                 };
                 if ty == "Aggregation" && src.aggregation == "none" && dst.aggregation == "none" {
                     dst.aggregation = if c.s("SubType") == "Strong" {
@@ -359,10 +357,10 @@ fn read_model(
                     src.navigable = None;
                     dst.navigable = None;
                 }
-                e.ends = vec![src, dst];
+                el.ends = vec![src, dst];
             }
             "Message" => {
-                e.sort = if c.s("PDATA4") == "1" {
+                el.sort = if c.s("PDATA4") == "1" {
                     "reply"
                 } else if c.s("PDATA1").eq_ignore_ascii_case("Asynchronous") {
                     "asynchCall"
@@ -372,23 +370,23 @@ fn read_model(
                 .into();
             }
             "Transition" | "ControlFlow" | "ObjectFlow" => {
-                e.guard = c.s("PDATA2");
-                e.effect = c.s("PDATA3");
-                if e.guard.contains('=') || e.effect.contains('=') && e.effect.contains(';') {
-                    e.guard.clear();
-                    e.effect.clear();
+                el.guard = c.s("PDATA2");
+                el.effect = c.s("PDATA3");
+                if el.guard.contains('=') || el.effect.contains('=') && el.effect.contains(';') {
+                    el.guard.clear();
+                    el.effect.clear();
                 }
             }
             _ => {}
         }
-        m.add(e);
+        m.add(el);
     }
     (m, raw)
 }
 
 /// EA stores a colour as a BGR integer; -1 and 0 with no other hint mean the default.
 fn bgr(n: i64) -> Option<cardinal_core::Color> {
-    (n > 0 && n != 0xffffff).then(|| {
+    (n > 0 && n != 0xffffff).then_some({
         cardinal_core::Color(
             (n & 0xff) as u8,
             ((n >> 8) & 0xff) as u8,
@@ -426,10 +424,10 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
             .s("Path")
             .split(';')
             .filter_map(|p| {
-                let (x, y) = p.split_once(':')?;
+                let (x, text) = p.split_once(':')?;
                 Some(Point::new(
                     x.trim().parse().ok()?,
-                    -y.trim().parse::<f32>().ok()?,
+                    -text.trim().parse::<f32>().ok()?,
                 ))
             })
             .collect();
@@ -464,7 +462,7 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 (bottom - top).abs().max(10.0),
             );
             let (ty, note) = raw.get(&oid).cloned().unwrap_or_default();
-            let mut v = NodeView {
+            let mut node_view = NodeView {
                 model: m.get(&oid).map(|_| oid.clone()),
                 rect,
                 ..NodeView::default()
@@ -476,24 +474,24 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                 );
             match ty.as_str() {
                 "Text" => {
-                    v.model = None;
-                    v.text = note;
-                    v.shape = Some("free_text");
+                    node_view.model = None;
+                    node_view.text = note;
+                    node_view.shape = Some("free_text");
                 }
                 "Boundary" if !lifeline => {
-                    v.model = None;
-                    v.text = objects
+                    node_view.model = None;
+                    node_view.text = objects
                         .rows()
                         .find(|o| o.id("Object_ID") == oid)
                         .map(|o| o.s("Name"))
                         .unwrap_or_default();
-                    v.shape = Some("uml_system");
+                    node_view.shape = Some("uml_system");
                 }
-                _ if v.model.is_none() => continue,
+                _ if node_view.model.is_none() => continue,
                 _ => {}
             }
             if lifeline {
-                v.shape = Some("uml_lifeline");
+                node_view.shape = Some("uml_lifeline");
             }
             if let Some(&(back, border, font)) = colors.get(&oid) {
                 let ostyle = p.s("ObjectStyle");
@@ -502,12 +500,12 @@ fn read_tables(get: &dyn Fn(&str) -> Option<Rows>) -> Result<Import, Error> {
                         .and_then(|s| s.parse().ok())
                         .unwrap_or(fallback)
                 };
-                v.fill = bgr(pick("BCol", back));
-                v.border = bgr(pick("LCol", border));
-                v.text_color = bgr(pick("FontColor", font));
+                node_view.fill = bgr(pick("BCol", back));
+                node_view.border = bgr(pick("LCol", border));
+                node_view.text_color = bgr(pick("FontColor", font));
             }
             index.insert(oid, nodes.len());
-            nodes.push(v);
+            nodes.push(node_view);
         }
         let mut edges = Vec::new();
         let mut seen = HashSet::new();

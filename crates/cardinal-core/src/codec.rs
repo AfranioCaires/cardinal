@@ -25,9 +25,9 @@ pub fn xml_entity(c: char) -> Option<&'static str> {
 }
 
 /// `s` safe in HTML text and in attributes quoted either way: [`xml_entity`] plus `'` as `&#39;`.
-pub fn escape_html(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
+pub fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
         match (c, xml_entity(c)) {
             (_, Some(e)) => out.push_str(e),
             ('\'', None) => out.push_str("&#39;"),
@@ -73,8 +73,8 @@ pub fn unique_name(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> Strin
 
 /// The text `e` shows when its content is more than [`Element::text`]: a table's name, then the `rule` line when
 /// given, then one `name: type` line per field; a legend's title then its items. Other elements give their text.
-pub fn flat_text(e: &Element, rule: Option<&str>) -> String {
-    match &e.kind {
+pub fn flat_text(element: &Element, rule: Option<&str>) -> String {
+    match &element.kind {
         ElementKind::Table(t) => {
             let fields: Vec<String> = t
                 .fields
@@ -85,16 +85,16 @@ pub fn flat_text(e: &Element, rule: Option<&str>) -> String {
                 })
                 .collect();
             let head = match rule {
-                Some(r) => format!("{}\n{r}", e.text),
-                None => e.text.clone(),
+                Some(r) => format!("{}\n{r}", element.text),
+                None => element.text.clone(),
             };
             format!("{head}\n{}", fields.join("\n"))
         }
-        ElementKind::Legend { items } => std::iter::once(e.text.as_str())
+        ElementKind::Legend { items } => std::iter::once(element.text.as_str())
             .chain(items.iter().map(|i| i.text.as_str()))
             .collect::<Vec<_>>()
             .join("\n"),
-        _ => e.text.clone(),
+        _ => element.text.clone(),
     }
 }
 
@@ -104,10 +104,10 @@ mod tests {
 
     #[test]
     fn colors_read_back_what_they_write() {
-        let c = crate::Color(0x12, 0xab, 0xef, 0x80);
-        assert_eq!(c.to_hex(), "#12ABEF");
-        assert_eq!(c.to_hex_alpha(), "#12ABEF80");
-        assert_eq!(crate::Color::from_hex(&c.to_hex_alpha()), Some(c));
+        let color = crate::Color(0x12, 0xab, 0xef, 0x80);
+        assert_eq!(color.to_hex(), "#12ABEF");
+        assert_eq!(color.to_hex_alpha(), "#12ABEF80");
+        assert_eq!(crate::Color::from_hex(&color.to_hex_alpha()), Some(color));
         assert_eq!(crate::Color::from_hex("#12abe"), None);
     }
 

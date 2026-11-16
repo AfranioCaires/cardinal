@@ -32,7 +32,7 @@ pub enum Node {
     ForkJoin,
     Lane,
     Action,
-    ObjectNode,
+    Object,
 }
 
 impl Node {
@@ -69,7 +69,7 @@ impl Node {
             Node::ForkJoin => "activity_fork_join",
             Node::Lane => "activity_lane",
             Node::Action => "activity_action",
-            Node::ObjectNode => "free_rectangle",
+            Node::Object => "free_rectangle",
         }
     }
 }
@@ -163,12 +163,12 @@ const fn line(l: Line) -> Meta {
 }
 
 impl Meta {
-    const fn group(mut self, g: Group) -> Meta {
-        self.group = Some(g);
+    const fn group(mut self, group: Group) -> Meta {
+        self.group = Some(group);
         self
     }
-    const fn keyword(mut self, s: &'static str) -> Meta {
-        self.stereotype = Some(s);
+    const fn keyword(mut self, text: &'static str) -> Meta {
+        self.stereotype = Some(text);
         self
     }
     const fn instance(mut self) -> Meta {
@@ -182,7 +182,7 @@ impl Meta {
 pub fn of(name: &str) -> Meta {
     use Group as G;
     use Node as N;
-    let m = match name {
+    let meta = match name {
         "Class" => node(N::Class).group(G::Classes),
         "Entity" => node(N::Class),
         "AssociationClass" => Meta {
@@ -223,7 +223,7 @@ pub fn of(name: &str) -> Meta {
         "ActionState" | "CallState" | "SubactivityState" | "StructuredActivityNode" => {
             node(N::Action)
         }
-        "ObjectFlowState" | "CentralBufferNode" => node(N::ObjectNode),
+        "ObjectFlowState" | "CentralBufferNode" => node(N::Object),
         "Generalization" => line(Line::Generalization),
         "InterfaceRealization" | "Realization" | "ComponentRealization" | "Substitution" => {
             line(Line::Realization)
@@ -238,12 +238,12 @@ pub fn of(name: &str) -> Meta {
             line(Line::Association)
         }
         k if k.ends_with("Action") => node(N::Action),
-        k if k.ends_with("Pin") || k.ends_with("ObjectNode") => node(N::ObjectNode),
+        k if k.ends_with("Pin") || k.ends_with("ObjectNode") => node(N::Object),
         _ => Meta::default(),
     };
     // Every node of an activity is drawn on its page, whatever its notation.
-    if m.group.is_none() && (name.ends_with("Node") || name.ends_with("Action")) {
-        return m.group(G::Activity);
+    if meta.group.is_none() && (name.ends_with("Node") || name.ends_with("Action")) {
+        return meta.group(G::Activity);
     }
-    m
+    meta
 }

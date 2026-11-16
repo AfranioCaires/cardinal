@@ -14,8 +14,8 @@ impl Ctx<'_> {
     ///
     /// Only a single `name.` form counts: `a.b.` is not a schema.
     pub fn schema(&self) -> Option<&str> {
-        let p = self.pre.trim();
-        p.strip_suffix('.')
+        let text = self.pre.trim();
+        text.strip_suffix('.')
             .filter(|s| !s.is_empty() && !s.contains('.'))
     }
 
@@ -38,7 +38,7 @@ impl Ctx<'_> {
         if self.generic() {
             return format!("{}{name}", self.pre);
         }
-        self.d.ident(&self.raw_table(name))
+        self.dialect.ident(&self.raw_table(name))
     }
 
     /// Fully qualified, quoted table name.
@@ -47,7 +47,7 @@ impl Ctx<'_> {
             return format!("{}{name}", self.pre);
         }
         match self.schema() {
-            Some(s) => format!("{}.{}", self.d.ident(s), self.d.ident(name)),
+            Some(s) => format!("{}.{}", self.dialect.ident(s), self.dialect.ident(name)),
             None => self.bare_table(name),
         }
     }
@@ -57,7 +57,7 @@ impl Ctx<'_> {
         if self.generic() {
             return format!("{}{name}", self.pre);
         }
-        self.d.ident(&format!("{}{name}", self.name_prefix()))
+        self.dialect.ident(&format!("{}{name}", self.name_prefix()))
     }
 
     /// Quoted column name, or `?` for a blank name so the script keeps its shape.
@@ -65,18 +65,18 @@ impl Ctx<'_> {
         if name.trim().is_empty() {
             return "?".into();
         }
-        self.d.ident(name)
+        self.dialect.ident(name)
     }
 
     /// Parenthesised column list for the field indices `idx` of `t`.
     ///
     /// Blank names render as `?` and out-of-range indices as `???`, which flags a stale constraint in the output instead of panicking.
-    pub fn cols(&self, t: &Table, idx: &[usize]) -> String {
+    pub fn cols(&self, table: &Table, idx: &[usize]) -> String {
         let names: Vec<String> = idx
             .iter()
-            .map(|&i| match t.fields.get(i) {
+            .map(|&i| match table.fields.get(i) {
                 Some(f) if f.name.trim().is_empty() => "?".to_string(),
-                Some(f) => self.d.ident(&f.name),
+                Some(f) => self.dialect.ident(&f.name),
                 None => "???".to_string(),
             })
             .collect();
@@ -84,23 +84,28 @@ impl Ctx<'_> {
     }
 
     /// Name of the foreign key at position `ci` among `tname`'s constraints: the user's name if set, else `FK_<table>_<ci+1>`.
-    pub fn fk_name(&self, tname: &str, ci: usize, c: &Constraint) -> String {
-        if c.name.is_empty() {
+    pub fn fk_name(&self, tname: &str, ci: usize, constraint: &Constraint) -> String {
+        if constraint.name.is_empty() {
             self.cname(&format!("FK_{tname}_{}", ci + 1))
         } else {
-            self.cname(&c.name)
+            self.cname(&constraint.name)
         }
     }
 
     /// Default name for a primary key (`PK_<table>`) or unique constraint (`UQ_<table>_<columns>`).
-    pub fn generated_key_name(&self, tname: &str, t: &Table, c: &Constraint) -> String {
-        match c.kind {
+    pub fn generated_key_name(
+        &self,
+        tname: &str,
+        table: &Table,
+        constraint: &Constraint,
+    ) -> String {
+        match constraint.kind {
             ConstraintKind::PrimaryKey => format!("PK_{tname}"),
             _ => {
-                let cols: Vec<&str> = c
+                let cols: Vec<&str> = constraint
                     .fields
                     .iter()
-                    .filter_map(|&i| t.fields.get(i))
+                    .filter_map(|&i| table.fields.get(i))
                     .map(|f| f.name.as_str())
                     .collect();
                 format!("UQ_{tname}_{}", cols.join("_"))
@@ -112,15 +117,15 @@ impl Ctx<'_> {
     ///
     /// A user-given name always wins. SQL Server and Oracle always get one, so that
     /// migrations can drop the key by name later.
-    pub fn key_name(&self, tname: &str, t: &Table, c: &Constraint) -> Option<String> {
-        if !c.name.is_empty() {
-            return Some(self.cname(&c.name));
+    pub fn key_name(&self, tname: &str, table: &Table, constraint: &Constraint) -> Option<String> {
+        if !constraint.name.is_empty() {
+            return Some(self.cname(&constraint.name));
         }
-        matches!(self.d, Dialect::SqlServer | Dialect::Oracle)
-            .then(|| self.cname(&self.generated_key_name(tname, t, c)))
+        matches!(self.dialect, Dialect::SqlServer | Dialect::Oracle)
+            .then(|| self.cname(&self.generated_key_name(tname, table, constraint)))
     }
     /// Single-line string literal for dictionary text.
-    pub fn literal(&self, s: &str) -> String {
-        self.d.string_literal(&one_line(s))
+    pub fn literal(&self, text: &str) -> String {
+        self.dialect.string_literal(&one_line(text))
     }
 }

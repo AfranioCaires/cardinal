@@ -100,8 +100,8 @@ pub(super) fn bcnf_violation(
 }
 
 /// True when `f` can be derived from the dependencies enforced inside the relations `rels` (the polynomial-time preservation test, without computing projections).
-pub(super) fn preserved(f: &Fd, rels: &[Attrs], cover: &[Fd]) -> bool {
-    let mut z = f.lhs.clone();
+pub(super) fn preserved(fd: &Fd, rels: &[Attrs], cover: &[Fd]) -> bool {
+    let mut z = fd.lhs.clone();
     loop {
         let before = z.len();
         for r in rels {
@@ -110,7 +110,7 @@ pub(super) fn preserved(f: &Fd, rels: &[Attrs], cover: &[Fd]) -> bool {
             z.extend(add);
         }
         if z.len() == before {
-            return z.is_superset(&f.rhs);
+            return z.is_superset(&fd.rhs);
         }
     }
 }

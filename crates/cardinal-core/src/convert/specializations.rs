@@ -186,9 +186,9 @@ pub(super) fn convert_one_specialization(
                 children.iter().filter_map(|c| cx.table_of(*c)).collect();
             for &ct in &child_tables {
                 for f in general_fields.iter().rev() {
-                    let mut f = f.clone();
-                    f.fk = None;
-                    cx.tables[ct].fields.insert(0, f);
+                    let mut w_field = f.clone();
+                    w_field.fk = None;
+                    cx.tables[ct].fields.insert(0, w_field);
                 }
                 res.push(ct);
             }

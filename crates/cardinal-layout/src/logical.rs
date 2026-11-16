@@ -13,8 +13,8 @@ use cardinal_core::model::*;
 use crate::*;
 
 /// Arranges every table and other node of a logical diagram into layers following foreign keys, then resets all lines.
-pub(crate) fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
-    let nodes: Vec<ElementId> = d
+pub(crate) fn layout_logical(diagram: &mut Diagram, opts: &LayoutOptions) {
+    let nodes: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| is_node(e))
@@ -24,31 +24,33 @@ pub(crate) fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
         nodes.iter().enumerate().map(|(i, id)| (*id, i)).collect();
     let sizes: Vec<(f32, f32)> = nodes
         .iter()
-        .map(|id| d.get(*id).map(node_size).unwrap_or((1.0, 1.0)))
+        .map(|id| diagram.get(*id).map(node_size).unwrap_or((1.0, 1.0)))
         .collect();
     let mut edges: Vec<(usize, usize)> = Vec::new();
     let mut covered: HashSet<(ElementId, ElementId)> = HashSet::new();
-    for e in &d.elements {
-        let Some(t) = e.table() else { continue };
+    for e in &diagram.elements {
+        let Some(table) = e.table() else { continue };
         let Some(&ci) = index.get(&e.id) else {
             continue;
         };
-        for c in t
+        for c in table
             .constraints
             .iter()
             .filter(|c| c.kind == ConstraintKind::ForeignKey)
         {
-            if let Some((r, &pi)) = c.references.and_then(|r| index.get(&r).map(|i| (r, i))) {
+            if let Some((element_id, &pi)) =
+                c.references.and_then(|r| index.get(&r).map(|i| (r, i)))
+            {
                 edges.push((pi, ci));
-                covered.insert((r, e.id));
-                covered.insert((e.id, r));
+                covered.insert((element_id, e.id));
+                covered.insert((e.id, element_id));
             }
         }
     }
-    line_edges(d, &index, &mut covered, &mut edges);
-    let p = layered(true, opts.horizontal);
+    line_edges(diagram, &index, &mut covered, &mut edges);
+    let params = layered(true, opts.horizontal);
     let pts = side_by_side(&sizes, &edges, opts, |s, a, e| {
-        fit_screen(sugiyama::layout_anchored(s, a, e, &p), s)
+        fit_screen(sugiyama::layout_anchored(s, a, e, &params), s)
     });
     for (i, id) in nodes.iter().enumerate() {
         let w = sizes[i].0;
@@ -56,10 +58,10 @@ pub(crate) fn layout_logical(d: &mut Diagram, opts: &LayoutOptions) {
             snap(pts[i].x + MARGIN + w / 2.0, GRID) - w / 2.0,
             snap(pts[i].y + MARGIN + sizes[i].1 / 2.0, GRID) - sizes[i].1 / 2.0,
         );
-        place(d, *id, at);
-        keep_table_size(d, *id, sizes[i]);
+        place(diagram, *id, at);
+        keep_table_size(diagram, *id, sizes[i]);
     }
-    reset_lines(d);
+    reset_lines(diagram);
 }
 
 fn side_by_side(

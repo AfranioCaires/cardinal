@@ -13,11 +13,11 @@ pub(super) fn build(
     src: &Diagram,
     accessories: &[&Element],
 ) -> (Diagram, HashMap<usize, ElementId>) {
-    let mut d = Diagram::new(
+    let mut diagram = Diagram::new(
         DiagramKind::Logical,
         tr!("convert.logical_name", name = src.name),
     );
-    d.author = src.author.clone();
+    diagram.author = src.author.clone();
     let mut ids: HashMap<usize, ElementId> = HashMap::new();
     let mut next = 1u32;
 
@@ -41,16 +41,19 @@ pub(super) fn build(
             })
             .collect();
         let (w, h) = estimate_table_size(&t.name, &fields);
-        let mut r = Rect::new(t.pos.x, t.pos.y, w, h);
+        let mut rect = Rect::new(t.pos.x, t.pos.y, w, h);
         let mut guard = 0;
-        while let Some(hit) = rects.iter().find(|(_, o)| o.inflate(24.0).intersects(&r)) {
-            r.y = hit.1.bottom() + 40.0;
+        while let Some(hit) = rects
+            .iter()
+            .find(|(_, o)| o.inflate(24.0).intersects(&rect))
+        {
+            rect.y = hit.1.bottom() + 40.0;
             guard += 1;
             if guard > 200 {
                 break;
             }
         }
-        rects.push((i, r));
+        rects.push((i, rect));
         let id = ElementId(next);
         next += 1;
         ids.insert(i, id);
@@ -61,7 +64,7 @@ pub(super) fn build(
                 constraints: Vec::new(),
                 show_constraints: true,
             }),
-            r,
+            rect,
             t.name.clone(),
         );
         el.extra.insert(
@@ -72,25 +75,25 @@ pub(super) fn build(
                 .collect::<Vec<_>>()
                 .join(","),
         );
-        d.elements.push(el);
+        diagram.elements.push(el);
     }
 
     let mut link_line: HashMap<usize, ElementId> = HashMap::new();
-    for (li, l) in cx.links.iter().enumerate() {
-        let (Some(&a), Some(&b)) = (ids.get(&l.a), ids.get(&l.b)) else {
+    for (li, w_link) in cx.links.iter().enumerate() {
+        let (Some(&a), Some(&b)) = (ids.get(&w_link.a), ids.get(&w_link.b)) else {
             continue;
         };
         if a == b {
             continue;
         }
-        let [line_id, ..] = crate::edit::add_link(&mut d, a, b, l.card_a, l.card_b);
+        let [line_id, ..] = crate::edit::add_link(&mut diagram, a, b, w_link.card_a, w_link.card_b);
         link_line.insert(li, line_id);
     }
-    next = d.next_id().0;
+    next = diagram.next_id().0;
 
-    for (ti, t) in cx.tables.iter().enumerate().filter(|(_, t)| t.alive) {
+    for (ti, w_table) in cx.tables.iter().enumerate().filter(|(_, t)| t.alive) {
         let mut cons = Vec::new();
-        let pk: Vec<usize> = t
+        let pk: Vec<usize> = w_table
             .fields
             .iter()
             .enumerate()
@@ -105,7 +108,8 @@ pub(super) fn build(
             });
         }
         cons.extend(
-            t.fields
+            w_table
+                .fields
                 .iter()
                 .enumerate()
                 .filter(|(_, f)| f.unique && !f.pk)
@@ -116,12 +120,12 @@ pub(super) fn build(
                 }),
         );
         let mut groups: Vec<((usize, Option<usize>), Vec<(usize, usize)>)> = Vec::new();
-        for (fi, f) in t.fields.iter().enumerate() {
-            if let Some(r) = &f.fk {
-                let k = (r.table, r.link);
+        for (fi, w_field) in w_table.fields.iter().enumerate() {
+            if let Some(fk_ref) = &w_field.fk {
+                let k = (fk_ref.table, fk_ref.link);
                 match groups.iter_mut().find(|g| g.0 == k) {
-                    Some(g) => g.1.push((fi, r.field)),
-                    None => groups.push((k, vec![(fi, r.field)])),
+                    Some(g) => g.1.push((fi, fk_ref.field)),
+                    None => groups.push((k, vec![(fi, fk_ref.field)])),
                 }
             }
         }
@@ -152,16 +156,16 @@ pub(super) fn build(
             });
         }
         let id = ids[&ti];
-        if let Some(ElementKind::Table(tb)) = d.get_mut(id).map(|e| &mut e.kind) {
+        if let Some(ElementKind::Table(tb)) = diagram.get_mut(id).map(|e| &mut e.kind) {
             tb.constraints = cons;
         }
     }
 
     for a in accessories {
-        let mut e = (*a).clone();
-        e.id = ElementId(next);
+        let mut element = (*a).clone();
+        element.id = ElementId(next);
         next += 1;
-        d.elements.push(e);
+        diagram.elements.push(element);
     }
-    (d, ids)
+    (diagram, ids)
 }

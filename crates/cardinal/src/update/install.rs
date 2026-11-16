@@ -6,17 +6,21 @@ use sha2::{Digest, Sha256};
 
 /// Hex SHA-256 digest of the file at `path`.
 pub fn sha256(path: &Path) -> Result<String> {
-    let mut f = std::fs::File::open(path)?;
-    let mut h = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut core_wrapper = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
-        let n = f.read(&mut buf)?;
+        let n = file.read(&mut buf)?;
         if n == 0 {
             break;
         }
-        h.update(&buf[..n]);
+        core_wrapper.update(&buf[..n]);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(core_wrapper
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 /// Fails unless the file at `path` has the digest `expected`; the file is deleted when it does not.
@@ -25,21 +29,23 @@ pub fn verify(path: &Path, expected: &str) -> Result<()> {
     if actual == expected {
         return Ok(());
     }
-    let _ = std::fs::remove_file(path);
+    // The mismatch is the error to report; a bad download left behind is only disk space.
+    std::fs::remove_file(path).ok();
     Err(anyhow!("checksum mismatch"))
 }
 
 /// Where the running executable is moved aside while the new one takes its place.
 fn aside(exe: &Path) -> PathBuf {
-    let mut p = exe.as_os_str().to_owned();
-    p.push(".old");
-    PathBuf::from(p)
+    let mut os_string = exe.as_os_str().to_owned();
+    os_string.push(".old");
+    PathBuf::from(os_string)
 }
 
 /// Removes the executable a previous update moved aside, if any. Best effort.
 pub fn clean_up() {
     if let Ok(exe) = std::env::current_exe() {
-        let _ = std::fs::remove_file(aside(&exe));
+        // Usually there is none; one left behind is only disk space.
+        std::fs::remove_file(aside(&exe)).ok();
     }
 }
 
@@ -50,18 +56,22 @@ pub fn clean_up() {
 pub fn replace_and_restart(new: &Path) -> Result<()> {
     let exe = std::env::current_exe().context("current_exe")?;
     let old = aside(&exe);
-    let _ = std::fs::remove_file(&old);
+    // A stale build moved aside earlier may or may not be there; the rename below reports what matters.
+    std::fs::remove_file(&old).ok();
     std::fs::rename(&exe, &old).context("move the running build aside")?;
     if let Err(e) = std::fs::copy(new, &exe) {
-        let _ = std::fs::rename(&old, &exe);
+        // Putting the old build back is a best-effort rollback; the copy error is the one to report.
+        std::fs::rename(&old, &exe).ok();
         return Err(e).context("copy the new build");
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755));
+        // A build that cannot be made executable fails to start below, and that error is reported.
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).ok();
     }
-    let _ = std::fs::remove_file(new);
+    // The download is no longer needed; one left behind is only disk space.
+    std::fs::remove_file(new).ok();
     std::process::Command::new(&exe)
         .spawn()
         .context("start the new build")?;
@@ -76,14 +86,14 @@ mod tests {
     fn digest_of_known_content() {
         let dir = std::env::temp_dir().join(format!("cardinal-sha-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("abc");
-        std::fs::write(&f, b"abc").unwrap();
+        let path = dir.join("abc");
+        std::fs::write(&path, b"abc").unwrap();
         assert_eq!(
-            sha256(&f).unwrap(),
+            sha256(&path).unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert!(verify(&f, "00").is_err());
-        assert!(!f.exists());
-        let _ = std::fs::remove_dir_all(dir);
+        assert!(verify(&path, "00").is_err());
+        assert!(!path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

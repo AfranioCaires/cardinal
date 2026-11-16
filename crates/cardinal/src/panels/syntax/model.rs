@@ -61,7 +61,9 @@ pub(super) fn model_spans(text: &str, mermaid: bool) -> Vec<(Range<usize>, Kind)
     let mut after_colon = false;
     while i < b.len() {
         let rest = &text[i..];
-        let c = rest.chars().next().unwrap();
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
         let n = c.len_utf8();
         if c == '\n' {
             line_start = true;

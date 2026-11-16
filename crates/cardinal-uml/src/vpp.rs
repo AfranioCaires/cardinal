@@ -49,19 +49,19 @@ struct Obj {
 }
 
 impl Obj {
-    fn get(&self, k: &str) -> Option<&V> {
-        self.fields.iter().find(|(n, _)| n == k).map(|(_, v)| v)
+    fn get(&self, text: &str) -> Option<&V> {
+        self.fields.iter().find(|(n, _)| n == text).map(|(_, v)| v)
     }
 
-    fn str(&self, k: &str) -> Option<&str> {
-        match self.get(k)? {
+    fn str(&self, text: &str) -> Option<&str> {
+        match self.get(text)? {
             V::Str(s) | V::Atom(s) => Some(s),
             _ => None,
         }
     }
 
-    fn num(&self, k: &str) -> Option<f32> {
-        match self.get(k)? {
+    fn num(&self, text: &str) -> Option<f32> {
+        match self.get(text)? {
             V::Atom(s) => s.parse().ok(),
             V::Str(s) => s.parse().ok(),
             _ => None,
@@ -69,15 +69,15 @@ impl Obj {
     }
 
     /// The id a reference field points at (the last segment of `<a:b:c>`).
-    fn reference(&self, k: &str) -> Option<String> {
-        match self.get(k)? {
+    fn reference(&self, text: &str) -> Option<String> {
+        match self.get(text)? {
             V::Ref(r) => Some(last_id(r)),
             _ => None,
         }
     }
 
-    fn list(&self, k: &str) -> &[V] {
-        match self.get(k) {
+    fn list(&self, text: &str) -> &[V] {
+        match self.get(text) {
             Some(V::List(l)) => l,
             _ => &[],
         }
@@ -90,8 +90,8 @@ impl Obj {
         })
     }
 
-    fn object(&self, k: &str) -> Option<&Obj> {
-        match self.get(k)? {
+    fn object(&self, text: &str) -> Option<&Obj> {
+        match self.get(text)? {
             V::Obj(o) => Some(o),
             _ => None,
         }
@@ -100,31 +100,31 @@ impl Obj {
 
 /// The element id a reference names: `<diagram:shape>` and `<a:b:c>` paths end with it; `$` separates
 /// members of a profile.
-fn last_id(r: &str) -> String {
-    r.rsplit(':')
+fn last_id(text: &str) -> String {
+    text.rsplit(':')
         .next()
-        .unwrap_or(r)
+        .unwrap_or(text)
         .rsplit('$')
         .next()
-        .unwrap_or(r)
+        .unwrap_or(text)
         .to_string()
 }
 
 struct P<'a> {
-    s: &'a [u8],
+    bytes: &'a [u8],
     i: usize,
 }
 
 impl P<'_> {
     fn ws(&mut self) {
-        while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() {
+        while self.i < self.bytes.len() && self.bytes[self.i].is_ascii_whitespace() {
             self.i += 1;
         }
     }
 
     fn peek(&mut self) -> Option<u8> {
         self.ws();
-        self.s.get(self.i).copied()
+        self.bytes.get(self.i).copied()
     }
 
     fn eat(&mut self, c: u8) -> bool {
@@ -140,12 +140,12 @@ impl P<'_> {
         // At the opening quote.
         self.i += 1;
         let mut out = Vec::new();
-        while self.i < self.s.len() {
-            let c = self.s[self.i];
+        while self.i < self.bytes.len() {
+            let c = self.bytes[self.i];
             self.i += 1;
             match c {
-                b'\\' if self.i < self.s.len() => {
-                    let e = self.s[self.i];
+                b'\\' if self.i < self.bytes.len() => {
+                    let e = self.bytes[self.i];
                     self.i += 1;
                     out.push(match e {
                         b'n' => b'\n',
@@ -164,10 +164,10 @@ impl P<'_> {
     /// Characters up to one of `stop` (not consumed), trimmed.
     fn until(&mut self, stop: &[u8]) -> String {
         let start = self.i;
-        while self.i < self.s.len() && !stop.contains(&self.s[self.i]) {
+        while self.i < self.bytes.len() && !stop.contains(&self.bytes[self.i]) {
             self.i += 1;
         }
-        String::from_utf8_lossy(&self.s[start..self.i])
+        String::from_utf8_lossy(&self.bytes[start..self.i])
             .trim()
             .to_string()
     }
@@ -281,7 +281,7 @@ impl P<'_> {
 
 fn parse(def: &str) -> Option<Obj> {
     P {
-        s: def.as_bytes(),
+        bytes: def.as_bytes(),
         i: 0,
     }
     .object(0)

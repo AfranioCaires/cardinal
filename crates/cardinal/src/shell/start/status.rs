@@ -10,10 +10,10 @@ impl Workspace {
     /// The settings shortcut at the foot of the start screen sidebar.
     pub(super) fn render_start_footer(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let hov = t.hover;
+        let hov = tokens.hover;
         div()
             .id("start-settings")
             .h(px(30.0))
@@ -26,8 +26,8 @@ impl Workspace {
             .text_size(px(13.0))
             .hover(move |s| s.bg(hov))
             .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)))
-            .child(ui::icon(IconName::Settings, t.text_muted, 15.0))
+            .child(ui::icon(IconName::Settings, tokens.text_muted, 15.0))
             .child(div().flex_1().child(tr!("start.settings")))
-            .child(ui::kbd(t, "Ctrl ,"))
+            .child(ui::kbd(tokens, "Ctrl ,"))
     }
 }

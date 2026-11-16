@@ -125,30 +125,33 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
                 fields,
                 constraints,
                 show_constraints: true,
-                ..Default::default()
             }),
             Rect::new(0.0, 0.0, w, h),
             t.name.clone(),
         );
-        if let Some(e) = d.get_mut(id) {
-            e.dictionary = t.comment.clone();
+        if let Some(element) = d.get_mut(id) {
+            element.dictionary = t.comment.clone();
         }
         ids.push(id);
     }
 
-    for (ti, t) in schema.tables.iter().enumerate() {
-        for fk in &t.foreign_keys {
+    for (ti, schema_table) in schema.tables.iter().enumerate() {
+        for fk in &schema_table.foreign_keys {
             let Some(pi) = schema.find(&fk.ref_table) else {
                 warnings.push(tr!(
                     "reverse.schema.fk_unknown_table",
-                    table = t.name,
+                    table = schema_table.name,
                     referenced = fk.ref_table
                 ));
                 continue;
             };
             let parent = &schema.tables[pi];
-            let Some(local) = resolve(t, &fk.columns, tr!("reverse.schema.what_fk"), &mut warnings)
-            else {
+            let Some(local) = resolve(
+                schema_table,
+                &fk.columns,
+                tr!("reverse.schema.what_fk"),
+                &mut warnings,
+            ) else {
                 continue;
             };
             let referenced = if fk.ref_columns.is_empty() {
@@ -160,7 +163,7 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
                 if pk.is_empty() {
                     warnings.push(tr!(
                         "reverse.schema.fk_no_columns",
-                        table = t.name,
+                        table = schema_table.name,
                         referenced = parent.name
                     ));
                     continue;
@@ -172,7 +175,7 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
             let Some(remote) = resolve(
                 parent,
                 &referenced,
-                &tr!("reverse.schema.what_fk_from", table = t.name),
+                &tr!("reverse.schema.what_fk_from", table = schema_table.name),
                 &mut warnings,
             ) else {
                 continue;
@@ -180,7 +183,7 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
             if remote.len() != local.len() {
                 warnings.push(tr!(
                     "reverse.schema.fk_column_count",
-                    table = t.name,
+                    table = schema_table.name,
                     referenced = parent.name
                 ));
                 continue;

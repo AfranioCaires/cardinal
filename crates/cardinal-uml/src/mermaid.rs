@@ -49,18 +49,18 @@ pub fn read(text: &str) -> Result<Import, Error> {
             }
             continue;
         }
-        let l = match l.find("%%") {
+        let text = match l.find("%%") {
             Some(i) => l[..i].trim(),
             None => l,
         };
-        if l.is_empty() || is_style(l) {
+        if text.is_empty() || is_style(text) {
             continue;
         }
-        if let Some(t) = l.strip_prefix("title ") {
+        if let Some(t) = text.strip_prefix("title ") {
             title = Some(t.trim().to_string());
             continue;
         }
-        body.push(l.to_string());
+        body.push(text.to_string());
     }
     let lines: Vec<String> = match kind {
         "classDiagram" => class_lines(&body),
@@ -80,9 +80,9 @@ pub fn read(text: &str) -> Result<Import, Error> {
 }
 
 fn is_style(l: &str) -> bool {
-    let w = l.split_whitespace().next().unwrap_or("");
+    let text = l.split_whitespace().next().unwrap_or("");
     matches!(
-        w,
+        text,
         "classDef"
             | "class:"
             | "style"
@@ -102,10 +102,10 @@ fn is_style(l: &str) -> bool {
 }
 
 /// `~T~` generics in PlantUML's angle brackets.
-fn generics(s: &str) -> String {
+fn generics(text: &str) -> String {
     let mut out = String::new();
     let mut open = false;
-    for c in s.chars() {
+    for c in text.chars() {
         if c == '~' {
             out.push(if open { '>' } else { '<' });
             open = !open;
@@ -118,10 +118,10 @@ fn generics(s: &str) -> String {
 
 /// A Mermaid member (`+String name`, `+area()$ double`, `-List~int~ items`) in PlantUML form.
 fn member(m: &str) -> String {
-    let m = generics(m.trim());
-    let (vis, rest) = match m.chars().next() {
-        Some(c @ ('+' | '-' | '#' | '~')) => (c.to_string(), m[1..].trim().to_string()),
-        _ => (String::new(), m.clone()),
+    let text = generics(m.trim());
+    let (vis, rest) = match text.chars().next() {
+        Some(c @ ('+' | '-' | '#' | '~')) => (c.to_string(), text[1..].trim().to_string()),
+        _ => (String::new(), text.clone()),
     };
     let mut tags = String::new();
     let mut rest = rest;
@@ -220,11 +220,11 @@ fn class_lines(body: &[String]) -> Vec<String> {
                     .chars()
                     .all(|c| c.is_alphanumeric() || c == '_' || c == '~')
             {
-                let m = m.trim();
-                if let Some(st) = m.strip_prefix("<<") {
+                let text = m.trim();
+                if let Some(st) = text.strip_prefix("<<") {
                     out.push(format!("class {} <<{st}", generics(name)));
                 } else {
-                    out.push(format!("{} : {}", generics(name), member(m)));
+                    out.push(format!("{} : {}", generics(name), member(text)));
                 }
                 continue;
             }
@@ -314,8 +314,8 @@ fn sequence_line(l: &str) -> Option<String> {
     Some(format!("{from} {p} {to}{text}"))
 }
 
-fn state_line(l: &str) -> String {
-    l.split(":::").next().unwrap_or(l).to_string()
+fn state_line(text: &str) -> String {
+    text.split(":::").next().unwrap_or(text).to_string()
 }
 
 #[cfg(test)]
@@ -327,8 +327,9 @@ mod tests {
         read(src).expect("reads").pages.remove(0).diagram
     }
 
-    fn lines(d: &cardinal_core::Diagram) -> usize {
-        d.elements
+    fn lines(diagram: &cardinal_core::Diagram) -> usize {
+        diagram
+            .elements
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Line(_)))
             .count()
@@ -336,13 +337,13 @@ mod tests {
 
     #[test]
     fn class_diagrams() {
-        let d = page(
+        let diagram = page(
             "---\ntitle: Animals\n---\nclassDiagram\n  class Animal {\n    <<abstract>>\n    +String name\n    +move(int distance)$ bool\n  }\n\
              Animal <|-- Duck\n  Duck : +swim()\n  class Pond~T~\n  Duck \"1\" --> \"*\" Pond~T~ : lives in\n",
         );
-        assert_eq!(d.kind, DiagramKind::Class);
-        assert_eq!(d.name, "Animals");
-        let t: Vec<&str> = d.elements.iter().map(|e| e.text.as_str()).collect();
+        assert_eq!(diagram.kind, DiagramKind::Class);
+        assert_eq!(diagram.name, "Animals");
+        let t: Vec<&str> = diagram.elements.iter().map(|e| e.text.as_str()).collect();
         assert!(
             t.iter()
                 .any(|t| t.contains("name: String") && t.contains("move(distance: int): bool")),
@@ -350,25 +351,25 @@ mod tests {
         );
         assert!(t.iter().any(|t| t.contains("swim()")));
         assert!(t.iter().any(|t| t.contains("Pond<T>")));
-        assert_eq!(lines(&d), 2);
+        assert_eq!(lines(&diagram), 2);
     }
 
     #[test]
     fn sequence_diagrams() {
-        let d = page(
+        let diagram = page(
             "sequenceDiagram\n  participant A as Alice\n  actor B as Bob\n  A->>+B: Hello\n  loop Every minute\n  B-->>-A: Hi\n  end\n  A-)B: bye\n",
         );
-        assert_eq!(d.kind, DiagramKind::Sequence);
-        assert!(d.elements.iter().any(|e| e.text == "Alice"));
-        assert_eq!(lines(&d), 3);
+        assert_eq!(diagram.kind, DiagramKind::Sequence);
+        assert!(diagram.elements.iter().any(|e| e.text == "Alice"));
+        assert_eq!(lines(&diagram), 3);
     }
 
     #[test]
     fn state_diagrams() {
-        let d =
+        let diagram =
             page("stateDiagram-v2\n  [*] --> Still\n  Still --> Moving : push\n  Moving --> [*]\n");
-        assert_eq!(d.kind, DiagramKind::State);
-        assert_eq!(lines(&d), 3);
+        assert_eq!(diagram.kind, DiagramKind::State);
+        assert_eq!(lines(&diagram), 3);
     }
 
     #[test]

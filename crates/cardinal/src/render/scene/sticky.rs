@@ -16,20 +16,20 @@ const PEN: Rgba = Rgba {
 
 /// Draws Event Storming sticky note `e` of kind `k`: paper in the method's color (or the fill picked for it) with
 /// a soft shadow, its kind written small in the corner and its text centered, with a mark on hotspots.
-pub(super) fn sticky(cx: &mut Ctx, e: &Element, k: Sticky, s: &Style) {
-    let b = s.b;
-    let paper = e
+pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &Style) {
+    let bounds = style.bounds;
+    let paper = element
         .style
         .fill
-        .map_or_else(|| rgba(cardinal_core::storm::color(k)), rgba);
-    let shadow = Rect::new(b.x + 2.0, b.y + 3.0, b.w, b.h);
+        .map_or_else(|| rgba(cardinal_core::storm::color(sticky)), rgba);
+    let shadow = Rect::new(bounds.x + 2.0, bounds.y + 3.0, bounds.w, bounds.h);
     let soft = Rgba {
         r: 0.0,
         g: 0.0,
         b: 0.0,
         a: 0.16,
     };
-    for (r, fill) in [(shadow, soft), (b, paper)] {
+    for (r, fill) in [(shadow, soft), (bounds, paper)] {
         cx.out.push(Prim::Path {
             pts: glyphs::rect(r),
             closed: true,
@@ -37,11 +37,11 @@ pub(super) fn sticky(cx: &mut Ctx, e: &Element, k: Sticky, s: &Style) {
             stroke: None,
         });
     }
-    let kind =
-        cardinal_core::shapes::def(cardinal_core::storm::shape_id(k)).map_or("", |d| d.label());
+    let kind = cardinal_core::shapes::def(cardinal_core::storm::shape_id(sticky))
+        .map_or("", |d| d.label());
     let caption = Rgba { a: 0.6, ..PEN };
     cx.text(
-        Rect::new(b.x + 7.0, b.y + 5.0, b.w - 14.0, 12.0),
+        Rect::new(bounds.x + 7.0, bounds.y + 5.0, bounds.w - 14.0, 12.0),
         kind,
         9.5,
         caption,
@@ -49,9 +49,9 @@ pub(super) fn sticky(cx: &mut Ctx, e: &Element, k: Sticky, s: &Style) {
         false,
         false,
     );
-    if k == Sticky::Hotspot {
+    if sticky == Sticky::Hotspot {
         cx.text(
-            Rect::new(b.right() - 20.0, b.y + 3.0, 14.0, 16.0),
+            Rect::new(bounds.right() - 20.0, bounds.y + 3.0, 14.0, 16.0),
             "!",
             14.0,
             PEN,
@@ -60,6 +60,11 @@ pub(super) fn sticky(cx: &mut Ctx, e: &Element, k: Sticky, s: &Style) {
             true,
         );
     }
-    let r = Rect::new(b.x + 8.0, b.y + 18.0, b.w - 16.0, b.h - 24.0);
-    cx.centered_lines(e, r, PEN, 13.0, LINE);
+    let rect = Rect::new(
+        bounds.x + 8.0,
+        bounds.y + 18.0,
+        bounds.w - 16.0,
+        bounds.h - 24.0,
+    );
+    cx.centered_lines(element, rect, PEN, 13.0, LINE);
 }

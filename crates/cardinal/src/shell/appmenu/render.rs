@@ -10,12 +10,16 @@ use crate::workspace::Workspace;
 
 impl Workspace {
     /// Renders the open menu with a click-away backdrop, or an empty element when none is open.
-    pub(crate) fn render_app_menu(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_app_menu(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(m) = self.app_menu else {
             return div().into_any_element();
         };
         let entries = self.menu_entries(m.which);
-        let hov = t.hover;
+        let hov = tokens.hover;
         let row = |id: SharedString, on: bool| {
             div()
                 .id(id)
@@ -27,7 +31,7 @@ impl Workspace {
                 .gap(px(8.0))
                 .rounded(px(4.0))
                 .text_size(px(12.5))
-                .text_color(t.text)
+                .text_color(tokens.text)
                 .cursor_pointer()
                 .when(on, |d| d.bg(hov))
                 .hover(move |s| s.bg(hov))
@@ -37,7 +41,7 @@ impl Workspace {
                 .flex_none()
                 .text_size(px(11.0))
                 .font_family(crate::theme::MONO_FONT)
-                .text_color(t.text_faint)
+                .text_color(tokens.text_faint)
                 .child(match cmd {
                     Cmd::Language(code) if *code == cardinal_i18n::language() => "✓".to_string(),
                     cmd => crate::workspace::actions::hint(cmd),
@@ -46,11 +50,11 @@ impl Workspace {
         let mut list = div().flex().flex_col();
         let mut sub_top = 0.0;
         let mut y = 4.0;
-        for (i, e) in entries.iter().enumerate() {
+        for (i, entry) in entries.iter().enumerate() {
             let on = m.sel == i && m.sub.is_none_or(|(s, _)| s == i);
-            match e {
+            match entry {
                 Entry::Rule => {
-                    list = list.child(div().h(px(1.0)).my(px(4.0)).flex_none().bg(t.hairline));
+                    list = list.child(div().h(px(1.0)).my(px(4.0)).flex_none().bg(tokens.hairline));
                     y += 9.0;
                 }
                 Entry::Item { label, cmd } => {
@@ -84,7 +88,7 @@ impl Workspace {
                             .child(div().flex_1().child(*label))
                             .child(crate::ui::icon(
                                 gpui_kit_assets::IconName::ChevronRight,
-                                t.text_muted,
+                                tokens.text_muted,
                                 13.0,
                             ))
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
@@ -97,9 +101,9 @@ impl Workspace {
                                 }
                             }))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(m) = this.app_menu.as_mut() {
-                                    m.sel = i;
-                                    m.sub = Some((i, 0));
+                                if let Some(app_menu) = this.app_menu.as_mut() {
+                                    app_menu.sel = i;
+                                    app_menu.sub = Some((i, 0));
                                     cx.notify();
                                 }
                             })),
@@ -117,9 +121,9 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .rounded(px(8.0))
-                .bg(t.raised)
+                .bg(tokens.raised)
                 .border_1()
-                .border_color(t.hairline_strong)
+                .border_color(tokens.hairline_strong)
                 .shadow_md()
                 .occlude()
         };

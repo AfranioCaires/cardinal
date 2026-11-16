@@ -8,16 +8,18 @@ use crate::workspace::Workspace;
 
 /// Whether `text` is what a shape says before anyone names it: nothing, its default text or the product name of the
 /// service it was bound to.
-fn unnamed(e: &Element, shape: &str) -> bool {
+fn unnamed(element: &Element, shape: &str) -> bool {
     let default = shapes::def(shape).map_or("", |d| d.text());
-    let product = services::bound(e).map_or("", |i| i.label);
-    e.text.is_empty() || e.text == default || e.text == product
+    let product = services::bound(element).map_or("", |i| i.label);
+    element.text.is_empty() || element.text == default || element.text == product
 }
 
 /// The id of the shape `e` is, when it can stand for a service.
-pub(crate) fn service_shape(e: &Element) -> Option<&str> {
-    match &e.kind {
-        ElementKind::Shape { shape } if shapes::takes_service(shape) && e.picture.is_none() => {
+pub(crate) fn service_shape(element: &Element) -> Option<&str> {
+    match &element.kind {
+        ElementKind::Shape { shape }
+            if shapes::takes_service(shape) && element.picture.is_none() =>
+        {
             Some(shape)
         }
         _ => None,
@@ -26,10 +28,10 @@ pub(crate) fn service_shape(e: &Element) -> Option<&str> {
 
 /// The service shape of `e` when a diagram of kind `kind` lets it pick a service: system design diagrams let any
 /// service shape, the others only one already bound to a service.
-pub(crate) fn bindable_shape(e: &Element, kind: DiagramKind) -> Option<&str> {
-    service_shape(e).filter(|_| {
+pub(crate) fn bindable_shape(element: &Element, kind: DiagramKind) -> Option<&str> {
+    service_shape(element).filter(|_| {
         crate::kinds::ui(kind).services == crate::kinds::Services::Shapes
-            || services::bound(e).is_some()
+            || services::bound(element).is_some()
     })
 }
 
@@ -58,14 +60,14 @@ impl Workspace {
     ) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.bind_service"), |d| {
-            let Some(e) = d.get_mut(id) else { return };
-            let Some(shape) = service_shape(e).map(str::to_string) else {
+            let Some(element) = d.get_mut(id) else { return };
+            let Some(shape) = service_shape(element).map(str::to_string) else {
                 return;
             };
-            if unnamed(e, &shape) {
-                e.text = icon.label.to_string();
+            if unnamed(element, &shape) {
+                element.text = icon.label.to_string();
             }
-            e.extra.insert(extra::ICON.into(), icon.id.into());
+            element.extra.insert(extra::ICON.into(), icon.id.into());
         });
         doc.select(vec![id]);
         self.inspector.invalidate();
@@ -76,14 +78,14 @@ impl Workspace {
     pub fn unbind_service(&mut self, id: ElementId, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.unbind_service"), |d| {
-            let Some(e) = d.get_mut(id) else { return };
-            let Some(shape) = service_shape(e).map(str::to_string) else {
+            let Some(element) = d.get_mut(id) else { return };
+            let Some(shape) = service_shape(element).map(str::to_string) else {
                 return;
             };
-            if unnamed(e, &shape) {
-                e.text = shapes::def(&shape).map_or("", |d| d.text()).to_string();
+            if unnamed(element, &shape) {
+                element.text = shapes::def(&shape).map_or("", |d| d.text()).to_string();
             }
-            e.extra.remove(extra::ICON);
+            element.extra.remove(extra::ICON);
         });
         self.inspector.invalidate();
         cx.notify();
@@ -94,18 +96,23 @@ impl Workspace {
     pub fn show_service_as(&mut self, id: ElementId, card: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.service_look"), |d| {
-            let Some(e) = d.get_mut(id) else { return };
-            let Some(icon) = services::bound(e) else {
+            let Some(element) = d.get_mut(id) else { return };
+            let Some(icon) = services::bound(element) else {
                 return;
             };
             let to = icon.shape(card);
             let Some(def) = shapes::def(to) else { return };
-            let c = e.bounds.center();
+            let point = element.bounds.center();
             let (w, h) = def.size;
-            e.kind = ElementKind::Shape {
+            element.kind = ElementKind::Shape {
                 shape: to.to_string(),
             };
-            e.bounds = Rect::new((c.x - w / 2.0).round(), (c.y - h / 2.0).round(), w, h);
+            element.bounds = Rect::new(
+                (point.x - w / 2.0).round(),
+                (point.y - h / 2.0).round(),
+                w,
+                h,
+            );
         });
         self.inspector.invalidate();
         cx.notify();
@@ -125,20 +132,20 @@ mod tests {
             services::find("aws/rds").map(|i| i.role()),
             Some("sys_database")
         );
-        let mut d = Diagram::new(DiagramKind::SystemDesign, "d");
+        let mut diagram = Diagram::new(DiagramKind::SystemDesign, "d");
         let id = edit::create_shape(
-            &mut d,
+            &mut diagram,
             shapes::def("sys_bucket").unwrap(),
             Point::new(0.0, 0.0),
         );
-        let e = d.get(id).unwrap();
-        assert!(unnamed(e, "sys_bucket"));
-        assert_eq!(service_shape(e), Some("sys_bucket"));
+        let element = diagram.get(id).unwrap();
+        assert!(unnamed(element, "sys_bucket"));
+        assert_eq!(service_shape(element), Some("sys_bucket"));
         let zone = edit::create_shape(
-            &mut d,
+            &mut diagram,
             shapes::def("sys_zone").unwrap(),
             Point::new(0.0, 0.0),
         );
-        assert_eq!(service_shape(d.get(zone).unwrap()), None);
+        assert_eq!(service_shape(diagram.get(zone).unwrap()), None);
     }
 }

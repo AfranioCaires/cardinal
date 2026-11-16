@@ -14,13 +14,13 @@ use crate::Error;
 type Variant = (&'static str, &'static str);
 
 /// The kind and variant BPMN tag `t` (without namespace prefix) reads as, or `None` for tags drawn as nothing.
-fn kind_of(t: &str) -> Option<(Bpmn, Option<Variant>)> {
-    let has = |tags: &[&str]| tags.contains(&t);
+fn kind_of(text: &str) -> Option<(Bpmn, Option<Variant>)> {
+    let has = |tags: &[&str]| tags.contains(&text);
     if let Some((task, _)) = TASKS.iter().find(|(_, tags)| has(tags)) {
         return Some((Bpmn::Task, Some((BPMN_TASK, task.name()))));
     }
-    if let Some((g, _)) = GATEWAYS.iter().find(|(_, tags)| has(tags)) {
-        let name = [g.name(), ""][(*g == Gateway::default()) as usize];
+    if let Some((gateway, _)) = GATEWAYS.iter().find(|(_, tags)| has(tags)) {
+        let name = [gateway.name(), ""][(*gateway == Gateway::default()) as usize];
         return Some((Bpmn::Gateway, Some((BPMN_GATEWAY, name))));
     }
     NODES
@@ -30,8 +30,8 @@ fn kind_of(t: &str) -> Option<(Bpmn, Option<Variant>)> {
 }
 
 /// The trigger named by the event definition among the children of `n`, if any.
-fn trigger_of(n: &Node) -> Trigger {
-    n.children
+fn trigger_of(node: &Node) -> Trigger {
+    node.children
         .iter()
         .find_map(|c| {
             TRIGGERS
@@ -43,28 +43,28 @@ fn trigger_of(n: &Node) -> Trigger {
 }
 
 /// Every element under `n` that has an id, by id.
-fn index<'a>(n: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
-    if let Some(id) = n.attr("id") {
-        out.insert(id, n);
+fn index<'a>(node: &'a Node, out: &mut HashMap<&'a str, &'a Node>) {
+    if let Some(id) = node.attr("id") {
+        out.insert(id, node);
     }
-    for c in &n.children {
+    for c in &node.children {
         index(c, out);
     }
 }
 
 /// Every element under `n` whose local name is `name`, in document order.
-fn all<'a>(n: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
-    if local(&n.name) == name {
-        out.push(n);
+fn all<'a>(node: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
+    if local(&node.name) == name {
+        out.push(node);
     }
-    for c in &n.children {
+    for c in &node.children {
         all(c, name, out);
     }
 }
 
 /// The text of the first child of `n` named `name`, trimmed.
-fn child_text<'a>(n: &'a Node, name: &str) -> Option<&'a str> {
-    n.children
+fn child_text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
+    node.children
         .iter()
         .find(|c| local(&c.name) == name)
         .map(|c| c.text.trim())
@@ -90,7 +90,7 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
             "the BPMN document has no drawing (BPMNDI)".into(),
         ));
     }
-    let mut d = Diagram::new(DiagramKind::Bpmn, name);
+    let mut diagram = Diagram::new(DiagramKind::Bpmn, name);
     let mut placed: HashMap<String, ElementId> = HashMap::new();
     let rank = |t: &str| {
         ["participant", "lane"]
@@ -111,13 +111,22 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
         let Some(def) = shapes::SHAPES.iter().find(|d| d.glyph == glyph) else {
             continue;
         };
-        let Some(b) = shape.children.iter().find(|c| local(&c.name) == "Bounds") else {
+        let Some(node) = shape.children.iter().find(|c| local(&c.name) == "Bounds") else {
             continue;
         };
-        let r = Rect::new(b.num("x"), b.num("y"), b.num("width"), b.num("height"));
-        let e = create_shape(&mut d, def, Point::new(r.center().x, r.center().y));
-        if let Some(x) = d.get_mut(e) {
-            x.bounds = r;
+        let rect = Rect::new(
+            node.num("x"),
+            node.num("y"),
+            node.num("width"),
+            node.num("height"),
+        );
+        let element_id = create_shape(
+            &mut diagram,
+            def,
+            Point::new(rect.center().x, rect.center().y),
+        );
+        if let Some(x) = diagram.get_mut(element_id) {
+            x.bounds = rect;
             x.text = el.attr("name").unwrap_or("").to_string();
             x.container = glyph.is_container();
             if let Some((key, name)) = variant {
@@ -125,22 +134,22 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
             }
             set_extra(x, BPMN_TRIGGER, trigger_of(el).name(), "");
         }
-        placed.insert(el.attr("id").unwrap_or("").to_string(), e);
+        placed.insert(el.attr("id").unwrap_or("").to_string(), element_id);
     }
-    let lanes: Vec<ElementId> = d
+    let lanes: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| e.container)
         .map(|e| e.id)
         .collect();
-    d.adopt(&lanes);
-    let nodes: Vec<ElementId> = d
+    diagram.adopt(&lanes);
+    let nodes: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| !e.container)
         .map(|e| e.id)
         .collect();
-    d.adopt(&nodes);
+    diagram.adopt(&nodes);
 
     let mut flows: Vec<(String, String, String)> = Vec::new();
     for kind in ["sequenceFlow", "messageFlow", "association"] {
@@ -173,15 +182,15 @@ pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
         }
     }
     for (a, b, text) in flows {
-        let (Some(a), Some(b)) = (placed.get(&a), placed.get(&b)) else {
+        let (Some(a), Some(element_id)) = (placed.get(&a), placed.get(&b)) else {
             continue;
         };
-        let line = connect_shapes(&mut d, *a, *b)
+        let line = connect_shapes(&mut diagram, *a, *element_id)
             .ok()
             .and_then(|l| l.last().copied());
-        if let Some(l) = line.and_then(|l| d.get_mut(l)) {
-            l.text = text;
+        if let Some(element) = line.and_then(|l| diagram.get_mut(l)) {
+            element.text = text;
         }
     }
-    Ok(d)
+    Ok(diagram)
 }

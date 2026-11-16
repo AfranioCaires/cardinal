@@ -14,40 +14,45 @@ const STEPS: usize = 8;
 /// Without bends the line leaves along the axis where the two ends are farthest apart and turns halfway across the gap,
 /// so it ends up shaped like a Z. With bends each one is reached by one elbow, turning the same way every time, and the
 /// first turn is chosen so the line leaves end `a` through the side facing the first bend.
-pub fn orthogonal_route(l: &Line, ea: Option<&Element>, eb: Option<&Element>) -> Vec<Point> {
-    orthogonal_route_along(l, ea, eb, None)
+pub fn orthogonal_route(line: &Line, ea: Option<&Element>, eb: Option<&Element>) -> Vec<Point> {
+    orthogonal_route_along(line, ea, eb, None)
 }
 
 /// Like [`orthogonal_route`], but a line without bends leaves horizontally when `axis` is `Some(true)` and
 /// vertically when `Some(false)`, as long as the boxes have a gap along that axis, so the branches of a tree all
 /// leave their parent the same way.
 pub fn orthogonal_route_along(
-    l: &Line,
+    line: &Line,
     ea: Option<&Element>,
     eb: Option<&Element>,
     axis: Option<bool>,
 ) -> Vec<Point> {
-    let n = l.points.len();
+    let n = line.points.len();
     let pa = ea
         .map(anchor)
-        .or(l.points.first().copied())
+        .or(line.points.first().copied())
         .unwrap_or_default();
     let pb = eb
         .map(anchor)
-        .or(l.points.last().copied())
+        .or(line.points.last().copied())
         .unwrap_or_default();
     let ra = ea.map(drawn_bounds);
     let rb = eb.map(drawn_bounds);
-    let via = if n > 2 { &l.points[1..n - 1] } else { &[][..] };
+    let via = if n > 2 {
+        &line.points[1..n - 1]
+    } else {
+        &[][..]
+    };
     let mut pts = match via.first() {
         None => zig(pa, pb, ra, rb, axis),
         Some(first) => {
             let across = ra.is_some_and(|r| first.x >= r.x && first.x <= r.right());
             let mut pts = vec![pa];
+            let mut point = pa;
             for q in via.iter().chain([&pb]) {
-                let p = *pts.last().unwrap();
-                let corner = [Point::new(q.x, p.y), Point::new(p.x, q.y)][across as usize];
+                let corner = [Point::new(q.x, point.y), Point::new(point.x, q.y)][across as usize];
                 pts.extend([corner, *q]);
+                point = *q;
             }
             pts
         }
@@ -60,8 +65,8 @@ pub fn orthogonal_route_along(
     if let Some(e) = ea {
         pts[0] = clip_on(e, pts[0], pts[1]);
     }
-    if let Some(e) = eb {
-        pts[last] = clip_on(e, pts[last], pts[last - 1]);
+    if let Some(element) = eb {
+        pts[last] = clip_on(element, pts[last], pts[last - 1]);
     }
     pts
 }
@@ -94,9 +99,9 @@ fn tidy(pts: &mut Vec<Point>) {
     pts.dedup_by(|b, a| (a.x - b.x).abs() < 0.5 && (a.y - b.y).abs() < 0.5);
     let mut i = 1;
     while i + 1 < pts.len() {
-        let (a, p, b) = (pts[i - 1], pts[i], pts[i + 1]);
-        let straight = ((a.x - p.x).abs() < 0.5 && (p.x - b.x).abs() < 0.5)
-            || ((a.y - p.y).abs() < 0.5 && (p.y - b.y).abs() < 0.5);
+        let (a, p, point) = (pts[i - 1], pts[i], pts[i + 1]);
+        let straight = ((a.x - p.x).abs() < 0.5 && (p.x - point.x).abs() < 0.5)
+            || ((a.y - p.y).abs() < 0.5 && (p.y - point.y).abs() < 0.5);
         if straight {
             pts.remove(i);
         } else {
@@ -108,10 +113,10 @@ fn tidy(pts: &mut Vec<Point>) {
 /// The points to draw for the line `e`: its route with the bends rounded or curved as the line asks. A curved line
 /// on an Excalidraw board runs through its bends, as Excalidraw draws round arrows; elsewhere the bends pull the
 /// curve the way draw.io's curved edges do.
-pub fn drawn_route(d: &Diagram, e: &Element) -> Vec<Point> {
-    let pts = route(d, e);
-    match e.line() {
-        Some(l) if l.bends == Bends::Curved && d.kind.spec().whiteboard => through(&pts),
+pub fn drawn_route(diagram: &Diagram, element: &Element) -> Vec<Point> {
+    let pts = route(diagram, element);
+    match element.line() {
+        Some(l) if l.bends == Bends::Curved && diagram.kind.spec().whiteboard => through(&pts),
         Some(l) => smooth(&pts, l.bends),
         None => pts,
     }
@@ -159,15 +164,15 @@ pub fn smooth(pts: &[Point], bends: Bends) -> Vec<Point> {
     }
     let mut out = vec![pts[0]];
     for i in 1..n - 1 {
-        let (a, p, b) = (pts[i - 1], pts[i], pts[i + 1]);
+        let (a, p, point) = (pts[i - 1], pts[i], pts[i + 1]);
         let (from, to) = match bends {
             Bends::Curved => {
-                let from = *out.last().unwrap();
-                let to = [mid(p, b), b][(i == n - 2) as usize];
+                let from = out.last().copied().unwrap_or(a);
+                let to = [mid(p, point), point][(i == n - 2) as usize];
                 (from, to)
             }
             _ => {
-                let (la, lb) = (dist(a, p), dist(p, b));
+                let (la, lb) = (dist(a, p), dist(p, point));
                 let r = CORNER.min(la / 2.0).min(lb / 2.0);
                 if r < 0.5 {
                     out.push(p);
@@ -175,7 +180,7 @@ pub fn smooth(pts: &[Point], bends: Bends) -> Vec<Point> {
                 }
                 let from = lerp(p, a, r / la);
                 out.push(from);
-                (from, lerp(p, b, r / lb))
+                (from, lerp(p, point, r / lb))
             }
         };
         out.extend((1..=STEPS).map(|k| quad(from, p, to, k as f32 / STEPS as f32)));
@@ -208,13 +213,13 @@ pub fn hops(pts: &[Point], under: &[Vec<Point>]) -> Vec<Point> {
         let u = ((q.x - p.x) / len, (q.y - p.y) / len);
         let normal = (u.1, -u.0);
         for x in at {
-            let c = Point::new(p.x + u.0 * x, p.y + u.1 * x);
+            let point = Point::new(p.x + u.0 * x, p.y + u.1 * x);
             out.extend((0..=6).map(|k| {
                 let a = std::f32::consts::PI * (1.0 - k as f32 / 6.0);
                 let (cos, sin) = (a.cos() * HOP, a.sin() * HOP);
                 Point::new(
-                    c.x + u.0 * cos + normal.0 * sin,
-                    c.y + u.1 * cos + normal.1 * sin,
+                    point.x + u.0 * cos + normal.0 * sin,
+                    point.y + u.1 * cos + normal.1 * sin,
                 )
             }));
         }
@@ -223,23 +228,23 @@ pub fn hops(pts: &[Point], under: &[Vec<Point>]) -> Vec<Point> {
     out
 }
 
-fn dist(a: Point, b: Point) -> f32 {
-    ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
+fn dist(a: Point, point: Point) -> f32 {
+    ((point.x - a.x).powi(2) + (point.y - a.y).powi(2)).sqrt()
 }
 
-fn mid(a: Point, b: Point) -> Point {
-    lerp(a, b, 0.5)
+fn mid(a: Point, point: Point) -> Point {
+    lerp(a, point, 0.5)
 }
 
-fn lerp(a: Point, b: Point, t: f32) -> Point {
-    Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+fn lerp(a: Point, point: Point, t: f32) -> Point {
+    Point::new(a.x + (point.x - a.x) * t, a.y + (point.y - a.y) * t)
 }
 
-fn quad(a: Point, c: Point, b: Point, t: f32) -> Point {
+fn quad(a: Point, c: Point, point: Point, t: f32) -> Point {
     let s = 1.0 - t;
     Point::new(
-        s * s * a.x + 2.0 * s * t * c.x + t * t * b.x,
-        s * s * a.y + 2.0 * s * t * c.y + t * t * b.y,
+        s * s * a.x + 2.0 * s * t * c.x + t * t * point.x,
+        s * s * a.y + 2.0 * s * t * c.y + t * t * point.y,
     )
 }
 
@@ -248,28 +253,28 @@ mod tests {
     use super::*;
 
     fn boxes() -> (Diagram, ElementId, ElementId) {
-        let mut d = Diagram::new(DiagramKind::Free, "t");
-        let a = d.add(ElementKind::Text, Rect::new(0.0, 0.0, 40.0, 20.0), "a");
-        let b = d.add(ElementKind::Text, Rect::new(200.0, 100.0, 40.0, 20.0), "b");
-        (d, a, b)
+        let mut diagram = Diagram::new(DiagramKind::Free, "t");
+        let a = diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 40.0, 20.0), "a");
+        let element_id = diagram.add(ElementKind::Text, Rect::new(200.0, 100.0, 40.0, 20.0), "b");
+        (diagram, a, element_id)
     }
 
-    fn line(a: ElementId, b: ElementId, points: Vec<Point>) -> Line {
-        let mut l = Line {
+    fn line(a: ElementId, element_id: ElementId, points: Vec<Point>) -> Line {
+        let mut line = Line {
             points,
             path: LinePath::Orthogonal,
             ..Default::default()
         };
-        l.a.element = Some(a);
-        l.b.element = Some(b);
-        l
+        line.a.element = Some(a);
+        line.line_end.element = Some(element_id);
+        line
     }
 
     #[test]
     fn orthogonal_lines_turn_halfway_across_the_gap_and_through_bends() {
-        let (d, a, b) = boxes();
-        let (ea, eb) = (d.get(a), d.get(b));
-        let pts = orthogonal_route(&line(a, b, Vec::new()), ea, eb);
+        let (diagram, a, element_id) = boxes();
+        let (ea, eb) = (diagram.get(a), diagram.get(element_id));
+        let pts = orthogonal_route(&line(a, element_id, Vec::new()), ea, eb);
         assert_eq!(
             pts,
             vec![
@@ -281,7 +286,7 @@ mod tests {
         );
         let bent = line(
             a,
-            b,
+            element_id,
             vec![
                 Point::new(20.0, 10.0),
                 Point::new(20.0, 200.0),

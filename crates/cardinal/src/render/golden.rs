@@ -29,9 +29,9 @@ fn bundled_fonts() -> Arc<Database> {
     Arc::new(db)
 }
 
-fn draw(d: &cardinal_core::Diagram, t: &Tokens, fonts: &Arc<Database>) -> Pixmap {
-    let paper = super::export::col(t.sheet);
-    let svg = super::export::svg_in(d, t, Some(&paper), "", "");
+fn draw(diagram: &cardinal_core::Diagram, tokens: &Tokens, fonts: &Arc<Database>) -> Pixmap {
+    let paper = super::export::col(tokens.sheet);
+    let svg = super::export::svg_in(diagram, tokens, Some(&paper), "", "");
     let opt = resvg::usvg::Options {
         fontdb: fonts.clone(),
         ..Default::default()
@@ -52,14 +52,16 @@ fn draw(d: &cardinal_core::Diagram, t: &Tokens, fonts: &Arc<Database>) -> Pixmap
 }
 
 /// The share of pixels of `a` and `b` that differ, or `None` when their sizes do.
-fn changed(a: &Pixmap, b: &Pixmap) -> Option<f32> {
-    if (a.width(), a.height()) != (b.width(), b.height()) {
+fn changed(a: &Pixmap, pixmap: &Pixmap) -> Option<f32> {
+    if (a.width(), a.height()) != (pixmap.width(), pixmap.height()) {
         return None;
     }
     let off = a
         .data()
-        .chunks_exact(4)
-        .zip(b.data().chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(pixmap.data().as_chunks::<4>().0)
         .filter(|(p, q)| {
             p.iter()
                 .zip(q.iter())
@@ -78,11 +80,11 @@ fn templates_look_as_they_did() {
     let fonts = bundled_fonts();
     let mut failures = Vec::new();
     for template in Template::ALL {
-        let d = template.build();
-        for (theme, t) in [("light", Tokens::light()), ("dark", Tokens::dark())] {
+        let diagram = template.build();
+        for (theme, tokens) in [("light", Tokens::light()), ("dark", Tokens::dark())] {
             let name = format!("{template:?}-{theme}").to_lowercase();
             let path = dir.join(format!("{name}.png"));
-            let now = draw(&d, &t, &fonts);
+            let now = draw(&diagram, &tokens, &fonts);
             let before = (!update).then(|| Pixmap::load_png(&path).ok()).flatten();
             let Some(before) = before else {
                 now.save_png(&path).expect("the reference can be written");
@@ -90,7 +92,8 @@ fn templates_look_as_they_did() {
             };
             let share = changed(&before, &now);
             if share.is_none_or(|s| s > CHANGED_SHARE) {
-                let _ = now.save_png(dir.join(format!("{name}.actual.png")));
+                now.save_png(dir.join(format!("{name}.actual.png")))
+                    .expect("the changed picture can be written");
                 failures.push(format!("{name}: {share:?} of the pixels changed"));
             }
         }

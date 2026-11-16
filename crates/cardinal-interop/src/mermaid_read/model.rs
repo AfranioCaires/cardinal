@@ -18,7 +18,7 @@ pub(super) struct Attr {
 /// One relationship line, with the cardinality label at each end.
 pub(super) struct Rel {
     pub(super) a: String,
-    pub(super) b: String,
+    pub(super) text: String,
     /// Cardinality at the `a` end, one of `(0,1)`, `(1,1)`, `(0,n)`, `(1,n)`.
     pub(super) ca: &'static str,
     /// Cardinality at the `b` end, in the same notation as `ca`.

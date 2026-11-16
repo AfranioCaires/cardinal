@@ -47,8 +47,8 @@ impl P {
             Tok::Ident(s) | Tok::Str(s) => s,
             Tok::Star => "*".into(),
             _ => {
-                let f = self.found();
-                return self.err(tr!("interop.dsl.expected_card_value", found = f));
+                let text = self.found();
+                return self.err(tr!("interop.dsl.expected_card_value", found = text));
             }
         };
         self.bump();
@@ -88,8 +88,8 @@ impl P {
                 Ok(out)
             }
             _ => {
-                let f = self.found();
-                self.err(tr!("interop.dsl.expected_data_type", found = f))
+                let text = self.found();
+                self.err(tr!("interop.dsl.expected_data_type", found = text))
             }
         }
     }
@@ -115,9 +115,9 @@ impl P {
             self.bump();
             let a = self.card_part()?;
             self.expect(Tok::Comma, tr!("interop.dsl.what.attr_card_comma"))?;
-            let b = self.card_part()?;
+            let text = self.card_part()?;
             self.expect(Tok::RParen, tr!("interop.dsl.what.attr_card_close"))?;
-            card = Some((a, b));
+            card = Some((a, text));
         }
         let ty = if self.eat(Tok::Colon) {
             Some(self.ty()?)
@@ -164,9 +164,8 @@ impl P {
                         || matches!(self.t[self.i.saturating_sub(1)].tok, Tok::RBrace);
                     out.push(a);
                     if !self.eat(Tok::Semi) && *self.peek() != Tok::RBrace && !had_block {
-                        let f = self.found();
-                        let _: R<()> =
-                            self.err(tr!("interop.dsl.expected_semi_attribute", found = f));
+                        let text = self.found();
+                        self.report(tr!("interop.dsl.expected_semi_attribute", found = text));
                         self.recover(false);
                     }
                 }

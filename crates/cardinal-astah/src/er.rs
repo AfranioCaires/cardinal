@@ -14,8 +14,8 @@ use cardinal_readers::javaser::{Handle, Obj};
 use crate::model::{definition, list, name, tagged_values, text, type_name};
 
 /// Names of the `UConstraint`s on `o`, upper-cased.
-fn constraint_names(o: Obj) -> Vec<String> {
-    list(o, "constraint")
+fn constraint_names(object: Obj) -> Vec<String> {
+    list(object, "constraint")
         .into_iter()
         .map(|c| name(c).trim().to_ascii_uppercase())
         .collect()
@@ -38,16 +38,16 @@ pub fn columns(entity: Obj) -> Vec<Obj> {
 
 /// The data type of an attribute with its length, such as `VARCHAR(30)`.
 fn data_type(attr: Obj) -> String {
-    let t = type_name(attr).trim();
+    let text = type_name(attr).trim();
     let len = tagged_values(attr)
         .into_iter()
         .find(|(k, _)| *k == "jude.modifier")
         .map(|(_, v)| v.trim())
         .unwrap_or("");
-    if len.is_empty() || t.is_empty() || t.contains('(') {
-        t.to_string()
+    if len.is_empty() || text.is_empty() || text.contains('(') {
+        text.to_string()
     } else {
-        format!("{t}({len})")
+        format!("{text}({len})")
     }
 }
 
@@ -149,7 +149,7 @@ pub fn foreign_key(
     if fields.is_empty() {
         return None;
     }
-    let c = Constraint {
+    let constraint = Constraint {
         kind: ConstraintKind::ForeignKey,
         name: name(rel).to_string(),
         fields,
@@ -158,5 +158,5 @@ pub fn foreign_key(
         line,
         ..Constraint::default()
     };
-    Some((child.handle, c))
+    Some((child.handle, constraint))
 }

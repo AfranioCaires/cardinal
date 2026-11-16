@@ -14,51 +14,56 @@ use crate::workspace::{Tone, Workspace};
 
 /// Applies `f` to the attribute data of element `id`; does nothing if `id` is not an attribute.
 pub(crate) fn set_attr(
-    d: &mut cardinal_core::Diagram,
+    diagram: &mut cardinal_core::Diagram,
     id: ElementId,
     f: impl FnOnce(&mut cardinal_core::Attribute),
 ) {
-    if let Some(ElementKind::Attribute(a)) = d.get_mut(id).map(|e| &mut e.kind) {
-        f(a);
+    if let Some(ElementKind::Attribute(attribute)) = diagram.get_mut(id).map(|e| &mut e.kind) {
+        f(attribute);
     }
 }
 
 /// Applies `f` to the data of a specialization or union element; does nothing for other kinds.
 pub(crate) fn set_spec(
-    d: &mut cardinal_core::Diagram,
+    diagram: &mut cardinal_core::Diagram,
     id: ElementId,
     f: impl FnOnce(&mut cardinal_core::Specialization),
 ) {
-    if let Some(ElementKind::Specialization(s) | ElementKind::Union(s)) =
-        d.get_mut(id).map(|e| &mut e.kind)
+    if let Some(ElementKind::Specialization(specialization) | ElementKind::Union(specialization)) =
+        diagram.get_mut(id).map(|e| &mut e.kind)
     {
-        f(s);
+        f(specialization);
     }
 }
 
 /// Writes single-line input `k` into element `id`; keys that do not apply to the element's kind are ignored.
 fn write_element_input(
-    d: &mut cardinal_core::Diagram,
+    diagram: &mut cardinal_core::Diagram,
     id: ElementId,
     k: Key,
-    v: String,
+    text: String,
     field: Option<(ElementId, usize)>,
 ) {
-    let relationship = matches!(d.get(id).map(|e| &e.kind), Some(ElementKind::Relationship));
+    let relationship = matches!(
+        diagram.get(id).map(|e| &e.kind),
+        Some(ElementKind::Relationship)
+    );
     if k == Key::Name && relationship {
-        return edit::rename_relationship(d, id, v);
+        return edit::rename_relationship(diagram, id, text);
     }
     if matches!(k, Key::OnDelete | Key::OnUpdate) {
-        return write_fk_action(d, id, k, v);
+        return write_fk_action(diagram, id, k, text);
     }
-    let Some(e) = d.get_mut(id) else { return };
-    match (k, &mut e.kind) {
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    match (k, &mut element.kind) {
         (Key::Name, ElementKind::Attribute(_)) => {
-            e.bounds.w = edit::attribute_width(&v);
-            e.set_text(v);
+            element.bounds.w = edit::attribute_width(&text);
+            element.set_text(text);
         }
-        (Key::Name, _) => e.set_text(v),
-        (Key::Link, _) => e.link = v.trim().to_string(),
+        (Key::Name, _) => element.set_text(text),
+        (Key::Link, _) => element.link = text.trim().to_string(),
         (Key::Area | Key::Ip | Key::Cidr | Key::Tech | Key::Number, _) => {
             let key = match k {
                 Key::Area => cardinal_core::extra::AREA,
@@ -67,27 +72,29 @@ fn write_element_input(
                 Key::Number => cardinal_core::extra::NUMBER,
                 _ => cardinal_core::extra::TECH,
             };
-            cardinal_core::extra::set_or_remove(&mut e.extra, key, v.trim().to_string());
+            cardinal_core::extra::set_or_remove(&mut element.extra, key, text.trim().to_string());
         }
         (Key::RelName, _) => {
-            e.extra.insert(cardinal_core::extra::RELATIONSHIP.into(), v);
+            element
+                .extra
+                .insert(cardinal_core::extra::RELATIONSHIP.into(), text);
         }
-        (Key::DataType, ElementKind::Attribute(a)) => a.data_type = v,
-        (Key::SqlDefault, ElementKind::Attribute(a)) => a.sql.default = v,
-        (Key::CardMin, ElementKind::Attribute(a)) => a.card_min = v,
-        (Key::CardMax, ElementKind::Attribute(a)) => a.card_max = v,
-        (Key::Role, ElementKind::Cardinality(c)) => c.role = v,
-        (Key::EndA, ElementKind::Line(l)) => l.a.label = v,
-        (Key::EndB, ElementKind::Line(l)) => l.b.label = v,
+        (Key::DataType, ElementKind::Attribute(a)) => a.data_type = text,
+        (Key::SqlDefault, ElementKind::Attribute(a)) => a.sql.default = text,
+        (Key::CardMin, ElementKind::Attribute(a)) => a.card_min = text,
+        (Key::CardMax, ElementKind::Attribute(a)) => a.card_max = text,
+        (Key::Role, ElementKind::Cardinality(c)) => c.role = text,
+        (Key::EndA, ElementKind::Line(l)) => l.a.label = text,
+        (Key::EndB, ElementKind::Line(l)) => l.line_end.label = text,
         (Key::FieldName | Key::FieldType | Key::FieldComp, ElementKind::Table(t)) => {
             let selected = field
                 .filter(|(t, _)| *t == id)
                 .and_then(|(_, i)| t.fields.get_mut(i));
-            if let Some(f) = selected {
+            if let Some(field) = selected {
                 match k {
-                    Key::FieldName => f.name = v,
-                    Key::FieldType => f.data_type = v,
-                    _ => f.complement = v,
+                    Key::FieldName => field.name = text,
+                    Key::FieldType => field.data_type = text,
+                    _ => field.complement = text,
                 }
             }
         }
@@ -96,19 +103,19 @@ fn write_element_input(
 }
 
 /// Stores a foreign-key action (`OnDelete` or `OnUpdate`) on every table constraint that owns line `id`. Does nothing unless `id` is a line.
-fn write_fk_action(d: &mut cardinal_core::Diagram, id: ElementId, k: Key, v: String) {
-    if !matches!(d.get(id).map(|e| &e.kind), Some(ElementKind::Line(_))) {
+fn write_fk_action(diagram: &mut cardinal_core::Diagram, id: ElementId, key: Key, text: String) {
+    if !matches!(diagram.get(id).map(|e| &e.kind), Some(ElementKind::Line(_))) {
         return;
     }
-    for el in d.elements.iter_mut() {
-        let ElementKind::Table(t) = &mut el.kind else {
+    for el in diagram.elements.iter_mut() {
+        let ElementKind::Table(table) = &mut el.kind else {
             continue;
         };
-        for c in t.constraints.iter_mut().filter(|c| c.line == Some(id)) {
-            if k == Key::OnDelete {
-                c.on_delete = v.clone();
+        for c in table.constraints.iter_mut().filter(|c| c.line == Some(id)) {
+            if key == Key::OnDelete {
+                c.on_delete = text.clone();
             } else {
-                c.on_update = v.clone();
+                c.on_update = text.clone();
             }
         }
     }
@@ -117,8 +124,8 @@ fn write_fk_action(d: &mut cardinal_core::Diagram, id: ElementId, k: Key, v: Str
 impl Workspace {
     /// The selected element when exactly one is selected.
     pub(crate) fn target_one(&self) -> Option<ElementId> {
-        let d = self.doc()?;
-        (d.selection.len() == 1).then(|| d.selection[0])
+        let doc = self.doc()?;
+        (doc.selection.len() == 1).then(|| doc.selection[0])
     }
 
     /// Stores the new text of single-line box `k` in the model.
@@ -126,15 +133,15 @@ impl Workspace {
     /// Without a selection `Name` renames the diagram. Renaming a relationship goes through `edit::rename_relationship` so
     /// the names derived from it stay consistent, and renaming an attribute resizes it to fit the text. The foreign-key
     /// actions are stored on the constraint that owns the selected line, not on the line.
-    pub fn apply_input(&mut self, k: Key, v: String, cx: &mut Context<Self>) {
+    pub fn apply_input(&mut self, k: Key, text: String, cx: &mut Context<Self>) {
         if k == Key::Hex {
             let slot = self.inspector.color_slot;
             let current = slot
                 .zip(self.selection_style())
                 .and_then(|(s, (st, _))| s.get(&st));
-            if let (Some(slot), Some(c)) = (slot, super::colors::parse_hex(&v)) {
-                if current != Some(c) {
-                    self.set_color(slot, Some(c), cx);
+            if let (Some(slot), Some(color)) = (slot, super::colors::parse_hex(&text)) {
+                if current != Some(color) {
+                    self.set_color(slot, Some(color), cx);
                 }
             }
             return;
@@ -145,19 +152,21 @@ impl Workspace {
         let key = format!("{k:?}:{one:?}:{field:?}");
         match (k, one) {
             (Key::Name, None) => {
-                doc.edit_coalesced(&key, tr!("inspector.edit.rename_diagram"), |d| d.name = v)
+                doc.edit_coalesced(&key, tr!("inspector.edit.rename_diagram"), |d| {
+                    d.name = text
+                })
             }
             (Key::Author, _) => {
-                doc.edit_coalesced(&key, tr!("inspector.edit.author"), |d| d.author = v)
+                doc.edit_coalesced(&key, tr!("inspector.edit.author"), |d| d.author = text)
             }
             (Key::SqlSep, _) => {
                 doc.edit_coalesced(&key, tr!("inspector.edit.sql_separator"), |d| {
-                    cardinal_core::extra::set_statement_separator(&mut d.extra, v)
+                    cardinal_core::extra::set_statement_separator(&mut d.extra, text)
                 })
             }
             (Key::SqlPrefix, _) => {
                 doc.edit_coalesced(&key, tr!("inspector.edit.sql_prefix"), |d| {
-                    cardinal_core::extra::set_schema_prefix(&mut d.extra, v)
+                    cardinal_core::extra::set_schema_prefix(&mut d.extra, text)
                 })
             }
             (_, None) => return,
@@ -167,7 +176,7 @@ impl Workspace {
                     Key::FieldName => tr!("inspector.edit.rename_field"),
                     _ => tr!("inspector.edit.edit_property"),
                 };
-                doc.edit_coalesced(&key, label, |d| write_element_input(d, id, k, v, field));
+                doc.edit_coalesced(&key, label, |d| write_element_input(d, id, k, text, field));
             }
         }
         cx.notify();
@@ -178,44 +187,47 @@ impl Workspace {
     ///
     /// For a selected table with a selected field the text belongs to the field. The hidden list is
     /// removed from the element when blank so it does not leave an empty entry in the file.
-    pub fn apply_area(&mut self, a: Area, v: String, cx: &mut Context<Self>) {
+    pub fn apply_area(&mut self, area: Area, text: String, cx: &mut Context<Self>) {
         let one = self.target_one();
         let Some(doc) = self.doc_mut() else { return };
         let field = doc.field;
-        let key = format!("{a:?}:{one:?}:{field:?}");
+        let key = format!("{area:?}:{one:?}:{field:?}");
         doc.edit_coalesced(&key, tr!("inspector.edit.edit_text"), |d| match one {
             None => {
-                if a == Area::Notes {
-                    d.notes = v
+                if area == Area::Notes {
+                    d.notes = text
                 }
             }
             Some(id) => {
-                let Some(e) = d.get_mut(id) else { return };
-                if let (ElementKind::Table(t), Some((_, i))) =
-                    (&mut e.kind, field.filter(|(t, _)| *t == id))
+                let Some(element) = d.get_mut(id) else { return };
+                if let (ElementKind::Table(table), Some((_, i))) =
+                    (&mut element.kind, field.filter(|(t, _)| *t == id))
                 {
-                    if let Some(f) = t.fields.get_mut(i) {
-                        match a {
-                            Area::Notes => f.notes = v,
-                            Area::Dict => f.dictionary = v,
+                    if let Some(field) = table.fields.get_mut(i) {
+                        match area {
+                            Area::Notes => field.notes = text,
+                            Area::Dict => field.dictionary = text,
                             Area::Hidden | Area::Body => {}
                         }
                     }
                     return;
                 }
-                match a {
-                    Area::Notes => e.notes = v,
-                    Area::Dict => e.dictionary = v,
+                match area {
+                    Area::Notes => element.notes = text,
+                    Area::Dict => element.dictionary = text,
                     Area::Body => {
-                        e.set_text(v);
-                        cardinal_core::uml::fit_class_box(e);
+                        element.set_text(text);
+                        cardinal_core::uml::fit_class_box(element);
                     }
                     Area::Hidden => {
-                        if v.trim().is_empty() {
-                            e.extra.remove(cardinal_core::extra::HIDDEN_ATTRIBUTES);
+                        if text.trim().is_empty() {
+                            element
+                                .extra
+                                .remove(cardinal_core::extra::HIDDEN_ATTRIBUTES);
                         } else {
-                            e.extra
-                                .insert(cardinal_core::extra::HIDDEN_ATTRIBUTES.into(), v);
+                            element
+                                .extra
+                                .insert(cardinal_core::extra::HIDDEN_ATTRIBUTES.into(), text);
                         }
                     }
                 }

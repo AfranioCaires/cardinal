@@ -40,7 +40,7 @@ impl Parsed {
 /// field with no type.
 pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, ReverseError> {
     let lines: Vec<&str> = text.lines().collect();
-    let mut p = Parsed {
+    let mut parsed = Parsed {
         provider: String::new(),
         models: Vec::new(),
         enums: Vec::new(),
@@ -113,7 +113,7 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                     let l = strip_comment(l);
                     if let Some((k, v)) = l.split_once('=') {
                         if k.trim() == "provider" {
-                            p.provider = unquote(v);
+                            parsed.provider = unquote(v);
                         }
                     }
                 }
@@ -127,11 +127,11 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
             "enum" => {
                 let mut values = Vec::new();
                 for (_, l) in &body {
-                    let l = strip_comment(l).trim();
-                    if l.is_empty() || l.starts_with("@@") {
+                    let text = strip_comment(l).trim();
+                    if text.is_empty() || text.starts_with("@@") {
                         continue;
                     }
-                    let toks = split_top(l, char::is_whitespace);
+                    let toks = split_top(text, char::is_whitespace);
                     let mapped = toks
                         .iter()
                         .skip(1)
@@ -140,7 +140,7 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                         .and_then(|a| a.arg("name", Some(0)).map(unquote));
                     values.push(mapped.unwrap_or_else(|| toks[0].clone()));
                 }
-                p.enums.push(PEnum { name, values });
+                parsed.enums.push(PEnum { name, values });
             }
             _ => {
                 if kw == "view" {
@@ -191,8 +191,8 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                         ty = t.to_string();
                         optional = true;
                     }
-                    if let Some(t) = ty.strip_suffix("[]") {
-                        ty = t.to_string();
+                    if let Some(text) = ty.strip_suffix("[]") {
+                        ty = text.to_string();
                         list = true;
                     }
                     let attrs = toks[2..]
@@ -210,7 +210,7 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                         line: n,
                     });
                 }
-                p.models.push(PModel {
+                parsed.models.push(PModel {
                     name,
                     fields,
                     block,
@@ -219,5 +219,5 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
             }
         }
     }
-    Ok(p)
+    Ok(parsed)
 }

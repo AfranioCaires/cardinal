@@ -134,15 +134,19 @@ mod tests {
 
     #[test]
     fn formats_are_tried_in_order_and_replaced_by_id() {
-        let mut r = Registry::default();
-        r.register(Box::new(Fake("a", "x")));
-        r.register(Box::new(Fake("b", "x")));
-        assert_eq!(r.detect(b"", "X").map(|f| f.id()), Some("a"));
-        assert_eq!(r.detect(b"b...", "").map(|f| f.id()), Some("b"));
-        r.register(Box::new(Fake("a", "y")));
-        assert_eq!(r.detect(b"", "x").map(|f| f.id()), Some("b"));
-        assert_eq!(r.writer("y").map(|f| f.id()), Some("a"));
-        let d = Diagram::new(DiagramKind::Free, "d");
-        assert!(r.writer("y").unwrap().write(&Project::new("p"), &d).is_none());
+        let mut registry = Registry::default();
+        registry.register(Box::new(Fake("a", "x")));
+        registry.register(Box::new(Fake("b", "x")));
+        assert_eq!(registry.detect(b"", "X").map(|f| f.id()), Some("a"));
+        assert_eq!(registry.detect(b"b...", "").map(|f| f.id()), Some("b"));
+        registry.register(Box::new(Fake("a", "y")));
+        assert_eq!(registry.detect(b"", "x").map(|f| f.id()), Some("b"));
+        assert_eq!(registry.writer("y").map(|f| f.id()), Some("a"));
+        let diagram = Diagram::new(DiagramKind::Free, "d");
+        assert!(registry
+            .writer("y")
+            .unwrap()
+            .write(&Project::new("p"), &diagram)
+            .is_none());
     }
 }

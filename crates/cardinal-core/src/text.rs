@@ -39,8 +39,8 @@ pub fn base_letter(c: char) -> char {
 /// ```
 /// assert_eq!(cardinal_core::text::fold("Ligação"), "ligacao");
 /// ```
-pub fn fold(s: &str) -> String {
-    s.chars()
+pub fn fold(text: &str) -> String {
+    text.chars()
         .map(base_letter)
         .flat_map(char::to_lowercase)
         .collect()

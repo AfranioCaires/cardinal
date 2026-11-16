@@ -44,8 +44,8 @@ impl Confirm {
 
 impl Workspace {
     /// Opens `c` as the active dialog and moves keyboard focus into it, replacing any dialog already open.
-    pub(crate) fn ask(&mut self, c: Confirm, window: &mut Window, cx: &mut Context<Self>) {
-        self.confirm = Some(c);
+    pub(crate) fn ask(&mut self, confirm: Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirm = Some(confirm);
         self.confirm_focus.focus(window, cx);
         cx.notify();
     }
@@ -57,27 +57,38 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(c) = self.confirm.take() else { return };
+        let Some(confirm) = self.confirm.take() else {
+            return;
+        };
         self.canvas_focus.focus(window, cx);
-        (c.action)(self, choice.unwrap_or(c.cancel), window, cx);
+        (confirm.action)(self, choice.unwrap_or(confirm.cancel), window, cx);
         cx.notify();
     }
 
     /// Renders the dialog over a click-blocking backdrop, or an empty element when none is open.
-    pub(crate) fn render_confirm(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_confirm(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(c) = self.confirm.as_ref() else {
             return div().into_any_element();
         };
         let main = c.choices.len().saturating_sub(1);
         let (mut left, mut right) = (Vec::new(), Vec::new());
         for (i, &(label, kind)) in c.choices.iter().enumerate() {
-            let b = ui::button(t, SharedString::from(format!("confirm-{i}")), label, kind)
-                .h(px(30.0))
-                .px(px(14.0))
-                .on_click(cx.listener(move |this, _, window, cx| this.answer(Some(i), window, cx)));
+            let stateful = ui::button(
+                tokens,
+                SharedString::from(format!("confirm-{i}")),
+                label,
+                kind,
+            )
+            .h(px(30.0))
+            .px(px(14.0))
+            .on_click(cx.listener(move |this, _, window, cx| this.answer(Some(i), window, cx)));
             match kind {
-                Kind::Danger => left.push(b),
-                _ => right.push(b),
+                Kind::Danger => left.push(stateful),
+                _ => right.push(stateful),
             }
         }
         let dialog = div()
@@ -88,12 +99,12 @@ impl Workspace {
             .flex_col()
             .gap(px(18.0))
             .p(px(20.0))
-            .bg(t.raised)
+            .bg(tokens.raised)
             .rounded(px(10.0))
             .border_1()
-            .border_color(t.hairline_strong)
+            .border_color(tokens.hairline_strong)
             .shadow(vec![gpui::BoxShadow {
-                color: t.shadow,
+                color: tokens.shadow,
                 offset: gpui::point(px(0.0), px(12.0)),
                 blur_radius: px(32.0),
                 spread_radius: px(0.0),
@@ -117,13 +128,13 @@ impl Workspace {
                         div()
                             .text_size(px(15.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.text)
+                            .text_color(tokens.text)
                             .child(SharedString::from(c.title.clone())),
                     )
                     .child(
                         div()
                             .text_size(px(13.0))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(c.detail.clone())),
                     ),
             )
@@ -145,7 +156,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .bg(if t.dark {
+            .bg(if tokens.dark {
                 gpui::hsla(0.0, 0.0, 0.0, 0.45)
             } else {
                 gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)

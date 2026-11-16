@@ -30,11 +30,11 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let mut warnings = Vec::new();
     let mut block: Option<(String, String, Vec<String>)> = None;
     for raw in text.lines() {
-        let l = raw.trim();
-        if let Some(rest) = l.strip_prefix("@start") {
+        let text = raw.trim();
+        if let Some(rest) = text.strip_prefix("@start") {
             let (what, name) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
             block = Some((what.to_string(), name.trim().to_string(), Vec::new()));
-        } else if l.starts_with("@end") {
+        } else if text.starts_with("@end") {
             if let Some((what, name, lines)) = block.take() {
                 read_block(&what, &name, &lines, &mut pages, &mut warnings);
             }
@@ -62,9 +62,12 @@ fn read_block(
     let (title, lines) = clean(raw);
     let title = title.or_else(|| (!name.is_empty()).then(|| name.to_string()));
     if plantuml_c4::looks_like(&lines) {
-        let n = title.unwrap_or_else(|| "C4".into());
-        match plantuml_c4::read(&lines, &n) {
-            Some(diagram) => pages.push(Page { name: n, diagram }),
+        let text = title.unwrap_or_else(|| "C4".into());
+        match plantuml_c4::read(&lines, &text) {
+            Some(diagram) => pages.push(Page {
+                name: text,
+                diagram,
+            }),
             None => warnings.push(tr!("uml.warn.c4_empty").into()),
         }
         return;
@@ -92,7 +95,7 @@ fn draw(
     pages: &mut Vec<Page>,
     warnings: &mut Vec<String>,
 ) {
-    let m = match kind {
+    let model = match kind {
         Kind::Activity => activity(lines),
         Kind::OldActivity => old_activity(lines),
         Kind::State => state(lines),
@@ -102,22 +105,22 @@ fn draw(
     let mut got = match kind {
         // One PlantUML diagram may mix classes, components, actors and use cases; they stay together.
         Kind::UseCase | Kind::Class => {
-            let uc = m.elems.values().any(|e| e.kind == "UseCase");
-            let k = if uc {
+            let uc = model.elems.values().any(|e| e.kind == "UseCase");
+            let kind = if uc {
                 DiagramKind::UseCase
             } else {
                 DiagramKind::Class
             };
-            let n = title
+            let text = title
                 .clone()
                 .unwrap_or_else(|| if uc { "Use cases" } else { "Classes" }.into());
-            single_page(&m, k, &n).into_iter().collect()
+            single_page(&model, kind, &text).into_iter().collect()
         }
-        _ => auto_pages(&m),
+        _ => auto_pages(&model),
     };
-    if let (Some(t), 1) = (title, got.len()) {
-        got[0].name = t.clone();
-        got[0].diagram.name = t;
+    if let (Some(text), 1) = (title, got.len()) {
+        got[0].name = text.clone();
+        got[0].diagram.name = text;
     }
     if got.is_empty() {
         warnings.push(tr!("uml.warn.nothing_drawn").into());
@@ -188,14 +191,12 @@ fn clean(raw: &[String]) -> (Option<String>, Vec<String>) {
                 continue;
             }
             "header" | "footer" | "caption" | "center" if !l.contains("->") => {
-                if word == "header" || word == "footer" {
-                    if l.split_whitespace().count() == 1 {
-                        skip_until = Some(if word == "header" {
-                            "endheader"
-                        } else {
-                            "endfooter"
-                        });
-                    }
+                if (word == "header" || word == "footer") && l.split_whitespace().count() == 1 {
+                    skip_until = Some(if word == "header" {
+                        "endheader"
+                    } else {
+                        "endfooter"
+                    });
                 }
                 continue;
             }
@@ -242,8 +243,8 @@ pub(crate) enum Kind {
     Sequence,
 }
 
-fn first_word(l: &str) -> &str {
-    l.split(|c: char| c.is_whitespace() || c == '(' || c == '{' || c == '"')
+fn first_word(text: &str) -> &str {
+    text.split(|c: char| c.is_whitespace() || c == '(' || c == '{' || c == '"')
         .next()
         .unwrap_or("")
 }
@@ -370,19 +371,27 @@ enum Form {
 fn take_name(s: &str) -> Option<(String, Form, &str)> {
     let s = s.trim_start();
     let closing = |open: char, close: char, form: Form| -> Option<(String, Form, &str)> {
-        let r = s.strip_prefix(open)?;
-        let end = r.find(close)?;
+        let text = s.strip_prefix(open)?;
+        let end = text.find(close)?;
         Some((
-            r[..end].trim().to_string(),
+            text[..end].trim().to_string(),
             form,
-            &r[end + close.len_utf8()..],
+            &text[end + close.len_utf8()..],
         ))
     };
     match s.chars().next()? {
         '"' => closing('"', '"', Form::Quoted),
         '(' if s.starts_with("()") => {
-            let (n, f, rest) = take_name(&s[2..])?;
-            Some((n, if f == Form::Bare { Form::Lollipop } else { f }, rest))
+            let (text, form, rest) = take_name(&s[2..])?;
+            Some((
+                text,
+                if form == Form::Bare {
+                    Form::Lollipop
+                } else {
+                    form
+                },
+                rest,
+            ))
         }
         '(' => closing('(', ')', Form::Paren),
         '[' => closing('[', ']', Form::Bracket),
@@ -391,13 +400,13 @@ fn take_name(s: &str) -> Option<(String, Form, &str)> {
         }
         _ => {
             let mut end = 0;
-            let b = s.as_bytes();
-            let mut it = s.char_indices().peekable();
-            while let Some((i, c)) = it.next() {
+            let bytes = s.as_bytes();
+            let it = s.char_indices().peekable();
+            for (i, c) in it {
                 let ok = c.is_alphanumeric()
                     || matches!(c, '_' | '.' | '$' | '\\' | '/')
-                    || (c == ':' && b.get(i + 1) == Some(&b':'))
-                    || (c == ':' && i > 0 && b[i - 1] == b':');
+                    || (c == ':' && bytes.get(i + 1) == Some(&b':'))
+                    || (c == ':' && i > 0 && bytes[i - 1] == b':');
                 // `-` inside a name (`my-service`) but not an arrow.
                 let dash = c == '-'
                     && i > 0
@@ -438,8 +447,8 @@ struct Rel {
 }
 
 fn quoted(s: &str) -> (String, &str) {
-    let t = s.trim_start();
-    if let Some(r) = t.strip_prefix('"') {
+    let text = s.trim_start();
+    if let Some(r) = text.strip_prefix('"') {
         if let Some(e) = r.find('"') {
             return (r[..e].to_string(), &r[e + 1..]);
         }
@@ -449,11 +458,10 @@ fn quoted(s: &str) -> (String, &str) {
 
 /// The arrow at the start of `s`, normalized, and what follows.
 fn take_arrow(s: &str) -> Option<(String, &str)> {
-    let s = s.trim_start();
+    let text = s.trim_start();
     let mut out = String::new();
-    let mut rest = s;
-    loop {
-        let Some(c) = rest.chars().next() else { break };
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
         if c == '[' && !out.is_empty() {
             // `-[#red,dashed]->`
             let e = rest.find(']')?;
@@ -464,11 +472,11 @@ fn take_arrow(s: &str) -> Option<(String, &str)> {
             continue;
         }
         if out.ends_with(['-', '.']) {
-            if let Some(w) = ["up", "down", "left", "right", "u", "d", "l", "r"]
+            if let Some(text) = ["up", "down", "left", "right", "u", "d", "l", "r"]
                 .iter()
                 .find(|w| rest.starts_with(**w) && rest[w.len()..].starts_with(['-', '.']))
             {
-                rest = &rest[w.len()..];
+                rest = &rest[text.len()..];
                 continue;
             }
         }
@@ -495,15 +503,15 @@ fn take_arrow(s: &str) -> Option<(String, &str)> {
 
 /// `name<T>`: generic parameters right after a name, when what is in the brackets is not an arrow.
 fn with_generics(name: String, rest: &str) -> (String, &str) {
-    if let Some(r) = rest.strip_prefix('<') {
-        if let Some(e) = r.find('>') {
-            let inner = &r[..e];
+    if let Some(text) = rest.strip_prefix('<') {
+        if let Some(e) = text.find('>') {
+            let inner = &text[..e];
             if !inner.is_empty()
                 && inner
                     .chars()
                     .all(|c| c.is_alphanumeric() || matches!(c, ',' | ' ' | '_' | '?' | '.'))
             {
-                return (format!("{name}<{inner}>"), &r[e + 1..]);
+                return (format!("{name}<{inner}>"), &text[e + 1..]);
             }
         }
     }
@@ -522,15 +530,15 @@ fn relation(line: &str) -> Option<Rel> {
             None => (String::new(), m, Form::Quoted, after),
         },
         _ => {
-            let (n, f, r) = take_name(rest)?;
-            (String::new(), n, f, r)
+            let (n, form, text) = take_name(rest)?;
+            (String::new(), n, form, text)
         }
     };
     let (right, rest) = with_generics(right, rest);
     let rest = rest.trim();
     let label = rest
         .strip_prefix(':')
-        .map(|l| l.trim().replace("\\n", "\n").to_string())
+        .map(|l| l.trim().replace("\\n", "\n"))
         .filter(|l| !l.is_empty());
     if !rest.is_empty() && label.is_none() && !rest.starts_with('#') && !rest.starts_with("<<") {
         return None;
@@ -558,9 +566,9 @@ fn heads(arrow: &str) -> (&str, &str, bool) {
 }
 
 /// `«a»` stereotypes in `s`, and `s` without them.
-fn stereotypes(s: &str) -> (Vec<String>, String) {
+fn stereotypes(text: &str) -> (Vec<String>, String) {
     let mut out = Vec::new();
-    let mut rest = s.to_string();
+    let mut rest = text.to_string();
     while let Some(i) = rest.find("<<") {
         let Some(j) = rest[i..].find(">>") else { break };
         for st in rest[i + 2..i + j].split(',') {
@@ -579,16 +587,16 @@ fn stereotypes(s: &str) -> (Vec<String>, String) {
 /// Removes a trailing `#color`, `##[dashed]` or `{…}` tag list.
 fn strip_style(s: &str) -> &str {
     let s = s.trim();
-    let s = match s.find(" #") {
+    let text = match s.find(" #") {
         Some(i) => &s[..i],
         None => s,
     };
-    s.trim()
+    text.trim()
 }
 
 #[derive(Default)]
 struct Builder {
-    m: Model,
+    model: Model,
     keys: HashMap<String, String>,
     n: usize,
 }
@@ -609,7 +617,7 @@ impl Builder {
             return id.clone();
         }
         let id = self.next();
-        self.m.add(El {
+        self.model.add(El {
             id: id.clone(),
             kind: kind.into(),
             name: name.replace("\\n", "\n"),
@@ -619,15 +627,22 @@ impl Builder {
         id
     }
 
-    fn add(&mut self, mut e: El) -> String {
-        e.id = self.next();
-        let id = e.id.clone();
-        self.m.add(e);
+    fn add(&mut self, mut el: El) -> String {
+        el.id = self.next();
+        let id = el.id.clone();
+        self.model.add(el);
         id
     }
 
     fn el(&mut self, id: &str) -> &mut El {
-        self.m.elems.get_mut(id).expect("known element")
+        let Model { elems, order } = &mut self.model;
+        elems.entry(id.to_string()).or_insert_with(|| {
+            order.push(id.to_string());
+            El {
+                id: id.to_string(),
+                ..El::default()
+            }
+        })
     }
 }
 
@@ -682,12 +697,12 @@ struct Decl {
     implements: Vec<String>,
 }
 
-fn declaration(l: &str) -> Option<Decl> {
-    let low = l.to_ascii_lowercase();
+fn declaration(text: &str) -> Option<Decl> {
+    let low = text.to_ascii_lowercase();
     let &(keyword, kind) = DECLS.iter().find(|(k, _)| {
         low.starts_with(k) && low[k.len()..].starts_with(|c: char| c.is_whitespace() || c == '"')
     })?;
-    let rest = &l[keyword.len()..];
+    let rest = &text[keyword.len()..];
     let body = rest.trim_end().ends_with('{');
     let rest = rest
         .trim_end()
@@ -710,11 +725,11 @@ fn declaration(l: &str) -> Option<Decl> {
         Form::Bracket | Form::Paren | Form::Colon => format!("{form:?}:{name}"),
         _ => name.clone(),
     };
-    if let Some(a) = after
+    if let Some(text) = after
         .strip_prefix("as ")
         .or_else(|| after.strip_prefix("as\t"))
     {
-        let (alias, alias_form, more) = take_name(a)?;
+        let (alias, alias_form, more) = take_name(text)?;
         (key, name) = aliased(name, alias, alias_form);
         after = more.trim().to_string();
     }
@@ -775,7 +790,7 @@ fn member(line: &str) -> Option<(bool, Feature)> {
     {
         return None;
     }
-    let mut f = Feature::default();
+    let mut feature = Feature::default();
     for (tag, set) in [
         ("{static}", 0),
         ("{classifier}", 0),
@@ -786,21 +801,21 @@ fn member(line: &str) -> Option<(bool, Feature)> {
         if l.contains(tag) {
             l = l.replace(tag, "").trim().to_string();
             match set {
-                0 => f.is_static = true,
-                1 => f.is_abstract = true,
+                0 => feature.is_static = true,
+                1 => feature.is_abstract = true,
                 _ => {}
             }
         }
     }
     if let Some(c) = l.chars().next() {
         if let Some(v) = crate::build::visibility_name(&l[..c.len_utf8()]) {
-            f.visibility = v.into();
+            feature.visibility = v.into();
             l = l[1..].trim().to_string();
         }
     }
     if let (Some(open), Some(close)) = (l.find('('), l.rfind(')')) {
         if open < close {
-            f.name = l[..open].trim().to_string();
+            feature.name = l[..open].trim().to_string();
             for p in l[open + 1..close]
                 .split(',')
                 .map(str::trim)
@@ -810,7 +825,7 @@ fn member(line: &str) -> Option<(bool, Feature)> {
                     Some((n, t)) => (n.trim().to_string(), t.trim().to_string()),
                     None => (p.to_string(), String::new()),
                 };
-                f.params.push(Param {
+                feature.params.push(Param {
                     direction: "in".into(),
                     name,
                     type_name: ty,
@@ -819,34 +834,34 @@ fn member(line: &str) -> Option<(bool, Feature)> {
             }
             let ret = l[close + 1..].trim().trim_start_matches(':').trim();
             if !ret.is_empty() {
-                f.params.push(Param {
+                feature.params.push(Param {
                     direction: "return".into(),
                     type_name: ret.to_string(),
                     ..Param::default()
                 });
             }
-            return Some((true, f));
+            return Some((true, feature));
         }
     }
     match l.split_once(':') {
         Some((n, t)) => {
-            f.name = n.trim().to_string();
-            let t = t.trim();
-            match t.split_once('=') {
+            feature.name = n.trim().to_string();
+            let text = t.trim();
+            match text.split_once('=') {
                 Some((t, d)) => {
-                    f.type_name = t.trim().to_string();
-                    f.default = d.trim().to_string();
+                    feature.type_name = t.trim().to_string();
+                    feature.default = d.trim().to_string();
                 }
-                None => f.type_name = t.to_string(),
+                None => feature.type_name = text.to_string(),
             }
         }
-        None => f.name = l,
+        None => feature.name = l,
     }
-    Some((false, f))
+    Some((false, feature))
 }
 
 fn structure(lines: &[String], kind: Kind) -> Model {
-    let mut b = Builder::default();
+    let mut builder = Builder::default();
     let use_case = kind == Kind::UseCase;
     // Implicit elements: what a name written this way is when nothing declared it.
     let implicit = |form: Option<Form>| -> &'static str {
@@ -872,37 +887,37 @@ fn structure(lines: &[String], kind: Kind) -> Model {
         if l == "}" || l.ends_with('{') && !l.contains(' ') {
             continue;
         }
-        if let Some(d) = declaration(l) {
-            let is_abstract = d.keyword.starts_with("abstract");
-            let id = if let Some(id) = b.find(&d.key) {
+        if let Some(decl) = declaration(l) {
+            let is_abstract = decl.keyword.starts_with("abstract");
+            let id = if let Some(id) = builder.find(&decl.key) {
                 id
             } else {
-                b.node(&d.key, d.kind, &d.name)
+                builder.node(&decl.key, decl.kind, &decl.name)
             };
             // A short alias declared after the long name: `actor "Long name" as L` is found as `L` too.
-            b.keys.entry(d.name.clone()).or_insert(id.clone());
+            builder.keys.entry(decl.name.clone()).or_insert(id.clone());
             {
-                let e = b.el(&id);
-                e.kind = d.kind.into();
-                e.name = d.name.replace("\\n", "\n");
+                let e = builder.el(&id);
+                e.kind = decl.kind.into();
+                e.name = decl.name.replace("\\n", "\n");
                 e.is_abstract |= is_abstract;
-                e.stereotypes.extend(d.stereotypes);
+                e.stereotypes.extend(decl.stereotypes);
             }
             for (list, rel) in [
-                (&d.extends, "Generalization"),
-                (&d.implements, "InterfaceRealization"),
+                (&decl.extends, "Generalization"),
+                (&decl.implements, "InterfaceRealization"),
             ] {
                 for p in list {
-                    let target = b.node(
+                    let target = builder.node(
                         p,
                         if rel == "Generalization" {
-                            d.kind
+                            decl.kind
                         } else {
                             "Interface"
                         },
                         p,
                     );
-                    b.add(El {
+                    builder.add(El {
                         kind: rel.into(),
                         source: Some(id.clone()),
                         target: Some(target),
@@ -910,7 +925,7 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                     });
                 }
             }
-            if d.body {
+            if decl.body {
                 let mut depth = 1;
                 while i < lines.len() {
                     let m = &lines[i];
@@ -925,16 +940,16 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                     if m.ends_with('{') {
                         depth += 1;
                     }
-                    if d.kind == "Enumeration" {
+                    if decl.kind == "Enumeration" {
                         let lit = m.trim_end_matches([',', ';']).trim();
                         if !lit.is_empty() && !lit.starts_with("--") {
-                            b.el(&id).literals.push(lit.to_string());
+                            builder.el(&id).literals.push(lit.to_string());
                         }
-                    } else if d.kind == "InstanceSpecification" {
+                    } else if decl.kind == "InstanceSpecification" {
                         let s = m.replace("=>", "=");
-                        b.el(&id).slots.push(s.trim().to_string());
+                        builder.el(&id).slots.push(s.trim().to_string());
                     } else if let Some((op, f)) = member(m) {
-                        let e = b.el(&id);
+                        let e = builder.el(&id);
                         if op {
                             e.operations.push(f);
                         } else {
@@ -945,19 +960,19 @@ fn structure(lines: &[String], kind: Kind) -> Model {
             }
             continue;
         }
-        if let Some(r) = relation(l) {
-            let (lh, rh, dashed) = heads(&r.arrow);
-            let a = b.node(
-                &key_of(&r.left, r.left_form),
-                implicit(r.left_form),
-                &r.left,
+        if let Some(rel) = relation(l) {
+            let (lh, rh, dashed) = heads(&rel.arrow);
+            let a = builder.node(
+                &key_of(&rel.left, rel.left_form),
+                implicit(rel.left_form),
+                &rel.left,
             );
-            let z = b.node(
-                &key_of(&r.right, r.right_form),
-                implicit(r.right_form),
-                &r.right,
+            let text = builder.node(
+                &key_of(&rel.right, rel.right_form),
+                implicit(rel.right_form),
+                &rel.right,
             );
-            let label = r.label.clone().unwrap_or_default();
+            let label = rel.label.clone().unwrap_or_default();
             let (st, label_rest) = stereotypes(&label);
             let tri_l = lh.contains('|') || lh.contains('^');
             let tri_r = rh.contains('|') || rh.contains('^');
@@ -966,8 +981,8 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                 .iter()
                 .any(|s| s.eq_ignore_ascii_case("extend") || s.eq_ignore_ascii_case("extends"));
             if tri_l || tri_r {
-                let (child, parent) = if tri_l { (z, a) } else { (a, z) };
-                b.add(El {
+                let (child, parent) = if tri_l { (text, a) } else { (a, text) };
+                builder.add(El {
                     kind: if dashed {
                         "InterfaceRealization"
                     } else {
@@ -982,12 +997,12 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                 continue;
             }
             let (src, dst) = if lh.contains('<') && !rh.contains('>') {
-                (z.clone(), a.clone())
+                (text.clone(), a.clone())
             } else {
-                (a.clone(), z.clone())
+                (a.clone(), text.clone())
             };
             if include || extend {
-                b.add(El {
+                builder.add(El {
                     kind: if include { "Include" } else { "Extend" }.into(),
                     source: Some(src),
                     target: Some(dst),
@@ -996,7 +1011,7 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                 continue;
             }
             if dashed {
-                b.add(El {
+                builder.add(El {
                     kind: "Dependency".into(),
                     source: Some(src),
                     target: Some(dst),
@@ -1021,8 +1036,8 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                 ..End::default()
             };
             // The diamond sits at the whole, which is the end the other one belongs to.
-            let ends = vec![end(lh, a, &r.left_mult), end(rh, z, &r.right_mult)];
-            b.add(El {
+            let ends = vec![end(lh, a, &rel.left_mult), end(rh, text, &rel.right_mult)];
+            builder.add(El {
                 kind: "Association".into(),
                 ends,
                 name: label_rest
@@ -1037,14 +1052,14 @@ fn structure(lines: &[String], kind: Kind) -> Model {
         }
         // `Class : member`
         if let Some((name, form, rest)) = take_name(l) {
-            if let Some(m) = rest.trim().strip_prefix(':') {
-                let id = b.node(&key_of(&name, Some(form)), implicit(Some(form)), &name);
-                if let Some((op, f)) = member(m) {
-                    let e = b.el(&id);
+            if let Some(text) = rest.trim().strip_prefix(':') {
+                let id = builder.node(&key_of(&name, Some(form)), implicit(Some(form)), &name);
+                if let Some((op, feature)) = member(text) {
+                    let el = builder.el(&id);
                     if op {
-                        e.operations.push(f);
+                        el.operations.push(feature);
                     } else {
-                        e.attributes.push(f);
+                        el.attributes.push(feature);
                     }
                 }
                 continue;
@@ -1054,26 +1069,27 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                 let rest = strip_style(rest);
                 match rest.strip_prefix("as ").and_then(take_name) {
                     Some((alias, af, _)) => {
-                        let id = b.node(&key_of(&alias, Some(af)), implicit(Some(form)), &name);
-                        b.keys.entry(key_of(&name, Some(form))).or_insert(id);
+                        let id =
+                            builder.node(&key_of(&alias, Some(af)), implicit(Some(form)), &name);
+                        builder.keys.entry(key_of(&name, Some(form))).or_insert(id);
                     }
                     None if rest.is_empty() || rest.starts_with("<<") => {
-                        b.node(&key_of(&name, Some(form)), implicit(Some(form)), &name);
+                        builder.node(&key_of(&name, Some(form)), implicit(Some(form)), &name);
                     }
                     None => {}
                 }
             }
         }
     }
-    b.m
+    builder.model
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // Sequence diagrams.
 
 fn sequence(lines: &[String], name: &str) -> Model {
-    let mut b = Builder::default();
-    let inter = b.add(El {
+    let mut builder = Builder::default();
+    let inter = builder.add(El {
         kind: "Interaction".into(),
         name: if name.is_empty() {
             "Sequence".into()
@@ -1114,18 +1130,18 @@ fn sequence(lines: &[String], name: &str) -> Model {
                     (key, name) = aliased(name, alias, af);
                 }
             }
-            let id = lifeline(&mut b, &key, &name);
-            let e = b.el(&id);
-            e.name = name.replace("\\n", "\n");
-            e.stereotypes = st;
+            let id = lifeline(&mut builder, &key, &name);
+            let el = builder.el(&id);
+            el.name = name.replace("\\n", "\n");
+            el.stereotypes = st;
             if fw != "participant" {
-                e.stereotypes.insert(0, fw.to_string());
+                el.stereotypes.insert(0, fw.to_string());
             }
             continue;
         }
         if fw == "return" {
             if let Some((from, to)) = calls.pop() {
-                b.add(El {
+                builder.add(El {
                     kind: "Message".into(),
                     sort: "reply".into(),
                     source: Some(to),
@@ -1137,24 +1153,24 @@ fn sequence(lines: &[String], name: &str) -> Model {
             }
             continue;
         }
-        let Some(r) = relation(l) else { continue };
-        if !r.arrow.contains('>')
-            && !r.arrow.contains('<')
-            && !r.arrow.contains('\\')
-            && !r.arrow.contains('/')
+        let Some(rel) = relation(l) else { continue };
+        if !rel.arrow.contains('>')
+            && !rel.arrow.contains('<')
+            && !rel.arrow.contains('\\')
+            && !rel.arrow.contains('/')
         {
             continue;
         }
-        let a = lifeline(&mut b, &r.left, &r.left);
-        let z = lifeline(&mut b, &r.right, &r.right);
-        let reversed = r.arrow.starts_with('<') && !r.arrow.ends_with('>');
-        let (from, to) = if reversed { (z, a) } else { (a, z) };
-        let sort = if r.arrow.contains("--") {
+        let a = lifeline(&mut builder, &rel.left, &rel.left);
+        let text = lifeline(&mut builder, &rel.right, &rel.right);
+        let reversed = rel.arrow.starts_with('<') && !rel.arrow.ends_with('>');
+        let (from, to) = if reversed { (text, a) } else { (a, text) };
+        let sort = if rel.arrow.contains("--") {
             "reply"
-        } else if r.arrow.contains(">>")
-            || r.arrow.contains("<<")
-            || r.arrow.contains('\\')
-            || r.arrow.contains('/')
+        } else if rel.arrow.contains(">>")
+            || rel.arrow.contains("<<")
+            || rel.arrow.contains('\\')
+            || rel.arrow.contains('/')
         {
             "asynchCall"
         } else {
@@ -1165,25 +1181,25 @@ fn sequence(lines: &[String], name: &str) -> Model {
         } else if sort == "reply" {
             calls.pop();
         }
-        b.add(El {
+        builder.add(El {
             kind: "Message".into(),
             sort: sort.into(),
             source: Some(from),
             target: Some(to),
-            name: r.label.unwrap_or_default(),
+            name: rel.label.unwrap_or_default(),
             owner: Some(inter.clone()),
             ..El::default()
         });
     }
-    b.m
+    builder.model
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // State diagrams.
 
 fn state(lines: &[String]) -> Model {
-    let mut b = Builder::default();
-    let sm = b.add(El {
+    let mut builder = Builder::default();
+    let sm = builder.add(El {
         kind: "StateMachine".into(),
         name: "State machine".into(),
         ..El::default()
@@ -1248,8 +1264,8 @@ fn state(lines: &[String]) -> Model {
             } else if let Some(d) = after.strip_prefix(':') {
                 desc = d.trim().to_string();
             }
-            let id = make(&mut b, &key, &scopes, true);
-            let e = b.el(&id);
+            let id = make(&mut builder, &key, &scopes, true);
+            let e = builder.el(&id);
             e.name = name.replace("\\n", "\n");
             if !desc.is_empty() {
                 e.doc = desc;
@@ -1273,34 +1289,34 @@ fn state(lines: &[String]) -> Model {
             }
             continue;
         }
-        if let Some(r) = relation(l) {
-            let rev = r.arrow.starts_with('<') && !r.arrow.ends_with('>');
+        if let Some(rel) = relation(l) {
+            let rev = rel.arrow.starts_with('<') && !rel.arrow.ends_with('>');
             let (lk, rk) = if rev {
-                (&r.right, &r.left)
+                (&rel.right, &rel.left)
             } else {
-                (&r.left, &r.right)
+                (&rel.left, &rel.right)
             };
-            let lk = if r.left_form == Some(Form::Bracket) && !rev
-                || r.right_form == Some(Form::Bracket) && rev
+            let lk = if rel.left_form == Some(Form::Bracket) && !rev
+                || rel.right_form == Some(Form::Bracket) && rev
             {
                 format!("[{lk}]")
             } else {
                 lk.clone()
             };
-            let rk = if r.right_form == Some(Form::Bracket) && !rev
-                || r.left_form == Some(Form::Bracket) && rev
+            let rk = if rel.right_form == Some(Form::Bracket) && !rev
+                || rel.left_form == Some(Form::Bracket) && rev
             {
                 format!("[{rk}]")
             } else {
                 rk.clone()
             };
-            let a = make(&mut b, &lk, &scopes, true);
-            let z = make(&mut b, &rk, &scopes, false);
-            let label = r.label.unwrap_or_default();
-            b.add(El {
+            let a = make(&mut builder, &lk, &scopes, true);
+            let text = make(&mut builder, &rk, &scopes, false);
+            let label = rel.label.unwrap_or_default();
+            builder.add(El {
                 kind: "Transition".into(),
                 source: Some(a),
-                target: Some(z),
+                target: Some(text),
                 trigger: label,
                 owner: Some(sm.clone()),
                 ..El::default()
@@ -1309,24 +1325,24 @@ fn state(lines: &[String]) -> Model {
         }
         // `State : description`
         if let Some((n, _, rest)) = take_name(l) {
-            if let Some(d) = rest.trim().strip_prefix(':') {
-                let id = make(&mut b, &n, &scopes, true);
-                let e = b.el(&id);
-                if !e.doc.is_empty() {
-                    e.doc.push('\n');
+            if let Some(text) = rest.trim().strip_prefix(':') {
+                let id = make(&mut builder, &n, &scopes, true);
+                let el = builder.el(&id);
+                if !el.doc.is_empty() {
+                    el.doc.push('\n');
                 }
-                e.doc += d.trim();
+                el.doc += text.trim();
             }
         }
     }
-    b.m
+    builder.model
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // Activity diagrams.
 
 struct Flow {
-    b: Builder,
+    builder: Builder,
     act: String,
     /// The nodes the next one continues from, with the guard of that flow.
     tails: Vec<(String, String)>,
@@ -1334,21 +1350,21 @@ struct Flow {
 
 impl Flow {
     fn node(&mut self, kind: &str, name: &str) -> String {
-        let id = self.b.add(El {
+        let id = self.builder.add(El {
             kind: kind.into(),
             name: name.replace("\\n", "\n"),
             owner: Some(self.act.clone()),
             ..El::default()
         });
-        for (t, guard) in std::mem::take(&mut self.tails) {
-            self.flow(&t, &id, &guard);
+        for (text, guard) in std::mem::take(&mut self.tails) {
+            self.flow(&text, &id, &guard);
         }
         self.tails = vec![(id.clone(), String::new())];
         id
     }
 
     fn flow(&mut self, from: &str, to: &str, guard: &str) {
-        self.b.add(El {
+        self.builder.add(El {
             kind: "ControlFlow".into(),
             source: Some(from.to_string()),
             target: Some(to.to_string()),
@@ -1360,13 +1376,13 @@ impl Flow {
 
     /// A decision whose condition `cond` is written on the flows into it, since the diamond holds no text.
     fn decision(&mut self, cond: &str) -> String {
-        let before = self.b.m.order.len();
+        let before = self.builder.model.order.len();
         let id = self.node("DecisionNode", cond);
-        let new: Vec<String> = self.b.m.order[before..].to_vec();
+        let new: Vec<String> = self.builder.model.order[before..].to_vec();
         for f in new {
-            let e = self.b.el(&f);
-            if e.kind == "ControlFlow" && e.guard.is_empty() && e.name.is_empty() {
-                e.name = cond.to_string();
+            let el = self.builder.el(&f);
+            if el.kind == "ControlFlow" && el.guard.is_empty() && el.name.is_empty() {
+                el.name = cond.to_string();
             }
         }
         id
@@ -1375,8 +1391,8 @@ impl Flow {
 
 /// `(text)` at the start of `s`, and what follows.
 fn paren(s: &str) -> (String, &str) {
-    let s = s.trim();
-    if let Some(r) = s.strip_prefix('(') {
+    let text = s.trim();
+    if let Some(r) = text.strip_prefix('(') {
         let mut depth = 1;
         for (i, c) in r.char_indices() {
             match c {
@@ -1391,7 +1407,7 @@ fn paren(s: &str) -> (String, &str) {
             }
         }
     }
-    (String::new(), s)
+    (String::new(), text)
 }
 
 enum Open {
@@ -1412,12 +1428,12 @@ enum Open {
 }
 
 fn activity(lines: &[String]) -> Model {
-    let mut f = Flow {
-        b: Builder::default(),
+    let mut flow = Flow {
+        builder: Builder::default(),
         act: String::new(),
         tails: Vec::new(),
     };
-    f.act = f.b.add(El {
+    flow.act = flow.builder.add(El {
         kind: "Activity".into(),
         name: "Activity".into(),
         ..El::default()
@@ -1434,7 +1450,7 @@ fn activity(lines: &[String]) -> Model {
                     .trim_end_matches([';', '|', '<', '>', '/', ']', '}'])
                     .to_string();
                 pending = None;
-                f.node("OpaqueAction", &t);
+                flow.node("OpaqueAction", &t);
             }
             continue;
         }
@@ -1449,7 +1465,7 @@ fn activity(lines: &[String]) -> Model {
         if let Some(a) = action {
             if a.ends_with([';', '|', '<', '>', '/', ']', '}']) {
                 let t = a.trim_end_matches([';', '|', '<', '>', '/', ']', '}']);
-                f.node("OpaqueAction", t);
+                flow.node("OpaqueAction", t);
             } else {
                 pending = Some(a.to_string());
             }
@@ -1462,44 +1478,50 @@ fn activity(lines: &[String]) -> Model {
                 .unwrap_or(label)
                 .trim_start_matches("->");
             let label = label.trim().trim_end_matches(';').trim();
-            for t in f.tails.iter_mut() {
+            for t in flow.tails.iter_mut() {
                 t.1 = label.to_string();
             }
             continue;
         }
         match low.as_str() {
             "start" => {
-                f.node("InitialNode", "");
+                flow.node("InitialNode", "");
                 continue;
             }
             "stop" | "end" => {
-                f.node("ActivityFinalNode", "");
-                f.tails.clear();
+                flow.node("ActivityFinalNode", "");
+                flow.tails.clear();
                 continue;
             }
             "kill" | "detach" => {
-                f.tails.clear();
+                flow.tails.clear();
                 continue;
             }
             "fork" | "split" => {
-                let id = f.node("ForkNode", "");
-                f.tails = vec![(id, String::new())];
+                let id = flow.node("ForkNode", "");
+                flow.tails = vec![(id, String::new())];
                 stack.push(Open::Fork { ends: Vec::new() });
                 continue;
             }
             "fork again" | "split again" => {
                 if let Some(Open::Fork { ends }) = stack.last_mut() {
-                    ends.extend(std::mem::take(&mut f.tails));
+                    ends.extend(std::mem::take(&mut flow.tails));
                 }
                 // The next branch starts at the fork again.
-                let fork =
-                    f.b.m
-                        .order
-                        .iter()
-                        .rev()
-                        .find(|id| f.b.m.get(id).is_some_and(|e| e.kind == "ForkNode"))
-                        .cloned();
-                f.tails = fork.map(|id| vec![(id, String::new())]).unwrap_or_default();
+                let fork = flow
+                    .builder
+                    .model
+                    .order
+                    .iter()
+                    .rev()
+                    .find(|id| {
+                        flow.builder
+                            .model
+                            .get(id)
+                            .is_some_and(|e| e.kind == "ForkNode")
+                    })
+                    .cloned();
+                flow.tails = fork.map(|id| vec![(id, String::new())]).unwrap_or_default();
                 continue;
             }
             _ => {}
@@ -1509,27 +1531,27 @@ fn activity(lines: &[String]) -> Model {
             || low.starts_with("end split")
         {
             if let Some(Open::Fork { mut ends }) = stack.pop() {
-                ends.extend(std::mem::take(&mut f.tails));
-                f.tails = ends;
+                ends.extend(std::mem::take(&mut flow.tails));
+                flow.tails = ends;
                 let kind = if low.starts_with("end fork") {
                     "JoinNode"
                 } else {
                     "MergeNode"
                 };
-                f.node(kind, "");
+                flow.node(kind, "");
             }
             continue;
         }
         if let Some(rest) = l.strip_prefix("if ").or_else(|| l.strip_prefix("if(")) {
             let rest = if l.starts_with("if(") { &l[2..] } else { rest };
             let (cond, rest) = paren(rest);
-            let dec = f.decision(&cond);
+            let dec = flow.decision(&cond);
             let label = rest
                 .trim()
                 .strip_prefix("then")
                 .map(|r| paren(r).0)
                 .unwrap_or_default();
-            f.tails = vec![(dec.clone(), label)];
+            flow.tails = vec![(dec.clone(), label)];
             stack.push(Open::If {
                 dec,
                 ends: Vec::new(),
@@ -1539,19 +1561,19 @@ fn activity(lines: &[String]) -> Model {
         }
         if let Some(rest) = low.strip_prefix("elseif").map(|_| &l[6..]) {
             if let Some(Open::If { dec, ends, .. }) = stack.last_mut() {
-                ends.extend(std::mem::take(&mut f.tails));
+                ends.extend(std::mem::take(&mut flow.tails));
                 let (cond, rest) = paren(rest);
                 let label = rest
                     .trim()
                     .strip_prefix("then")
                     .map(|r| paren(r).0)
                     .unwrap_or_default();
-                let g = if label.is_empty() {
+                let text = if label.is_empty() {
                     cond
                 } else {
                     format!("{cond}: {label}")
                 };
-                f.tails = vec![(dec.clone(), g)];
+                flow.tails = vec![(dec.clone(), text)];
             }
             continue;
         }
@@ -1562,9 +1584,9 @@ fn activity(lines: &[String]) -> Model {
                 has_else,
             }) = stack.last_mut()
             {
-                ends.extend(std::mem::take(&mut f.tails));
+                ends.extend(std::mem::take(&mut flow.tails));
                 *has_else = true;
-                f.tails = vec![(dec.clone(), paren(&l[4..]).0)];
+                flow.tails = vec![(dec.clone(), paren(&l[4..]).0)];
             }
             continue;
         }
@@ -1575,11 +1597,11 @@ fn activity(lines: &[String]) -> Model {
                 has_else,
             }) = stack.pop()
             {
-                ends.extend(std::mem::take(&mut f.tails));
+                ends.extend(std::mem::take(&mut flow.tails));
                 if !has_else {
                     ends.push((dec, String::new()));
                 }
-                f.tails = ends;
+                flow.tails = ends;
             }
             continue;
         }
@@ -1593,60 +1615,60 @@ fn activity(lines: &[String]) -> Model {
                 rest
             };
             let (cond, rest) = paren(rest);
-            let dec = f.decision(&cond);
+            let dec = flow.decision(&cond);
             let label = rest
                 .trim()
                 .strip_prefix("is")
                 .map(|r| paren(r).0)
                 .unwrap_or_default();
-            f.tails = vec![(dec.clone(), label)];
+            flow.tails = vec![(dec.clone(), label)];
             stack.push(Open::While { dec });
             continue;
         }
         if low.starts_with("endwhile") || low.starts_with("end while") {
             if let Some(Open::While { dec }) = stack.pop() {
-                for (t, g) in std::mem::take(&mut f.tails) {
-                    f.flow(&t, &dec, &g);
+                for (t, text) in std::mem::take(&mut flow.tails) {
+                    flow.flow(&t, &dec, &text);
                 }
                 let label = paren(l.trim_start_matches(|c: char| c.is_alphabetic() || c == ' ')).0;
-                f.tails = vec![(dec, label)];
+                flow.tails = vec![(dec, label)];
             }
             continue;
         }
         if low == "repeat" || low.starts_with("repeat :") || low.starts_with("repeat:") {
-            let start = f.node("MergeNode", "");
+            let start = flow.node("MergeNode", "");
             stack.push(Open::Repeat { start });
             if let Some(i) = l.find(':') {
-                f.node("OpaqueAction", l[i + 1..].trim_end_matches(';'));
+                flow.node("OpaqueAction", l[i + 1..].trim_end_matches(';'));
             }
             continue;
         }
         if let Some(rest) = low.strip_prefix("repeat while").map(|_| &l[12..]) {
             if let Some(Open::Repeat { start }) = stack.pop() {
                 let (cond, rest) = paren(rest);
-                let dec = f.decision(&cond);
+                let dec = flow.decision(&cond);
                 let rest = rest.trim();
                 let yes = rest
                     .strip_prefix("is")
                     .map(|r| paren(r).0)
                     .unwrap_or_default();
-                f.flow(&dec, &start, &yes);
+                flow.flow(&dec, &start, &yes);
                 let no = rest
                     .find("not")
                     .map(|i| paren(&rest[i + 3..]).0)
                     .unwrap_or_default();
-                f.tails = vec![(dec, no)];
+                flow.tails = vec![(dec, no)];
             }
             continue;
         }
     }
-    f.b.m
+    flow.builder.model
 }
 
 /// The legacy activity syntax: `(*) --> "Action"`, `"A" --> [guard] "B"`, `--> (*)`.
 fn old_activity(lines: &[String]) -> Model {
-    let mut b = Builder::default();
-    let act = b.add(El {
+    let mut builder = Builder::default();
+    let act = builder.add(El {
         kind: "Activity".into(),
         name: "Activity".into(),
         ..El::default()
@@ -1683,24 +1705,24 @@ fn old_activity(lines: &[String]) -> Model {
             }
             _ => line,
         };
-        let Some(r) = relation(&line) else { continue };
-        let a = if r.left == "\u{1}" {
+        let Some(rel) = relation(&line) else { continue };
+        let a = if rel.left == "\u{1}" {
             last.clone().unwrap_or_default()
         } else {
-            node(&mut b, &r.left, true)
+            node(&mut builder, &rel.left, true)
         };
-        let z = node(&mut b, &r.right, false);
-        b.add(El {
+        let text = node(&mut builder, &rel.right, false);
+        builder.add(El {
             kind: "ControlFlow".into(),
             source: Some(a),
-            target: Some(z.clone()),
+            target: Some(text.clone()),
             guard: std::mem::take(&mut guard),
             owner: Some(act.clone()),
             ..El::default()
         });
-        last = Some(z);
+        last = Some(text);
     }
-    b.m
+    builder.model
 }
 
 #[cfg(test)]
@@ -1712,12 +1734,16 @@ mod tests {
         read(src.as_bytes()).expect("reads").pages
     }
 
-    fn texts(p: &crate::Page) -> Vec<String> {
-        p.diagram.elements.iter().map(|e| e.text.clone()).collect()
+    fn texts(page: &crate::Page) -> Vec<String> {
+        page.diagram
+            .elements
+            .iter()
+            .map(|e| e.text.clone())
+            .collect()
     }
 
-    fn lines(p: &crate::Page) -> usize {
-        p.diagram
+    fn lines(page: &crate::Page) -> usize {
+        page.diagram
             .elements
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Line(_)))
@@ -1753,8 +1779,8 @@ mod tests {
             "@startuml\nactor User\nparticipant \"Web Server\" as W\nUser -> W : login\nactivate W\nW --> User : ok\n\
              alt failure\nW ->> User : retry\nend\n@enduml",
         );
-        let d = &p[0].diagram;
-        assert_eq!(d.kind, cardinal_core::DiagramKind::Sequence);
+        let diagram = &p[0].diagram;
+        assert_eq!(diagram.kind, cardinal_core::DiagramKind::Sequence);
         assert!(texts(&p[0]).iter().any(|t| t == "Web Server"));
         assert_eq!(lines(&p[0]), 3);
     }

@@ -12,11 +12,11 @@ use crate::graph;
 use crate::util::Namer;
 
 /// Maps a referential action to Prisma's spelling. `RESTRICT` becomes `NoAction` on SQL Server, which has no `Restrict`.
-fn action(s: &str, p: PrismaProvider) -> Option<&'static str> {
-    let a = match s.trim().to_uppercase().as_str() {
+fn action(s: &str, prisma_provider: PrismaProvider) -> Option<&'static str> {
+    let text = match s.trim().to_uppercase().as_str() {
         "CASCADE" => "Cascade",
         "RESTRICT" => {
-            if p == PrismaProvider::Sqlserver {
+            if prisma_provider == PrismaProvider::Sqlserver {
                 "NoAction"
             } else {
                 "Restrict"
@@ -27,7 +27,7 @@ fn action(s: &str, p: PrismaProvider) -> Option<&'static str> {
         "NO ACTION" => "NoAction",
         _ => return None,
     };
-    Some(a)
+    Some(text)
 }
 
 /// Resolves each usable foreign key into a [`Rel`].
@@ -40,8 +40,8 @@ pub(super) fn collect(
     provider: PrismaProvider,
 ) -> Vec<Rel> {
     let mut rels: Vec<Rel> = Vec::new();
-    for (ci, m) in models.iter().enumerate() {
-        for c in m
+    for (ci, model) in models.iter().enumerate() {
+        for c in model
             .table
             .constraints
             .iter()
@@ -56,7 +56,7 @@ pub(super) fn collect(
             let fields: Option<Vec<usize>> = c
                 .fields
                 .iter()
-                .map(|&i| m.of_field.get(i).copied().flatten())
+                .map(|&i| model.of_field.get(i).copied().flatten())
                 .collect();
             let refs: Option<Vec<usize>> = c
                 .referenced_fields
@@ -66,18 +66,18 @@ pub(super) fn collect(
             let (Some(fields), Some(refs)) = (fields, refs) else {
                 continue;
             };
-            let optional = fields.iter().any(|&f| m.scalars[f].optional);
+            let optional = fields.iter().any(|&f| model.scalars[f].optional);
             let mut sorted = fields.clone();
             sorted.sort_unstable();
             let pk: Vec<usize> = {
-                let mut v: Vec<usize> = graph::pk_fields(m.table)
+                let mut v: Vec<usize> = graph::pk_fields(model.table)
                     .into_iter()
-                    .filter_map(|i| m.of_field.get(i).copied().flatten())
+                    .filter_map(|i| model.of_field.get(i).copied().flatten())
                     .collect();
                 v.sort_unstable();
                 v
             };
-            let unique_sets: Vec<Vec<usize>> = m
+            let unique_sets: Vec<Vec<usize>> = model
                 .table
                 .constraints
                 .iter()
@@ -86,18 +86,19 @@ pub(super) fn collect(
                     let mut v: Vec<usize> = x
                         .fields
                         .iter()
-                        .filter_map(|&i| m.of_field.get(i).copied().flatten())
+                        .filter_map(|&i| model.of_field.get(i).copied().flatten())
                         .collect();
                     v.sort_unstable();
                     v
                 })
                 .chain(
-                    m.table
+                    model
+                        .table
                         .fields
                         .iter()
                         .enumerate()
                         .filter(|(_, f)| f.unique)
-                        .filter_map(|(i, _)| m.of_field[i].map(|s| vec![s])),
+                        .filter_map(|(i, _)| model.of_field[i].map(|s| vec![s])),
                 )
                 .collect();
             let one_to_one = sorted == pk || unique_sets.contains(&sorted);
@@ -136,27 +137,34 @@ pub(super) fn require_unique_parents(models: &mut [Model], rels: &[Rel]) {
     for r in rels {
         let mut want = r.refs.clone();
         want.sort_unstable();
-        let p = &models[r.parent];
+        let model = &models[r.parent];
         let pk: Vec<usize> = {
-            let mut v: Vec<usize> = graph::pk_fields(p.table)
+            let mut v: Vec<usize> = graph::pk_fields(model.table)
                 .into_iter()
-                .filter_map(|i| p.of_field.get(i).copied().flatten())
+                .filter_map(|i| model.of_field.get(i).copied().flatten())
                 .collect();
             v.sort_unstable();
             v
         };
         let has = pk == want
             || (want.len() == 1
-                && p.scalars[want[0]]
+                && model.scalars[want[0]]
                     .attrs
                     .iter()
                     .any(|a| a.starts_with("@unique") || a.starts_with("@id")))
-            || p.block.iter().any(|b| {
-                let names: Vec<&str> = want.iter().map(|&i| p.scalars[i].name.as_str()).collect();
+            || model.block.iter().any(|b| {
+                let names: Vec<&str> = want
+                    .iter()
+                    .map(|&i| model.scalars[i].name.as_str())
+                    .collect();
                 b.starts_with(&format!("@@unique([{}]", names.join(", ")))
             });
         if !has {
-            let names: Vec<String> = r.refs.iter().map(|&i| p.scalars[i].name.clone()).collect();
+            let names: Vec<String> = r
+                .refs
+                .iter()
+                .map(|&i| model.scalars[i].name.clone())
+                .collect();
             let line = if names.len() == 1 {
                 None
             } else {
@@ -212,11 +220,11 @@ pub(super) fn name_relations(models: &[Model], rels: &mut [Rel]) {
     let mut field_namers: Vec<Namer> = models
         .iter()
         .map(|m| {
-            let mut n = Namer::folding();
+            let mut namer = Namer::folding();
             for s in &m.scalars {
-                n.reserve(&s.name);
+                namer.reserve(&s.name);
             }
-            n
+            namer
         })
         .collect();
     for r in rels.iter_mut() {

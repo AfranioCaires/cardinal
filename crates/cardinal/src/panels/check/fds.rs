@@ -4,7 +4,7 @@ use super::*;
 impl Workspace {
     pub(super) fn normalize_section(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -14,21 +14,21 @@ impl Workspace {
             .filter(|_| doc.selection.len() == 1)
             .and_then(|id| fds_of_table(&doc.diagram, *id));
         let mut buttons = div().pt(px(6.0)).flex().gap(px(6.0)).child(
-            ui::button(t, "fd-run", tr!("check.analyze"), Kind::Primary)
+            ui::button(tokens, "fd-run", tr!("check.analyze"), Kind::Primary)
                 .on_click(cx.listener(|this, _, _, cx| this.run_fds(cx))),
         );
         if table.is_some() {
             buttons = buttons.child(
-                ui::button(t, "fd-fill", tr!("check.use_selected"), Kind::Quiet)
+                ui::button(tokens, "fd-fill", tr!("check.use_selected"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, window, cx| this.load_table_fds(window, cx))),
             );
         }
         let mut out = vec![
-            heading(t, tr!("check.normalization_heading")).into_any_element(),
+            heading(tokens, tr!("check.normalization_heading")).into_any_element(),
             div()
                 .pb(px(6.0))
                 .text_size(px(11.5))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(tr!("check.fd_help"))
                 .into_any_element(),
             div()
@@ -45,26 +45,26 @@ impl Workspace {
                     div()
                         .pt(px(8.0))
                         .text_size(px(12.0))
-                        .text_color(t.danger)
+                        .text_color(tokens.danger)
                         .child(SharedString::from(e.clone()))
                         .into_any_element(),
                 );
                 return out;
             }
         };
-        out.extend(fd_report_view(t, report));
+        out.extend(fd_report_view(tokens, report));
         let target = self
             .panes
             .fd_table
             .and_then(|id| doc.diagram.get(id))
             .filter(|e| e.table().is_some());
-        if let (Some(rels), Some(e)) = (&report.rels, target) {
-            let label = tr!("check.apply_to", name = e.text, count = rels.len());
+        if let (Some(rels), Some(element)) = (&report.rels, target) {
+            let label = tr!("check.apply_to", name = element.text, count = rels.len());
             out.push(
                 div()
                     .pt(px(10.0))
                     .child(
-                        ui::button(t, "fd-apply", SharedString::from(label), Kind::Primary)
+                        ui::button(tokens, "fd-apply", SharedString::from(label), Kind::Primary)
                             .on_click(cx.listener(|this, _, _, cx| this.apply_fds(cx))),
                     )
                     .into_any_element(),
@@ -85,8 +85,8 @@ impl Workspace {
                 .is_some_and(|e| saved_fds(&e.extra) != Some(&text));
             if changed {
                 doc.edit(tr!("check.edit_fds"), |d| {
-                    if let Some(e) = d.get_mut(id) {
-                        e.extra.insert(FDS_KEY.into(), text);
+                    if let Some(element) = d.get_mut(id) {
+                        element.extra.insert(FDS_KEY.into(), text);
                     }
                 });
             }
@@ -106,8 +106,8 @@ impl Workspace {
         let mut next = doc.diagram.clone();
         match cardinal_analysis::decompose::apply_decomposition(&mut next, id, &rels) {
             Ok(new) => {
-                if let Some(e) = next.get_mut(id) {
-                    e.extra.remove(FDS_KEY);
+                if let Some(element) = next.get_mut(id) {
+                    element.extra.remove(FDS_KEY);
                 }
                 doc.edit(tr!("check.edit_normalize"), |d| *d = next);
                 let mut sel = vec![id];

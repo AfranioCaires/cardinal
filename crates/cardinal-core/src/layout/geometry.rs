@@ -21,12 +21,14 @@ pub enum Outline {
 ///
 /// The circle sits at the left end of the element, or the right end when the
 /// attribute's `direction` is non-zero. The rest of the bounds holds the label.
-pub fn attribute_circle(e: &Element) -> Rect {
-    let d = e.bounds.h.clamp(8.0, 16.0);
-    let y = e.bounds.y + (e.bounds.h - d) / 2.0;
-    match &e.kind {
-        ElementKind::Attribute(a) if a.direction != 0 => Rect::new(e.bounds.right() - d, y, d, d),
-        _ => Rect::new(e.bounds.x, y, d, d),
+pub fn attribute_circle(element: &Element) -> Rect {
+    let d = element.bounds.h.clamp(8.0, 16.0);
+    let y = element.bounds.y + (element.bounds.h - d) / 2.0;
+    match &element.kind {
+        ElementKind::Attribute(a) if a.direction != 0 => {
+            Rect::new(element.bounds.right() - d, y, d, d)
+        }
+        _ => Rect::new(element.bounds.x, y, d, d),
     }
 }
 
@@ -60,35 +62,35 @@ pub fn triangle(bounds: Rect, direction: u8) -> [Point; 3] {
 }
 
 /// Rendered size of a table, which can exceed its stored bounds when the content is wider or taller. Other elements return their bounds size.
-pub fn table_size(e: &Element) -> (f32, f32) {
-    match &e.kind {
+pub fn table_size(element: &Element) -> (f32, f32) {
+    match &element.kind {
         ElementKind::Table(t) => {
-            let (w, h) = crate::convert::estimate_table_size(&e.text, &t.fields);
-            (e.bounds.w.max(w), h)
+            let (w, h) = crate::convert::estimate_table_size(&element.text, &t.fields);
+            (element.bounds.w.max(w), h)
         }
-        _ => (e.bounds.w, e.bounds.h),
+        _ => (element.bounds.w, element.bounds.h),
     }
 }
 
 /// Rectangle an element occupies on screen: the stored bounds, except for tables, which grow to fit their fields.
-pub fn drawn_bounds(e: &Element) -> Rect {
-    match &e.kind {
+pub fn drawn_bounds(element: &Element) -> Rect {
+    match &element.kind {
         ElementKind::Table(_) => {
-            let (w, h) = table_size(e);
-            Rect::new(e.bounds.x, e.bounds.y, w, h)
+            let (w, h) = table_size(element);
+            Rect::new(element.bounds.x, element.bounds.y, w, h)
         }
-        _ => e.bounds,
+        _ => element.bounds,
     }
 }
 
 /// Silhouette used for attaching lines and for hit testing. Shapes follow their catalogue glyph and unknown glyphs are rectangles.
-pub fn outline(e: &Element) -> Outline {
-    let b = drawn_bounds(e);
-    match &e.kind {
-        ElementKind::Relationship => Outline::Diamond(b),
-        ElementKind::Attribute(_) => Outline::Ellipse(attribute_circle(e)),
+pub fn outline(element: &Element) -> Outline {
+    let bounds = drawn_bounds(element);
+    match &element.kind {
+        ElementKind::Relationship => Outline::Diamond(bounds),
+        ElementKind::Attribute(_) => Outline::Ellipse(attribute_circle(element)),
         ElementKind::Specialization(s) | ElementKind::Union(s) => {
-            Outline::Triangle(triangle(b, s.direction))
+            Outline::Triangle(triangle(bounds, s.direction))
         }
         ElementKind::Shape { shape } => match crate::shapes::glyph(shape) {
             crate::shapes::Glyph::Ellipse
@@ -99,23 +101,23 @@ pub fn outline(e: &Element) -> Outline {
                 crate::shapes::Bpmn::Start
                 | crate::shapes::Bpmn::Intermediate
                 | crate::shapes::Bpmn::End,
-            ) => Outline::Ellipse(b),
+            ) => Outline::Ellipse(bounds),
             crate::shapes::Glyph::Diamond
-            | crate::shapes::Glyph::Bpmn(crate::shapes::Bpmn::Gateway) => Outline::Diamond(b),
-            crate::shapes::Glyph::Triangle => Outline::Triangle(triangle(b, 0)),
-            _ => Outline::Rect(b),
+            | crate::shapes::Glyph::Bpmn(crate::shapes::Bpmn::Gateway) => Outline::Diamond(bounds),
+            crate::shapes::Glyph::Triangle => Outline::Triangle(triangle(bounds, 0)),
+            _ => Outline::Rect(bounds),
         },
-        _ => Outline::Rect(b),
+        _ => Outline::Rect(bounds),
     }
 }
 
 /// Point a line aims at: the center, or the centroid for triangles, turned with the element.
-pub fn anchor(e: &Element) -> Point {
-    super::to_world(e, upright_anchor(e))
+pub fn anchor(element: &Element) -> Point {
+    super::to_world(element, upright_anchor(element))
 }
 
-fn upright_anchor(e: &Element) -> Point {
-    match outline(e) {
+fn upright_anchor(element: &Element) -> Point {
+    match outline(element) {
         Outline::Ellipse(r) | Outline::Rect(r) | Outline::Diamond(r) => r.center(),
         Outline::Triangle(t) => Point::new(
             (t[0].x + t[1].x + t[2].x) / 3.0,
@@ -124,8 +126,8 @@ fn upright_anchor(e: &Element) -> Point {
     }
 }
 
-fn polygon(o: &Outline) -> Vec<Point> {
-    match *o {
+fn polygon(outline: &Outline) -> Vec<Point> {
+    match *outline {
         Outline::Rect(r) => vec![
             Point::new(r.x, r.y),
             Point::new(r.right(), r.y),
@@ -139,15 +141,15 @@ fn polygon(o: &Outline) -> Vec<Point> {
 }
 
 /// Where the segment `p`..`p2` crosses `q`..`q2`, as a fraction of the way from `p` to `p2`; `None` for parallel or disjoint segments.
-pub(crate) fn seg_intersect(p: Point, p2: Point, q: Point, q2: Point) -> Option<f32> {
+pub(crate) fn seg_intersect(p: Point, p2: Point, point: Point, q2: Point) -> Option<f32> {
     let r = (p2.x - p.x, p2.y - p.y);
-    let s = (q2.x - q.x, q2.y - q.y);
+    let s = (q2.x - point.x, q2.y - point.y);
     let den = r.0 * s.1 - r.1 * s.0;
     if den.abs() < 1e-6 {
         return None;
     }
-    let t = ((q.x - p.x) * s.1 - (q.y - p.y) * s.0) / den;
-    let u = ((q.x - p.x) * r.1 - (q.y - p.y) * r.0) / den;
+    let t = ((point.x - p.x) * s.1 - (point.y - p.y) * s.0) / den;
+    let u = ((point.x - p.x) * r.1 - (point.y - p.y) * r.0) / den;
     ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
@@ -156,18 +158,18 @@ pub(crate) fn seg_intersect(p: Point, p2: Point, q: Point, q2: Point) -> Option<
 /// For an ellipse the point is on the ray from the center toward `toward` and `from`
 /// is ignored. For polygons it is the intersection farthest along the segment, and `from`
 /// is returned when there is none. Targets inside an ellipse are returned as is.
-pub fn clip(o: &Outline, from: Point, toward: Point) -> Point {
-    if let Outline::Ellipse(r) = o {
-        let c = r.center();
-        let (dx, dy) = (toward.x - c.x, toward.y - c.y);
-        let (a, b) = (r.w / 2.0, r.h / 2.0);
+pub fn clip(outline: &Outline, from: Point, toward: Point) -> Point {
+    if let Outline::Ellipse(rect) = outline {
+        let point = rect.center();
+        let (dx, dy) = (toward.x - point.x, toward.y - point.y);
+        let (a, b) = (rect.w / 2.0, rect.h / 2.0);
         let k = ((dx * dx) / (a * a) + (dy * dy) / (b * b)).sqrt();
-        if k > 1e-6 && k >= 1.0 {
-            return Point::new(c.x + dx / k, c.y + dy / k);
+        if k >= 1.0 {
+            return Point::new(point.x + dx / k, point.y + dy / k);
         }
         return toward;
     }
-    let poly = polygon(o);
+    let poly = polygon(outline);
     let mut best: Option<f32> = None;
     for i in 0..poly.len() {
         if let Some(t) = seg_intersect(from, toward, poly[i], poly[(i + 1) % poly.len()]) {
@@ -184,16 +186,16 @@ pub fn clip(o: &Outline, from: Point, toward: Point) -> Point {
 }
 
 /// Whether `p` is inside `o`. Ellipses get one unit of slack so thin attribute circles stay clickable; polygons use even-odd ray casting.
-pub fn contains(o: &Outline, p: Point) -> bool {
-    match *o {
+pub fn contains(outline: &Outline, p: Point) -> bool {
+    match *outline {
         Outline::Rect(r) => r.contains(p),
         Outline::Ellipse(r) => {
-            let c = r.center();
+            let point = r.center();
             let (a, b) = (r.w / 2.0 + 1.0, r.h / 2.0 + 1.0);
-            ((p.x - c.x) / a).powi(2) + ((p.y - c.y) / b).powi(2) <= 1.0
+            ((p.x - point.x) / a).powi(2) + ((p.y - point.y) / b).powi(2) <= 1.0
         }
         _ => {
-            let poly = polygon(o);
+            let poly = polygon(outline);
             let mut inside = false;
             let mut j = poly.len() - 1;
             for i in 0..poly.len() {
@@ -210,15 +212,15 @@ pub fn contains(o: &Outline, p: Point) -> bool {
     }
 }
 
-pub(super) fn dist_rect(r: &Rect, p: Point) -> f32 {
-    let dx = (r.x - p.x).max(0.0).max(p.x - r.right());
-    let dy = (r.y - p.y).max(0.0).max(p.y - r.bottom());
+pub(super) fn dist_rect(rect: &Rect, point: Point) -> f32 {
+    let dx = (rect.x - point.x).max(0.0).max(point.x - rect.right());
+    let dy = (rect.y - point.y).max(0.0).max(point.y - rect.bottom());
     (dx * dx + dy * dy).sqrt()
 }
 
 /// Shortest distance from `p` to the segment `a`-`b`.
-pub fn dist_segment(p: Point, a: Point, b: Point) -> f32 {
-    let (vx, vy) = (b.x - a.x, b.y - a.y);
+pub fn dist_segment(p: Point, a: Point, point: Point) -> f32 {
+    let (vx, vy) = (point.x - a.x, point.y - a.y);
     let len2 = vx * vx + vy * vy;
     let t = if len2 < 1e-6 {
         0.0

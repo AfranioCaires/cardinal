@@ -44,9 +44,9 @@ fn scenes_are_recognized() {
 #[test]
 fn reading_maps_shapes_text_lines_and_groups() {
     let scene = read(SCENE).unwrap();
-    let d = &scene.diagram;
-    assert_eq!(d.kind, cardinal_core::DiagramKind::Excalidraw);
-    let by_text = |t: &str| d.elements.iter().find(|e| e.text == t).unwrap();
+    let diagram = &scene.diagram;
+    assert_eq!(diagram.kind, cardinal_core::DiagramKind::Excalidraw);
+    let by_text = |t: &str| diagram.elements.iter().find(|e| e.text == t).unwrap();
     let api = by_text("API");
     assert!(matches!(&api.kind, ElementKind::Shape { shape } if shape == "sketch_rectangle"));
     assert_eq!(
@@ -55,28 +55,29 @@ fn reading_maps_shapes_text_lines_and_groups() {
     );
     assert_eq!(api.style.font.as_ref().unwrap().size, 20.0);
     assert!(api.style.border.is_none(), "default ink follows the theme");
-    let line = d
+    let line = diagram
         .elements
         .iter()
         .find_map(|e| e.line().filter(|l| l.a.element.is_some()))
         .unwrap();
     assert!(line.dashed);
-    assert_eq!(line.b.marker, Marker::Many);
+    assert_eq!(line.line_end.marker, Marker::Many);
     assert_eq!(line.a.element, Some(api.id));
-    let pen = d
+    let pen = diagram
         .elements
         .iter()
-        .find(|e| e.extra.get(extra::FREEHAND).is_some())
+        .find(|e| e.extra.contains_key(extra::FREEHAND))
         .unwrap();
     assert_eq!(pen.line().unwrap().points.len(), 4);
     assert!(matches!(by_text("free note").kind, ElementKind::Text));
-    let group = d
+    let group = diagram
         .elements
         .iter()
         .find(|e| matches!(e.kind, ElementKind::Group))
         .unwrap();
     assert_eq!(
-        d.elements
+        diagram
+            .elements
             .iter()
             .filter(|e| e.owner == Some(group.id))
             .count(),
@@ -89,8 +90,8 @@ fn reading_maps_shapes_text_lines_and_groups() {
 fn writing_reads_back_and_keeps_unmodeled_fields() {
     let first = read(SCENE).unwrap().diagram;
     let json = write(&first);
-    let v: Value = serde_json::from_str(&json).unwrap();
-    let elements = v["elements"].as_array().unwrap();
+    let value: Value = serde_json::from_str(&json).unwrap();
+    let elements = value["elements"].as_array().unwrap();
     let boxed = elements.iter().find(|e| e["id"] == "box").unwrap();
     assert_eq!(boxed["customField"], 42);
     assert_eq!(boxed["backgroundColor"], "#a5d8ff");
@@ -111,15 +112,15 @@ fn writing_reads_back_and_keeps_unmodeled_fields() {
 
 #[test]
 fn images_travel_with_their_files() {
-    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Excalidraw, "x");
+    let mut diagram = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Excalidraw, "x");
     let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
     let id = cardinal_core::edit::create_picture(
-        &mut d,
+        &mut diagram,
         pic.clone(),
         cardinal_core::Point::new(100.0, 100.0),
         (80.0, 40.0),
     );
-    d.get_mut(id).unwrap().text = "Logo".into();
+    diagram.get_mut(id).unwrap().text = "Logo".into();
     let crop = cardinal_core::Crop {
         x: 10.0,
         y: 0.0,
@@ -128,14 +129,15 @@ fn images_travel_with_their_files() {
         natural_w: 120.0,
         natural_h: 40.0,
     };
-    d.get_mut(id).unwrap().crop = Some(crop);
+    diagram.get_mut(id).unwrap().crop = Some(crop);
     let red = cardinal_core::Color(224, 49, 49, 255);
-    d.get_mut(id).unwrap().style.border = Some(red);
-    d.get_mut(id)
+    diagram.get_mut(id).unwrap().style.border = Some(red);
+    diagram
+        .get_mut(id)
         .unwrap()
         .extra
         .insert(cardinal_core::extra::EDGES.into(), "round".into());
-    let text = write(&d);
+    let text = write(&diagram);
     let json: Value = serde_json::from_str(&text).unwrap();
     let file = json["elements"][0]["fileId"].as_str().unwrap();
     assert_eq!(json["elements"][0]["type"], "image");
@@ -174,19 +176,20 @@ fn lines_bound_to_left_out_elements_lose_the_binding() {
   ],
   "files": {}
 }"##;
-    let d = read(scene).unwrap().diagram;
-    let line = d.elements.iter().find_map(|e| e.line()).unwrap();
+    let diagram = read(scene).unwrap().diagram;
+    let line = diagram.elements.iter().find_map(|e| e.line()).unwrap();
     assert!(line.a.element.is_some());
-    assert_eq!(line.b.element, None);
-    write(&d);
+    assert_eq!(line.line_end.element, None);
+    write(&diagram);
 }
 
 #[test]
 fn writing_a_line_without_its_ends_does_not_bind_them() {
-    let mut d = read(SCENE).unwrap().diagram;
-    d.elements
+    let mut diagram = read(SCENE).unwrap().diagram;
+    diagram
+        .elements
         .retain(|e| e.line().is_some_and(|l| l.a.element.is_some()));
-    let out: Value = serde_json::from_str(&write(&d)).unwrap();
+    let out: Value = serde_json::from_str(&write(&diagram)).unwrap();
     let arrow = &out["elements"][0];
     assert!(arrow["startBinding"].is_null());
     assert!(arrow["endBinding"].is_null());
@@ -198,8 +201,12 @@ fn shapes_keep_their_angle_both_ways() {
       { "id": "r", "type": "rectangle", "x": 0, "y": 0, "width": 80, "height": 40, "angle": 1.5707963 }
     ]}"#;
     let got = read(scene).unwrap();
-    let e = &got.diagram.elements[0];
-    assert!((e.rotation - 90.0).abs() < 0.01, "{}", e.rotation);
+    let element = &got.diagram.elements[0];
+    assert!(
+        (element.rotation - 90.0).abs() < 0.01,
+        "{}",
+        element.rotation
+    );
     assert!(got.warnings.is_empty(), "{:?}", got.warnings);
     let out: Value = serde_json::from_str(&write(&got.diagram)).unwrap();
     let angle = out["elements"][0]["angle"].as_f64().unwrap();
@@ -211,7 +218,7 @@ fn shapes_keep_their_angle_both_ways() {
 
 #[test]
 fn shapes_take_the_excalidraw_type_of_their_outline_and_read_back() {
-    let mut d = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Bpmn, "x");
+    let mut diagram = cardinal_core::Diagram::new(cardinal_core::DiagramKind::Bpmn, "x");
     let shapes = [
         ("bpmn_gateway", "diamond"),
         ("bpmn_start", "ellipse"),
@@ -222,10 +229,10 @@ fn shapes_take_the_excalidraw_type_of_their_outline_and_read_back() {
         let kind = ElementKind::Shape {
             shape: shape.to_string(),
         };
-        let r = cardinal_core::Rect::new(i as f32 * 100.0, 0.0, 60.0, 60.0);
-        d.add(kind, r, "");
+        let rect = cardinal_core::Rect::new(i as f32 * 100.0, 0.0, 60.0, 60.0);
+        diagram.add(kind, rect, "");
     }
-    let json = write(&d);
+    let json = write(&diagram);
     let out: Value = serde_json::from_str(&json).unwrap();
     let types: Vec<&str> = out["elements"]
         .as_array()
@@ -253,24 +260,24 @@ fn frames_hold_their_shapes_both_ways() {
       { "id": "r", "type": "rectangle", "x": 20, "y": 20, "width": 80, "height": 40, "frameId": "f" }
     ]}"#;
     let got = read(scene).unwrap();
-    let d = &got.diagram;
-    let frame = d
+    let diagram = &got.diagram;
+    let frame = diagram
         .elements
         .iter()
         .find(|e| cardinal_core::shapes::is_frame(e))
         .unwrap();
     assert_eq!(frame.text, "Login");
-    let held = d
+    let held = diagram
         .elements
         .iter()
         .find(|e| !cardinal_core::shapes::is_frame(e))
         .unwrap();
     assert_eq!(held.owner, Some(frame.id));
-    let out: Value = serde_json::from_str(&write(d)).unwrap();
+    let out: Value = serde_json::from_str(&write(diagram)).unwrap();
     let els = out["elements"].as_array().unwrap();
-    let f = els.iter().find(|v| v["type"] == "frame").unwrap();
-    assert_eq!(f["name"], "Login");
+    let value = els.iter().find(|v| v["type"] == "frame").unwrap();
+    assert_eq!(value["name"], "Login");
     assert!(els
         .iter()
-        .any(|v| v["type"] == "rectangle" && v["frameId"] == f["id"]));
+        .any(|v| v["type"] == "rectangle" && v["frameId"] == value["id"]));
 }

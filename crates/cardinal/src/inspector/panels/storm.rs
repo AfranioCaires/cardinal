@@ -14,14 +14,14 @@ impl Workspace {
     /// empty for anything else.
     pub(super) fn section_sticky(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(current) = sticky_of(e) else {
+        let Some(current) = sticky_of(element) else {
             return Vec::new();
         };
-        let hov = t.hover;
+        let hov = tokens.hover;
         let chips = Sticky::ALL.into_iter().map(|k| {
             let on = k == current;
             let c = color(k);
@@ -35,9 +35,9 @@ impl Workspace {
                 .gap(px(5.0))
                 .rounded(px(4.0))
                 .border_1()
-                .border_color([t.hairline_strong, t.accent][on as usize])
+                .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_size(px(11.5))
-                .text_color([t.text_muted, t.accent_text][on as usize])
+                .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .cursor_pointer()
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(div().size(px(10.0)).rounded(px(2.0)).bg(gpui::rgb(
@@ -46,14 +46,14 @@ impl Workspace {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.sticky_kind"), cx, |d, id| {
-                        if let Some(e) = d.get_mut(id) {
-                            set_kind(e, k);
+                        if let Some(element) = d.get_mut(id) {
+                            set_kind(element, k);
                         }
                     })
                 }))
         });
         vec![
-            ui::section_label(t, tr!("inspector.sticky_kind")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.sticky_kind")).into_any_element(),
             div()
                 .flex()
                 .flex_wrap()

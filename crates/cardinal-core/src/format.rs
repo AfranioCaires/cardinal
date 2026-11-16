@@ -60,8 +60,8 @@ pub fn write(p: &Project) -> Result<String, FormatError> {
         if let Some(items) = project.get_mut(key).and_then(Value::as_array_mut) {
             for it in items {
                 for field in ["baseline", "diagram"] {
-                    if let Some(d) = it.get_mut(field).filter(|d| d.is_object()) {
-                        split_layout(d);
+                    if let Some(value) = it.get_mut(field).filter(|d| d.is_object()) {
+                        split_layout(value);
                     }
                 }
             }
@@ -75,21 +75,21 @@ pub fn write(p: &Project) -> Result<String, FormatError> {
         concat!("Cardinal ", env!("CARGO_PKG_VERSION")).into(),
     );
     env.insert("project".into(), project);
-    let mut s = serde_json::to_string_pretty(&Value::Object(env))?;
-    s.push('\n');
-    Ok(s)
+    let mut text = serde_json::to_string_pretty(&Value::Object(env))?;
+    text.push('\n');
+    Ok(text)
 }
 
 /// Parses file text of any supported version into a project.
-pub fn read(s: &str) -> Result<Project, FormatError> {
-    let h: Header = serde_json::from_str(s)?;
-    if h.format.as_deref() != Some(FORMAT_MARKER) {
+pub fn read(text: &str) -> Result<Project, FormatError> {
+    let header: Header = serde_json::from_str(text)?;
+    if header.format.as_deref() != Some(FORMAT_MARKER) {
         return Err(FormatError::NotDiagram);
     }
-    match h.version.unwrap_or(0) {
+    match header.version.unwrap_or(0) {
         2 => {
-            let mut v: Value = serde_json::from_str(s)?;
-            let mut project = v
+            let mut value: Value = serde_json::from_str(text)?;
+            let mut project = value
                 .get_mut("project")
                 .map(Value::take)
                 .ok_or_else(|| FormatError::Corrupt(tr!("core.format.missing_project").into()))?;
@@ -104,8 +104,8 @@ pub fn read(s: &str) -> Result<Project, FormatError> {
                 if let Some(items) = project.get_mut(key).and_then(Value::as_array_mut) {
                     for it in items {
                         for field in ["baseline", "diagram"] {
-                            if let Some(d) = it.get_mut(field).filter(|d| d.is_object()) {
-                                join_layout(d)?;
+                            if let Some(value) = it.get_mut(field).filter(|d| d.is_object()) {
+                                join_layout(value)?;
                             }
                         }
                     }
@@ -124,17 +124,18 @@ pub fn to_string(diagram: &Diagram) -> Result<String, FormatError> {
 }
 
 /// Reads a file and returns its first model, failing with [`FormatError::Corrupt`] when there is none.
-pub fn from_str(s: &str) -> Result<Diagram, FormatError> {
-    let p = read(s)?;
-    p.models
+pub fn from_str(text: &str) -> Result<Diagram, FormatError> {
+    let project = read(text)?;
+    project
+        .models
         .into_iter()
         .next()
         .map(|m: Model| m.diagram)
         .ok_or_else(|| FormatError::Corrupt(tr!("core.format.no_models").into()))
 }
 
-fn split_layout(d: &mut Value) {
-    let Some(elems) = d.get_mut("elements").and_then(Value::as_array_mut) else {
+fn split_layout(value: &mut Value) {
+    let Some(elems) = value.get_mut("elements").and_then(Value::as_array_mut) else {
         return;
     };
     let mut layout = Map::new();
@@ -155,13 +156,13 @@ fn split_layout(d: &mut Value) {
             layout.insert(id.to_string(), Value::Object(place));
         }
     }
-    if let Some(obj) = d.as_object_mut() {
+    if let Some(obj) = value.as_object_mut() {
         obj.insert("layout".into(), Value::Object(layout));
     }
 }
 
-fn join_layout(d: &mut Value) -> Result<(), FormatError> {
-    let layout = match d.as_object_mut().and_then(|o| o.remove("layout")) {
+fn join_layout(value: &mut Value) -> Result<(), FormatError> {
+    let layout = match value.as_object_mut().and_then(|o| o.remove("layout")) {
         Some(Value::Object(m)) => m,
         Some(_) => {
             return Err(FormatError::Corrupt(
@@ -175,11 +176,11 @@ fn join_layout(d: &mut Value) -> Result<(), FormatError> {
         let id = k
             .parse::<u64>()
             .map_err(|_| FormatError::Corrupt(tr!("core.format.bad_layout_id", id = k)))?;
-        if let Value::Object(m) = v {
-            by_id.insert(id, m);
+        if let Value::Object(map) = v {
+            by_id.insert(id, map);
         }
     }
-    if let Some(elems) = d.get_mut("elements").and_then(Value::as_array_mut) {
+    if let Some(elems) = value.get_mut("elements").and_then(Value::as_array_mut) {
         for e in elems.iter_mut() {
             let Some(obj) = e.as_object_mut() else {
                 continue;
@@ -188,8 +189,8 @@ fn join_layout(d: &mut Value) -> Result<(), FormatError> {
                 continue;
             };
             if let Some(place) = by_id.remove(&id) {
-                for (k, v) in place {
-                    obj.insert(k, v);
+                for (text, value) in place {
+                    obj.insert(text, value);
                 }
             }
         }
@@ -213,26 +214,26 @@ mod tests {
     use crate::{Point, Rect};
 
     fn sample() -> Diagram {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "School");
-        let a = d.add(
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "School");
+        let a = diagram.add(
             ElementKind::Entity,
             Rect::new(10.0, 20.0, 120.0, 56.0),
             "Student",
         );
-        let b = d.add(
+        let element_id = diagram.add(
             ElementKind::Relationship,
             Rect::new(200.0, 20.0, 110.0, 56.0),
             "Enrolls",
         );
-        d.add(
+        diagram.add(
             ElementKind::Line(Line {
                 a: LineEnd {
                     element: Some(a),
                     arrow: false,
                     ..Default::default()
                 },
-                b: LineEnd {
-                    element: Some(b),
+                line_end: LineEnd {
+                    element: Some(element_id),
                     arrow: false,
                     ..Default::default()
                 },
@@ -242,7 +243,7 @@ mod tests {
             Rect::default(),
             "",
         );
-        d
+        diagram
     }
 
     #[test]
@@ -269,24 +270,24 @@ mod tests {
             reply_to: None,
             at: None,
         });
-        let s = write(&p).unwrap();
-        let v: Value = serde_json::from_str(&s).unwrap();
-        let first = &v["project"]["models"][0]["diagram"];
+        let text = write(&p).unwrap();
+        let value: Value = serde_json::from_str(&text).unwrap();
+        let first = &value["project"]["models"][0]["diagram"];
         assert!(
             first["elements"][0].get("bounds").is_none(),
             "positions must not live in elements"
         );
         assert_eq!(first["layout"]["1"]["bounds"]["x"], 10.0);
         assert!(first["layout"]["3"].get("points").is_some());
-        assert_eq!(read(&s).unwrap(), p);
+        assert_eq!(read(&text).unwrap(), p);
     }
 
     #[test]
     fn writes_the_cardinal_marker() {
-        let s = to_string(&sample()).unwrap();
-        assert!(s.contains("\"format\": \"cardinal\""));
-        assert!(looks_native(s.as_bytes()));
-        assert_eq!(from_str(&s).unwrap(), sample());
+        let text = to_string(&sample()).unwrap();
+        assert!(text.contains("\"format\": \"cardinal\""));
+        assert!(looks_native(text.as_bytes()));
+        assert_eq!(from_str(&text).unwrap(), sample());
     }
 
     #[test]

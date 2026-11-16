@@ -36,7 +36,9 @@ impl Workspace {
         let hand = self.tool == Tool::Hand || self.space_down;
         if ev.button == MouseButton::Middle || (ev.button == MouseButton::Left && hand) {
             crate::cursor::closed_hand();
-            let d = self.doc().unwrap();
+            let Some(d) = self.doc() else {
+                return;
+            };
             self.drag = Drag::Pan {
                 start: ev.position,
                 ox: d.ox,
@@ -47,13 +49,10 @@ impl Workspace {
         }
         if ev.button == MouseButton::Right {
             let p = self.to_diagram(ev.position);
-            let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-            let hit = layout::hit_any(
-                &self.doc().unwrap().diagram,
-                p,
-                crate::canvas::HIT_PX / zoom,
-            )
-            .map(|h| h.id());
+            let hit = self
+                .doc()
+                .and_then(|d| layout::hit_any(&d.diagram, p, crate::canvas::HIT_PX / d.zoom))
+                .map(|h| h.id());
             self.drag = Drag::None;
             self.tool = Tool::Select;
             self.open_canvas_menu(ev.position, hit, window, cx);
@@ -62,22 +61,19 @@ impl Workspace {
         if ev.button != MouseButton::Left {
             return;
         }
-        let p = self.to_diagram(ev.position);
+        let point = self.to_diagram(ev.position);
         if let Drag::Link {
             from, armed: true, ..
         } = self.drag
         {
             self.drag = Drag::None;
-            self.finish_link(from, p, true, ev.modifiers.control);
+            self.finish_link(from, point, true, ev.modifiers.control);
             cx.notify();
             return;
         }
-        let zoom = self.doc().map(|d| d.zoom).unwrap_or(1.0);
-        let hit = layout::hit(
-            &self.doc().unwrap().diagram,
-            p,
-            crate::canvas::HIT_PX / zoom,
-        );
+        let hit = self
+            .doc()
+            .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
         let ctrl = ev.modifiers.control;
         let shift = ev.modifiers.shift;
         let tool = self.tool;
@@ -103,26 +99,26 @@ impl Workspace {
         };
         match tool {
             Tool::Select => {
-                if let Some(id) = self.fold_badge_at(p) {
+                if let Some(id) = self.fold_badge_at(point) {
                     self.toggle_branch(id, cx);
                     return;
                 }
-                if let Some(from) = self.port_at(p) {
+                if let Some(from) = self.port_at(point) {
                     self.drag = Drag::Link {
                         from,
-                        cur: p,
+                        cur: point,
                         left: true,
                         armed: false,
                     };
                     cx.notify();
                     return;
                 }
-                if let Some(id) = self.link_badge_at(p) {
+                if let Some(id) = self.link_badge_at(point) {
                     self.open_link(id, cx);
                     cx.notify();
                     return;
                 }
-                if let Some((id, bend)) = self.bend_at(p) {
+                if let Some((id, bend)) = self.bend_at(point) {
                     let split = matches!(bend, crate::canvas::bends::Bend::Split(_));
                     if ev.click_count >= 2 && split && self.edit_text_of(id, window, cx) {
                         return;
@@ -132,10 +128,10 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
-                if self.crop_target().is_some() && self.handle_at(p).is_none() {
+                if self.crop_target().is_some() && self.handle_at(point).is_none() {
                     self.stop_crop();
                 }
-                if let Some((id, crate::canvas::KNOB, orig)) = self.handle_at(p) {
+                if let Some((id, crate::canvas::KNOB, orig)) = self.handle_at(point) {
                     self.drag = Drag::Rotate {
                         id,
                         center: orig.center(),
@@ -144,12 +140,12 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
-                if let Some((id, handle, orig)) = self.handle_at(p) {
+                if let Some((id, handle, orig)) = self.handle_at(point) {
                     self.drag = Drag::Resize {
                         id,
                         handle,
                         orig,
-                        start: p,
+                        start: point,
                         recorded: false,
                     };
                     cx.notify();
@@ -159,7 +155,7 @@ impl Workspace {
                     let on = self
                         .doc()
                         .and_then(|d| d.diagram.get(tid))
-                        .is_some_and(|e| layout::on_disclosure(e, i, p));
+                        .is_some_and(|e| layout::on_disclosure(e, i, point));
                     if on {
                         self.edit_doc(tr!("canvas.edit.toggle_nested"), cx, |d| {
                             edit::toggle_collapsed(d, tid, i)
@@ -167,7 +163,9 @@ impl Workspace {
                         return;
                     }
                 }
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 match hit {
                     Some(h) => {
                         let id = doc.diagram.pick_target(h.id(), &[]);
@@ -217,7 +215,7 @@ impl Workspace {
                             return;
                         }
                         self.drag = Drag::Move {
-                            start: p,
+                            start: point,
                             moved: Point::new(0.0, 0.0),
                             recorded: false,
                             then_pick,
@@ -225,7 +223,7 @@ impl Workspace {
                     }
                     None => {
                         if ev.click_count >= 2 && doc.diagram.kind.spec().free_lines {
-                            self.write_text_at(p, window, cx);
+                            self.write_text_at(point, window, cx);
                             return;
                         }
                         if !(shift || ctrl) {
@@ -233,44 +231,44 @@ impl Workspace {
                             self.inspector.invalidate();
                         }
                         self.drag = Drag::Band {
-                            start: p,
-                            cur: p,
+                            start: point,
+                            cur: point,
                             add: shift || ctrl,
                         };
                     }
                 }
             }
             Tool::Comment => {
-                self.place_pin(p, window, cx);
+                self.place_pin(point, window, cx);
                 return;
             }
             Tool::FreeText => {
-                self.write_text_at(p, window, cx);
+                self.write_text_at(point, window, cx);
                 self.tool_done(ctrl);
                 return;
             }
             Tool::Pen => {
-                self.drag = Drag::Pen { pts: vec![p] };
+                self.drag = Drag::Pen { pts: vec![point] };
             }
-            Tool::Eraser => self.begin_erase(p),
+            Tool::Eraser => self.begin_erase(point),
             Tool::Lasso => {
                 self.drag = Drag::Lasso {
-                    pts: vec![p],
+                    pts: vec![point],
                     add: shift || ctrl,
                 };
             }
             Tool::Arrow | Tool::Line => {
                 self.drag = Drag::Draw {
-                    from: p,
-                    start: self.glue_target(p),
-                    cur: p,
+                    from: point,
+                    start: self.glue_target(point),
+                    cur: point,
                     arrow: tool == Tool::Arrow,
                 };
             }
             Tool::Link => {
                 if let Some(h) = hit {
                     let id = h.id();
-                    let id = match self.doc().unwrap().diagram.get(id).map(|e| &e.kind) {
+                    let id = match self.doc().and_then(|d| d.diagram.get(id)).map(|e| &e.kind) {
                         Some(k) if k.is_connector() => {
                             self.say(tr!("canvas.links_between_shapes"), Tone::Info);
                             cx.notify();
@@ -280,7 +278,7 @@ impl Workspace {
                     };
                     self.drag = Drag::Link {
                         from: id,
-                        cur: p,
+                        cur: point,
                         left: false,
                         armed: false,
                     };
@@ -288,10 +286,12 @@ impl Workspace {
             }
             Tool::Attribute | Tool::Identifier => {
                 let owner = hit.map(|h| h.id());
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let mut made = Vec::new();
                 doc.edit(tr!("canvas.edit.create_attribute"), |d| {
-                    made = edit::attach_attribute(d, owner, p, tool == Tool::Identifier)
+                    made = edit::attach_attribute(d, owner, point, tool == Tool::Identifier)
                 });
                 done(self, made);
                 self.inspector.focus_name_next(window, cx);
@@ -299,12 +299,12 @@ impl Workspace {
             Tool::Specialization => {
                 let target = hit.map(|h| h.id()).filter(|id| {
                     self.doc()
-                        .unwrap()
-                        .diagram
-                        .get(*id)
+                        .and_then(|d| d.diagram.get(*id))
                         .is_some_and(|e| matches!(e.kind, ElementKind::Entity))
                 });
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let mut made = Vec::new();
                 doc.edit(tr!("canvas.edit.create_specialization"), |d| {
                     made = match target {
@@ -312,7 +312,7 @@ impl Workspace {
                         None => vec![edit::create(
                             d,
                             ElementKind::Specialization(Default::default()),
-                            p,
+                            point,
                         )],
                     }
                 });
@@ -321,23 +321,23 @@ impl Workspace {
             Tool::Field | Tool::KeyField => {
                 let table = hit.map(|h| h.id()).filter(|id| {
                     self.doc()
-                        .unwrap()
-                        .diagram
-                        .get(*id)
+                        .and_then(|d| d.diagram.get(*id))
                         .is_some_and(|e| e.table().is_some())
                 });
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let mut sel = None;
                 doc.edit(tr!("canvas.edit.add_field"), |d| {
-                    let t = table.unwrap_or_else(|| {
-                        edit::create(d, ElementKind::Table(Default::default()), p)
+                    let element_id = table.unwrap_or_else(|| {
+                        edit::create(d, ElementKind::Table(Default::default()), point)
                     });
-                    let i = edit::add_field(d, t, tool == Tool::KeyField, false);
-                    sel = i.map(|i| (t, i));
+                    let i = edit::add_field(d, element_id, tool == Tool::KeyField, false);
+                    sel = i.map(|i| (element_id, i));
                 });
-                if let Some((t, i)) = sel {
-                    doc.select(vec![t]);
-                    doc.field = Some((t, i));
+                if let Some((element_id, i)) = sel {
+                    doc.select(vec![element_id]);
+                    doc.field = Some((element_id, i));
                 }
                 self.tool_done(ctrl);
                 self.inspector.invalidate();
@@ -345,11 +345,13 @@ impl Workspace {
             }
             Tool::Shape(_) => {
                 let Some(def) = tool.shape() else { return };
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let mut id = None;
                 doc.edit(
                     &tr!("canvas.edit.create", kind = def.label().to_lowercase()),
-                    |d| id = Some(edit::create_shape(d, def, p)),
+                    |d| id = Some(edit::create_shape(d, def, point)),
                 );
                 done(self, id.into_iter().collect());
                 self.inspector.focus_name_next(window, cx);
@@ -364,9 +366,11 @@ impl Workspace {
                     _ => ElementKind::Text,
                 };
                 let label = tr!("canvas.edit.create", kind = kind.label().to_lowercase());
-                let doc = self.doc_mut().unwrap();
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
                 let mut id = None;
-                doc.edit(&label, |d| id = Some(edit::create(d, kind, p)));
+                doc.edit(&label, |d| id = Some(edit::create(d, kind, point)));
                 done(self, id.into_iter().collect());
                 self.inspector.focus_name_next(window, cx);
             }

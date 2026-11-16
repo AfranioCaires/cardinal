@@ -10,3 +10,6 @@ sys-locale = "0.3"
 
 [build-dependencies]
 toml = "0.8"
+
+[lints]
+workspace = true

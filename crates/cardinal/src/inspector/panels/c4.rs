@@ -14,29 +14,29 @@ impl Workspace {
     /// button opening the level below for systems and containers; empty for anything else.
     pub(super) fn section_c4(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(k) = kind_of(e) else {
+        let Some(k) = kind_of(element) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         if !matches!(k, C4::Person | C4::Boundary) {
-            out.push(row(t, tr!("inspector.c4_tech"), self.input(Key::Tech)));
+            out.push(row(tokens, tr!("inspector.c4_tech"), self.input(Key::Tech)));
         }
         out.push(
-            muted(t, tr!("inspector.c4_text_hint"))
+            muted(tokens, tr!("inspector.c4_text_hint"))
                 .pb(px(6.0))
                 .into_any_element(),
         );
         if let Some(level) = level_below(k) {
-            let id = e.id;
+            let id = element.id;
             out.push(
                 ui::button(
-                    t,
+                    tokens,
                     "c4-zoom",
-                    &tr!("inspector.c4_zoom", level = level),
+                    tr!("inspector.c4_zoom", level = level),
                     ui::Kind::Quiet,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {

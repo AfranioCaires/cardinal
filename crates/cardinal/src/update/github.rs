@@ -30,21 +30,21 @@ pub fn asset_name() -> String {
 
 /// A command that runs without flashing a console window on Windows.
 pub(crate) fn quiet(program: &str) -> Command {
-    let mut c = Command::new(program);
+    let mut command = Command::new(program);
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        c.creation_flags(CREATE_NO_WINDOW);
+        command.creation_flags(CREATE_NO_WINDOW);
     }
-    c
+    command
 }
 
 /// `curl` with the options every request shares: follow redirects, fail on HTTP errors, stay silent.
 fn curl() -> Command {
-    let mut c = quiet("curl");
-    c.args(["-sSfL", "--max-time", "600", "-A", "Cardinal-updater"]);
-    c
+    let mut command = quiet("curl");
+    command.args(["-sSfL", "--max-time", "600", "-A", "Cardinal-updater"]);
+    command
 }
 
 /// Body of a GET request to `url`.
@@ -130,12 +130,12 @@ mod tests {
     #[test]
     fn newer_release_with_both_assets_is_picked() {
         let current = Version::parse("4.0.0-alpha.1").unwrap();
-        let r = pick(BODY, &current, "cardinal-windows-x86_64.exe")
+        let release = pick(BODY, &current, "cardinal-windows-x86_64.exe")
             .unwrap()
             .unwrap();
-        assert_eq!(r.version.to_string(), "4.1.0");
-        assert_eq!((r.url.as_str(), r.size), ("https://x/exe", 42));
-        assert_eq!(r.checksum_url, "https://x/sum");
+        assert_eq!(release.version.to_string(), "4.1.0");
+        assert_eq!((release.url.as_str(), release.size), ("https://x/exe", 42));
+        assert_eq!(release.checksum_url, "https://x/sum");
     }
 
     #[test]

@@ -25,8 +25,8 @@ pub fn topics_from_markdown(text: &str) -> Option<Vec<Topic>> {
             / 2;
         let hashes = body.chars().take_while(|c| *c == '#').count();
         let heading = body[hashes..].strip_prefix(' ').filter(|_| hashes > 0);
-        if let Some(h) = heading {
-            out.push((hashes - 1, h.trim().to_string()));
+        if let Some(text) = heading {
+            out.push((hashes - 1, text.trim().to_string()));
             base = hashes;
             continue;
         }
@@ -54,7 +54,11 @@ fn list_item(body: &str) -> Option<&str> {
 /// Adds `topics` to mind map `d` and returns the new topics in outline order. Under `parent` they become its
 /// branch; without one the first top topic becomes a central topic and later top topics hang from it. Each topic
 /// goes where [`mind::add_topic`] puts it; laying the map out is left to the caller.
-pub fn add_topics(d: &mut Diagram, parent: Option<ElementId>, topics: &[Topic]) -> Vec<ElementId> {
+pub fn add_topics(
+    diagram: &mut Diagram,
+    parent: Option<ElementId>,
+    topics: &[Topic],
+) -> Vec<ElementId> {
     let mut out = Vec::new();
     // chain[k] is the latest topic on level k, the parent (if any) being level 0.
     let mut chain: Vec<ElementId> = parent.into_iter().collect();
@@ -63,17 +67,19 @@ pub fn add_topics(d: &mut Diagram, parent: Option<ElementId>, topics: &[Topic]) 
         let level = [depth + shift, (*depth).max(1)][(parent.is_none() && i > 0) as usize];
         chain.truncate(level);
         let id = match chain.last().copied() {
-            Some(up) => match mind::add_topic(d, up) {
+            Some(up) => match mind::add_topic(diagram, up) {
                 Ok(id) => id,
                 Err(_) => continue,
             },
             None => {
-                let def = shapes::def("mind_root").expect("the central topic is defined");
-                create_shape(d, def, Point::new(0.0, 0.0))
+                let Some(def) = shapes::def("mind_root") else {
+                    continue;
+                };
+                create_shape(diagram, def, Point::new(0.0, 0.0))
             }
         };
-        if let Some(e) = d.get_mut(id) {
-            e.set_text(text.clone());
+        if let Some(element) = diagram.get_mut(id) {
+            element.set_text(text.clone());
         }
         chain.push(id);
         out.push(id);
@@ -85,31 +91,31 @@ pub fn add_topics(d: &mut Diagram, parent: Option<ElementId>, topics: &[Topic]) 
 /// topics.
 pub fn mind_map_from_markdown(text: &str, name: &str) -> Option<Diagram> {
     let topics = topics_from_markdown(text)?;
-    let mut d = Diagram::new(DiagramKind::MindMap, name);
-    add_topics(&mut d, None, &topics);
-    Some(d)
+    let mut diagram = Diagram::new(DiagramKind::MindMap, name);
+    add_topics(&mut diagram, None, &topics);
+    Some(diagram)
 }
 
 /// The mind maps of `d` as Markdown: each central topic a `#` heading and its branches a nested list.
-pub fn markdown_from_mind(d: &Diagram) -> String {
-    let links = mind::parents(d);
+pub fn markdown_from_mind(diagram: &Diagram) -> String {
+    let links = mind::parents(diagram);
     let mut out = String::new();
-    let roots = d
+    let roots = diagram
         .elements
         .iter()
         .filter(|e| mind::is_topic(e) && !links.contains_key(&e.id));
     for r in roots {
         out.push_str(&format!("# {}\n\n", one_line(&r.text)));
-        let mut stack: Vec<(ElementId, usize)> = mind::children(d, &links, r.id)
+        let mut stack: Vec<(ElementId, usize)> = mind::children(diagram, &links, r.id)
             .into_iter()
             .rev()
             .map(|c| (c, 0))
             .collect();
         while let Some((id, depth)) = stack.pop() {
-            let text = d.get(id).map_or("", |e| e.text.as_str());
+            let text = diagram.get(id).map_or("", |e| e.text.as_str());
             out.push_str(&format!("{}- {}\n", "  ".repeat(depth), one_line(text)));
             stack.extend(
-                mind::children(d, &links, id)
+                mind::children(diagram, &links, id)
                     .into_iter()
                     .rev()
                     .map(|c| (c, depth + 1)),
@@ -140,9 +146,9 @@ mod tests {
     #[test]
     fn a_mind_map_round_trips_through_markdown() {
         let md = "# Launch\n\n- Marketing\n  - Social\n  - Press\n- Product\n  - Beta\n";
-        let d = mind_map_from_markdown(md, "t").unwrap();
-        let links = mind::parents(&d);
+        let diagram = mind_map_from_markdown(md, "t").unwrap();
+        let links = mind::parents(&diagram);
         assert_eq!(links.len(), 5);
-        assert_eq!(markdown_from_mind(&d), md);
+        assert_eq!(markdown_from_mind(&diagram), md);
     }
 }

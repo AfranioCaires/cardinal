@@ -47,20 +47,20 @@ pub enum Tool {
 }
 
 /// The tools that join shapes in diagrams of kind `k`: drawn arrows and lines on free boards, links elsewhere.
-fn links(k: DiagramKind) -> &'static [Tool] {
-    [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][k.spec().free_lines as usize]
+fn links(kind: DiagramKind) -> &'static [Tool] {
+    [&[Tool::Link][..], &[Tool::Arrow, Tool::Line]][kind.spec().free_lines as usize]
 }
 
 /// Indexes into [`cardinal_core::shapes::SHAPES`] of the shapes the tool rail offers for diagrams of kind `k`, in
 /// rail order, which the digit shortcuts follow: every shape of the kind but the image and bare service icon, placed
 /// another way, and the DFD bubble, which the process stands for.
-fn rail_shapes(k: DiagramKind) -> impl Iterator<Item = u8> {
+fn rail_shapes(kind: DiagramKind) -> impl Iterator<Item = u8> {
     use cardinal_core::shapes::{Dfd, Glyph, SHAPES};
     SHAPES
         .iter()
         .enumerate()
         .filter(move |(_, d)| {
-            d.kind == k && d.glyph != Glyph::Service && d.glyph != Glyph::Dfd(Dfd::Bubble)
+            d.kind == kind && d.glyph != Glyph::Service && d.glyph != Glyph::Dfd(Dfd::Bubble)
         })
         .map(|(i, _)| i as u8)
 }
@@ -69,8 +69,8 @@ const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 impl Tool {
     /// Tools available for diagrams of kind `k`, in rail order. `Select` and `Hand` always come first.
-    pub fn for_kind(k: DiagramKind) -> Vec<Tool> {
-        match k {
+    pub fn for_kind(kind: DiagramKind) -> Vec<Tool> {
+        match kind {
             DiagramKind::Conceptual => vec![
                 Tool::Select,
                 Tool::Hand,
@@ -106,14 +106,14 @@ impl Tool {
                 Tool::Comment,
             ],
             _ => {
-                let shapes = rail_shapes(k).map(Tool::Shape);
-                let spec = k.spec();
+                let shapes = rail_shapes(kind).map(Tool::Shape);
+                let spec = kind.spec();
                 let sketching = spec.pen;
                 [Tool::Select, Tool::Hand]
                     .into_iter()
                     .chain(sketching.then_some(Tool::Lasso))
                     .chain(shapes)
-                    .chain(links(k).iter().copied())
+                    .chain(links(kind).iter().copied())
                     .chain([Tool::FreeText])
                     .chain((!spec.whiteboard).then_some(Tool::Text))
                     .chain((!spec.whiteboard).then_some(Tool::Comment))
@@ -228,8 +228,8 @@ impl Tool {
     }
 
     /// Finds the tool of diagram kind `k` whose shortcut is `key`, ignoring case. Returns `None` if no tool matches.
-    pub fn from_key(k: DiagramKind, key: &str) -> Option<Tool> {
-        Self::for_kind(k)
+    pub fn from_key(kind: DiagramKind, key: &str) -> Option<Tool> {
+        Self::for_kind(kind)
             .into_iter()
             .find(|t| !t.key().is_empty() && t.key().eq_ignore_ascii_case(key))
     }
@@ -239,11 +239,17 @@ impl Tool {
 ///
 /// Shapes are drawn as 1.5 pixel strokes, with fills for the cursor and the filled dots. `Shape` tools
 /// reuse the glyph of the shape itself.
-pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Window, _cx: &mut App) {
-    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+pub fn paint_glyph(
+    tool: Tool,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
+    window: &mut Window,
+    _cx: &mut App,
+) {
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let k = w.min(h) / 18.0;
-    let x0 = f32::from(b.origin.x) + (w - 18.0 * k) / 2.0;
-    let y0 = f32::from(b.origin.y) + (h - 18.0 * k) / 2.0;
+    let x0 = f32::from(bounds.origin.x) + (w - 18.0 * k) / 2.0;
+    let y0 = f32::from(bounds.origin.y) + (h - 18.0 * k) / 2.0;
     let p = |x: f32, y: f32| point(px(x0 + x * k), px(y0 + y * k));
     let stroke = |pts: &[(f32, f32)], closed: bool, window: &mut Window| {
         let mut pb = PathBuilder::stroke(px(1.5));
@@ -475,9 +481,9 @@ pub fn paint_glyph(tool: Tool, b: Bounds<Pixels>, color: Rgba, window: &mut Wind
             );
         }
         Tool::Shape(_) => {
-            let Some(d) = tool.shape() else { return };
-            let r = crate::render::glyphs::icon_rect(d.glyph);
-            for part in crate::render::glyphs::parts(d.glyph, r) {
+            let Some(shape) = tool.shape() else { return };
+            let rect = crate::render::glyphs::icon_rect(shape.glyph);
+            for part in crate::render::glyphs::parts(shape.glyph, rect) {
                 let pts: Vec<(f32, f32)> = part.pts.iter().map(|q| (q.x, q.y)).collect();
                 if part.solid {
                     fill(&pts, window);
@@ -494,7 +500,11 @@ mod tests {
 
     #[test]
     fn shape_digits_count_the_shapes_on_the_rail() {
-        for k in [DiagramKind::SystemDesign, DiagramKind::Dfd, DiagramKind::Flowchart] {
+        for k in [
+            DiagramKind::SystemDesign,
+            DiagramKind::Dfd,
+            DiagramKind::Flowchart,
+        ] {
             let keys: Vec<&str> = Tool::for_kind(k)
                 .into_iter()
                 .filter(|t| matches!(t, Tool::Shape(_)))

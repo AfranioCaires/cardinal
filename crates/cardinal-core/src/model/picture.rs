@@ -135,12 +135,12 @@ fn fnv(bytes: &[u8]) -> u64 {
 
 /// The bytes of URL-encoded `text`, where `%41` stands for `A`.
 fn percent_decode(text: &str) -> Vec<u8> {
-    let b = text.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
-    while i < b.len() {
-        let hex = (b[i] == b'%')
-            .then(|| b.get(i + 1..i + 3))
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%')
+            .then(|| bytes.get(i + 1..i + 3))
             .flatten()
             .and_then(|h| std::str::from_utf8(h).ok())
             .and_then(|h| u8::from_str_radix(h, 16).ok());
@@ -150,7 +150,7 @@ fn percent_decode(text: &str) -> Vec<u8> {
                 i += 3;
             }
             None => {
-                out.push(b[i]);
+                out.push(bytes[i]);
                 i += 1;
             }
         }
@@ -189,18 +189,18 @@ mod tests {
 
     #[test]
     fn bytes_come_back_from_the_url() {
-        let p = Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
-        assert_eq!(p.mime(), "image/png");
-        assert_eq!(p.bytes().unwrap(), b"\x89PNG\r\n\x1a\nabc");
-        assert_eq!(Picture::from_url(p.url()), Some(p.clone()));
-        assert_eq!(sniff(&p.bytes().unwrap()), Some("image/png"));
+        let picture = Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
+        assert_eq!(picture.mime(), "image/png");
+        assert_eq!(picture.bytes().unwrap(), b"\x89PNG\r\n\x1a\nabc");
+        assert_eq!(Picture::from_url(picture.url()), Some(picture.clone()));
+        assert_eq!(sniff(&picture.bytes().unwrap()), Some("image/png"));
     }
 
     #[test]
     fn plain_svg_urls_decode_too() {
-        let p = Picture::from_url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E").unwrap();
-        assert_eq!(p.bytes().unwrap(), b"<svg></svg>");
-        assert_eq!(p.base64(), "PHN2Zz48L3N2Zz4=");
+        let picture = Picture::from_url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E").unwrap();
+        assert_eq!(picture.bytes().unwrap(), b"<svg></svg>");
+        assert_eq!(picture.base64(), "PHN2Zz48L3N2Zz4=");
         assert!(Picture::from_url("https://example.com/a.png").is_none());
     }
 

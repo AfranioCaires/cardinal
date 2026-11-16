@@ -12,14 +12,17 @@ use crate::graph;
 ///
 /// Columns are aligned. Version 6 writes `url` in the datasource and the `prisma-client-js` generator; version 7 omits `url` and uses `prisma-client`.
 pub(super) fn render(
-    d: &Diagram,
+    diagram: &Diagram,
     provider: PrismaProvider,
     version: PrismaVersion,
     models: &[Model],
     rels: &[Rel],
     skipped: &[String],
 ) -> String {
-    let mut out = tr!("interop.generated_prisma", name = d.name.replace('\n', " "));
+    let mut out = tr!(
+        "interop.generated_prisma",
+        name = diagram.name.replace('\n', " ")
+    );
     for s in skipped {
         out.push_str(&tr!("interop.prisma_skipped_table", name = s));
     }
@@ -85,8 +88,8 @@ pub(super) fn render(
             if let Some(a) = r.on_delete {
                 args.push(format!("onDelete: {a}"));
             }
-            if let Some(a) = r.on_update {
-                args.push(format!("onUpdate: {a}"));
+            if let Some(text) = r.on_update {
+                args.push(format!("onUpdate: {text}"));
             }
             if let Some(mp) = &r.map {
                 args.push(format!("map: {}", quote(mp)));

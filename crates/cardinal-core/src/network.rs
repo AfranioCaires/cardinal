@@ -29,8 +29,8 @@ pub fn in_block(ip: u32, (net, len): (u32, u8)) -> bool {
 
 /// What is wrong with the address of network device `e` in `d`: unreadable, or outside the subnet of the zone
 /// that holds it. `None` when there is no address or it is fine.
-pub fn address_problem(d: &Diagram, e: &Element) -> Option<AddressProblem> {
-    let ip = e
+pub fn address_problem(diagram: &Diagram, element: &Element) -> Option<AddressProblem> {
+    let ip = element
         .extra
         .get(IP)
         .map(|s| s.trim())
@@ -38,11 +38,11 @@ pub fn address_problem(d: &Diagram, e: &Element) -> Option<AddressProblem> {
     let Some(ip) = parse_ip(ip) else {
         return Some(AddressProblem::Unreadable);
     };
-    let block = d
-        .owner_path(e.id)
+    let block = diagram
+        .owner_path(element.id)
         .into_iter()
         .skip(1)
-        .filter_map(|z| d.get(z))
+        .filter_map(|z| diagram.get(z))
         .find_map(|z| z.extra.get(CIDR).and_then(|c| parse_cidr(c)))?;
     (!in_block(ip, block)).then_some(AddressProblem::OutsideZone)
 }

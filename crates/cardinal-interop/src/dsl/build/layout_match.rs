@@ -14,19 +14,19 @@ fn occurrence(counts: &mut HashMap<String, usize>, base: String) -> String {
 /// Assigns a stable key to every element that text can address (tables, entities, relationships, attributes by path, triangles, notes, legends).
 ///
 /// The same key in two diagrams means "the same element"; duplicates are told apart by order of appearance.
-fn keys(d: &Diagram) -> HashMap<String, ElementId> {
+fn keys(diagram: &Diagram) -> HashMap<String, ElementId> {
     let mut counts = HashMap::new();
     let mut out: HashMap<String, ElementId> = HashMap::new();
     let mut key_of: HashMap<ElementId, String> = HashMap::new();
-    match d.kind {
+    match diagram.kind {
         DiagramKind::Logical => {
-            for (e, _) in graph::tables(d) {
+            for (e, _) in graph::tables(diagram) {
                 let k = occurrence(&mut counts, format!("T:{}", e.text));
                 out.insert(k, e.id);
             }
         }
         _ => {
-            let w = walk(d);
+            let conceptual_walk = walk(diagram);
             fn attrs(
                 nodes: &[graph::AttrNode],
                 owner: &str,
@@ -39,20 +39,20 @@ fn keys(d: &Diagram) -> HashMap<String, ElementId> {
                     attrs(&a.children, &k, counts, out);
                 }
             }
-            for (e, a) in &w.entities {
+            for (e, a) in &conceptual_walk.entities {
                 let k = occurrence(&mut counts, format!("E:{}", e.text));
                 key_of.insert(e.id, k.clone());
                 out.insert(k.clone(), e.id);
                 attrs(a, &k, &mut counts, &mut out);
             }
-            for (e, a) in &w.relationships {
+            for (e, a) in &conceptual_walk.relationships {
                 let k = occurrence(&mut counts, format!("R:{}", e.text));
                 out.insert(k.clone(), e.id);
                 attrs(a, &k, &mut counts, &mut out);
             }
-            attrs(&w.orphans, "", &mut counts, &mut out);
-            for (t, _, union) in graph::triangles(d) {
-                let g = graph::triangle_members(d, t.id)
+            attrs(&conceptual_walk.orphans, "", &mut counts, &mut out);
+            for (element, _, union) in graph::triangles(diagram) {
+                let g = graph::triangle_members(diagram, element.id)
                     .0
                     .and_then(|g| key_of.get(&g).cloned())
                     .unwrap_or_default();
@@ -60,18 +60,18 @@ fn keys(d: &Diagram) -> HashMap<String, ElementId> {
                     &mut counts,
                     format!("{}:{g}", if union { "U" } else { "S" }),
                 );
-                out.insert(k, t.id);
+                out.insert(k, element.id);
             }
         }
     }
-    for e in d.elements.iter().filter(|e| e.parent.is_none()) {
+    for e in diagram.elements.iter().filter(|e| e.parent.is_none()) {
         let base = match e.kind {
             ElementKind::Text => "X".to_string(),
             ElementKind::Legend { .. } => "L".to_string(),
             _ => continue,
         };
-        let k = occurrence(&mut counts, base);
-        out.insert(k, e.id);
+        let text = occurrence(&mut counts, base);
+        out.insert(text, e.id);
     }
     out
 }
@@ -84,8 +84,8 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
     let mut map: HashMap<ElementId, ElementId> = HashMap::new();
     if new.kind == old.kind {
         let ok = keys(old);
-        for (k, nid) in keys(new) {
-            if let Some(&oid) = ok.get(&k) {
+        for (text, nid) in keys(new) {
+            if let Some(&oid) = ok.get(&text) {
                 map.insert(nid, oid);
             }
         }
@@ -135,9 +135,12 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
         .map(|e| e.id)
         .collect();
     for nl in new_lines {
-        let (na, nb) = {
-            let l = new.get(nl).unwrap().line().unwrap();
-            (l.a.element, l.b.element)
+        let Some((na, nb)) = new
+            .get(nl)
+            .and_then(|e| e.line())
+            .map(|l| (l.a.element, l.line_end.element))
+        else {
+            continue;
         };
         let (Some(na), Some(nb)) = (na, nb) else {
             continue;
@@ -145,38 +148,36 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
         let (Some(&oa), Some(&ob)) = (map.get(&na), map.get(&nb)) else {
             continue;
         };
-        let found = old.elements.iter().find(|e| {
-            !used.contains(&e.id)
-                && e.line().is_some_and(|l| {
-                    (l.a.element == Some(oa) && l.b.element == Some(ob))
-                        || (l.a.element == Some(ob) && l.b.element == Some(oa))
-                })
+        let found = old.elements.iter().find_map(|e| {
+            let line = e.line().filter(|_| !used.contains(&e.id))?;
+            ((line.a.element == Some(oa) && line.line_end.element == Some(ob))
+                || (line.a.element == Some(ob) && line.line_end.element == Some(oa)))
+            .then_some((e, line.clone()))
         });
-        let Some(ol_el) = found else { continue };
+        let Some((ol_el, ol)) = found else { continue };
         used.insert(ol_el.id);
-        let ol = ol_el.line().unwrap().clone();
-        let reversed = ol.a.element != Some(oa) || (oa == ob && false);
+        let reversed = ol.a.element != Some(oa);
         map.insert(nl, ol_el.id);
         old_parent.insert(nl, ol_el.parent);
-        {
-            let e = new.get_mut(nl).unwrap();
+        if let Some(e) = new.get_mut(nl) {
             e.style = ol_el.style.clone();
             e.extra = ol_el.extra.clone();
-            let l = e.line_mut().unwrap();
             let (ea, eb) = if reversed { (nb, na) } else { (na, nb) };
-            *l = Line {
-                a: LineEnd {
-                    element: Some(ea),
-                    arrow: ol.a.arrow,
-                    ..Default::default()
-                },
-                b: LineEnd {
-                    element: Some(eb),
-                    arrow: ol.b.arrow,
-                    ..Default::default()
-                },
-                ..ol.clone()
-            };
+            if let Some(line) = e.line_mut() {
+                *line = Line {
+                    a: LineEnd {
+                        element: Some(ea),
+                        arrow: ol.a.arrow,
+                        ..Default::default()
+                    },
+                    line_end: LineEnd {
+                        element: Some(eb),
+                        arrow: ol.line_end.arrow,
+                        ..Default::default()
+                    },
+                    ..ol.clone()
+                };
+            }
         }
         let new_cards: Vec<ElementId> = new
             .elements
@@ -209,26 +210,19 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
             used_cards.insert(oc.id);
             map.insert(nc, oc.id);
             old_parent.insert(nc, oc.parent);
-            let e = new.get_mut(nc).unwrap();
+            let Some(e) = new.get_mut(nc) else { continue };
             e.bounds = oc.bounds;
             e.style = oc.style.clone();
             e.text = oc.text.clone();
             e.extra = oc.extra.clone();
-            if let (ElementKind::Cardinality(c), ElementKind::Cardinality(o)) =
+            if let (ElementKind::Cardinality(c), ElementKind::Cardinality(card_label)) =
                 (&mut e.kind, &oc.kind)
             {
-                c.manual = o.manual;
+                c.manual = card_label.manual;
             }
         }
     }
-    let mut next = old
-        .elements
-        .iter()
-        .map(|e| e.id.0)
-        .max()
-        .unwrap_or(0)
-        .max(0)
-        + 1;
+    let mut next = old.elements.iter().map(|e| e.id.0).max().unwrap_or(0) + 1;
     let mut fin: HashMap<ElementId, ElementId> = HashMap::new();
     let mut fresh = Vec::new();
     for e in &new.elements {
@@ -247,23 +241,23 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
     let alive: HashSet<ElementId> = new.elements.iter().map(|e| e.id).collect();
     for (nid, op) in old_parent {
         let fid = fin[&nid];
-        if let Some(e) = new.get_mut(fid) {
-            e.parent = op.filter(|p| alive.contains(p));
+        if let Some(element) = new.get_mut(fid) {
+            element.parent = op.filter(|p| alive.contains(p));
         }
     }
     fresh
 }
 
 /// Rewrites element ids in `d` through `m`, including every reference to another element.
-fn remap(d: &mut Diagram, m: &HashMap<ElementId, ElementId>) {
+fn remap(diagram: &mut Diagram, m: &HashMap<ElementId, ElementId>) {
     let f = |id: Option<ElementId>| id.map(|i| m.get(&i).copied().unwrap_or(i));
-    for e in d.elements.iter_mut() {
+    for e in diagram.elements.iter_mut() {
         e.id = m.get(&e.id).copied().unwrap_or(e.id);
         e.parent = f(e.parent);
         match &mut e.kind {
             ElementKind::Line(l) => {
                 l.a.element = f(l.a.element);
-                l.b.element = f(l.b.element);
+                l.line_end.element = f(l.line_end.element);
             }
             ElementKind::Cardinality(c) => c.line = f(c.line),
             ElementKind::Specialization(s) | ElementKind::Union(s) => s.general = f(s.general),

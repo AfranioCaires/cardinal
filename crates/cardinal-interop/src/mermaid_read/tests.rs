@@ -19,10 +19,11 @@ erDiagram
 
 #[test]
 fn conceptual_from_mermaid() {
-    let d = parse_mermaid(SHOP).unwrap();
-    assert_eq!(d.kind, DiagramKind::Conceptual);
-    assert_eq!(d.name, "Shop");
-    let count = |f: fn(&ElementKind) -> bool| d.elements.iter().filter(|e| f(&e.kind)).count();
+    let diagram = parse_mermaid(SHOP).unwrap();
+    assert_eq!(diagram.kind, DiagramKind::Conceptual);
+    assert_eq!(diagram.name, "Shop");
+    let count =
+        |f: fn(&ElementKind) -> bool| diagram.elements.iter().filter(|e| f(&e.kind)).count();
     assert_eq!(count(|k| matches!(k, ElementKind::Entity)), 3);
     assert_eq!(count(|k| matches!(k, ElementKind::Relationship)), 2);
     let dsl = mermaid_to_dsl(SHOP, None).unwrap();
@@ -36,8 +37,8 @@ fn conceptual_from_mermaid() {
 #[test]
 fn foreign_keys_make_a_logical_model() {
     let text = "erDiagram\n  Customer ||--o{ Order : places\n  Customer {\n    int id PK\n  }\n  Order {\n    int number PK\n    int customer_id FK\n  }\n";
-    let d = parse_mermaid(text).unwrap();
-    assert_eq!(d.kind, DiagramKind::Logical);
+    let diagram = parse_mermaid(text).unwrap();
+    assert_eq!(diagram.kind, DiagramKind::Logical);
     let dsl = mermaid_to_dsl(text, None).unwrap();
     assert!(
         dsl.contains("fk (\"customer_id\") -> \"Customer\""),
@@ -101,17 +102,17 @@ fn control_characters_in_names_are_escaped_in_the_dsl() {
     let text = "erDiagram\n  p[\"Tab\there\"]\n  p ||--o{ Account : has\n";
     let dsl = mermaid_to_dsl(text, None).unwrap();
     assert!(dsl.contains("\"Tab\\there\""), "{dsl}");
-    let d = parse_mermaid(text).unwrap();
-    assert!(d.elements.iter().any(|e| e.text == "Tab\there"));
+    let diagram = parse_mermaid(text).unwrap();
+    assert!(diagram.elements.iter().any(|e| e.text == "Tab\there"));
 }
 
 #[test]
 fn words_aliases_and_errors() {
-    let d = parse_mermaid(
+    let diagram = parse_mermaid(
         "erDiagram\n  p[\"Pessoa Física\"]\n  p only one to zero or more Account : has\n",
     )
     .unwrap();
-    assert!(d.elements.iter().any(|e| e.text == "Pessoa Física"));
+    assert!(diagram.elements.iter().any(|e| e.text == "Pessoa Física"));
     let e = parse_mermaid("erDiagram\n  A <-> B\n  C {\n    int\n").unwrap_err();
     assert_eq!(e.len(), 3, "{e:?}");
     assert_eq!(e[0].line, 2);

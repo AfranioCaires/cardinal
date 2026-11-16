@@ -1,13 +1,16 @@
 //! The files shipped with brModelo 3 itself (see `fixtures/app/README.md`) besides its template pack, which
 //! `equivalence.rs` reads.
 
+// Test helpers may panic like the tests; clippy.toml only exempts `#[test]` fns.
+#![allow(clippy::unwrap_used)]
+
 use cardinal_brmodelo::Error;
 
 fn app_file(name: &str) -> Vec<u8> {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/app")
         .join(name);
-    std::fs::read(p).unwrap()
+    std::fs::read(path).unwrap()
 }
 
 #[test]

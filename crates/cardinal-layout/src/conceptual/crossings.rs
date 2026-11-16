@@ -7,14 +7,14 @@ use cardinal_core::geom::{Point, Rect};
 use super::*;
 
 /// True when the segment `p`-`q` intersects `r` (Liang-Barsky clipping).
-pub(super) fn crosses(p: Point, q: Point, r: &Rect) -> bool {
+pub(super) fn crosses(p: Point, point: Point, rect: &Rect) -> bool {
     let (mut t0, mut t1) = (0.0f32, 1.0f32);
-    let (dx, dy) = (q.x - p.x, q.y - p.y);
+    let (dx, dy) = (point.x - p.x, point.y - p.y);
     for (pp, qq) in [
-        (-dx, p.x - r.x),
-        (dx, r.right() - p.x),
-        (-dy, p.y - r.y),
-        (dy, r.bottom() - p.y),
+        (-dx, p.x - rect.x),
+        (dx, rect.right() - p.x),
+        (-dy, p.y - rect.y),
+        (dy, rect.bottom() - p.y),
     ] {
         if pp.abs() < 1e-6 {
             if qq < 0.0 {
@@ -37,38 +37,40 @@ pub(super) fn crosses(p: Point, q: Point, r: &Rect) -> bool {
 
 /// Owners whose attributes sit under a line, each paired with `true` when the attribute should move to the other
 /// side: left when it is on the right, or with `horizontal` layouts over the owner when it is under it.
-pub(super) fn text_hits(d: &Diagram, horizontal: bool) -> Vec<(ElementId, bool)> {
-    let attrs: Vec<(&Element, Rect)> = d
+pub(super) fn text_hits(diagram: &Diagram, horizontal: bool) -> Vec<(ElementId, bool)> {
+    let attrs: Vec<(&Element, Rect)> = diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Attribute(_)))
         .map(|e| (e, cardinal_core::layout::drawn_bounds(e).inflate(2.0)))
         .collect();
     let mut out: Vec<(ElementId, bool)> = Vec::new();
-    for le in &d.elements {
-        let Some(l) = le.line() else { continue };
-        let ends = [l.a.element, l.b.element];
+    for le in &diagram.elements {
+        let Some(line) = le.line() else { continue };
+        let ends = [line.a.element, line.line_end.element];
         let core_line = ends.iter().all(|x| {
-            x.and_then(|id| d.get(id))
+            x.and_then(|id| diagram.get(id))
                 .is_some_and(|e| !matches!(e.kind, ElementKind::Attribute(_)))
         });
         if !core_line {
             continue;
         }
-        let pts = cardinal_core::layout::route(d, le);
-        for (a, r) in &attrs {
+        let pts = cardinal_core::layout::route(diagram, le);
+        for (a, rect) in &attrs {
             if ends.contains(&Some(a.id)) {
                 continue;
             }
-            let hit = pts.windows(2).any(|w| crosses(w[0], w[1], r));
+            let hit = pts.windows(2).any(|w| crosses(w[0], w[1], rect));
             if !hit {
                 continue;
             }
-            let Some(owner) = d.attribute_root(a.id) else {
+            let Some(owner) = diagram.attribute_root(a.id) else {
                 continue;
             };
-            let Some(o) = d.get(owner) else { continue };
-            let (ac, oc) = (a.bounds.center(), o.bounds.center());
+            let Some(element) = diagram.get(owner) else {
+                continue;
+            };
+            let (ac, oc) = (a.bounds.center(), element.bounds.center());
             let left = if horizontal { ac.y > oc.y } else { ac.x > oc.x };
             if !out.iter().any(|(x, _)| *x == owner) {
                 out.push((owner, left));

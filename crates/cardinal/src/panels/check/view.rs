@@ -1,25 +1,25 @@
 //! Drawing helpers for the Check panel: severity colors, section headings and the [`FdReport`] view.
 use super::*;
 
-pub(super) fn severity_color(t: &Tokens, s: Severity) -> gpui::Rgba {
-    match s {
-        Severity::Error => t.danger,
-        Severity::Warning => t.warning,
-        Severity::Hint => t.text_muted,
+pub(super) fn severity_color(tokens: &Tokens, severity: Severity) -> gpui::Rgba {
+    match severity {
+        Severity::Error => tokens.danger,
+        Severity::Warning => tokens.warning,
+        Severity::Hint => tokens.text_muted,
     }
 }
 
-pub(super) fn heading(t: &Tokens, text: impl Into<SharedString>) -> impl IntoElement {
+pub(super) fn heading(tokens: &Tokens, text: impl Into<SharedString>) -> impl IntoElement {
     div()
         .pt(px(14.0))
         .pb(px(6.0))
         .text_size(px(11.5))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(t.text_muted)
+        .text_color(tokens.text_muted)
         .child(text.into())
 }
 
-pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
+pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyElement> {
     let small = |text: String, color| {
         div()
             .text_size(px(11.5))
@@ -41,11 +41,11 @@ pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
             .pb(px(4.0))
             .text_size(px(11.0))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(t.text_muted)
+            .text_color(tokens.text_muted)
             .child(text)
     };
     let mut out = Vec::new();
-    let keys = r
+    let keys = fd_report
         .keys
         .iter()
         .map(|k| k.join(", "))
@@ -62,42 +62,44 @@ pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
                     .px(px(7.0))
                     .py(px(1.0))
                     .rounded(px(4.0))
-                    .bg(t.accent_wash)
-                    .text_color(t.accent_text)
+                    .bg(tokens.accent_wash)
+                    .text_color(tokens.accent_text)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(12.0))
-                    .child(SharedString::from(r.form.label())),
+                    .child(SharedString::from(fd_report.form.label())),
             )
-            .child(small(tr!("check.key_line", keys = keys), t.text_muted))
+            .child(small(tr!("check.key_line", keys = keys), tokens.text_muted))
             .into_any_element(),
     );
-    if r.problems.is_empty() {
+    if fd_report.problems.is_empty() {
         out.push(
-            small(tr!("check.no_violations").into(), t.success)
+            small(tr!("check.no_violations").into(), tokens.success)
                 .pt(px(8.0))
                 .into_any_element(),
         );
         return out;
     }
     out.push(sub_heading(tr!("check.problems")).into_any_element());
-    for p in &r.problems {
+    for p in &fd_report.problems {
         out.push(
             div()
                 .mb(px(8.0))
                 .pl(px(10.0))
                 .border_l_2()
-                .border_color(t.warning)
-                .child(mono(p.chain.clone(), t.text))
-                .child(small(p.kind.to_string(), t.warning))
-                .child(small(p.hint.clone(), t.text_muted))
+                .border_color(tokens.warning)
+                .child(mono(p.chain.clone(), tokens.text))
+                .child(small(p.kind.to_string(), tokens.warning))
+                .child(small(p.hint.clone(), tokens.text_muted))
                 .into_any_element(),
         );
     }
-    let Some(rels) = &r.rels else { return out };
+    let Some(rels) = &fd_report.rels else {
+        return out;
+    };
     out.push(sub_heading(tr!("check.proposal_3nf")).into_any_element());
     for rel in rels {
-        let key = r.ordered(&rel.key);
-        let rest: Vec<String> = r
+        let key = fd_report.ordered(&rel.key);
+        let rest: Vec<String> = fd_report
             .ordered(&rel.attrs)
             .into_iter()
             .filter(|a| !rel.key.contains(a))
@@ -109,11 +111,11 @@ pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
                 .font_family(MONO_FONT)
                 .text_size(px(12.0))
                 .line_height(px(20.0))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child("(")
                 .child(
                     div()
-                        .text_color(t.accent_text)
+                        .text_color(tokens.accent_text)
                         .font_weight(FontWeight::SEMIBOLD)
                         .underline()
                         .child(SharedString::from(key.join(", "))),
@@ -121,7 +123,7 @@ pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
                 .when(!rest.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_color(t.text)
+                            .text_color(tokens.text)
                             .child(SharedString::from(format!(", {}", rest.join(", ")))),
                     )
                 })
@@ -130,7 +132,7 @@ pub(super) fn fd_report_view(t: &Tokens, r: &FdReport) -> Vec<AnyElement> {
         );
     }
     out.push(
-        small(tr!("check.underlined_key").into(), t.text_faint)
+        small(tr!("check.underlined_key").into(), tokens.text_faint)
             .pt(px(2.0))
             .into_any_element(),
     );

@@ -101,7 +101,7 @@ pub fn plan(conceptual: &Diagram, ours: &Diagram, link: &ModelLink) -> SyncPlan 
         choices: link.choices.clone(),
         trace: new_trace,
         baseline: Some(theirs.clone()),
-        baseline_trace: theirs_trace.clone(),
+        baseline_trace: theirs_trace,
     };
     SyncPlan {
         result,
@@ -111,30 +111,31 @@ pub fn plan(conceptual: &Diagram, ours: &Diagram, link: &ModelLink) -> SyncPlan 
     }
 }
 
-pub(super) fn copy_table(d: &mut Diagram, t: &Element) -> ElementId {
-    let mut table = t.table().cloned().unwrap_or_default();
+pub(super) fn copy_table(diagram: &mut Diagram, element: &Element) -> ElementId {
+    let mut table = element.table().cloned().unwrap_or_default();
     table
         .constraints
         .retain(|c| c.kind != ConstraintKind::ForeignKey);
-    let bounds = free_spot(d, t.bounds);
-    let id = d.add(ElementKind::Table(table), bounds, t.text.clone());
-    if let Some(e) = d.get_mut(id) {
-        e.notes = t.notes.clone();
-        e.dictionary = t.dictionary.clone();
+    let bounds = free_spot(diagram, element.bounds);
+    let id = diagram.add(ElementKind::Table(table), bounds, element.text.clone());
+    if let Some(e) = diagram.get_mut(id) {
+        e.notes = element.notes.clone();
+        e.dictionary = element.dictionary.clone();
     }
     id
 }
 
-pub(super) fn free_spot(d: &Diagram, mut r: crate::geom::Rect) -> crate::geom::Rect {
+pub(super) fn free_spot(diagram: &Diagram, mut rect: crate::geom::Rect) -> crate::geom::Rect {
     let overlaps = |r: &crate::geom::Rect| {
-        d.elements
+        diagram
+            .elements
             .iter()
             .any(|e| e.table().is_some() && e.bounds.intersects(r))
     };
     let mut n = 0;
-    while overlaps(&r) && n < 200 {
-        r.x += 40.0;
+    while overlaps(&rect) && n < 200 {
+        rect.x += 40.0;
         n += 1;
     }
-    r
+    rect
 }

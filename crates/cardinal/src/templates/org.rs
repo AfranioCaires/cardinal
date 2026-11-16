@@ -3,12 +3,11 @@ use cardinal_i18n::tr;
 
 /// An org chart of the people in `table`, one per line as name, role, manager and area.
 fn chart(table: &str) -> Diagram {
-    let mut d = Diagram::new(DiagramKind::OrgChart, "");
-    let people =
-        cardinal_interop::org::people_from_table(table).expect("the starter people list parses");
-    cardinal_interop::org::add_people(&mut d, &people);
-    cardinal_layout::keep_arranged(&mut d);
-    d
+    let mut diagram = Diagram::new(DiagramKind::OrgChart, "");
+    let people = cardinal_interop::org::people_from_table(table).unwrap_or_default();
+    cardinal_interop::org::add_people(&mut diagram, &people);
+    cardinal_layout::keep_arranged(&mut diagram);
+    diagram
 }
 
 /// A small company: a director, three area leads and their teams.

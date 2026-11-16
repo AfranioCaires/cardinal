@@ -6,14 +6,14 @@ use super::*;
 fn set(v: &[&str]) -> Attrs {
     v.iter().map(|x| x.to_string()).collect()
 }
-fn fds(t: &str) -> Vec<Fd> {
-    parse_fds(t).unwrap()
+fn fds(text: &str) -> Vec<Fd> {
+    parse_fds(text).unwrap()
 }
 
 #[test]
 fn parse_and_print_roundtrip() {
-    let t = "# example\nid -> name, email\n{a, b} → c\n\n// comment\n{} -> k";
-    let f = fds(t);
+    let text = "# example\nid -> name, email\n{a, b} → c\n\n// comment\n{} -> k";
+    let f = fds(text);
     assert_eq!(f.len(), 3);
     assert_eq!(f[0], Fd::new(["id"], ["name", "email"]));
     assert_eq!(f[1], Fd::new(["a", "b"], ["c"]));
@@ -25,9 +25,12 @@ fn parse_and_print_roundtrip() {
 
 #[test]
 fn parse_errors_have_line_numbers() {
-    let e = parse("a -> b\n\nc d").unwrap_err();
-    assert!(matches!(e, NormalizeError::Parse { line: 3, .. }), "{e}");
-    assert!(e.to_string().starts_with("Line 3:"));
+    let normalize_error = parse("a -> b\n\nc d").unwrap_err();
+    assert!(
+        matches!(normalize_error, NormalizeError::Parse { line: 3, .. }),
+        "{normalize_error}"
+    );
+    assert!(normalize_error.to_string().starts_with("Line 3:"));
     assert!(matches!(
         parse("a -> b -> c").unwrap_err(),
         NormalizeError::Parse { line: 1, .. }
@@ -52,9 +55,9 @@ fn parse_errors_have_line_numbers() {
         parse("R(a, b)\na -> z").unwrap_err(),
         NormalizeError::Parse { line: 2, .. }
     ));
-    let s = parse("Student(emp, name, course)\nemp -> name").unwrap();
-    assert_eq!(s.name.as_deref(), Some("Student"));
-    assert_eq!(s.attrs, set(&["emp", "name", "course"]));
+    let schema = parse("Student(emp, name, course)\nemp -> name").unwrap();
+    assert_eq!(schema.name.as_deref(), Some("Student"));
+    assert_eq!(schema.attrs, set(&["emp", "name", "course"]));
 }
 
 #[test]
@@ -95,9 +98,12 @@ fn key_search_is_bounded() {
     }
     let f = fds(&text);
     let attrs = attributes_of(&f);
-    let e = candidate_keys_with_limit(&attrs, &f, 1000).unwrap_err();
-    assert_eq!(e, NormalizeError::LimitExceeded { limit: 1000 });
-    assert!(e.to_string().contains("limit"));
+    let normalize_error = candidate_keys_with_limit(&attrs, &f, 1000).unwrap_err();
+    assert_eq!(
+        normalize_error,
+        NormalizeError::LimitExceeded { limit: 1000 }
+    );
+    assert!(normalize_error.to_string().contains("limit"));
     let mut small = String::new();
     for i in 0..3 {
         small.push_str(&format!(
@@ -184,10 +190,7 @@ fn synthesis_is_lossless_and_preserving() {
     assert!(is_lossless(&attrs, &sets, &f));
     for r in &rels {
         let sub: Vec<Fd> = r.fds.clone();
-        assert_eq!(
-            normal_form(&r.attrs, &sub).unwrap().highest >= NormalForm::Third,
-            true
-        );
+        assert!(normal_form(&r.attrs, &sub).unwrap().highest >= NormalForm::Third);
     }
     let cover = minimal_cover(&f);
     assert!(cover.iter().all(|d| preserved(d, &sets, &cover)));

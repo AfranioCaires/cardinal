@@ -8,28 +8,45 @@ use crate::render::widgets::{
 
 /// Draws wireframe widget `w` for element `e`: its parts, then its text where the widget keeps it, the tab names
 /// on their tabs and the table text in its cells.
-pub(super) fn widget(cx: &mut Ctx, e: &Element, w: Widget, s: &Style) {
+pub(super) fn widget(cx: &mut Ctx, element: &Element, widget: Widget, style: &Style) {
     let Style {
-        ink, tc, fill, b, ..
-    } = *s;
-    let icon = cardinal_core::extra::ui_icon(&e.extra);
-    cx.parts(widgets::parts(w, b, &e.text, icon), Some(fill), ink, true);
-    let muted = super::table::muted(cx, e, s);
-    match w {
+        ink,
+        tc,
+        fill,
+        bounds: b,
+        ..
+    } = *style;
+    let icon = cardinal_core::extra::ui_icon(&element.extra);
+    cx.parts(
+        widgets::parts(widget, b, &element.text, icon),
+        Some(fill),
+        ink,
+        true,
+    );
+    let muted = super::table::muted(cx, element, style);
+    match widget {
         Widget::Tabs => {
-            let names = tab_names(&e.text);
-            for (i, (name, r)) in names.iter().zip(tab_rects(b, names.len())).enumerate() {
+            let names = tab_names(&element.text);
+            for (i, (name, rect)) in names.iter().zip(tab_rects(b, names.len())).enumerate() {
                 let color = [muted, tc][(i == 0) as usize];
-                cx.label(e, r.inflate(-4.0), name, color, 12.0, i == 0, Align::Center);
+                cx.label(
+                    element,
+                    rect.inflate(-4.0),
+                    name,
+                    color,
+                    12.0,
+                    i == 0,
+                    Align::Center,
+                );
             }
         }
-        Widget::Table => table_text(cx, e, b, tc),
+        Widget::Table => table_text(cx, element, b, tc),
         Widget::Phone | Widget::Icon => {}
         Widget::Browser => {
             cx.label(
-                e,
-                label_rect(w, b),
-                &e.text,
+                element,
+                label_rect(widget, b),
+                &element.text,
                 muted,
                 11.0,
                 false,
@@ -37,25 +54,46 @@ pub(super) fn widget(cx: &mut Ctx, e: &Element, w: Widget, s: &Style) {
             );
         }
         Widget::Window | Widget::Panel => {
-            cx.label(e, label_rect(w, b), &e.text, tc, 12.0, true, Align::Left);
+            cx.label(
+                element,
+                label_rect(widget, b),
+                &element.text,
+                tc,
+                12.0,
+                true,
+                Align::Left,
+            );
         }
         Widget::Input | Widget::Select | Widget::Checkbox | Widget::Radio | Widget::Toggle => {
-            cx.label(e, label_rect(w, b), &e.text, tc, 12.0, false, Align::Left);
+            cx.label(
+                element,
+                label_rect(widget, b),
+                &element.text,
+                tc,
+                12.0,
+                false,
+                Align::Left,
+            );
         }
         Widget::Button | Widget::Image => {
-            super::shape::stacked(cx, e, label_rect(w, b), tc, false, Align::Center)
+            super::shape::stacked(cx, element, label_rect(widget, b), tc, false, Align::Center)
         }
     }
 }
 
 /// The cells of a table: one text line per row, `|` between cells, the header row in bold.
-fn table_text(cx: &mut Ctx, e: &Element, b: Rect, tc: Rgba) {
-    let (h, _) = table_rows(b, e.text.lines().count());
-    let cw = b.w / table_columns(&e.text) as f32;
-    for (i, line) in e.text.lines().enumerate() {
+fn table_text(cx: &mut Ctx, element: &Element, bounds: Rect, tc: Rgba) {
+    let (h, _) = table_rows(bounds, element.text.lines().count());
+    let cw = bounds.w / table_columns(&element.text) as f32;
+    for (i, line) in element.text.lines().enumerate() {
         for (j, cell) in cells(line).into_iter().enumerate() {
-            let r = Rect::new(b.x + j as f32 * cw + 6.0, b.y + i as f32 * h, cw - 12.0, h);
-            cx.label(e, r, cell, tc, 12.0, i == 0, Align::Left);
+            let rect = Rect::new(
+                bounds.x + j as f32 * cw + 6.0,
+                bounds.y + i as f32 * h,
+                cw - 12.0,
+                h,
+            );
+            cx.label(element, rect, cell, tc, 12.0, i == 0, Align::Left);
         }
     }
 }

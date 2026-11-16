@@ -20,35 +20,36 @@ fn main() {
     files.sort();
     for p in files {
         let stem = p.file_name().unwrap().to_string_lossy().replace('.', "_");
-        let d = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &stem)
+        let diagram = cardinal_brmodelo::open(&std::fs::read(&p).unwrap(), &stem)
             .unwrap()
             .diagram;
-        let mut all = vec![(stem.clone(), d.clone())];
-        if d.kind == DiagramKind::Conceptual
-            && d.elements
+        let mut all = vec![(stem.clone(), diagram.clone())];
+        if diagram.kind == DiagramKind::Conceptual
+            && diagram
+                .elements
                 .iter()
                 .any(|e| matches!(e.kind, ElementKind::Entity))
         {
             all.push((
                 format!("{stem}_logical"),
-                convert(&d, &Options::default()).logical,
+                convert(&diagram, &Options::default()).logical,
             ));
         }
-        for (name, d) in all {
+        for (name, diagram) in all {
             let w = |ext: &str, s: String| {
                 std::fs::write(out.join(format!("{name}.{ext}")), s).unwrap()
             };
-            w("mmd", cardinal_interop::mermaid(&d));
-            w("tex", cardinal_interop::tikz_standalone(&d));
-            w("dic.md", cardinal_interop::dictionary_markdown(&d));
-            w("dic.html", cardinal_interop::dictionary_html(&d));
-            w("model.txt", cardinal_interop::dsl::print(&d));
-            w("xml", cardinal_brmodelo::to_xml::to_xml(&d));
-            if d.kind == DiagramKind::Logical {
-                w("dbml", cardinal_interop::dbml(&d));
-                w("puml", cardinal_interop::plantuml(&d));
+            w("mmd", cardinal_interop::mermaid(&diagram));
+            w("tex", cardinal_interop::tikz_standalone(&diagram));
+            w("dic.md", cardinal_interop::dictionary_markdown(&diagram));
+            w("dic.html", cardinal_interop::dictionary_html(&diagram));
+            w("model.txt", cardinal_interop::dsl::print(&diagram));
+            w("xml", cardinal_brmodelo::to_xml::to_xml(&diagram));
+            if diagram.kind == DiagramKind::Logical {
+                w("dbml", cardinal_interop::dbml(&diagram));
+                w("puml", cardinal_interop::plantuml(&diagram));
                 for p in cardinal_interop::PrismaProvider::ALL {
-                    for (v, tag) in [
+                    for (prisma_version, tag) in [
                         (cardinal_interop::PrismaVersion::V6, "6"),
                         (cardinal_interop::PrismaVersion::V7, "7"),
                     ] {
@@ -56,7 +57,7 @@ fn main() {
                         std::fs::create_dir_all(&dir).unwrap();
                         std::fs::write(
                             dir.join(format!("{name}.prisma")),
-                            cardinal_interop::prisma_for(&d, p, v),
+                            cardinal_interop::prisma_for(&diagram, p, prisma_version),
                         )
                         .unwrap();
                     }

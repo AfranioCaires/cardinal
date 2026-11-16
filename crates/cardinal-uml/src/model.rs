@@ -94,11 +94,11 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn add(&mut self, e: El) {
-        if !self.elems.contains_key(&e.id) {
-            self.order.push(e.id.clone());
+    pub fn add(&mut self, el: El) {
+        if !self.elems.contains_key(&el.id) {
+            self.order.push(el.id.clone());
         }
-        self.elems.insert(e.id.clone(), e);
+        self.elems.insert(el.id.clone(), el);
     }
 
     pub fn get(&self, id: &str) -> Option<&El> {
@@ -113,26 +113,26 @@ impl Model {
             .unwrap_or_else(|| name.to_string())
     }
 
-    fn attribute(&self, a: &Feature) -> String {
-        let t = self.type_text(a.type_ref.as_ref(), &a.type_name);
+    fn attribute(&self, feature: &Feature) -> String {
+        let text = self.type_text(feature.type_ref.as_ref(), &feature.type_name);
         build::attribute_text(&build::Attribute {
-            visibility: visibility(&a.visibility),
-            name: &a.name,
-            type_name: &t,
-            multiplicity: &a.multiplicity,
-            default: &a.default,
-            is_static: a.is_static,
+            visibility: visibility(&feature.visibility),
+            name: &feature.name,
+            type_name: &text,
+            multiplicity: &feature.multiplicity,
+            default: &feature.default,
+            is_static: feature.is_static,
             ..build::Attribute::default()
         })
     }
 
-    fn operation(&self, o: &Feature) -> String {
-        let types: Vec<String> = o
+    fn operation(&self, feature: &Feature) -> String {
+        let types: Vec<String> = feature
             .params
             .iter()
             .map(|p| self.type_text(p.type_ref.as_ref(), &p.type_name))
             .collect();
-        let parameters = o
+        let parameters = feature
             .params
             .iter()
             .zip(&types)
@@ -143,51 +143,51 @@ impl Model {
                 type_name: t,
             })
             .collect();
-        let return_type = o
+        let return_type = feature
             .params
             .iter()
             .zip(&types)
             .find(|(p, _)| p.direction == "return")
             .map_or("", |(_, t)| t.as_str());
         build::operation_text(&build::Operation {
-            visibility: visibility(&o.visibility),
-            name: &o.name,
+            visibility: visibility(&feature.visibility),
+            name: &feature.name,
             parameters,
             return_type,
-            is_abstract: o.is_abstract,
-            is_static: o.is_static,
+            is_abstract: feature.is_abstract,
+            is_static: feature.is_static,
             ..build::Operation::default()
         })
     }
 
     /// The class box text of a classifier.
-    pub fn classifier_text(&self, e: &El) -> String {
-        let meta = metaclass::of(&e.kind);
+    pub fn classifier_text(&self, el: &El) -> String {
+        let meta = metaclass::of(&el.kind);
         let mut stereos: Vec<&str> = Vec::new();
         stereos.extend(meta.stereotype);
-        for s in &e.stereotypes {
+        for s in &el.stereotypes {
             if !stereos.iter().any(|x| x.eq_ignore_ascii_case(s)) {
                 stereos.push(s);
             }
         }
         let name = if meta.instance {
-            self.instance_text(e)
+            self.instance_text(el)
         } else {
-            e.name.clone()
+            el.name.clone()
         };
         let mut comps = Vec::new();
         if meta.instance {
-            if !e.slots.is_empty() {
-                comps.push(Some(e.slots.clone()));
+            if !el.slots.is_empty() {
+                comps.push(Some(el.slots.clone()));
             }
             return class_text(&stereos, &name, &comps);
         }
-        if e.kind == "Enumeration" {
-            comps.push(Some(e.literals.clone()));
+        if el.kind == "Enumeration" {
+            comps.push(Some(el.literals.clone()));
         }
-        let attrs: Vec<String> = e.attributes.iter().map(|a| self.attribute(a)).collect();
-        let ops: Vec<String> = e.operations.iter().map(|o| self.operation(o)).collect();
-        if e.kind != "Enumeration" || !attrs.is_empty() || !ops.is_empty() {
+        let attrs: Vec<String> = el.attributes.iter().map(|a| self.attribute(a)).collect();
+        let ops: Vec<String> = el.operations.iter().map(|o| self.operation(o)).collect();
+        if el.kind != "Enumeration" || !attrs.is_empty() || !ops.is_empty() {
             comps.push(Some(attrs));
             comps.push(Some(ops));
         }
@@ -195,43 +195,43 @@ impl Model {
     }
 
     /// The text drawn for element `e` in a node of shape `shape`.
-    fn node_text(&self, e: &El, shape: &str) -> String {
+    fn node_text(&self, el: &El, shape: &str) -> String {
         if build::is_unlabelled(shape) {
             return String::new();
         }
         if shape.ends_with("_note") {
-            return if e.doc.is_empty() {
-                e.name.clone()
+            return if el.doc.is_empty() {
+                el.name.clone()
             } else {
-                e.doc.clone()
+                el.doc.clone()
             };
         }
         if build::is_class_shape(shape) {
-            return self.classifier_text(e);
+            return self.classifier_text(el);
         }
         if shape == "uml_lifeline" {
-            return self.instance_text(e);
+            return self.instance_text(el);
         }
-        let st = e.stereotypes.join(", ");
-        build::with_stereotype(&st, &e.name)
+        let st = el.stereotypes.join(", ");
+        build::with_stereotype(&st, &el.name)
     }
 
     /// `name : Type` of an instance or lifeline.
-    fn instance_text(&self, e: &El) -> String {
-        let t = e
+    fn instance_text(&self, el: &El) -> String {
+        let text = el
             .classifier
             .as_ref()
             .and_then(|c| self.get(c))
             .map(|c| c.name.as_str())
             .unwrap_or_default();
-        build::instance_text(&e.name, t)
+        build::instance_text(&el.name, text)
     }
 }
 
 /// The Cardinal shape for model element `e` on a diagram of kind `kind`.
-pub fn shape_for(kind: DiagramKind, e: &El) -> &'static str {
-    match metaclass::of(&e.kind).node {
-        Some(n) => n.shape(kind, e.is_abstract, &e.sort),
+pub fn shape_for(kind: DiagramKind, el: &El) -> &'static str {
+    match metaclass::of(&el.kind).node {
+        Some(n) => n.shape(kind, el.is_abstract, &el.sort),
         None => match kind {
             DiagramKind::UseCase => "uml_use_case",
             DiagramKind::State => "uml_state",
@@ -242,12 +242,12 @@ pub fn shape_for(kind: DiagramKind, e: &El) -> &'static str {
 }
 
 /// The UML relation drawn for a relationship element.
-fn relation_of(e: &El) -> Option<Relation> {
-    let realize = e
+fn relation_of(el: &El) -> Option<Relation> {
+    let realize = el
         .stereotypes
         .iter()
         .any(|s| s.eq_ignore_ascii_case("realize"));
-    Some(metaclass::of(&e.kind).line?.relation(realize, &e.sort))
+    Some(metaclass::of(&el.kind).line?.relation(realize, &el.sort))
 }
 
 /// Whether model elements of this kind are drawn as lines.
@@ -293,25 +293,25 @@ fn end_look(end: &End, other: &End) -> (bool, cardinal_core::Marker) {
 }
 
 /// Transition text: `trigger [guard] / effect`, with the name standing for a missing trigger.
-fn transition_text(e: &El) -> String {
-    let event = if e.trigger.is_empty() {
-        &e.name
+fn transition_text(el: &El) -> String {
+    let event = if el.trigger.is_empty() {
+        &el.name
     } else {
-        &e.trigger
+        &el.trigger
     };
-    build::transition_text(event, &e.guard, &e.effect)
+    build::transition_text(event, &el.guard, &el.effect)
 }
 
 /// Draws a diagram from the views a tool stored for it.
 pub fn draw(
-    m: &Model,
+    model: &Model,
     kind: DiagramKind,
     name: &str,
     nodes: &[NodeView],
     edges: &[EdgeView],
     warnings: &mut Vec<String>,
 ) -> Diagram {
-    let mut d = Diagram::new(kind, name);
+    let mut diagram = Diagram::new(kind, name);
     let mut ids: Vec<Option<ElementId>> = vec![None; nodes.len()];
     let mut by_model: HashMap<&str, ElementId> = HashMap::new();
     let mut order: Vec<usize> = (0..nodes.len()).collect();
@@ -319,7 +319,7 @@ pub fn draw(
         v.shape.or_else(|| {
             v.model
                 .as_ref()
-                .and_then(|id| m.get(id))
+                .and_then(|id| model.get(id))
                 .map(|e| shape_for(kind, e))
         })
     };
@@ -327,14 +327,14 @@ pub fn draw(
     order.sort_by_key(|&i| !shape_of(&nodes[i]).is_some_and(build::is_container));
     let mut grown = 1.0f32;
     for i in order {
-        let v = &nodes[i];
-        let el = v.model.as_ref().and_then(|id| m.get(id));
-        let Some(shape) = shape_of(v).or(Some("free_text")) else {
+        let node_view = &nodes[i];
+        let el = node_view.model.as_ref().and_then(|id| model.get(id));
+        let Some(shape) = shape_of(node_view).or(Some("free_text")) else {
             continue;
         };
         let text = match el {
-            Some(e) => m.node_text(e, shape),
-            None => v.text.clone(),
+            Some(e) => model.node_text(e, shape),
+            None => node_view.text.clone(),
         };
         let ek = if shape == "free_text" {
             ElementKind::Text
@@ -346,18 +346,20 @@ pub fn draw(
         if matches!(ek, ElementKind::Text) && text.trim().is_empty() {
             continue;
         }
-        let mut r = v.rect;
+        let mut rect = node_view.rect;
         if build::is_unlabelled(shape) && !shape.contains("fork_join") {
-            let side = r.w.min(r.h).max(10.0);
-            r = Rect::new(
-                r.center().x - side / 2.0,
-                r.center().y - side / 2.0,
+            let side = rect.w.min(rect.h).max(10.0);
+            rect = Rect::new(
+                rect.center().x - side / 2.0,
+                rect.center().y - side / 2.0,
                 side,
                 side,
             );
         }
-        let id = d.add(ek, r, text);
-        let e = d.get_mut(id).expect("just added");
+        let id = diagram.add(ek, rect, text);
+        let Some(e) = diagram.get_mut(id) else {
+            continue;
+        };
         let before = e.bounds.h;
         build::fit(e);
         if build::is_class_shape(shape) && before > 0.0 {
@@ -366,13 +368,12 @@ pub fn draw(
         if build::is_container(shape) {
             e.container = true;
         }
-        e.style.fill = v.fill;
-        e.style.border = v.border;
-        e.style.text_color = v.text_color;
+        e.style.fill = node_view.fill;
+        e.style.border = node_view.border;
+        e.style.text_color = node_view.text_color;
         if let Some(el) = el {
-            e.extra.insert(keys::ID.into(), el.id.clone().into());
-            e.extra
-                .insert(keys::METACLASS.into(), el.kind.clone().into());
+            e.extra.insert(keys::ID.into(), el.id.clone());
+            e.extra.insert(keys::METACLASS.into(), el.kind.clone());
             if !el.doc.is_empty() && el.kind != "Comment" {
                 e.notes = el.doc.clone();
             }
@@ -391,13 +392,14 @@ pub fn draw(
         let el = v
             .model
             .as_ref()
-            .and_then(|id| m.get(id))
+            .and_then(|id| model.get(id))
             .or(synthetic.as_ref());
         let mut from = v.from.and_then(|i| ids.get(i).copied().flatten());
         let mut to = v.to.and_then(|i| ids.get(i).copied().flatten());
         let mut points = v.points.clone();
-        let lid = d.add(ElementKind::Line(Line::default()), Rect::default(), "");
-        let mut e = Element::new(lid, ElementKind::Line(Line::default()), Rect::default(), "");
+        let lid = diagram.add(ElementKind::Line(Line::default()), Rect::default(), "");
+        let mut element =
+            Element::new(lid, ElementKind::Line(Line::default()), Rect::default(), "");
         let mut text = String::new();
         let model_of = |x: Option<ElementId>, d: &Diagram| -> Option<String> {
             x.and_then(|x| d.get(x))
@@ -405,25 +407,25 @@ pub fn draw(
                 .map(|v| v.to_string().trim_matches('"').to_string())
         };
         let rel = el.and_then(relation_of);
-        if let Some(r) = rel {
-            r.apply(&mut e);
-            if let Some(st) = r.stereotype() {
+        if let Some(relation) = rel {
+            relation.apply(&mut element);
+            if let Some(st) = relation.stereotype() {
                 text = st.to_string();
             }
         }
-        let mut line = e.line().cloned().unwrap_or_default();
+        let mut line = element.line().cloned().unwrap_or_default();
         match el {
             None => {
                 line.dashed = v.dashed;
                 line.a.arrow = false;
-                line.b.arrow = false;
+                line.line_end.arrow = false;
             }
             Some(el) if !el.ends.is_empty() => {
                 let (mut ea, mut eb) = (
                     el.ends[0].clone(),
                     el.ends.get(1).cloned().unwrap_or_default(),
                 );
-                let fm = model_of(from, &d);
+                let fm = model_of(from, &diagram);
                 if fm.is_some() && eb.participant == fm && ea.participant != fm {
                     std::mem::swap(&mut ea, &mut eb);
                 }
@@ -431,18 +433,18 @@ pub fn draw(
                 let (ba, bm) = end_look(&eb, &ea);
                 line.a.arrow = aa;
                 line.a.marker = am;
-                line.b.arrow = ba;
-                line.b.marker = bm;
+                line.line_end.arrow = ba;
+                line.line_end.marker = bm;
                 line.dashed = false;
                 line.open_arrow = true;
                 line.a.label = build::end_label("", &ea.name, &ea.multiplicity);
-                line.b.label = build::end_label("", &eb.name, &eb.multiplicity);
+                line.line_end.label = build::end_label("", &eb.name, &eb.multiplicity);
                 text = el.name.clone();
             }
             Some(el) => {
                 // Directed relations point from source to target, whichever way the tool stored the view.
-                let fm = model_of(from, &d);
-                let tm = model_of(to, &d);
+                let fm = model_of(from, &diagram);
+                let tm = model_of(to, &diagram);
                 if el.source.is_some()
                     && fm.is_some()
                     && fm == el.target
@@ -476,38 +478,45 @@ pub fn draw(
             }
         }
         line.a.element = from;
-        line.b.element = to;
+        line.line_end.element = to;
         line.smart = points.len() <= 2;
         line.points = points.clone();
         if from.is_none() || to.is_none() {
             loose += 1;
         }
-        e.kind = ElementKind::Line(line);
-        e.text = text;
-        e.style.border = v.color;
+        element.kind = ElementKind::Line(line);
+        element.text = text;
+        element.style.border = v.color;
         if let Some(el) = el.filter(|el| !el.id.is_empty()) {
-            e.extra.insert(keys::ID.into(), el.id.clone().into());
-            e.extra
-                .insert(keys::METACLASS.into(), el.kind.clone().into());
+            element.extra.insert(keys::ID.into(), el.id.clone());
+            element
+                .extra
+                .insert(keys::METACLASS.into(), el.kind.clone());
         }
         if kind == DiagramKind::Sequence {
             if let Some(y) = points.first().map(|p| p.y) {
-                uml::set_message_height(&mut e, y);
+                uml::set_message_height(&mut element, y);
             }
         }
-        *d.get_mut(lid).expect("just added") = e;
+        if let Some(slot) = diagram.get_mut(lid) {
+            *slot = element;
+        }
     }
     if loose > 0 {
         warnings.push(tr!("uml.warn.loose_lines", diagram = name, count = loose));
     }
-    build::spread(&mut d, grown);
-    d
+    build::spread(&mut diagram, grown);
+    diagram
 }
 
 /// The import of a model: `pages`, or when the file stored no diagram, the model laid out by [`auto_pages`].
-pub fn finish(m: &Model, mut pages: Vec<Page>, mut warnings: Vec<String>) -> Result<Import, Error> {
+pub fn finish(
+    model: &Model,
+    mut pages: Vec<Page>,
+    mut warnings: Vec<String>,
+) -> Result<Import, Error> {
     if pages.is_empty() {
-        pages = auto_pages(m);
+        pages = auto_pages(model);
         if !pages.is_empty() {
             warnings.push(tr!("uml.warn.laid_out").into());
         }
@@ -517,12 +526,13 @@ pub fn finish(m: &Model, mut pages: Vec<Page>, mut warnings: Vec<String>) -> Res
 
 /// Pages for a model with no stored diagrams: its classes, its use cases, and each interaction, state machine
 /// and activity, laid out automatically.
-pub fn auto_pages(m: &Model) -> Vec<Page> {
+pub fn auto_pages(model: &Model) -> Vec<Page> {
     let mut pages = Vec::new();
     let by_kind = |pred: &dyn Fn(&El) -> bool| -> Vec<&El> {
-        m.order
+        model
+            .order
             .iter()
-            .filter_map(|id| m.get(id))
+            .filter_map(|id| model.get(id))
             .filter(|e| pred(e))
             .collect()
     };
@@ -532,30 +542,35 @@ pub fn auto_pages(m: &Model) -> Vec<Page> {
         group(e) == Some(Group::Classes) && (e.kind != "DataType" || !e.attributes.is_empty())
     });
     if !classes.is_empty() {
-        pages.push(laid_out(m, DiagramKind::Class, "Classes", &classes));
+        pages.push(laid_out(model, DiagramKind::Class, "Classes", &classes));
     }
     let use_cases = by_kind(&|e| group(e) == Some(Group::UseCases));
     if !use_cases.is_empty() {
-        pages.push(laid_out(m, DiagramKind::UseCase, "Use cases", &use_cases));
+        pages.push(laid_out(
+            model,
+            DiagramKind::UseCase,
+            "Use cases",
+            &use_cases,
+        ));
     }
-    for owner in m.order.iter().filter_map(|id| m.get(id)) {
+    for owner in model.order.iter().filter_map(|id| model.get(id)) {
         let (kind, members): (DiagramKind, Vec<&El>) = match owner.kind.as_str() {
             "StateMachine" => (
                 DiagramKind::State,
-                by_kind(&|e| group(e) == Some(Group::State) && owned_by(m, e, &owner.id)),
+                by_kind(&|e| group(e) == Some(Group::State) && owned_by(model, e, &owner.id)),
             ),
             "Activity" => (
                 DiagramKind::Activity,
-                by_kind(&|e| group(e) == Some(Group::Activity) && owned_by(m, e, &owner.id)),
+                by_kind(&|e| group(e) == Some(Group::Activity) && owned_by(model, e, &owner.id)),
             ),
             "Interaction" => {
-                pages.push(sequence_page(m, owner));
+                pages.push(sequence_page(model, owner));
                 continue;
             }
             _ => continue,
         };
         if !members.is_empty() {
-            pages.push(laid_out(m, kind, &owner.name, &members));
+            pages.push(laid_out(model, kind, &owner.name, &members));
         }
     }
     pages
@@ -563,11 +578,11 @@ pub fn auto_pages(m: &Model) -> Vec<Page> {
 
 /// One page holding every element of `m` that is drawn as a node, laid out automatically: for text formats
 /// where one diagram mixes classes, components, actors and use cases.
-pub fn single_page(m: &Model, kind: DiagramKind, name: &str) -> Option<Page> {
-    let members: Vec<&El> = m
+pub fn single_page(model: &Model, kind: DiagramKind, name: &str) -> Option<Page> {
+    let members: Vec<&El> = model
         .order
         .iter()
-        .filter_map(|id| m.get(id))
+        .filter_map(|id| model.get(id))
         .filter(|e| {
             let meta = metaclass::of(&e.kind);
             !meta.is_line()
@@ -575,16 +590,16 @@ pub fn single_page(m: &Model, kind: DiagramKind, name: &str) -> Option<Page> {
                 && meta.node != Some(metaclass::Node::Note)
         })
         .collect();
-    (!members.is_empty()).then(|| laid_out(m, kind, name, &members))
+    (!members.is_empty()).then(|| laid_out(model, kind, name, &members))
 }
 
 /// Whether `e` is owned, directly or through regions, by `owner`.
-fn owned_by(m: &Model, e: &El, owner: &str) -> bool {
-    let mut at = e.owner.clone();
+fn owned_by(model: &Model, el: &El, owner: &str) -> bool {
+    let mut at = el.owner.clone();
     for _ in 0..32 {
         match at {
             Some(ref o) if o == owner => return true,
-            Some(ref o) => at = m.get(o).and_then(|x| x.owner.clone()),
+            Some(ref text) => at = model.get(text).and_then(|x| x.owner.clone()),
             None => return false,
         }
     }
@@ -670,9 +685,9 @@ fn laid_out(m: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Page {
             horizontal: false,
         },
     );
-    for (n, p) in nodes.iter_mut().zip(pos) {
-        n.rect.x = p.x + 40.0;
-        n.rect.y = p.y + 40.0;
+    for (node_view, point) in nodes.iter_mut().zip(pos) {
+        node_view.rect.x = point.x + 40.0;
+        node_view.rect.y = point.y + 40.0;
     }
     let mut w = Vec::new();
     let diagram = draw(m, kind, name, &nodes, &edges, &mut w);

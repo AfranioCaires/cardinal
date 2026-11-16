@@ -83,13 +83,13 @@ impl<'a> Db<'a> {
 
     /// The rows of table `name` (case is ignored), or `None` when there is no such table.
     pub fn rows(&self, name: &str) -> Option<Rows> {
-        let t = self
+        let table = self
             .tables()
             .into_iter()
             .find(|t| t.name.eq_ignore_ascii_case(name))?;
         Some(Rows {
-            rows: self.scan(t.root),
-            columns: t.columns,
+            rows: self.scan(table.root),
+            columns: table.columns,
         })
     }
 
@@ -148,10 +148,10 @@ impl<'a> Db<'a> {
             let mut next = be32(page, start + local);
             let mut hops = 0;
             while p.len() < len && next != 0 && hops < 1_000_000 {
-                let o = self.page(next)?;
+                let bytes = self.page(next)?;
                 let take = (len - p.len()).min(u - 4);
-                p.extend_from_slice(o.get(4..4 + take)?);
-                next = be32(o, 0);
+                p.extend_from_slice(bytes.get(4..4 + take)?);
+                next = be32(bytes, 0);
                 hops += 1;
             }
             p
@@ -175,7 +175,7 @@ impl<'a> Db<'a> {
         let mut body = hlen as usize;
         let mut row = Vec::with_capacity(types.len());
         for t in types {
-            let (v, n) = match t {
+            let (value, n) = match t {
                 0 => (Value::Null, 0),
                 1..=6 => {
                     let n = [0, 1, 2, 3, 4, 6, 8][t as usize];
@@ -198,23 +198,25 @@ impl<'a> Db<'a> {
                 }
                 t if t >= 13 => {
                     let n = ((t - 13) / 2) as usize;
-                    let b = p.get(body..body + n)?;
-                    (Value::Text(self.decode(b)), n)
+                    let bytes = p.get(body..body + n)?;
+                    (Value::Text(self.decode(bytes)), n)
                 }
                 _ => (Value::Null, 0),
             };
             body += n;
-            row.push(v);
+            row.push(value);
         }
         Some(row)
     }
 
-    fn decode(&self, b: &[u8]) -> String {
+    fn decode(&self, bytes: &[u8]) -> String {
         match self.utf16 {
-            None => String::from_utf8_lossy(b).into_owned(),
+            None => String::from_utf8_lossy(bytes).into_owned(),
             Some(le) => {
-                let units: Vec<u16> = b
-                    .chunks_exact(2)
+                let units: Vec<u16> = bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|c| {
                         if le {
                             u16::from_le_bytes([c[0], c[1]])
@@ -229,21 +231,23 @@ impl<'a> Db<'a> {
     }
 }
 
-fn be16(p: &[u8], at: usize) -> u16 {
-    p.get(at..at + 2)
+fn be16(bytes: &[u8], at: usize) -> u16 {
+    bytes
+        .get(at..at + 2)
         .map_or(0, |b| u16::from_be_bytes([b[0], b[1]]))
 }
 
-fn be32(p: &[u8], at: usize) -> u32 {
-    p.get(at..at + 4)
+fn be32(bytes: &[u8], at: usize) -> u32 {
+    bytes
+        .get(at..at + 4)
         .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// An SQLite varint at `at`: its value and length.
-fn varint(p: &[u8], at: usize) -> Option<(u64, usize)> {
+fn varint(bytes: &[u8], at: usize) -> Option<(u64, usize)> {
     let mut v: u64 = 0;
     for i in 0..9 {
-        let b = *p.get(at + i)?;
+        let b = *bytes.get(at + i)?;
         if i == 8 {
             return Some(((v << 8) | b as u64, 9));
         }
@@ -282,8 +286,8 @@ fn columns(sql: &str) -> Vec<String> {
     parts
         .iter()
         .filter_map(|p| {
-            let p = p.trim();
-            let first = p.split_whitespace().next()?;
+            let text = p.trim();
+            let first = text.split_whitespace().next()?;
             let up = first.to_ascii_uppercase();
             if matches!(
                 up.as_str(),

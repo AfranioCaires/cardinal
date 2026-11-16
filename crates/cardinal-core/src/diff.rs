@@ -65,12 +65,12 @@ pub fn diff(before: &Diagram, after: &Diagram) -> Vec<Change> {
     out
 }
 
-fn compare(a: &Element, b: &Element) -> Vec<Aspect> {
+fn compare(a: &Element, element: &Element) -> Vec<Aspect> {
     let mut out = BTreeSet::new();
-    if a.text != b.text || json(&a.rich) != json(&b.rich) {
+    if a.text != element.text || json(&a.rich) != json(&element.rich) {
         out.insert(Aspect::Text);
     }
-    let (ra, rb) = (a.bounds, b.bounds);
+    let (ra, rb) = (a.bounds, element.bounds);
     if (ra.w - rb.w).abs() > EPS || (ra.h - rb.h).abs() > EPS {
         out.insert(Aspect::Resized);
     }
@@ -78,13 +78,13 @@ fn compare(a: &Element, b: &Element) -> Vec<Aspect> {
     if shape && ((ra.x - rb.x).abs() > EPS || (ra.y - rb.y).abs() > EPS) {
         out.insert(Aspect::Moved);
     }
-    if json(&a.style) != json(&b.style) {
+    if json(&a.style) != json(&element.style) {
         out.insert(Aspect::Style);
     }
-    if content(&a.kind) != content(&b.kind) {
+    if content(&a.kind) != content(&element.kind) {
         out.insert(Aspect::Content);
     }
-    if details(a) != details(b) {
+    if details(a) != details(element) {
         out.insert(Aspect::Details);
     }
     if !shape {
@@ -98,20 +98,20 @@ fn json<T: serde::Serialize>(v: &T) -> Value {
 }
 
 /// The kind as JSON, without the points of a routed line.
-fn content(k: &ElementKind) -> Value {
-    match k {
+fn content(kind: &ElementKind) -> Value {
+    match kind {
         ElementKind::Line(l) if l.smart => {
-            let mut l = l.clone();
-            l.points.clear();
-            json(&ElementKind::Line(l))
+            let mut line = l.clone();
+            line.points.clear();
+            json(&ElementKind::Line(line))
         }
-        _ => json(k),
+        _ => json(kind),
     }
 }
 
 /// Everything about `e` the other aspects leave out, so a field added to [`Element`] counts as a detail without
 /// being listed here.
-fn details(e: &Element) -> Value {
+fn details(element: &Element) -> Value {
     let rest = Element {
         id: ElementId(0),
         kind: ElementKind::Entity,
@@ -119,7 +119,7 @@ fn details(e: &Element) -> Value {
         text: String::new(),
         rich: None,
         style: Default::default(),
-        ..e.clone()
+        ..element.clone()
     };
     json(&rest)
 }
@@ -127,13 +127,15 @@ fn details(e: &Element) -> Value {
 /// `current` with the chosen `picks` undone toward `before`: added elements are deleted, removed ones come back
 /// and changed ones return to their old version. Picks that no longer apply are skipped.
 pub fn revert(current: &Diagram, before: &Diagram, picks: &[Change]) -> Diagram {
-    let mut d = current.clone();
+    let mut diagram = current.clone();
     for c in picks {
         let old = before.get(c.id());
         match (c, old) {
-            (Change::Removed(id), Some(e)) if d.get(*id).is_none() => d.elements.push(e.clone()),
+            (Change::Removed(id), Some(e)) if diagram.get(*id).is_none() => {
+                diagram.elements.push(e.clone())
+            }
             (Change::Changed(id, _), Some(e)) => {
-                if let Some(slot) = d.get_mut(*id) {
+                if let Some(slot) = diagram.get_mut(*id) {
                     *slot = e.clone();
                 }
             }
@@ -148,9 +150,9 @@ pub fn revert(current: &Diagram, before: &Diagram, picks: &[Change]) -> Diagram 
         })
         .collect();
     if !added.is_empty() {
-        crate::edit::delete(&mut d, &added);
+        crate::edit::delete(&mut diagram, &added);
     }
-    d
+    diagram
 }
 
 #[cfg(test)]
@@ -159,12 +161,12 @@ mod tests {
     use crate::{DiagramKind, Point};
 
     fn sample() -> Diagram {
-        let mut d = Diagram::new(DiagramKind::Free, "t");
+        let mut diagram = Diagram::new(DiagramKind::Free, "t");
         let def = crate::shapes::def("free_rectangle").unwrap();
-        let a = crate::edit::create_shape(&mut d, def, Point::new(100.0, 100.0));
-        let b = crate::edit::create_shape(&mut d, def, Point::new(400.0, 100.0));
-        crate::edit::connect_shapes(&mut d, a, b).unwrap();
-        d
+        let a = crate::edit::create_shape(&mut diagram, def, Point::new(100.0, 100.0));
+        let element_id = crate::edit::create_shape(&mut diagram, def, Point::new(400.0, 100.0));
+        crate::edit::connect_shapes(&mut diagram, a, element_id).unwrap();
+        diagram
     }
 
     #[test]
@@ -175,13 +177,13 @@ mod tests {
         after.get_mut(a).unwrap().set_text("Renamed".into());
         after.get_mut(a).unwrap().bounds.x += 40.0;
         let def = crate::shapes::def("free_circle").unwrap();
-        let c = crate::edit::create_shape(&mut after, def, Point::new(0.0, 300.0));
+        let element_id = crate::edit::create_shape(&mut after, def, Point::new(0.0, 300.0));
         crate::edit::delete(&mut after, &[b]);
 
         let changes = diff(&before, &after);
         assert!(changes.contains(&Change::Changed(a, vec![Aspect::Text, Aspect::Moved])));
         assert!(changes.contains(&Change::Removed(b)));
-        assert!(changes.contains(&Change::Added(c)));
+        assert!(changes.contains(&Change::Added(element_id)));
 
         let back = revert(&after, &before, &changes);
         assert!(
@@ -189,8 +191,8 @@ mod tests {
             "{:?}",
             diff(&before, &back)
         );
-        let only_text = revert(&after, &before, &[Change::Added(c)]);
-        assert!(only_text.get(c).is_none());
+        let only_text = revert(&after, &before, &[Change::Added(element_id)]);
+        assert!(only_text.get(element_id).is_none());
         assert!(only_text.get(b).is_none());
     }
 
@@ -198,21 +200,24 @@ mod tests {
     fn a_line_following_a_moved_shape_is_not_a_change() {
         let before = sample();
         let mut after = before.clone();
-        let a = after.elements[0].id;
-        crate::layout::move_elements(&mut after, &[a], 30.0, 0.0);
+        let element_id = after.elements[0].id;
+        crate::layout::move_elements(&mut after, &[element_id], 30.0, 0.0);
         let changes = diff(&before, &after);
-        assert_eq!(changes, vec![Change::Changed(a, vec![Aspect::Moved])]);
+        assert_eq!(
+            changes,
+            vec![Change::Changed(element_id, vec![Aspect::Moved])]
+        );
     }
 
     #[test]
     fn a_turned_shape_is_a_change() {
         let before = sample();
         let mut after = before.clone();
-        let a = after.elements[0].id;
-        after.get_mut(a).unwrap().rotation = 90.0;
+        let element_id = after.elements[0].id;
+        after.get_mut(element_id).unwrap().rotation = 90.0;
         assert_eq!(
             diff(&before, &after),
-            vec![Change::Changed(a, vec![Aspect::Details])]
+            vec![Change::Changed(element_id, vec![Aspect::Details])]
         );
     }
 }

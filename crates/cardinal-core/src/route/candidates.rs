@@ -8,7 +8,7 @@ pub(super) fn candidates(ra: &Rect, rb: &Rect, corr: &Corridors, area: &Rect) ->
     let blank = |pts: Vec<Point>, sa: Side, sb: Side, lane: Option<(usize, f32)>| Route {
         line: ElementId(0),
         a: ElementId(0),
-        b: ElementId(0),
+        element_id: ElementId(0),
         pts,
         sa,
         sb,
@@ -65,8 +65,8 @@ pub(super) fn plan_elbow(
     corr: &Corridors,
     area: &Rect,
 ) -> Option<Route> {
-    let r = plan(ra, rb, others, corr, area);
-    (r.pts.len() > 2).then_some(r)
+    let route = plan(ra, rb, others, corr, area);
+    (route.pts.len() > 2).then_some(route)
 }
 
 pub(super) fn plan(ra: &Rect, rb: &Rect, others: &[Rect], corr: &Corridors, area: &Rect) -> Route {
@@ -74,7 +74,7 @@ pub(super) fn plan(ra: &Rect, rb: &Rect, others: &[Rect], corr: &Corridors, area
     let straight = Route {
         line: ElementId(0),
         a: ElementId(0),
-        b: ElementId(0),
+        element_id: ElementId(0),
         pts: vec![ca, cb],
         sa: facing(ra, cb),
         sb: facing(rb, ca),

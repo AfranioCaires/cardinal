@@ -17,8 +17,8 @@ const LIMIT: usize = 8;
 const TAG_W: f32 = 132.0;
 
 /// The tag shown before a recent file: its format when it is not a Cardinal file, its diagram kind otherwise.
-fn tag(r: &Recent) -> String {
-    let ext = r
+fn tag(recent: &Recent) -> String {
+    let ext = recent
         .path
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
@@ -27,10 +27,13 @@ fn tag(r: &Recent) -> String {
     if let Some(tool) = crate::formats::tool_for_extension(&ext) {
         return tool;
     }
-    if ext == "brm3" || r.imported {
+    if ext == "brm3" || recent.imported {
         return tr!("start.brmodelo").into();
     }
-    r.kind.map(|k| k.label().to_string()).unwrap_or_default()
+    recent
+        .kind
+        .map(|k| k.label().to_string())
+        .unwrap_or_default()
 }
 
 /// How long ago `path` was modified, such as `2 h ago`, or an empty string when it cannot be read.
@@ -79,21 +82,21 @@ impl Workspace {
     /// The recent files table, or `None` when there are none.
     pub(super) fn render_recent(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         if self.settings.recent.is_empty() {
             return None;
         }
         let now = SystemTime::now();
-        let hov = t.hover;
+        let hov = tokens.hover;
         let count = self.settings.recent.len().min(LIMIT);
         let mut table = div()
             .flex()
             .flex_col()
             .rounded(px(6.0))
             .border_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .overflow_hidden();
         for (i, r) in self.settings.recent.iter().take(LIMIT).enumerate() {
             let path = r.path.clone();
@@ -117,7 +120,9 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(10.0))
-                    .when(i + 1 < count, |d| d.border_b_1().border_color(t.hairline))
+                    .when(i + 1 < count, |d| {
+                        d.border_b_1().border_color(tokens.hairline)
+                    })
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_path(&path, cx)))
@@ -143,8 +148,16 @@ impl Workspace {
                                     .flex()
                                     .items_center()
                                     .rounded(px(3.0))
-                                    .bg(if foreign { t.accent_wash } else { t.raised })
-                                    .text_color(if foreign { t.accent_text } else { t.text_muted })
+                                    .bg(if foreign {
+                                        tokens.accent_wash
+                                    } else {
+                                        tokens.raised
+                                    })
+                                    .text_color(if foreign {
+                                        tokens.accent_text
+                                    } else {
+                                        tokens.text_muted
+                                    })
                                     .text_size(px(10.5))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .whitespace_nowrap()
@@ -167,7 +180,7 @@ impl Workspace {
                             .text_ellipsis()
                             .whitespace_nowrap()
                             .text_size(px(11.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(dir)),
                     )
                     .child(
@@ -177,7 +190,7 @@ impl Workspace {
                             .flex()
                             .justify_end()
                             .text_size(px(11.5))
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(modified(&r.path, now))),
                     ),
             );

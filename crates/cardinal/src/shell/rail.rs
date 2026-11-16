@@ -62,14 +62,14 @@ impl Entry {
 }
 
 /// A small heading over a group of entries in the open rail.
-fn group_heading(t: &Tokens, text: &'static str, first: bool) -> gpui::Div {
+fn group_heading(tokens: &Tokens, text: &'static str, first: bool) -> gpui::Div {
     div()
         .px(px(8.0))
         .pt(px(if first { 2.0 } else { 10.0 }))
         .pb(px(4.0))
         .text_size(px(10.5))
         .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(t.text_faint)
+        .text_color(tokens.text_faint)
         .child(text)
 }
 
@@ -106,7 +106,7 @@ impl Workspace {
     /// One clickable entry of the rail, drawn as `look`.
     fn rail_entry(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         entry: Entry,
         i: usize,
         look: Look,
@@ -117,8 +117,12 @@ impl Workspace {
             Entry::Organize | Entry::Picture => false,
             Entry::Drawer(d) => self.shown_drawer() == Some(d),
         };
-        let color = if active { t.accent_text } else { t.text_muted };
-        let hov = t.hover;
+        let color = if active {
+            tokens.accent_text
+        } else {
+            tokens.text_muted
+        };
+        let hov = tokens.hover;
         let size = 18.0;
         let glyph = match entry {
             Entry::Tool(tool) => gpui::canvas(
@@ -155,7 +159,7 @@ impl Workspace {
             .items_center()
             .rounded(px(6.0))
             .cursor_pointer()
-            .when(active, |d| d.bg(t.accent_wash))
+            .when(active, |d| d.bg(tokens.accent_wash))
             .when(!active, |d| d.hover(move |s| s.bg(hov)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 match entry {
@@ -186,7 +190,11 @@ impl Workspace {
                         .min_w(px(0.0))
                         .truncate()
                         .text_size(px(12.5))
-                        .text_color(if active { t.accent_text } else { t.text })
+                        .text_color(if active {
+                            tokens.accent_text
+                        } else {
+                            tokens.text
+                        })
                         .child(entry.label()),
                 )
                 .when(!entry.key().is_empty(), |d| {
@@ -199,9 +207,9 @@ impl Workspace {
                             .items_center()
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(t.hairline)
+                            .border_color(tokens.hairline)
                             .text_size(px(10.5))
-                            .text_color(t.text_faint)
+                            .text_color(tokens.text_faint)
                             .child(entry.key()),
                     )
                 }),
@@ -212,7 +220,11 @@ impl Workspace {
     /// the bottom.
     ///
     /// Compact shows icons; Wide adds names, shortcuts and group headings.
-    pub(crate) fn render_rail(&mut self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_rail(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let kind = self
             .doc()
             .map(|d| d.diagram.kind)
@@ -245,7 +257,7 @@ impl Workspace {
             list.iter()
                 .map(|e| {
                     n += 1;
-                    this.rail_entry(t, *e, n, look, cx)
+                    this.rail_entry(tokens, *e, n, look, cx)
                 })
                 .collect::<Vec<_>>()
         };
@@ -255,7 +267,7 @@ impl Workspace {
                 .h(px(1.0))
                 .my(px(4.0))
                 .flex_none()
-                .bg(t.hairline)
+                .bg(tokens.hairline)
         };
         let body = div()
             .id("rail-tools")
@@ -280,17 +292,17 @@ impl Workspace {
             RailMode::Wide => body
                 .w_full()
                 .px(px(8.0))
-                .child(group_heading(t, tr!("shell.tools_navigate"), true))
+                .child(group_heading(tokens, tr!("shell.tools_navigate"), true))
                 .children(entries(&nav, Look::Row, self, cx))
-                .child(group_heading(t, tr!("shell.tools_elements"), false))
+                .child(group_heading(tokens, tr!("shell.tools_elements"), false))
                 .children(entries(&elements, Look::Row, self, cx))
-                .child(group_heading(t, tr!("shell.tools_connect"), false))
+                .child(group_heading(tokens, tr!("shell.tools_connect"), false))
                 .children(entries(&connect, Look::Row, self, cx))
                 .when(!diagram.is_empty(), |d| {
-                    d.child(group_heading(t, tr!("shell.tools_diagram"), false))
+                    d.child(group_heading(tokens, tr!("shell.tools_diagram"), false))
                 })
                 .children(entries(diagram, Look::Row, self, cx))
-                .child(group_heading(t, tr!("shell.tools_add"), false))
+                .child(group_heading(tokens, tr!("shell.tools_add"), false))
                 .children(entries(&add, Look::Row, self, cx)),
         };
         let (icon, tip) = match mode {
@@ -303,11 +315,11 @@ impl Workspace {
                 tr!("shell.tools_collapse"),
             ),
         };
-        let names = crate::ui::icon_button(t, "rail-names", icon, false)
+        let names = crate::ui::icon_button(tokens, "rail-names", icon, false)
             .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
         let settings = crate::ui::icon_button(
-            t,
+            tokens,
             "rail-settings",
             gpui_kit_assets::IconName::Settings,
             false,
@@ -337,9 +349,9 @@ impl Workspace {
             .flex_col()
             .when(compact, |d| d.items_center())
             .pt(px(8.0))
-            .bg(t.chrome)
+            .bg(tokens.chrome)
             .border_r_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(body)
             .child(footer)
     }

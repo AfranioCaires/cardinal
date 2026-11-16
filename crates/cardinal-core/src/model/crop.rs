@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn the_whole_image_lies_around_what_is_shown() {
-        let c = Crop {
+        let crop = Crop {
             x: 50.0,
             y: 0.0,
             w: 100.0,
@@ -81,11 +81,11 @@ mod tests {
             natural_w: 200.0,
             natural_h: 100.0,
         };
-        let whole = c.whole(Rect::new(10.0, 10.0, 50.0, 50.0));
+        let whole = crop.whole(Rect::new(10.0, 10.0, 50.0, 50.0));
         assert_eq!(whole, Rect::new(-15.0, 10.0, 100.0, 50.0));
-        let back = c.showing(Rect::new(10.0, 10.0, 50.0, 50.0), whole);
-        assert_eq!(back, c);
-        let wider = c.showing(Rect::new(-40.0, 10.0, 200.0, 50.0), whole);
+        let back = crop.showing(Rect::new(10.0, 10.0, 50.0, 50.0), whole);
+        assert_eq!(back, crop);
+        let wider = crop.showing(Rect::new(-40.0, 10.0, 200.0, 50.0), whole);
         assert_eq!((wider.x, wider.w), (0.0, 200.0));
         assert!(wider.is_whole());
     }

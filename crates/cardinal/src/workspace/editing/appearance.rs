@@ -17,8 +17,8 @@ impl Workspace {
     }
 
     pub fn set_family(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let a = self.theme.appearance.with_family(id);
-        self.set_appearance(a, window, cx);
+        let appearance = self.theme.appearance.with_family(id);
+        self.set_appearance(appearance, window, cx);
     }
 
     pub fn set_mode(
@@ -27,19 +27,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let a = crate::themes::Appearance {
+        let appearance = crate::themes::Appearance {
             mode,
             ..self.theme.appearance.clone()
         };
-        self.set_appearance(a, window, cx);
+        self.set_appearance(appearance, window, cx);
     }
 
     pub fn set_accent(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
-        let a = crate::themes::Appearance {
+        let appearance = crate::themes::Appearance {
             accent: id,
             ..self.theme.appearance.clone()
         };
-        self.set_appearance(a, window, cx);
+        self.set_appearance(appearance, window, cx);
     }
 
     /// Resolves and applies `a`; the choice is saved only when it differs from the current one.

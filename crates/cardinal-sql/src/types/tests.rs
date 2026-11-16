@@ -2,8 +2,8 @@ use super::*;
 use crate::{Dialect, Severity};
 use Dialect::*;
 
-fn r(t: &str, d: Dialect) -> String {
-    SqlType::parse(t).render(d)
+fn r(text: &str, dialect: Dialect) -> String {
+    SqlType::parse(text).render(dialect)
 }
 
 #[test]

@@ -15,14 +15,20 @@ pub enum Bend {
 }
 
 /// The line's ends and its bends: the drawn first and last points with the stored bends between them.
-fn control(d: &Diagram, e: &Element) -> Vec<Point> {
-    let Some(l) = e.line() else { return Vec::new() };
-    let route = layout::route(d, e);
+fn control(diagram: &Diagram, element: &Element) -> Vec<Point> {
+    let Some(line) = element.line() else {
+        return Vec::new();
+    };
+    let route = layout::route(diagram, element);
     let (Some(first), Some(last)) = (route.first(), route.last()) else {
         return Vec::new();
     };
-    let n = l.points.len();
-    let via = if n > 2 { &l.points[1..n - 1] } else { &[][..] };
+    let n = line.points.len();
+    let via = if n > 2 {
+        &line.points[1..n - 1]
+    } else {
+        &[][..]
+    };
     let mut pts = vec![*first];
     pts.extend_from_slice(via);
     pts.push(*last);
@@ -31,10 +37,11 @@ fn control(d: &Diagram, e: &Element) -> Vec<Point> {
 
 /// Where the bend handles of `e` sit, each with what dragging it does. On a curve drawn through its bends, as on
 /// Excalidraw boards, the handles that add a bend sit on the curve halfway between two bends.
-pub fn handles(d: &Diagram, e: &Element) -> Vec<(Point, Bend)> {
-    let pts = control(d, e);
-    let through = d.kind.spec().whiteboard
-        && e.line()
+pub fn handles(diagram: &Diagram, element: &Element) -> Vec<(Point, Bend)> {
+    let pts = control(diagram, element);
+    let through = diagram.kind.spec().whiteboard
+        && element
+            .line()
             .is_some_and(|l| l.bends == cardinal_core::Bends::Curved);
     let mut out = Vec::new();
     for (i, w) in pts.windows(2).enumerate() {
@@ -55,12 +62,12 @@ impl Workspace {
         if doc.selection.len() != 1 || self.tool != Tool::Select {
             return None;
         }
-        let e = doc.diagram.get(doc.selection[0])?;
-        let routed = cardinal_core::route::lookup(&doc.diagram, e).is_some()
-            || cardinal_core::uml::message_route(&doc.diagram, e).is_some();
-        let freehand = cardinal_core::extra::freehand(&e.extra);
-        (e.line().is_some() && !routed && !freehand && doc.diagram.pickable(e))
-            .then_some((&doc.diagram, e))
+        let element = doc.diagram.get(doc.selection[0])?;
+        let routed = cardinal_core::route::lookup(&doc.diagram, element).is_some()
+            || cardinal_core::uml::message_route(&doc.diagram, element).is_some();
+        let freehand = cardinal_core::extra::freehand(&element.extra);
+        (element.line().is_some() && !routed && !freehand && doc.diagram.pickable(element))
+            .then_some((&doc.diagram, element))
     }
 
     /// Bend handles to draw for the selection.
@@ -71,14 +78,14 @@ impl Workspace {
     }
 
     /// The bend handle under `p`, within 6 pixels.
-    pub(crate) fn bend_at(&self, p: Point) -> Option<(ElementId, Bend)> {
-        let (d, e) = self.bendable()?;
+    pub(crate) fn bend_at(&self, point: Point) -> Option<(ElementId, Bend)> {
+        let (diagram, element) = self.bendable()?;
         let zoom = self.doc()?.zoom;
         let tol = 6.0 / zoom;
-        handles(d, e)
+        handles(diagram, element)
             .into_iter()
-            .find(|(h, _)| (h.x - p.x).abs() <= tol && (h.y - p.y).abs() <= tol)
-            .map(|(_, b)| (e.id, b))
+            .find(|(h, _)| (h.x - point.x).abs() <= tol && (h.y - point.y).abs() <= tol)
+            .map(|(_, b)| (element.id, b))
     }
 
     /// Starts dragging bend `bend` of line `id`, or removes the bend on a double click.
@@ -87,9 +94,9 @@ impl Workspace {
             if double {
                 let Some(doc) = self.doc_mut() else { return };
                 doc.edit(tr!("canvas.edit.remove_bend"), |d| {
-                    if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-                        l.points.remove(i);
-                        l.smart = l.points.len() <= 2;
+                    if let Some(line) = d.get_mut(id).and_then(|e| e.line_mut()) {
+                        line.points.remove(i);
+                        line.smart = line.points.len() <= 2;
                     }
                 });
                 return;
@@ -129,7 +136,7 @@ impl Workspace {
         };
         l.smart = false;
         let snap = 6.0 / zoom;
-        let mut q = p;
+        let mut point = p;
         let last = l.points.len() - 1;
         // The stored ends of an attached line can be stale, so the drawn ends stand in for them.
         let near = |n: usize| match n {
@@ -138,14 +145,14 @@ impl Workspace {
             n => l.points.get(n).copied(),
         };
         for n in [near(i - 1), near(i + 1)].into_iter().flatten() {
-            if (n.x - q.x).abs() <= snap {
-                q.x = n.x;
+            if (n.x - point.x).abs() <= snap {
+                point.x = n.x;
             }
-            if (n.y - q.y).abs() <= snap {
-                q.y = n.y;
+            if (n.y - point.y).abs() <= snap {
+                point.y = n.y;
             }
         }
-        l.points[i] = q;
+        l.points[i] = point;
         doc.touch();
         self.drag = Drag::Bend {
             id,

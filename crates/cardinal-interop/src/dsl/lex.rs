@@ -144,12 +144,12 @@ pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<ParseError>) {
             continue;
         }
         if is_ident_char(c) {
-            let mut s = String::new();
+            let mut text = String::new();
             while i < chars.len() && is_ident_char(chars[i]) {
-                s.push(chars[i]);
+                text.push(chars[i]);
                 bump!();
             }
-            push(&mut out, Tok::Ident(s));
+            push(&mut out, Tok::Ident(text));
             continue;
         }
         let tok = match c {

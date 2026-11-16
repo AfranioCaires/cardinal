@@ -48,8 +48,8 @@ pub(super) fn scalar_type(ty: &str, dialect: Dialect) -> String {
 }
 
 /// SQL type of a native attribute such as `@db.VarChar(50)`, giving `VARCHAR(50)`; unsigned variants become `INT UNSIGNED` and so on.
-pub(super) fn native_type(a: &Attr) -> String {
-    let base = a.name.trim_start_matches("db.");
+pub(super) fn native_type(attr: &Attr) -> String {
+    let base = attr.name.trim_start_matches("db.");
     let up = match base {
         "DoublePrecision" => "DOUBLE PRECISION".to_string(),
         "UnsignedInt" => "INT UNSIGNED".to_string(),
@@ -59,10 +59,10 @@ pub(super) fn native_type(a: &Attr) -> String {
         "UnsignedMediumInt" => "MEDIUMINT UNSIGNED".to_string(),
         other => other.to_uppercase(),
     };
-    if a.args.is_empty() {
+    if attr.args.is_empty() {
         up
     } else {
-        let args: Vec<String> = a.args.iter().map(|x| x.value.clone()).collect();
+        let args: Vec<String> = attr.args.iter().map(|x| x.value.clone()).collect();
         if let Some(rest) = up.strip_suffix(" UNSIGNED") {
             format!("{rest}({}) UNSIGNED", args.join(","))
         } else {
@@ -72,8 +72,8 @@ pub(super) fn native_type(a: &Attr) -> String {
 }
 
 /// SQL action for a Prisma `onDelete` / `onUpdate` value. `NoAction`, being the default, and anything unknown give an empty string.
-pub(super) fn referential(v: &str) -> String {
-    match v.trim() {
+pub(super) fn referential(text: &str) -> String {
+    match text.trim() {
         "Cascade" => "CASCADE",
         "Restrict" => "RESTRICT",
         "NoAction" => "",

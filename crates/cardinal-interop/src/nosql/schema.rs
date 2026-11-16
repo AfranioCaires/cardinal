@@ -17,18 +17,21 @@ enum Vocab {
 }
 
 /// The collections of `d`, in drawing order.
-fn collections(d: &Diagram) -> impl Iterator<Item = (&Element, &Table)> {
-    d.elements.iter().filter_map(|e| e.table().map(|t| (e, t)))
+fn collections(diagram: &Diagram) -> impl Iterator<Item = (&Element, &Table)> {
+    diagram
+        .elements
+        .iter()
+        .filter_map(|e| e.table().map(|t| (e, t)))
 }
 
 /// A JSON Schema of every collection of `d`: the schema itself when there is one collection, otherwise one entry
 /// per collection under `$defs`.
-pub fn json_schema(d: &Diagram) -> String {
-    let schemas: Vec<(String, Json)> = collections(d)
+pub fn json_schema(diagram: &Diagram) -> String {
+    let schemas: Vec<(String, Json)> = collections(diagram)
         .map(|(e, t)| {
             (
                 e.text.clone(),
-                object_schema(d, t, 0, t.fields.len(), Vocab::Json, 0),
+                object_schema(diagram, t, 0, t.fields.len(), Vocab::Json, 0),
             )
         })
         .collect();
@@ -49,15 +52,15 @@ pub fn json_schema(d: &Diagram) -> String {
 }
 
 /// A `mongosh` script creating every collection of `d` with a `$jsonSchema` validator.
-pub fn mongo_validators(d: &Diagram) -> String {
+pub fn mongo_validators(diagram: &Diagram) -> String {
     let mut out = format!(
         "// {}\n",
-        tr!("interop.nosql.validator_header", name = d.name)
+        tr!("interop.nosql.validator_header", name = diagram.name)
     );
-    for (e, t) in collections(d) {
-        let schema = object_schema(d, t, 0, t.fields.len(), Vocab::Bson, 0);
+    for (element, table) in collections(diagram) {
+        let schema = object_schema(diagram, table, 0, table.fields.len(), Vocab::Bson, 0);
         let body = Json::obj([("validator", Json::obj([("$jsonSchema", schema)]))]);
-        let name = serde_json::to_string(&e.text).unwrap_or_default();
+        let name = serde_json::to_string(&element.text).unwrap_or_default();
         out.push_str(&format!(
             "\ndb.createCollection({name}, {});\n",
             body.pretty()
@@ -69,25 +72,28 @@ pub fn mongo_validators(d: &Diagram) -> String {
 /// The object schema of the fields of `t` from `from` to before `to` that sit at depth `depth`, each with what is
 /// nested under it.
 fn object_schema(
-    d: &Diagram,
-    t: &Table,
+    diagram: &Diagram,
+    table: &Table,
     from: usize,
     to: usize,
     vocab: Vocab,
     embeds: usize,
 ) -> Json {
-    let depth = t.fields.get(from).map_or(0, |f| f.depth);
+    let depth = table.fields.get(from).map_or(0, |f| f.depth);
     let mut props = Vec::new();
     let mut required = Vec::new();
     let mut i = from;
     while i < to {
-        let f = &t.fields[i];
-        let end = subtree_end(&t.fields, i);
-        if f.depth == depth && !f.separator {
-            if f.primary_key {
-                required.push(Json::str(f.name.clone()));
+        let field = &table.fields[i];
+        let end = subtree_end(&table.fields, i);
+        if field.depth == depth && !field.separator {
+            if field.primary_key {
+                required.push(Json::str(field.name.clone()));
             }
-            props.push((f.name.clone(), field_schema(d, t, i, end, vocab, embeds)));
+            props.push((
+                field.name.clone(),
+                field_schema(diagram, table, i, end, vocab, embeds),
+            ));
         }
         i = end + 1;
     }
@@ -100,38 +106,45 @@ fn object_schema(
 }
 
 /// The collection field `i` of `t` stands for through a foreign key, if any.
-fn target<'a>(d: &'a Diagram, t: &Table, i: usize) -> Option<(ElementId, &'a Element)> {
-    let c = t
+fn target<'a>(diagram: &'a Diagram, table: &Table, i: usize) -> Option<(ElementId, &'a Element)> {
+    let constraint = table
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey && c.fields.first() == Some(&i))?;
-    let id = c.references?;
-    d.get(id).map(|e| (id, e))
+    let id = constraint.references?;
+    diagram.get(id).map(|e| (id, e))
 }
 
 /// The schema of field `i` of `t`, whose nested fields end at `end`.
-fn field_schema(d: &Diagram, t: &Table, i: usize, end: usize, vocab: Vocab, embeds: usize) -> Json {
-    let f = &t.fields[i];
-    let referenced = target(d, t, i);
-    if nests(&f.data_type) && end > i {
-        let inner = object_schema(d, t, i + 1, end + 1, vocab, embeds);
-        return wrap_array(&f.data_type, inner, vocab);
+fn field_schema(
+    diagram: &Diagram,
+    table: &Table,
+    i: usize,
+    end: usize,
+    vocab: Vocab,
+    embeds: usize,
+) -> Json {
+    let field = &table.fields[i];
+    let referenced = target(diagram, table, i);
+    if nests(&field.data_type) && end > i {
+        let inner = object_schema(diagram, table, i + 1, end + 1, vocab, embeds);
+        return wrap_array(&field.data_type, inner, vocab);
     }
     let embedded = referenced
-        .filter(|_| nests(&f.data_type) && embeds < MAX_EMBED)
+        .filter(|_| nests(&field.data_type) && embeds < MAX_EMBED)
         .and_then(|(_, e)| e.table());
     if let Some(et) = embedded {
-        let inner = object_schema(d, et, 0, et.fields.len(), vocab, embeds + 1);
-        return wrap_array(&f.data_type, inner, vocab);
+        let inner = object_schema(diagram, et, 0, et.fields.len(), vocab, embeds + 1);
+        return wrap_array(&field.data_type, inner, vocab);
     }
-    let mut s = scalar(&f.data_type, vocab);
-    if let (Some((_, e)), Json::Obj(kv)) = (referenced, &mut s) {
+    let mut json = scalar(&field.data_type, vocab);
+    if let (Some((_, element)), Json::Obj(kv)) = (referenced, &mut json) {
         kv.push((
             "description".to_string(),
-            Json::Str(tr!("interop.nosql.references", name = e.text).to_string()),
+            Json::Str(tr!("interop.nosql.references", name = element.text)),
         ));
     }
-    s
+    json
 }
 
 /// `inner` as is for an object field, or as the items of an array field.

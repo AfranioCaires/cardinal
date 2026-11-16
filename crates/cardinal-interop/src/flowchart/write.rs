@@ -15,11 +15,11 @@ const OPS: [[&str; 3]; 2] = [["---", "-->", "<-->"], ["-.-", "-.->", "<-.->"]];
 /// containers become `subgraph` blocks holding their members. Lines whose two ends are nodes
 /// become edges, dashed or solid, with their arrowheads and label. Positions and styles are not
 /// written; [`super::apply_flowchart`] keeps them when the text is read back.
-pub fn flowchart(d: &Diagram) -> String {
-    let ids: HashMap<ElementId, String> = mermaid_ids(d).into_iter().collect();
-    let holders = holders(d);
-    let mut out = mermaid_title(&d.name);
-    let nodes: Vec<&Element> = d.elements.iter().filter(|e| emitted(e)).collect();
+pub fn flowchart(diagram: &Diagram) -> String {
+    let ids: HashMap<ElementId, String> = mermaid_ids(diagram).into_iter().collect();
+    let holders = holders(diagram);
+    let mut out = mermaid_title(&diagram.name);
+    let nodes: Vec<&Element> = diagram.elements.iter().filter(|e| emitted(e)).collect();
     let tall = nodes
         .iter()
         .map(|e| e.bounds)
@@ -28,16 +28,16 @@ pub fn flowchart(d: &Diagram) -> String {
     out.push_str(["flowchart LR\n", "flowchart TD\n"][tall as usize]);
     let parent: HashMap<ElementId, Option<ElementId>> = nodes
         .iter()
-        .map(|e| (e.id, holder_of(d, e.id, &holders)))
+        .map(|e| (e.id, holder_of(diagram, e.id, &holders)))
         .collect();
-    let w = Writer {
+    let writer = Writer {
         nodes: &nodes,
         ids: &ids,
         parent: &parent,
         holders: &holders,
     };
-    w.block(None, 1, &mut out);
-    for e in edges(d, &ids) {
+    writer.block(None, 1, &mut out);
+    for e in edges(diagram, &ids) {
         let op = OPS[e.dashed as usize][e.head as usize + e.tail as usize];
         let label = if e.label.is_empty() {
             String::new()
@@ -67,12 +67,12 @@ impl Writer<'_> {
         for e in self.nodes.iter().filter(|e| self.parent[&e.id] == owner) {
             let id = &self.ids[&e.id];
             if !self.holders.contains(&e.id) {
-                let f = &FORMS[form_of(e)];
+                let form = &FORMS[form_of(e)];
                 out.push_str(&format!(
                     "{pad}{id}{}{}{}\n",
-                    f.open,
+                    form.open,
                     label(&e.text),
-                    f.close
+                    form.close
                 ));
                 continue;
             }

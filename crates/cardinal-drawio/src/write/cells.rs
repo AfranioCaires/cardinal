@@ -9,22 +9,22 @@ use crate::style::{num, StyleMap};
 use crate::xml::Node;
 
 /// The cells for one element: a vertex, or an edge followed by its label cells.
-pub(super) fn element(ctx: &mut Ctx<'_>, e: &Element) -> Vec<Node> {
-    let id = ctx.ids[&e.id].clone();
-    let parent = ctx.parent_of(e);
-    let routed = ctx.d.kind.spec().routing == cardinal_core::kinds::Routing::Tables;
-    let style = styles::style_for(e, routed);
-    match e.line() {
-        Some(l) => edge(ctx, e, l, &id, &parent, &style),
-        None => vec![vertex(ctx, e, &id, &parent, &style)],
+pub(super) fn element(ctx: &mut Ctx<'_>, element: &Element) -> Vec<Node> {
+    let id = ctx.ids[&element.id].clone();
+    let parent = ctx.parent_of(element);
+    let routed = ctx.diagram.kind.spec().routing == cardinal_core::kinds::Routing::Tables;
+    let style = styles::style_for(element, routed);
+    match element.line() {
+        Some(l) => edge(ctx, element, l, &id, &parent, &style),
+        None => vec![vertex(ctx, element, &id, &parent, &style)],
     }
 }
 
 /// The label value to write: the preserved HTML when it still reads as `text` with the same stretches, the
 /// stretches of `text` as HTML, or `text` itself.
-fn value(e: &Element, text: &str, html: bool) -> String {
-    let spans = e.rich.as_ref().map_or(&[][..], |r| r.spans_for(text));
-    if let Some(raw) = e.extra.get(keys::VALUE_HTML) {
+fn value(element: &Element, text: &str, html: bool) -> String {
+    let spans = element.rich.as_ref().map_or(&[][..], |r| r.spans_for(text));
+    if let Some(raw) = element.extra.get(keys::VALUE_HTML) {
         let same_spans = spans.is_empty() || html_to_rich(raw).1 == spans;
         if html_to_text(raw) == text && same_spans {
             return raw.clone();
@@ -40,19 +40,20 @@ fn value(e: &Element, text: &str, html: bool) -> String {
 }
 
 /// Cell attributes in draw.io order, then the preserved unmodeled ones.
-fn cell(e: &Element, attrs: &[(&str, String)]) -> Node {
-    let mut c = Node::new("mxCell");
+fn cell(element: &Element, attrs: &[(&str, String)]) -> Node {
+    let mut node = Node::new("mxCell");
     for (k, v) in attrs {
-        c.set(k, v.as_str());
+        node.set(k, v.as_str());
     }
-    for (k, v) in prefixed(e, keys::CELL_ATTR) {
-        c.set(k, v);
+    for (k, text) in prefixed(element, keys::CELL_ATTR) {
+        node.set(k, text);
     }
-    c
+    node
 }
 
-fn prefixed<'e>(e: &'e Element, prefix: &'e str) -> impl Iterator<Item = (&'e str, &'e str)> {
-    e.extra
+fn prefixed<'e>(element: &'e Element, prefix: &'e str) -> impl Iterator<Item = (&'e str, &'e str)> {
+    element
+        .extra
         .iter()
         .filter_map(move |(k, v)| Some((k.strip_prefix(prefix)?, v.as_str())))
 }
@@ -60,71 +61,71 @@ fn prefixed<'e>(e: &'e Element, prefix: &'e str) -> impl Iterator<Item = (&'e st
 /// Puts `id` and `value` on the cell, or on a `<UserObject>`/`<object>` wrapper when the element had one.
 fn wrap(e: &Element, id: &str, value: String, mut c: Node) -> Node {
     // draw.io keeps links on a wrapper, so a linked element that had none gets one.
-    let linked = Some("UserObject").filter(|_| !e.link.is_empty());
+    let linked = (!e.link.is_empty()).then_some("UserObject");
     let Some(tag) = e.extra.get(keys::WRAPPER).map(String::as_str).or(linked) else {
         let mut attrs = vec![("id".to_string(), id.to_string()), ("value".into(), value)];
         attrs.append(&mut c.attrs);
         c.attrs = attrs;
         return c;
     };
-    let mut w = Node::new(tag).with("label", value);
-    for (k, v) in prefixed(e, keys::WRAPPER_ATTR) {
-        w.set(k, v);
+    let mut node = Node::new(tag).with("label", value);
+    for (k, text) in prefixed(e, keys::WRAPPER_ATTR) {
+        node.set(k, text);
     }
     if !e.link.is_empty() {
-        w.set("link", e.link.as_str());
+        node.set("link", e.link.as_str());
     }
-    w.set("id", id);
-    w.children.push(c);
-    w
+    node.set("id", id);
+    node.children.push(c);
+    node
 }
 
-fn geometry(e: &Element) -> Node {
-    let mut g = Node::new("mxGeometry");
-    for (k, v) in prefixed(e, keys::GEOMETRY_ATTR) {
-        g.set(k, v);
+fn geometry(element: &Element) -> Node {
+    let mut node = Node::new("mxGeometry");
+    for (k, text) in prefixed(element, keys::GEOMETRY_ATTR) {
+        node.set(k, text);
     }
-    g.set("as", "geometry");
-    g
+    node.set("as", "geometry");
+    node
 }
 
-fn point(name: Option<&str>, p: Point, o: Point) -> Node {
-    let mut n = Node::new("mxPoint")
-        .with("x", num(p.x - o.x))
-        .with("y", num(p.y - o.y));
+fn point(name: Option<&str>, p: Point, point: Point) -> Node {
+    let mut node = Node::new("mxPoint")
+        .with("x", num(p.x - point.x))
+        .with("y", num(p.y - point.y));
     if let Some(name) = name {
-        n.set("as", name);
+        node.set("as", name);
     }
-    n
+    node
 }
 
-fn vertex(ctx: &Ctx<'_>, e: &Element, id: &str, parent: &str, style: &StyleMap) -> Node {
+fn vertex(ctx: &Ctx<'_>, element: &Element, id: &str, parent: &str, style: &StyleMap) -> Node {
     let html = style.flag("html");
-    let text = cardinal_core::codec::flat_text(e, Some(cardinal_core::uml::SEPARATOR));
+    let text = cardinal_core::codec::flat_text(element, Some(cardinal_core::uml::SEPARATOR));
     let mut c = cell(
-        e,
+        element,
         &[
-            ("style", styles::text(e, style)),
+            ("style", styles::text(element, style)),
             ("vertex", "1".into()),
             ("parent", parent.into()),
         ],
     );
-    let b = e.bounds;
-    let mut g = geometry(e);
+    let b = element.bounds;
+    let mut node = geometry(element);
     let relative_frame = ctx
         .frame_bounds(parent)
-        .filter(|f| g.attr("relative") == Some("1") && f.w > 0.0 && f.h > 0.0);
+        .filter(|f| node.attr("relative") == Some("1") && f.w > 0.0 && f.h > 0.0);
     let (x, y) = match relative_frame {
         Some(f) => {
-            let off = offset(e);
-            g.children
+            let off = offset(element);
+            node.children
                 .push(point(Some("offset"), off, Point::default()));
             ((b.x - f.x - off.x) / f.w, (b.y - f.y - off.y) / f.h)
         }
         None => {
-            g.unset("relative");
-            let o = ctx.origin(parent);
-            (b.x - o.x, b.y - o.y)
+            node.unset("relative");
+            let point = ctx.origin(parent);
+            (b.x - point.x, b.y - point.y)
         }
     };
     let mut bounds = vec![("x", num(x)), ("y", num(y))];
@@ -134,16 +135,17 @@ fn vertex(ctx: &Ctx<'_>, e: &Element, id: &str, parent: &str, style: &StyleMap) 
         .filter(|(k, v)| v != "0" || k.starts_with('w') || k.starts_with('h'))
         .map(|(k, v)| (k.to_string(), v))
         .collect();
-    attrs.append(&mut g.attrs);
-    g.attrs = attrs;
-    g.children
-        .extend(fragments(e.extra.get(keys::GEOMETRY_XML)));
-    c.children.push(g);
-    wrap(e, id, value(e, &text, html), c)
+    attrs.append(&mut node.attrs);
+    node.attrs = attrs;
+    node.children
+        .extend(fragments(element.extra.get(keys::GEOMETRY_XML)));
+    c.children.push(node);
+    wrap(element, id, value(element, &text, html), c)
 }
 
-fn offset(e: &Element) -> Point {
-    e.extra
+fn offset(element: &Element) -> Point {
+    element
+        .extra
         .get(keys::OFFSET)
         .and_then(|s| s.split_once(','))
         .and_then(|(x, y)| Some(Point::new(x.parse().ok()?, y.parse().ok()?)))
@@ -152,8 +154,8 @@ fn offset(e: &Element) -> Point {
 
 fn edge(
     ctx: &mut Ctx<'_>,
-    e: &Element,
-    l: &Line,
+    element: &Element,
+    line: &Line,
     id: &str,
     parent: &str,
     style: &StyleMap,
@@ -161,63 +163,69 @@ fn edge(
     let html = style.flag("html");
     let end_id = |el: Option<cardinal_core::ElementId>, key: &str| {
         el.and_then(|x| ctx.ids.get(&x).cloned()).or_else(|| {
-            e.extra
+            element
+                .extra
                 .get(key)
                 .filter(|k| ctx.exists(k) && k.as_str() != id)
                 .cloned()
         })
     };
-    let source = end_id(l.a.element, keys::SOURCE);
-    let target = end_id(l.b.element, keys::TARGET);
+    let source = end_id(line.a.element, keys::SOURCE);
+    let target = end_id(line.line_end.element, keys::TARGET);
     let mut attrs = vec![
-        ("style", styles::text(e, style)),
+        ("style", styles::text(element, style)),
         ("edge", "1".to_string()),
         ("parent", parent.to_string()),
     ];
     attrs.extend(source.clone().map(|s| ("source", s)));
     attrs.extend(target.clone().map(|t| ("target", t)));
-    let mut c = cell(e, &attrs);
+    let mut c = cell(element, &attrs);
 
     let o = ctx.origin(parent);
-    let mut g = geometry(e);
-    g.set("relative", "1");
-    if let (None, Some(p)) = (&source, l.points.first()) {
-        g.children.push(point(Some("sourcePoint"), *p, o));
+    let mut node = geometry(element);
+    node.set("relative", "1");
+    if let (None, Some(p)) = (&source, line.points.first()) {
+        node.children.push(point(Some("sourcePoint"), *p, o));
     }
-    if let (None, Some(p)) = (&target, l.points.last()) {
-        g.children.push(point(Some("targetPoint"), *p, o));
+    if let (None, Some(p)) = (&target, line.points.last()) {
+        node.children.push(point(Some("targetPoint"), *p, o));
     }
-    if !l.smart && l.points.len() > 2 {
+    if !line.smart && line.points.len() > 2 {
         let mut arr = Node::new("Array").with("as", "points");
-        let inner = &l.points[1..l.points.len() - 1];
+        let inner = &line.points[1..line.points.len() - 1];
         arr.children
             .extend(inner.iter().map(|p| point(None, *p, o)));
-        g.children.push(arr);
+        node.children.push(arr);
     }
-    g.children
-        .extend(fragments(e.extra.get(keys::GEOMETRY_XML)));
-    c.children.push(g);
+    node.children
+        .extend(fragments(element.extra.get(keys::GEOMETRY_XML)));
+    c.children.push(node);
 
-    let middle_cell = e.extra.contains_key(&format!("{}m", keys::LABEL_CELL));
+    let middle_cell = element
+        .extra
+        .contains_key(&format!("{}m", keys::LABEL_CELL));
     let own_text = if middle_cell {
         String::new()
     } else {
-        value(e, &e.text, html)
+        value(element, &element.text, html)
     };
-    let mut out = vec![wrap(e, id, own_text, c)];
-    let mut slots = vec![('a', l.a.label.as_str()), ('b', l.b.label.as_str())];
+    let mut out = vec![wrap(element, id, own_text, c)];
+    let mut slots = vec![
+        ('a', line.a.label.as_str()),
+        ('b', line.line_end.label.as_str()),
+    ];
     if middle_cell {
-        slots.push(('m', e.text.as_str()));
+        slots.push(('m', element.text.as_str()));
     }
     for (slot, text) in slots.into_iter().filter(|(_, t)| !t.is_empty()) {
-        out.push(label_cell(ctx, e, id, slot, text));
+        out.push(label_cell(ctx, element, id, slot, text));
     }
     out
 }
 
-fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &str) -> Node {
+fn label_cell(ctx: &mut Ctx<'_>, element: &Element, edge_id: &str, slot: char, text: &str) -> Node {
     let fallback = format!("{edge_id}-label-{slot}");
-    let raw = fragments(e.extra.get(&format!("{}{slot}", keys::LABEL_CELL)))
+    let raw = fragments(element.extra.get(&format!("{}{slot}", keys::LABEL_CELL)))
         .into_iter()
         .next();
     let Some(mut n) = raw else {
@@ -227,7 +235,7 @@ fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &
             .with("relative", "1")
             .with("as", "geometry");
         g.children.push(Node::new("mxPoint").with("as", "offset"));
-        let mut c = Node::new("mxCell")
+        let mut node = Node::new("mxCell")
             .with("id", id)
             .with("value", text_to_html(text))
             .with(
@@ -237,8 +245,8 @@ fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &
             .with("vertex", "1")
             .with("connectable", "0")
             .with("parent", edge_id);
-        c.children.push(g);
-        return c;
+        node.children.push(g);
+        return node;
     };
     let wanted = codec::cell_id(&n).to_string();
     let id = unique(&mut ctx.used, Some(wanted), fallback);
@@ -250,8 +258,8 @@ fn label_cell(ctx: &mut Ctx<'_>, e: &Element, edge_id: &str, slot: char, text: &
     let html = inner
         .as_ref()
         .is_some_and(|c| StyleMap::parse(c.attr("style").unwrap_or_default()).flag("html"));
-    if let Some(c) = inner {
-        c.set("parent", edge_id);
+    if let Some(node) = inner {
+        node.set("parent", edge_id);
     }
     let old = n.attr(value_key).unwrap_or_default().to_string();
     let reads = if html { html_to_text(&old) } else { old };

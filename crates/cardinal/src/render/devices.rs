@@ -67,8 +67,8 @@ const PRINTER: &[Unit] = &[
     (&[(0.32, 0.9), (0.6, 0.9)], false),
 ];
 
-fn lines(d: Device) -> &'static [Unit] {
-    match d {
+fn lines(device: Device) -> &'static [Unit] {
+    match device {
         Device::Switch => SWITCH,
         Device::Firewall => FIREWALL,
         Device::Server => SERVER,
@@ -81,8 +81,8 @@ fn lines(d: Device) -> &'static [Unit] {
 }
 
 /// Small solid dots of a device as center and radius in unit coordinates: ports, lights and buttons.
-fn dots(d: Device) -> &'static [(f32, f32, f32)] {
-    match d {
+fn dots(device: Device) -> &'static [(f32, f32, f32)] {
+    match device {
         Device::Switch => &[
             (0.14, 0.62, 0.05),
             (0.28, 0.62, 0.05),
@@ -99,23 +99,23 @@ fn dots(d: Device) -> &'static [(f32, f32, f32)] {
 }
 
 /// The strokes of device `d` filling `b`. Closed parts take the element's fill and dots the ink.
-pub fn parts(d: Device, b: Rect) -> Vec<Part> {
-    let at = |x: f32, y: f32| Point::new(b.x + x * b.w, b.y + y * b.h);
-    let mut out: Vec<Part> = lines(d)
+pub fn parts(device: Device, bounds: Rect) -> Vec<Part> {
+    let at = |x: f32, y: f32| Point::new(bounds.x + x * bounds.w, bounds.y + y * bounds.h);
+    let mut out: Vec<Part> = lines(device)
         .iter()
         .map(|(pts, closed)| part(pts.iter().map(|&(x, y)| at(x, y)).collect(), *closed, false))
         .collect();
-    let s = b.w.min(b.h);
-    for &(x, y, r) in dots(d) {
+    let s = bounds.w.min(bounds.h);
+    for &(x, y, r) in dots(device) {
         let c = at(x, y);
         out.push(part(ring(c, r * s, r * s, 0.0, TAU, 12), true, true));
     }
-    match d {
-        Device::Router => out.extend(router(b)),
+    match device {
+        Device::Router => out.extend(router(bounds)),
         Device::AccessPoint => out.extend((1..=3).map(|k| {
-            let c = at(0.5, 0.56);
+            let point = at(0.5, 0.56);
             let r = s * (0.13 + 0.12 * k as f32);
-            part(ring(c, r, r, PI * 1.2, PI * 1.8, 10), false, false)
+            part(ring(point, r, r, PI * 1.2, PI * 1.8, 10), false, false)
         })),
         _ => {}
     }
@@ -123,33 +123,33 @@ pub fn parts(d: Device, b: Rect) -> Vec<Part> {
 }
 
 /// A router: a flat drum whose top carries four arrows, two pointing in and two out.
-fn router(b: Rect) -> Vec<Part> {
-    let cap = b.h * 0.4;
-    let top = Rect::new(b.x, b.y, b.w, cap);
+fn router(bounds: Rect) -> Vec<Part> {
+    let cap = bounds.h * 0.4;
+    let top = Rect::new(bounds.x, bounds.y, bounds.w, cap);
     let mut side = vec![
-        Point::new(b.x, b.y + cap / 2.0),
-        Point::new(b.x, b.bottom() - cap / 2.0),
+        Point::new(bounds.x, bounds.y + cap / 2.0),
+        Point::new(bounds.x, bounds.bottom() - cap / 2.0),
     ];
     side.extend(ring(
-        Point::new(b.center().x, b.bottom() - cap / 2.0),
-        b.w / 2.0,
+        Point::new(bounds.center().x, bounds.bottom() - cap / 2.0),
+        bounds.w / 2.0,
         cap / 2.0,
         PI,
         0.0,
         16,
     ));
-    side.push(Point::new(b.right(), b.y + cap / 2.0));
+    side.push(Point::new(bounds.right(), bounds.y + cap / 2.0));
     let mut out = vec![
         part(side, true, false),
         part(super::glyphs::ellipse(top), true, false),
     ];
-    let c = top.center();
-    let (dx, dy) = (b.w * 0.2, cap * 0.32);
+    let point = top.center();
+    let (dx, dy) = (bounds.w * 0.2, cap * 0.32);
     let arrow = |from: Point, to: Point| {
         let (ux, uy) = (to.x - from.x, to.y - from.y);
         let n = (ux * ux + uy * uy).sqrt().max(0.01);
         let (ux, uy) = (ux / n, uy / n);
-        let h = (b.w * 0.06).min(5.0);
+        let h = (bounds.w * 0.06).min(5.0);
         vec![
             part(vec![from, to], false, false),
             part(
@@ -165,10 +165,22 @@ fn router(b: Rect) -> Vec<Part> {
     };
     let p = Point::new;
     for (from, to) in [
-        (p(c.x - dx * 0.3, c.y - dy * 0.3), p(c.x - dx, c.y - dy)),
-        (p(c.x + dx * 0.3, c.y + dy * 0.3), p(c.x + dx, c.y + dy)),
-        (p(c.x + dx, c.y - dy), p(c.x + dx * 0.3, c.y - dy * 0.3)),
-        (p(c.x - dx, c.y + dy), p(c.x - dx * 0.3, c.y + dy * 0.3)),
+        (
+            p(point.x - dx * 0.3, point.y - dy * 0.3),
+            p(point.x - dx, point.y - dy),
+        ),
+        (
+            p(point.x + dx * 0.3, point.y + dy * 0.3),
+            p(point.x + dx, point.y + dy),
+        ),
+        (
+            p(point.x + dx, point.y - dy),
+            p(point.x + dx * 0.3, point.y - dy * 0.3),
+        ),
+        (
+            p(point.x - dx, point.y + dy),
+            p(point.x - dx * 0.3, point.y + dy * 0.3),
+        ),
     ] {
         out.extend(arrow(from, to));
     }
@@ -176,11 +188,11 @@ fn router(b: Rect) -> Vec<Part> {
 }
 
 /// Points along the ellipse arc around `c` with radii `rx`, `ry` from angle `a0` to `a1`, ends included.
-fn ring(c: Point, rx: f32, ry: f32, a0: f32, a1: f32, steps: usize) -> Vec<Point> {
+fn ring(point: Point, rx: f32, ry: f32, a0: f32, a1: f32, steps: usize) -> Vec<Point> {
     (0..=steps)
         .map(|k| {
             let a = a0 + (a1 - a0) * k as f32 / steps as f32;
-            Point::new(c.x + rx * a.cos(), c.y + ry * a.sin())
+            Point::new(point.x + rx * a.cos(), point.y + ry * a.sin())
         })
         .collect()
 }
@@ -193,11 +205,11 @@ pub fn zone(r: Rect) -> Vec<Part> {
 }
 
 /// Where the name and address of a device drawn in `r` go: below it, wider than it.
-pub fn device_label(r: Rect) -> Rect {
-    Rect::new(r.x - 40.0, r.bottom() + 4.0, r.w + 80.0, 30.0)
+pub fn device_label(rect: Rect) -> Rect {
+    Rect::new(rect.x - 40.0, rect.bottom() + 4.0, rect.w + 80.0, 30.0)
 }
 
 /// Where the name and address block of a zone filling `r` go: along its top left.
-pub fn zone_label(r: Rect) -> Rect {
-    Rect::new(r.x + 10.0, r.y + 6.0, (r.w - 20.0).max(0.0), 18.0)
+pub fn zone_label(rect: Rect) -> Rect {
+    Rect::new(rect.x + 10.0, rect.y + 6.0, (rect.w - 20.0).max(0.0), 18.0)
 }

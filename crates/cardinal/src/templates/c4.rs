@@ -8,28 +8,48 @@ use super::{boxed, link};
 /// reached over REST. `t` holds the two people, the system, the two external systems, then what each link says.
 fn context(t: [&str; 9]) -> Diagram {
     let [user, staff, system, first, second, uses, manages, calls, sends] = t;
-    let mut d = Diagram::new(DiagramKind::C4, "");
+    let mut diagram = Diagram::new(DiagramKind::C4, "");
     let size = |id: &str| shapes::def(id).map_or((210.0, 110.0), |def| def.size);
     let (pw, ph) = size("c4_person");
     let (sw, sh) = size("c4_system");
-    let user = boxed(&mut d, "c4_person", Rect::new(20.0, 20.0, pw, ph), user);
-    let staff = boxed(&mut d, "c4_person", Rect::new(20.0, 240.0, pw, ph), staff);
-    let system = boxed(&mut d, "c4_system", Rect::new(330.0, 150.0, sw, sh), system);
-    let first = boxed(&mut d, "c4_external", Rect::new(690.0, 40.0, sw, sh), first);
+    let user = boxed(
+        &mut diagram,
+        "c4_person",
+        Rect::new(20.0, 20.0, pw, ph),
+        user,
+    );
+    let staff = boxed(
+        &mut diagram,
+        "c4_person",
+        Rect::new(20.0, 240.0, pw, ph),
+        staff,
+    );
+    let system = boxed(
+        &mut diagram,
+        "c4_system",
+        Rect::new(330.0, 150.0, sw, sh),
+        system,
+    );
+    let first = boxed(
+        &mut diagram,
+        "c4_external",
+        Rect::new(690.0, 40.0, sw, sh),
+        first,
+    );
     let second = boxed(
-        &mut d,
+        &mut diagram,
         "c4_external",
         Rect::new(690.0, 260.0, sw, sh),
         second,
     );
-    if let Some(e) = d.get_mut(first) {
-        e.extra.insert(TECH.into(), "REST".into());
+    if let Some(element) = diagram.get_mut(first) {
+        element.extra.insert(TECH.into(), "REST".into());
     }
-    link(&mut d, user, system, uses);
-    link(&mut d, staff, system, manages);
-    link(&mut d, system, first, calls);
-    link(&mut d, system, second, sends);
-    d
+    link(&mut diagram, user, system, uses);
+    link(&mut diagram, staff, system, manages);
+    link(&mut diagram, system, first, calls);
+    link(&mut diagram, system, second, sends);
+    diagram
 }
 
 /// An online shop in context: customers and staff use it, and it relies on a payment provider and an e-mail

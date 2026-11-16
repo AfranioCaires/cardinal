@@ -10,22 +10,22 @@ use crate::model::*;
 /// one moved end follows only that end and drags the adjacent bend along so an
 /// orthogonal segment stays orthogonal. Cardinality labels move only when manually
 /// placed, because the others follow their line.
-pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
+pub fn move_elements(diagram: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
     let mut moved: Vec<ElementId> = ids.to_vec();
-    moved.extend(d.held_by(ids));
+    moved.extend(diagram.held_by(ids));
     let mut set: HashSet<ElementId> = moved.iter().copied().collect();
-    set.extend(d.descendants(&moved));
-    let lines_whole: HashSet<ElementId> = d
+    set.extend(diagram.descendants(&moved));
+    let lines_whole: HashSet<ElementId> = diagram
         .elements
         .iter()
         .filter_map(|e| {
-            let l = e.line()?;
-            let ends = [l.a.element, l.b.element];
+            let line = e.line()?;
+            let ends = [line.a.element, line.line_end.element];
             (set.contains(&e.id) || ends.iter().all(|x| x.is_some_and(|x| set.contains(&x))))
                 .then_some(e.id)
         })
         .collect();
-    for e in d.elements.iter_mut() {
+    for e in diagram.elements.iter_mut() {
         match &mut e.kind {
             ElementKind::Line(l) => {
                 if lines_whole.contains(&e.id) {
@@ -38,20 +38,22 @@ pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
                 if n < 2 {
                     continue;
                 }
-                for (end, near, el) in [(0usize, 1usize, l.a.element), (n - 1, n - 2, l.b.element)]
-                {
+                for (end, near, el) in [
+                    (0usize, 1usize, l.a.element),
+                    (n - 1, n - 2, l.line_end.element),
+                ] {
                     if !el.is_some_and(|x| set.contains(&x)) {
                         continue;
                     }
                     let old = l.points[end];
                     l.points[end] = old.offset(dx, dy);
                     if n > 2 && near != end && near != 0 && near != n - 1 {
-                        let b = l.points[near];
-                        if (b.y - old.y).abs() < 0.5 {
+                        let point = l.points[near];
+                        if (point.y - old.y).abs() < 0.5 {
                             l.points[near].y += dy;
                             continue;
                         }
-                        if (b.x - old.x).abs() < 0.5 {
+                        if (point.x - old.x).abs() < 0.5 {
                             l.points[near].x += dx;
                         }
                     }
@@ -77,14 +79,14 @@ pub fn move_elements(d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
 ///
 /// Adds children, held elements, lines whose both ends are inside, then the cardinality labels of
 /// those lines. The result is in diagram paint order.
-pub fn closure(d: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
+pub fn closure(diagram: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
     let mut moved: Vec<ElementId> = ids.to_vec();
-    moved.extend(d.held_by(ids));
+    moved.extend(diagram.held_by(ids));
     let mut set: HashSet<ElementId> = moved.iter().copied().collect();
-    set.extend(d.descendants(&moved));
-    for e in &d.elements {
-        if let Some(l) = e.line() {
-            if [l.a.element, l.b.element]
+    set.extend(diagram.descendants(&moved));
+    for e in &diagram.elements {
+        if let Some(line) = e.line() {
+            if [line.a.element, line.line_end.element]
                 .iter()
                 .all(|x| x.is_some_and(|x| set.contains(&x)))
             {
@@ -92,14 +94,15 @@ pub fn closure(d: &Diagram, ids: &[ElementId]) -> Vec<ElementId> {
             }
         }
     }
-    for e in &d.elements {
-        if let ElementKind::Cardinality(c) = &e.kind {
-            if c.line.is_some_and(|l| set.contains(&l)) {
+    for e in &diagram.elements {
+        if let ElementKind::Cardinality(card_label) = &e.kind {
+            if card_label.line.is_some_and(|l| set.contains(&l)) {
                 set.insert(e.id);
             }
         }
     }
-    d.elements
+    diagram
+        .elements
         .iter()
         .filter(|e| set.contains(&e.id))
         .map(|e| e.id)
@@ -120,15 +123,15 @@ pub fn clone_remapped(src: &[Element], next: u32, dx: f32, dy: f32) -> Vec<Eleme
     let m = |id: Option<ElementId>| id.and_then(|i| map.get(&i).copied());
     src.iter()
         .map(|e| {
-            let mut e = e.clone();
-            e.id = map[&e.id];
-            e.parent = m(e.parent);
-            e.owner = m(e.owner);
-            e.bounds = e.bounds.translate(dx, dy);
-            match &mut e.kind {
+            let mut element = e.clone();
+            element.id = map[&element.id];
+            element.parent = m(element.parent);
+            element.owner = m(element.owner);
+            element.bounds = element.bounds.translate(dx, dy);
+            match &mut element.kind {
                 ElementKind::Line(l) => {
                     l.a.element = m(l.a.element);
-                    l.b.element = m(l.b.element);
+                    l.line_end.element = m(l.line_end.element);
                     for p in &mut l.points {
                         *p = p.offset(dx, dy);
                     }
@@ -144,7 +147,7 @@ pub fn clone_remapped(src: &[Element], next: u32, dx: f32, dy: f32) -> Vec<Eleme
                 }
                 _ => {}
             }
-            e
+            element
         })
         .collect()
 }

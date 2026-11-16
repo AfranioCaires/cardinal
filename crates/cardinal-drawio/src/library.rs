@@ -30,14 +30,14 @@ pub fn read_library(text: &str) -> Result<Vec<(String, Diagram)>, Error> {
         serde_json::from_str(root.text.trim()).map_err(|e| Error::Library(e.to_string()))?;
     let mut out = Vec::new();
     for (i, e) in entries.into_iter().enumerate() {
-        let Some(x) = e.xml.filter(|x| !x.trim().is_empty()) else {
+        let Some(text) = e.xml.filter(|x| !x.trim().is_empty()) else {
             continue;
         };
         let title = e.title.unwrap_or_default();
-        let model = if x.trim_start().starts_with('<') {
-            x
+        let model = if text.trim_start().starts_with('<') {
+            text
         } else {
-            decode::compressed(&x).map_err(|reason| Error::Compressed {
+            decode::compressed(&text).map_err(|reason| Error::Compressed {
                 page: title.clone(),
                 reason: format!("entry {}: {reason}", i + 1),
             })?

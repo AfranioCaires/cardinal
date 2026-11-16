@@ -90,7 +90,7 @@ impl Diagram {
     pub fn lines_of(&self, id: ElementId) -> impl Iterator<Item = &Element> {
         self.elements.iter().filter(move |e| {
             e.line()
-                .is_some_and(|l| l.a.element == Some(id) || l.b.element == Some(id))
+                .is_some_and(|l| l.a.element == Some(id) || l.line_end.element == Some(id))
         })
     }
 
@@ -98,11 +98,11 @@ impl Diagram {
     pub fn neighbors(&self, id: ElementId) -> Vec<ElementId> {
         self.lines_of(id)
             .filter_map(|e| {
-                let l = e.line()?;
-                if l.a.element == Some(id) {
-                    l.b.element
+                let line = e.line()?;
+                if line.a.element == Some(id) {
+                    line.line_end.element
                 } else {
-                    l.a.element
+                    line.a.element
                 }
             })
             .collect()
@@ -122,7 +122,7 @@ impl Diagram {
             .filter_map(|le| {
                 let l = le.line()?;
                 let other = if l.a.element == Some(rel) {
-                    l.b.element?
+                    l.line_end.element?
                 } else {
                     l.a.element?
                 };
@@ -162,8 +162,8 @@ impl Diagram {
         let mut i = 0;
         while i < seen.len() {
             for n in self.neighbors(seen[i]) {
-                let Some(e) = self.get(n) else { continue };
-                if !matches!(e.kind, ElementKind::Attribute(_)) {
+                let Some(element) = self.get(n) else { continue };
+                if !matches!(element.kind, ElementKind::Attribute(_)) {
                     return Some(n);
                 }
                 if !seen.contains(&n) {
@@ -187,7 +187,7 @@ impl Diagram {
                 let held = e.owner.is_some_and(|o| doomed.contains(&o));
                 let hit = held
                     || match &e.kind {
-                        ElementKind::Line(l) => [l.a.element, l.b.element]
+                        ElementKind::Line(l) => [l.a.element, l.line_end.element]
                             .iter()
                             .flatten()
                             .any(|x| doomed.contains(x)),
@@ -221,22 +221,22 @@ impl Diagram {
     /// connected line whose end lies closest to the apex wins. `None` for other element
     /// kinds or when no line is attached.
     pub fn triangle_general(&self, id: ElementId) -> Option<ElementId> {
-        let e = self.get(id)?;
-        let sp = match &e.kind {
+        let element = self.get(id)?;
+        let sp = match &element.kind {
             ElementKind::Specialization(s) | ElementKind::Union(s) => s,
             _ => return None,
         };
-        if let Some(g) = sp.general.filter(|g| self.get(*g).is_some()) {
-            return Some(g);
+        if let Some(element_id) = sp.general.filter(|g| self.get(*g).is_some()) {
+            return Some(element_id);
         }
-        let apex = Self::triangle_apex(e.bounds, sp.direction);
+        let apex = Self::triangle_apex(element.bounds, sp.direction);
         self.lines_of(id)
             .filter_map(|le| {
-                let l = le.line()?;
-                let (near, other) = if l.a.element == Some(id) {
-                    (l.points.first()?, l.b.element?)
+                let line = le.line()?;
+                let (near, other) = if line.a.element == Some(id) {
+                    (line.points.first()?, line.line_end.element?)
                 } else {
-                    (l.points.last()?, l.a.element?)
+                    (line.points.last()?, line.a.element?)
                 };
                 Some((near.distance(apex), other))
             })
@@ -252,15 +252,15 @@ impl Diagram {
     }
 
     /// Bounding box of `e`: the stored polyline for lines with points, otherwise `bounds`.
-    pub fn visual_bounds(&self, e: &Element) -> Rect {
-        match &e.kind {
+    pub fn visual_bounds(&self, element: &Element) -> Rect {
+        match &element.kind {
             ElementKind::Line(l) if !l.points.is_empty() => {
                 let first = Rect::new(l.points[0].x, l.points[0].y, 0.0, 0.0);
                 l.points
                     .iter()
                     .fold(first, |r, p| r.union(&Rect::new(p.x, p.y, 0.0, 0.0)))
             }
-            _ => e.bounds,
+            _ => element.bounds,
         }
     }
 }

@@ -18,8 +18,8 @@ impl Point {
     pub fn offset(self, dx: f32, dy: f32) -> Self {
         Self::new(self.x + dx, self.y + dy)
     }
-    pub fn distance(self, o: Point) -> f32 {
-        ((self.x - o.x).powi(2) + (self.y - o.y).powi(2)).sqrt()
+    pub fn distance(self, point: Point) -> f32 {
+        ((self.x - point.x).powi(2) + (self.y - point.y).powi(2)).sqrt()
     }
 }
 
@@ -68,28 +68,40 @@ impl Rect {
     }
     /// `n` points evenly spaced around the inscribed ellipse, clockwise from the right.
     pub fn ellipse_points(&self, n: usize) -> Vec<Point> {
-        let c = self.center();
+        let point = self.center();
         (0..n)
             .map(|i| {
                 let a = i as f32 / n as f32 * std::f32::consts::TAU;
-                Point::new(c.x + self.w / 2.0 * a.cos(), c.y + self.h / 2.0 * a.sin())
+                Point::new(
+                    point.x + self.w / 2.0 * a.cos(),
+                    point.y + self.h / 2.0 * a.sin(),
+                )
             })
             .collect()
     }
     /// Whether `p` lies inside or on the edge.
-    pub fn contains(&self, p: Point) -> bool {
-        p.x >= self.x && p.x <= self.right() && p.y >= self.y && p.y <= self.bottom()
+    pub fn contains(&self, point: Point) -> bool {
+        point.x >= self.x
+            && point.x <= self.right()
+            && point.y >= self.y
+            && point.y <= self.bottom()
     }
     /// The area `self` and `o` share, or `None` when they don't overlap.
-    pub fn intersection(&self, o: &Rect) -> Option<Rect> {
-        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
-        let (r, b) = (self.right().min(o.right()), self.bottom().min(o.bottom()));
+    pub fn intersection(&self, rect: &Rect) -> Option<Rect> {
+        let (x, y) = (self.x.max(rect.x), self.y.max(rect.y));
+        let (r, b) = (
+            self.right().min(rect.right()),
+            self.bottom().min(rect.bottom()),
+        );
         (r >= x && b >= y).then(|| Rect::new(x, y, r - x, b - y))
     }
 
     /// Whether the interiors overlap; rectangles that only touch do not intersect.
-    pub fn intersects(&self, o: &Rect) -> bool {
-        self.x < o.right() && o.x < self.right() && self.y < o.bottom() && o.y < self.bottom()
+    pub fn intersects(&self, rect: &Rect) -> bool {
+        self.x < rect.right()
+            && rect.x < self.right()
+            && self.y < rect.bottom()
+            && rect.y < self.bottom()
     }
     pub fn translate(self, dx: f32, dy: f32) -> Self {
         Self {
@@ -99,14 +111,14 @@ impl Rect {
         }
     }
     /// Smallest rectangle containing both.
-    pub fn union(&self, o: &Rect) -> Rect {
-        let x = self.x.min(o.x);
-        let y = self.y.min(o.y);
+    pub fn union(&self, rect: &Rect) -> Rect {
+        let x = self.x.min(rect.x);
+        let y = self.y.min(rect.y);
         Rect::new(
             x,
             y,
-            self.right().max(o.right()) - x,
-            self.bottom().max(o.bottom()) - y,
+            self.right().max(rect.right()) - x,
+            self.bottom().max(rect.bottom()) - y,
         )
     }
     /// Grows the rectangle by `d` on every side; a negative `d` shrinks it.
@@ -114,12 +126,12 @@ impl Rect {
         Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)
     }
     /// Rectangle spanning two opposite corners given in any order.
-    pub fn from_points(a: Point, b: Point) -> Rect {
+    pub fn from_points(a: Point, point: Point) -> Rect {
         Rect::new(
-            a.x.min(b.x),
-            a.y.min(b.y),
-            (a.x - b.x).abs(),
-            (a.y - b.y).abs(),
+            a.x.min(point.x),
+            a.y.min(point.y),
+            (a.x - point.x).abs(),
+            (a.y - point.y).abs(),
         )
     }
 }
@@ -133,8 +145,8 @@ impl Color {
     pub const WHITE: Color = Color(255, 255, 255, 255);
 
     /// Parses brModelo 3 `"r,g,b[,a]"` text. Channels are clamped to 0..=255 and a missing alpha is opaque; `None` if r, g or b is not a number.
-    pub fn parse_brmodelo(s: &str) -> Option<Color> {
-        let mut it = s.split(',').map(|p| p.trim().parse::<i32>().ok());
+    pub fn parse_brmodelo(text: &str) -> Option<Color> {
+        let mut it = text.split(',').map(|p| p.trim().parse::<i32>().ok());
         let r = it.next()??;
         let g = it.next()??;
         let b = it.next()??;
@@ -164,8 +176,8 @@ impl Color {
     /// assert_eq!(Color::from_hex("red"), None);
     /// ```
     pub fn from_hex(s: &str) -> Option<Color> {
-        let s = s.trim();
-        let hex = s.strip_prefix('#').unwrap_or(s);
+        let text = s.trim();
+        let hex = text.strip_prefix('#').unwrap_or(text);
         let digit = |i: usize, n: usize| u8::from_str_radix(hex.get(i..i + n)?, 16).ok();
         match hex.len() {
             3 => Some(Color(

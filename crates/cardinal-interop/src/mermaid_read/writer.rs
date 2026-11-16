@@ -50,7 +50,7 @@ fn attr_lines(attrs: &[(Vec<&str>, &Attr)], depth: usize, out: &mut String) {
     let pad = "  ".repeat(depth);
     let mut i = 0;
     while i < attrs.len() {
-        let (path, a) = &attrs[i];
+        let (path, attr) = &attrs[i];
         if path.len() > 1 {
             let head = path[0];
             let n = attrs[i..]
@@ -67,17 +67,17 @@ fn attr_lines(attrs: &[(Vec<&str>, &Attr)], depth: usize, out: &mut String) {
             i += n;
             continue;
         }
-        let star = if a.pk { "*" } else { "" };
-        let opt = if a.optional { "?" } else { "" };
+        let star = if attr.pk { "*" } else { "" };
+        let opt = if attr.optional { "?" } else { "" };
         out.push_str(&format!("{pad}{star}{opt}{}", q(path[0])));
-        if let Some(c) = &a.card {
-            out.push_str(&format!(" {c}"));
+        if let Some(text) = &attr.card {
+            out.push_str(&format!(" {text}"));
         }
-        if !a.ty.is_empty() {
-            out.push_str(&format!(": {}", q(&a.ty)));
+        if !attr.ty.is_empty() {
+            out.push_str(&format!(": {}", q(&attr.ty)));
         }
-        if !a.comment.is_empty() {
-            out.push_str(&format!(" description {}", q(&a.comment)));
+        if !attr.comment.is_empty() {
+            out.push_str(&format!(" description {}", q(&attr.comment)));
         }
         out.push_str(";\n");
         i += 1;
@@ -89,8 +89,8 @@ fn attr_lines(attrs: &[(Vec<&str>, &Attr)], depth: usize, out: &mut String) {
 /// An entity touched only by lines that point at it and are named after it is a reified relationship
 /// (the shape [`crate::mermaid`] writes for n-ary or attributed ones); it becomes a `relationship` with
 /// participants. Foreign-key attributes are hidden unless part of the key.
-pub(super) fn conceptual(m: &Model, out: &mut String) {
-    let plain: Vec<&Rel> = m
+pub(super) fn conceptual(model: &Model, out: &mut String) {
+    let plain: Vec<&Rel> = model
         .rels
         .iter()
         .filter(|r| triangle(&r.label).is_none())
@@ -99,21 +99,25 @@ pub(super) fn conceptual(m: &Model, out: &mut String) {
         let touching: Vec<&Rel> = plain
             .iter()
             .copied()
-            .filter(|r| r.a == x || r.b == x)
+            .filter(|r| r.a == x || r.text == x)
             .collect();
         let legs = touching
             .iter()
-            .all(|r| r.b == x && r.a != x && split_roles(&r.label).0 == x);
+            .all(|r| r.text == x && r.a != x && split_roles(&r.label).0 == x);
         (legs && touching.len() >= 2).then_some(touching)
     };
-    let boxes: HashMap<&str, Vec<&Rel>> = m
+    let boxes: HashMap<&str, Vec<&Rel>> = model
         .order
         .iter()
         .filter_map(|e| legs_of(e).map(|l| (e.as_str(), l)))
         .collect();
     let attrs_of =
-        |e: &str| -> Vec<&Attr> { m.attrs[e].iter().filter(|a| !a.fk || a.pk).collect() };
-    for e in m.order.iter().filter(|e| !boxes.contains_key(e.as_str())) {
+        |e: &str| -> Vec<&Attr> { model.attrs[e].iter().filter(|a| !a.fk || a.pk).collect() };
+    for e in model
+        .order
+        .iter()
+        .filter(|e| !boxes.contains_key(e.as_str()))
+    {
         out.push_str(&format!("entity {}", q(e)));
         attr_block(&attrs_of(e), out);
     }
@@ -124,7 +128,10 @@ pub(super) fn conceptual(m: &Model, out: &mut String) {
             format!(" as {}", q(r))
         }
     };
-    for r in plain.iter().filter(|r| !boxes.contains_key(r.b.as_str())) {
+    for r in plain
+        .iter()
+        .filter(|r| !boxes.contains_key(r.text.as_str()))
+    {
         let (name, roles) = split_roles(&r.label);
         let name = if name.is_empty() { "R" } else { name };
         let (ra, rb) = match roles.as_slice() {
@@ -136,11 +143,15 @@ pub(super) fn conceptual(m: &Model, out: &mut String) {
             q(name),
             q(&r.a),
             r.ca,
-            q(&r.b),
+            q(&r.text),
             r.cb
         ));
     }
-    for x in m.order.iter().filter(|e| boxes.contains_key(e.as_str())) {
+    for x in model
+        .order
+        .iter()
+        .filter(|e| boxes.contains_key(e.as_str()))
+    {
         let legs = &boxes[x.as_str()];
         let parts: Vec<String> = legs
             .iter()
@@ -163,11 +174,15 @@ pub(super) fn conceptual(m: &Model, out: &mut String) {
         attr_block(&attrs_of(x), out);
     }
     let mut groups: Vec<(bool, &str, &str, Vec<&str>)> = Vec::new();
-    for r in &m.rels {
+    for r in &model.rels {
         let Some((union, flags)) = triangle(&r.label) else {
             continue;
         };
-        let (general, child) = if union { (&r.b, &r.a) } else { (&r.a, &r.b) };
+        let (general, child) = if union {
+            (&r.text, &r.a)
+        } else {
+            (&r.a, &r.text)
+        };
         match groups
             .iter_mut()
             .find(|g| g.0 == union && g.1 == general && g.2 == flags)
@@ -188,38 +203,38 @@ pub(super) fn conceptual(m: &Model, out: &mut String) {
 }
 
 /// True when the line reads many-to-one from `a`, so `a` holds the foreign key.
-fn child_side(r: &Rel) -> bool {
-    r.ca.ends_with("n)") && !r.cb.ends_with("n)")
+fn child_side(rel: &Rel) -> bool {
+    rel.ca.ends_with("n)") && !rel.cb.ends_with("n)")
 }
 
 /// Renders the model as logical DSL.
 ///
 /// Each relationship becomes a `fk` on the child table when an `FK` column of the child matches the
 /// parent's name or key columns (equal to a parent key column, or ending in `_` plus one); otherwise it becomes a free `link`.
-pub(super) fn logical(m: &Model, out: &mut String) {
+pub(super) fn logical(model: &Model, out: &mut String) {
     let mut fks: HashMap<&str, Vec<(Vec<String>, &str, &str, &str)>> = HashMap::new();
     let mut free = Vec::new();
-    for r in &m.rels {
+    for r in &model.rels {
         let (child, parent, cc, pc) = if child_side(r) {
-            (&r.a, &r.b, r.ca, r.cb)
+            (&r.a, &r.text, r.ca, r.cb)
         } else {
-            (&r.b, &r.a, r.cb, r.ca)
+            (&r.text, &r.a, r.cb, r.ca)
         };
-        let pkeys: Vec<String> = m.attrs[parent]
+        let pkeys: Vec<String> = model.attrs[parent]
             .iter()
             .filter(|a| a.pk)
             .map(|a| a.name.to_lowercase())
             .collect();
         let p = parent.to_lowercase();
-        let cols: Vec<String> = m.attrs[child]
+        let cols: Vec<String> = model.attrs[child]
             .iter()
             .filter(|a| a.fk)
             .filter(|a| {
-                let n = a.name.to_lowercase();
-                n.contains(&p)
+                let text = a.name.to_lowercase();
+                text.contains(&p)
                     || pkeys
                         .iter()
-                        .any(|k| n == *k || n.ends_with(&format!("_{k}")))
+                        .any(|k| text == *k || text.ends_with(&format!("_{k}")))
             })
             .map(|a| a.name.clone())
             .collect();
@@ -231,9 +246,9 @@ pub(super) fn logical(m: &Model, out: &mut String) {
                 .push((cols, parent, cc, pc));
         }
     }
-    for t in &m.order {
+    for t in &model.order {
         out.push_str(&format!("table {} {{\n", q(t)));
-        for a in &m.attrs[t] {
+        for a in &model.attrs[t] {
             out.push_str(&format!("  {}", q(&a.name)));
             if !a.ty.is_empty() {
                 out.push_str(&format!(": {}", q(&a.ty)));
@@ -258,11 +273,11 @@ pub(super) fn logical(m: &Model, out: &mut String) {
         }
         out.push_str("}\n");
     }
-    for (a, b, ca, cb) in free {
+    for (a, text, ca, cb) in free {
         out.push_str(&format!(
             "link {} -- {} cardinality {ca} {cb};\n",
             q(a),
-            q(b)
+            q(text)
         ));
     }
 }

@@ -2,8 +2,9 @@ use cardinal_core::{edit, Diagram, DiagramKind, ElementKind, Point, Table};
 
 use super::*;
 
-fn names(s: &Sampled) -> Vec<(String, String, u8)> {
-    s.fields
+fn names(sampled: &Sampled) -> Vec<(String, String, u8)> {
+    sampled
+        .fields
         .iter()
         .map(|f| (f.name.clone(), f.data_type.clone(), f.depth))
         .collect()
@@ -57,37 +58,37 @@ fn a_database_export_gives_one_collection_per_key_and_lines_work_too() {
 }
 
 fn shop() -> Diagram {
-    let mut d = Diagram::new(DiagramKind::Document, "shop");
+    let mut diagram = Diagram::new(DiagramKind::Document, "shop");
     let orders = edit::create(
-        &mut d,
+        &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
     let clients = edit::create(
-        &mut d,
+        &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(400.0, 0.0),
     );
-    d.get_mut(orders).unwrap().text = "orders".into();
-    d.get_mut(clients).unwrap().text = "clients".into();
-    let items = edit::add_field(&mut d, orders, false, false).unwrap();
-    if let Some(ElementKind::Table(t)) = d.get_mut(orders).map(|e| &mut e.kind) {
+    diagram.get_mut(orders).unwrap().text = "orders".into();
+    diagram.get_mut(clients).unwrap().text = "clients".into();
+    let items = edit::add_field(&mut diagram, orders, false, false).unwrap();
+    if let Some(ElementKind::Table(t)) = diagram.get_mut(orders).map(|e| &mut e.kind) {
         t.fields[items].name = "items".into();
         t.fields[items].data_type = "Array".into();
     }
-    let sku = edit::add_nested_field(&mut d, orders, items).unwrap();
-    if let Some(ElementKind::Table(t)) = d.get_mut(orders).map(|e| &mut e.kind) {
-        t.fields[sku].name = "sku".into();
+    let sku = edit::add_nested_field(&mut diagram, orders, items).unwrap();
+    if let Some(ElementKind::Table(table)) = diagram.get_mut(orders).map(|e| &mut e.kind) {
+        table.fields[sku].name = "sku".into();
     }
-    edit::connect_collections(&mut d, orders, clients).unwrap();
-    d
+    edit::connect_collections(&mut diagram, orders, clients).unwrap();
+    diagram
 }
 
 #[test]
 fn json_schema_nests_arrays_and_describes_references() {
-    let s = json_schema(&shop());
-    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
-    let orders = &v["$defs"]["orders"];
+    let text = json_schema(&shop());
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let orders = &value["$defs"]["orders"];
     assert_eq!(orders["type"], "object");
     assert_eq!(orders["required"][0], "_id");
     assert_eq!(orders["properties"]["_id"]["pattern"], "^[0-9a-fA-F]{24}$");
@@ -100,7 +101,7 @@ fn json_schema_nests_arrays_and_describes_references() {
         .as_str()
         .unwrap()
         .contains("clients"));
-    let at = |k: &str| s.find(&format!("\"{k}\": {{")).unwrap();
+    let at = |k: &str| text.find(&format!("\"{k}\": {{")).unwrap();
     assert!(
         at("_id") < at("items") && at("items") < at("clients_id"),
         "fields keep their order"
@@ -109,15 +110,15 @@ fn json_schema_nests_arrays_and_describes_references() {
 
 #[test]
 fn mongo_validators_use_bson_types_and_follow_embedding() {
-    let mut d = shop();
-    let line = d
+    let mut diagram = shop();
+    let line = diagram
         .elements
         .iter()
         .find(|e| e.line().is_some())
         .map(|e| e.id)
         .unwrap();
-    edit::set_embedded(&mut d, line, true);
-    let js = mongo_validators(&d);
+    edit::set_embedded(&mut diagram, line, true);
+    let js = mongo_validators(&diagram);
     assert!(js.contains("db.createCollection(\"orders\""), "{js}");
     assert!(js.contains("\"bsonType\": \"objectId\""), "{js}");
     let start = js.find("db.createCollection(\"orders\"").unwrap();
@@ -136,9 +137,13 @@ fn a_sample_database_becomes_collections_that_reference_each_other() {
         "orders": [{"_id": 7, "customer_id": {"$oid": "65a1f0c2e4b0a1b2c3d4e5f6"}, "categoryId": "x", "total": 3}],
         "categories": [{"_id": "x"}]
     }"#;
-    let d = diagram_from_json(db, "shop").unwrap();
-    assert_eq!(d.kind, DiagramKind::Document);
-    let tables: Vec<_> = d.elements.iter().filter(|e| e.table().is_some()).collect();
+    let diagram = diagram_from_json(db, "shop").unwrap();
+    assert_eq!(diagram.kind, DiagramKind::Document);
+    let tables: Vec<_> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.table().is_some())
+        .collect();
     assert_eq!(tables.len(), 3);
     assert!(tables
         .windows(2)
@@ -160,7 +165,7 @@ fn a_sample_database_becomes_collections_that_reference_each_other() {
         orders.fields[2].data_type, "String",
         "the sampled type is kept"
     );
-    let lines: Vec<_> = d.elements.iter().filter_map(|e| e.line()).collect();
+    let lines: Vec<_> = diagram.elements.iter().filter_map(|e| e.line()).collect();
     assert_eq!(lines.len(), 2);
     assert!(lines.iter().all(|l| l.dashed && !edit::is_embedded(l)));
 }

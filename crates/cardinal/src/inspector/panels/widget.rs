@@ -10,8 +10,8 @@ use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
 /// The wireframe widget element `e` draws, if it is one.
-pub(super) fn widget_of(e: &Element) -> Option<Widget> {
-    match e.glyph()? {
+pub(super) fn widget_of(element: &Element) -> Option<Widget> {
+    match element.glyph()? {
         Glyph::Ui(w) => Some(w),
         _ => None,
     }
@@ -33,11 +33,11 @@ fn icon_label(name: &str) -> &'static str {
 
 impl Workspace {
     /// The text of a wireframe table, one line per row with `|` between cells.
-    pub(super) fn section_table_text(&self, t: &Tokens) -> Vec<AnyElement> {
+    pub(super) fn section_table_text(&self, tokens: &Tokens) -> Vec<AnyElement> {
         vec![
-            ui::section_label(t, tr!("inspector.ui_table")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.ui_table")).into_any_element(),
             self.tall_area(Area::Body, 120.0).into_any_element(),
-            muted(t, tr!("inspector.ui_table_hint"))
+            muted(tokens, tr!("inspector.ui_table_hint"))
                 .pt(px(4.0))
                 .into_any_element(),
         ]
@@ -46,15 +46,15 @@ impl Workspace {
     /// The symbol picker of a wireframe icon; empty for any other element.
     pub(super) fn section_ui_icon(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if widget_of(e) != Some(Widget::Icon) {
+        if widget_of(element) != Some(Widget::Icon) {
             return Vec::new();
         }
-        let current = cardinal_core::extra::ui_icon(&e.extra);
-        let hov = t.hover;
+        let current = cardinal_core::extra::ui_icon(&element.extra);
+        let hov = tokens.hover;
         let chips = UI_ICONS.into_iter().map(|name| {
             let on = name == current;
             div()
@@ -65,22 +65,22 @@ impl Workspace {
                 .items_center()
                 .rounded(px(4.0))
                 .border_1()
-                .border_color([t.hairline_strong, t.accent][on as usize])
+                .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_size(px(11.5))
-                .text_color([t.text_muted, t.accent_text][on as usize])
+                .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .cursor_pointer()
                 .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(icon_label(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.ui_icon_label"), cx, |d, id| {
-                        if let Some(e) = d.get_mut(id) {
-                            e.extra.insert(UI_ICON.into(), name.into());
+                        if let Some(element) = d.get_mut(id) {
+                            element.extra.insert(UI_ICON.into(), name.into());
                         }
                     })
                 }))
         });
         vec![
-            ui::section_label(t, tr!("inspector.ui_icon_label")).into_any_element(),
+            ui::section_label(tokens, tr!("inspector.ui_icon_label")).into_any_element(),
             div()
                 .flex()
                 .flex_wrap()

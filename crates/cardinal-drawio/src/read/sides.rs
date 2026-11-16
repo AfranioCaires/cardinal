@@ -6,10 +6,10 @@ use crate::codec::shape::{read_sides, shape_name, PARTIAL};
 /// The bordered sides of a vertex: its own partial borders, plus the row and column rules of the draw.io table it
 /// sits in, which the table shape draws between its rows and between the cells of each row.
 pub(crate) fn sides(cells: &Cells, c: &Cell) -> Option<Sides> {
-    let s = c.style_map();
+    let style_map = c.style_map();
     let own = PARTIAL
-        .contains(&shape_name(&s).as_str())
-        .then(|| read_sides(&s));
+        .contains(&shape_name(&style_map).as_str())
+        .then(|| read_sides(&style_map));
     let rule = table_rule(cells, c);
     match (own, rule) {
         (Some(own), Some(rule)) => Some(own.union(rule)),

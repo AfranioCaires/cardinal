@@ -12,23 +12,23 @@ impl Workspace {
     /// nesting the field under the one above, back out, or a new field inside it.
     pub(crate) fn nested_field_tools(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         table: ElementId,
         i: usize,
-        f: &Field,
+        field: &Field,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let hov = t.hover;
+        let hov = tokens.hover;
         let types = DOCUMENT_TYPES.into_iter().map(|ty| {
-            let on = f.data_type == ty;
+            let on = field.data_type == ty;
             div()
                 .id(SharedString::from(format!("f-type-{ty}")))
                 .px(px(6.0))
                 .py(px(2.0))
                 .rounded(px(4.0))
                 .border_1()
-                .border_color([t.hairline_strong, t.accent][on as usize])
-                .text_color([t.text_muted, t.accent_text][on as usize])
+                .border_color([tokens.hairline_strong, tokens.accent][on as usize])
+                .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .font_family(MONO_FONT)
                 .text_size(px(11.0))
                 .cursor_pointer()
@@ -45,9 +45,9 @@ impl Workspace {
                 }))
                 .child(ty)
         });
-        let nests = edit::nests(&f.data_type);
+        let nests = edit::nests(&field.data_type);
         let small = |id: &'static str, label: &'static str, enabled: bool| {
-            ui::button_if(t, id, label, Kind::Quiet, enabled)
+            ui::button_if(tokens, id, label, Kind::Quiet, enabled)
                 .h(px(24.0))
                 .px(px(8.0))
                 .text_size(px(11.5))
@@ -58,16 +58,18 @@ impl Workspace {
             .gap(px(4.0))
             .pt(px(6.0))
             .child(
-                small("f-outdent", tr!("inspector.nested.outdent"), f.depth > 0).when(
-                    f.depth > 0,
-                    |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
-                                edit::indent_field(d, table, i, false)
-                            })
-                        }))
-                    },
-                ),
+                small(
+                    "f-outdent",
+                    tr!("inspector.nested.outdent"),
+                    field.depth > 0,
+                )
+                .when(field.depth > 0, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_doc(tr!("inspector.nested.outdent"), cx, |d| {
+                            edit::indent_field(d, table, i, false)
+                        })
+                    }))
+                }),
             )
             .child(
                 small("f-indent", tr!("inspector.nested.indent"), i > 0).when(i > 0, |d| {

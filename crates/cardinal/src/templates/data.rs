@@ -32,9 +32,9 @@ pub fn conceptual() -> Diagram {
         contains = tr!("templates.data.contains"),
         quantity = tr!("templates.data.quantity"),
     );
-    let mut d = parse(&text);
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+    let mut diagram = parse(&text);
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }
 
 /// The same store as tables with keys, ready to generate SQL.
@@ -61,9 +61,9 @@ pub fn logical() -> Diagram {
         price = tr!("templates.logical.price"),
         quantity = tr!("templates.logical.quantity"),
     );
-    let mut d = parse(&text);
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+    let mut diagram = parse(&text);
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }
 
 /// The same store as a document database: customers with an embedded address, orders that reference their
@@ -99,15 +99,16 @@ pub fn document() -> Diagram {
         price = tr!("templates.document.price"),
         description = tr!("templates.document.description"),
     );
-    let mut d = cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.document.name"))
-        .unwrap_or_else(|e| {
-            panic!(
-                "starter documents do not parse: {e}
+    let mut diagram =
+        cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.document.name"))
+            .unwrap_or_else(|e| {
+                panic!(
+                    "starter documents do not parse: {e}
 {text}"
-            )
-        });
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+                )
+            });
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }
 
 /// Books, their authors, and the members who borrow them, with the dates of each loan.
@@ -134,9 +135,9 @@ pub fn library() -> Diagram {
         loaned = tr!("templates.library.loaned"),
         due = tr!("templates.library.due"),
     );
-    let mut d = parse(&text);
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+    let mut diagram = parse(&text);
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }
 
 /// Students enrolled in classes of courses, with a grade per enrollment, as tables with keys.
@@ -165,9 +166,9 @@ pub fn school() -> Diagram {
         class_id = tr!("templates.school.class_id"),
         grade = tr!("templates.school.grade"),
     );
-    let mut d = parse(&text);
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+    let mut diagram = parse(&text);
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }
 
 /// A blog as a document database: posts that embed their comments and reference their author and category,
@@ -197,8 +198,8 @@ pub fn blog() -> Diagram {
         likes = tr!("templates.blog.likes"),
         liked = tr!("templates.blog.liked"),
     );
-    let mut d = cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.blog.name"))
+    let mut diagram = cardinal_interop::nosql::diagram_from_json(&text, tr!("templates.blog.name"))
         .unwrap_or_else(|e| panic!("starter documents do not parse: {e}\n{text}"));
-    cardinal_layout::arrange(&mut d, &cardinal_layout::LayoutOptions::default());
-    d
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    diagram
 }

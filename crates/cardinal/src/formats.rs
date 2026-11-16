@@ -1,0 +1,539 @@
+use std::sync::OnceLock;
+
+use cardinal_core::project::Project;
+use cardinal_core::{format, Diagram};
+use cardinal_i18n::tr;
+
+use crate::render::embed::{self, Embedded};
+
+/// What every file format answers and the registry that tries them in order.
+mod registry;
+
+pub use registry::{Format, Opened, Origin, Registry};
+
+/// The formats of this session: the built-in ones, in the order files are recognized.
+pub fn registry() -> &'static Registry {
+    static REGISTRY: OnceLock<Registry> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let mut registry = Registry::default();
+        registry.register(Box::new(Picture));
+        registry.register(Box::new(Excalidraw));
+        registry.register(Box::new(Drawio));
+        registry.register(Box::new(Native));
+        registry.register(Box::new(Recovery));
+        registry.register(Box::new(TemplatePack));
+        // Before the brModelo importer: Astah projects are Java serialization streams too.
+        registry.register(Box::new(Astah));
+        for f in UML {
+            registry.register(Box::new(f));
+        }
+        registry.register(Box::new(BrModelo));
+        registry
+    })
+}
+
+fn one(project: Project) -> Result<Vec<Opened>, String> {
+    Ok(vec![Opened::own(project)])
+}
+
+/// The name of Cardinal's own format in file dialogs.
+pub const CARDINAL_NAME: &str = "Cardinal";
+
+/// Cardinal's own files.
+struct Native;
+
+impl Format for Native {
+    fn id(&self) -> &str {
+        "cardinal"
+    }
+    fn name(&self) -> String {
+        CARDINAL_NAME.into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec![format::EXTENSION.into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        format::looks_native(bytes)
+    }
+    fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
+        let text = std::str::from_utf8(bytes).map_err(|_| tr!("files.bad_encoding").to_string())?;
+        one(format::read(text).map_err(|e| e.to_string())?)
+    }
+    fn write(&self, project: &Project, _: &Diagram) -> Option<Result<Vec<u8>, String>> {
+        Some(
+            format::write(project)
+                .map(String::into_bytes)
+                .map_err(|e| e.to_string()),
+        )
+    }
+}
+
+/// PNG and SVG pictures exported with the diagram inside.
+struct Picture;
+
+impl Format for Picture {
+    fn id(&self) -> &str {
+        "picture"
+    }
+    fn name(&self) -> String {
+        tr!("workspace.filter_image").into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["png".into(), "svg".into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        embed::is_png(bytes) || embed::is_svg(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let project = match embed::extract(bytes) {
+            Some(Embedded::Native(text)) => format::read(&text).map_err(|e| e.to_string())?,
+            Some(Embedded::Drawio(text)) => drawio_project(&text, name)?,
+            None => return Err(tr!("files.no_embedded").into()),
+        };
+        Ok(vec![Opened {
+            project,
+            origin: Origin::Picture,
+        }])
+    }
+}
+
+/// Excalidraw scenes, which hold the one model on screen.
+struct Excalidraw;
+
+impl Format for Excalidraw {
+    fn id(&self) -> &str {
+        "excalidraw"
+    }
+    fn name(&self) -> String {
+        "Excalidraw".into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["excalidraw".into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        cardinal_excalidraw::looks_like_excalidraw(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        one(excalidraw_project(&String::from_utf8_lossy(bytes), name)?)
+    }
+    fn write(&self, _: &Project, active: &Diagram) -> Option<Result<Vec<u8>, String>> {
+        Some(Ok(cardinal_excalidraw::write(active).into_bytes()))
+    }
+}
+
+/// draw.io files, one page per model.
+struct Drawio;
+
+impl Format for Drawio {
+    fn id(&self) -> &str {
+        "drawio"
+    }
+    fn name(&self) -> String {
+        "draw.io".into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["drawio".into(), "xml".into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        cardinal_drawio::looks_like_drawio(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        one(drawio_project(&String::from_utf8_lossy(bytes), name)?)
+    }
+    fn write(&self, project: &Project, _: &Diagram) -> Option<Result<Vec<u8>, String>> {
+        Some(Ok(drawio_text(project).into_bytes()))
+    }
+}
+
+fn imported(diagram: Diagram, label: String, warnings: Vec<String>, unsaved: bool) -> Opened {
+    Opened {
+        project: Project::single(diagram),
+        origin: Origin::Imported {
+            label,
+            warnings,
+            unsaved,
+        },
+    }
+}
+
+/// The crash recovery files of the old Java app, holding every diagram that was open.
+struct Recovery;
+
+impl Format for Recovery {
+    fn id(&self) -> &str {
+        "brmodelo-recovery"
+    }
+    fn name(&self) -> String {
+        tr!("workspace.filter_brmodelo").into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["chc".into()]
+    }
+    fn recognizes(&self, _: &[u8], ext: &str) -> bool {
+        ext == "chc"
+    }
+    fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
+        let all = cardinal_brmodelo::read_autosave(bytes).map_err(|e| e.to_string())?;
+        if all.diagrams.is_empty() {
+            return Err(all
+                .warnings
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| tr!("files.nothing_recoverable").into()));
+        }
+        let mut skipped = Some(all.warnings);
+        Ok(all
+            .diagrams
+            .into_iter()
+            .map(|imp| {
+                let mut warnings = imp.warnings;
+                warnings.extend(skipped.take().unwrap_or_default());
+                imported(
+                    imp.diagram,
+                    tr!("files.brmodelo_recovered").into(),
+                    warnings,
+                    true,
+                )
+            })
+            .collect())
+    }
+}
+
+/// The template packs of the old Java app, one document per template.
+struct TemplatePack;
+
+impl Format for TemplatePack {
+    fn id(&self) -> &str {
+        "brmodelo-templates"
+    }
+    fn name(&self) -> String {
+        tr!("workspace.filter_brmodelo").into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["brmt".into(), "brMt".into()]
+    }
+    fn recognizes(&self, _: &[u8], ext: &str) -> bool {
+        ext == "brmt"
+    }
+    fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
+        let pack = cardinal_brmodelo::read_templates(bytes).map_err(|e| e.to_string())?;
+        let mut skipped = Some(pack.warnings);
+        Ok(pack
+            .templates
+            .into_iter()
+            .map(|t| {
+                let mut diagram = t.diagram;
+                diagram.name = t.title;
+                let warnings = skipped.take().unwrap_or_default();
+                imported(
+                    diagram,
+                    tr!("files.brmodelo_template").into(),
+                    warnings,
+                    false,
+                )
+            })
+            .collect())
+    }
+}
+
+/// A project with one model per imported page.
+fn pages_project(name: &str, pages: impl IntoIterator<Item = (String, Diagram)>) -> Project {
+    let mut project = Project::new(name);
+    for (page, mut diagram) in pages {
+        if diagram.name.trim().is_empty() {
+            diagram.name = page;
+        }
+        project.add_model(diagram);
+    }
+    project
+}
+
+/// An imported project; saving writes a Cardinal file, never over the other tool's.
+fn imported_project(project: Project, label: String, warnings: Vec<String>) -> Vec<Opened> {
+    vec![Opened {
+        project,
+        origin: Origin::Imported {
+            label,
+            warnings,
+            unsaved: false,
+        },
+    }]
+}
+
+/// Astah projects (`.asta`, older `.jude`).
+struct Astah;
+
+impl Format for Astah {
+    fn id(&self) -> &str {
+        "astah"
+    }
+    fn name(&self) -> String {
+        "Astah".into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["asta".into(), "jude".into()]
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        cardinal_astah::looks_like_astah(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let imp = cardinal_astah::read(bytes).map_err(|e| e.to_string())?;
+        let label = match imp.version {
+            Some(v) => tr!("files.astah_version", version = v),
+            None => tr!("files.astah").into(),
+        };
+        let project = pages_project(name, imp.pages.into_iter().map(|p| (p.name, p.diagram)));
+        Ok(imported_project(project, label, imp.warnings))
+    }
+}
+
+/// A UML modeling tool read through `cardinal_uml`.
+struct Uml {
+    id: &'static str,
+    name: &'static str,
+    label: &'static str,
+    extensions: &'static [&'static str],
+    looks_like: fn(&[u8]) -> bool,
+    read: fn(&[u8]) -> Result<cardinal_uml::Import, cardinal_uml::Error>,
+}
+
+/// The UML tools, in the order they are tried.
+const UML: [Uml; 9] = [
+    Uml {
+        id: "staruml",
+        name: "StarUML",
+        label: "StarUML · .mdj",
+        extensions: &["mdj"],
+        looks_like: cardinal_uml::staruml::looks_like,
+        read: cardinal_uml::staruml::read,
+    },
+    Uml {
+        id: "umlet",
+        name: "UMLet",
+        label: "UMLet · .uxf",
+        extensions: &["uxf"],
+        looks_like: cardinal_uml::umlet::looks_like,
+        read: cardinal_uml::umlet::read,
+    },
+    Uml {
+        id: "argouml",
+        name: "ArgoUML",
+        label: "ArgoUML · .zargo",
+        extensions: &["zargo"],
+        looks_like: cardinal_uml::argouml::looks_like,
+        read: cardinal_uml::argouml::read,
+    },
+    Uml {
+        id: "astah-sysml",
+        name: "Astah",
+        label: "Astah SysML · .axmz",
+        extensions: &["axmz"],
+        looks_like: cardinal_uml::axmz::looks_like,
+        read: cardinal_uml::axmz::read,
+    },
+    Uml {
+        id: "enterprise-architect",
+        name: "Enterprise Architect",
+        label: "Enterprise Architect · .eap/.qea",
+        extensions: &["eap", "eapx", "qea", "qeax"],
+        looks_like: cardinal_uml::ea::looks_like,
+        read: cardinal_uml::ea::read,
+    },
+    Uml {
+        id: "visual-paradigm",
+        name: "Visual Paradigm",
+        label: "Visual Paradigm · .vpp",
+        extensions: &["vpp"],
+        looks_like: cardinal_uml::vpp::looks_like,
+        read: cardinal_uml::vpp::read,
+    },
+    Uml {
+        id: "visual-studio-uml",
+        name: "Visual Studio UML",
+        label: "Visual Studio UML · .uml",
+        extensions: &["uml"],
+        looks_like: cardinal_uml::vs::looks_like,
+        read: cardinal_uml::vs::read,
+    },
+    Uml {
+        id: "xmi",
+        name: "XMI (UML)",
+        label: "XMI (UML)",
+        extensions: &["xmi", "uml"],
+        looks_like: cardinal_uml::xmi::looks_like,
+        read: cardinal_uml::xmi::read,
+    },
+    Uml {
+        id: "plantuml",
+        name: "PlantUML",
+        label: "PlantUML",
+        extensions: &["puml", "plantuml", "pu", "iuml", "wsd"],
+        looks_like: cardinal_uml::plantuml::looks_like,
+        read: cardinal_uml::plantuml::read,
+    },
+];
+
+impl Format for Uml {
+    fn id(&self) -> &str {
+        self.id
+    }
+    fn name(&self) -> String {
+        self.name.into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        self.extensions.iter().map(|e| e.to_string()).collect()
+    }
+    fn recognizes(&self, bytes: &[u8], _: &str) -> bool {
+        (self.looks_like)(bytes)
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let imp = (self.read)(bytes).map_err(|e| e.to_string())?;
+        let project = pages_project(name, imp.pages.into_iter().map(|p| (p.name, p.diagram)));
+        Ok(imported_project(project, self.label.into(), imp.warnings))
+    }
+}
+
+/// Diagrams of the old Java app, serialized or in its XML. Tried last: it takes whatever no other format did.
+struct BrModelo;
+
+impl Format for BrModelo {
+    fn id(&self) -> &str {
+        "brmodelo"
+    }
+    fn name(&self) -> String {
+        tr!("workspace.filter_brmodelo").into()
+    }
+    fn extensions(&self) -> Vec<String> {
+        vec!["brm3".into(), "brM3".into(), "xml".into()]
+    }
+    fn recognizes(&self, _: &[u8], _: &str) -> bool {
+        true
+    }
+    fn read(&self, bytes: &[u8], name: &str) -> Result<Vec<Opened>, String> {
+        let imp = cardinal_brmodelo::open(bytes, name).map_err(|e| e.to_string())?;
+        let label = brmodelo_label(imp.format, imp.version.as_deref());
+        Ok(vec![imported(imp.diagram, label, imp.warnings, false)])
+    }
+}
+
+/// Localized origin label of a brModelo 3 import, naming the format and, for serialized files, the producing version.
+fn brmodelo_label(format: cardinal_brmodelo::FileFormat, version: Option<&str>) -> String {
+    match (format, version) {
+        (cardinal_brmodelo::FileFormat::Xml, _) => tr!("files.brmodelo_xml").into(),
+        (cardinal_brmodelo::FileFormat::Serialized, Some(v)) => {
+            tr!("files.brmodelo_serialized", version = v)
+        }
+        (cardinal_brmodelo::FileFormat::Serialized, None) => {
+            tr!("files.brmodelo_serialized_unknown").into()
+        }
+    }
+}
+
+/// A project with the one model of the Excalidraw scene `text`, named `name`.
+pub fn excalidraw_project(text: &str, name: &str) -> Result<Project, String> {
+    let scene = cardinal_excalidraw::read(text).map_err(|e| e.to_string())?;
+    let mut diagram = scene.diagram;
+    if !name.trim().is_empty() {
+        diagram.name = name.to_string();
+    }
+    let mut project = Project::new(name);
+    project.add_model(diagram);
+    Ok(project)
+}
+
+/// A project with one model per page of the draw.io content `text`, named `name`.
+pub fn drawio_project(text: &str, name: &str) -> Result<Project, String> {
+    let pages = cardinal_drawio::read(text).map_err(|e| e.to_string())?;
+    let mut project = Project::new(name);
+    for p in pages {
+        let mut diagram = p.diagram;
+        if diagram.name.trim().is_empty() {
+            diagram.name = p.name;
+        }
+        project.add_model(diagram);
+    }
+    Ok(project)
+}
+
+/// Every model of `project` as one page of a draw.io file.
+pub fn drawio_text(project: &Project) -> String {
+    let ready: Vec<Diagram> = project
+        .models
+        .iter()
+        .map(|m| crate::render::services::drawio_ready(&m.diagram))
+        .collect();
+    let pages: Vec<(&str, &Diagram)> = ready.iter().map(|d| (d.name.as_str(), d)).collect();
+    cardinal_drawio::write(&pages)
+}
+
+/// Every extension the open dialog accepts: the formats' and the imported files'.
+pub fn readable_extensions() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let all = registry().all().flat_map(|f| f.extensions()).chain(
+        crate::workspace::imports::ImportKind::ALL
+            .into_iter()
+            .flat_map(|k| k.spec().files)
+            .map(|e| e.to_string()),
+    );
+    for e in all {
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    out
+}
+
+/// The name of the other tool whose files use extension `ext`, such as `draw.io` for `drawio`: `None` for Cardinal's
+/// own files, pictures, the old Java app's files, and extensions more than one tool uses.
+pub fn tool_for_extension(ext: &str) -> Option<String> {
+    let mut names = registry()
+        .all()
+        .filter(|f| !matches!(f.id(), "cardinal" | "picture") && !f.id().starts_with("brmodelo"))
+        .filter(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(ext)))
+        .map(|f| f.name());
+    let first = names.next()?;
+    names.all(|n| n == first).then_some(first)
+}
+
+/// One file dialog filter per format name, Cardinal's own first, with the extensions of every format of that name.
+pub fn dialog_filters() -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for f in registry().all() {
+        let name = f.name();
+        let at = out.iter().position(|(n, _)| *n == name).unwrap_or_else(|| {
+            out.push((name, Vec::new()));
+            out.len() - 1
+        });
+        for e in f.extensions() {
+            if !out[at].1.contains(&e) {
+                out[at].1.push(e);
+            }
+        }
+    }
+    out.sort_by_key(|(n, _)| *n != Native.name());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_recognized_by_the_right_format() {
+        let r = registry();
+        let scene = br#"{"type": "excalidraw", "elements": []}"#;
+        assert_eq!(r.detect(scene, "").map(|f| f.id()), Some("excalidraw"));
+        let native = format::write(&Project::new("p")).unwrap();
+        assert_eq!(
+            r.detect(native.as_bytes(), "").map(|f| f.id()),
+            Some("cardinal")
+        );
+        assert_eq!(
+            r.detect(b"??", "chc").map(|f| f.id()),
+            Some("brmodelo-recovery")
+        );
+        assert_eq!(r.detect(b"??", "").map(|f| f.id()), Some("brmodelo"));
+        assert_eq!(r.writer("drawio").map(|f| f.id()), Some("drawio"));
+        assert!(r.writer("xml").is_none());
+    }
+}

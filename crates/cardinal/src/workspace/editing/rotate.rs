@@ -24,8 +24,9 @@ impl Workspace {
         }
         doc.edit(tr!("canvas.edit.rotate"), |d| {
             for id in &ids {
-                if let Some(e) = d.get_mut(*id) {
-                    e.rotation = degrees.map_or(0.0, |by| (e.rotation + by).rem_euclid(360.0));
+                if let Some(element) = d.get_mut(*id) {
+                    element.rotation =
+                        degrees.map_or(0.0, |by| (element.rotation + by).rem_euclid(360.0));
                 }
             }
         });

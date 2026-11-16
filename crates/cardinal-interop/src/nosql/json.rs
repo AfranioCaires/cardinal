@@ -1,4 +1,4 @@
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
@@ -42,9 +42,7 @@ impl Json {
         match self {
             Json::Null => out.push_str("null"),
             Json::Bool(b) => out.push_str(["false", "true"][*b as usize]),
-            Json::Int(n) => {
-                let _ = write!(out, "{n}");
-            }
+            Json::Int(n) => out.push_str(&n.to_string()),
             Json::Float(f) => {
                 out.push_str(&serde_json::to_string(f).unwrap_or_else(|_| "0".into()))
             }
@@ -63,11 +61,11 @@ impl Json {
             }
             Json::Obj(kv) => {
                 out.push_str("{\n");
-                for (i, (k, x)) in kv.iter().enumerate() {
+                for (i, (text, json)) in kv.iter().enumerate() {
                     pad(out, level + 1);
-                    out.push_str(&serde_json::to_string(k).unwrap_or_default());
+                    out.push_str(&serde_json::to_string(text).unwrap_or_default());
                     out.push_str(": ");
-                    x.write(out, level + 1);
+                    json.write(out, level + 1);
                     out.push_str([",\n", "\n"][(i + 1 == kv.len()) as usize]);
                 }
                 pad(out, level);
@@ -103,23 +101,23 @@ impl<'de> Visitor<'de> for JsonVisitor {
     fn visit_f64<E: de::Error>(self, v: f64) -> Result<Json, E> {
         Ok(Json::Float(v))
     }
-    fn visit_str<E: de::Error>(self, v: &str) -> Result<Json, E> {
-        Ok(Json::Str(v.to_string()))
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Json, E> {
+        Ok(Json::Str(text.to_string()))
     }
-    fn visit_string<E: de::Error>(self, v: String) -> Result<Json, E> {
-        Ok(Json::Str(v))
+    fn visit_string<E: de::Error>(self, text: String) -> Result<Json, E> {
+        Ok(Json::Str(text))
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Json, A::Error> {
         let mut v = Vec::new();
-        while let Some(x) = seq.next_element()? {
-            v.push(x);
+        while let Some(json) = seq.next_element()? {
+            v.push(json);
         }
         Ok(Json::Arr(v))
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
         let mut kv = Vec::new();
-        while let Some((k, v)) = map.next_entry::<String, Json>()? {
-            kv.push((k, v));
+        while let Some((text, json)) = map.next_entry::<String, Json>()? {
+            kv.push((text, json));
         }
         Ok(Json::Obj(kv))
     }

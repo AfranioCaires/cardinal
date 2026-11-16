@@ -156,10 +156,10 @@ pub(crate) fn arrow_name(end: End) -> (&'static str, Option<&'static str>) {
 }
 
 /// Decodes the Cardinal-modelled parts of an edge style, plus arrow names it could only approximate.
-pub(crate) fn decor(s: &StyleMap) -> (Decor, Vec<String>) {
-    let b_name = s.get("endArrow").unwrap_or("classic");
-    let a_name = s.get("startArrow").unwrap_or("none");
-    let fill = |k: &str| s.get(k) != Some("0");
+pub(crate) fn decor(style_map: &StyleMap) -> (Decor, Vec<String>) {
+    let b_name = style_map.get("endArrow").unwrap_or("classic");
+    let a_name = style_map.get("startArrow").unwrap_or("none");
+    let fill = |k: &str| style_map.get(k) != Some("0");
     let mut unknown = Vec::new();
     let mut end = |name: &str, fill: bool| {
         read_end(name, fill).unwrap_or_else(|| {
@@ -180,8 +180,8 @@ pub(crate) fn decor(s: &StyleMap) -> (Decor, Vec<String>) {
         b_arrow: b.arrow,
         b_marker: b.marker,
         open_arrow,
-        dashed: s.flag("dashed"),
-        width: s.num("strokeWidth").unwrap_or(1.0),
+        dashed: style_map.flag("dashed"),
+        width: style_map.num("strokeWidth").unwrap_or(1.0),
     };
     (decor, unknown)
 }
@@ -195,38 +195,40 @@ const ORTHOGONAL: &[&str] = &[
 ];
 
 /// How an edge style says the edge runs: its path, its bends and whether it hops over the edges below it.
-pub(crate) fn shape(s: &StyleMap) -> (LinePath, Bends, bool) {
-    let orthogonal = s.get("edgeStyle").is_some_and(|e| ORTHOGONAL.contains(&e));
+pub(crate) fn shape(style_map: &StyleMap) -> (LinePath, Bends, bool) {
+    let orthogonal = style_map
+        .get("edgeStyle")
+        .is_some_and(|e| ORTHOGONAL.contains(&e));
     let path = [LinePath::Straight, LinePath::Orthogonal][orthogonal as usize];
-    let bends = if s.flag("curved") {
+    let bends = if style_map.flag("curved") {
         Bends::Curved
     } else {
-        [Bends::Sharp, Bends::Rounded][s.flag("rounded") as usize]
+        [Bends::Sharp, Bends::Rounded][style_map.flag("rounded") as usize]
     };
-    let jumps = s.get("jumpStyle").is_some_and(|j| j != "none");
+    let jumps = style_map.get("jumpStyle").is_some_and(|j| j != "none");
     (path, bends, jumps)
 }
 
 /// Sets the edge style keys for `path`, `bends` and `jumps` that differ from what `s` already says.
-pub(crate) fn apply_shape(s: &mut StyleMap, path: LinePath, bends: Bends, jumps: bool) {
-    let (was_path, was_bends, was_jumps) = shape(s);
+pub(crate) fn apply_shape(style_map: &mut StyleMap, path: LinePath, bends: Bends, jumps: bool) {
+    let (was_path, was_bends, was_jumps) = shape(style_map);
     if path != was_path {
         match path {
-            LinePath::Orthogonal => s.set("edgeStyle", ORTHOGONAL[0]),
-            LinePath::Straight => s.remove("edgeStyle"),
+            LinePath::Orthogonal => style_map.set("edgeStyle", ORTHOGONAL[0]),
+            LinePath::Straight => style_map.remove("edgeStyle"),
         }
     }
     if bends != was_bends {
-        s.remove("curved");
+        style_map.remove("curved");
         match bends {
-            Bends::Curved => s.set("curved", "1"),
-            Bends::Rounded => s.set("rounded", "1"),
-            Bends::Sharp => s.set("rounded", "0"),
+            Bends::Curved => style_map.set("curved", "1"),
+            Bends::Rounded => style_map.set("rounded", "1"),
+            Bends::Sharp => style_map.set("rounded", "0"),
         }
     }
     match (jumps, was_jumps) {
-        (true, false) => s.set("jumpStyle", "arc"),
-        (false, true) => s.remove("jumpStyle"),
+        (true, false) => style_map.set("jumpStyle", "arc"),
+        (false, true) => style_map.remove("jumpStyle"),
         _ => {}
     }
 }

@@ -52,11 +52,11 @@ impl Field {
 pub fn visible_rows(fields: &[Field]) -> Vec<usize> {
     let mut hidden_below: Option<u8> = None;
     let mut out = Vec::with_capacity(fields.len());
-    for (i, f) in fields.iter().enumerate() {
-        if hidden_below.is_some_and(|d| f.depth > d) {
+    for (i, field) in fields.iter().enumerate() {
+        if hidden_below.is_some_and(|d| field.depth > d) {
             continue;
         }
-        hidden_below = f.collapsed.then_some(f.depth);
+        hidden_below = field.collapsed.then_some(field.depth);
         out.push(i);
     }
     out
@@ -134,15 +134,15 @@ pub struct Constraint {
 /// assert_eq!(referential_action("No Action"), "");
 /// ```
 pub fn referential_action(s: &str) -> String {
-    let a = s
+    let text = s
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_uppercase();
-    if a == "NO ACTION" {
+    if text == "NO ACTION" {
         String::new()
     } else {
-        a
+        text
     }
 }
 

@@ -13,26 +13,26 @@ impl Workspace {
     /// Where the element links to: an address box with a button that follows it, and the project's other diagrams to pick instead.
     pub(super) fn section_link(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
-        e: &Element,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let id = e.id;
+        let id = element.id;
         let mut field = div()
             .flex()
             .gap(px(6.0))
             .items_center()
             .child(div().flex_1().child(self.input(Key::Link)));
-        if !e.link.is_empty() {
+        if !element.link.is_empty() {
             field = field.child(
-                ui::button(t, "link-open", tr!("inspector.open_link"), Kind::Quiet)
+                ui::button(tokens, "link-open", tr!("inspector.open_link"), Kind::Quiet)
                     .on_click(cx.listener(move |this, _, _, cx| this.open_link(id, cx))),
             );
         }
         let mut out = vec![div()
             .pt(px(10.0))
-            .child(row(t, tr!("inspector.link"), field))
+            .child(row(tokens, tr!("inspector.link"), field))
             .into_any_element()];
         let others: Vec<_> = doc
             .models()
@@ -42,7 +42,7 @@ impl Workspace {
         if others.is_empty() {
             return out;
         }
-        let hov = t.hover;
+        let hov = tokens.hover;
         let mut chips = div().flex().flex_wrap().gap(px(4.0)).pb(px(6.0));
         for (i, (model, _, name)) in others.into_iter().enumerate() {
             chips = chips.child(
@@ -54,9 +54,9 @@ impl Workspace {
                     .items_center()
                     .rounded(px(4.0))
                     .border_1()
-                    .border_color(t.hairline_strong)
+                    .border_color(tokens.hairline_strong)
                     .text_size(px(11.5))
-                    .text_color(t.text_muted)
+                    .text_color(tokens.text_muted)
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
                     .child(SharedString::from(name))
@@ -66,7 +66,7 @@ impl Workspace {
             );
         }
         out.push(
-            muted(t, tr!("inspector.link_to_diagram"))
+            muted(tokens, tr!("inspector.link_to_diagram"))
                 .pb(px(4.0))
                 .into_any_element(),
         );

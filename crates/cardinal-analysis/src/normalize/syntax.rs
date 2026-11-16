@@ -46,20 +46,20 @@ fn parse_side(src: &str, line: usize, side: &str) -> Result<Attrs, NormalizeErro
         return Ok(out);
     }
     for part in inner.split(',') {
-        let a = part.trim();
-        if a.is_empty() {
+        let text = part.trim();
+        if text.is_empty() {
             return Err(perr(
                 line,
                 tr!("analysis.normalize.parse_empty_attr", side = side),
             ));
         }
-        if a.contains(['(', ')', ';']) {
+        if text.contains(['(', ')', ';']) {
             return Err(perr(
                 line,
-                tr!("analysis.normalize.parse_bad_name", name = a),
+                tr!("analysis.normalize.parse_bad_name", name = text),
             ));
         }
-        out.insert(a.to_string());
+        out.insert(text.to_string());
     }
     Ok(out)
 }
@@ -88,22 +88,22 @@ pub fn parse(text: &str) -> Result<Schema, NormalizeError> {
         if l.is_empty() || l.starts_with('#') || l.starts_with("//") {
             continue;
         }
-        let l = l.replace('→', "->");
-        let parts: Vec<&str> = l.split("->").collect();
+        let text = l.replace('→', "->");
+        let parts: Vec<&str> = text.split("->").collect();
         match parts.len() {
             1 => {
-                let (Some(o), true) = (l.find('('), l.ends_with(')')) else {
+                let (Some(o), true) = (text.find('('), text.ends_with(')')) else {
                     return Err(perr(n, tr!("analysis.normalize.parse_expected_fd")));
                 };
                 if header.is_some() || !fds.is_empty() {
                     return Err(perr(n, tr!("analysis.normalize.parse_header_order")));
                 }
-                let nm = l[..o].trim();
+                let nm = text[..o].trim();
                 if nm.is_empty() {
                     return Err(perr(n, tr!("analysis.normalize.parse_missing_table_name")));
                 }
                 let attrs = parse_side(
-                    &l[o + 1..l.len() - 1],
+                    &text[o + 1..text.len() - 1],
                     n,
                     tr!("analysis.normalize.side_list"),
                 )?;
@@ -123,10 +123,10 @@ pub fn parse(text: &str) -> Result<Schema, NormalizeError> {
                     return Err(perr(n, tr!("analysis.normalize.parse_missing_lhs")));
                 }
                 if let Some(h) = &header {
-                    if let Some(a) = lhs.iter().chain(&rhs).find(|a| !h.contains(*a)) {
+                    if let Some(text) = lhs.iter().chain(&rhs).find(|a| !h.contains(*a)) {
                         return Err(perr(
                             n,
-                            tr!("analysis.normalize.parse_not_in_list", name = a),
+                            tr!("analysis.normalize.parse_not_in_list", name = text),
                         ));
                     }
                 }
@@ -153,9 +153,9 @@ pub fn parse_fds(text: &str) -> Result<Vec<Fd>, NormalizeError> {
 ///
 /// assert_eq!(format_fd(&Fd::new(["a", "b"], ["c"])), "{a, b} -> c");
 /// ```
-pub fn format_fd(f: &Fd) -> String {
-    let rhs: Vec<&str> = f.rhs.iter().map(String::as_str).collect();
-    format!("{} -> {}", s(&f.lhs), rhs.join(", "))
+pub fn format_fd(fd: &Fd) -> String {
+    let rhs: Vec<&str> = fd.rhs.iter().map(String::as_str).collect();
+    format!("{} -> {}", s(&fd.lhs), rhs.join(", "))
 }
 
 /// Prints one dependency per line with [`format_fd`].

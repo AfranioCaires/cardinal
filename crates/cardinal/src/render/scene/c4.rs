@@ -10,27 +10,32 @@ const DESCRIPTION_LINE: f32 = 14.0;
 
 /// Draws C4 element `e` of kind `k`: its outline (a head over the box for people, a drum for databases, a dashed
 /// frame for boundaries, greyed for external systems), then its name, type line and description.
-pub(super) fn c4(cx: &mut Ctx, e: &Element, k: C4, s: &Style) {
-    let fill = [s.fill, s.t.header_fill][(k == C4::External) as usize];
-    let fill = Some(fill).filter(|_| k != C4::Boundary);
-    cx.parts(glyphs::parts(Glyph::C4(k), s.b), fill, s.ink, true);
-    let Some(r) = glyphs::label_rect(Glyph::C4(k), s.b) else {
+pub(super) fn c4(cx: &mut Ctx, element: &Element, c4: C4, style: &Style) {
+    let fill = [style.fill, style.tokens.header_fill][(c4 == C4::External) as usize];
+    let fill = (c4 != C4::Boundary).then_some(fill);
+    cx.parts(
+        glyphs::parts(Glyph::C4(c4), style.bounds),
+        fill,
+        style.ink,
+        true,
+    );
+    let Some(rect) = glyphs::label_rect(Glyph::C4(c4), style.bounds) else {
         return;
     };
-    let muted = super::table::muted(cx, e, s);
-    if k == C4::Boundary {
+    let muted = super::table::muted(cx, element, style);
+    if c4 == C4::Boundary {
         cx.label(
-            e,
-            Rect::new(r.x, r.y, r.w, 16.0),
-            name(e),
-            s.tc,
+            element,
+            Rect::new(rect.x, rect.y, rect.w, 16.0),
+            name(element),
+            style.tc,
             12.5,
             true,
             Align::Left,
         );
         cx.text(
-            Rect::new(r.x, r.y + 16.0, r.w, 14.0),
-            type_line(e),
+            Rect::new(rect.x, rect.y + 16.0, rect.w, 14.0),
+            type_line(element),
             10.5,
             muted,
             Align::Left,
@@ -39,25 +44,25 @@ pub(super) fn c4(cx: &mut Ctx, e: &Element, k: C4, s: &Style) {
         );
         return;
     }
-    let lines = super::wrap(&description(e), r.w - 8.0, 11.0);
+    let lines = super::wrap(&description(element), rect.w - 8.0, 11.0);
     let total = 18.0
         + 15.0
         + lines.len() as f32 * DESCRIPTION_LINE
         + [0.0, 4.0][!lines.is_empty() as usize];
-    let mut y = r.center().y - total / 2.0;
+    let mut y = rect.center().y - total / 2.0;
     cx.label(
-        e,
-        Rect::new(r.x, y, r.w, 18.0),
-        name(e),
-        s.tc,
+        element,
+        Rect::new(rect.x, y, rect.w, 18.0),
+        name(element),
+        style.tc,
         13.0,
         true,
         Align::Center,
     );
     y += 18.0;
     cx.text(
-        Rect::new(r.x, y, r.w, 15.0),
-        type_line(e),
+        Rect::new(rect.x, y, rect.w, 15.0),
+        type_line(element),
         10.5,
         muted,
         Align::Center,
@@ -67,10 +72,10 @@ pub(super) fn c4(cx: &mut Ctx, e: &Element, k: C4, s: &Style) {
     y += 19.0;
     for line in lines {
         cx.text(
-            Rect::new(r.x, y, r.w, DESCRIPTION_LINE),
+            Rect::new(rect.x, y, rect.w, DESCRIPTION_LINE),
             line,
             11.0,
-            s.tc,
+            style.tc,
             Align::Center,
             false,
             false,

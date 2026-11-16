@@ -13,8 +13,8 @@ use cardinal_core::model::*;
 use super::change::TablePair;
 
 /// Whitespace-collapsed, upper-case form of `s`, used to compare types and complements.
-pub(super) fn norm(s: &str) -> String {
-    s.split_whitespace()
+pub(super) fn norm(text: &str) -> String {
+    text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_uppercase()
@@ -84,20 +84,21 @@ impl<'a> Analysis<'a> {
 }
 
 /// Elements of `d` that are tables, with their table data, in diagram order.
-pub(super) fn tables(d: &Diagram) -> Vec<(&Element, &Table)> {
-    d.elements
+pub(super) fn tables(diagram: &Diagram) -> Vec<(&Element, &Table)> {
+    diagram
+        .elements
         .iter()
         .filter_map(|e| e.table().map(|t| (e, t)))
         .collect()
 }
 
 /// Whether two fields differ at most by name: same type, complement and key flags.
-pub(super) fn similar(a: &Field, b: &Field) -> bool {
-    norm(&a.data_type) == norm(&b.data_type)
-        && norm(&a.complement) == norm(&b.complement)
-        && a.primary_key == b.primary_key
-        && a.foreign_key == b.foreign_key
-        && a.unique == b.unique
+pub(super) fn similar(a: &Field, field: &Field) -> bool {
+    norm(&a.data_type) == norm(&field.data_type)
+        && norm(&a.complement) == norm(&field.complement)
+        && a.primary_key == field.primary_key
+        && a.foreign_key == field.foreign_key
+        && a.unique == field.unique
 }
 
 /// Pairs the columns of `ot` and `nt`.
@@ -117,25 +118,25 @@ pub(super) fn match_columns(ot: &Table, nt: &Table) -> ColMatch {
             new_match[j] = Some(i);
         }
     }
-    let mut m = ColMatch::default();
+    let mut col_match = ColMatch::default();
     for (j, nf) in nt.fields.iter().enumerate().filter(|(_, f)| !f.separator) {
         if new_match[j].is_none() && is_col(ot, j) && !old_used[j] && similar(&ot.fields[j], nf) {
             old_used[j] = true;
             new_match[j] = Some(j);
-            m.renamed.push((j, j));
+            col_match.renamed.push((j, j));
         }
     }
     for (j, o) in new_match.iter().enumerate() {
         match o {
-            Some(i) => m.pairs.push((*i, j)),
-            None if is_col(nt, j) => m.added.push(j),
+            Some(i) => col_match.pairs.push((*i, j)),
+            None if is_col(nt, j) => col_match.added.push(j),
             None => {}
         }
     }
-    m.removed = (0..ot.fields.len())
+    col_match.removed = (0..ot.fields.len())
         .filter(|&i| !old_used[i] && is_col(ot, i))
         .collect();
-    m
+    col_match
 }
 
 /// Comparable identity of a constraint: kind, name, column indices (in new-table terms), referenced table and columns, and actions.
@@ -178,17 +179,17 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
         &|i, j| ots[i].0.id == nts[j].0.id && shares_column(ots[i].1, nts[j].1),
     ];
     for pass in passes {
-        for j in 0..nts.len() {
-            if matched[j].is_some() {
+        for (j, m) in matched.iter_mut().enumerate() {
+            if m.is_some() {
                 continue;
             }
             if let Some(i) = (0..ots.len()).find(|&i| !used[i] && pass(i, j)) {
                 used[i] = true;
-                matched[j] = Some(i);
+                *m = Some(i);
             }
         }
     }
-    let mut a = Analysis {
+    let mut analysis = Analysis {
         pairs: Vec::new(),
         removed: Vec::new(),
         added: Vec::new(),
@@ -198,7 +199,7 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
             Some(i) => {
                 let (oe, ot) = ots[*i];
                 let (ne, nt) = nts[j];
-                a.pairs.push(PairInfo {
+                analysis.pairs.push(PairInfo {
                     old: oe,
                     new: ne,
                     ot,
@@ -209,15 +210,15 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
                     added_cons: vec![],
                 });
             }
-            None => a.added.push(nts[j].0),
+            None => analysis.added.push(nts[j].0),
         }
     }
-    a.removed = (0..ots.len())
+    analysis.removed = (0..ots.len())
         .filter(|&i| !used[i])
         .map(|i| ots[i].0)
         .collect();
 
-    let maps: BTreeMap<ElementId, (ElementId, Vec<Option<usize>>)> = a
+    let maps: BTreeMap<ElementId, (ElementId, Vec<Option<usize>>)> = analysis
         .pairs
         .iter()
         .map(|p| {
@@ -279,7 +280,7 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
             upd: norm(&c.on_update),
         })
     };
-    for p in &mut a.pairs {
+    for p in &mut analysis.pairs {
         let own: Vec<Option<usize>> = (0..p.ot.fields.len()).map(|i| p.cols.new_of(i)).collect();
         let new_sigs: Vec<Option<Sig>> =
             p.nt.constraints
@@ -287,11 +288,11 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
                 .map(|c| (!c.fields.is_empty()).then(|| sig_new(c)))
                 .collect();
         let mut new_used = vec![false; new_sigs.len()];
-        for (oi, c) in p.ot.constraints.iter().enumerate() {
-            if c.fields.is_empty() {
+        for (oi, constraint) in p.ot.constraints.iter().enumerate() {
+            if constraint.fields.is_empty() {
                 continue;
             }
-            let s = sig_old(c, &own);
+            let s = sig_old(constraint, &own);
             let hit = s.and_then(|s| {
                 (0..new_sigs.len()).find(|&k| !new_used[k] && new_sigs[k].as_ref() == Some(&s))
             });
@@ -307,5 +308,5 @@ pub(super) fn analyze<'a>(old: &'a Diagram, new: &'a Diagram) -> Analysis<'a> {
             .filter(|&k| !new_used[k] && new_sigs[k].is_some())
             .collect();
     }
-    a
+    analysis
 }

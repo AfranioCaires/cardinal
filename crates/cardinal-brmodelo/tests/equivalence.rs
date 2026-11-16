@@ -1,3 +1,6 @@
+// Test helpers may panic like the tests; clippy.toml only exempts `#[test]` fns.
+#![allow(clippy::unwrap_used)]
+
 use cardinal_core::*;
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -9,40 +12,40 @@ fn fixture(name: &str) -> Vec<u8> {
     .unwrap()
 }
 
-fn signature(d: &Diagram, with_points: bool) -> Vec<String> {
-    let mut v: Vec<String> = d
+fn signature(diagram: &Diagram, with_points: bool) -> Vec<String> {
+    let mut v: Vec<String> = diagram
         .elements
         .iter()
         .map(|e| {
-            let mut s = format!("#{} {} {:?}", e.id.0, e.kind.label(), e.text);
+            let mut text = format!("#{} {} {:?}", e.id.0, e.kind.label(), e.text);
             match &e.kind {
                 ElementKind::Line(l) => {
-                    s += &format!(
+                    text += &format!(
                         " a={:?} b={:?} pts={:?} arrows={}/{}",
                         l.a.element,
-                        l.b.element,
+                        l.line_end.element,
                         if with_points {
                             format!("{:?}", l.points)
                         } else {
                             l.points.len().to_string()
                         },
                         l.a.arrow,
-                        l.b.arrow
+                        l.line_end.arrow
                     )
                 }
                 ElementKind::Cardinality(c) => {
-                    s += &format!(" {:?} line={:?} at_b={}", c.card, c.line, c.at_b)
+                    text += &format!(" {:?} line={:?} at_b={}", c.card, c.line, c.at_b)
                 }
-                ElementKind::Attribute(a) => s += &format!(" {a:?}"),
-                ElementKind::Table(t) => s += &format!(" {:?} {:?}", t.fields, t.constraints),
-                ElementKind::Legend { items } => s += &format!(" {items:?}"),
+                ElementKind::Attribute(a) => text += &format!(" {a:?}"),
+                ElementKind::Table(t) => text += &format!(" {:?} {:?}", t.fields, t.constraints),
+                ElementKind::Legend { items } => text += &format!(" {items:?}"),
                 _ => {}
             }
             if with_points && !e.kind.is_connector() || !with_points && !e.kind.is_connector() {
-                s += &format!(" bounds={:?}", e.bounds);
+                text += &format!(" bounds={:?}", e.bounds);
             }
-            s += &format!(" parent={:?} style={:?}", e.parent, e.style);
-            s
+            text += &format!(" parent={:?} style={:?}", e.parent, e.style);
+            text
         })
         .collect();
     v.sort();
@@ -55,13 +58,13 @@ fn check(xml: &str, binary: &str) -> Diagram {
 
 fn check_with(xml: &str, binary: &str, with_points: bool) -> Diagram {
     let a = cardinal_brmodelo::open(&fixture(xml), "x").unwrap();
-    let b = cardinal_brmodelo::open(&fixture(binary), "x").unwrap();
+    let imported = cardinal_brmodelo::open(&fixture(binary), "x").unwrap();
     assert_eq!(a.format, cardinal_brmodelo::FileFormat::Xml);
-    assert_eq!(b.format, cardinal_brmodelo::FileFormat::Serialized);
-    assert_eq!(a.diagram.kind, b.diagram.kind);
+    assert_eq!(imported.format, cardinal_brmodelo::FileFormat::Serialized);
+    assert_eq!(a.diagram.kind, imported.diagram.kind);
     let (sa, sb) = (
         signature(&a.diagram, with_points),
-        signature(&b.diagram, with_points),
+        signature(&imported.diagram, with_points),
     );
     if sa != sb {
         for l in &sa {
@@ -82,32 +85,40 @@ fn check_with(xml: &str, binary: &str, with_points: bool) -> Diagram {
 
 #[test]
 fn conceptual_person() {
-    let d = check("template0.xml", "conceitual_pessoa.brM3");
-    assert_eq!(d.kind, DiagramKind::Conceptual);
-    let person = d
+    let diagram = check("template0.xml", "conceitual_pessoa.brM3");
+    assert_eq!(diagram.kind, DiagramKind::Conceptual);
+    let person = diagram
         .elements
         .iter()
         .find(|e| e.text == "Pessoa")
         .expect("Pessoa");
     assert!(matches!(person.kind, ElementKind::Entity));
-    assert!(d.elements.iter().any(
+    assert!(diagram.elements.iter().any(
         |e| e.text == "Código" && matches!(&e.kind, ElementKind::Attribute(a) if a.identifier)
     ));
-    assert_eq!(d.neighbors(person.id).len(), 4);
+    assert_eq!(diagram.neighbors(person.id).len(), 4);
 }
 
 #[test]
 fn logical_employee() {
-    let d = check("template1.xml", "logico_funcionario.brM3");
-    let dependent = d.elements.iter().find(|e| e.text == "Dependente").unwrap();
-    let t = dependent.table().unwrap();
-    assert_eq!(t.fields.len(), 2);
-    let fk = t
+    let diagram = check("template1.xml", "logico_funcionario.brM3");
+    let dependent = diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "Dependente")
+        .unwrap();
+    let table = dependent.table().unwrap();
+    assert_eq!(table.fields.len(), 2);
+    let fk = table
         .constraints
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey)
         .expect("fk");
-    let employee = d.elements.iter().find(|e| e.text == "Funcionário").unwrap();
+    let employee = diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "Funcionário")
+        .unwrap();
     assert_eq!(fk.references, Some(employee.id));
     assert_eq!(fk.fields, vec![0]);
     assert_eq!(fk.referenced_fields, vec![0]);
@@ -115,12 +126,12 @@ fn logical_employee() {
 
 #[test]
 fn conceptual_relationship() {
-    let d = check("template3.xml", "conceitual_relacionamento.brM3");
-    assert!(d
+    let diagram = check("template3.xml", "conceitual_relacionamento.brM3");
+    assert!(diagram
         .elements
         .iter()
         .any(|e| matches!(e.kind, ElementKind::Relationship)));
-    let cards = d
+    let cards = diagram
         .elements
         .iter()
         .filter(|e| matches!(e.kind, ElementKind::Cardinality(_)))
@@ -150,22 +161,27 @@ fn templates_load() {
 
 #[test]
 fn native_roundtrip() {
-    let d = cardinal_brmodelo::open(&fixture("conceitual_relacionamento.brM3"), "rel")
+    let diagram = cardinal_brmodelo::open(&fixture("conceitual_relacionamento.brM3"), "rel")
         .unwrap()
         .diagram;
-    let s = cardinal_core::format::to_string(&d).unwrap();
-    assert_eq!(cardinal_core::format::from_str(&s).unwrap(), d);
+    let text = cardinal_core::format::to_string(&diagram).unwrap();
+    assert_eq!(cardinal_core::format::from_str(&text).unwrap(), diagram);
 }
 
 #[test]
 fn rich_specialization_apex() {
-    let d = check_with("rich.xml", "rich.brM3", false);
-    let customer = d.elements.iter().find(|e| e.text == "Cliente").unwrap().id;
-    let specialization = d
+    let diagram = check_with("rich.xml", "rich.brM3", false);
+    let customer = diagram
+        .elements
+        .iter()
+        .find(|e| e.text == "Cliente")
+        .unwrap()
+        .id;
+    let specialization = diagram
         .elements
         .iter()
         .find(|e| matches!(e.kind, ElementKind::Specialization(_)))
         .unwrap();
-    assert_eq!(d.triangle_general(specialization.id), Some(customer));
+    assert_eq!(diagram.triangle_general(specialization.id), Some(customer));
     assert!(matches!(&specialization.kind, ElementKind::Specialization(s) if s.total));
 }

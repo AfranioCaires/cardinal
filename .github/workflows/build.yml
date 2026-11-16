@@ -23,18 +23,21 @@ jobs:
     name: Test (Linux)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Linux dependencies
         run: ./scripts/linux-deps.sh
+      - run: cargo clippy --workspace --tests --locked -- -D warnings
       - run: cargo test --workspace --locked
 
   web:
     name: Check (WebAssembly)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -50,7 +53,7 @@ jobs:
     outputs:
       number: ${{ steps.v.outputs.number }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: v
         run: |
           base=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2 | cut -d. -f1,2)
@@ -107,7 +110,7 @@ jobs:
             package: linux
             experimental: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -148,7 +151,7 @@ jobs:
           cp "target/${{ matrix.target }}/release/cardinal$ext" "dist/$name"
           cd dist && { sha256sum "$name" 2>/dev/null || shasum -a 256 "$name"; } > "$name.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cardinal-${{ matrix.target }}
           path: dist/*
@@ -161,12 +164,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
       # Creates the tag on the commit. The in-app updater reads the latest release, so this is not a prerelease.
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.version.outputs.number }}
           target_commitish: ${{ github.sha }}

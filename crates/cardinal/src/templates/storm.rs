@@ -4,18 +4,18 @@ use cardinal_i18n::tr;
 use super::{boxed, link};
 
 /// Adds a bounded context lane named `name` filling `r`.
-fn context(d: &mut Diagram, name: &str, r: Rect) -> ElementId {
-    let lane = boxed(d, "es_context", r, name);
-    if let Some(e) = d.get_mut(lane) {
-        e.container = true;
+fn context(diagram: &mut Diagram, name: &str, rect: Rect) -> ElementId {
+    let lane = boxed(diagram, "es_context", rect, name);
+    if let Some(element) = diagram.get_mut(lane) {
+        element.container = true;
     }
     lane
 }
 
 /// Adds sticky note `id` with `text`, its top left at (`x`, `y`) and its default size.
-fn sticky(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
+fn sticky(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
     let (w, h) = cardinal_core::shapes::def(id).map_or((120.0, 120.0), |def| def.size);
-    boxed(d, id, Rect::new(x, y, w, h), text)
+    boxed(diagram, id, Rect::new(x, y, w, h), text)
 }
 
 /// A story told left to right across two bounded contexts: an actor gives a command to an aggregate, its event
@@ -25,35 +25,35 @@ fn sticky(d: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
 fn two_contexts(t: [&str; 12]) -> Diagram {
     let [first, second, actor, command, aggregate, event, policy, read, command2, external, event2, hotspot] =
         t;
-    let mut d = Diagram::new(DiagramKind::EventStorming, "");
-    context(&mut d, first, Rect::new(20.0, 20.0, 1480.0, 230.0));
-    context(&mut d, second, Rect::new(20.0, 270.0, 1480.0, 230.0));
-    let actor = sticky(&mut d, "es_actor", 50.0, 100.0, actor);
-    let command = sticky(&mut d, "es_command", 190.0, 80.0, command);
-    let aggregate = sticky(&mut d, "es_aggregate", 360.0, 80.0, aggregate);
-    let event = sticky(&mut d, "es_event", 580.0, 80.0, event);
-    let policy = sticky(&mut d, "es_policy", 750.0, 80.0, policy);
-    let read = sticky(&mut d, "es_read_model", 1340.0, 80.0, read);
-    let command2 = sticky(&mut d, "es_command", 750.0, 330.0, command2);
-    let external = sticky(&mut d, "es_external", 920.0, 330.0, external);
-    let event2 = sticky(&mut d, "es_event", 1140.0, 330.0, event2);
-    sticky(&mut d, "es_hotspot", 1340.0, 335.0, hotspot);
-    let placed: Vec<ElementId> = d
+    let mut diagram = Diagram::new(DiagramKind::EventStorming, "");
+    context(&mut diagram, first, Rect::new(20.0, 20.0, 1480.0, 230.0));
+    context(&mut diagram, second, Rect::new(20.0, 270.0, 1480.0, 230.0));
+    let actor = sticky(&mut diagram, "es_actor", 50.0, 100.0, actor);
+    let command = sticky(&mut diagram, "es_command", 190.0, 80.0, command);
+    let aggregate = sticky(&mut diagram, "es_aggregate", 360.0, 80.0, aggregate);
+    let event = sticky(&mut diagram, "es_event", 580.0, 80.0, event);
+    let policy = sticky(&mut diagram, "es_policy", 750.0, 80.0, policy);
+    let read = sticky(&mut diagram, "es_read_model", 1340.0, 80.0, read);
+    let command2 = sticky(&mut diagram, "es_command", 750.0, 330.0, command2);
+    let external = sticky(&mut diagram, "es_external", 920.0, 330.0, external);
+    let event2 = sticky(&mut diagram, "es_event", 1140.0, 330.0, event2);
+    sticky(&mut diagram, "es_hotspot", 1340.0, 335.0, hotspot);
+    let placed: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| !e.kind.is_line())
         .map(|e| e.id)
         .collect();
-    d.adopt(&placed);
-    link(&mut d, actor, command, "");
-    link(&mut d, command, aggregate, "");
-    link(&mut d, aggregate, event, "");
-    link(&mut d, event, policy, "");
-    link(&mut d, policy, command2, "");
-    link(&mut d, command2, external, "");
-    link(&mut d, external, event2, "");
-    link(&mut d, event2, read, "");
-    d
+    diagram.adopt(&placed);
+    link(&mut diagram, actor, command, "");
+    link(&mut diagram, command, aggregate, "");
+    link(&mut diagram, aggregate, event, "");
+    link(&mut diagram, event, policy, "");
+    link(&mut diagram, policy, command2, "");
+    link(&mut diagram, command2, external, "");
+    link(&mut diagram, external, event2, "");
+    link(&mut diagram, event2, read, "");
+    diagram
 }
 
 /// A checkout across ordering and payments: a customer places an order, a policy charges the card through the

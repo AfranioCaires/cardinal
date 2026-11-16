@@ -21,12 +21,12 @@ impl Workspace {
     /// offers; picking one grows it there, linked.
     pub(crate) fn render_sprout_menu(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.sprout_menu?;
         let doc = self.doc()?;
-        let r = drawn_bounds(doc.diagram.get(menu.from)?);
+        let rect = drawn_bounds(doc.diagram.get(menu.from)?);
         let shapes = choices(doc.diagram.kind);
         let n = shapes.len() + 1;
         let cols = n.min(COLS);
@@ -34,8 +34,13 @@ impl Workspace {
             cols as f32 * CELL + 10.0,
             n.div_ceil(cols) as f32 * CELL + 10.0,
         );
-        let c = r.center();
-        let (ax, ay) = [(c.x, r.y), (r.right(), c.y), (c.x, r.bottom()), (r.x, c.y)][menu.side];
+        let point = rect.center();
+        let (ax, ay) = [
+            (point.x, rect.y),
+            (rect.right(), point.y),
+            (point.x, rect.bottom()),
+            (rect.x, point.y),
+        ][menu.side];
         let (sx, sy) = (doc.ox + ax * doc.zoom, doc.oy + ay * doc.zoom);
         let (x, y) = [
             (sx - w / 2.0, sy - OFF - h),
@@ -43,12 +48,12 @@ impl Workspace {
             (sx - w / 2.0, sy + OFF),
             (sx - OFF - w, sy - h / 2.0),
         ][menu.side];
-        let b = self.canvas_bounds.get();
-        let (cw, ch) = (f32::from(b.size.width), f32::from(b.size.height));
+        let bounds = self.canvas_bounds.get();
+        let (cw, ch) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let x = x.clamp(8.0, (cw - w - 8.0).max(8.0));
         let y = y.clamp(8.0, (ch - h - 8.0).max(8.0));
         let (from, side) = (menu.from, menu.side);
-        let hov = t.hover;
+        let hov = tokens.hover;
         let cell = |id: SharedString, tip: &'static str| {
             div()
                 .id(id)
@@ -65,8 +70,8 @@ impl Workspace {
             .on_click(
                 cx.listener(move |this, _, window, cx| this.sprout(from, side, None, window, cx)),
             )
-            .child(ui::icon(IconName::Copy, t.text_muted, 16.0));
-        let color = t.text_muted;
+            .child(ui::icon(IconName::Copy, tokens.text_muted, 16.0));
+        let color = tokens.text_muted;
         let picks = shapes.into_iter().map(|i| {
             let tool = Tool::Shape(i);
             cell(SharedString::from(format!("sprout-{i}")), tool.label())
@@ -94,9 +99,9 @@ impl Workspace {
                 .flex()
                 .flex_wrap()
                 .rounded(px(8.0))
-                .bg(t.raised)
+                .bg(tokens.raised)
                 .border_1()
-                .border_color(t.hairline_strong)
+                .border_color(tokens.hairline_strong)
                 .shadow_md()
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

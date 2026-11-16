@@ -26,8 +26,8 @@ use crate::{keys, Error, Import, Page};
 /// Whether `bytes` is a StarUML project: JSON whose root is a `Project`.
 pub fn looks_like(bytes: &[u8]) -> bool {
     let head = cardinal_readers::text::head(bytes, 400);
-    let t = head.trim_start_matches('\u{feff}').trim_start();
-    t.starts_with('{') && head.contains("\"_type\"") && head.contains("\"Project\"")
+    let text = head.trim_start_matches('\u{feff}').trim_start();
+    text.starts_with('{') && head.contains("\"_type\"") && head.contains("\"Project\"")
 }
 
 /// Reads a StarUML project: one page per diagram.
@@ -62,21 +62,22 @@ struct Doc<'a> {
 
 impl<'a> Doc<'a> {
     /// The object a value stands for: the target of a `{"$ref": id}`, or the value itself when it is an object.
-    fn resolve(&self, v: &'a Value) -> Option<&'a Value> {
-        match v.get("$ref").and_then(Value::as_str) {
+    fn resolve(&self, value: &'a Value) -> Option<&'a Value> {
+        match value.get("$ref").and_then(Value::as_str) {
             Some(id) => self.by_id.get(id).copied(),
-            None => v.is_object().then_some(v),
+            None => value.is_object().then_some(value),
         }
     }
 
     /// The object in field `k` of `o`, following a reference.
-    fn get(&self, o: &'a Value, k: &str) -> Option<&'a Value> {
-        self.resolve(o.get(k)?)
+    fn get(&self, value: &'a Value, text: &str) -> Option<&'a Value> {
+        self.resolve(value.get(text)?)
     }
 
     /// The objects in array field `k` of `o`, following references.
-    fn list(&self, o: &'a Value, k: &str) -> Vec<&'a Value> {
-        o.get(k)
+    fn list(&self, value: &'a Value, text: &str) -> Vec<&'a Value> {
+        value
+            .get(text)
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|v| self.resolve(v)).collect())
             .unwrap_or_default()
@@ -84,14 +85,18 @@ impl<'a> Doc<'a> {
 }
 
 /// Records every object with an `_id`, and every diagram in document order.
-fn index<'a>(v: &'a Value, by_id: &mut HashMap<&'a str, &'a Value>, diagrams: &mut Vec<&'a Value>) {
-    match v {
+fn index<'a>(
+    value: &'a Value,
+    by_id: &mut HashMap<&'a str, &'a Value>,
+    diagrams: &mut Vec<&'a Value>,
+) {
+    match value {
         Value::Object(m) => {
             if let Some(id) = m.get("_id").and_then(Value::as_str) {
-                by_id.insert(id, v);
+                by_id.insert(id, value);
             }
-            if ty(v).ends_with("Diagram") && m.get("ownedViews").is_some() {
-                diagrams.push(v);
+            if ty(value).ends_with("Diagram") && m.get("ownedViews").is_some() {
+                diagrams.push(value);
             }
             for x in m.values() {
                 index(x, by_id, diagrams);
@@ -102,25 +107,25 @@ fn index<'a>(v: &'a Value, by_id: &mut HashMap<&'a str, &'a Value>, diagrams: &m
     }
 }
 
-fn s<'a>(o: &'a Value, k: &str) -> &'a str {
-    o.get(k).and_then(Value::as_str).unwrap_or("")
+fn s<'a>(value: &'a Value, text: &str) -> &'a str {
+    value.get(text).and_then(Value::as_str).unwrap_or("")
 }
 
-fn ty(o: &Value) -> &str {
-    s(o, "_type")
+fn ty(value: &Value) -> &str {
+    s(value, "_type")
 }
 
-fn num(o: &Value, k: &str) -> Option<f32> {
-    o.get(k).and_then(Value::as_f64).map(|v| v as f32)
+fn num(value: &Value, text: &str) -> Option<f32> {
+    value.get(text).and_then(Value::as_f64).map(|v| v as f32)
 }
 
-fn flag(o: &Value, k: &str) -> Option<bool> {
-    o.get(k).and_then(Value::as_bool)
+fn flag(value: &Value, text: &str) -> Option<bool> {
+    value.get(text).and_then(Value::as_bool)
 }
 
 /// The text of a field that holds either a string or a reference to a named element (types, stereotypes).
-fn named(doc: &Doc, o: &Value, k: &str) -> String {
-    match o.get(k) {
+fn named(doc: &Doc, value: &Value, text: &str) -> String {
+    match value.get(text) {
         Some(Value::String(t)) => t.clone(),
         Some(v) => doc
             .resolve(v)
@@ -142,40 +147,43 @@ fn kind_of(diagram_type: &str) -> DiagramKind {
 }
 
 /// `left`, `top`, `width`, `height` of a node view.
-fn area(v: &Value) -> Option<Rect> {
+fn area(value: &Value) -> Option<Rect> {
     Some(Rect::new(
-        num(v, "left")?,
-        num(v, "top")?,
-        num(v, "width")?,
-        num(v, "height")?,
+        num(value, "left")?,
+        num(value, "top")?,
+        num(value, "width")?,
+        num(value, "height")?,
     ))
 }
 
 /// The points of an edge view, from `x:y;x:y`.
-fn points(v: &Value) -> Vec<Point> {
-    s(v, "points")
+fn points(value: &Value) -> Vec<Point> {
+    s(value, "points")
         .split(';')
         .filter_map(|p| {
-            let (x, y) = p.split_once(':')?;
-            Some(Point::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
+            let (x, text) = p.split_once(':')?;
+            Some(Point::new(
+                x.trim().parse().ok()?,
+                text.trim().parse().ok()?,
+            ))
         })
         .collect()
 }
 
-fn is_edge(v: &Value) -> bool {
-    v.get("head").is_some() && v.get("tail").is_some()
+fn is_edge(value: &Value) -> bool {
+    value.get("head").is_some() && value.get("tail").is_some()
 }
 
 /// Views that are parts of another view or the diagram frame.
-fn is_part(t: &str) -> bool {
-    t.ends_with("LabelView")
-        || t.ends_with("CompartmentView")
-        || t == "UMLFrameView"
-        || t == "UMLLinePartView"
-        || t.ends_with("AttributeView")
-        || t.ends_with("OperationView")
-        || t.ends_with("LiteralView")
-        || t.ends_with("ColumnView")
+fn is_part(text: &str) -> bool {
+    text.ends_with("LabelView")
+        || text.ends_with("CompartmentView")
+        || text == "UMLFrameView"
+        || text == "UMLLinePartView"
+        || text.ends_with("AttributeView")
+        || text.ends_with("OperationView")
+        || text.ends_with("LiteralView")
+        || text.ends_with("ColumnView")
 }
 
 /// What a node view becomes.
@@ -292,10 +300,11 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
 }
 
 /// The visibility symbol of a feature, which StarUML leaves out when public.
-fn feature_visibility(f: &Value, shown: bool) -> &'static str {
+fn feature_visibility(value: &Value, shown: bool) -> &'static str {
     if shown {
         visibility(
-            f.get("visibility")
+            value
+                .get("visibility")
                 .and_then(Value::as_str)
                 .unwrap_or("public"),
         )
@@ -304,24 +313,24 @@ fn feature_visibility(f: &Value, shown: bool) -> &'static str {
     }
 }
 
-fn attribute(doc: &Doc, a: &Value, show_visibility: bool) -> String {
+fn attribute(doc: &Doc, value: &Value, show_visibility: bool) -> String {
     build::attribute_text(&build::Attribute {
-        stereotypes: &named(doc, a, "stereotype"),
-        visibility: feature_visibility(a, show_visibility),
-        derived: flag(a, "isDerived") == Some(true),
-        name: s(a, "name"),
-        type_name: &named(doc, a, "type"),
-        multiplicity: s(a, "multiplicity"),
-        default: s(a, "defaultValue"),
-        is_static: flag(a, "isStatic") == Some(true),
-        read_only: flag(a, "isReadOnly") == Some(true),
+        stereotypes: &named(doc, value, "stereotype"),
+        visibility: feature_visibility(value, show_visibility),
+        derived: flag(value, "isDerived") == Some(true),
+        name: s(value, "name"),
+        type_name: &named(doc, value, "type"),
+        multiplicity: s(value, "multiplicity"),
+        default: s(value, "defaultValue"),
+        is_static: flag(value, "isStatic") == Some(true),
+        read_only: flag(value, "isReadOnly") == Some(true),
     })
 }
 
 /// An operation line; without `signature`, just `name()`.
-fn operation(doc: &Doc, o: &Value, show_visibility: bool, signature: bool) -> String {
+fn operation(doc: &Doc, value: &Value, show_visibility: bool, signature: bool) -> String {
     let (ret, args): (Vec<&Value>, Vec<&Value>) = doc
-        .list(o, "parameters")
+        .list(value, "parameters")
         .into_iter()
         .partition(|p| s(p, "direction") == "return");
     let types: Vec<String> = args.iter().map(|p| named(doc, p, "type")).collect();
@@ -342,13 +351,13 @@ fn operation(doc: &Doc, o: &Value, show_visibility: bool, signature: bool) -> St
         Vec::new()
     };
     build::operation_text(&build::Operation {
-        stereotypes: &named(doc, o, "stereotype"),
-        visibility: feature_visibility(o, show_visibility),
-        name: s(o, "name"),
+        stereotypes: &named(doc, value, "stereotype"),
+        visibility: feature_visibility(value, show_visibility),
+        name: s(value, "name"),
         parameters,
         return_type: &return_type,
-        is_abstract: flag(o, "isAbstract") == Some(true),
-        is_static: flag(o, "isStatic") == Some(true),
+        is_abstract: flag(value, "isAbstract") == Some(true),
+        is_static: flag(value, "isStatic") == Some(true),
     })
 }
 
@@ -395,11 +404,11 @@ fn classifier_text(doc: &Doc, view: &Value, m: &Value) -> String {
             .list(m, "slots")
             .iter()
             .map(|l| {
-                let v = s(l, "value");
-                if v.is_empty() {
+                let text = s(l, "value");
+                if text.is_empty() {
                     s(l, "name").to_string()
                 } else {
-                    format!("{} = {v}", s(l, "name"))
+                    format!("{} = {text}", s(l, "name"))
                 }
             })
             .collect();
@@ -443,10 +452,10 @@ fn table(doc: &Doc, entity: &Value) -> Table {
                 Value::String(t) if !t.trim().is_empty() && t.trim() != "0" => Some(t.clone()),
                 _ => None,
             });
-            let t = s(c, "type");
+            let text = s(c, "type");
             let data_type = match len {
-                Some(l) if !t.is_empty() && !t.contains('(') => format!("{t}({l})"),
-                _ => t.to_string(),
+                Some(l) if !text.is_empty() && !text.contains('(') => format!("{text}({l})"),
+                _ => text.to_string(),
             };
             let mut complement = Vec::new();
             if flag(c, "nullable") != Some(true) && !pk && c.get("nullable").is_some() {
@@ -483,23 +492,23 @@ fn table(doc: &Doc, entity: &Value) -> Table {
 }
 
 /// `name(arguments)`, `target = name(arguments)` for a message.
-fn message_text(m: &Value) -> String {
-    let mut t = s(m, "name").to_string();
-    let args = s(m, "arguments");
-    if !args.is_empty() && !t.contains('(') {
-        t += &format!("({args})");
+fn message_text(value: &Value) -> String {
+    let mut text = s(value, "name").to_string();
+    let args = s(value, "arguments");
+    if !args.is_empty() && !text.contains('(') {
+        text += &format!("({args})");
     }
-    let target = s(m, "assignmentTarget");
+    let target = s(value, "assignmentTarget");
     if !target.is_empty() {
-        t = format!("{target} = {t}");
+        text = format!("{target} = {text}");
     }
-    t
+    text
 }
 
 /// `event [guard] / effect` for a transition or flow; the name stands in for missing triggers.
-fn transition_text(doc: &Doc, m: &Value) -> String {
+fn transition_text(doc: &Doc, value: &Value) -> String {
     let names = |k: &str| -> String {
-        doc.list(m, k)
+        doc.list(value, k)
             .iter()
             .map(|t| s(t, "name"))
             .filter(|n| !n.is_empty())
@@ -508,14 +517,14 @@ fn transition_text(doc: &Doc, m: &Value) -> String {
     };
     let triggers = names("triggers");
     let event = if triggers.is_empty() {
-        s(m, "name")
+        s(value, "name")
     } else {
         &triggers
     };
-    build::transition_text(event, s(m, "guard"), &names("effects"))
+    build::transition_text(event, s(value, "guard"), &names("effects"))
 }
 
-fn relation_of(model_type: &str, m: &Value) -> Option<Relation> {
+fn relation_of(model_type: &str, value: &Value) -> Option<Relation> {
     Some(match model_type {
         "UMLGeneralization" => Relation::Generalization,
         "UMLInterfaceRealization"
@@ -528,7 +537,7 @@ fn relation_of(model_type: &str, m: &Value) -> Option<Relation> {
         "UMLTransition" | "UMLControlFlow" | "UMLObjectFlow" | "FCFlow" | "DFDDataFlow" => {
             Relation::Transition
         }
-        "UMLMessage" => match s(m, "messageSort") {
+        "UMLMessage" => match s(value, "messageSort") {
             "reply" => Relation::Reply,
             "asynchCall" | "asynchSignal" => Relation::AsyncMessage,
             _ => Relation::SyncMessage,
@@ -558,34 +567,36 @@ fn end_label(end: &Value) -> String {
     )
 }
 
-fn style(e: &mut Element, view: &Value) {
-    e.style.fill = build::color(s(view, "fillColor"), &["#ffffff"]);
-    e.style.border = build::color(s(view, "lineColor"), &["#000000"]);
-    e.style.text_color = build::color(s(view, "fontColor"), &["#000000"]);
+fn style(element: &mut Element, view: &Value) {
+    element.style.fill = build::color(s(view, "fillColor"), &["#ffffff"]);
+    element.style.border = build::color(s(view, "lineColor"), &["#000000"]);
+    element.style.text_color = build::color(s(view, "fontColor"), &["#000000"]);
 }
 
-fn annotate(e: &mut Element, view: &Value, model: Option<&Value>) {
+fn annotate(element: &mut Element, view: &Value, model: Option<&Value>) {
     if let Some(id) = view.get("_id").and_then(Value::as_str) {
-        e.extra.insert(keys::VIEW_ID.into(), id.into());
+        element.extra.insert(keys::VIEW_ID.into(), id.into());
     }
-    let Some(m) = model else { return };
-    if let Some(id) = m.get("_id").and_then(Value::as_str) {
-        e.extra.insert(keys::ID.into(), id.into());
+    let Some(value) = model else { return };
+    if let Some(id) = value.get("_id").and_then(Value::as_str) {
+        element.extra.insert(keys::ID.into(), id.into());
     }
-    e.extra.insert(keys::METACLASS.into(), ty(m).into());
-    let doc = s(m, "documentation");
+    element
+        .extra
+        .insert(keys::METACLASS.into(), ty(value).into());
+    let doc = s(value, "documentation");
     if !doc.is_empty() {
-        e.notes = doc.to_string();
+        element.notes = doc.to_string();
     }
 }
 
 /// Every view id under `v` (itself and its sub-views), so a line that ends on a part of a view (a lifeline's
 /// line part, a compartment) resolves to the element drawn for the whole view.
-fn view_ids<'a>(doc: &Doc<'a>, v: &'a Value, out: &mut Vec<&'a str>) {
-    if let Some(id) = v.get("_id").and_then(Value::as_str) {
+fn view_ids<'a>(doc: &Doc<'a>, value: &'a Value, out: &mut Vec<&'a str>) {
+    if let Some(id) = value.get("_id").and_then(Value::as_str) {
         out.push(id);
     }
-    for c in doc.list(v, "subViews") {
+    for c in doc.list(value, "subViews") {
         view_ids(doc, c, out);
     }
 }
@@ -684,7 +695,7 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
             Node::Table => ElementKind::Table(m.map(|m| table(doc, m)).unwrap_or_default()),
         };
         let id = d.add(ek, bounds, text);
-        let e = d.get_mut(id).expect("just added");
+        let Some(e) = d.get_mut(id) else { continue };
         let before = e.bounds.h;
         build::fit(e);
         if node == Node::Table && before > 0.0 {
@@ -728,25 +739,25 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
             ids.get(r).copied()
         };
         let pts = points(v);
-        let mut e = Element::new(id, ElementKind::Line(Line::default()), Rect::default(), "");
+        let mut element = Element::new(id, ElementKind::Line(Line::default()), Rect::default(), "");
         let mut text = String::new();
         let rel = m.and_then(|m| relation_of(mt, m));
-        if let Some(r) = rel {
-            r.apply(&mut e);
-            if let Some(st) = r.stereotype() {
+        if let Some(relation) = rel {
+            relation.apply(&mut element);
+            if let Some(st) = relation.stereotype() {
                 text = st.to_string();
             }
         }
-        let mut line = e.line().cloned().unwrap_or_default();
+        let mut line = element.line().cloned().unwrap_or_default();
         line.a.element = end("tail");
-        line.b.element = end("head");
+        line.line_end.element = end("head");
         line.smart = pts.len() <= 2;
         line.points = pts.clone();
         match (ty(v), m) {
             ("UMLNoteLinkView", _) | (_, None) => {
                 line.dashed = true;
                 line.a.arrow = false;
-                line.b.arrow = false;
+                line.line_end.arrow = false;
             }
             (_, Some(m)) if mt == "UMLAssociation" || mt == "UMLLink" || mt == "UMLConnector" => {
                 let (e1, e2) = (doc.get(m, "end1"), doc.get(m, "end2"));
@@ -758,8 +769,8 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                         .and_then(|t| doc.get(t, "model"))
                         .and_then(|t| t.get("_id"))
                         .and_then(Value::as_str);
-                    fn refers(e: &Value) -> Option<&str> {
-                        e.get("reference")?.get("$ref")?.as_str()
+                    fn refers(value: &Value) -> Option<&str> {
+                        value.get("reference")?.get("$ref")?.as_str()
                     }
                     let (ea, eb) = if tail_model.is_some()
                         && refers(e2) == tail_model
@@ -773,12 +784,12 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                     let (ba, bm) = end_look(eb, ea);
                     line.a.arrow = aa;
                     line.a.marker = am;
-                    line.b.arrow = ba;
-                    line.b.marker = bm;
+                    line.line_end.arrow = ba;
+                    line.line_end.marker = bm;
                     line.dashed = false;
                     line.open_arrow = true;
                     line.a.label = end_label(ea);
-                    line.b.label = end_label(eb);
+                    line.line_end.label = end_label(eb);
                 }
                 text = s(m, "name").to_string();
             }
@@ -787,7 +798,7 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                 let c1 = card("end1").map(|c| if c.is_empty() { "1".into() } else { c });
                 let c2 = card("end2").map(|c| if c.is_empty() { "1".into() } else { c });
                 line.a.marker = crow(&c1.unwrap_or_default());
-                line.b.marker = crow(&c2.unwrap_or_default());
+                line.line_end.marker = crow(&c2.unwrap_or_default());
                 line.dashed = flag(m, "identifying") != Some(true);
                 text = s(m, "name").to_string();
             }
@@ -808,19 +819,21 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
                 }
             },
         }
-        if line.a.element.is_none() || line.b.element.is_none() {
+        if line.a.element.is_none() || line.line_end.element.is_none() {
             warnings.push(tr!("uml.warn.loose_line", diagram = s(dg, "name")));
         }
-        e.kind = ElementKind::Line(line);
-        e.text = text;
-        e.style.border = build::color(s(v, "lineColor"), &["#000000"]);
-        annotate(&mut e, v, m);
+        element.kind = ElementKind::Line(line);
+        element.text = text;
+        element.style.border = build::color(s(v, "lineColor"), &["#000000"]);
+        annotate(&mut element, v, m);
         if kind == DiagramKind::Sequence {
             if let Some(y) = pts.first().map(|p| p.y) {
-                uml::set_message_height(&mut e, y);
+                uml::set_message_height(&mut element, y);
             }
         }
-        *d.get_mut(id).expect("placeholder") = e;
+        if let Some(slot) = d.get_mut(id) {
+            *slot = element;
+        }
     }
     foreign_keys(doc, &mut d, &tables);
     build::spread(&mut d, grown);
@@ -829,7 +842,7 @@ fn convert(doc: &Doc, dg: &Value, warnings: &mut Vec<String>) -> Diagram {
 
 /// Foreign keys from the columns that reference a column of another table (`referenceTo`), grouped by the
 /// referenced table.
-fn foreign_keys(doc: &Doc, d: &mut Diagram, tables: &HashMap<&str, ElementId>) {
+fn foreign_keys(doc: &Doc, diagram: &mut Diagram, tables: &HashMap<&str, ElementId>) {
     for (eid, tid) in tables {
         let Some(entity) = doc.by_id.get(eid) else {
             continue;
@@ -837,10 +850,10 @@ fn foreign_keys(doc: &Doc, d: &mut Diagram, tables: &HashMap<&str, ElementId>) {
         let cols = doc.list(entity, "columns");
         let mut by_parent: Vec<(ElementId, Vec<usize>, Vec<usize>)> = Vec::new();
         for (i, c) in cols.iter().enumerate() {
-            let Some(r) = doc.get(c, "referenceTo") else {
+            let Some(value) = doc.get(c, "referenceTo") else {
                 continue;
             };
-            let Some(parent) = r.get("_parent").and_then(|p| doc.resolve(p)) else {
+            let Some(parent) = value.get("_parent").and_then(|p| doc.resolve(p)) else {
                 continue;
             };
             let Some(pid) = parent.get("_id").and_then(Value::as_str) else {
@@ -852,7 +865,7 @@ fn foreign_keys(doc: &Doc, d: &mut Diagram, tables: &HashMap<&str, ElementId>) {
             let j = doc
                 .list(parent, "columns")
                 .iter()
-                .position(|x| x.get("_id") == r.get("_id"));
+                .position(|x| x.get("_id") == value.get("_id"));
             let Some(j) = j else { continue };
             match by_parent.iter_mut().find(|(p, _, _)| p == ptable) {
                 Some((_, f, rf)) => {
@@ -862,12 +875,12 @@ fn foreign_keys(doc: &Doc, d: &mut Diagram, tables: &HashMap<&str, ElementId>) {
                 None => by_parent.push((*ptable, vec![i], vec![j])),
             }
         }
-        if let Some(ElementKind::Table(t)) = d.get_mut(*tid).map(|e| &mut e.kind) {
-            for (p, f, rf) in by_parent {
-                t.constraints.push(Constraint {
+        if let Some(ElementKind::Table(table)) = diagram.get_mut(*tid).map(|e| &mut e.kind) {
+            for (element_id, f, rf) in by_parent {
+                table.constraints.push(Constraint {
                     kind: ConstraintKind::ForeignKey,
                     fields: f,
-                    references: Some(p),
+                    references: Some(element_id),
                     referenced_fields: rf,
                     ..Constraint::default()
                 });
@@ -904,9 +917,9 @@ mod tests {
         assert!(looks_like(SAMPLE.as_bytes()));
         let imp = read(SAMPLE.as_bytes()).unwrap();
         assert_eq!(imp.pages.len(), 1);
-        let d = &imp.pages[0].diagram;
-        assert_eq!(d.kind, DiagramKind::Class);
-        let animal = d
+        let diagram = &imp.pages[0].diagram;
+        assert_eq!(diagram.kind, DiagramKind::Class);
+        let animal = diagram
             .elements
             .iter()
             .find(|e| e.text.starts_with("Animal"))
@@ -916,14 +929,14 @@ mod tests {
             matches!(&animal.kind, ElementKind::Shape { shape } if shape == "uml_abstract_class")
         );
         assert_eq!(animal.bounds.x, 10.0);
-        let lines: Vec<&Line> = d.elements.iter().filter_map(|e| e.line()).collect();
+        let lines: Vec<&Line> = diagram.elements.iter().filter_map(|e| e.line()).collect();
         assert_eq!(lines.len(), 2);
         let gen = lines[0];
-        assert_eq!(gen.b.marker, Marker::Triangle);
-        assert_eq!(gen.b.element, Some(animal.id));
+        assert_eq!(gen.line_end.marker, Marker::Triangle);
+        assert_eq!(gen.line_end.element, Some(animal.id));
         let assoc = lines[1];
         assert_eq!(assoc.a.marker, Marker::FilledDiamond);
-        assert_eq!(assoc.b.label, "pets 0..*");
+        assert_eq!(assoc.line_end.label, "pets 0..*");
         assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
     }
 }

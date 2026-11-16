@@ -8,26 +8,27 @@ use super::{boxed, elbow, link, shape, square};
 /// yes and no answers.
 fn decision_flow(t: [&str; 8]) -> Diagram {
     let [start, first, question, yes_step, no_step, end, yes, no] = t;
-    let mut d = Diagram::new(DiagramKind::Flowchart, "");
-    let start = shape(&mut d, "flow_terminator", 300.0, 40.0, start);
-    let first = shape(&mut d, "flow_process", 300.0, 130.0, first);
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "");
+    let start = shape(&mut diagram, "flow_terminator", 300.0, 40.0, start);
+    let first = shape(&mut diagram, "flow_process", 300.0, 130.0, first);
     let question = boxed(
-        &mut d,
+        &mut diagram,
         "flow_decision",
         Rect::new(230.0, 200.0, 140.0, 70.0),
         question,
     );
-    let yes_step = shape(&mut d, "flow_process", 300.0, 350.0, yes_step);
-    let no_step = shape(&mut d, "flow_process", 500.0, 235.0, no_step);
-    let end = shape(&mut d, "flow_terminator", 300.0, 450.0, end);
-    link(&mut d, start, first, "");
-    link(&mut d, first, question, "");
-    link(&mut d, question, yes_step, yes);
-    link(&mut d, question, no_step, no);
-    link(&mut d, yes_step, end, "");
-    let back = link(&mut d, no_step, end, "");
-    elbow(&mut d, back, 500.0, 450.0);
-    d
+    let yes_step = shape(&mut diagram, "flow_process", 300.0, 350.0, yes_step);
+    let no_step = shape(&mut diagram, "flow_process", 500.0, 235.0, no_step);
+    let end = shape(&mut diagram, "flow_terminator", 300.0, 450.0, end);
+    link(&mut diagram, start, first, "");
+    link(&mut diagram, first, question, "");
+    link(&mut diagram, question, yes_step, yes);
+    link(&mut diagram, question, no_step, no);
+    link(&mut diagram, yes_step, end, "");
+    if let Some(back) = link(&mut diagram, no_step, end, "") {
+        elbow(&mut diagram, back, 500.0, 450.0);
+    }
+    diagram
 }
 
 /// An order approval: receive it, check the stock, then ship or tell the customer.
@@ -63,23 +64,24 @@ pub fn password_reset() -> Diagram {
 /// choice, the two guards, and the event that loops back.
 fn review_loop(t: [&str; 9]) -> Diagram {
     let [first, second, done, back, go, decide, ok, not_ok, again] = t;
-    let mut d = Diagram::new(DiagramKind::State, "");
-    let initial = shape(&mut d, "uml_initial_state", 40.0, 130.0, "");
-    let first = shape(&mut d, "uml_state", 160.0, 130.0, first);
-    let second = shape(&mut d, "uml_state", 360.0, 130.0, second);
-    let choice = shape(&mut d, "uml_choice", 510.0, 130.0, "");
-    let done = shape(&mut d, "uml_state", 660.0, 50.0, done);
-    let back = shape(&mut d, "uml_state", 660.0, 220.0, back);
-    let fin = shape(&mut d, "uml_final_state", 820.0, 50.0, "");
-    link(&mut d, initial, first, "");
-    link(&mut d, first, second, go);
-    link(&mut d, second, choice, decide);
-    link(&mut d, choice, done, ok);
-    link(&mut d, choice, back, not_ok);
-    link(&mut d, done, fin, "");
-    let fix = link(&mut d, back, first, again);
-    elbow(&mut d, fix, 160.0, 220.0);
-    d
+    let mut diagram = Diagram::new(DiagramKind::State, "");
+    let initial = shape(&mut diagram, "uml_initial_state", 40.0, 130.0, "");
+    let first = shape(&mut diagram, "uml_state", 160.0, 130.0, first);
+    let second = shape(&mut diagram, "uml_state", 360.0, 130.0, second);
+    let choice = shape(&mut diagram, "uml_choice", 510.0, 130.0, "");
+    let done = shape(&mut diagram, "uml_state", 660.0, 50.0, done);
+    let back = shape(&mut diagram, "uml_state", 660.0, 220.0, back);
+    let fin = shape(&mut diagram, "uml_final_state", 820.0, 50.0, "");
+    link(&mut diagram, initial, first, "");
+    link(&mut diagram, first, second, go);
+    link(&mut diagram, second, choice, decide);
+    link(&mut diagram, choice, done, ok);
+    link(&mut diagram, choice, back, not_ok);
+    link(&mut diagram, done, fin, "");
+    if let Some(fix) = link(&mut diagram, back, first, again) {
+        elbow(&mut diagram, fix, 160.0, 220.0);
+    }
+    diagram
 }
 
 /// The life of a document under review, with a loop back when it is rejected.
@@ -114,21 +116,27 @@ pub fn ticket() -> Diagram {
 
 /// A work breakdown of `root` into four deliverables of two work packages each.
 fn breakdown(root: &str, branches: [(&str, [&str; 2]); 4]) -> Diagram {
-    let mut d = Diagram::new(DiagramKind::Wbs, "");
-    let root = shape(&mut d, "wbs_package", 450.0, 40.0, root);
+    let mut diagram = Diagram::new(DiagramKind::Wbs, "");
+    let root = shape(&mut diagram, "wbs_package", 450.0, 40.0, root);
     for (i, (name, tasks)) in branches.into_iter().enumerate() {
         let x = 120.0 + i as f32 * 220.0;
-        let part = shape(&mut d, "wbs_package", x, 160.0, name);
-        let line = edit::add_line(&mut d, root, part, true);
-        square(&mut d, line);
+        let part = shape(&mut diagram, "wbs_package", x, 160.0, name);
+        let line = edit::add_line(&mut diagram, root, part, true);
+        square(&mut diagram, line);
         let mut above = part;
         for (j, task) in tasks.into_iter().enumerate() {
-            let t = shape(&mut d, "wbs_package", x, 270.0 + j as f32 * 90.0, task);
-            edit::add_line(&mut d, above, t, true);
-            above = t;
+            let element_id = shape(
+                &mut diagram,
+                "wbs_package",
+                x,
+                270.0 + j as f32 * 90.0,
+                task,
+            );
+            edit::add_line(&mut diagram, above, element_id, true);
+            above = element_id;
         }
     }
-    d
+    diagram
 }
 
 /// A small website project split into four deliverables of two work packages each.

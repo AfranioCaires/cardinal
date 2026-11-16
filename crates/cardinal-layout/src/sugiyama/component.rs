@@ -20,7 +20,7 @@ pub(super) fn layout_component(
     sizes: &[(f32, f32)],
     anchors: &[f32],
     edges: &[(usize, usize)],
-    p: &Params,
+    params: &Params,
 ) -> (Vec<Point>, f32, f32) {
     let n = sizes.len();
     if n == 1 {
@@ -73,9 +73,9 @@ pub(super) fn layout_component(
     let sep = |a: &VNode, b: &VNode| {
         a.r + b.l
             + if a.real && b.real {
-                p.h_gap
+                params.h_gap
             } else {
-                p.h_gap / 2.0
+                params.h_gap / 2.0
             }
     };
     let mut x = vec![0.0f32; m];
@@ -154,15 +154,15 @@ pub(super) fn layout_component(
         tops[l] = tops[l - 1]
             + layer_h[l - 1]
             + if layer_h[l - 1] > 0.0 {
-                p.v_gap
+                params.v_gap
             } else {
-                p.v_gap / 2.0
+                params.v_gap / 2.0
             };
     }
     let pts: Vec<Point> = (0..n)
         .map(|v| {
             let nd = &nodes[v];
-            let dy = if p.align_top {
+            let dy = if params.align_top {
                 0.0
             } else {
                 (layer_h[nd.layer] - nd.h) / 2.0

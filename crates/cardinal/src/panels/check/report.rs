@@ -76,20 +76,20 @@ pub(super) fn analyse_fds(text: &str) -> Result<FdReport, String> {
         .into_iter()
         .map(|(lhs, breaks, rhs)| {
             let l = out.ordered(&lhs).join(", ");
-            let r = out.ordered(&rhs).join(", ");
+            let text = out.ordered(&rhs).join(", ");
             match breaks {
                 NormalForm::Second => Problem {
-                    chain: format!("{l} → {r}"),
+                    chain: format!("{l} → {text}"),
                     kind: tr!("check.partial_kind"),
                     hint: tr!("check.partial_hint", key = key, l = l),
                 },
                 NormalForm::Third => Problem {
-                    chain: format!("{key} → {l} → {r}"),
+                    chain: format!("{key} → {l} → {text}"),
                     kind: tr!("check.transitive_kind"),
                     hint: tr!("check.transitive_hint", l = l),
                 },
                 _ => Problem {
-                    chain: format!("{l} → {r}"),
+                    chain: format!("{l} → {text}"),
                     kind: tr!("check.bcnf_kind"),
                     hint: tr!("check.bcnf_hint", l = l),
                 },

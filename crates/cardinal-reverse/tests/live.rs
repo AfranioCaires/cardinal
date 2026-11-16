@@ -1,4 +1,6 @@
 #![cfg(feature = "native")]
+// Integration tests may unwrap like unit tests; clippy only exempts `#[test]` functions themselves.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use cardinal_core::*;
 use cardinal_reverse::live::{import_live, read_schema, Backend, ConnectParams};
@@ -43,9 +45,10 @@ fn params(backend: Backend, port: u16, user: &str) -> ConnectParams {
     }
 }
 
-fn check(d: &Diagram) {
+fn check(diagram: &Diagram) {
     let t = |n: &str| {
-        d.elements
+        diagram
+            .elements
             .iter()
             .find(|e| e.text == n)
             .unwrap_or_else(|| panic!("missing {n}"))
@@ -98,12 +101,12 @@ fn check(d: &Diagram) {
 #[ignore = "needs a live PostgreSQL server; set TEST_PG_PORT"]
 fn postgresql() {
     let port = port("TEST_PG_PORT");
-    let mut c = postgres::Client::connect(
+    let mut client = postgres::Client::connect(
         &format!("host=127.0.0.1 port={port} user=postgres password=secret dbname=shop"),
         postgres::NoTls,
     )
     .unwrap();
-    c.batch_execute(DDL_PG).unwrap();
+    client.batch_execute(DDL_PG).unwrap();
     let imp = import_live(&params(Backend::PostgreSql, port, "postgres")).unwrap();
     assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
     check(&imp.diagram);
@@ -122,9 +125,10 @@ fn postgresql() {
         .name
         .clone();
     assert_eq!(pk, "", "default PostgreSQL names are dropped");
-    let s = read_schema(&params(Backend::PostgreSql, port, "postgres")).unwrap();
+    let schema = read_schema(&params(Backend::PostgreSql, port, "postgres")).unwrap();
     assert_eq!(
-        s.tables
+        schema
+            .tables
             .iter()
             .find(|t| t.name == "customer")
             .unwrap()
@@ -140,9 +144,12 @@ fn postgresql() {
     eprintln!("{e}");
     let mut bad = params(Backend::PostgreSql, port, "postgres");
     bad.database = "missing".into();
-    let e = read_schema(&bad).unwrap_err();
-    assert!(matches!(e, ReverseError::NoDatabase(_)), "{e:?}");
-    eprintln!("{e}");
+    let reverse_error = read_schema(&bad).unwrap_err();
+    assert!(
+        matches!(reverse_error, ReverseError::NoDatabase(_)),
+        "{reverse_error:?}"
+    );
+    eprintln!("{reverse_error}");
     let mut other = params(Backend::PostgreSql, port, "postgres");
     other.schema = Some("empty".into());
     assert!(matches!(
@@ -162,9 +169,9 @@ fn mysql() {
         .user(Some("root"))
         .pass(Some("secret"))
         .db_name(Some("shop"));
-    let mut c = mysql::Conn::new(opts).unwrap();
+    let mut conn = mysql::Conn::new(opts).unwrap();
     for s in DDL_MY {
-        c.query_drop(s).unwrap();
+        conn.query_drop(s).unwrap();
     }
     let imp = import_live(&params(Backend::MySql, port, "root")).unwrap();
     assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
@@ -207,7 +214,10 @@ fn mysql() {
     eprintln!("{e}");
     let mut bad = params(Backend::MySql, port, "root");
     bad.database = "missing".into();
-    let e = read_schema(&bad).unwrap_err();
-    assert!(matches!(e, ReverseError::NoDatabase(_)), "{e:?}");
-    eprintln!("{e}");
+    let reverse_error = read_schema(&bad).unwrap_err();
+    assert!(
+        matches!(reverse_error, ReverseError::NoDatabase(_)),
+        "{reverse_error:?}"
+    );
+    eprintln!("{reverse_error}");
 }

@@ -65,22 +65,23 @@ model Enrollment {
 }
 "#;
 
-fn table<'a>(d: &'a Diagram, n: &str) -> (&'a Element, &'a Table) {
-    let e = d
+fn table<'a>(diagram: &'a Diagram, text: &str) -> (&'a Element, &'a Table) {
+    let element = diagram
         .elements
         .iter()
-        .find(|e| e.text == n)
-        .unwrap_or_else(|| panic!("no table {n}"));
-    (e, e.table().unwrap())
+        .find(|e| e.text == text)
+        .unwrap_or_else(|| panic!("no table {text}"));
+    (element, element.table().unwrap())
 }
 
-fn fk_to<'a>(d: &Diagram, t: &'a Table, target: &str) -> Vec<&'a Constraint> {
-    t.constraints
+fn fk_to<'a>(diagram: &Diagram, table: &'a Table, target: &str) -> Vec<&'a Constraint> {
+    table
+        .constraints
         .iter()
         .filter(|c| {
             c.kind == ConstraintKind::ForeignKey
                 && c.references
-                    .and_then(|r| d.get(r))
+                    .and_then(|r| diagram.get(r))
                     .is_some_and(|e| e.text == target)
         })
         .collect()
@@ -89,8 +90,8 @@ fn fk_to<'a>(d: &Diagram, t: &'a Table, target: &str) -> Vec<&'a Constraint> {
 #[test]
 fn realistic_schema() {
     let imp = import_prisma(SCHEMA).unwrap();
-    let d = &imp.diagram;
-    let mut names: Vec<&str> = d
+    let diagram = &imp.diagram;
+    let mut names: Vec<&str> = diagram
         .elements
         .iter()
         .filter(|e| e.table().is_some())
@@ -109,7 +110,7 @@ fn realistic_schema() {
         ]
     );
 
-    let (ue, users) = table(d, "users");
+    let (ue, users) = table(diagram, "users");
     assert_eq!(ue.dictionary, "Registered people");
     let f = |t: &'_ Table, n: &str| {
         t.fields
@@ -140,18 +141,18 @@ fn realistic_schema() {
         .fields
         .iter()
         .all(|x| x.name != "posts" && x.name != "manager"));
-    let selff = fk_to(d, users, "users");
+    let selff = fk_to(diagram, users, "users");
     assert_eq!(selff.len(), 1);
     assert_eq!(selff[0].on_delete, "SET NULL");
     assert!(f(users, "manager_id").foreign_key);
 
-    let (_, profile) = table(d, "Profile");
-    let fk = fk_to(d, profile, "users");
+    let (_, profile) = table(diagram, "Profile");
+    let fk = fk_to(diagram, profile, "users");
     assert_eq!(fk.len(), 1);
     assert_eq!(fk[0].on_delete, "CASCADE");
     assert!(f(profile, "user_id").unique && f(profile, "user_id").foreign_key);
     let card = |line: ElementId, at_b: bool| {
-        d.elements.iter().find_map(|e| match &e.kind {
+        diagram.elements.iter().find_map(|e| match &e.kind {
             ElementKind::Cardinality(c) if c.line == Some(line) && c.at_b == at_b => Some(c.card),
             _ => None,
         })
@@ -162,12 +163,12 @@ fn realistic_schema() {
         "1:1 child end"
     );
 
-    let (_, post) = table(d, "Post");
-    assert_eq!(fk_to(d, post, "users").len(), 1);
+    let (_, post) = table(diagram, "Post");
+    assert_eq!(fk_to(diagram, post, "users").len(), 1);
     assert!(f(post, "id").dictionary.contains("uuid()"));
     assert_eq!(f(post, "id").data_type, "TEXT");
 
-    let (_, join) = table(d, "_PostToTag");
+    let (_, join) = table(diagram, "_PostToTag");
     assert_eq!(
         join.fields
             .iter()
@@ -177,8 +178,8 @@ fn realistic_schema() {
     );
     assert_eq!(f(join, "A").data_type, "TEXT");
     assert_eq!(f(join, "B").data_type, "INTEGER");
-    assert_eq!(fk_to(d, join, "Post").len(), 1);
-    assert_eq!(fk_to(d, join, "Tag").len(), 1);
+    assert_eq!(fk_to(diagram, join, "Post").len(), 1);
+    assert_eq!(fk_to(diagram, join, "Tag").len(), 1);
     assert!(
         imp.warnings.iter().any(|w| w.contains("_PostToTag")),
         "{:?}",
@@ -186,7 +187,7 @@ fn realistic_schema() {
     );
     assert!(imp.warnings.iter().any(|w| w.contains("enum \"Role\"")));
 
-    let (_, en) = table(d, "Enrollment");
+    let (_, en) = table(diagram, "Enrollment");
     let pk = en
         .constraints
         .iter()
@@ -200,8 +201,8 @@ fn realistic_schema() {
         .any(|c| c.kind == ConstraintKind::Unique && c.fields == vec![1, 0]));
     assert_eq!(f(en, "grade").data_type, "DECIMAL(4,2)");
 
-    let s = crate::suggest_conceptual(d);
-    assert!(s
+    let suggestion = crate::suggest_conceptual(diagram);
+    assert!(suggestion
         .diagram
         .elements
         .iter()
@@ -218,8 +219,11 @@ fn errors_have_lines() {
         e.to_string(),
         "Line 5: field \"id\" without a type in model \"A\"."
     );
-    let e = import_prisma("\n\nbogus thing").unwrap_err();
-    assert!(e.to_string().starts_with("Line 3:"), "{e}");
+    let reverse_error = import_prisma("\n\nbogus thing").unwrap_err();
+    assert!(
+        reverse_error.to_string().starts_with("Line 3:"),
+        "{reverse_error}"
+    );
     assert!(matches!(
         import_prisma("// nothing").unwrap_err(),
         ReverseError::NoTables

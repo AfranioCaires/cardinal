@@ -270,9 +270,9 @@ mod tests {
             v
         };
         for (code, t) in catalog::CODES.iter().zip(catalog::TABLES) {
-            for (k, v) in t.iter() {
+            for (k, text) in t.iter() {
                 if let Ok(i) = en.binary_search_by(|(x, _)| x.cmp(k)) {
-                    assert_eq!(holes(v), holes(en[i].1), "{code}: {k}");
+                    assert_eq!(holes(text), holes(en[i].1), "{code}: {k}");
                 }
             }
         }

@@ -21,32 +21,39 @@ pub const BRANCH_COLORS: [Color; 8] = [
 ];
 
 /// Whether `e` is a topic of a mind map, central or not.
-pub fn is_topic(e: &Element) -> bool {
-    e.shape_def()
+pub fn is_topic(element: &Element) -> bool {
+    element
+        .shape_def()
         .is_some_and(|d| d.kind == DiagramKind::MindMap)
 }
 
 /// The parent of every topic of `d`, following its lines from parent (end `a`) to child (end `b`). A topic keeps
 /// the first parent found; lines that would close a cycle are ignored.
-pub fn parents(d: &Diagram) -> HashMap<ElementId, ElementId> {
+pub fn parents(diagram: &Diagram) -> HashMap<ElementId, ElementId> {
     let mut parent: HashMap<ElementId, ElementId> = HashMap::new();
-    for l in d.elements.iter().filter_map(|e| e.line()) {
-        let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+    for l in diagram.elements.iter().filter_map(|e| e.line()) {
+        let (Some(a), Some(element_id)) = (l.a.element, l.line_end.element) else {
             continue;
         };
-        let topics = [a, b].iter().all(|id| d.get(*id).is_some_and(is_topic));
-        if topics && a != b && !parent.contains_key(&b) && !descends(&parent, a, b) {
-            parent.insert(b, a);
+        let topics = [a, element_id]
+            .iter()
+            .all(|id| diagram.get(*id).is_some_and(is_topic));
+        if topics
+            && a != element_id
+            && !parent.contains_key(&element_id)
+            && !descends(&parent, a, element_id)
+        {
+            parent.insert(element_id, a);
         }
     }
     parent
 }
 
 /// Whether `a` is `b` or sits below it under `parent`.
-fn descends(parent: &HashMap<ElementId, ElementId>, a: ElementId, b: ElementId) -> bool {
+fn descends(parent: &HashMap<ElementId, ElementId>, a: ElementId, element_id: ElementId) -> bool {
     let mut at = Some(a);
     while let Some(x) = at {
-        if x == b {
+        if x == element_id {
             return true;
         }
         at = parent.get(&x).copied();
@@ -56,7 +63,7 @@ fn descends(parent: &HashMap<ElementId, ElementId>, a: ElementId, b: ElementId) 
 
 /// The children of `id` under `parent`, top to bottom as they are drawn now.
 pub fn children(
-    d: &Diagram,
+    diagram: &Diagram,
     parent: &HashMap<ElementId, ElementId>,
     id: ElementId,
 ) -> Vec<ElementId> {
@@ -65,7 +72,7 @@ pub fn children(
         .filter(|(_, p)| **p == id)
         .map(|(c, _)| *c)
         .collect();
-    let y = |c: &ElementId| d.get(*c).map_or(0.0, |e| e.bounds.center().y);
+    let y = |c: &ElementId| diagram.get(*c).map_or(0.0, |e| e.bounds.center().y);
     kids.sort_by(|a, b| y(a).total_cmp(&y(b)).then(a.cmp(b)));
     kids
 }
@@ -85,8 +92,8 @@ pub fn subtree(parent: &HashMap<ElementId, ElementId>, id: ElementId) -> Vec<Ele
 /// The central topic `id` hangs from.
 pub fn root_of(parent: &HashMap<ElementId, ElementId>, id: ElementId) -> ElementId {
     let mut at = id;
-    while let Some(p) = parent.get(&at) {
-        at = *p;
+    while let Some(element_id) = parent.get(&at) {
+        at = *element_id;
     }
     at
 }
@@ -94,42 +101,46 @@ pub fn root_of(parent: &HashMap<ElementId, ElementId>, id: ElementId) -> Element
 /// Adds an empty topic under `parent` and links it, and returns the topic. Below the central topic it goes on the
 /// side with fewer topics, right on a tie; deeper down it goes on its parent's side, under the last child. The
 /// caller lays the map out again.
-pub fn add_topic(d: &mut Diagram, parent: ElementId) -> Result<ElementId, String> {
-    let links = parents(d);
-    let p = d
+pub fn add_topic(diagram: &mut Diagram, parent: ElementId) -> Result<ElementId, String> {
+    let links = parents(diagram);
+    let rect = diagram
         .get(parent)
         .filter(|e| is_topic(e))
         .map(|e| e.bounds)
         .ok_or(tr!("core.link.missing_element"))?;
     let root = root_of(&links, parent);
-    let rc = d.get(root).map_or(p.center(), |e| e.bounds.center());
-    let right =
-        [p.center().x >= rc.x, lighter_side_is_right(d, &links, root)][(root == parent) as usize];
-    let below = children(d, &links, parent)
+    let rc = diagram
+        .get(root)
+        .map_or(rect.center(), |e| e.bounds.center());
+    let right = [
+        rect.center().x >= rc.x,
+        lighter_side_is_right(diagram, &links, root),
+    ][(root == parent) as usize];
+    let below = children(diagram, &links, parent)
         .last()
-        .and_then(|c| d.get(*c))
-        .map_or(p.center().y, |e| e.bounds.bottom() + 20.0);
-    let def = crate::shapes::def("mind_topic").expect("the mind map topic is defined");
-    let dx = p.w / 2.0 + 80.0 + def.size.0 / 2.0;
-    let at = Point::new(p.center().x + [-dx, dx][right as usize], below);
-    let id = create_shape(d, def, at);
-    if let Some(e) = d.get_mut(id) {
-        e.set_text(String::new());
+        .and_then(|c| diagram.get(*c))
+        .map_or(rect.center().y, |e| e.bounds.bottom() + 20.0);
+    let def = crate::shapes::def("mind_topic").ok_or(tr!("core.link.missing_element"))?;
+    let dx = rect.w / 2.0 + 80.0 + def.size.0 / 2.0;
+    let at = Point::new(rect.center().x + [-dx, dx][right as usize], below);
+    let id = create_shape(diagram, def, at);
+    if let Some(element) = diagram.get_mut(id) {
+        element.set_text(String::new());
     }
-    connect_shapes(d, parent, id)?;
+    connect_shapes(diagram, parent, id)?;
     Ok(id)
 }
 
 /// Whether the right side of central topic `root` has no more topics than the left.
 fn lighter_side_is_right(
-    d: &Diagram,
+    diagram: &Diagram,
     links: &HashMap<ElementId, ElementId>,
     root: ElementId,
 ) -> bool {
-    let rc = d.get(root).map_or(0.0, |e| e.bounds.center().x);
+    let rc = diagram.get(root).map_or(0.0, |e| e.bounds.center().x);
     let mut count = [0usize; 2];
-    for c in children(d, links, root) {
-        let on_right = d.get(c).is_some_and(|e| e.bounds.center().x >= rc);
+    for c in children(diagram, links, root) {
+        let on_right = diagram.get(c).is_some_and(|e| e.bounds.center().x >= rc);
         count[on_right as usize] += subtree(links, c).len();
     }
     count[1] <= count[0]
@@ -137,21 +148,23 @@ fn lighter_side_is_right(
 
 /// Folds the branch below topic `id` away, or shows it again. Folded topics and their lines carry [`FOLDED`]
 /// naming the topic that hides them, so a branch folded inside another one stays folded when the outer one opens.
-pub fn set_collapsed(d: &mut Diagram, id: ElementId, collapsed: bool) {
-    let links = parents(d);
+pub fn set_collapsed(diagram: &mut Diagram, id: ElementId, collapsed: bool) {
+    let links = parents(diagram);
     let below: Vec<ElementId> = subtree(&links, id).into_iter().skip(1).collect();
-    let lines: Vec<ElementId> = d
+    let lines: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| {
             e.line()
-                .is_some_and(|l| l.b.element.is_some_and(|b| below.contains(&b)))
+                .is_some_and(|l| l.line_end.element.is_some_and(|b| below.contains(&b)))
         })
         .map(|e| e.id)
         .collect();
     let mark = id.0.to_string();
     for x in below.iter().chain(&lines) {
-        let Some(e) = d.get_mut(*x) else { continue };
+        let Some(e) = diagram.get_mut(*x) else {
+            continue;
+        };
         if collapsed {
             e.extra.entry(FOLDED.into()).or_insert_with(|| mark.clone());
             continue;
@@ -160,32 +173,33 @@ pub fn set_collapsed(d: &mut Diagram, id: ElementId, collapsed: bool) {
             e.extra.remove(FOLDED);
         }
     }
-    if let Some(e) = d.get_mut(id) {
-        crate::extra::set_collapsed(&mut e.extra, collapsed && !below.is_empty());
+    if let Some(element) = diagram.get_mut(id) {
+        crate::extra::set_collapsed(&mut element.extra, collapsed && !below.is_empty());
     }
 }
 
 /// Where the fold button of topic `id` sits: a small circle just past its side away from its parent, on the
 /// branch. `None` for a central topic or a topic without children.
 pub fn fold_badge(
-    d: &Diagram,
+    diagram: &Diagram,
     links: &HashMap<ElementId, ElementId>,
     id: ElementId,
 ) -> Option<Rect> {
-    let p = *links.get(&id)?;
+    let element_id = *links.get(&id)?;
     if !links.values().any(|x| *x == id) {
         return None;
     }
-    let (b, pb) = (d.get(id)?.bounds, d.get(p)?.bounds);
-    let right = b.center().x >= pb.center().x;
-    let x = [b.x - 10.0, b.right() + 10.0][right as usize];
-    Some(Rect::new(x - 7.0, b.center().y - 7.0, 14.0, 14.0))
+    let (bounds, pb) = (diagram.get(id)?.bounds, diagram.get(element_id)?.bounds);
+    let right = bounds.center().x >= pb.center().x;
+    let x = [bounds.x - 10.0, bounds.right() + 10.0][right as usize];
+    Some(Rect::new(x - 7.0, bounds.center().y - 7.0, 14.0, 14.0))
 }
 
 /// How many topics folding topic `id` hides.
-pub fn folded_count(d: &Diagram, id: ElementId) -> usize {
+pub fn folded_count(diagram: &Diagram, id: ElementId) -> usize {
     let mark = id.0.to_string();
-    d.elements
+    diagram
+        .elements
         .iter()
         .filter(|e| is_topic(e) && e.extra.get(FOLDED) == Some(&mark))
         .count()
@@ -193,9 +207,9 @@ pub fn folded_count(d: &Diagram, id: ElementId) -> usize {
 
 /// Colors each main branch of the mind maps in `d`: the topic that starts it keeps a border color it was given,
 /// or takes the next of [`BRANCH_COLORS`], and every topic and line below it takes the same color.
-pub fn paint_branches(d: &mut Diagram) {
-    let links = parents(d);
-    let roots: Vec<ElementId> = d
+pub fn paint_branches(diagram: &mut Diagram) {
+    let links = parents(diagram);
+    let roots: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| is_topic(e) && !links.contains_key(&e.id))
@@ -203,14 +217,14 @@ pub fn paint_branches(d: &mut Diagram) {
         .collect();
     let mut color: HashMap<ElementId, Color> = HashMap::new();
     for r in roots {
-        for (i, main) in children(d, &links, r).into_iter().enumerate() {
-            let own = d.get(main).and_then(|e| e.style.border);
+        for (i, main) in children(diagram, &links, r).into_iter().enumerate() {
+            let own = diagram.get(main).and_then(|e| e.style.border);
             let c = own.unwrap_or(BRANCH_COLORS[i % BRANCH_COLORS.len()]);
             color.extend(subtree(&links, main).into_iter().map(|t| (t, c)));
         }
     }
-    for e in d.elements.iter_mut() {
-        let target = e.line().map_or(Some(e.id), |l| l.b.element);
+    for e in diagram.elements.iter_mut() {
+        let target = e.line().map_or(Some(e.id), |l| l.line_end.element);
         if let Some(c) = target.and_then(|t| color.get(&t)) {
             e.style.border = Some(*c);
         }
@@ -222,62 +236,67 @@ mod tests {
     use super::*;
 
     fn map() -> (Diagram, ElementId) {
-        let mut d = Diagram::new(DiagramKind::MindMap, "t");
+        let mut diagram = Diagram::new(DiagramKind::MindMap, "t");
         let def = crate::shapes::def("mind_root").unwrap();
-        let root = create_shape(&mut d, def, Point::new(0.0, 0.0));
-        (d, root)
+        let root = create_shape(&mut diagram, def, Point::new(0.0, 0.0));
+        (diagram, root)
     }
 
     #[test]
     fn main_topics_alternate_sides_and_children_follow_their_parent() {
-        let (mut d, root) = map();
-        let a = add_topic(&mut d, root).unwrap();
-        let b = add_topic(&mut d, root).unwrap();
+        let (mut diagram, root) = map();
+        let a = add_topic(&mut diagram, root).unwrap();
+        let element_id = add_topic(&mut diagram, root).unwrap();
         let x = |d: &Diagram, id| d.get(id).unwrap().bounds.center().x;
-        assert!(x(&d, a) > 0.0 && x(&d, b) < 0.0, "first right, then left");
-        let b1 = add_topic(&mut d, b).unwrap();
-        assert!(x(&d, b1) < x(&d, b));
-        let links = parents(&d);
-        assert_eq!(links[&b1], b);
+        assert!(
+            x(&diagram, a) > 0.0 && x(&diagram, element_id) < 0.0,
+            "first right, then left"
+        );
+        let b1 = add_topic(&mut diagram, element_id).unwrap();
+        assert!(x(&diagram, b1) < x(&diagram, element_id));
+        let links = parents(&diagram);
+        assert_eq!(links[&b1], element_id);
         assert_eq!(root_of(&links, b1), root);
-        assert!(d
+        assert!(diagram
             .elements
             .iter()
             .filter_map(|e| e.line())
-            .all(|l| !l.b.arrow));
+            .all(|l| !l.line_end.arrow));
     }
 
     #[test]
     fn folding_hides_a_branch_and_keeps_inner_folds() {
-        let (mut d, root) = map();
-        let a = add_topic(&mut d, root).unwrap();
-        let a1 = add_topic(&mut d, a).unwrap();
-        let a11 = add_topic(&mut d, a1).unwrap();
-        set_collapsed(&mut d, a1, true);
-        set_collapsed(&mut d, a, true);
-        assert_eq!(folded_count(&d, a), 1);
-        assert!(!d.shown(d.get(a11).unwrap()));
-        set_collapsed(&mut d, a, false);
-        assert!(d.shown(d.get(a1).unwrap()));
-        assert!(!d.shown(d.get(a11).unwrap()), "the inner fold stays");
-        assert!(d
-            .get(a)
+        let (mut diagram, root) = map();
+        let element_id = add_topic(&mut diagram, root).unwrap();
+        let a1 = add_topic(&mut diagram, element_id).unwrap();
+        let a11 = add_topic(&mut diagram, a1).unwrap();
+        set_collapsed(&mut diagram, a1, true);
+        set_collapsed(&mut diagram, element_id, true);
+        assert_eq!(folded_count(&diagram, element_id), 1);
+        assert!(!diagram.shown(diagram.get(a11).unwrap()));
+        set_collapsed(&mut diagram, element_id, false);
+        assert!(diagram.shown(diagram.get(a1).unwrap()));
+        assert!(
+            !diagram.shown(diagram.get(a11).unwrap()),
+            "the inner fold stays"
+        );
+        assert!(!diagram
+            .get(element_id)
             .unwrap()
             .extra
-            .get(crate::extra::COLLAPSED)
-            .is_none());
+            .contains_key(crate::extra::COLLAPSED));
     }
 
     #[test]
     fn each_main_branch_gets_its_own_color() {
-        let (mut d, root) = map();
-        let a = add_topic(&mut d, root).unwrap();
-        let a1 = add_topic(&mut d, a).unwrap();
-        let b = add_topic(&mut d, root).unwrap();
-        paint_branches(&mut d);
-        let border = |id| d.get(id).unwrap().style.border;
+        let (mut diagram, root) = map();
+        let a = add_topic(&mut diagram, root).unwrap();
+        let a1 = add_topic(&mut diagram, a).unwrap();
+        let element_id = add_topic(&mut diagram, root).unwrap();
+        paint_branches(&mut diagram);
+        let border = |id| diagram.get(id).unwrap().style.border;
         assert_eq!(border(a), border(a1));
-        assert_ne!(border(a), border(b));
+        assert_ne!(border(a), border(element_id));
         assert_eq!(border(root), None);
     }
 }

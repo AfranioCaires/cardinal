@@ -44,9 +44,9 @@
 
 mod assets;
 mod canvas;
-mod commands;
 #[cfg(not(target_family = "wasm"))]
 mod cli;
+mod commands;
 mod cursor;
 mod doc;
 /// The file formats Cardinal opens and saves, tried in order through one registry.
@@ -102,7 +102,10 @@ fn main() {
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            let _ = open_main_window(cx, files.clone(), Vec::new(), None);
+            if let Err(error) = open_main_window(cx, files, Vec::new(), None) {
+                eprintln!("Cardinal: {error}");
+                cx.quit();
+            }
         });
 }
 
@@ -134,7 +137,9 @@ fn main() {
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            let _ = open_main_window(cx, Vec::new(), Vec::new(), None);
+            if let Err(e) = open_main_window(cx, Vec::new(), Vec::new(), None) {
+                web_sys::console::error_1(&format!("Cardinal: {e}").into());
+            }
         });
 }
 
@@ -149,7 +154,7 @@ fn open_main_window(
     files: Vec<std::path::PathBuf>,
     docs: Vec<doc::Document>,
     bounds: Option<Bounds<gpui::Pixels>>,
-) -> gpui::AnyWindowHandle {
+) -> anyhow::Result<gpui::AnyWindowHandle> {
     let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, size(px(1360.0), px(840.0)), cx));
     let torn = !docs.is_empty();
     let opts = WindowOptions {
@@ -172,6 +177,5 @@ fn open_main_window(
         });
         cx.new(|cx| Root::new(ws, window, cx))
     })
-    .expect("failed to open the main window")
-    .into()
+    .map(Into::into)
 }

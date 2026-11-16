@@ -6,7 +6,7 @@
 use super::*;
 use gpui::Div;
 
-pub(super) fn code_view(t: &Tokens, text: &str, target: Target) -> Div {
+pub(super) fn code_view(tokens: &Tokens, text: &str, target: Target) -> Div {
     let mut code = div()
         .flex()
         .flex_col()
@@ -19,8 +19,8 @@ pub(super) fn code_view(t: &Tokens, text: &str, target: Target) -> Div {
     } else {
         crate::panels::syntax::Lang::Sql
     };
-    let palette = crate::panels::syntax::Palette::new(t);
-    let marks = crate::panels::syntax::highlights(&text, lang, &palette);
+    let palette = crate::panels::syntax::Palette::new(tokens);
+    let marks = crate::panels::syntax::highlights(text, lang, &palette);
     let mut at = 0;
     let mut k = 0;
     for line in text.split('\n') {
@@ -38,7 +38,7 @@ pub(super) fn code_view(t: &Tokens, text: &str, target: Target) -> Div {
             div()
                 .min_h(px(17.0))
                 .whitespace_nowrap()
-                .text_color(t.text)
+                .text_color(tokens.text)
                 .child(StyledText::new(SharedString::from(line.to_string())).with_highlights(runs)),
         );
         at = end + 1;

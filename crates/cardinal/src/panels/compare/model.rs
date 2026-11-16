@@ -37,7 +37,7 @@ impl Source {
                 .iter()
                 .find(|s| s.id == *id)
                 .map_or_else(String::new, |s| {
-                    tr!("compare.source_snapshot", label = s.label).to_string()
+                    tr!("compare.source_snapshot", label = s.label)
                 }),
             Source::File(p) => p
                 .file_name()

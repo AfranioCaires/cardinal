@@ -8,10 +8,10 @@ use cardinal_core::Picture;
 use cardinal_readers::javaser::Obj;
 
 /// The image of presentation `p`, if it holds pixels.
-pub fn of(p: Obj) -> Option<Picture> {
-    let w = usize::try_from(p.int_field("imageWidth")?).ok()?;
-    let h = usize::try_from(p.int_field("imageHeight")?).ok()?;
-    let px = p.obj_field("imagePixels")?.array_items()?;
+pub fn of(object: Obj) -> Option<Picture> {
+    let w = usize::try_from(object.int_field("imageWidth")?).ok()?;
+    let h = usize::try_from(object.int_field("imageHeight")?).ok()?;
+    let px = object.obj_field("imagePixels")?.array_items()?;
     if w == 0 || h == 0 || px.len() < w.checked_mul(h)? {
         return None;
     }

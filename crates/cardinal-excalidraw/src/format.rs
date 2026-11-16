@@ -17,13 +17,13 @@ pub(crate) mod family {
 }
 
 /// The string field `k` of `v`, or `""`.
-pub(crate) fn text<'a>(v: &'a Value, k: &str) -> &'a str {
-    v.get(k).and_then(Value::as_str).unwrap_or_default()
+pub(crate) fn text<'a>(value: &'a Value, text: &str) -> &'a str {
+    value.get(text).and_then(Value::as_str).unwrap_or_default()
 }
 
 /// The number field `k` of `v`, or `default`.
-pub(crate) fn num(v: &Value, k: &str, default: f64) -> f32 {
-    v.get(k).and_then(Value::as_f64).unwrap_or(default) as f32
+pub(crate) fn num(value: &Value, text: &str, default: f64) -> f32 {
+    value.get(text).and_then(Value::as_f64).unwrap_or(default) as f32
 }
 
 /// Excalidraw's word for a fully see-through color.
@@ -31,27 +31,27 @@ const TRANSPARENT: &str = "transparent";
 
 /// A color written as `#rgb`, `#rrggbb` or `#rrggbbaa`; `transparent` is a fully see-through color.
 pub(crate) fn color(s: &str) -> Option<Color> {
-    let s = s.trim();
-    if s.eq_ignore_ascii_case(TRANSPARENT) {
+    let text = s.trim();
+    if text.eq_ignore_ascii_case(TRANSPARENT) {
         return Some(Color(0, 0, 0, 0));
     }
-    s.strip_prefix('#').and_then(Color::from_hex)
+    text.strip_prefix('#').and_then(Color::from_hex)
 }
 
 /// A stroke color, or `None` for Excalidraw's default ink and black, which follow the theme instead.
-pub(crate) fn stroke(s: &str) -> Option<Color> {
-    let c = color(s)?;
+pub(crate) fn stroke(text: &str) -> Option<Color> {
+    let c = color(text)?;
     let ink = c.3 > 0 && c.0 < 0x30 && c.1 < 0x30 && c.2 < 0x30;
     (!ink).then_some(c)
 }
 
 /// `c` as Excalidraw writes it: `transparent` when fully see-through, else `#rrggbb` in lower case, as its
 /// palette does.
-pub(crate) fn hex(c: Color) -> String {
-    if c.3 == 0 {
+pub(crate) fn hex(color: Color) -> String {
+    if color.3 == 0 {
         return TRANSPARENT.into();
     }
-    c.to_hex().to_ascii_lowercase()
+    color.to_hex().to_ascii_lowercase()
 }
 
 /// A fill color, see-through when there is none.

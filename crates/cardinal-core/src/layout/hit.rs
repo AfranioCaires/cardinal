@@ -5,12 +5,12 @@ use crate::geom::{Point, Rect};
 use crate::model::*;
 
 /// Bounding box of `e` as drawn: the routed path for lines, the label box for cardinalities, [`drawn_bounds`] otherwise.
-pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
-    match &e.kind {
+pub fn element_rect(diagram: &Diagram, element: &Element) -> Rect {
+    match &element.kind {
         ElementKind::Line(_) => {
-            let pts = drawn_route(d, e);
+            let pts = drawn_route(diagram, element);
             if pts.is_empty() {
-                return e.bounds;
+                return element.bounds;
             }
             pts.iter()
                 .skip(1)
@@ -18,15 +18,15 @@ pub fn element_rect(d: &Diagram, e: &Element) -> Rect {
                     r.union(&Rect::new(p.x, p.y, 0.0, 0.0))
                 })
         }
-        ElementKind::Cardinality(_) => card_rect(d, e),
-        _ => turned_box(drawn_bounds(e), turn(e)),
+        ElementKind::Cardinality(_) => card_rect(diagram, element),
+        _ => turned_box(drawn_bounds(element), turn(element)),
     }
 }
 
 /// Union of [`element_rect`] over the whole diagram, or `None` when empty. Used for fit-to-screen and export bounds.
-pub fn extent(d: &Diagram) -> Option<Rect> {
-    crate::route::with_routes(d, || {
-        let mut it = d.elements.iter().map(|e| element_rect(d, e));
+pub fn extent(diagram: &Diagram) -> Option<Rect> {
+    crate::route::with_routes(diagram, || {
+        let mut it = diagram.elements.iter().map(|e| element_rect(diagram, e));
         let first = it.next()?;
         Some(it.fold(first, |a, b| a.union(&b)))
     })
@@ -51,13 +51,15 @@ impl Hit {
 
 /// Whether `p` falls on the disclosure triangle of field `i` of collection `e`, the one that shows or hides the
 /// fields nested under it.
-pub fn on_disclosure(e: &Element, i: usize, p: Point) -> bool {
-    let Some(t) = e.table() else { return false };
-    if !crate::model::has_children(&t.fields, i) {
+pub fn on_disclosure(element: &Element, i: usize, point: Point) -> bool {
+    let Some(table) = element.table() else {
+        return false;
+    };
+    if !crate::model::has_children(&table.fields, i) {
         return false;
     }
-    let x = drawn_bounds(e).x + 8.0 + t.fields[i].depth as f32 * super::NEST_INDENT;
-    (x - 2.0..x + super::DISCLOSURE_W).contains(&p.x)
+    let x = drawn_bounds(element).x + 8.0 + table.fields[i].depth as f32 * super::NEST_INDENT;
+    (x - 2.0..x + super::DISCLOSURE_W).contains(&point.x)
 }
 
 /// Topmost element under `p`, or `None`.
@@ -69,25 +71,34 @@ pub fn on_disclosure(e: &Element, i: usize, p: Point) -> bool {
 /// header reports the table.
 ///
 /// Locked elements, elements on hidden or locked layers and groups are skipped, so clicks reach whatever is below them; see [`hit_any`].
-pub fn hit(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| d.pickable(e)))
+pub fn hit(diagram: &Diagram, point: Point, tol: f32) -> Option<Hit> {
+    crate::route::with_routes(diagram, || {
+        hit_inner(diagram, point, tol, |e| diagram.pickable(e))
+    })
 }
 
 /// Like [`hit`], but locked elements and locked layers count too, for the context menu that unlocks them.
-pub fn hit_any(d: &Diagram, p: Point, tol: f32) -> Option<Hit> {
-    crate::route::with_routes(d, || hit_inner(d, p, tol, |e| d.shown(e)))
+pub fn hit_any(diagram: &Diagram, point: Point, tol: f32) -> Option<Hit> {
+    crate::route::with_routes(diagram, || {
+        hit_inner(diagram, point, tol, |e| diagram.shown(e))
+    })
 }
 
-fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -> Option<Hit> {
+fn hit_inner(
+    diagram: &Diagram,
+    point: Point,
+    tol: f32,
+    pick: impl Fn(&Element) -> bool,
+) -> Option<Hit> {
     // Groups draw nothing, so only their members can be hit.
     let pick = |e: &&Element| pick(e) && !matches!(e.kind, ElementKind::Group);
     // Front to back: the front layer first, then the paint order within each layer.
-    let mut order: Vec<&Element> = d.elements.iter().filter(pick).collect();
-    order.sort_by_key(|e| d.layer_index(e));
+    let mut order: Vec<&Element> = diagram.elements.iter().filter(pick).collect();
+    order.sort_by_key(|e| diagram.layer_index(e));
     order.reverse();
     for e in order.iter().copied() {
         if let ElementKind::Cardinality(_) = e.kind {
-            if card_rect(d, e).inflate(1.0).contains(p) {
+            if card_rect(diagram, e).inflate(1.0).contains(point) {
                 return Some(Hit::Element(e.id));
             }
         }
@@ -96,15 +107,18 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
         match &e.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
-                let pts = drawn_route(d, e);
-                if pts.windows(2).any(|w| dist_segment(p, w[0], w[1]) <= tol) {
+                let pts = drawn_route(diagram, e);
+                if pts
+                    .windows(2)
+                    .any(|w| dist_segment(point, w[0], w[1]) <= tol)
+                {
                     return Some(Hit::Element(e.id));
                 }
             }
             ElementKind::Table(t) => {
-                let b = drawn_bounds(e);
-                if b.contains(p) {
-                    let field = row_at(b, p.y).and_then(|r| t.rows().get(r).copied());
+                let bounds = drawn_bounds(e);
+                if bounds.contains(point) {
+                    let field = row_at(bounds, point.y).and_then(|r| t.rows().get(r).copied());
                     if let Some(i) = field {
                         return Some(Hit::Field(e.id, i));
                     }
@@ -112,12 +126,12 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
                 }
             }
             ElementKind::Attribute(_) => {
-                if e.bounds.inflate(1.0).contains(p) {
+                if e.bounds.inflate(1.0).contains(point) {
                     return Some(Hit::Element(e.id));
                 }
             }
             ElementKind::Specialization(_) | ElementKind::Union(_) => {
-                if e.bounds.inflate(tol).contains(p) {
+                if e.bounds.inflate(tol).contains(point) {
                     return Some(Hit::Element(e.id));
                 }
             }
@@ -125,34 +139,36 @@ fn hit_inner(d: &Diagram, p: Point, tol: f32, pick: impl Fn(&Element) -> bool) -
                 if crate::shapes::is_container(e) {
                     continue;
                 }
-                if contains_on(e, p)
+                if contains_on(e, point)
                     || (matches!(e.kind, ElementKind::Text | ElementKind::Legend { .. })
-                        && e.bounds.contains(p))
+                        && e.bounds.contains(point))
                 {
                     return Some(Hit::Element(e.id));
                 }
             }
         }
     }
-    d.elements
+    diagram
+        .elements
         .iter()
         .rev()
         .filter(|e| crate::shapes::is_container(e))
-        .find(|e| contains_on(e, p))
+        .find(|e| contains_on(e, point))
         .map(|e| Hit::Element(e.id))
 }
 
 /// Elements selected by a rubber band over `r`: shapes that intersect it, and lines only when every point of the route is inside. Cardinality labels follow their line and are never returned.
-pub fn in_rect(d: &Diagram, r: Rect) -> Vec<ElementId> {
-    d.elements
+pub fn in_rect(diagram: &Diagram, rect: Rect) -> Vec<ElementId> {
+    diagram
+        .elements
         .iter()
-        .filter(|e| d.selectable(e))
+        .filter(|e| diagram.selectable(e))
         .filter(|e| match &e.kind {
             ElementKind::Line(_) => {
-                let pts = drawn_route(d, e);
-                !pts.is_empty() && pts.iter().all(|p| r.contains(*p))
+                let pts = drawn_route(diagram, e);
+                !pts.is_empty() && pts.iter().all(|p| rect.contains(*p))
             }
-            _ => r.intersects(&element_rect(d, e)),
+            _ => rect.intersects(&element_rect(diagram, e)),
         })
         .map(|e| e.id)
         .collect()

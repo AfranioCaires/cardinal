@@ -109,74 +109,78 @@ relationship Faz (Cliente (1,1), Pedido (0,n));
 specialization of Cliente (total, exclusive) -> Pedido;
 "#;
 
-fn by_text<'a>(d: &'a Diagram, t: &str) -> &'a Element {
-    d.elements
+fn by_text<'a>(diagram: &'a Diagram, text: &str) -> &'a Element {
+    diagram
+        .elements
         .iter()
-        .find(|e| e.text == t && !e.kind.is_connector())
-        .unwrap_or_else(|| panic!("{t:?} not found"))
+        .find(|e| e.text == text && !e.kind.is_connector())
+        .unwrap_or_else(|| panic!("{text:?} not found"))
 }
 
-fn attr<'a>(d: &'a Diagram, t: &str) -> &'a Attribute {
-    match &by_text(d, t).kind {
+fn attr<'a>(diagram: &'a Diagram, text: &str) -> &'a Attribute {
+    match &by_text(diagram, text).kind {
         ElementKind::Attribute(a) => a,
-        k => panic!("{t} is {}", k.label()),
+        k => panic!("{text} is {}", k.label()),
     }
 }
 
 fn round_trip(text: &str) -> Diagram {
-    let d = dsl::parse(text)
+    let diagram = dsl::parse(text)
         .unwrap_or_else(|e| panic!("{e:#?}"))
         .diagram;
-    let p1 = dsl::print(&d);
+    let p1 = dsl::print(&diagram);
     let d2 = dsl::parse(&p1)
         .unwrap_or_else(|e| panic!("{e:#?}\n{p1}"))
         .diagram;
     assert_eq!(p1, dsl::print(&d2));
-    d
+    diagram
 }
 
 #[test]
 fn conceptual_constructs() {
-    let d = round_trip(CONCEPTUAL_SOURCE);
-    assert_eq!(d.kind, DiagramKind::Conceptual);
-    assert_eq!(d.name, "Shop");
-    assert_eq!(d.author, "Ana");
-    assert_eq!(d.notes, "Résumé for lesson 3");
-    assert_eq!(by_text(&d, "Customer").dictionary, "Who buys at the store");
+    let diagram = round_trip(CONCEPTUAL_SOURCE);
+    assert_eq!(diagram.kind, DiagramKind::Conceptual);
+    assert_eq!(diagram.name, "Shop");
+    assert_eq!(diagram.author, "Ana");
+    assert_eq!(diagram.notes, "Résumé for lesson 3");
+    assert_eq!(
+        by_text(&diagram, "Customer").dictionary,
+        "Who buys at the store"
+    );
 
-    assert!(attr(&d, "Id").identifier);
-    assert_eq!(attr(&d, "Name").data_type, "VARCHAR(80)");
-    assert!(attr(&d, "Nickname").optional);
-    let phone = attr(&d, "Phone");
+    assert!(attr(&diagram, "Id").identifier);
+    assert_eq!(attr(&diagram, "Name").data_type, "VARCHAR(80)");
+    assert!(attr(&diagram, "Nickname").optional);
+    let phone = attr(&diagram, "Phone");
     assert!(phone.multivalued && phone.card_min == "1" && phone.card_max == "n");
-    assert_eq!(attr(&d, "Date").data_type, "date");
-    assert_eq!(attr(&d, "Price").data_type, "DECIMAL(10,2)");
-    assert_eq!(by_text(&d, "City").notes, "no abbreviations");
-    let end = by_text(&d, "Address").id;
-    assert!(d
+    assert_eq!(attr(&diagram, "Date").data_type, "date");
+    assert_eq!(attr(&diagram, "Price").data_type, "DECIMAL(10,2)");
+    assert_eq!(by_text(&diagram, "City").notes, "no abbreviations");
+    let end = by_text(&diagram, "Address").id;
+    assert!(diagram
         .neighbors(end)
         .into_iter()
-        .any(|n| n == by_text(&d, "Street").id));
-    assert!(d
+        .any(|n| n == by_text(&diagram, "Street").id));
+    assert!(diagram
         .neighbors(end)
         .into_iter()
-        .any(|n| n == by_text(&d, "Customer").id));
+        .any(|n| n == by_text(&diagram, "Customer").id));
 
-    let faz = by_text(&d, "Places").id;
-    let mut cards: Vec<(String, Card)> = d
+    let faz = by_text(&diagram, "Places").id;
+    let mut cards: Vec<(String, Card)> = diagram
         .lines_of(faz)
         .filter_map(|l| {
             let line = l.line()?;
             let other = if line.a.element == Some(faz) {
-                line.b.element?
+                line.line_end.element?
             } else {
                 line.a.element?
             };
-            let c = match &d.card_of_line(l.id)?.kind {
+            let card = match &diagram.card_of_line(l.id)?.kind {
                 ElementKind::Cardinality(c) => c.card,
                 _ => return None,
             };
-            Some((d.get(other)?.text.clone(), c))
+            Some((diagram.get(other)?.text.clone(), card))
         })
         .collect();
     cards.sort_by(|a, b| a.0.cmp(&b.0));
@@ -188,7 +192,7 @@ fn conceptual_constructs() {
         ]
     );
 
-    let roles: Vec<String> = d
+    let roles: Vec<String> = diagram
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
@@ -198,24 +202,25 @@ fn conceptual_constructs() {
         .collect();
     assert!(roles.contains(&"manager".into()) && roles.contains(&"subordinate".into()));
 
-    let m = by_text(&d, "Enrollment");
-    assert!(matches!(m.kind, ElementKind::AssociativeEntity));
+    let element = by_text(&diagram, "Enrollment");
+    assert!(matches!(element.kind, ElementKind::AssociativeEntity));
     assert_eq!(
-        m.extra
+        element
+            .extra
             .get(cardinal_core::extra::RELATIONSHIP)
             .map(String::as_str),
         Some("Takes")
     );
-    assert!(d
-        .neighbors(m.id)
+    assert!(diagram
+        .neighbors(element.id)
         .into_iter()
-        .any(|n| n == by_text(&d, "Grade").id));
-    assert!(d
-        .neighbors(m.id)
+        .any(|n| n == by_text(&diagram, "Grade").id));
+    assert!(diagram
+        .neighbors(element.id)
         .into_iter()
-        .any(|n| n == by_text(&d, "Uses").id));
+        .any(|n| n == by_text(&diagram, "Uses").id));
 
-    let tris: Vec<(&Element, &Specialization, bool)> = d
+    let tris: Vec<(&Element, &Specialization, bool)> = diagram
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
@@ -228,23 +233,23 @@ fn conceptual_constructs() {
     assert!(
         tris[0].1.total
             && tris[0].1.exclusive
-            && tris[0].1.general == Some(by_text(&d, "Customer").id)
+            && tris[0].1.general == Some(by_text(&diagram, "Customer").id)
     );
     assert!(!tris[1].1.total && !tris[1].1.exclusive && tris[1].0.text == "d");
-    assert!(tris[2].2 && tris[2].1.general == Some(by_text(&d, "Owner").id));
+    assert!(tris[2].2 && tris[2].1.general == Some(by_text(&diagram, "Owner").id));
 
     assert!(matches!(
-        by_text(&d, "Floating").kind,
+        by_text(&diagram, "Floating").kind,
         ElementKind::Attribute(_)
     ));
     assert_eq!(
-        by_text(&d, "Review with the customer")
+        by_text(&diagram, "Review with the customer")
             .extra
             .get(cardinal_core::extra::TITLE)
             .map(String::as_str),
         Some("Pending")
     );
-    match &by_text(&d, "Colors").kind {
+    match &by_text(&diagram, "Colors").kind {
         ElementKind::Legend { items } => {
             assert_eq!(items.len(), 3);
             assert_eq!(items[0].color, Some(Color(0xCC, 0x00, 0x33, 255)));
@@ -257,7 +262,7 @@ fn conceptual_constructs() {
 
 #[test]
 fn keywords_ignore_case() {
-    let d = dsl::parse(
+    let diagram = dsl::parse(
         "MODEL CONCEPTUAL x
 Entity A; ENTITY B;
 Relationship R (A (1,1), B (0,N));
@@ -266,13 +271,14 @@ specialization of A (TOTAL, disjoint) -> B;",
     .unwrap()
     .diagram;
     assert_eq!(
-        d.elements
+        diagram
+            .elements
             .iter()
             .filter(|e| matches!(e.kind, ElementKind::Entity))
             .count(),
         2
     );
-    assert!(d
+    assert!(diagram
         .elements
         .iter()
         .any(|e| matches!(&e.kind, ElementKind::Specialization(s) if s.total && s.exclusive)));
@@ -287,9 +293,9 @@ fn portuguese_keywords_give_the_same_diagram() {
 
 #[test]
 fn logical_constructs() {
-    let d = round_trip(LOGICAL_SOURCE);
-    assert_eq!(d.kind, DiagramKind::Logical);
-    let t = |n: &str| by_text(&d, n).table().unwrap().clone();
+    let diagram = round_trip(LOGICAL_SOURCE);
+    assert_eq!(diagram.kind, DiagramKind::Logical);
+    let t = |n: &str| by_text(&diagram, n).table().unwrap().clone();
 
     let cli = t("Customer");
     assert_eq!(cli.constraints.len(), 2);
@@ -303,7 +309,7 @@ fn logical_constructs() {
         .iter()
         .find(|c| c.kind == ConstraintKind::ForeignKey)
         .unwrap();
-    assert_eq!(fk.references, Some(by_text(&d, "Customer").id));
+    assert_eq!(fk.references, Some(by_text(&diagram, "Customer").id));
     assert_eq!(
         (fk.on_delete.as_str(), fk.on_update.as_str()),
         ("CASCADE", "NO ACTION")
@@ -332,12 +338,12 @@ fn logical_constructs() {
         .collect();
     assert_eq!(fks[0].referenced_fields, vec![0]);
     let line = fks[0].line.unwrap();
-    let cards: Vec<(bool, Card)> = d
+    let cards: Vec<(bool, Card)> = diagram
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
             ElementKind::Cardinality(c) if c.line == Some(line) => {
-                Some((e.line_end_is_item(&d), c.card))
+                Some((e.line_end_is_item(&diagram), c.card))
             }
             _ => None,
         })
@@ -355,9 +361,13 @@ fn logical_constructs() {
         "no constraints"
     );
 
-    let free = d.elements.iter().filter(|e| e.line().is_some()).count();
+    let free = diagram
+        .elements
+        .iter()
+        .filter(|e| e.line().is_some())
+        .count();
     assert_eq!(free, 3, "Order→Customer, Item→Order and the free link");
-    assert!(d
+    assert!(diagram
         .elements
         .iter()
         .any(|e| matches!(e.kind, ElementKind::Text) && e.text == "Shop tables"));
@@ -367,15 +377,24 @@ trait EndOf {
     fn line_end_is_item(&self, d: &Diagram) -> bool;
 }
 impl EndOf for Element {
-    fn line_end_is_item(&self, d: &Diagram) -> bool {
-        let ElementKind::Cardinality(c) = &self.kind else {
+    fn line_end_is_item(&self, diagram: &Diagram) -> bool {
+        let ElementKind::Cardinality(card_label) = &self.kind else {
             return false;
         };
-        let Some(l) = c.line.and_then(|l| d.get(l)).and_then(|l| l.line()) else {
+        let Some(line) = card_label
+            .line
+            .and_then(|l| diagram.get(l))
+            .and_then(|l| l.line())
+        else {
             return false;
         };
-        let end = if c.at_b { l.b.element } else { l.a.element };
-        end.and_then(|e| d.get(e)).is_some_and(|e| e.text == "Item")
+        let end = if card_label.at_b {
+            line.line_end.element
+        } else {
+            line.a.element
+        };
+        end.and_then(|e| diagram.get(e))
+            .is_some_and(|e| e.text == "Item")
     }
 }
 
@@ -421,12 +440,16 @@ fn reports_several_errors_with_positions() {
     assert_eq!(errs.len(), 1, "{errs:#?}");
 }
 
-fn overlaps(a: Rect, b: Rect) -> bool {
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+fn overlaps(rect: Rect, bounds: Rect) -> bool {
+    rect.x < bounds.x + bounds.w
+        && bounds.x < rect.x + rect.w
+        && rect.y < bounds.y + bounds.h
+        && bounds.y < rect.y + rect.h
 }
 
-fn shapes(d: &Diagram) -> Vec<&Element> {
-    d.elements
+fn shapes(diagram: &Diagram) -> Vec<&Element> {
+    diagram
+        .elements
         .iter()
         .filter(|e| !e.kind.is_connector())
         .collect()
@@ -435,15 +458,15 @@ fn shapes(d: &Diagram) -> Vec<&Element> {
 #[test]
 fn placement_has_no_overlaps() {
     for text in [CONCEPTUAL_SOURCE, LOGICAL_SOURCE] {
-        let d = dsl::parse(text).unwrap().diagram;
-        let s = shapes(&d);
-        for (i, a) in s.iter().enumerate() {
+        let diagram = dsl::parse(text).unwrap().diagram;
+        let s = shapes(&diagram);
+        for (i, element) in s.iter().enumerate() {
             for b in &s[i + 1..] {
                 assert!(
-                    !overlaps(a.bounds, b.bounds),
+                    !overlaps(element.bounds, b.bounds),
                     "{:?} {:?} x {:?} {:?}",
-                    a.text,
-                    a.bounds,
+                    element.text,
+                    element.bounds,
                     b.text,
                     b.bounds
                 );
@@ -455,21 +478,24 @@ fn placement_has_no_overlaps() {
 #[test]
 fn apply_adds_without_moving_what_exists() {
     let base = dsl::parse(CONCEPTUAL_SOURCE).unwrap().diagram;
-    let mut moved = base.clone();
+    let mut moved = base;
     let cid = by_text(&moved, "Customer").id;
     moved.get_mut(cid).unwrap().bounds.x += 333.0;
     let text = format!("{CONCEPTUAL_SOURCE}\nentity Supplier {{ *TaxId: CHAR(14); }}\nrelationship Supplies (Supplier (1,n), Product (0,n));\n");
-    let r = dsl::apply(&text, &moved).unwrap();
+    let diagram = dsl::apply(&text, &moved).unwrap();
     for e in shapes(&moved) {
-        let n = r
+        let n = diagram
             .get(e.id)
             .unwrap_or_else(|| panic!("{:?} lost its id", e.text));
         assert_eq!((n.text.as_str(), n.bounds), (e.text.as_str(), e.bounds));
     }
-    let f = by_text(&r, "Supplier");
-    assert!(moved.get(f.id).is_none(), "new id");
-    for e in shapes(&r).into_iter().filter(|e| moved.get(e.id).is_none()) {
-        for o in shapes(&r).into_iter().filter(|o| o.id != e.id) {
+    let element = by_text(&diagram, "Supplier");
+    assert!(moved.get(element.id).is_none(), "new id");
+    for e in shapes(&diagram)
+        .into_iter()
+        .filter(|e| moved.get(e.id).is_none())
+    {
+        for o in shapes(&diagram).into_iter().filter(|o| o.id != e.id) {
             assert!(
                 !overlaps(e.bounds, o.bounds),
                 "{:?} over {:?}",
@@ -485,42 +511,43 @@ fn apply_adds_without_moving_what_exists() {
 
 #[test]
 fn place_new_puts_only_given_ids() {
-    let mut d = dsl::parse("entity A; entity B;").unwrap().diagram;
-    let before: Vec<Rect> = d.elements.iter().map(|e| e.bounds).collect();
-    let id = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "C");
-    dsl::place_new(&mut d, &[id]);
-    let after: Vec<Rect> = d
+    let mut diagram = dsl::parse("entity A; entity B;").unwrap().diagram;
+    let before: Vec<Rect> = diagram.elements.iter().map(|e| e.bounds).collect();
+    let id = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "C");
+    dsl::place_new(&mut diagram, &[id]);
+    let after: Vec<Rect> = diagram
         .elements
         .iter()
         .take(before.len())
         .map(|e| e.bounds)
         .collect();
     assert_eq!(before, after);
-    let c = d.get(id).unwrap().bounds;
-    assert!(d
+    let rect = diagram.get(id).unwrap().bounds;
+    assert!(diagram
         .elements
         .iter()
         .filter(|e| e.id != id)
-        .all(|e| !overlaps(e.bounds, c)));
+        .all(|e| !overlaps(e.bounds, rect)));
 }
 
 #[test]
 fn flags_without_constraints_stay_canonical() {
-    let mut d =
+    let mut diagram =
         dsl::parse("table P { n: INT pk; }\ntable F { a: INT pk; b: INT unique; fk (a) -> P; }")
             .unwrap()
             .diagram;
-    let f = by_text(&d, "F").id;
-    if let Some(ElementKind::Table(t)) = d.get_mut(f).map(|e| &mut e.kind) {
+    let element_id = by_text(&diagram, "F").id;
+    if let Some(ElementKind::Table(table)) = diagram.get_mut(element_id).map(|e| &mut e.kind) {
         assert_eq!(
-            t.constraints.len(),
+            table.constraints.len(),
             3,
             "pk and unique derived from the flags, plus the fk"
         );
-        t.constraints
+        table
+            .constraints
             .retain(|c| c.kind == ConstraintKind::ForeignKey);
     }
-    let p1 = dsl::print(&d);
+    let p1 = dsl::print(&diagram);
     assert!(p1.contains("explicit constraints;"), "{p1}");
     let back = dsl::parse(&p1).unwrap().diagram;
     assert_eq!(by_text(&back, "F").table().unwrap().constraints.len(), 1);

@@ -11,3 +11,6 @@ cardinal-readers.workspace = true
 cardinal-uml.workspace = true
 cardinal-i18n.workspace = true
 miniz_oxide = "=0.8.9"
+
+[lints]
+workspace = true

@@ -1,3 +1,6 @@
+// Integration tests may unwrap like unit tests; clippy only exempts `#[test]` functions themselves.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 #[path = "../common/mod.rs"]
 mod common;
 
@@ -42,19 +45,19 @@ fn base() -> Base {
 
 fn scripts(old: &Diagram, new: &Diagram) -> String {
     let changes = diff(old, new);
-    let mut s = String::new();
+    let mut text = String::new();
     for dialect in Dialect::ALL {
         let ddl = migration_script(&changes, old, new, dialect, &Options::default());
-        s.push_str(&format!("-- {}\n{}", dialect.name(), ddl.text));
+        text.push_str(&format!("-- {}\n{}", dialect.name(), ddl.text));
         for p in &ddl.problems {
-            s.push_str(&format!("-- [{}] {}\n", p.severity.label(), p.message));
+            text.push_str(&format!("-- [{}] {}\n", p.severity.label(), p.message));
         }
     }
-    s
+    text
 }
 
-fn pair(b: &Base, id: ElementId) -> TablePair {
-    let _ = b;
+fn pair(base: &Base, id: ElementId) -> TablePair {
+    let _ = base;
     TablePair { old: id, new: id }
 }
 

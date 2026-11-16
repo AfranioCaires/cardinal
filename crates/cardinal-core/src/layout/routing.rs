@@ -10,17 +10,21 @@ use crate::geom::{Point, Rect};
 use crate::kinds::TreeAxis;
 use crate::model::*;
 
-fn parallel_offset(d: &Diagram, le: &Element, l: &Line) -> f32 {
-    let (Some(a), Some(b)) = (l.a.element, l.b.element) else {
+fn parallel_offset(diagram: &Diagram, le: &Element, line: &Line) -> f32 {
+    let (Some(a), Some(element_id)) = (line.a.element, line.line_end.element) else {
         return 0.0;
     };
-    let key = if a <= b { (a, b) } else { (b, a) };
-    let peers: Vec<ElementId> = d
+    let key = if a <= element_id {
+        (a, element_id)
+    } else {
+        (element_id, a)
+    };
+    let peers: Vec<ElementId> = diagram
         .elements
         .iter()
         .filter(|e| {
             e.line().is_some_and(|x| {
-                x.points.len() <= 2 && matches!((x.a.element, x.b.element), (Some(p), Some(q)) if (if p <= q { (p, q) } else { (q, p) }) == key)
+                x.points.len() <= 2 && matches!((x.a.element, x.line_end.element), (Some(p), Some(q)) if (if p <= q { (p, q) } else { (q, p) }) == key)
             })
         })
         .map(|e| e.id)
@@ -29,20 +33,22 @@ fn parallel_offset(d: &Diagram, le: &Element, l: &Line) -> f32 {
         return 0.0;
     }
     let i = peers.iter().position(|&x| x == le.id).unwrap_or(0) as f32;
-    let sign = if a <= b { 1.0 } else { -1.0 };
+    let sign = if a <= element_id { 1.0 } else { -1.0 };
     (i - (peers.len() as f32 - 1.0) / 2.0) * 16.0 * sign
 }
 
 fn end_point(
-    d: &Diagram,
+    diagram: &Diagram,
     end_el: &Element,
     other: Option<ElementId>,
     from: Point,
     toward: Point,
 ) -> Point {
-    if let ElementKind::Specialization(s) | ElementKind::Union(s) = &end_el.kind {
-        if other.is_some() && d.triangle_general(end_el.id) == other {
-            return triangle(end_el.bounds, s.direction)[0];
+    if let ElementKind::Specialization(specialization) | ElementKind::Union(specialization) =
+        &end_el.kind
+    {
+        if other.is_some() && diagram.triangle_general(end_el.id) == other {
+            return triangle(end_el.bounds, specialization.direction)[0];
         }
     }
     clip_on(end_el, from, toward)
@@ -67,15 +73,15 @@ fn square_attribute(
 }
 
 fn composite_branch(ea: Option<&Element>, eb: Option<&Element>) -> Option<Vec<Point>> {
-    let (a, b) = (ea?, eb?);
+    let (a, element) = (ea?, eb?);
     let both = matches!(
-        (&a.kind, &b.kind),
+        (&a.kind, &element.kind),
         (ElementKind::Attribute(_), ElementKind::Attribute(_))
     );
     if !both {
         return None;
     }
-    let (ra, rb) = (attribute_circle(a), attribute_circle(b));
+    let (ra, rb) = (attribute_circle(a), attribute_circle(element));
     let a_on_top = ra.center().y < rb.center().y;
     let (top, low) = if a_on_top { (ra, rb) } else { (rb, ra) };
     let (tc, lc) = (top.center(), low.center());
@@ -106,12 +112,12 @@ fn composite_branch(ea: Option<&Element>, eb: Option<&Element>) -> Option<Vec<Po
 }
 
 fn facing(owner: &Element, from: Point, centre: Point) -> Point {
-    let b = drawn_bounds(owner);
+    let bounds = drawn_bounds(owner);
     const INSET: f32 = 4.0;
-    if from.y > b.y + INSET && from.y < b.bottom() - INSET {
+    if from.y > bounds.y + INSET && from.y < bounds.bottom() - INSET {
         return Point::new(centre.x, from.y);
     }
-    if from.x > b.x + INSET && from.x < b.right() - INSET {
+    if from.x > bounds.x + INSET && from.x < bounds.right() - INSET {
         return Point::new(from.x, centre.y);
     }
     centre
@@ -119,9 +125,9 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
 
 /// The axis the branches of `d` leave their nodes along when it is a tree laid out automatically: horizontal
 /// (`true`) unless the tree grows top to bottom.
-fn tree_axis(d: &Diagram) -> Option<bool> {
-    let down = || crate::extra::tree_down(&d.extra);
-    match d.kind.spec().tree_axis {
+fn tree_axis(diagram: &Diagram) -> Option<bool> {
+    let down = || crate::extra::tree_down(&diagram.extra);
+    match diagram.kind.spec().tree_axis {
         TreeAxis::None => None,
         TreeAxis::Sideways => Some(true),
         TreeAxis::ByDirection => Some(!down()),
@@ -136,32 +142,32 @@ fn tree_axis(d: &Diagram) -> Option<bool> {
 /// its apex keeps the apex as the end point.
 /// Messages in sequence diagrams follow [`crate::uml::message_route`] instead, and UML
 /// self-links [`crate::uml::self_loop_route`].
-pub fn route(d: &Diagram, le: &Element) -> Vec<Point> {
-    crate::route::memo(d, le, || route_now(d, le))
+pub fn route(diagram: &Diagram, le: &Element) -> Vec<Point> {
+    crate::route::memo(diagram, le, || route_now(diagram, le))
 }
 
-fn route_now(d: &Diagram, le: &Element) -> Vec<Point> {
-    let Some(l) = le.line() else {
+fn route_now(diagram: &Diagram, le: &Element) -> Vec<Point> {
+    let Some(line) = le.line() else {
         return Vec::new();
     };
-    let ea = l.a.element.and_then(|id| d.get(id));
-    let eb = l.b.element.and_then(|id| d.get(id));
+    let ea = line.a.element.and_then(|id| diagram.get(id));
+    let eb = line.line_end.element.and_then(|id| diagram.get(id));
     if let Some(special) =
-        crate::uml::message_route(d, le).or_else(|| crate::uml::self_loop_route(d, le))
+        crate::uml::message_route(diagram, le).or_else(|| crate::uml::self_loop_route(diagram, le))
     {
         return special;
     }
-    if let Some(routed) = crate::route::lookup(d, le) {
+    if let Some(routed) = crate::route::lookup(diagram, le) {
         return routed;
     }
-    if l.path == LinePath::Orthogonal {
-        return orthogonal_route_along(l, ea, eb, tree_axis(d));
+    if line.path == LinePath::Orthogonal {
+        return orthogonal_route_along(line, ea, eb, tree_axis(diagram));
     }
-    let mut pts = l.points.clone();
+    let mut pts = line.points.clone();
     if pts.len() < 2 {
         let a = ea.map(anchor).unwrap_or_default();
-        let b = eb.map(anchor).unwrap_or_default();
-        pts = vec![a, b];
+        let point = eb.map(anchor).unwrap_or_default();
+        pts = vec![a, point];
     }
     let n = pts.len();
     if n == 2 {
@@ -171,45 +177,47 @@ fn route_now(d: &Diagram, le: &Element) -> Vec<Point> {
             return branch;
         }
         let (ca, cb) = square_attribute(ea, eb, ca, cb);
-        let off = parallel_offset(d, le, l);
+        let off = parallel_offset(diagram, le, line);
         let (dx, dy) = (cb.x - ca.x, cb.y - ca.y);
         let len = (dx * dx + dy * dy).sqrt().max(1e-3);
         let (nx, ny) = (-dy / len * off, dx / len * off);
         let (ca, cb) = (ca.offset(nx, ny), cb.offset(nx, ny));
         pts[0] = ea
-            .map(|e| end_point(d, e, l.b.element, ca, cb))
+            .map(|e| end_point(diagram, e, line.line_end.element, ca, cb))
             .unwrap_or(pts[0]);
         pts[1] = eb
-            .map(|e| end_point(d, e, l.a.element, cb, ca))
+            .map(|e| end_point(diagram, e, line.a.element, cb, ca))
             .unwrap_or(pts[1]);
         return pts;
     }
     for (end, near, el, other) in [
-        (0usize, 1usize, ea, l.b.element),
-        (n - 1, n - 2, eb, l.a.element),
+        (0usize, 1usize, ea, line.line_end.element),
+        (n - 1, n - 2, eb, line.a.element),
     ] {
-        let Some(e) = el else { continue };
-        let b = drawn_bounds(e);
-        if let ElementKind::Specialization(s) | ElementKind::Union(s) = &e.kind {
-            if d.triangle_general(e.id) == other {
-                pts[end] = triangle(e.bounds, s.direction)[0];
+        let Some(element) = el else { continue };
+        let bounds = drawn_bounds(element);
+        if let ElementKind::Specialization(specialization) | ElementKind::Union(specialization) =
+            &element.kind
+        {
+            if diagram.triangle_general(element.id) == other {
+                pts[end] = triangle(element.bounds, specialization.direction)[0];
                 continue;
             }
         }
-        let here = to_local(e, pts[end]);
-        if dist_rect(&b.inflate(-1.0), here) > 10.0 || b.inflate(-3.0).contains(here) {
-            pts[end] = clip_on(e, anchor(e), pts[near]);
+        let here = to_local(element, pts[end]);
+        if dist_rect(&bounds.inflate(-1.0), here) > 10.0 || bounds.inflate(-3.0).contains(here) {
+            pts[end] = clip_on(element, anchor(element), pts[near]);
         }
     }
     pts
 }
 
 /// Text of a cardinality label: the cardinality followed by the trimmed role, such as `(1,n) enrolls`.
-pub fn card_text(c: &CardLabel) -> String {
-    if c.role.trim().is_empty() {
-        c.card.label().to_string()
+pub fn card_text(card_label: &CardLabel) -> String {
+    if card_label.role.trim().is_empty() {
+        card_label.card.label().to_string()
     } else {
-        format!("{} {}", c.card.label(), c.role.trim())
+        format!("{} {}", card_label.card.label(), card_label.role.trim())
     }
 }
 
@@ -218,48 +226,48 @@ pub fn card_text(c: &CardLabel) -> String {
 /// Conceptual diagrams put the label at the end that touches an entity, which is
 /// what Heuser notation requires. Logical diagrams use [`CardLabel::at_b`]. `None`
 /// when the label has no resolvable line.
-pub fn card_end(d: &Diagram, c: &CardLabel) -> Option<(Vec<Point>, bool)> {
-    let le = d.get(c.line?)?;
-    let l = le.line()?;
-    let pts = route(d, le);
+pub fn card_end(diagram: &Diagram, card_label: &CardLabel) -> Option<(Vec<Point>, bool)> {
+    let le = diagram.get(card_label.line?)?;
+    let line = le.line()?;
+    let pts = route(diagram, le);
     if pts.len() < 2 {
         return None;
     }
     let is_entity = |id: Option<ElementId>| {
-        id.and_then(|i| d.get(i))
+        id.and_then(|i| diagram.get(i))
             .is_some_and(|e| e.kind.is_entity())
     };
-    let at_b = if d.kind == DiagramKind::Logical {
-        c.at_b
+    let at_b = if diagram.kind == DiagramKind::Logical {
+        card_label.at_b
     } else {
-        !is_entity(l.a.element) && is_entity(l.b.element)
+        !is_entity(line.a.element) && is_entity(line.line_end.element)
     };
     Some((pts, at_b))
 }
 
 /// For a label whose line runs beside a twin joining the same two elements, the side that keeps the label outside
 /// the pair: in [`card_rect`] terms `1.0` is above a flat line or right of a steep one.
-fn twin_side(d: &Diagram, c: &CardLabel, pts: &[Point], flat: bool) -> Option<f32> {
-    let me = d.get(c.line?)?;
-    let l = me.line()?;
-    let (a, b) = (l.a.element?, l.b.element?);
-    let twin = d.lines_of(a).find(|e| {
+fn twin_side(diagram: &Diagram, card_label: &CardLabel, pts: &[Point], flat: bool) -> Option<f32> {
+    let me = diagram.get(card_label.line?)?;
+    let line = me.line()?;
+    let (a, element_id) = (line.a.element?, line.line_end.element?);
+    let twin = diagram.lines_of(a).find(|e| {
         e.id != me.id
             && e.line().is_some_and(|t| {
-                (t.a.element == Some(a) && t.b.element == Some(b))
-                    || (t.a.element == Some(b) && t.b.element == Some(a))
+                (t.a.element == Some(a) && t.line_end.element == Some(element_id))
+                    || (t.a.element == Some(element_id) && t.line_end.element == Some(a))
             })
     })?;
     let mid = |p: &[Point]| {
         let (s, e) = (p[0], p[p.len() - 1]);
         Point::new((s.x + e.x) / 2.0, (s.y + e.y) / 2.0)
     };
-    let other = route(d, twin);
+    let other = route(diagram, twin);
     if other.len() < 2 {
         return None;
     }
-    let (m, o) = (mid(pts), mid(&other));
-    let gap = if flat { o.y - m.y } else { m.x - o.x };
+    let (m, point) = (mid(pts), mid(&other));
+    let gap = if flat { point.y - m.y } else { m.x - point.x };
     (gap.abs() > 0.5).then(|| gap.signum())
 }
 
@@ -268,24 +276,24 @@ fn twin_side(d: &Diagram, c: &CardLabel, pts: &[Point], flat: bool) -> Option<f3
 /// Manual labels keep their stored position. Otherwise the box sits just off the
 /// line end, beside it, and moves toward the middle when the line is too short to fit it.
 /// Width is estimated from the text at about 6.2 units per character.
-pub fn card_rect(d: &Diagram, ce: &Element) -> Rect {
-    let ElementKind::Cardinality(c) = &ce.kind else {
+pub fn card_rect(diagram: &Diagram, ce: &Element) -> Rect {
+    let ElementKind::Cardinality(card_label) = &ce.kind else {
         return ce.bounds;
     };
-    let w = (card_text(c).chars().count() as f32 * 6.2 + 6.0).max(30.0);
+    let w = (card_text(card_label).chars().count() as f32 * 6.2 + 6.0).max(30.0);
     let h = 15.0;
-    if c.manual {
+    if card_label.manual {
         return Rect::new(ce.bounds.x, ce.bounds.y, w, h);
     }
-    let Some((pts, at_b)) = card_end(d, c) else {
+    let Some((pts, at_b)) = card_end(diagram, card_label) else {
         return Rect::new(ce.bounds.x, ce.bounds.y, w, h);
     };
-    let (p, q) = if at_b {
+    let (p, point) = if at_b {
         (pts[pts.len() - 1], pts[pts.len() - 2])
     } else {
         (pts[0], pts[1])
     };
-    let (dx, dy) = (q.x - p.x, q.y - p.y);
+    let (dx, dy) = (point.x - p.x, point.y - p.y);
     let len = (dx * dx + dy * dy).sqrt().max(1e-3);
     let (ux, uy) = (dx / len, dy / len);
     let along = 6.0
@@ -298,7 +306,7 @@ pub fn card_rect(d: &Diagram, ce: &Element) -> Rect {
     let crowded = pts.len() == 2 && len < 2.0 * (along + extent / 2.0) + 4.0;
     let along = if crowded { len / 4.0 } else { along };
     let side = if crowded && at_b { -1.0 } else { 1.0 };
-    let side = twin_side(d, c, &pts, ux.abs() > uy.abs()).unwrap_or(side);
+    let side = twin_side(diagram, card_label, &pts, ux.abs() > uy.abs()).unwrap_or(side);
     let (nx, ny) = if ux.abs() > uy.abs() {
         (0.0, -side)
     } else {

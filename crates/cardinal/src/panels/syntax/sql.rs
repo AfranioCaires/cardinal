@@ -125,20 +125,22 @@ pub(super) const SQL_TYPES: &[&str] = &[
 ];
 
 pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
-    let b = text.as_bytes();
+    let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
-    while i < b.len() {
+    while i < bytes.len() {
         let rest = &text[i..];
-        let c = rest.chars().next().unwrap();
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
         if rest.starts_with("--") || rest.starts_with("//") {
-            let end = rest.find('\n').map_or(b.len(), |e| i + e);
+            let end = rest.find('\n').map_or(bytes.len(), |e| i + e);
             out.push((i..end, Kind::Comment));
             i = end;
             continue;
         }
-        if rest.starts_with("/*") {
-            let end = rest[2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
+        if let Some(body) = rest.strip_prefix("/*") {
+            let end = body.find("*/").map_or(bytes.len(), |e| i + 2 + e + 2);
             out.push((i..end, Kind::Comment));
             i = end;
             continue;
@@ -155,7 +157,7 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
                 continue;
             }
             '[' => {
-                i = rest.find(']').map_or(b.len(), |e| i + e + 1);
+                i = rest.find(']').map_or(bytes.len(), |e| i + e + 1);
                 continue;
             }
             _ => {}
@@ -201,7 +203,9 @@ pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
     let mut nth = 0usize;
     while i < b.len() {
         let rest = &text[i..];
-        let c = rest.chars().next().unwrap();
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
         if c == '\n' {
             nth = 0;
             i += 1;

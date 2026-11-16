@@ -6,20 +6,24 @@ use super::*;
 use crate::render::glyphs;
 
 /// The dot color of feature status `status`: grey until started, amber while in progress, green when done.
-fn status_color(s: &Style, status: Status) -> Rgba {
+fn status_color(style: &Style, status: Status) -> Rgba {
     match status {
-        Status::Planned => s.t.ink_muted,
+        Status::Planned => style.tokens.ink_muted,
         Status::Doing => gpui::rgb(0xe8890c),
         Status::Done => gpui::rgb(0x2f9e44),
     }
 }
 
 /// Draws a feature tree node for element `e`: the rounded box, the status dot and the name.
-pub(super) fn feature(cx: &mut Ctx, e: &Element, s: &Style) {
+pub(super) fn feature(cx: &mut Ctx, element: &Element, style: &Style) {
     let Style {
-        ink, tc, fill, b, ..
-    } = *s;
-    let status = Status::of(&e.extra);
+        ink,
+        tc,
+        fill,
+        bounds: b,
+        ..
+    } = *style;
+    let status = Status::of(&element.extra);
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(fill),
@@ -28,10 +32,10 @@ pub(super) fn feature(cx: &mut Ctx, e: &Element, s: &Style) {
     });
     cx.out.push(Prim::Ellipse {
         r: glyphs::status_dot(b),
-        fill: Some(status_color(s, status)),
+        fill: Some(status_color(style, status)),
         stroke: None,
     });
-    if let Some(r) = glyphs::label_rect(Glyph::Feature, b) {
-        super::shape::stacked(cx, e, r, tc, false, Align::Left);
+    if let Some(rect) = glyphs::label_rect(Glyph::Feature, b) {
+        super::shape::stacked(cx, element, rect, tc, false, Align::Left);
     }
 }

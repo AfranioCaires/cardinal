@@ -105,9 +105,9 @@ fn c(hex: u32) -> Rgba {
 }
 
 fn a(hex: u32, alpha: f32) -> Rgba {
-    let mut r = rgb(hex);
-    r.a = alpha;
-    r
+    let mut color = rgb(hex);
+    color.a = alpha;
+    color
 }
 
 impl Tokens {
@@ -248,8 +248,8 @@ impl Tokens {
     }
 }
 
-fn h(c: Rgba) -> Hsla {
-    c.into()
+fn h(color: Rgba) -> Hsla {
+    color.into()
 }
 
 /// Installs `t` as the active `gpui_component` theme: mode, fonts, radii and the color slots the stock widgets read.
@@ -257,8 +257,8 @@ fn h(c: Rgba) -> Hsla {
 /// Pass the `window` when one is available so it repaints immediately. Scrollbars are
 /// always visible and the library's shadows are disabled to match the flat chrome.
 pub fn apply(t: &Tokens, window: Option<&mut Window>, cx: &mut App) {
-    let t = *t;
-    let dark = t.dark;
+    let tokens = *t;
+    let dark = tokens.dark;
     Theme::change(
         if dark {
             ThemeMode::Dark
@@ -277,40 +277,40 @@ pub fn apply(t: &Tokens, window: Option<&mut Window>, cx: &mut App) {
         th.radius_lg = px(8.0);
         th.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         th.shadow = false;
-        let k = &mut th.colors;
-        k.background = h(t.panel);
-        k.foreground = h(t.text);
-        k.border = h(t.hairline_strong);
-        k.input = h(t.hairline_strong);
-        k.ring = h(t.accent);
-        k.caret = h(t.accent);
-        k.selection = h(Rgba {
+        let theme_color = &mut th.colors;
+        theme_color.background = h(tokens.panel);
+        theme_color.foreground = h(tokens.text);
+        theme_color.border = h(tokens.hairline_strong);
+        theme_color.input = h(tokens.hairline_strong);
+        theme_color.ring = h(tokens.accent);
+        theme_color.caret = h(tokens.accent);
+        theme_color.selection = h(Rgba {
             a: if dark { 0.35 } else { 0.22 },
-            ..t.accent
+            ..tokens.accent
         });
-        k.primary = h(t.accent);
-        k.primary_hover = h(t.accent_hover);
-        k.primary_active = h(t.accent_hover);
-        k.primary_foreground = h(t.on_accent);
-        k.muted = h(t.chrome);
-        k.muted_foreground = h(t.text_muted);
-        k.accent = h(t.hover);
-        k.accent_foreground = h(t.text);
-        k.popover = h(t.raised);
-        k.popover_foreground = h(t.text);
-        k.title_bar = h(t.chrome);
-        k.title_bar_border = h(t.hairline);
-        k.secondary = h(t.chrome);
-        k.secondary_hover = h(t.hover);
-        k.secondary_foreground = h(t.text);
-        k.list = h(t.panel);
-        k.list_hover = h(t.hover);
-        k.list_active = h(t.accent_wash);
-        k.list_active_border = h(t.accent);
-        k.scrollbar = gpui::transparent_black();
-        k.scrollbar_thumb = h(t.hairline_strong);
-        k.scrollbar_thumb_hover = h(t.text_faint);
-        k.danger = h(t.danger);
-        k.window_border = h(t.hairline);
+        theme_color.primary = h(tokens.accent);
+        theme_color.primary_hover = h(tokens.accent_hover);
+        theme_color.primary_active = h(tokens.accent_hover);
+        theme_color.primary_foreground = h(tokens.on_accent);
+        theme_color.muted = h(tokens.chrome);
+        theme_color.muted_foreground = h(tokens.text_muted);
+        theme_color.accent = h(tokens.hover);
+        theme_color.accent_foreground = h(tokens.text);
+        theme_color.popover = h(tokens.raised);
+        theme_color.popover_foreground = h(tokens.text);
+        theme_color.title_bar = h(tokens.chrome);
+        theme_color.title_bar_border = h(tokens.hairline);
+        theme_color.secondary = h(tokens.chrome);
+        theme_color.secondary_hover = h(tokens.hover);
+        theme_color.secondary_foreground = h(tokens.text);
+        theme_color.list = h(tokens.panel);
+        theme_color.list_hover = h(tokens.hover);
+        theme_color.list_active = h(tokens.accent_wash);
+        theme_color.list_active_border = h(tokens.accent);
+        theme_color.scrollbar = gpui::transparent_black();
+        theme_color.scrollbar_thumb = h(tokens.hairline_strong);
+        theme_color.scrollbar_thumb_hover = h(tokens.text_faint);
+        theme_color.danger = h(tokens.danger);
+        theme_color.window_border = h(tokens.hairline);
     });
 }

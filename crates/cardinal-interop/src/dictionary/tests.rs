@@ -3,27 +3,27 @@
 use super::*;
 
 fn logical() -> Diagram {
-    let mut d = Diagram::new(DiagramKind::Logical, "Shop");
+    let mut diagram = Diagram::new(DiagramKind::Logical, "Shop");
     let p = edit::create(
-        &mut d,
+        &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(0.0, 0.0),
     );
-    d.get_mut(p).unwrap().text = "Customer".into();
-    d.get_mut(p).unwrap().dictionary = "People who buy".into();
-    edit::add_field(&mut d, p, true, false);
-    let c = edit::create(
-        &mut d,
+    diagram.get_mut(p).unwrap().text = "Customer".into();
+    diagram.get_mut(p).unwrap().dictionary = "People who buy".into();
+    edit::add_field(&mut diagram, p, true, false);
+    let element_id = edit::create(
+        &mut diagram,
         ElementKind::Table(Table::default()),
         Point::new(400.0, 0.0),
     );
-    d.get_mut(c).unwrap().text = "Order".into();
-    edit::add_field(&mut d, c, true, false);
-    edit::connect_tables(&mut d, c, p).unwrap();
-    if let ElementKind::Table(t) = &mut d.get_mut(c).unwrap().kind {
-        t.fields[1].dictionary = "Who placed | the order".into();
+    diagram.get_mut(element_id).unwrap().text = "Order".into();
+    edit::add_field(&mut diagram, element_id, true, false);
+    edit::connect_tables(&mut diagram, element_id, p).unwrap();
+    if let ElementKind::Table(table) = &mut diagram.get_mut(element_id).unwrap().kind {
+        table.fields[1].dictionary = "Who placed | the order".into();
     }
-    d
+    diagram
 }
 
 #[test]
@@ -42,8 +42,8 @@ fn markdown_logical() {
 
 #[test]
 fn html_is_self_contained() {
-    let h = dictionary_html(&logical());
-    assert!(h.contains("prefers-color-scheme: dark") && h.contains("@media print"));
-    assert!(!h.contains("<link") && !h.contains("<script"));
-    assert!(h.contains("<th scope=\"col\">Reference</th>"));
+    let text = dictionary_html(&logical());
+    assert!(text.contains("prefers-color-scheme: dark") && text.contains("@media print"));
+    assert!(!text.contains("<link") && !text.contains("<script"));
+    assert!(text.contains("<th scope=\"col\">Reference</th>"));
 }

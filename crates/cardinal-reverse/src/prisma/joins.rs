@@ -13,23 +13,24 @@ use cardinal_i18n::tr;
 /// side. The table has columns `A` and `B` (the ids of the models in alphabetical order),
 /// a composite primary key and cascading foreign keys, following Prisma's own layout. Models
 /// without a single `@id` field cannot take part; that is reported as a warning.
-pub(super) fn add_implicit_joins(p: &Parsed, schema: &mut Schema, warnings: &mut Vec<String>) {
-    let model = |name: &str| p.models.iter().find(|m| m.name == name);
+pub(super) fn add_implicit_joins(parsed: &Parsed, schema: &mut Schema, warnings: &mut Vec<String>) {
+    let model = |name: &str| parsed.models.iter().find(|m| m.name == name);
     let rel_name = |f: &PField| {
         f.attr("relation")
             .and_then(|a| a.arg("name", Some(0)))
             .map(unquote)
     };
     let mut joins: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for m in &p.models {
+    for m in &parsed.models {
         for f in m.fields.iter().filter(|f| {
             f.list
-                && model(&f.ty).is_some()
                 && f.attr("relation")
                     .and_then(|a| a.arg("fields", None))
                     .is_none()
         }) {
-            let other = model(&f.ty).unwrap();
+            let Some(other) = model(&f.ty) else {
+                continue;
+            };
             let name = rel_name(f);
             let back = other.fields.iter().find(|g| {
                 g.list
@@ -49,15 +50,17 @@ pub(super) fn add_implicit_joins(p: &Parsed, schema: &mut Schema, warnings: &mut
             joins.entry(rname).or_insert((a, b));
         }
     }
-    for (rname, (a, b)) in joins {
-        let (ma, mb) = (model(&a).unwrap(), model(&b).unwrap());
+    for (rname, (a, text)) in joins {
+        let (Some(ma), Some(mb)) = (model(&a), model(&text)) else {
+            continue;
+        };
         let id_of = |m: &PModel| -> Option<(String, String)> {
-            let f = m.fields.iter().find(|f| f.attr("id").is_some())?;
-            let t = schema.tables.iter().find(|t| t.name == m.db_name())?;
-            let c = t.column(&f.db_name())?;
+            let p_field = m.fields.iter().find(|f| f.attr("id").is_some())?;
+            let schema_table = schema.tables.iter().find(|t| t.name == m.db_name())?;
+            let c = schema_table.column(&p_field.db_name())?;
             Some((
-                t.columns[c].name.clone(),
-                cardinal_core::model::referencing_type(&t.columns[c].data_type),
+                schema_table.columns[c].name.clone(),
+                cardinal_core::model::referencing_type(&schema_table.columns[c].data_type),
             ))
         };
         let (Some((ida, ta)), Some((idb, tb))) = (id_of(ma), id_of(mb)) else {
@@ -68,7 +71,7 @@ pub(super) fn add_implicit_joins(p: &Parsed, schema: &mut Schema, warnings: &mut
         warnings.push(tr!(
             "reverse.prisma.implicit_join",
             a = a,
-            b = b,
+            b = text,
             name = name
         ));
         schema.tables.push(SchemaTable {

@@ -10,3 +10,6 @@ cardinal-core.workspace = true
 
 [dev-dependencies]
 cardinal-brmodelo.workspace = true
+
+[lints]
+workspace = true

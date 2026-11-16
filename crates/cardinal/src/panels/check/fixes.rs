@@ -18,27 +18,27 @@ fn label(fix: Fix) -> &'static str {
 }
 
 /// Applies `fix` to `target`, the main element of its finding; a field without a type gets `ty`.
-pub(super) fn repair(d: &mut Diagram, target: ElementId, fix: Fix, ty: &str) {
+pub(super) fn repair(diagram: &mut Diagram, target: ElementId, fix: Fix, ty: &str) {
     match fix {
         Fix::AddPrimaryKey => {
-            edit::add_field(d, target, true, false);
+            edit::add_field(diagram, target, true, false);
         }
         Fix::AddField => {
-            edit::add_field(d, target, false, false);
+            edit::add_field(diagram, target, false, false);
         }
         Fix::AddIdentifier => {
-            edit::add_attribute(d, target, "*id");
+            edit::add_attribute(diagram, target, "*id");
         }
         Fix::IndexForeignKeys => {
-            extra::set_indexes_foreign_keys(&mut d.extra, true);
+            extra::set_indexes_foreign_keys(&mut diagram.extra, true);
         }
         Fix::SetFieldType { field } => {
-            let column = d.get_mut(target).and_then(|e| match &mut e.kind {
+            let column = diagram.get_mut(target).and_then(|e| match &mut e.kind {
                 ElementKind::Table(t) => t.fields.get_mut(field),
                 _ => None,
             });
-            if let Some(f) = column {
-                f.data_type = ty.into();
+            if let Some(field) = column {
+                field.data_type = ty.into();
             }
         }
     }
@@ -53,14 +53,14 @@ impl Workspace {
     /// The buttons that repair finding number `i` in one click: a choice of types for a field without one, a single
     /// button otherwise.
     pub(super) fn fix_buttons(
-        t: &Tokens,
+        tokens: &Tokens,
         i: usize,
         target: ElementId,
         fix: Fix,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let small = |key: String, label: &'static str| {
-            ui::button(t, SharedString::from(key), label, Kind::Quiet)
+            ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
                 .h(px(22.0))
                 .px(px(7.0))
                 .text_size(px(11.5))

@@ -14,7 +14,7 @@ fn mysql_defaults_are_quoted_like_sql() {
 #[test]
 fn pg_default_key_names_are_dropped_but_foreign_key_names_kept() {
     use crate::schema::*;
-    let mut s = Schema {
+    let mut schema = Schema {
         name: "x".into(),
         tables: vec![SchemaTable {
             name: "t".into(),
@@ -40,14 +40,17 @@ fn pg_default_key_names_are_dropped_but_foreign_key_names_kept() {
             ..Default::default()
         }],
     };
-    pg::drop_default_names(&mut s);
-    let t = &s.tables[0];
-    assert_eq!(t.primary_key.as_ref().unwrap().name, "");
+    pg::drop_default_names(&mut schema);
+    let schema_table = &schema.tables[0];
+    assert_eq!(schema_table.primary_key.as_ref().unwrap().name, "");
     assert_eq!(
-        (t.uniques[0].name.as_str(), t.uniques[1].name.as_str()),
+        (
+            schema_table.uniques[0].name.as_str(),
+            schema_table.uniques[1].name.as_str()
+        ),
         ("", "custom")
     );
-    assert_eq!(t.foreign_keys[0].name, "t_p_fkey");
+    assert_eq!(schema_table.foreign_keys[0].name, "t_p_fkey");
 }
 
 #[test]
@@ -61,15 +64,18 @@ fn unreachable_server_gives_connect_error() {
         timeout_secs: Some(2),
         ..Default::default()
     };
-    let e = read_schema(&p).unwrap_err();
-    assert!(matches!(e, ReverseError::Connect { .. }), "{e:?}");
-    assert!(e.to_string().starts_with("Could not connect"));
-    let p = ConnectParams {
+    let reverse_error = read_schema(&p).unwrap_err();
+    assert!(
+        matches!(reverse_error, ReverseError::Connect { .. }),
+        "{reverse_error:?}"
+    );
+    assert!(reverse_error.to_string().starts_with("Could not connect"));
+    let connect_params = ConnectParams {
         backend: Backend::MySql,
         ..p
     };
     assert!(matches!(
-        read_schema(&p).unwrap_err(),
+        read_schema(&connect_params).unwrap_err(),
         ReverseError::Connect { .. }
     ));
 }

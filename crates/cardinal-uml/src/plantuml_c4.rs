@@ -18,14 +18,14 @@ pub(crate) fn looks_like(lines: &[String]) -> bool {
 }
 
 fn macro_name(l: &str) -> &str {
-    let l = l.trim();
-    match l.find('(') {
+    let text = l.trim();
+    match text.find('(') {
         Some(i)
-            if l[..i]
+            if text[..i]
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_') =>
         {
-            &l[..i]
+            &text[..i]
         }
         _ => "",
     }
@@ -63,12 +63,12 @@ fn kind_of(name: &str) -> Option<(C4, bool)> {
 }
 
 /// The arguments of a macro call: split at top-level commas, unquoted, without the `$name=` ones.
-fn args(l: &str) -> Vec<String> {
-    let Some(open) = l.find('(') else {
+fn args(text: &str) -> Vec<String> {
+    let Some(open) = text.find('(') else {
         return Vec::new();
     };
-    let close = l.rfind(')').unwrap_or(l.len());
-    let inner = &l[open + 1..close.max(open + 1)];
+    let close = text.rfind(')').unwrap_or(text.len());
+    let inner = &text[open + 1..close.max(open + 1)];
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut quote, mut depth) = (false, 0);
@@ -216,7 +216,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     layout(&mut nodes, &lines, None);
     place(&mut nodes, None, 40.0, 40.0);
 
-    let mut d = Diagram::new(DiagramKind::C4, name);
+    let mut diagram = Diagram::new(DiagramKind::C4, name);
     let mut ids: Vec<Option<ElementId>> = vec![None; nodes.len()];
     // Outer boundaries first so they sit behind what they hold.
     let depth = |i: usize| {
@@ -231,35 +231,37 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     let mut order: Vec<usize> = (0..nodes.len()).collect();
     order.sort_by_key(|&i| (nodes[i].kind != C4::Boundary, depth(i)));
     for i in order {
-        let n = &nodes[i];
-        let id = d.add(
+        let node = &nodes[i];
+        let id = diagram.add(
             ElementKind::Shape {
-                shape: shape_id(n.kind).into(),
+                shape: shape_id(node.kind).into(),
             },
-            n.rect,
-            n.text.clone(),
+            node.rect,
+            node.text.clone(),
         );
-        let e = d.get_mut(id).expect("just added");
-        if n.kind == C4::Boundary {
-            e.container = true;
-            set_container_boundary(&mut e.extra, n.container);
+        let Some(element) = diagram.get_mut(id) else {
+            continue;
+        };
+        if node.kind == C4::Boundary {
+            element.container = true;
+            set_container_boundary(&mut element.extra, node.container);
         }
-        if !n.tech.is_empty() {
-            e.extra.insert(TECH.into(), n.tech.clone());
+        if !node.tech.is_empty() {
+            element.extra.insert(TECH.into(), node.tech.clone());
         }
         ids[i] = Some(id);
     }
     for r in &lines {
         let mut line = Line::default();
         line.a.element = ids[r.from];
-        line.b.element = ids[r.to];
-        line.b.arrow = true;
+        line.line_end.element = ids[r.to];
+        line.line_end.arrow = true;
         line.a.arrow = r.both;
         line.smart = true;
         line.dashed = true;
-        d.add(ElementKind::Line(line), Rect::default(), r.text.clone());
+        diagram.add(ElementKind::Line(line), Rect::default(), r.text.clone());
     }
-    Some(d)
+    Some(diagram)
 }
 
 /// The child of `parent` that holds node `i` (or `i` itself).
@@ -313,9 +315,9 @@ fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
             horizontal: false,
         },
     );
-    for (&k, p) in kids.iter().zip(&pos) {
-        nodes[k].rect.x = p.x;
-        nodes[k].rect.y = p.y;
+    for (&k, point) in kids.iter().zip(&pos) {
+        nodes[k].rect.x = point.x;
+        nodes[k].rect.y = point.y;
     }
     if let Some(b) = parent {
         let (mut w, mut h) = (220.0f32, 80.0f32);

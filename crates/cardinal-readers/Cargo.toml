@@ -9,3 +9,6 @@ license.workspace = true
 cardinal-i18n.workspace = true
 thiserror.workspace = true
 miniz_oxide = "=0.8.9"
+
+[lints]
+workspace = true

@@ -7,8 +7,12 @@ use cardinal_core::model::*;
 /// A cycle (including mutual references) is broken at the first table still waiting, so
 /// every table is returned and the flag tells the caller that some foreign key must be
 /// added after the fact. Self references and references to non-tables are ignored.
-pub(crate) fn table_order(d: &Diagram) -> (Vec<&Element>, bool) {
-    let tables: Vec<&Element> = d.elements.iter().filter(|e| e.table().is_some()).collect();
+pub(crate) fn table_order(diagram: &Diagram) -> (Vec<&Element>, bool) {
+    let tables: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.table().is_some())
+        .collect();
     let deps: Vec<Vec<ElementId>> = tables
         .iter()
         .map(|e| {

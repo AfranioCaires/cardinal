@@ -4,172 +4,211 @@ use cardinal_i18n::tr;
 use super::{boxed, link, square};
 
 /// Makes `holder` a container and puts `held` inside it.
-pub(super) fn hold(d: &mut Diagram, holder: ElementId, held: &[ElementId]) {
-    if let Some(e) = d.get_mut(holder) {
-        e.container = true;
+pub(super) fn hold(diagram: &mut Diagram, holder: ElementId, held: &[ElementId]) {
+    if let Some(element) = diagram.get_mut(holder) {
+        element.container = true;
     }
-    d.adopt(held);
+    diagram.adopt(held);
 }
 
 /// Links `a` to `b` with an orthogonal, rounded line.
-fn wire(d: &mut Diagram, a: ElementId, b: ElementId, text: &str) {
-    let line = link(d, a, b, text);
-    square(d, line);
-    if let Some(l) = d.get_mut(line).and_then(|e| e.line_mut()) {
+fn wire(diagram: &mut Diagram, a: ElementId, element_id: ElementId, text: &str) {
+    let Some(line) = link(diagram, a, element_id, text) else {
+        return;
+    };
+    square(diagram, line);
+    if let Some(l) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
         l.bends = Bends::Rounded;
     }
 }
 
 /// Adds system design shape `id` filling `r`, with the shape's default text.
-fn part(d: &mut Diagram, id: &str, r: Rect) -> ElementId {
+fn part(diagram: &mut Diagram, id: &str, rect: Rect) -> ElementId {
     let text = shapes::def(id).map_or("", |def| def.text());
-    boxed(d, id, r, text)
+    boxed(diagram, id, rect, text)
 }
 
 /// Web and mobile clients reaching services in a cloud network through a load balancer and a gateway, with a
 /// cache, a database, a queue drained by a worker, and object storage.
 pub fn architecture() -> Diagram {
-    let mut d = Diagram::new(DiagramKind::SystemDesign, "");
+    let mut diagram = Diagram::new(DiagramKind::SystemDesign, "");
     let tile = |x: f32, y: f32| Rect::new(x, y, 130.0, 84.0);
     let zone = boxed(
-        &mut d,
+        &mut diagram,
         "sys_zone",
         Rect::new(290.0, 20.0, 840.0, 420.0),
         tr!("templates.architecture.cloud"),
     );
-    let lb = part(&mut d, "sys_load_balancer", tile(320.0, 170.0));
-    let gateway = part(&mut d, "sys_gateway", tile(490.0, 170.0));
-    let auth = part(&mut d, "sys_auth", tile(490.0, 320.0));
+    let lb = part(&mut diagram, "sys_load_balancer", tile(320.0, 170.0));
+    let gateway = part(&mut diagram, "sys_gateway", tile(490.0, 170.0));
+    let auth = part(&mut diagram, "sys_auth", tile(490.0, 320.0));
     let api = boxed(
-        &mut d,
+        &mut diagram,
         "sys_service",
         tile(660.0, 170.0),
         tr!("templates.architecture.api"),
     );
-    let queue = part(&mut d, "sys_queue", tile(660.0, 320.0));
-    let cache = part(&mut d, "sys_cache", tile(840.0, 50.0));
-    let db = part(&mut d, "sys_database", Rect::new(855.0, 165.0, 100.0, 96.0));
-    let worker = part(&mut d, "sys_worker", Rect::new(840.0, 327.0, 130.0, 70.0));
-    let bucket = part(&mut d, "sys_bucket", tile(985.0, 320.0));
+    let queue = part(&mut diagram, "sys_queue", tile(660.0, 320.0));
+    let cache = part(&mut diagram, "sys_cache", tile(840.0, 50.0));
+    let db = part(
+        &mut diagram,
+        "sys_database",
+        Rect::new(855.0, 165.0, 100.0, 96.0),
+    );
+    let worker = part(
+        &mut diagram,
+        "sys_worker",
+        Rect::new(840.0, 327.0, 130.0, 70.0),
+    );
+    let bucket = part(&mut diagram, "sys_bucket", tile(985.0, 320.0));
     hold(
-        &mut d,
+        &mut diagram,
         zone,
         &[lb, gateway, auth, api, queue, cache, db, worker, bucket],
     );
-    let cdn = part(&mut d, "sys_cdn", tile(110.0, 20.0));
-    let web = part(&mut d, "sys_client", tile(110.0, 150.0));
-    let mobile = part(&mut d, "sys_mobile", tile(110.0, 290.0));
-    let user = part(&mut d, "sys_user", Rect::new(20.0, 210.0, 44.0, 80.0));
-    wire(&mut d, user, web, "");
-    wire(&mut d, user, mobile, "");
-    wire(&mut d, web, cdn, "");
-    wire(&mut d, web, lb, "HTTPS");
-    wire(&mut d, mobile, lb, "");
-    wire(&mut d, lb, gateway, "");
-    wire(&mut d, gateway, auth, "");
-    wire(&mut d, gateway, api, "");
-    wire(&mut d, api, cache, "");
-    wire(&mut d, api, db, "");
-    wire(&mut d, api, queue, tr!("templates.architecture.enqueue"));
-    wire(&mut d, worker, queue, tr!("templates.architecture.consume"));
-    wire(&mut d, worker, bucket, "");
-    d
+    let cdn = part(&mut diagram, "sys_cdn", tile(110.0, 20.0));
+    let web = part(&mut diagram, "sys_client", tile(110.0, 150.0));
+    let mobile = part(&mut diagram, "sys_mobile", tile(110.0, 290.0));
+    let user = part(&mut diagram, "sys_user", Rect::new(20.0, 210.0, 44.0, 80.0));
+    wire(&mut diagram, user, web, "");
+    wire(&mut diagram, user, mobile, "");
+    wire(&mut diagram, web, cdn, "");
+    wire(&mut diagram, web, lb, "HTTPS");
+    wire(&mut diagram, mobile, lb, "");
+    wire(&mut diagram, lb, gateway, "");
+    wire(&mut diagram, gateway, auth, "");
+    wire(&mut diagram, gateway, api, "");
+    wire(&mut diagram, api, cache, "");
+    wire(&mut diagram, api, db, "");
+    wire(
+        &mut diagram,
+        api,
+        queue,
+        tr!("templates.architecture.enqueue"),
+    );
+    wire(
+        &mut diagram,
+        worker,
+        queue,
+        tr!("templates.architecture.consume"),
+    );
+    wire(&mut diagram, worker, bucket, "");
+    diagram
 }
 
 /// Customers and couriers using their apps, which reach an orders service and a dispatch service through a
 /// gateway; orders are stored and published on a queue that dispatch and notifications consume, and dispatch
 /// asks a maps service outside the cloud for routes.
 pub fn delivery() -> Diagram {
-    let mut d = Diagram::new(DiagramKind::SystemDesign, "");
+    let mut diagram = Diagram::new(DiagramKind::SystemDesign, "");
     let tile = |x: f32, y: f32| Rect::new(x, y, 130.0, 84.0);
     let zone = boxed(
-        &mut d,
+        &mut diagram,
         "sys_zone",
         Rect::new(290.0, 20.0, 760.0, 400.0),
         tr!("templates.architecture.cloud"),
     );
-    let gateway = part(&mut d, "sys_gateway", tile(320.0, 160.0));
+    let gateway = part(&mut diagram, "sys_gateway", tile(320.0, 160.0));
     let orders = boxed(
-        &mut d,
+        &mut diagram,
         "sys_service",
         tile(490.0, 60.0),
         tr!("templates.delivery.orders"),
     );
     let dispatch = boxed(
-        &mut d,
+        &mut diagram,
         "sys_service",
         tile(490.0, 260.0),
         tr!("templates.delivery.dispatch"),
     );
-    let queue = part(&mut d, "sys_queue", tile(660.0, 160.0));
-    let db = part(&mut d, "sys_database", Rect::new(855.0, 54.0, 100.0, 96.0));
+    let queue = part(&mut diagram, "sys_queue", tile(660.0, 160.0));
+    let db = part(
+        &mut diagram,
+        "sys_database",
+        Rect::new(855.0, 54.0, 100.0, 96.0),
+    );
     let notify = boxed(
-        &mut d,
+        &mut diagram,
         "sys_service",
         tile(840.0, 260.0),
         tr!("templates.delivery.notifications"),
     );
     hold(
-        &mut d,
+        &mut diagram,
         zone,
         &[gateway, orders, dispatch, queue, db, notify],
     );
     let maps = boxed(
-        &mut d,
+        &mut diagram,
         "sys_external",
         tile(490.0, 460.0),
         tr!("templates.delivery.maps"),
     );
     let customer = boxed(
-        &mut d,
+        &mut diagram,
         "sys_user",
         Rect::new(20.0, 62.0, 44.0, 80.0),
         tr!("templates.delivery.customer"),
     );
     let courier = boxed(
-        &mut d,
+        &mut diagram,
         "sys_user",
         Rect::new(20.0, 262.0, 44.0, 80.0),
         tr!("templates.delivery.courier"),
     );
     let shop_app = boxed(
-        &mut d,
+        &mut diagram,
         "sys_mobile",
         tile(110.0, 60.0),
         tr!("templates.delivery.customer_app"),
     );
     let courier_app = boxed(
-        &mut d,
+        &mut diagram,
         "sys_mobile",
         tile(110.0, 260.0),
         tr!("templates.delivery.courier_app"),
     );
-    wire(&mut d, customer, shop_app, "");
-    wire(&mut d, courier, courier_app, "");
-    wire(&mut d, shop_app, gateway, "HTTPS");
-    wire(&mut d, courier_app, gateway, "");
-    wire(&mut d, gateway, orders, "");
-    wire(&mut d, gateway, dispatch, "");
-    wire(&mut d, orders, db, "");
-    wire(&mut d, orders, queue, tr!("templates.delivery.publishes"));
+    wire(&mut diagram, customer, shop_app, "");
+    wire(&mut diagram, courier, courier_app, "");
+    wire(&mut diagram, shop_app, gateway, "HTTPS");
+    wire(&mut diagram, courier_app, gateway, "");
+    wire(&mut diagram, gateway, orders, "");
+    wire(&mut diagram, gateway, dispatch, "");
+    wire(&mut diagram, orders, db, "");
     wire(
-        &mut d,
+        &mut diagram,
+        orders,
+        queue,
+        tr!("templates.delivery.publishes"),
+    );
+    wire(
+        &mut diagram,
         dispatch,
         queue,
         tr!("templates.architecture.consume"),
     );
-    wire(&mut d, notify, queue, tr!("templates.architecture.consume"));
-    wire(&mut d, dispatch, maps, tr!("templates.delivery.routes"));
-    d
+    wire(
+        &mut diagram,
+        notify,
+        queue,
+        tr!("templates.architecture.consume"),
+    );
+    wire(
+        &mut diagram,
+        dispatch,
+        maps,
+        tr!("templates.delivery.routes"),
+    );
+    diagram
 }
 
 /// Columns named by the first of each pair, holding a card for each of its texts.
 fn board(columns: Vec<(&str, Vec<&str>)>) -> Diagram {
-    let mut d = Diagram::new(DiagramKind::Free, "");
+    let mut diagram = Diagram::new(DiagramKind::Free, "");
     for (i, (title, cards)) in columns.into_iter().enumerate() {
         let x = 20.0 + i as f32 * 240.0;
         let column = boxed(
-            &mut d,
+            &mut diagram,
             "free_container",
             Rect::new(x, 20.0, 220.0, 420.0),
             title,
@@ -178,13 +217,13 @@ fn board(columns: Vec<(&str, Vec<&str>)>) -> Diagram {
             .into_iter()
             .enumerate()
             .map(|(j, text)| {
-                let r = Rect::new(x + 15.0, 70.0 + j as f32 * 74.0, 190.0, 58.0);
-                boxed(&mut d, "free_rounded_rectangle", r, text)
+                let rect = Rect::new(x + 15.0, 70.0 + j as f32 * 74.0, 190.0, 58.0);
+                boxed(&mut diagram, "free_rounded_rectangle", rect, text)
             })
             .collect();
-        hold(&mut d, column, &held);
+        hold(&mut diagram, column, &held);
     }
-    d
+    diagram
 }
 
 /// Three columns of cards: to do, doing and done.

@@ -6,15 +6,15 @@ use crate::codec::shape::{self as codec, glyph_style};
 use crate::style::{format_color, num, StyleMap};
 
 /// Style for an element with no preserved draw.io style. `routed` tells that smart lines are drawn orthogonally, as in logical diagrams.
-fn generated(e: &Element, routed: bool) -> StyleMap {
-    let glyph = match &e.kind {
+fn generated(element: &Element, routed: bool) -> StyleMap {
+    let glyph = match &element.kind {
         ElementKind::Shape { shape } => {
-            let mut s = glyph_style(shapes::glyph(shape));
-            s.set(cardinal_core::codec::SHAPE_KEY, shape.as_str());
-            if let Some(sides) = e.style.sides {
-                codec::write_sides(&mut s, sides);
+            let mut style_map = glyph_style(shapes::glyph(shape));
+            style_map.set(cardinal_core::codec::SHAPE_KEY, shape.as_str());
+            if let Some(sides) = element.style.sides {
+                codec::write_sides(&mut style_map, sides);
             }
-            return s;
+            return style_map;
         }
         ElementKind::Line(l) if path_of(l, routed) == LinePath::Orthogonal => {
             return StyleMap::parse(
@@ -34,96 +34,107 @@ fn generated(e: &Element, routed: bool) -> StyleMap {
 }
 
 /// The base style for `e`: the preserved one when it still describes the same shape, else a generated one.
-fn base(e: &Element, routed: bool) -> StyleMap {
-    let preserved = e.extra.get(crate::keys::STYLE).map(|s| StyleMap::parse(s));
-    match (&e.kind, preserved) {
+fn base(element: &Element, routed: bool) -> StyleMap {
+    let preserved = element
+        .extra
+        .get(crate::keys::STYLE)
+        .map(|s| StyleMap::parse(s));
+    match (&element.kind, preserved) {
         (ElementKind::Shape { shape }, Some(p)) if codec::shape_for(&p).0 == shape => p,
         (ElementKind::Line(_) | ElementKind::Group, Some(p)) => p,
-        _ => generated(e, routed),
+        _ => generated(element, routed),
     }
 }
 
 /// `s` as text, in the exact spelling of the style `e` was read with when that says the same thing.
-pub(crate) fn text(e: &Element, s: &StyleMap) -> String {
-    e.extra
+pub(crate) fn text(element: &Element, style_map: &StyleMap) -> String {
+    element
+        .extra
         .get(crate::keys::STYLE)
-        .filter(|p| StyleMap::parse(p) == *s)
+        .filter(|p| StyleMap::parse(p) == *style_map)
         .cloned()
-        .unwrap_or_else(|| s.to_string())
+        .unwrap_or_else(|| style_map.to_string())
 }
 
 /// The path a line is drawn with: orthogonal when it asks for it, or when it is a smart line in a diagram whose smart lines are `routed`.
-fn path_of(l: &Line, routed: bool) -> LinePath {
-    if routed && l.smart && l.points.len() <= 2 {
+fn path_of(line: &Line, routed: bool) -> LinePath {
+    if routed && line.smart && line.points.len() <= 2 {
         return LinePath::Orthogonal;
     }
-    l.path
+    line.path
 }
 
 /// The final style string of `e`: the base style with the properties Cardinal models applied
 /// wherever they differ from what the base style already says. `routed` is as in [`generated`].
-pub(crate) fn style_for(e: &Element, routed: bool) -> StyleMap {
-    let mut s = base(e, routed);
-    let rounded = matches!(&e.kind, ElementKind::Shape { shape } if codec::rounded_glyph(shape));
-    let decoded = codec::element_style(&s, e.bounds, rounded);
-    apply_style(&mut s, &e.style, &decoded, rounded);
-    if let Some(pic) = &e.picture {
-        s.set("shape", "image");
-        s.set("image", format!("data:{},{}", pic.mime(), pic.base64()));
-        s.set("verticalLabelPosition", "bottom");
-        s.set("verticalAlign", "top");
+pub(crate) fn style_for(element: &Element, routed: bool) -> StyleMap {
+    let mut style_map = base(element, routed);
+    let rounded =
+        matches!(&element.kind, ElementKind::Shape { shape } if codec::rounded_glyph(shape));
+    let decoded = codec::element_style(&style_map, element.bounds, rounded);
+    apply_style(&mut style_map, &element.style, &decoded, rounded);
+    if let Some(pic) = &element.picture {
+        style_map.set("shape", "image");
+        style_map.set("image", format!("data:{},{}", pic.mime(), pic.base64()));
+        style_map.set("verticalLabelPosition", "bottom");
+        style_map.set("verticalAlign", "top");
     }
-    if let Some(icon) = e.extra.get(cardinal_core::extra::ICON) {
-        s.set(cardinal_core::codec::ICON_KEY, icon.as_str());
+    if let Some(icon) = element.extra.get(cardinal_core::extra::ICON) {
+        style_map.set(cardinal_core::codec::ICON_KEY, icon.as_str());
     }
-    if e.locked {
-        s.set("locked", "1");
+    if element.locked {
+        style_map.set("locked", "1");
     } else {
-        s.remove("locked");
+        style_map.remove("locked");
     }
-    if e.rotation != 0.0 {
-        s.set("rotation", format!("{}", e.rotation));
+    if element.rotation != 0.0 {
+        style_map.set("rotation", format!("{}", element.rotation));
     } else {
-        s.remove("rotation");
+        style_map.remove("rotation");
     }
-    if e.rich
+    if element
+        .rich
         .as_ref()
-        .is_some_and(|r| !r.spans_for(&e.text).is_empty())
+        .is_some_and(|r| !r.spans_for(&element.text).is_empty())
     {
-        s.set("html", "1");
+        style_map.set("html", "1");
     }
-    if let Some(a) = e.style.align {
-        let name = match a {
+    if let Some(text_align) = element.style.align {
+        let name = match text_align {
             cardinal_core::TextAlign::Left => "left",
             cardinal_core::TextAlign::Center => "center",
             cardinal_core::TextAlign::Right => "right",
         };
-        s.set("align", name);
+        style_map.set("align", name);
     }
     // Cells read from draw.io hold their children without `container=1` too, so only generated styles need the flag.
-    let implied = s.has("swimlane") || e.extra.contains_key(crate::keys::STYLE);
-    if e.container && !implied && !s.flag("container") {
-        s.set("container", "1");
+    let implied = style_map.has("swimlane") || element.extra.contains_key(crate::keys::STYLE);
+    if element.container && !implied && !style_map.flag("container") {
+        style_map.set("container", "1");
     }
-    if !e.container && s.flag("container") {
-        s.remove("container");
+    if !element.container && style_map.flag("container") {
+        style_map.remove("container");
     }
-    if let ElementKind::Line(l) = &e.kind {
-        let (d, _) = decor(&s);
-        apply_line(&mut s, l, &d);
-        apply_shape(&mut s, path_of(l, routed), l.bends, l.jumps);
+    if let ElementKind::Line(line) = &element.kind {
+        let (d, _) = decor(&style_map);
+        apply_line(&mut style_map, line, &d);
+        apply_shape(
+            &mut style_map,
+            path_of(line, routed),
+            line.bends,
+            line.jumps,
+        );
     }
-    s
+    style_map
 }
 
-fn set_color(s: &mut StyleMap, key: &str, cur: Option<cardinal_core::Color>) {
+fn set_color(style_map: &mut StyleMap, key: &str, cur: Option<cardinal_core::Color>) {
     match cur {
-        Some(c) => s.set(key, format_color(c)),
-        None => s.remove(key),
+        Some(c) => style_map.set(key, format_color(c)),
+        None => style_map.remove(key),
     }
 }
 
-fn apply_style(s: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool) {
+fn apply_style(style_map: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool) {
     let pairs = [
         ("fillColor", cur.fill, dec.fill),
         ("strokeColor", cur.border, dec.border),
@@ -131,23 +142,23 @@ fn apply_style(s: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool) {
     ];
     for (key, c, d) in pairs {
         if c != d {
-            set_color(s, key, c);
+            set_color(style_map, key, c);
         }
     }
     if cur.gradient != dec.gradient {
         match cur.gradient {
             Some(g) => {
-                s.set("fillColor", format_color(g.start));
-                s.set("gradientColor", format_color(g.end));
+                style_map.set("fillColor", format_color(g.start));
+                style_map.set("gradientColor", format_color(g.end));
             }
-            None => s.remove("gradientColor"),
+            None => style_map.remove("gradientColor"),
         }
     }
     if cur.alpha != dec.alpha {
-        s.remove("fillOpacity");
+        style_map.remove("fillOpacity");
         match cur.alpha {
-            Some(a) => s.set("opacity", num(a * 100.0)),
-            None => s.remove("opacity"),
+            Some(a) => style_map.set("opacity", num(a * 100.0)),
+            None => style_map.remove("opacity"),
         }
     }
     let font = cur.font.clone().unwrap_or_default();
@@ -158,67 +169,72 @@ fn apply_style(s: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool) {
         italic: false,
     });
     if font.family != dec_font.family {
-        s.set("fontFamily", font.family.as_str());
+        style_map.set("fontFamily", font.family.as_str());
     }
     if font.size != dec_font.size {
-        s.set("fontSize", num(font.size));
+        style_map.set("fontSize", num(font.size));
     }
     if (font.bold, font.italic) != (dec_font.bold, dec_font.italic) {
-        let old = s.num("fontStyle").unwrap_or(0.0) as i32;
-        s.set("fontStyle", codec::font_style(old, &font).to_string());
+        let old = style_map.num("fontStyle").unwrap_or(0.0) as i32;
+        style_map.set("fontStyle", codec::font_style(old, &font).to_string());
     }
     if rounded && cur.corner_radius != dec.corner_radius {
         match cur.corner_radius {
             Some(r) => {
-                s.set("rounded", "1");
-                s.set("absoluteArcSize", "1");
-                s.set("arcSize", num(r * 2.0));
+                style_map.set("rounded", "1");
+                style_map.set("absoluteArcSize", "1");
+                style_map.set("arcSize", num(r * 2.0));
             }
             None => {
-                s.remove("absoluteArcSize");
-                s.remove("arcSize");
+                style_map.remove("absoluteArcSize");
+                style_map.remove("arcSize");
             }
         }
     }
 }
 
-fn apply_line(s: &mut StyleMap, l: &Line, d: &Decor) {
+fn apply_line(style_map: &mut StyleMap, line: &Line, decor: &Decor) {
     let ends = [
         (
-            "endArrow", "endFill", l.b.arrow, l.b.marker, d.b_arrow, d.b_marker,
+            "endArrow",
+            "endFill",
+            line.line_end.arrow,
+            line.line_end.marker,
+            decor.b_arrow,
+            decor.b_marker,
         ),
         (
             "startArrow",
             "startFill",
-            l.a.arrow,
-            l.a.marker,
-            d.a_arrow,
-            d.a_marker,
+            line.a.arrow,
+            line.a.marker,
+            decor.a_arrow,
+            decor.a_marker,
         ),
     ];
     for (arrow_key, fill_key, arrow, marker, d_arrow, d_marker) in ends {
-        let open_changed = arrow && l.open_arrow != d.open_arrow;
+        let open_changed = arrow && line.open_arrow != decor.open_arrow;
         if arrow == d_arrow && marker == d_marker && !open_changed {
             continue;
         }
         let (name, fill) = arrow_name(End {
             arrow,
             marker,
-            open: l.open_arrow,
+            open: line.open_arrow,
         });
-        s.set(arrow_key, name);
+        style_map.set(arrow_key, name);
         match fill {
-            Some(f) => s.set(fill_key, f),
-            None => s.remove(fill_key),
+            Some(f) => style_map.set(fill_key, f),
+            None => style_map.remove(fill_key),
         }
     }
-    if l.dashed && !d.dashed {
-        s.set("dashed", "1");
+    if line.dashed && !decor.dashed {
+        style_map.set("dashed", "1");
     }
-    if !l.dashed && d.dashed {
-        s.remove("dashed");
+    if !line.dashed && decor.dashed {
+        style_map.remove("dashed");
     }
-    if l.width != d.width {
-        s.set("strokeWidth", num(l.width));
+    if line.width != decor.width {
+        style_map.set("strokeWidth", num(line.width));
     }
 }

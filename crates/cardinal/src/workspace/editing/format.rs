@@ -30,42 +30,42 @@ pub(crate) struct TextLook {
 
 /// Whether the text of `e` can be formatted: anything drawn with a label of its own, which leaves out
 /// cardinalities, groups, tables, legends and class boxes, whose text is laid out in parts.
-pub(crate) fn formattable(e: &Element) -> bool {
-    match &e.kind {
+pub(crate) fn formattable(element: &Element) -> bool {
+    match &element.kind {
         ElementKind::Cardinality(_)
         | ElementKind::Group
         | ElementKind::Table(_)
         | ElementKind::Legend { .. }
         | ElementKind::Specialization(_)
         | ElementKind::Union(_) => false,
-        ElementKind::Line(_) => !e.text.is_empty(),
-        _ => !cardinal_core::uml::is_class_box(e),
+        ElementKind::Line(_) => !element.text.is_empty(),
+        _ => !cardinal_core::uml::is_class_box(element),
     }
 }
 
 /// Whether the alignment buttons apply to `e`: free shapes and text boxes.
-pub(crate) fn alignable(e: &Element) -> bool {
-    matches!(e.kind, ElementKind::Text | ElementKind::Shape { .. })
+pub(crate) fn alignable(element: &Element) -> bool {
+    matches!(element.kind, ElementKind::Text | ElementKind::Shape { .. })
 }
 
-fn flag_base(e: &Element, f: Flag) -> bool {
-    match f {
-        Flag::Bold => label_is_bold(e),
-        Flag::Italic => e.style.font.as_ref().is_some_and(|f| f.italic),
+fn flag_base(element: &Element, flag: Flag) -> bool {
+    match flag {
+        Flag::Bold => label_is_bold(element),
+        Flag::Italic => element.style.font.as_ref().is_some_and(|f| f.italic),
         Flag::Underline | Flag::Strike => false,
     }
 }
 
-fn has(e: &Element, r: Range<usize>, f: Flag) -> bool {
-    let base = flag_base(e, f);
-    match &e.rich {
-        Some(rich) if rich.text == e.text => rich.has(r, f, base),
+fn has(element: &Element, range: Range<usize>, flag: Flag) -> bool {
+    let base = flag_base(element, flag);
+    match &element.rich {
+        Some(rich) if rich.text == element.text => rich.has(range, flag, base),
         _ => base,
     }
 }
 
-fn size_of(e: &Element) -> f32 {
-    e.style.font.as_ref().map_or(12.0, |f| f.size)
+fn size_of(element: &Element) -> f32 {
+    element.style.font.as_ref().map_or(12.0, |f| f.size)
 }
 
 impl Workspace {
@@ -81,9 +81,9 @@ impl Workspace {
             .filter_map(|id| doc.diagram.get(*id))
             .filter(|e| formattable(e) && !e.locked)
             .collect();
-        if let [e] = found[..] {
-            if let Some(r) = self.inspector.name_selection(&e.text, cx) {
-                return vec![(e.id, r)];
+        if let [element] = found[..] {
+            if let Some(range) = self.inspector.name_selection(&element.text, cx) {
+                return vec![(element.id, range)];
             }
         }
         found.iter().map(|e| (e.id, 0..e.text.len())).collect()
@@ -92,22 +92,24 @@ impl Workspace {
     /// The look the formatting controls show, or `None` when nothing selected has text to format.
     pub(crate) fn text_look(&self, cx: &App) -> Option<TextLook> {
         let targets = self.format_targets(cx);
-        let (id, r) = targets.first()?.clone();
-        let e = self.doc()?.diagram.get(id)?;
-        let color = match &e.rich {
-            Some(rich) if rich.text == e.text && !r.is_empty() => rich.color(r.clone()),
+        let (id, range) = targets.first()?.clone();
+        let element = self.doc()?.diagram.get(id)?;
+        let color = match &element.rich {
+            Some(rich) if rich.text == element.text && !range.is_empty() => {
+                rich.color(range.clone())
+            }
             _ => None,
         };
         Some(TextLook {
-            bold: has(e, r.clone(), Flag::Bold),
-            italic: has(e, r.clone(), Flag::Italic),
-            underline: has(e, r.clone(), Flag::Underline),
-            strike: has(e, r.clone(), Flag::Strike),
-            color: color.or(e.style.text_color),
-            size: size_of(e),
-            align: e.style.align,
-            stretch: targets.len() == 1 && r.len() < e.text.len(),
-            alignable: alignable(e),
+            bold: has(element, range.clone(), Flag::Bold),
+            italic: has(element, range.clone(), Flag::Italic),
+            underline: has(element, range.clone(), Flag::Underline),
+            strike: has(element, range.clone(), Flag::Strike),
+            color: color.or(element.style.text_color),
+            size: size_of(element),
+            align: element.style.align,
+            stretch: targets.len() == 1 && range.len() < element.text.len(),
+            alignable: alignable(element),
         })
     }
 
@@ -118,9 +120,9 @@ impl Workspace {
         }
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("workspace.edit.format"), |d| {
-            for (id, r) in &targets {
-                if let Some(e) = d.get_mut(*id) {
-                    f(e, r.clone());
+            for (id, range) in &targets {
+                if let Some(element) = d.get_mut(*id) {
+                    f(element, range.clone());
                 }
             }
         });
@@ -184,10 +186,10 @@ impl Workspace {
     }
 
     /// Sets how the label lines of the selected shapes and text boxes sit across them.
-    pub(crate) fn set_text_align(&mut self, a: TextAlign, cx: &mut Context<Self>) {
+    pub(crate) fn set_text_align(&mut self, text_align: TextAlign, cx: &mut Context<Self>) {
         self.format_with(cx, |e, _| {
             if alignable(e) {
-                e.style.align = Some(a);
+                e.style.align = Some(text_align);
             }
         });
     }

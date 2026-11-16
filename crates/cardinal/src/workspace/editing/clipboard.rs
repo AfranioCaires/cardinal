@@ -59,19 +59,21 @@ impl Workspace {
             let item = read.await.ok().flatten();
             let image = item.as_ref().and_then(clipboard_image);
             let text = item.and_then(|c| c.text());
-            let _ = this.update(cx, |this, cx| {
-                if let Some(image) = image {
-                    this.insert_pictures(vec![image], None, cx);
-                    return;
-                }
-                match text.or_else(|| this.clipboard_cache.clone()) {
-                    Some(t) => this.paste_text(t, offset, cx),
-                    None => {
-                        this.say(tr!("workspace.clipboard_empty"), Tone::Info);
-                        cx.notify();
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    if let Some(image) = image {
+                        this.insert_pictures(vec![image], None, cx);
+                        return;
                     }
-                }
-            });
+                    match text.or_else(|| this.clipboard_cache.clone()) {
+                        Some(t) => this.paste_text(t, offset, cx),
+                        None => {
+                            this.say(tr!("workspace.clipboard_empty"), Tone::Info);
+                            cx.notify();
+                        }
+                    }
+                });
+            }
         })
         .detach();
     }

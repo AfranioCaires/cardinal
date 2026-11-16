@@ -105,16 +105,16 @@ pub(super) fn mark(size: f32, ink: Rgba, accent: Rgba, progress: f32) -> impl In
 }
 
 /// A tiny window in the colors of `n`, `w` pixels wide: a title strip over a sheet holding one shape.
-pub(super) fn mini(n: &Tokens, w: f32) -> Div {
+pub(super) fn mini(tokens: &Tokens, w: f32) -> Div {
     div()
         .w(px(w))
         .h(px(54.0))
         .flex_none()
         .flex()
         .flex_col()
-        .child(div().h(px(9.0)).flex_none().bg(n.chrome))
+        .child(div().h(px(9.0)).flex_none().bg(tokens.chrome))
         .child(
-            div().relative().flex_1().bg(n.sheet).child(
+            div().relative().flex_1().bg(tokens.sheet).child(
                 div()
                     .absolute()
                     .left(px(w * 0.3))
@@ -123,27 +123,27 @@ pub(super) fn mini(n: &Tokens, w: f32) -> Div {
                     .h(px(14.0))
                     .rounded(px(2.0))
                     .border_1()
-                    .border_color(n.ink),
+                    .border_color(tokens.ink),
             ),
         )
 }
 
 /// A swatch of the `background` pattern on the sheet, for the background choices of the setup.
-pub(super) fn swatch(t: &Tokens, background: Background) -> Div {
+pub(super) fn swatch(tokens: &Tokens, background: Background) -> Div {
     div()
         .w(px(84.0))
         .h(px(54.0))
         .relative()
         .rounded(px(4.0))
         .overflow_hidden()
-        .bg(t.sheet)
+        .bg(tokens.sheet)
         .border_1()
-        .border_color(t.hairline)
-        .child(pattern(t, background, 10.0))
+        .border_color(tokens.hairline)
+        .child(pattern(tokens, background, 10.0))
 }
 
 /// The sheet with two shapes over the `background` pattern, in the colors of `t`.
-pub(super) fn sheet(t: &Tokens, background: Background) -> Div {
+pub(super) fn sheet(tokens: &Tokens, background: Background) -> Div {
     let shape = |x: f32, y: f32| {
         div()
             .absolute()
@@ -152,23 +152,23 @@ pub(super) fn sheet(t: &Tokens, background: Background) -> Div {
             .w(px(50.0))
             .h(px(22.0))
             .rounded(px(3.0))
-            .bg(t.shape_fill)
+            .bg(tokens.shape_fill)
             .border_1()
-            .border_color(t.ink_muted)
+            .border_color(tokens.ink_muted)
     };
     div()
         .relative()
         .w(px(W))
         .h(px(H))
-        .bg(t.sheet)
-        .child(pattern(t, background, 12.0))
+        .bg(tokens.sheet)
+        .child(pattern(tokens, background, 12.0))
         .child(shape(22.0, 22.0))
         .child(shape(96.0, 60.0))
 }
 
 /// The `background` pattern in the grid color of `t`, `step` pixels apart, filling its parent.
-pub(super) fn pattern(t: &Tokens, background: Background, step: f32) -> impl IntoElement {
-    let grid = t.grid;
+pub(super) fn pattern(tokens: &Tokens, background: Background, step: f32) -> impl IntoElement {
+    let grid = tokens.grid;
     canvas(
         |_, _, _| {},
         move |b, _, window, _| paint_pattern(background, b, grid, step, window),
@@ -181,14 +181,14 @@ pub(super) fn pattern(t: &Tokens, background: Background, step: f32) -> impl Int
 
 fn paint_pattern(
     background: Background,
-    b: Bounds<Pixels>,
+    bounds: Bounds<Pixels>,
     color: Rgba,
     step: f32,
     window: &mut Window,
 ) {
-    let x0 = f32::from(b.origin.x);
-    let y0 = f32::from(b.origin.y);
-    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    let x0 = f32::from(bounds.origin.x);
+    let y0 = f32::from(bounds.origin.y);
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let cell = |x: f32, y: f32, cw: f32, ch: f32| {
         Bounds::new(point(px(x), px(y)), gpui::size(px(cw), px(ch)))
     };
@@ -224,7 +224,7 @@ fn paint_pattern(
 }
 
 /// A rounded box of the title bar, in the panel color with a hairline.
-fn chip(t: &Tokens) -> Div {
+fn chip(tokens: &Tokens) -> Div {
     div()
         .h(px(22.0))
         .px(px(8.0))
@@ -232,16 +232,16 @@ fn chip(t: &Tokens) -> Div {
         .flex_none()
         .items_center()
         .rounded(px(5.0))
-        .bg(t.panel)
+        .bg(tokens.panel)
         .border_1()
-        .border_color(t.hairline)
+        .border_color(tokens.hairline)
         .whitespace_nowrap()
 }
 
 /// A Cardinal window drawn from the live tokens `t`, so it follows every choice of the setup as it is made: the
 /// language of its words, the mode and accent of its colors, the `background` of its sheet and the `rail` mode,
 /// whose width springs between compact and named.
-pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl IntoElement {
+pub(super) fn live(tokens: &Tokens, rail: RailMode, background: Background) -> impl IntoElement {
     let bar = div()
         .h(px(32.0))
         .flex_none()
@@ -250,29 +250,29 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .gap(px(8.0))
         .px(px(10.0))
         .border_b_1()
-        .border_color(t.hairline)
+        .border_color(tokens.hairline)
         .child(logo(16.0))
         .child(
-            chip(t)
+            chip(tokens)
                 .gap(px(6.0))
                 .text_size(px(11.5))
                 .child(
                     div()
                         .text_size(px(9.5))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(t.accent_text)
+                        .text_color(tokens.accent_text)
                         .child("CON"),
                 )
                 .child(tr!("onboarding.preview.tab")),
         )
         .child(div().flex_1())
         .child(
-            chip(t)
+            chip(tokens)
                 .gap(px(12.0))
                 .text_size(px(11.0))
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(tr!("shell.commands"))
-                .child(div().text_color(t.text_faint).child("Ctrl K")),
+                .child(div().text_color(tokens.text_faint).child("Ctrl K")),
         )
         .child(
             div()
@@ -282,8 +282,8 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
                 .flex_none()
                 .items_center()
                 .rounded(px(5.0))
-                .bg(t.accent)
-                .text_color(t.on_accent)
+                .bg(tokens.accent)
+                .text_color(tokens.on_accent)
                 .text_size(px(11.0))
                 .font_weight(FontWeight::MEDIUM)
                 .whitespace_nowrap()
@@ -294,12 +294,12 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .flex_1()
         .h_full()
         .overflow_hidden()
-        .bg(t.sheet)
+        .bg(tokens.sheet)
         .flex()
         .items_center()
         .justify_center()
-        .child(pattern(t, background, 16.0))
-        .child(er(t));
+        .child(pattern(tokens, background, 16.0))
+        .child(er(tokens));
     let field = div()
         .h(px(22.0))
         .px(px(6.0))
@@ -307,15 +307,15 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .items_center()
         .rounded(px(4.0))
         .border_1()
-        .border_color(t.hairline_strong)
-        .bg(t.raised)
+        .border_color(tokens.hairline_strong)
+        .bg(tokens.raised)
         .child(tr!("onboarding.preview.customer"));
     let inspector = div()
         .w(px(132.0))
         .flex_none()
         .border_l_1()
-        .border_color(t.hairline)
-        .bg(t.panel)
+        .border_color(tokens.hairline)
+        .bg(tokens.panel)
         .p(px(10.0))
         .flex()
         .flex_col()
@@ -323,12 +323,12 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .text_size(px(11.0))
         .child(
             div()
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(tr!("tools.label.entity")),
         )
         .child(
             div()
-                .text_color(t.text_muted)
+                .text_color(tokens.text_muted)
                 .child(tr!("onboarding.preview.name")),
         )
         .child(field);
@@ -340,9 +340,9 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .gap(px(12.0))
         .px(px(10.0))
         .border_t_1()
-        .border_color(t.hairline)
+        .border_color(tokens.hairline)
         .text_size(px(10.5))
-        .text_color(t.text_muted)
+        .text_color(tokens.text_muted)
         .child(tr!("core.diagram_kind.conceptual"))
         .child(tr!("onboarding.preview.saved"))
         .child(div().flex_1())
@@ -355,10 +355,10 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
         .flex_col()
         .rounded(px(9.0))
         .border_1()
-        .border_color(t.hairline_strong)
+        .border_color(tokens.hairline_strong)
         .overflow_hidden()
-        .bg(t.chrome)
-        .text_color(t.text)
+        .bg(tokens.chrome)
+        .text_color(tokens.text)
         .shadow_lg()
         .child(bar)
         .child(
@@ -366,7 +366,7 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
                 .flex_1()
                 .min_h(px(0.0))
                 .flex()
-                .child(tool_rail(t, rail))
+                .child(tool_rail(tokens, rail))
                 .child(sheet)
                 .child(inspector),
         )
@@ -374,26 +374,26 @@ pub(super) fn live(t: &Tokens, rail: RailMode, background: Background) -> impl I
 }
 
 /// A group heading of the live rail: its name when the rail is `wide`, a thin divider otherwise.
-fn rail_heading(t: &Tokens, wide: bool, text: &'static str) -> Div {
+fn rail_heading(tokens: &Tokens, wide: bool, text: &'static str) -> Div {
     if wide {
         return div()
             .h(px(18.0))
             .px(px(4.0))
             .pt(px(6.0))
             .text_size(px(9.5))
-            .text_color(t.text_faint)
+            .text_color(tokens.text_faint)
             .whitespace_nowrap()
             .child(text);
     }
-    div().h(px(1.0)).mx(px(6.0)).my(px(4.0)).bg(t.hairline)
+    div().h(px(1.0)).mx(px(6.0)).my(px(4.0)).bg(tokens.hairline)
 }
 
 /// The rail of the live window: tool glyphs in groups, with their names and keys when `rail` is wide.
-fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
+fn tool_rail(tokens: &Tokens, rail: RailMode) -> impl IntoElement {
     let wide = rail == RailMode::Wide;
     let tool = |tool: Tool| {
         let on = tool == Tool::Entity;
-        let color = [t.text_muted, t.accent_text][on as usize];
+        let color = [tokens.text_muted, tokens.accent_text][on as usize];
         div()
             .h(px(26.0))
             .flex_none()
@@ -405,7 +405,7 @@ fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
             .text_size(px(11.5))
             .text_color(color)
             .whitespace_nowrap()
-            .when(on, |d| d.bg(t.accent_wash))
+            .when(on, |d| d.bg(tokens.accent_wash))
             .child(
                 canvas(
                     |_, _, _| {},
@@ -418,7 +418,7 @@ fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
                 d.child(div().flex_1().child(tool.label())).child(
                     div()
                         .text_size(px(10.0))
-                        .text_color(t.text_faint)
+                        .text_color(tokens.text_faint)
                         .child(tool.key()),
                 )
             })
@@ -433,14 +433,26 @@ fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
         .px(px(5.0))
         .overflow_hidden()
         .border_r_1()
-        .border_color(t.hairline)
-        .child(rail_heading(t, wide, tr!("onboarding.preview.navigate")))
+        .border_color(tokens.hairline)
+        .child(rail_heading(
+            tokens,
+            wide,
+            tr!("onboarding.preview.navigate"),
+        ))
         .child(tool(Tool::Select))
-        .child(rail_heading(t, wide, tr!("onboarding.preview.elements")))
+        .child(rail_heading(
+            tokens,
+            wide,
+            tr!("onboarding.preview.elements"),
+        ))
         .child(tool(Tool::Entity))
         .child(tool(Tool::Relationship))
         .child(tool(Tool::Attribute))
-        .child(rail_heading(t, wide, tr!("onboarding.preview.connect")))
+        .child(rail_heading(
+            tokens,
+            wide,
+            tr!("onboarding.preview.connect"),
+        ))
         .child(tool(Tool::Link))
         .with_spring(
             "onboarding-rail",
@@ -450,8 +462,8 @@ fn tool_rail(t: &Tokens, rail: RailMode) -> impl IntoElement {
 }
 
 /// A small conceptual model on the live sheet: a customer places orders, the customer selected, with its key.
-fn er(t: &Tokens) -> Div {
-    let (ink, sheet, accent) = (t.ink, t.sheet, t.accent);
+fn er(tokens: &Tokens) -> Div {
+    let (ink, sheet, accent) = (tokens.ink, tokens.sheet, tokens.accent);
     let drawing = canvas(
         |_, _, _| {},
         move |b, _, window, _| {

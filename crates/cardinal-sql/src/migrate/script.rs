@@ -41,16 +41,16 @@ pub fn migration_script(
     let mut co = Ctx::new(old, dialect, opts);
     co.pre = cn.pre.clone();
     co.sep = cn.sep.clone();
-    let a = analyze(old, new);
+    let analysis = analyze(old, new);
     let mut out = Out {
         stmts: Vec::new(),
         problems: Vec::new(),
     };
     destructive(changes, old, new, dialect, &mut out.problems);
     if dialect == Dialect::Sqlite {
-        sqlite_script(changes, &a, &co, &cn, &mut out);
+        sqlite_script(changes, &analysis, &co, &cn, &mut out);
     } else {
-        alter_script(changes, &a, &co, &cn, &mut out);
+        alter_script(changes, &analysis, &co, &cn, &mut out);
     }
     let mut text = String::new();
     for s in &out.stmts {
@@ -120,8 +120,8 @@ pub(super) fn destructive(
                 from,
                 to,
             } => {
-                let (o, n) = (Complement::parse(from), Complement::parse(to));
-                if n.not_null == Some(true) && o.not_null != Some(true) {
+                let (o, complement) = (Complement::parse(from), Complement::parse(to));
+                if complement.not_null == Some(true) && o.not_null != Some(true) {
                     problem(
                         problems,
                         table.new,

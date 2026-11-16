@@ -12,11 +12,11 @@ impl Workspace {
     /// empty for anything else.
     pub(super) fn section_picture(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(pic) = &e.picture else {
+        let Some(pic) = &element.picture else {
             return Vec::new();
         };
         let format = pic
@@ -31,7 +31,7 @@ impl Workspace {
             .pb(px(6.0))
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "picture-replace",
                     tr!("inspector.picture_replace"),
                     ui::Kind::Quiet,
@@ -40,17 +40,17 @@ impl Workspace {
             )
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "picture-crop",
                     tr!("inspector.picture_crop"),
                     ui::Kind::Quiet,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.crop_selected(cx))),
             )
-            .when(e.crop.is_some(), |b| {
+            .when(element.crop.is_some(), |b| {
                 b.child(
                     ui::button(
-                        t,
+                        tokens,
                         "picture-uncrop",
                         tr!("inspector.picture_uncrop"),
                         ui::Kind::Quiet,
@@ -60,7 +60,7 @@ impl Workspace {
             })
             .child(
                 ui::button(
-                    t,
+                    tokens,
                     "picture-restore",
                     tr!("inspector.picture_restore"),
                     ui::Kind::Quiet,
@@ -68,9 +68,9 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, _, cx| this.restore_picture_shape(cx))),
             );
         vec![
-            row(t, tr!("inspector.picture"), muted(t, &format)),
+            row(tokens, tr!("inspector.picture"), muted(tokens, &format)),
             buttons.into_any_element(),
-            muted(t, tr!("inspector.picture_hint"))
+            muted(tokens, tr!("inspector.picture_hint"))
                 .pb(px(6.0))
                 .into_any_element(),
         ]

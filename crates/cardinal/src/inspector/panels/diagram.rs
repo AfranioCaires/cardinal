@@ -16,7 +16,7 @@ impl Workspace {
     /// Align and distribute buttons for `picked` selected shapes. Distribution is disabled below three shapes (see [`crate::canvas::guides::Arrange::needs`]).
     pub(super) fn arrange_buttons(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         picked: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -41,7 +41,7 @@ impl Workspace {
         ];
         let btn = |a: Arrange, label: &str, cx: &mut Context<Self>| {
             ui::button(
-                t,
+                tokens,
                 SharedString::from(format!("arrange-{a:?}")),
                 label.to_string(),
                 Kind::Quiet,
@@ -53,18 +53,18 @@ impl Workspace {
         let mut col = div().flex().flex_col().gap(px(6.0)).pt(px(14.0));
         for (title, items) in groups {
             if !title.is_empty() {
-                col = col.child(muted(t, title));
+                col = col.child(muted(tokens, title));
             }
             let mut r = div().flex().gap(px(6.0));
-            for (a, label) in items {
-                r = r.child(btn(a, label, cx));
+            for (arrange, label) in items {
+                r = r.child(btn(arrange, label, cx));
             }
             col = col.child(r);
         }
         col.child(
             div()
                 .pt(px(8.0))
-                .child(muted(t, tr!("inspector.distribute"))),
+                .child(muted(tokens, tr!("inspector.distribute"))),
         )
         .child(
             div()
@@ -79,85 +79,95 @@ impl Workspace {
     /// Properties of the diagram itself: name, author, notation when more than one fits the kind, SQL generation options for logical models, notes, the legacy origin of an imported file, and a count of shapes by kind.
     pub(super) fn panel_diagram(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let d = &doc.diagram;
+        let diagram = &doc.diagram;
         let mut out = vec![
-            row(t, tr!("inspector.diagram_name"), self.input(Key::Name)),
-            row(t, tr!("inspector.authorship"), self.input(Key::Author)),
+            row(tokens, tr!("inspector.diagram_name"), self.input(Key::Name)),
+            row(tokens, tr!("inspector.authorship"), self.input(Key::Author)),
         ];
-        let options = Notation::for_kind(d.kind);
+        let options = Notation::for_kind(diagram.kind);
         if options.len() > 1 {
-            let current = Notation::of(d);
+            let current = Notation::of(diagram);
             let labels: Vec<&str> = options.iter().map(|n| n.label()).collect();
             let sel = options.iter().position(|n| *n == current).unwrap_or(0);
             let ent = cx.entity().downgrade();
             out.push(row(
-                t,
+                tokens,
                 tr!("inspector.notation"),
-                ui::segmented(t, "notation", &labels, sel, move |i, _, cx| {
-                    let n = options[i];
-                    let _ = ent.update(cx, |this, cx| {
-                        this.edit_doc(tr!("inspector.edit.notation"), cx, |d| n.set(d))
-                    });
+                ui::segmented(tokens, "notation", &labels, sel, move |i, _, cx| {
+                    let notation = options[i];
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.edit_doc(tr!("inspector.edit.notation"), cx, |d| notation.set(d))
+                        });
+                    }
                 }),
             ));
         }
         let ent = cx.entity().downgrade();
         // Clean lines or Excalidraw's hand-drawn look; how rough each stroke is stays a per-element choice.
         let labels = [tr!("inspector.stroke_precise"), "Excalidraw"];
-        let always_hand = d.kind.spec().whiteboard;
+        let always_hand = diagram.kind.spec().whiteboard;
         out.extend((!always_hand).then(|| {
             row(
-                t,
+                tokens,
                 tr!("inspector.stroke_style"),
                 ui::segmented(
-                    t,
+                    tokens,
                     "sketch",
                     &labels,
-                    cardinal_core::extra::sketch_level(&d.extra).is_some() as usize,
+                    cardinal_core::extra::sketch_level(&diagram.extra).is_some() as usize,
                     move |i, _, cx| {
                         // Excalidraw's own default roughness, "artist".
                         let level = (i == 1).then_some(1);
-                        let _ = ent.update(cx, |this, cx| this.set_sketch(level, cx));
+                        if let Some(ent) = ent.upgrade() {
+                            ent.update(cx, |this, cx| this.set_sketch(level, cx));
+                        }
                     },
                 ),
             )
         }));
-        out.extend(self.section_tree_direction(t, d, cx));
-        out.extend(self.section_dfd_notation(t, d, cx));
-        if d.kind == DiagramKind::Logical {
-            out.push(ui::section_label(t, tr!("inspector.sql_generation")).into_any_element());
+        out.extend(self.section_tree_direction(tokens, diagram, cx));
+        out.extend(self.section_dfd_notation(tokens, diagram, cx));
+        if diagram.kind == DiagramKind::Logical {
+            out.push(ui::section_label(tokens, tr!("inspector.sql_generation")).into_any_element());
             out.push(row(
-                t,
+                tokens,
                 tr!("inspector.command_separator"),
                 self.mono_input(Key::SqlSep),
             ));
             out.push(row(
-                t,
+                tokens,
                 tr!("inspector.name_prefix"),
                 self.mono_input(Key::SqlPrefix),
             ));
         }
-        out.push(row(t, tr!("inspector.notes"), self.area(Area::Notes)));
-        if let Some(l) = &doc.imported {
-            out.push(ui::section_label(t, tr!("inspector.origin")).into_any_element());
-            out.push(muted(t, tr!("inspector.imported_from", label = l.label)).into_any_element());
-            for w in l.warnings.iter().take(8) {
+        out.push(row(tokens, tr!("inspector.notes"), self.area(Area::Notes)));
+        if let Some(import_origin) = &doc.imported {
+            out.push(ui::section_label(tokens, tr!("inspector.origin")).into_any_element());
+            out.push(
+                muted(
+                    tokens,
+                    tr!("inspector.imported_from", label = import_origin.label),
+                )
+                .into_any_element(),
+            );
+            for w in import_origin.warnings.iter().take(8) {
                 out.push(
                     div()
                         .pt(px(6.0))
                         .text_size(px(12.0))
-                        .text_color(t.warning)
+                        .text_color(tokens.warning)
                         .child(SharedString::from(w.clone()))
                         .into_any_element(),
                 );
             }
         }
-        out.push(ui::section_label(t, tr!("inspector.content")).into_any_element());
-        for (label, n) in count_summary(d) {
+        out.push(ui::section_label(tokens, tr!("inspector.content")).into_any_element());
+        for (label, n) in count_summary(diagram) {
             out.push(
                 div()
                     .h(px(24.0))
@@ -169,7 +179,7 @@ impl Workspace {
                     .child(
                         div()
                             .font_family(MONO_FONT)
-                            .text_color(t.text_muted)
+                            .text_color(tokens.text_muted)
                             .child(SharedString::from(n.to_string())),
                     )
                     .into_any_element(),

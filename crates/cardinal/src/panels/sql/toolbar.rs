@@ -9,7 +9,7 @@ use super::*;
 impl Workspace {
     pub(super) fn sql_toolbar(
         &self,
-        t: &Tokens,
+        tokens: &Tokens,
         doc: &Document,
         ddl: &cardinal_sql::Ddl,
         target: Target,
@@ -17,7 +17,7 @@ impl Workspace {
         migration: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let hov = t.hover;
+        let hov = tokens.hover;
         let picker = div()
             .id("sql-target")
             .h(px(28.0))
@@ -28,8 +28,8 @@ impl Workspace {
             .gap(px(6.0))
             .rounded(px(5.0))
             .border_1()
-            .border_color(t.hairline_strong)
-            .bg(t.raised)
+            .border_color(tokens.hairline_strong)
+            .bg(tokens.raised)
             .cursor_pointer()
             .hover(move |s| s.bg(hov))
             .child(
@@ -37,17 +37,17 @@ impl Workspace {
                     .path(target.icon())
                     .size(px(14.0))
                     .flex_none()
-                    .text_color(t.text_muted),
+                    .text_color(tokens.text_muted),
             )
             .child(
                 div()
                     .text_size(px(12.5))
-                    .text_color(t.text)
+                    .text_color(tokens.text)
                     .child(target.label()),
             )
             .child(ui::icon(
                 gpui_kit_assets::IconName::ChevronDown,
-                t.text_muted,
+                tokens.text_muted,
                 13.0,
             ))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -67,12 +67,12 @@ impl Workspace {
                     .rounded(px(4.0))
                     .cursor_pointer()
                     .text_size(px(12.5))
-                    .text_color(t.text)
+                    .text_color(tokens.text)
                     .hover(move |s| s.bg(hov))
                     .child(div().size(px(14.0)).flex_none().when(on, |d| {
                         d.child(ui::icon(
                             gpui_kit_assets::IconName::Check,
-                            t.accent_text,
+                            tokens.accent_text,
                             14.0,
                         ))
                     }))
@@ -81,7 +81,7 @@ impl Workspace {
                             .path(d.icon())
                             .size(px(14.0))
                             .flex_none()
-                            .text_color(t.text_muted),
+                            .text_color(tokens.text_muted),
                     )
                     .child(d.label())
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -90,7 +90,7 @@ impl Workspace {
                     }))
             });
             gpui::deferred(
-                ui::popover(t)
+                ui::popover(tokens)
                     .absolute()
                     .top(px(34.0))
                     .left(px(10.0))
@@ -115,7 +115,7 @@ impl Workspace {
             .items_center()
             .gap(px(2.0))
             .child(
-                ui::icon_button(t, "sql-copy", gpui_kit_assets::IconName::Copy, false)
+                ui::icon_button(tokens, "sql-copy", gpui_kit_assets::IconName::Copy, false)
                     .tooltip(tip(tr!("sql_panel.copy_script")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
@@ -124,18 +124,23 @@ impl Workspace {
                     })),
             )
             .child(
-                ui::icon_button(t, "sql-save", gpui_kit_assets::IconName::Download, false)
-                    .tooltip(tip(if target == Target::Prisma {
-                        tr!("sql_panel.save_prisma")
-                    } else {
-                        tr!("sql_panel.save_sql")
-                    }))
-                    .on_click(cx.listener(|this, _, _, cx| this.save_sql(cx))),
+                ui::icon_button(
+                    tokens,
+                    "sql-save",
+                    gpui_kit_assets::IconName::Download,
+                    false,
+                )
+                .tooltip(tip(if target == Target::Prisma {
+                    tr!("sql_panel.save_prisma")
+                } else {
+                    tr!("sql_panel.save_sql")
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.save_sql(cx))),
             )
             .when(target != Target::Prisma, |d| {
                 d.child(
                     ui::icon_button(
-                        t,
+                        tokens,
                         "sql-mark",
                         gpui_kit_assets::IconName::BookmarkPlus,
                         false,
@@ -145,10 +150,10 @@ impl Workspace {
                 )
             });
 
-        let mode = snapshot.clone().map(|label| {
+        let mode = snapshot.map(|label| {
             let ent = cx.entity().downgrade();
             ui::segmented(
-                t,
+                tokens,
                 "sql-mode",
                 &[
                     tr!("sql_panel.full_script"),
@@ -156,10 +161,12 @@ impl Workspace {
                 ],
                 migration as usize,
                 move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| {
-                        this.sql_migration = i == 1;
-                        cx.notify();
-                    });
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.sql_migration = i == 1;
+                            cx.notify();
+                        });
+                    }
                 },
             )
         });
@@ -168,18 +175,20 @@ impl Workspace {
             let (provider, version) = prisma_options(doc);
             let ent = cx.entity().downgrade();
             let versions = ui::segmented(
-                t,
+                tokens,
                 "prisma-version",
                 &["Prisma 7", "Prisma 6"],
                 (version == cardinal_interop::PrismaVersion::V6) as usize,
                 move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| {
-                        this.set_project_setting(
-                            PRISMA_VERSION_KEY,
-                            if i == 1 { "6" } else { "7" },
-                            cx,
-                        )
-                    });
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.set_project_setting(
+                                PRISMA_VERSION_KEY,
+                                if i == 1 { "6" } else { "7" },
+                                cx,
+                            )
+                        });
+                    }
                 },
             );
             let ent = cx.entity().downgrade();
@@ -191,13 +200,20 @@ impl Workspace {
                 .iter()
                 .position(|p| *p == provider)
                 .unwrap_or(0);
-            let providers =
-                ui::segmented(t, "prisma-provider", &labels, current, move |i, _, cx| {
+            let providers = ui::segmented(
+                tokens,
+                "prisma-provider",
+                &labels,
+                current,
+                move |i, _, cx| {
                     let name = cardinal_interop::PrismaProvider::ALL[i].name();
-                    let _ = ent.update(cx, |this, cx| {
-                        this.set_project_setting(PRISMA_PROVIDER_KEY, name, cx)
-                    });
-                });
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.set_project_setting(PRISMA_PROVIDER_KEY, name, cx)
+                        });
+                    }
+                },
+            );
             div()
                 .flex()
                 .flex_col()
@@ -215,7 +231,7 @@ impl Workspace {
             .px(px(10.0))
             .py(px(8.0))
             .border_b_1()
-            .border_color(t.hairline)
+            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex()

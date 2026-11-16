@@ -14,13 +14,13 @@ impl Workspace {
         }
         let mut made = None;
         doc.edit(tr!("workspace.edit.group"), |d| made = d.group(&ids));
-        let Some(g) = made else { return };
-        doc.select(vec![g]);
+        let Some(element_id) = made else { return };
+        doc.select(vec![element_id]);
         let members = doc
             .diagram
             .elements
             .iter()
-            .filter(|e| e.owner == Some(g))
+            .filter(|e| e.owner == Some(element_id))
             .count();
         self.say(tr_n!("workspace.grouped_n", members), Tone::Info);
         self.inspector.invalidate();
@@ -55,12 +55,14 @@ impl Workspace {
                     .filter(|e| e.owner == Some(*id))
                     .map(|e| e.id)
                     .collect();
-                let Some(e) = d.get_mut(*id) else { continue };
-                if !e.kind.is_box() || e.parent.is_some() {
+                let Some(element) = d.get_mut(*id) else {
+                    continue;
+                };
+                if !element.kind.is_box() || element.parent.is_some() {
                     continue;
                 }
-                e.container = on;
-                let inside = e.bounds;
+                element.container = on;
+                let inside = element.bounds;
                 if !on {
                     for e in d.elements.iter_mut().filter(|e| freed.contains(&e.id)) {
                         e.owner = None;

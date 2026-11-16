@@ -19,8 +19,8 @@ const PARAMS: Params = Params {
 };
 
 /// Top-left corner for the new elements: below everything already in `d`.
-pub(super) fn origin(d: &Diagram) -> Point {
-    d.extent().map_or(Point::new(40.0, 40.0), |r| {
+pub(super) fn origin(diagram: &Diagram) -> Point {
+    diagram.extent().map_or(Point::new(40.0, 40.0), |r| {
         Point::new(r.x, r.bottom() + GAP)
     })
 }
@@ -32,7 +32,7 @@ pub(super) fn origin(d: &Diagram) -> Point {
 /// at `origin`; blocks inside an existing container go below its content and the container grows
 /// to hold them. Lines of fresh elements are reset to straight segments for the router.
 pub(super) fn arrange(
-    d: &mut Diagram,
+    diagram: &mut Diagram,
     fresh: &HashSet<ElementId>,
     pairs: &[(ElementId, ElementId)],
     vertical: bool,
@@ -42,10 +42,10 @@ pub(super) fn arrange(
         return;
     }
     let mut kids: HashMap<Option<ElementId>, Vec<ElementId>> = HashMap::new();
-    for e in d.elements.iter().filter(|e| fresh.contains(&e.id)) {
+    for e in diagram.elements.iter().filter(|e| fresh.contains(&e.id)) {
         kids.entry(e.owner).or_default().push(e.id);
     }
-    let p = Placer {
+    let placer = Placer {
         kids: &kids,
         pairs,
         vertical,
@@ -58,32 +58,36 @@ pub(super) fn arrange(
     roots.sort();
     for root in roots {
         let items = &kids[&root];
-        let size = p.block(d, items);
-        let at = match root.and_then(|r| d.get(r)) {
+        let size = placer.block(diagram, items);
+        let at = match root.and_then(|r| diagram.get(r)) {
             Some(c) => Point::new(c.bounds.x + PAD, c.bounds.bottom()),
             None => origin,
         };
-        p.shift_all(d, items, at.x, at.y);
-        if let Some(c) = root.and_then(|r| d.get_mut(r)) {
+        placer.shift_all(diagram, items, at.x, at.y);
+        if let Some(element) = root.and_then(|r| diagram.get_mut(r)) {
             let inner = Rect::new(at.x, at.y, size.0, size.1).inflate(PAD);
-            c.bounds = c.bounds.union(&inner);
+            element.bounds = element.bounds.union(&inner);
         }
     }
-    let ends: Vec<(ElementId, Point, Point)> = d
+    let ends: Vec<(ElementId, Point, Point)> = diagram
         .elements
         .iter()
         .filter_map(|e| {
-            let l = e.line()?;
-            let (a, b) = (l.a.element?, l.b.element?);
-            if !fresh.contains(&a) && !fresh.contains(&b) {
+            let line = e.line()?;
+            let (a, element_id) = (line.a.element?, line.line_end.element?);
+            if !fresh.contains(&a) && !fresh.contains(&element_id) {
                 return None;
             }
-            Some((e.id, layout::anchor(d.get(a)?), layout::anchor(d.get(b)?)))
+            Some((
+                e.id,
+                layout::anchor(diagram.get(a)?),
+                layout::anchor(diagram.get(element_id)?),
+            ))
         })
         .collect();
-    for (id, a, b) in ends {
-        if let Some(l) = d.get_mut(id).and_then(|e| e.line_mut()) {
-            l.points = vec![a, b];
+    for (id, a, point) in ends {
+        if let Some(line) = diagram.get_mut(id).and_then(|e| e.line_mut()) {
+            line.points = vec![a, point];
         }
     }
 }
@@ -99,15 +103,15 @@ impl Placer<'_> {
     /// Lays out `items` from the origin, sizing fresh containers around their own fresh members first.
     ///
     /// Returns the width and height of the block.
-    fn block(&self, d: &mut Diagram, items: &[ElementId]) -> (f32, f32) {
+    fn block(&self, diagram: &mut Diagram, items: &[ElementId]) -> (f32, f32) {
         for &c in items {
             let Some(inner) = self.kids.get(&Some(c)) else {
                 continue;
             };
-            let (w, h) = self.block(d, inner);
-            self.shift_all(d, inner, PAD, PAD + TITLE);
-            if let Some(e) = d.get_mut(c) {
-                e.bounds = Rect::new(0.0, 0.0, w + 2.0 * PAD, h + 2.0 * PAD + TITLE);
+            let (w, h) = self.block(diagram, inner);
+            self.shift_all(diagram, inner, PAD, PAD + TITLE);
+            if let Some(element) = diagram.get_mut(c) {
+                element.bounds = Rect::new(0.0, 0.0, w + 2.0 * PAD, h + 2.0 * PAD + TITLE);
             }
         }
         let set: HashSet<ElementId> = items.iter().copied().collect();
@@ -116,7 +120,7 @@ impl Placer<'_> {
         let edges: Vec<(usize, usize)> = self
             .pairs
             .iter()
-            .filter_map(|(a, b)| Some((rep(d, *a, &set)?, rep(d, *b, &set)?)))
+            .filter_map(|(a, b)| Some((rep(diagram, *a, &set)?, rep(diagram, *b, &set)?)))
             .filter(|(a, b)| a != b)
             .map(|(a, b)| (index[&a], index[&b]))
             .collect();
@@ -124,7 +128,8 @@ impl Placer<'_> {
         let sizes: Vec<(f32, f32)> = items
             .iter()
             .map(|id| {
-                d.get(*id)
+                diagram
+                    .get(*id)
                     .map_or((0.0, 0.0), |e| flip((e.bounds.w, e.bounds.h)))
             })
             .collect();
@@ -132,30 +137,30 @@ impl Placer<'_> {
         let (mut w, mut h) = (0.0f32, 0.0f32);
         for (i, id) in items.iter().enumerate() {
             let (x, y) = flip((at[i].x, at[i].y));
-            let Some(r) = d.get(*id).map(|e| e.bounds) else {
+            let Some(rect) = diagram.get(*id).map(|e| e.bounds) else {
                 continue;
             };
-            self.shift_all(d, &[*id], x - r.x, y - r.y);
-            w = w.max(x + r.w);
-            h = h.max(y + r.h);
+            self.shift_all(diagram, &[*id], x - rect.x, y - rect.y);
+            w = w.max(x + rect.w);
+            h = h.max(y + rect.h);
         }
         (w, h)
     }
 
     /// Moves `ids` and all their fresh descendants by `(dx, dy)`.
-    fn shift_all(&self, d: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
+    fn shift_all(&self, diagram: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32) {
         for &id in ids {
-            if let Some(e) = d.get_mut(id) {
-                e.bounds = e.bounds.translate(dx, dy);
+            if let Some(element) = diagram.get_mut(id) {
+                element.bounds = element.bounds.translate(dx, dy);
             }
             if let Some(inner) = self.kids.get(&Some(id)) {
-                self.shift_all(d, inner, dx, dy);
+                self.shift_all(diagram, inner, dx, dy);
             }
         }
     }
 }
 
 /// The element of `set` that is `id` or holds it, if any.
-fn rep(d: &Diagram, id: ElementId, set: &HashSet<ElementId>) -> Option<ElementId> {
-    d.owner_path(id).into_iter().find(|p| set.contains(p))
+fn rep(diagram: &Diagram, id: ElementId, set: &HashSet<ElementId>) -> Option<ElementId> {
+    diagram.owner_path(id).into_iter().find(|p| set.contains(p))
 }

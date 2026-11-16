@@ -9,21 +9,26 @@ use crate::schema::{ForeignKeyDef, KeyDef, SchemaTable};
 ///
 /// Only the owning side of a relation (the one with `fields:` and `references:`) yields a key.
 /// Field names are translated to column names through `@map`.
-pub(super) fn add_keys_and_relations(p: &Parsed, m: &PModel, t: &mut SchemaTable) {
-    let model = |name: &str| p.models.iter().find(|m| m.name == name);
+pub(super) fn add_keys_and_relations(
+    parsed: &Parsed,
+    p_model: &PModel,
+    schema_table: &mut SchemaTable,
+) {
+    let model = |name: &str| parsed.models.iter().find(|m| m.name == name);
     let col_of = |field: &str| {
-        m.field(field)
+        p_model
+            .field(field)
             .map(|f| f.db_name())
             .unwrap_or_else(|| field.to_string())
     };
-    for a in &m.block {
+    for a in &p_model.block {
         match a.name.as_str() {
             "id" => {
                 let cols = list_items(a.arg("fields", Some(0)).unwrap_or(""))
                     .iter()
                     .map(|c| col_of(c))
                     .collect();
-                t.primary_key = Some(KeyDef {
+                schema_table.primary_key = Some(KeyDef {
                     name: a.arg("map", None).map(unquote).unwrap_or_default(),
                     columns: cols,
                 });
@@ -33,7 +38,7 @@ pub(super) fn add_keys_and_relations(p: &Parsed, m: &PModel, t: &mut SchemaTable
                     .iter()
                     .map(|c| col_of(c))
                     .collect();
-                t.uniques.push(KeyDef {
+                schema_table.uniques.push(KeyDef {
                     name: a.arg("map", None).map(unquote).unwrap_or_default(),
                     columns: cols,
                 });
@@ -41,16 +46,18 @@ pub(super) fn add_keys_and_relations(p: &Parsed, m: &PModel, t: &mut SchemaTable
             _ => {}
         }
     }
-    for f in m.fields.iter().filter(|f| model(&f.ty).is_some()) {
+    for f in &p_model.fields {
+        let Some(target) = model(&f.ty) else {
+            continue;
+        };
         let Some(rel) = f.attr("relation") else {
             continue;
         };
         let Some(fields) = rel.arg("fields", None) else {
             continue;
         };
-        let target = model(&f.ty).unwrap();
         let refs = list_items(rel.arg("references", None).unwrap_or(""));
-        t.foreign_keys.push(ForeignKeyDef {
+        schema_table.foreign_keys.push(ForeignKeyDef {
             name: rel.arg("map", None).map(unquote).unwrap_or_default(),
             columns: list_items(fields).iter().map(|c| col_of(c)).collect(),
             ref_table: target.db_name(),

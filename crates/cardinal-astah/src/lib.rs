@@ -66,8 +66,8 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl From<javaser::SerError> for Error {
-    fn from(e: javaser::SerError) -> Self {
-        Error::Stream(e)
+    fn from(ser_error: javaser::SerError) -> Self {
+        Error::Stream(ser_error)
     }
 }
 
@@ -146,23 +146,24 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     if !javaser::is_stream(&raw) {
         return Err(Error::NotAstah);
     }
-    let s = decode(&raw)?;
+    let stream = decode(&raw)?;
     let mut model_version = None;
     let mut diagrams = Vec::new();
-    for i in 0..s.nodes.len() {
-        let h = Handle(i);
-        if !matches!(s.node(h), Node::Object { .. }) {
+    for i in 0..stream.nodes.len() {
+        let handle = Handle(i);
+        if !matches!(stream.node(handle), Node::Object { .. }) {
             continue;
         }
-        let o = s.obj(h);
-        let n = o.simple_name();
-        if n == "ModelManageInfo" {
-            model_version = o.int_field("currentModelVersion");
+        let object = stream.obj(handle);
+        let text = object.simple_name();
+        if text == "ModelManageInfo" {
+            model_version = object.int_field("currentModelVersion");
         }
         // Every kind of diagram is a `UDiagramImp` or a subclass, with a `type` naming the kind.
-        if o.is_a("UDiagramImp") || (n.ends_with("DiagramImp") && o.field("presentation").is_some())
+        if object.is_a("UDiagramImp")
+            || (text.ends_with("DiagramImp") && object.field("presentation").is_some())
         {
-            diagrams.push(h);
+            diagrams.push(handle);
         }
     }
     if diagrams.is_empty() && model_version.is_none() {
@@ -172,7 +173,7 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
     let pages = diagrams
         .into_iter()
         .map(|h| {
-            let dg = s.obj(h);
+            let dg = stream.obj(h);
             let (mut diagram, w) = diagram::convert(dg);
             warnings.extend(w);
             let path = package_path(dg);

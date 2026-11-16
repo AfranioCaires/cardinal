@@ -118,15 +118,15 @@ impl Workspace {
     }
 
     pub(super) fn recent_entries(&self) -> Vec<Entry> {
-        let Some(p) = self.recent_menu.clone() else {
+        let Some(path) = self.recent_menu.clone() else {
             return Vec::new();
         };
         vec![
-            Entry::item(tr!("menu.recent_open"), Cmd::OpenRecent(p.clone())),
-            Entry::item(tr!("menu.recent_reveal"), Cmd::RevealFile(p.clone())),
-            Entry::item(tr!("menu.recent_copy_path"), Cmd::CopyPath(p.clone())),
+            Entry::item(tr!("menu.recent_open"), Cmd::OpenRecent(path.clone())),
+            Entry::item(tr!("menu.recent_reveal"), Cmd::RevealFile(path.clone())),
+            Entry::item(tr!("menu.recent_copy_path"), Cmd::CopyPath(path.clone())),
             Entry::Rule,
-            Entry::item(tr!("menu.recent_forget"), Cmd::ForgetRecent(p)),
+            Entry::item(tr!("menu.recent_forget"), Cmd::ForgetRecent(path)),
         ]
     }
 

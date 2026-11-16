@@ -65,13 +65,13 @@ pub fn collections_from_json(text: &str, name: &str) -> Result<Vec<Sampled>, Str
 }
 
 /// Whether `v` is a non-empty array of objects.
-fn is_documents(v: &Json) -> bool {
-    matches!(v, Json::Arr(items) if !items.is_empty() && items.iter().all(|i| matches!(i, Json::Obj(_))))
+fn is_documents(json: &Json) -> bool {
+    matches!(json, Json::Arr(items) if !items.is_empty() && items.iter().all(|i| matches!(i, Json::Obj(_))))
 }
 
 /// The BSON type name of a scalar value, or of an extended JSON wrapper such as `{"$oid": "…"}`.
-fn scalar_type(v: &Json) -> Option<&'static str> {
-    match v {
+fn scalar_type(json: &Json) -> Option<&'static str> {
+    match json {
         Json::Null => None,
         Json::Bool(_) => Some("Boolean"),
         Json::Int(n) if i32::try_from(*n).is_ok() => Some("Int32"),
@@ -95,44 +95,44 @@ fn scalar_type(v: &Json) -> Option<&'static str> {
 /// Adds the fields of document `doc` to `into`, keeping first-seen order.
 fn merge_object(into: &mut Vec<Seen>, doc: &Json) {
     let Json::Obj(kv) = doc else { return };
-    for (k, v) in kv {
-        let at = match into.iter().position(|s| &s.name == k) {
+    for (text, json) in kv {
+        let at = match into.iter().position(|s| &s.name == text) {
             Some(i) => i,
             None => {
                 into.push(Seen {
-                    name: k.clone(),
+                    name: text.clone(),
                     ..Seen::default()
                 });
                 into.len() - 1
             }
         };
-        merge_value(&mut into[at], v);
+        merge_value(&mut into[at], json);
     }
 }
 
 /// Folds value `v` into what is known about field `s`.
-fn merge_value(s: &mut Seen, v: &Json) {
-    if let Some(t) = scalar_type(v) {
-        s.ty.get_or_insert_with(|| t.to_string());
+fn merge_value(seen: &mut Seen, json: &Json) {
+    if let Some(text) = scalar_type(json) {
+        seen.ty.get_or_insert_with(|| text.to_string());
         return;
     }
-    match v {
+    match json {
         Json::Obj(_) => {
-            s.ty.get_or_insert_with(|| OBJECT.to_string());
-            merge_object(&mut s.children, v);
+            seen.ty.get_or_insert_with(|| OBJECT.to_string());
+            merge_object(&mut seen.children, json);
         }
         Json::Arr(items) => {
             let objects = items
                 .iter()
                 .filter(|i| matches!(i, Json::Obj(_)) && scalar_type(i).is_none());
             for o in objects {
-                merge_object(&mut s.children, o);
+                merge_object(&mut seen.children, o);
             }
             let scalar = items.iter().find_map(scalar_type);
             let ty = scalar
-                .filter(|_| s.children.is_empty())
+                .filter(|_| seen.children.is_empty())
                 .map_or(ARRAY.to_string(), |t| format!("{ARRAY}<{t}>"));
-            s.ty.get_or_insert(ty);
+            seen.ty.get_or_insert(ty);
         }
         _ => {}
     }
@@ -150,8 +150,8 @@ fn flatten(mut top: Vec<Seen>) -> Vec<Field> {
     };
     let mut out = Vec::new();
     push(&mut out, id, 0);
-    if let Some(f) = out.first_mut() {
-        f.primary_key = true;
+    if let Some(field) = out.first_mut() {
+        field.primary_key = true;
     }
     for s in top {
         push(&mut out, s, 0);
@@ -159,14 +159,14 @@ fn flatten(mut top: Vec<Seen>) -> Vec<Field> {
     out
 }
 
-fn push(out: &mut Vec<Field>, s: Seen, depth: u8) {
+fn push(out: &mut Vec<Field>, seen: Seen, depth: u8) {
     out.push(Field {
-        name: s.name,
-        data_type: s.ty.unwrap_or_else(|| "Null".into()),
+        name: seen.name,
+        data_type: seen.ty.unwrap_or_else(|| "Null".into()),
         depth,
         ..Field::default()
     });
-    for c in s.children {
+    for c in seen.children {
         push(out, c, depth.saturating_add(1));
     }
 }

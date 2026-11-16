@@ -10,7 +10,7 @@ use crate::dsl::ParseError;
 
 impl P {
     /// Parses the `model conceptual|logical [NAME] [author TEXT] [note TEXT]` line. A second header is an error.
-    pub(super) fn header(&mut self, h: &mut Header) -> R<()> {
+    pub(super) fn header(&mut self, header: &mut Header) -> R<()> {
         let pos = self.pos();
         self.bump();
         let kind = match self.peek() {
@@ -22,40 +22,40 @@ impl P {
             _ => None,
         };
         let Some(kind) = kind else {
-            let f = self.found();
-            return self.err(tr!("interop.dsl.expected_model_kind", found = f));
+            let text = self.found();
+            return self.err(tr!("interop.dsl.expected_model_kind", found = text));
         };
         self.bump();
-        if h.kind.is_some() {
+        if header.kind.is_some() {
             self.errs.push(ParseError::new(
                 pos.line,
                 pos.col,
                 tr!("interop.dsl.duplicate_header"),
             ));
         }
-        h.kind = Some((kind, pos));
+        header.kind = Some((kind, pos));
         match self.peek().clone() {
             Tok::Str(s) => {
                 self.bump();
-                h.name = Some(s);
+                header.name = Some(s);
             }
             Tok::Ident(s)
                 if !matches!(keyword(&s).as_str(), "author" | "note") && !self.at_decl() =>
             {
                 self.bump();
-                h.name = Some(s);
+                header.name = Some(s);
             }
             _ => {}
         }
         loop {
             if self.is_kw("author") {
                 self.bump();
-                h.author = Some(self.string(tr!("interop.dsl.what.author"))?);
+                header.author = Some(self.string(tr!("interop.dsl.what.author"))?);
                 continue;
             }
             if self.is_kw("note") {
                 self.bump();
-                h.notes = Some(self.string(tr!("interop.dsl.what.note"))?);
+                header.notes = Some(self.string(tr!("interop.dsl.what.note"))?);
                 continue;
             }
             break;
@@ -75,9 +75,9 @@ impl P {
         };
         let decl = match kw.as_str() {
             "model" => {
-                let mut h = std::mem::take(&mut m.header);
-                let r = self.header(&mut h);
-                m.header = h;
+                let mut header = std::mem::take(&mut m.header);
+                let r = self.header(&mut header);
+                m.header = header;
                 return r;
             }
             "entity" | "associative" => {
@@ -329,8 +329,8 @@ impl P {
             && *self.peek() != Tok::Eof
             && !matches!(self.t[self.i.saturating_sub(1)].tok, Tok::RBrace)
         {
-            let f = self.found();
-            return self.err(tr!("interop.dsl.expected_semi_decl", found = f));
+            let text = self.found();
+            return self.err(tr!("interop.dsl.expected_semi_decl", found = text));
         }
         Ok(())
     }

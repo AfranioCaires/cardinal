@@ -26,15 +26,15 @@ pub(super) struct Look {
 impl Look {
     /// The look of `e`: its own seed, roughness and fill style, defaulting as Excalidraw does, with `rough` for an
     /// element that has no roughness of its own.
-    pub(super) fn of(e: &Element, rough: f32) -> Self {
-        let roughness = extra::roughness(&e.extra).map_or(rough, f32::from);
-        let fill = match extra::FillStyle::of(&e.extra) {
+    pub(super) fn of(element: &Element, rough: f32) -> Self {
+        let roughness = extra::roughness(&element.extra).map_or(rough, f32::from);
+        let fill = match extra::FillStyle::of(&element.extra) {
             extra::FillStyle::Hachure => FillStyle::Hachure,
             extra::FillStyle::CrossHatch => FillStyle::CrossHatch,
             extra::FillStyle::Solid => FillStyle::Solid,
         };
         Look {
-            seed: extra::seed(e.id.0, &e.extra),
+            seed: extra::seed(element.id.0, &element.extra),
             roughness,
             fill,
         }
@@ -67,7 +67,7 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
                 stroke,
                 radius,
             } => {
-                let o = Some(options(look, stroke, fill, r.w, r.h, false));
+                let o = options(look, stroke, fill, r.w, r.h, false);
                 let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
                 let sets = if radius < 0.5 {
                     gen.rectangle(0.0, 0.0, r.w as f64, r.h as f64, &o).sets
@@ -78,9 +78,11 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
             }
             Prim::Ellipse { r, fill, stroke } => {
                 let mut o = options(look, stroke, fill, r.w, r.h, false);
-                o.curve_fitting = Some(1.0);
+                if let Some(o) = o.as_mut() {
+                    o.curve_fitting = Some(1.0);
+                }
                 let (w, h) = (r.w as f64, r.h as f64);
-                let sets = gen.ellipse(w / 2.0, h / 2.0, w, h, &Some(o)).sets;
+                let sets = gen.ellipse(w / 2.0, h / 2.0, w, h, &o).sets;
                 emit(prims, &sets, Point::new(r.x, r.y), stroke, fill);
             }
             Prim::Path {
@@ -96,7 +98,7 @@ pub(super) fn roughen(prims: &mut Vec<Prim>, from: usize, look: Look) {
                     .map(|p| Point2D::new((p.x - origin.x) as f64, (p.y - origin.y) as f64))
                     .collect();
                 let fill = fill.filter(|_| closed);
-                let o = Some(options(look, stroke, fill, w, h, !closed));
+                let o = options(look, stroke, fill, w, h, !closed);
                 let sets = if closed {
                     gen.polygon(&local, &o).sets
                 } else {
@@ -120,11 +122,12 @@ fn options(
     w: f32,
     h: f32,
     linear: bool,
-) -> Options {
+) -> Option<Options> {
     let width = stroke.map_or(1.0, |s| s.width) * WIDTH_SCALE;
     let dashed = stroke.is_some_and(|s| s.dash.is_some());
-    let mut b = OptionsBuilder::default();
-    b.seed(look.seed as u64)
+    let mut options_builder = OptionsBuilder::default();
+    options_builder
+        .seed(look.seed as u64)
         .bowing(1.0)
         .roughness(adjusted(look.roughness, w, h, linear))
         .stroke_width(width + [0.0, 0.5][dashed as usize])
@@ -134,13 +137,13 @@ fn options(
         .preserve_vertices(look.roughness < 2.0)
         .fill_style(look.fill);
     if fill.is_some() {
-        b.fill(Srgba::new(0.0, 0.0, 0.0, 1.0));
+        options_builder.fill(Srgba::new(0.0, 0.0, 0.0, 1.0));
     }
-    let mut o = b.build().expect("randomness is seeded above");
+    let mut options = options_builder.build().ok()?;
     if stroke.is_none() {
-        o.stroke = None;
+        options.stroke = None;
     }
-    o
+    Some(options)
 }
 
 /// Excalidraw calms small shapes down so they stay legible.
@@ -233,11 +236,11 @@ fn polylines(set: &OpSet<f64>, origin: Point) -> Vec<Vec<Point>> {
             OpType::LineTo => current(&mut out, origin).push(at(d[0], d[1])),
             OpType::BCurveTo => {
                 let poly = current(&mut out, origin);
-                let a = *poly.last().expect("a polyline always holds its start");
-                let (b, c, e) = (at(d[0], d[1]), at(d[2], d[3]), at(d[4], d[5]));
-                let len = dist(a, b) + dist(b, c) + dist(c, e);
+                let Some(&a) = poly.last() else { continue };
+                let (b, c, point) = (at(d[0], d[1]), at(d[2], d[3]), at(d[4], d[5]));
+                let len = dist(a, b) + dist(b, c) + dist(c, point);
                 let steps = (len / 5.0).clamp(2.0, 24.0) as usize;
-                poly.extend((1..=steps).map(|i| cubic(a, b, c, e, i as f32 / steps as f32)));
+                poly.extend((1..=steps).map(|i| cubic(a, b, c, point, i as f32 / steps as f32)));
             }
         }
     }
@@ -253,17 +256,17 @@ fn current(out: &mut Vec<Vec<Point>>, origin: Point) -> &mut Vec<Point> {
     &mut out[n]
 }
 
-fn cubic(a: Point, b: Point, c: Point, d: Point, t: f32) -> Point {
+fn cubic(a: Point, b: Point, c: Point, point: Point, t: f32) -> Point {
     let u = 1.0 - t;
     let (k0, k1, k2, k3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
     Point::new(
-        k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x,
-        k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y,
+        k0 * a.x + k1 * b.x + k2 * c.x + k3 * point.x,
+        k0 * a.y + k1 * b.y + k2 * c.y + k3 * point.y,
     )
 }
 
-fn dist(a: Point, b: Point) -> f32 {
-    ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
+fn dist(a: Point, point: Point) -> f32 {
+    ((point.x - a.x).powi(2) + (point.y - a.y).powi(2)).sqrt()
 }
 
 #[cfg(test)]

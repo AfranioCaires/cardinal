@@ -19,8 +19,8 @@ impl IdIndex {
         }
         let mut map = self.0.borrow_mut();
         map.clear();
-        for (i, e) in elements.iter().enumerate() {
-            map.entry(e.id).or_insert(i);
+        for (i, element) in elements.iter().enumerate() {
+            map.entry(element.id).or_insert(i);
         }
         map.get(&id).copied()
     }
@@ -52,19 +52,19 @@ mod tests {
 
     #[test]
     fn lookups_follow_edits_made_straight_on_the_list() {
-        let mut d = Diagram::new(DiagramKind::Conceptual, "t");
-        let a = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "A");
-        let b = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "B");
-        assert_eq!(d.get(b).unwrap().text, "B");
-        d.elements.remove(0);
-        assert!(d.get(a).is_none());
-        assert_eq!(d.get(b).unwrap().text, "B");
-        d.elements.swap(0, 0);
-        let c = d.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "C");
-        d.elements.reverse();
-        assert_eq!(d.get(c).unwrap().text, "C");
-        d.get_mut(b).unwrap().text = "B2".into();
-        assert_eq!(d.get(b).unwrap().text, "B2");
-        assert_eq!(d.clone().get(c).unwrap().text, "C");
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+        let a = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "A");
+        let b = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "B");
+        assert_eq!(diagram.get(b).unwrap().text, "B");
+        diagram.elements.remove(0);
+        assert!(diagram.get(a).is_none());
+        assert_eq!(diagram.get(b).unwrap().text, "B");
+        diagram.elements.swap(0, 0);
+        let element_id = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 10.0, 10.0), "C");
+        diagram.elements.reverse();
+        assert_eq!(diagram.get(element_id).unwrap().text, "C");
+        diagram.get_mut(b).unwrap().text = "B2".into();
+        assert_eq!(diagram.get(b).unwrap().text, "B2");
+        assert_eq!(diagram.clone().get(element_id).unwrap().text, "C");
     }
 }

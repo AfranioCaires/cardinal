@@ -19,9 +19,9 @@ pub(super) fn idx_list(v: &[i64]) -> String {
 }
 
 /// Writes a `Tabela` element with its fields (separator rows only carry a flag) and constraints.
-pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
-    w.open("Tabela", &[("ID", e.id.0.to_string())]);
-    shape_content(w, e, true, true);
+pub(super) fn table_el(w: &mut W, diagram: &Diagram, element: &Element, table: &Table) {
+    w.open("Tabela", &[("ID", element.id.0.to_string())]);
+    shape_content(w, element, true, true);
     let drawer = |w: &mut W| {
         w.val("Gradiente", true);
         w.val("GradienteStartColor", "0,0,0,255");
@@ -39,10 +39,10 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
     w.val("Alfa", 25);
     w.val("ShowDDL", false);
     w.val("ShowInPlain", false);
-    w.val("MostrarConstraints", t.show_constraints);
+    w.val("MostrarConstraints", table.show_constraints);
     w.val("PlainIR", false);
     w.open("Campos", &[]);
-    for f in &t.fields {
+    for f in &table.fields {
         w.open("Campo", &[]);
         if f.separator {
             w.val("Separador", true);
@@ -60,7 +60,7 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
     }
     w.close("Campos");
     w.open("Constraints", &[]);
-    for c in &t.constraints {
+    for c in &table.constraints {
         w.open("Constraint", &[]);
         w.val("Nome", &c.name);
         w.val("Nomeada", !c.name.is_empty());
@@ -71,7 +71,7 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
         w.text("DdlOnDelete", &c.on_delete);
         let line = c
             .line
-            .filter(|l| d.get(*l).is_some_and(|x| x.line().is_some()))
+            .filter(|l| diagram.get(*l).is_some_and(|x| x.line().is_some()))
             .map(|l| l.0 as i64)
             .unwrap_or(-1);
         w.empty("LigacaoParaOrigem", &[("ID", line.to_string())]);
@@ -84,7 +84,7 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
             loc.resize(n, -1);
             let code = match c
                 .references
-                .and_then(|r| d.get(r))
+                .and_then(|r| diagram.get(r))
                 .and_then(|p| p.table().map(|pt| (p.id, pt)))
             {
                 Some((pid, pt)) => {
@@ -115,7 +115,7 @@ pub(super) fn table_el(w: &mut W, d: &Diagram, e: &Element, t: &Table) {
             (local.clone(), vec![-1; local.len().max(1)], "-1,-1".into())
         };
         w.pad();
-        w.s.push_str(&format!(
+        w.text.push_str(&format!(
             "<ConstraintOrigem CamposDestino=\"{}\" CamposOrigem=\"{}\" ID=\"{}\"/>",
             esc_attr(&idx_list(&target)),
             esc_attr(&idx_list(&source)),

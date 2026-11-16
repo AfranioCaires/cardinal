@@ -14,22 +14,26 @@ impl Workspace {
     /// empty for anything else.
     pub(super) fn section_dfd(
         &self,
-        t: &Tokens,
-        e: &Element,
+        tokens: &Tokens,
+        element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(k) = part_of(e) else {
+        let Some(k) = part_of(element) else {
             return Vec::new();
         };
         if k == Dfd::Entity {
             return Vec::new();
         }
-        let mut out = vec![row(t, tr!("inspector.dfd_number"), self.input(Key::Number))];
-        if is_process(e) {
-            let id = e.id;
+        let mut out = vec![row(
+            tokens,
+            tr!("inspector.dfd_number"),
+            self.input(Key::Number),
+        )];
+        if is_process(element) {
+            let id = element.id;
             out.push(
                 ui::button(
-                    t,
+                    tokens,
                     "dfd-explode",
                     tr!("inspector.dfd_explode"),
                     ui::Kind::Quiet,
@@ -46,34 +50,36 @@ impl Workspace {
     /// The notation a data flow diagram is drawn in, and a button numbering its processes again in reading order.
     pub(super) fn section_dfd_notation(
         &self,
-        t: &Tokens,
-        d: &Diagram,
+        tokens: &Tokens,
+        diagram: &Diagram,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if d.kind != DiagramKind::Dfd {
+        if diagram.kind != DiagramKind::Dfd {
             return Vec::new();
         }
         let ent = cx.entity().downgrade();
         let labels = [tr!("core.dfd.gane_sarson"), tr!("core.dfd.yourdon")];
         let notation = row(
-            t,
+            tokens,
             tr!("inspector.notation"),
             ui::segmented(
-                t,
+                tokens,
                 "dfd-notation",
                 &labels,
-                yourdon(d) as usize,
+                yourdon(diagram) as usize,
                 move |i, _, cx| {
-                    let _ = ent.update(cx, |this, cx| {
-                        this.edit_doc(tr!("inspector.edit.notation"), cx, |d| {
-                            set_notation(d, i == 1)
-                        })
-                    });
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            this.edit_doc(tr!("inspector.edit.notation"), cx, |d| {
+                                set_notation(d, i == 1)
+                            })
+                        });
+                    }
                 },
             ),
         );
         let renumber_button = ui::button(
-            t,
+            tokens,
             "dfd-renumber",
             tr!("inspector.dfd_renumber"),
             ui::Kind::Quiet,

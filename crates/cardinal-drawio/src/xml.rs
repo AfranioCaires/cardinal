@@ -63,11 +63,11 @@ impl Node {
         out.push_str(&pad);
         out.push('<');
         out.push_str(&self.name);
-        for (k, v) in &self.attrs {
+        for (k, text) in &self.attrs {
             out.push(' ');
             out.push_str(k);
             out.push_str("=\"");
-            escape_into(out, v);
+            escape_into(out, text);
             out.push('"');
         }
         if self.children.is_empty() && self.text.is_empty() {
@@ -90,16 +90,16 @@ impl Node {
 
     /// [`Node::write`] into a new string with no indentation.
     pub fn to_xml(&self) -> String {
-        let mut s = String::new();
-        self.write(&mut s, 0);
-        s
+        let mut text = String::new();
+        self.write(&mut text, 0);
+        text
     }
 }
 
 /// Escapes `s` for use in an attribute or text, writing newlines as character references
 /// so attribute values keep them.
-pub(crate) fn escape_into(out: &mut String, s: &str) {
-    for ch in s.chars() {
+pub(crate) fn escape_into(out: &mut String, text: &str) {
+    for ch in text.chars() {
         match ch {
             '\n' => out.push_str("&#xa;"),
             '\t' => out.push_str("&#9;"),
@@ -166,15 +166,15 @@ fn top(stack: &mut [Node]) -> &mut Node {
     &mut stack[last]
 }
 
-fn start(s: &BytesStart<'_>) -> Result<Node, Error> {
-    let mut node = Node::new(s.name().as_ref());
-    for a in s.attributes() {
-        let a = a.map_err(|e| Error::Xml(e.to_string()))?;
-        let value = a
+fn start(bytes_start: &BytesStart<'_>) -> Result<Node, Error> {
+    let mut node = Node::new(bytes_start.name().as_ref());
+    for a in bytes_start.attributes() {
+        let attribute = a.map_err(|e| Error::Xml(e.to_string()))?;
+        let value = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(|e| Error::Xml(e.to_string()))?;
         node.attrs
-            .push((a.key.as_ref().to_string(), value.into_owned()));
+            .push((attribute.key.as_ref().to_string(), value.into_owned()));
     }
     Ok(node)
 }

@@ -47,9 +47,9 @@ impl Workspace {
         }
         doc.edit(tr!("workspace.edit.paste_style"), |d| {
             for id in &ids {
-                if let Some(e) = d.get_mut(*id) {
-                    e.style = Style {
-                        sides: e.style.sides,
+                if let Some(element) = d.get_mut(*id) {
+                    element.style = Style {
+                        sides: element.style.sides,
                         ..style.clone()
                     };
                 }

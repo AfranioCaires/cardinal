@@ -61,12 +61,12 @@ impl Out {
         self.looks.push(look);
     }
 
-    fn push_str(&mut self, s: &str) {
-        s.chars().for_each(|ch| self.push(ch));
+    fn push_str(&mut self, text: &str) {
+        text.chars().for_each(|ch| self.push(ch));
     }
 
-    fn ends_with(&self, s: &str) -> bool {
-        self.text.ends_with(s)
+    fn ends_with(&self, text: &str) -> bool {
+        self.text.ends_with(text)
     }
 
     fn is_empty(&self) -> bool {
@@ -75,16 +75,15 @@ impl Out {
 
     /// Trims every line and the blank lines around the text, then merges chars of one look into spans.
     fn finish(self) -> (String, Vec<Span>) {
-        let mut lines: Vec<Vec<(char, Look)>> = vec![Vec::new()];
+        let mut lines: Vec<Vec<(char, Look)>> = Vec::new();
+        let mut line = Vec::new();
         for (ch, look) in self.text.chars().zip(self.looks) {
             match ch {
-                '\n' => lines.push(Vec::new()),
-                _ => lines
-                    .last_mut()
-                    .expect("starts with one line")
-                    .push((ch, look)),
+                '\n' => lines.push(std::mem::take(&mut line)),
+                _ => line.push((ch, look)),
             }
         }
+        lines.push(line);
         let mut chars: Vec<(char, Look)> = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             if i > 0 {
@@ -221,8 +220,8 @@ fn styled(base: Look, name: &str, inner: &str) -> Look {
     look
 }
 
-fn color(v: &str) -> Option<Color> {
-    match parse_paint(v) {
+fn color(text: &str) -> Option<Color> {
+    match parse_paint(text) {
         Some(Paint::Color(c)) => Some(c),
         _ => None,
     }
@@ -272,8 +271,8 @@ fn push_text(out: &mut Out, raw: &str) {
 }
 
 /// Decodes HTML entities: the XML ones, `&nbsp;`, a few common named ones and numeric references.
-pub(crate) fn decode_entities(s: &str) -> String {
-    cardinal_readers::xml::unescape_with(s, |name| {
+pub(crate) fn decode_entities(text: &str) -> String {
+    cardinal_readers::xml::unescape_with(text, |name| {
         NAMED.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
     })
 }

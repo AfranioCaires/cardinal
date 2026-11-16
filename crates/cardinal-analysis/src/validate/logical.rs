@@ -5,49 +5,50 @@
 use super::helpers::*;
 use super::*;
 
-fn field_name(t: &Table, i: usize) -> String {
-    t.fields
+fn field_name(table: &Table, i: usize) -> String {
+    table
+        .fields
         .get(i)
         .map_or_else(|| format!("#{i}"), |f| quoted(&f.name))
 }
 
 /// Runs every logical rule over `cx.d`.
 pub(super) fn logical(cx: &mut Ctx) {
-    let d = cx.d;
-    let tables: Vec<(&Element, &Table)> = d
+    let diagram = cx.diagram;
+    let tables: Vec<(&Element, &Table)> = diagram
         .elements
         .iter()
         .filter_map(|e| e.table().map(|t| (e, t)))
         .collect();
-    for &(e, t) in &tables {
-        let name = quoted(&e.text);
-        let blank = e.text.trim().is_empty();
-        let reserved = !blank && text::is_reserved(&e.text);
+    for &(element, t) in &tables {
+        let name = quoted(&element.text);
+        let blank = element.text.trim().is_empty();
+        let reserved = !blank && text::is_reserved(&element.text);
         if blank {
             cx.push(
                 RuleId::EmptyName,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.empty_name_table").into(),
             );
         }
         if reserved {
             cx.push(
                 RuleId::ReservedWord,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.reserved_table", name = name),
             );
         }
-        if !blank && !reserved && !text::is_portable(&e.text) {
+        if !blank && !reserved && !text::is_portable(&element.text) {
             cx.push(
                 RuleId::NonPortableName,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.non_portable_table", name = name),
             );
         }
         if cardinal_sql::checks::has_no_columns(t) {
             cx.push_fix(
                 RuleId::TableWithoutFields,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.table_no_fields", name = name),
                 Some(Fix::AddField),
             );
@@ -56,7 +57,7 @@ pub(super) fn logical(cx: &mut Ctx) {
         if t.primary_key().is_empty() {
             cx.push_fix(
                 RuleId::TableWithoutPrimaryKey,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.table_no_pk", name = name),
                 Some(Fix::AddPrimaryKey),
             );
@@ -72,7 +73,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             if reserved {
                 cx.push(
                     RuleId::ReservedWord,
-                    vec![e.id],
+                    vec![element.id],
                     tr!(
                         "analysis.findings.reserved_field",
                         field = fname,
@@ -83,7 +84,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             if !blank && !reserved && !text::is_portable(&f.name) {
                 cx.push(
                     RuleId::NonPortableName,
-                    vec![e.id],
+                    vec![element.id],
                     tr!(
                         "analysis.findings.non_portable_field",
                         field = fname,
@@ -94,7 +95,7 @@ pub(super) fn logical(cx: &mut Ctx) {
             if cardinal_sql::checks::untyped(f) {
                 cx.push_fix(
                     RuleId::FieldWithoutType,
-                    vec![e.id],
+                    vec![element.id],
                     tr!(
                         "analysis.findings.field_no_type",
                         field = fname,
@@ -107,7 +108,7 @@ pub(super) fn logical(cx: &mut Ctx) {
         if unnamed > 0 {
             cx.push(
                 RuleId::EmptyName,
-                vec![e.id],
+                vec![element.id],
                 tr!(
                     "analysis.findings.unnamed_fields",
                     table = name,
@@ -116,16 +117,16 @@ pub(super) fn logical(cx: &mut Ctx) {
             );
         }
         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, f) in t.columns() {
-            let k = text::key(&f.name);
-            if !k.is_empty() {
-                groups.entry(k).or_default().push(i);
+        for (i, field) in t.columns() {
+            let text = text::key(&field.name);
+            if !text.is_empty() {
+                groups.entry(text).or_default().push(i);
             }
         }
         for g in groups.values().filter(|g| g.len() > 1) {
             cx.push(
                 RuleId::DuplicateFieldName,
-                vec![e.id],
+                vec![element.id],
                 tr!(
                     "analysis.findings.duplicate_fields",
                     table = name,
@@ -134,13 +135,16 @@ pub(super) fn logical(cx: &mut Ctx) {
                 ),
             );
         }
-        foreign_keys(cx, e, t);
+        foreign_keys(cx, element, t);
     }
     for g in duplicates(tables.iter().map(|(e, _)| (e.id, e.text.as_str()))) {
         cx.push(
             RuleId::DuplicateTableName,
             g.clone(),
-            tr!("analysis.findings.duplicate_tables", names = names(d, &g)),
+            tr!(
+                "analysis.findings.duplicate_tables",
+                names = names(diagram, &g)
+            ),
         );
     }
     if cx.on(RuleId::NotNullForeignKeyCycle) {
@@ -148,10 +152,10 @@ pub(super) fn logical(cx: &mut Ctx) {
     }
 }
 
-fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
-    let d = cx.d;
-    let name = quoted(&e.text);
-    let indexed = cardinal_core::extra::indexes_foreign_keys(&d.extra);
+fn foreign_keys(cx: &mut Ctx, element: &Element, t: &Table) {
+    let diagram = cx.diagram;
+    let name = quoted(&element.text);
+    let indexed = cardinal_core::extra::indexes_foreign_keys(&diagram.extra);
     for c in t
         .constraints
         .iter()
@@ -166,15 +170,15 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
         if !indexed && !t.key_leads_with(&c.fields) {
             cx.push_fix(
                 RuleId::ForeignKeyWithoutIndex,
-                vec![e.id],
+                vec![element.id],
                 tr!("analysis.findings.fk_no_index", fk = local, table = name),
                 Some(Fix::IndexForeignKeys),
             );
         }
-        let Some((re, rt)) = cardinal_sql::checks::fk_target(d, c) else {
+        let Some((re, rt)) = cardinal_sql::checks::fk_target(diagram, c) else {
             cx.push(
                 RuleId::ForeignKeyMismatch,
-                vec![e.id],
+                vec![element.id],
                 tr!(
                     "analysis.findings.fk_missing_table",
                     fk = local,
@@ -183,9 +187,9 @@ fn foreign_keys(cx: &mut Ctx, e: &Element, t: &Table) {
             );
             continue;
         };
-        let mut els = vec![e.id, re.id];
-        if let Some(l) = c.line {
-            els.push(l);
+        let mut els = vec![element.id, re.id];
+        if let Some(element_id) = c.line {
+            els.push(element_id);
         }
         let rname = quoted(&re.text);
         if c.fields.iter().any(|&i| i >= t.fields.len())
@@ -308,9 +312,12 @@ fn fk_cycles(cx: &mut Ctx, tables: &[(&Element, &Table)]) {
         done.extend(comp.iter().copied());
         let els: Vec<ElementId> = comp.iter().map(|&j| ids[j]).collect();
         let msg = if comp.len() == 1 {
-            tr!("analysis.findings.cycle_self", table = names(cx.d, &els))
+            tr!(
+                "analysis.findings.cycle_self",
+                table = names(cx.diagram, &els)
+            )
         } else {
-            tr!("analysis.findings.cycle", tables = names(cx.d, &els))
+            tr!("analysis.findings.cycle", tables = names(cx.diagram, &els))
         };
         cx.push(RuleId::NotNullForeignKeyCycle, els, msg);
     }

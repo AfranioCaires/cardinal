@@ -16,20 +16,20 @@ impl Side {
         matches!(self, Side::Left | Side::Right)
     }
 
-    pub(super) fn edge(self, r: &Rect) -> f32 {
+    pub(super) fn edge(self, rect: &Rect) -> f32 {
         match self {
-            Side::Left => r.x,
-            Side::Right => r.right(),
-            Side::Top => r.y,
-            Side::Bottom => r.bottom(),
+            Side::Left => rect.x,
+            Side::Right => rect.right(),
+            Side::Top => rect.y,
+            Side::Bottom => rect.bottom(),
         }
     }
 }
 
-pub(super) fn facing(r: &Rect, o: Point) -> Side {
-    let c = r.center();
-    let (dx, dy) = (o.x - c.x, o.y - c.y);
-    let horizontal = dx.abs() * r.h >= dy.abs() * r.w;
+pub(super) fn facing(rect: &Rect, o: Point) -> Side {
+    let point = rect.center();
+    let (dx, dy) = (o.x - point.x, o.y - point.y);
+    let horizontal = dx.abs() * rect.h >= dy.abs() * rect.w;
     let (toward, sides) = if horizontal {
         (dx, (Side::Left, Side::Right))
     } else {
@@ -42,11 +42,11 @@ pub(super) fn facing(r: &Rect, o: Point) -> Side {
     }
 }
 
-pub(super) fn exit(r: &Rect, to: f32, horizontal: bool) -> Option<Side> {
+pub(super) fn exit(rect: &Rect, to: f32, horizontal: bool) -> Option<Side> {
     let (lo, hi) = if horizontal {
-        (r.x, r.right())
+        (rect.x, rect.right())
     } else {
-        (r.y, r.bottom())
+        (rect.y, rect.bottom())
     };
     let sides = if horizontal {
         (Side::Left, Side::Right)
@@ -61,7 +61,7 @@ pub(super) fn exit(r: &Rect, to: f32, horizontal: bool) -> Option<Side> {
 pub(super) struct Route {
     pub(super) line: ElementId,
     pub(super) a: ElementId,
-    pub(super) b: ElementId,
+    pub(super) element_id: ElementId,
     pub(super) pts: Vec<Point>,
     pub(super) sa: Side,
     pub(super) sb: Side,
@@ -69,14 +69,14 @@ pub(super) struct Route {
 }
 
 // Liang-Barsky line clipping (ACM TOG 3(1), 1984, doi:10.1145/357332.357337).
-pub(super) fn hits(p: Point, q: Point, r: &Rect) -> bool {
-    let (dx, dy) = (q.x - p.x, q.y - p.y);
+pub(super) fn hits(p: Point, point: Point, rect: &Rect) -> bool {
+    let (dx, dy) = (point.x - p.x, point.y - p.y);
     let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
     for (dir, room) in [
-        (-dx, p.x - r.x),
-        (dx, r.right() - p.x),
-        (-dy, p.y - r.y),
-        (dy, r.bottom() - p.y),
+        (-dx, p.x - rect.x),
+        (dx, rect.right() - p.x),
+        (-dy, p.y - rect.y),
+        (dy, rect.bottom() - p.y),
     ] {
         if dir.abs() < 1e-6 {
             if room < 0.0 {

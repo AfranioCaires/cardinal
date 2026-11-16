@@ -46,71 +46,71 @@ section { break-inside: avoid; page-break-inside: avoid; }
 /// Renders the data dictionary of `d` as one self-contained HTML page (inline CSS, no scripts).
 ///
 /// All text is escaped. The page `lang` follows the current UI language.
-pub fn dictionary_html(d: &Diagram) -> String {
-    let doc = build(d);
+pub fn dictionary_html(diagram: &Diagram) -> String {
+    let doc = build(diagram);
     let e = html_escape;
-    let mut o = format!("<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n", cardinal_i18n::language());
-    o.push_str(&format!(
+    let mut text = format!("<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n", cardinal_i18n::language());
+    text.push_str(&format!(
         "<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n",
         e(&tr!("interop.dict.title", title = doc.title))
     ));
-    o.push_str(&format!(
+    text.push_str(&format!(
         "<h1>{}</h1>\n<p class=\"meta\">{}",
         e(&tr!("interop.dict.title", title = doc.title)),
         doc.kind
     ));
     if !doc.author.is_empty() {
-        o.push_str(&e(&tr!("interop.dict.author", author = doc.author)));
+        text.push_str(&e(&tr!("interop.dict.author", author = doc.author)));
     }
-    o.push_str("</p>\n");
+    text.push_str("</p>\n");
     if !doc.notes.is_empty() {
-        o.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&doc.notes)));
+        text.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&doc.notes)));
     }
     for part in &doc.parts {
-        o.push_str(&format!("<h2>{}</h2>\n", part.title));
+        text.push_str(&format!("<h2>{}</h2>\n", part.title));
         if part.sections.is_empty() {
-            o.push_str(&format!(
+            text.push_str(&format!(
                 "<p class=\"empty\">{}</p>\n",
                 tr!("interop.dict.no_items")
             ));
         }
         for s in &part.sections {
-            o.push_str("<section>\n");
-            o.push_str(&format!("<h3>{}", e(&s.title)));
+            text.push_str("<section>\n");
+            text.push_str(&format!("<h3>{}", e(&s.title)));
             if let Some(t) = &s.tag {
-                o.push_str(&format!("<span class=\"tag\">{}</span>", e(t)));
+                text.push_str(&format!("<span class=\"tag\">{}</span>", e(t)));
             }
-            o.push_str("</h3>\n");
+            text.push_str("</h3>\n");
             if !s.desc.is_empty() {
-                o.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&s.desc)));
+                text.push_str(&format!("<p class=\"desc\">{}</p>\n", e(&s.desc)));
             }
             if !s.facts.is_empty() {
-                o.push_str("<dl>");
+                text.push_str("<dl>");
                 for (k, v) in &s.facts {
-                    o.push_str(&format!("<dt>{}</dt><dd>{}</dd>", e(k), e(v)));
+                    text.push_str(&format!("<dt>{}</dt><dd>{}</dd>", e(k), e(v)));
                 }
-                o.push_str("</dl>\n");
+                text.push_str("</dl>\n");
             }
             if !s.bullets.is_empty() {
-                o.push_str(&format!(
+                text.push_str(&format!(
                     "<p><strong>{}:</strong></p>\n<ul>\n",
                     s.bullets_title
                 ));
                 for b in &s.bullets {
-                    o.push_str(&format!("<li>{}</li>\n", e(b)));
+                    text.push_str(&format!("<li>{}</li>\n", e(b)));
                 }
-                o.push_str("</ul>\n");
+                text.push_str("</ul>\n");
             }
-            if let Some(g) = &s.grid {
-                o.push_str("<div class=\"wrap\"><table>\n<thead><tr>");
-                for h in &g.headers {
-                    o.push_str(&format!("<th scope=\"col\">{h}</th>"));
+            if let Some(grid) = &s.grid {
+                text.push_str("<div class=\"wrap\"><table>\n<thead><tr>");
+                for h in &grid.headers {
+                    text.push_str(&format!("<th scope=\"col\">{h}</th>"));
                 }
-                o.push_str("</tr></thead>\n<tbody>\n");
-                for r in &g.rows {
-                    o.push_str("<tr>");
+                text.push_str("</tr></thead>\n<tbody>\n");
+                for r in &grid.rows {
+                    text.push_str("<tr>");
                     for (i, c) in r.iter().enumerate() {
-                        let header = g.headers.get(i).copied();
+                        let header = grid.headers.get(i).copied();
                         let class = match (i, header) {
                             (0, _) => " class=\"code\"",
                             (_, Some(h)) if h == tr!("interop.dict.col_type") => " class=\"code\"",
@@ -119,15 +119,15 @@ pub fn dictionary_html(d: &Diagram) -> String {
                             }
                             _ => "",
                         };
-                        o.push_str(&format!("<td{class}>{}</td>", e(c)));
+                        text.push_str(&format!("<td{class}>{}</td>", e(c)));
                     }
-                    o.push_str("</tr>\n");
+                    text.push_str("</tr>\n");
                 }
-                o.push_str("</tbody>\n</table></div>\n");
+                text.push_str("</tbody>\n</table></div>\n");
             }
-            o.push_str("</section>\n");
+            text.push_str("</section>\n");
         }
     }
-    o.push_str("</main>\n</body>\n</html>\n");
-    o
+    text.push_str("</main>\n</body>\n</html>\n");
+    text
 }
