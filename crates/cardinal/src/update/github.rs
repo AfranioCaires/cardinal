@@ -30,13 +30,15 @@ pub fn asset_name() -> String {
 
 /// A command that runs without flashing a console window on Windows.
 pub(crate) fn quiet(program: &str) -> Command {
-    let mut command = Command::new(program);
+    let command = Command::new(program);
     #[cfg(target_os = "windows")]
-    {
+    let command = {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut command = command;
         command.creation_flags(CREATE_NO_WINDOW);
-    }
+        command
+    };
     command
 }
 
