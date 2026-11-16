@@ -36,7 +36,8 @@ cargo run -p cardinal
 
 ## Code style
 
-The full rules, shared by people and coding agents, are in [`.rules`](.rules). In short:
+The full rules, shared by people and coding agents, are in [`AGENTS.md`](AGENTS.md), and the rules for specific
+files are in [`.claude/rules/`](.claude/rules). In short:
 
 - Follow `rustfmt`, and keep `cargo clippy --workspace --tests -- -D warnings` clean. CI runs it.
 - No panics outside tests (`unwrap`, `expect`, unchecked indexing). Propagate errors with `?`, and never drop one silently with `let _ =`.

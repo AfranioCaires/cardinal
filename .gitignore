@@ -16,3 +16,6 @@ Thumbs.db
 .agents/
 .impeccable/
 skills-lock.json
+
+CLAUDE.local.md
+.claude/settings.local.json
