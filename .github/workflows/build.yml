@@ -122,9 +122,10 @@ jobs:
 
       - name: MSVC tools (rc.exe for the icon)
         if: matrix.package == 'windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.msvc_arch }}
+        shell: pwsh
+        env:
+          MSVC_ARCH: ${{ matrix.msvc_arch }}
+        run: ./scripts/msvc-env.ps1 $env:MSVC_ARCH
 
       - name: Linux dependencies
         if: matrix.package == 'linux'
