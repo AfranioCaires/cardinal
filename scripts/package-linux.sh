@@ -24,6 +24,45 @@ MimeType=application/x-cardinal;
 EOF
 }
 
+# AppStream metadata: what software centers (GNOME Software, KDE Discover) and
+# appimagetool read for the name, summary and description.
+metainfo() {
+  cat <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.afraniocaires.cardinal</id>
+  <name>Cardinal</name>
+  <summary>Diagramming and data modeling</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.afraniocaires">
+    <name>Cardinal contributors</name>
+  </developer>
+  <description>
+    <p>
+      Cardinal is a diagram editor for conceptual and logical database models, UML,
+      flowcharts, C4, DFD, BPMN, mind maps and whiteboards.
+    </p>
+    <p>
+      It generates SQL from logical models, reverse engineers existing databases, and
+      opens and saves brModelo, draw.io, Excalidraw, Astah, PlantUML, Mermaid and more.
+    </p>
+  </description>
+  <launchable type="desktop-id">cardinal.desktop</launchable>
+  <url type="homepage">https://github.com/AfranioCaires/cardinal</url>
+  <url type="bugtracker">https://github.com/AfranioCaires/cardinal/issues</url>
+  <categories>
+    <category>Development</category>
+    <category>Graphics</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="$version"/>
+  </releases>
+</component>
+EOF
+}
+
 # --- portable tarball: binary + `portable` marker, data in ./data
 name="cardinal-$version-linux-$arch-portable"
 stage="build/$name"
@@ -43,6 +82,9 @@ for s in 16 24 32 48 64 128 256 512; do
 done
 install -Dm644 "$logo/cardinal-icon.svg" "$root/usr/share/icons/hicolor/scalable/apps/cardinal.svg"
 install -Dm644 LICENSE "$root/usr/share/doc/cardinal/copyright"
+# appimagetool looks for <desktop file name>.appdata.xml.
+metainfo > build/cardinal.appdata.xml
+install -Dm644 build/cardinal.appdata.xml "$root/usr/share/metainfo/cardinal.appdata.xml"
 
 # --- .deb
 debarch="$(dpkg --print-architecture)"
@@ -84,6 +126,7 @@ cp -a $PWD/$root/. %{buildroot}/
 /usr/share/applications/cardinal.desktop
 /usr/share/icons/hicolor
 /usr/share/doc/cardinal
+/usr/share/metainfo/cardinal.appdata.xml
 EOF
   rpmbuild --define "_topdir $top" -bb "$top/SPECS/cardinal.spec"
   cp "$top"/RPMS/*/*.rpm dist/
