@@ -110,6 +110,8 @@ pub enum Cmd {
     Tidy,
     ExportText(crate::workspace::exports::TextExport),
     Import(crate::workspace::imports::ImportKind),
+    /// Imports the `.prisma` files of a chosen folder as one schema; not offered on the web build.
+    ImportPrismaFolder,
     SuggestConceptual,
     Side(crate::panels::side::Side),
     Reveal(cardinal_core::ElementId),
@@ -214,6 +216,10 @@ impl Workspace {
             Cmd::Organize => self.organize(cx),
             Cmd::ExportText(format) => self.export_text(format, cx),
             Cmd::Import(kind) => self.import_dialog(kind, cx),
+            #[cfg(not(target_family = "wasm"))]
+            Cmd::ImportPrismaFolder => self.import_prisma_folder_dialog(cx),
+            #[cfg(target_family = "wasm")]
+            Cmd::ImportPrismaFolder => {}
             Cmd::SuggestConceptual => self.suggest_conceptual(cx),
             Cmd::Tidy => self.tidy(cx),
             Cmd::Arrange(arrange) => self.arrange(arrange, cx),
