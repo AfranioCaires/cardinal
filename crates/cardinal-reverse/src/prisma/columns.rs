@@ -9,7 +9,7 @@
 
 use super::native::{native_type, scalar_type, SCALARS};
 use super::parse::Parsed;
-use super::syntax::{unquote, PField, PModel};
+use super::syntax::{located, unquote, PField, PModel};
 use crate::schema::{KeyDef, SchemaColumn, SchemaTable};
 use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
@@ -89,11 +89,14 @@ pub(super) fn add_columns<'a>(
         if p_field.list {
             data_type.push_str("[]");
             if !pg {
-                warnings.push(tr!(
-                    "reverse.prisma.scalar_list",
-                    line = p_field.line,
-                    model = p_model.name,
-                    field = p_field.name
+                warnings.push(located(
+                    &p_model.file,
+                    tr!(
+                        "reverse.prisma.scalar_list",
+                        line = p_field.line,
+                        model = p_model.name,
+                        field = p_field.name
+                    ),
                 ));
             }
         }
@@ -174,12 +177,15 @@ fn field_type<'a>(
     {
         return unquote(inner);
     }
-    warnings.push(tr!(
-        "reverse.prisma.unknown_type",
-        line = p_field.line,
-        ty = p_field.ty,
-        model = p_model.name,
-        field = p_field.name
+    warnings.push(located(
+        &p_model.file,
+        tr!(
+            "reverse.prisma.unknown_type",
+            line = p_field.line,
+            ty = p_field.ty,
+            model = p_model.name,
+            field = p_field.name
+        ),
     ));
     p_field.ty.clone()
 }

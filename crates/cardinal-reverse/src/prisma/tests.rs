@@ -247,3 +247,173 @@ fn mysql_provider_types() {
     assert_eq!(table_a.fields[1].data_type, "VARCHAR(191)");
     assert_eq!(table_a.fields[2].complement, "NOT NULL DEFAULT true");
 }
+
+fn column(table: &Table, name: &str) -> Field {
+    table
+        .fields
+        .iter()
+        .find(|f| f.name == name)
+        .cloned()
+        .unwrap_or_else(|| panic!("no field {name}"))
+}
+
+fn files(parts: &[(&str, &str)]) -> Vec<(String, String)> {
+    parts
+        .iter()
+        .map(|(name, text)| (name.to_string(), text.to_string()))
+        .collect()
+}
+
+const BASE_FILE: &str = "datasource db {\n  provider = \"postgresql\"\n}\n\ngenerator client {\n  provider = \"prisma-client\"\n  output   = \"../generated\"\n}\n";
+
+#[test]
+fn relation_and_enum_declared_in_other_files_resolve() {
+    let imp = import_prisma_files(&files(&[
+        ("base.prisma", BASE_FILE),
+        (
+            "post/post.prisma",
+            "model Post {\n  id Int @id\n  status Status @default(DRAFT)\n  authorId Int\n  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)\n}\n",
+        ),
+        ("user.prisma", "model User {\n  id Int @id\n  posts Post[]\n}\n"),
+        ("status.prisma", "enum Status {\n  DRAFT\n  LIVE\n}\n"),
+    ]))
+    .unwrap();
+    let (_, post) = table(&imp.diagram, "Post");
+    assert_eq!(fk_to(&imp.diagram, post, "User").len(), 1);
+    assert_eq!(column(post, "status").data_type, "VARCHAR(5)");
+    assert!(imp.warnings.iter().any(|w| w.contains("Status")));
+}
+
+#[test]
+fn second_datasource_is_reported_and_the_first_provider_wins() {
+    let imp = import_prisma_files(&files(&[
+        (
+            "a.prisma",
+            "datasource db {\n  provider = \"mysql\"\n}\nmodel A {\n  id Int @id\n}\n",
+        ),
+        (
+            "b.prisma",
+            "datasource other {\n  provider = \"postgresql\"\n}\nmodel B {\n  id Int @id\n}\n",
+        ),
+    ]))
+    .unwrap();
+    let (_, table_b) = table(&imp.diagram, "B");
+    assert_eq!(column(table_b, "id").data_type, "INT");
+    assert!(
+        imp.warnings
+            .iter()
+            .any(|w| w.starts_with("b.prisma: Line 1:") && w.contains("datasource")),
+        "{:?}",
+        imp.warnings
+    );
+}
+
+#[test]
+fn syntax_error_names_the_file_and_line() {
+    let error = import_prisma_files(&files(&[
+        ("ok.prisma", "model A {\n  id Int @id\n}\n"),
+        ("sub/bad.prisma", "\nmodel B {\n  id Int @id\n"),
+    ]))
+    .unwrap_err();
+    assert!(
+        matches!(&error, ReverseError::SyntaxIn { file, line: 2, .. } if file == "sub/bad.prisma"),
+        "{error:?}"
+    );
+    assert!(
+        error.to_string().starts_with("sub/bad.prisma, line 2:"),
+        "{error}"
+    );
+}
+
+#[test]
+fn model_declared_in_two_files_is_an_error_pointing_at_the_first() {
+    let error = import_prisma_files(&files(&[
+        ("a.prisma", "model A {\n  id Int @id\n}\n"),
+        ("b.prisma", "\n\nmodel A {\n  id Int @id\n}\n"),
+    ]))
+    .unwrap_err();
+    let text = error.to_string();
+    assert!(text.starts_with("b.prisma, line 3:"), "{text}");
+    assert!(text.contains("a.prisma:1"), "{text}");
+}
+
+#[test]
+fn enum_declared_in_two_files_is_an_error() {
+    let error = import_prisma_files(&files(&[
+        ("a.prisma", "enum E {\n  X\n}\n"),
+        ("b.prisma", "enum E {\n  Y\n}\nmodel A {\n  id Int @id\n}\n"),
+    ]))
+    .unwrap_err();
+    assert!(
+        matches!(error, ReverseError::SyntaxIn { line: 1, .. }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn unknown_type_warning_names_its_file() {
+    let imp = import_prisma_files(&files(&[
+        ("a.prisma", "model A {\n  id Int @id\n}\n"),
+        ("b.prisma", "model B {\n  id Int @id\n  x Mystery\n}\n"),
+    ]))
+    .unwrap();
+    assert!(
+        imp.warnings
+            .iter()
+            .any(|w| w.starts_with("b.prisma: Line 3:")),
+        "{:?}",
+        imp.warnings
+    );
+}
+
+#[test]
+fn implicit_many_to_many_across_files_gets_its_join_table() {
+    let imp = import_prisma_files(&files(&[
+        (
+            "post.prisma",
+            "model Post {\n  id Int @id\n  tags Tag[]\n}\n",
+        ),
+        (
+            "tag.prisma",
+            "model Tag {\n  id Int @id\n  posts Post[]\n}\n",
+        ),
+    ]))
+    .unwrap();
+    let (_, join) = table(&imp.diagram, "_PostToTag");
+    assert_eq!(fk_to(&imp.diagram, join, "Post").len(), 1);
+    assert_eq!(fk_to(&imp.diagram, join, "Tag").len(), 1);
+}
+
+#[test]
+fn single_text_import_has_no_file_prefix() {
+    let imp = import_prisma("model B {\n  id Int @id\n  x Mystery\n}\n").unwrap();
+    assert!(imp.warnings.iter().any(|w| w.starts_with("Line 3:")));
+}
+
+#[test]
+fn directory_import_finds_nested_prisma_files_and_skips_node_modules() {
+    let root = std::env::temp_dir().join(format!("cardinal-prisma-dir-{}", std::process::id()));
+    let nested = root.join("models/deep");
+    let ignored = root.join("node_modules/pkg");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::create_dir_all(&ignored).unwrap();
+    std::fs::write(root.join("schema.prisma"), BASE_FILE).unwrap();
+    std::fs::write(
+        nested.join("a.prisma"),
+        "model A {\n  id Int @id\n  bId Int\n  b B @relation(fields: [bId], references: [id])\n}\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("models/b.prisma"), "model B {\n  id Int @id\n}\n").unwrap();
+    std::fs::write(ignored.join("x.prisma"), "model B {\n  id Int @id\n}\n").unwrap();
+    std::fs::write(root.join("notes.txt"), "not a schema").unwrap();
+
+    let imp = import_prisma_dir(&root).unwrap();
+    let empty = root.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let none = import_prisma_dir(&empty);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let (_, a) = table(&imp.diagram, "A");
+    assert_eq!(fk_to(&imp.diagram, a, "B").len(), 1);
+    assert!(matches!(none, Err(ReverseError::Unsupported(_))));
+}

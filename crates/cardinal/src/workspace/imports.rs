@@ -114,7 +114,14 @@ pub(crate) fn import_commands() -> Vec<(String, crate::commands::Cmd)> {
             }
             (format!("{n} (.{})", shown.join(", .")), Cmd::OpenFormat(n))
         });
-    schemas.chain(tools).collect()
+    #[cfg(not(target_family = "wasm"))]
+    let folder = Some((
+        tr!("palette.import_prisma_folder").to_string(),
+        Cmd::ImportPrismaFolder,
+    ));
+    #[cfg(target_family = "wasm")]
+    let folder: Option<(String, Cmd)> = None;
+    schemas.chain(folder).chain(tools).collect()
 }
 
 const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
@@ -201,6 +208,22 @@ impl Workspace {
         let dlg = rfd::AsyncFileDialog::new()
             .set_title((spec.title)())
             .add_filter((spec.filter)(), spec.dialog);
+        if kind == ImportKind::Prisma {
+            cx.spawn(async move |this, cx| {
+                let Some(handles) = dlg.pick_files().await else {
+                    return;
+                };
+                let mut files = Vec::new();
+                for handle in handles {
+                    files.push((handle.file_name(), handle.read().await));
+                }
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| this.import_prisma_selection(files, cx));
+                }
+            })
+            .detach();
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let Some(file_handle) = dlg.pick_file().await else {
                 return;
@@ -211,6 +234,79 @@ impl Workspace {
             }
         })
         .detach();
+    }
+
+    /// Imports the Prisma files picked together: one file as a plain import, several as one schema split across files.
+    fn import_prisma_selection(
+        &mut self,
+        mut files: Vec<(String, Vec<u8>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if files.len() == 1 {
+            let (name, bytes) = files.remove(0);
+            self.import_bytes(ImportKind::Prisma, &name, bytes, cx);
+            return;
+        }
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut texts = Vec::new();
+        for (name, bytes) in files {
+            match String::from_utf8(bytes) {
+                Ok(text) => texts.push((name, text)),
+                Err(error) => {
+                    self.say(
+                        tr!("workspace.read_failed", name = name, error = error),
+                        Tone::Error,
+                    );
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        let stem = texts
+            .first()
+            .and_then(|(name, _)| std::path::Path::new(name).file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.finish_import(cardinal_reverse::import_prisma_files(&texts), &stem, cx);
+    }
+
+    /// Asks for a folder and imports every `.prisma` file under it as one schema.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn import_prisma_folder_dialog(&mut self, cx: &mut Context<Self>) {
+        let dlg =
+            rfd::AsyncFileDialog::new().set_title(tr!("workspace.import_prisma_folder_title"));
+        cx.spawn(async move |this, cx| {
+            let Some(handle) = dlg.pick_folder().await else {
+                return;
+            };
+            let folder = handle.path().to_path_buf();
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    let name = folder
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    this.finish_import(cardinal_reverse::import_prisma_dir(&folder), &name, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Opens a finished import, or reports why it failed in the status bar.
+    fn finish_import(
+        &mut self,
+        result: Result<Imported, cardinal_reverse::ReverseError>,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match result.map(arranged) {
+            Ok(imp) => self.open_imported(imp, name, cx),
+            Err(error) => {
+                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                cx.notify();
+            }
+        }
     }
 
     /// Imports UTF-8 content of kind `kind` as a new document named after `name`.
