@@ -138,6 +138,16 @@ jobs:
           RUSTFLAGS: ${{ matrix.package == 'windows' && '-C target-feature=+crt-static' || '' }}
         run: cargo build --release --locked -p cardinal --target ${{ matrix.target }}
 
+      # A binary without a window backend compiles fine and then never opens a window (#1).
+      - name: Check the Linux window backends
+        if: matrix.package == 'linux'
+        shell: bash
+        run: |
+          binary=target/${{ matrix.target }}/release/cardinal
+          for symbol in wl_compositor xcb_connect; do
+            grep -q "$symbol" "$binary" || { echo "::error::$binary has no $symbol"; exit 1; }
+          done
+
       - name: Package
         shell: bash
         run: ./scripts/package-${{ matrix.package }}.sh ${{ matrix.target }}
