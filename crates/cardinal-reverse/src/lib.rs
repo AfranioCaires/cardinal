@@ -5,7 +5,8 @@
 //!
 //! - [`import_sql`] parses DDL text (`CREATE TABLE`, `ALTER TABLE ... ADD`, unique
 //!   indexes and `COMMENT ON`) for one [`cardinal_sql::Dialect`];
-//! - [`import_prisma`] reads a Prisma schema file;
+//! - [`import_prisma`] reads a Prisma schema file; [`import_prisma_files`] and [`import_prisma_dir`] read one split
+//!   across several;
 //! - [`live::import_live`] connects to a running PostgreSQL or MySQL server and reads
 //!   its catalogue (needs the default `native` feature);
 //! - [`schema_to_imported`] converts a hand-built [`Schema`], which is the common
@@ -32,7 +33,7 @@ use cardinal_core::model::Diagram;
 use cardinal_i18n::tr;
 
 pub use ddl::import_sql;
-pub use prisma::import_prisma;
+pub use prisma::{import_prisma, import_prisma_dir, import_prisma_files};
 pub use schema::{schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 pub use suggest::{suggest_conceptual, Suggestion};
 
@@ -50,6 +51,12 @@ pub struct Imported {
 pub enum ReverseError {
     /// The text could not be parsed; `line` is 1-based in the input.
     Syntax { line: usize, message: String },
+    /// Like [`ReverseError::Syntax`], for text that came from the named file of a multi-file import.
+    SyntaxIn {
+        file: String,
+        line: usize,
+        message: String,
+    },
     /// The input parsed but defines no tables.
     NoTables,
     /// The server could not be reached.
@@ -74,6 +81,16 @@ impl std::fmt::Display for ReverseError {
             ReverseError::Syntax { line, message } => {
                 f.write_str(&tr!("reverse.error.syntax", line = line, message = message))
             }
+            ReverseError::SyntaxIn {
+                file,
+                line,
+                message,
+            } => f.write_str(&tr!(
+                "reverse.error.syntax_in",
+                file = file,
+                line = line,
+                message = message
+            )),
             ReverseError::NoTables => f.write_str(tr!("reverse.error.no_tables")),
             ReverseError::Connect { host, port, detail } => f.write_str(&tr!(
                 "reverse.error.connect",

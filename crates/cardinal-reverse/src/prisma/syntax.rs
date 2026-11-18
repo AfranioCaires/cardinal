@@ -66,6 +66,8 @@ pub(super) struct PModel {
     /// Block-level attributes (`@@id`, `@@unique`, `@@map`).
     pub(super) block: Vec<Attr>,
     pub(super) doc: String,
+    /// Source file name; empty for text imported without a name.
+    pub(super) file: String,
 }
 
 impl PModel {
@@ -88,6 +90,16 @@ impl PModel {
 pub(super) struct PEnum {
     pub(super) name: String,
     pub(super) values: Vec<String>,
+}
+
+/// Prefixes `message` with the name of the file it comes from; text imported without a name is returned as is.
+pub(super) fn located(file: &str, message: impl Into<String>) -> String {
+    let message = message.into();
+    if file.is_empty() {
+        message
+    } else {
+        format!("{file}: {message}")
+    }
 }
 
 /// Removes surrounding double quotes and unescapes `\"`; other text is only trimmed.
