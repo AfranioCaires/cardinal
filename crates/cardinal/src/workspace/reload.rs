@@ -1,0 +1,110 @@
+//! Keeping open tabs in step with their files when another program rewrites them.
+//!
+//! A timer calls [`Workspace::watch_tick`], which stats the file of every tab and feeds the result to the document's
+//! [`DiskWatch`](cardinal_core::disk::DiskWatch). The active tab without unsaved changes reloads on its own, a tab in
+//! the background is only marked and reloads when it comes to the front, and a tab with unsaved changes asks first
+//! through the banner in the status bar. Polling a handful of files every 250 ms costs a few `stat` calls and needs
+//! no dependency or platform backend.
+use super::*;
+use cardinal_core::disk::{decide, Action, Poll};
+use cardinal_i18n::tr;
+use std::sync::OnceLock;
+
+use crate::io;
+
+/// How often the files of the open tabs are checked.
+pub(super) const TICK: Duration = Duration::from_millis(250);
+
+fn now_ms() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
+
+impl Workspace {
+    /// Checks every tab's file once and reacts to what changed. Does nothing mid-gesture.
+    pub(super) fn watch_tick(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.drag, Drag::None) {
+            return;
+        }
+        let now = now_ms();
+        let active_id = self.doc().map(|d| d.id);
+        let mut deleted = Vec::new();
+        let mut settled = Vec::new();
+        for doc in &mut self.docs {
+            let Some(path) = doc.path.clone() else {
+                continue;
+            };
+            match doc.disk.poll(io::stamp(&path), now) {
+                Poll::Idle => {}
+                Poll::Deleted => deleted.push(doc.title()),
+                Poll::Settled(stamp) => {
+                    doc.disk.settled(stamp);
+                    settled.push(doc.id);
+                }
+            }
+        }
+        if let Some(name) = deleted.into_iter().next() {
+            self.say(tr!("workspace.file_deleted", name = name), Tone::Error);
+            cx.notify();
+        }
+        if settled.iter().any(|id| Some(*id) == active_id) {
+            self.react_to_stale(true, cx);
+        }
+    }
+
+    /// Acts on the active tab's stale file: reloads it when it is clean, and otherwise leaves the banner to ask.
+    ///
+    /// `quiet` keeps an unreadable file silent, which is how a write still in progress looks; the next change retries.
+    pub(crate) fn react_to_stale(&mut self, quiet: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        match decide(doc.disk.stale(), true, doc.dirty) {
+            Action::Wait => {}
+            Action::Reload => self.reload_from_disk(quiet, cx),
+            Action::Prompt => cx.notify(),
+        }
+    }
+
+    /// Replaces the active document with its file's content as one undo step. Shows the error unless `quiet`.
+    pub(crate) fn reload_from_disk(&mut self, quiet: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let Some(path) = doc.path.clone() else { return };
+        let stamp = io::stamp(&path);
+        match io::read_project(&path) {
+            Ok(project) => {
+                let name = doc.title();
+                let mut changed = false;
+                if let Some(doc) = self.doc_mut() {
+                    changed = doc.dirty || doc.project() != project;
+                    if changed {
+                        doc.reload(tr!("workspace.reload_step"), project);
+                    }
+                    doc.disk.synced(stamp);
+                }
+                if changed {
+                    self.inspector.invalidate();
+                    self.say(tr!("workspace.reloaded", name = name), Tone::Info);
+                }
+            }
+            Err(error) => {
+                if let Some(doc) = self.doc_mut() {
+                    doc.disk.dismiss();
+                }
+                if !quiet {
+                    self.say(format!("{error:#}"), Tone::Error);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Keeps the user's unsaved version over the file that changed, until the file changes again.
+    pub(crate) fn keep_mine(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.doc_mut() {
+            doc.disk.dismiss();
+        }
+        cx.notify();
+    }
+}

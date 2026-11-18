@@ -19,6 +19,9 @@ pub mod imports;
 pub mod links;
 /// Joining a dropped window to the window whose tab strip is under the pointer.
 mod merge;
+/// Reloading a tab when its file is rewritten by another program.
+#[cfg(not(target_family = "wasm"))]
+mod reload;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
 mod window_move;
@@ -503,6 +506,14 @@ impl Workspace {
                 if due {
                     last = Instant::now();
                 }
+            }
+        })
+        .detach();
+        #[cfg(not(target_family = "wasm"))]
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(reload::TICK).await;
+            if this.update(cx, |this, cx| this.watch_tick(cx)).is_err() {
+                break;
             }
         })
         .detach();

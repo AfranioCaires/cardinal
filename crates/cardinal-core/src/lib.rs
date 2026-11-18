@@ -38,6 +38,8 @@ pub mod convert;
 pub mod dfd;
 /// Differences between two versions of a diagram, and undoing chosen ones.
 pub mod diff;
+/// Telling the app's own writes from another program's when an open file changes on disk.
+pub mod disk;
 pub mod edit;
 pub mod format;
 pub mod geom;

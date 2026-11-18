@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use web_time::Instant;
 
+use cardinal_core::disk::DiskWatch;
 use cardinal_core::history::History;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
@@ -75,6 +76,8 @@ pub struct Document {
     pub rev: u64,
     /// Value of `rev` when the autosave last ran; differing values mean an autosave is due.
     pub autosaved_rev: u64,
+    /// How `path` on disk relates to what the document shows; drives reloading when another program rewrites it.
+    pub disk: DiskWatch,
     parked: HashMap<ModelId, Parked>,
 }
 
@@ -114,6 +117,7 @@ impl Document {
             last_edit: None,
             rev: 0,
             autosaved_rev: 0,
+            disk: DiskWatch::default(),
             parked: HashMap::new(),
         }
     }
@@ -249,6 +253,46 @@ impl Document {
             model.diagram = diagram;
             self.touch();
         }
+    }
+
+    /// Replaces the content with `project`, read from the file after another program changed it, and marks the document clean.
+    ///
+    /// The active model's change is one undo step named `label`; zoom, scroll and the selection of ids that still exist
+    /// stay. The other models are replaced without undo, and their histories restart. When the active model is gone, the
+    /// first one takes its place with a fresh history and a fit.
+    pub fn reload(&mut self, label: &str, mut project: Project) {
+        if project.models.is_empty() {
+            project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
+        }
+        self.parked.retain(|id, _| project.model(id).is_some());
+        for parked in self.parked.values_mut() {
+            parked.history = History::new(UNDO_DEPTH);
+            parked.selection.clear();
+        }
+        match project.model(&self.active_model).map(|m| m.diagram.clone()) {
+            Some(next) => {
+                let before = std::mem::replace(&mut self.diagram, next);
+                self.history.record_owned(label, before);
+                let diagram = &self.diagram;
+                self.selection.retain(|id| diagram.get(*id).is_some());
+            }
+            None => {
+                if let Some(first) = project.models.first() {
+                    self.active_model = first.id.clone();
+                    self.diagram = first.diagram.clone();
+                }
+                self.history = History::new(UNDO_DEPTH);
+                self.selection.clear();
+                self.needs_fit = true;
+                self.parked.clear();
+            }
+        }
+        self.project = project;
+        self.field = None;
+        self.last_edit = None;
+        self.rev += 1;
+        self.autosaved_rev = self.rev;
+        self.dirty = false;
     }
 
     /// Removes a model, switching to another first if it is the active one.

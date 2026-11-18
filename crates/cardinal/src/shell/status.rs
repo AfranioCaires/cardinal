@@ -97,6 +97,40 @@ impl Workspace {
                 );
             }
         }
+        #[cfg(not(target_family = "wasm"))]
+        if doc.is_some_and(|d| d.disk.stale() && d.dirty) {
+            let hov = tokens.hover;
+            let action = |id: &'static str, label: String| {
+                div()
+                    .id(id)
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .text_color(tokens.accent_text)
+                    .child(SharedString::from(label))
+            };
+            left = left
+                .child(
+                    div()
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .text_color(tokens.warning)
+                        .child(SharedString::from(
+                            tr!("workspace.file_changed").to_string(),
+                        )),
+                )
+                .child(
+                    action("disk-reload", tr!("workspace.reload_disk").to_string())
+                        .on_click(cx.listener(|this, _, _, cx| this.reload_from_disk(false, cx))),
+                )
+                .child(
+                    action("disk-keep", tr!("workspace.keep_mine").to_string())
+                        .on_click(cx.listener(|this, _, _, cx| this.keep_mine(cx))),
+                );
+        }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
         if let Some(doc) = doc {
             if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {

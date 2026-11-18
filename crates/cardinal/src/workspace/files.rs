@@ -54,6 +54,8 @@ impl Workspace {
         self.compare = None;
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
+        #[cfg(not(target_family = "wasm"))]
+        self.react_to_stale(false, cx);
         cx.notify();
     }
 
