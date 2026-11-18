@@ -98,7 +98,7 @@ impl Workspace {
             }
         }
         #[cfg(not(target_family = "wasm"))]
-        if doc.is_some_and(|d| d.disk.stale() && d.dirty) {
+        if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
             let hov = tokens.hover;
             let action = |id: &'static str, label: String| {
                 div()
@@ -115,16 +115,17 @@ impl Workspace {
             left = left
                 .child(
                     div()
+                        .id("disk-conflicts")
                         .flex_none()
                         .whitespace_nowrap()
+                        .cursor_pointer()
                         .text_color(tokens.warning)
-                        .child(SharedString::from(
-                            tr!("workspace.file_changed").to_string(),
-                        )),
+                        .child(SharedString::from(tr_n!("workspace.disk_conflicts", count)))
+                        .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
                 )
                 .child(
-                    action("disk-reload", tr!("workspace.reload_disk").to_string())
-                        .on_click(cx.listener(|this, _, _, cx| this.reload_from_disk(false, cx))),
+                    action("disk-reload", tr!("workspace.use_disk").to_string())
+                        .on_click(cx.listener(|this, _, _, cx| this.use_disk_side(cx))),
                 )
                 .child(
                     action("disk-keep", tr!("workspace.keep_mine").to_string())

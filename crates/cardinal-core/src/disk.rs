@@ -35,16 +35,16 @@ pub enum Action {
     Wait,
     /// Replace the diagram with the file's content.
     Reload,
-    /// The user has unsaved changes: ask instead of overwriting them.
-    Prompt,
+    /// The user has unsaved changes: combine the file with them instead of overwriting them.
+    Merge,
 }
 
-/// Decides what a stale file means for a tab. Unsaved work is never replaced without asking.
+/// Decides what a stale file means for a tab. Unsaved work is never replaced: it is merged with the file.
 pub fn decide(stale: bool, active: bool, dirty: bool) -> Action {
     match (stale, active, dirty) {
         (false, _, _) | (true, false, _) => Action::Wait,
         (true, true, false) => Action::Reload,
-        (true, true, true) => Action::Prompt,
+        (true, true, true) => Action::Merge,
     }
 }
 
@@ -245,6 +245,6 @@ mod tests {
         assert_eq!(decide(true, false, false), Action::Wait);
         assert_eq!(decide(true, false, true), Action::Wait);
         assert_eq!(decide(true, true, false), Action::Reload);
-        assert_eq!(decide(true, true, true), Action::Prompt);
+        assert_eq!(decide(true, true, true), Action::Merge);
     }
 }

@@ -16,11 +16,25 @@ use web_time::Instant;
 
 use cardinal_core::disk::DiskWatch;
 use cardinal_core::history::History;
+use cardinal_core::merge::{merge3, merge3_preferring, Prefer};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
 
 /// How many steps each model can undo.
 const UNDO_DEPTH: usize = 200;
+
+/// What a merge with the file on disk left for the user to settle.
+pub struct DiskConflicts {
+    /// The base the merge started from, kept so the disk's side of the conflicts can be taken later.
+    base: Project,
+    /// The file's content that was merged.
+    theirs: Project,
+    /// How many places could not be merged on their own.
+    pub count: usize,
+    /// The elements of the active model that are in conflict.
+    pub elements: Vec<ElementId>,
+    model: ModelId,
+}
 
 /// Where a document imported from another tool's format came from.
 #[derive(Clone, Debug)]
@@ -78,6 +92,10 @@ pub struct Document {
     pub autosaved_rev: u64,
     /// How `path` on disk relates to what the document shows; drives reloading when another program rewrites it.
     pub disk: DiskWatch,
+    /// The project as last read from or written to `path`: the common ancestor of a merge with the file.
+    base: Project,
+    /// Conflicts of the last merge with the file, until the user chooses a side or saves.
+    pub conflicts: Option<DiskConflicts>,
     parked: HashMap<ModelId, Parked>,
 }
 
@@ -98,6 +116,7 @@ impl Document {
         let (active_model, diagram) = (first.id.clone(), first.diagram.clone());
         Self {
             id,
+            base: project.clone(),
             project,
             active_model,
             diagram,
@@ -118,6 +137,7 @@ impl Document {
             rev: 0,
             autosaved_rev: 0,
             disk: DiskWatch::default(),
+            conflicts: None,
             parked: HashMap::new(),
         }
     }
@@ -260,7 +280,67 @@ impl Document {
     /// The active model's change is one undo step named `label`; zoom, scroll and the selection of ids that still exist
     /// stay. The other models are replaced without undo, and their histories restart. When the active model is gone, the
     /// first one takes its place with a fresh history and a fit.
-    pub fn reload(&mut self, label: &str, mut project: Project) {
+    pub fn reload(&mut self, label: &str, project: Project) {
+        self.base = project.clone();
+        self.conflicts = None;
+        self.replace_content(label, project, false);
+    }
+
+    /// Records `project` as what the file on disk holds, after the app wrote it.
+    pub fn set_base(&mut self, project: Project) {
+        self.base = project;
+        self.conflicts = None;
+    }
+
+    /// Merges the file's content `theirs` into the open project, keeping the unsaved edits, as one undo step named
+    /// `label`. What conflicts keeps this document's value and is left in [`Document::conflicts`]; `theirs` becomes the
+    /// base. The document stays changed unless the merge came out equal to the file.
+    pub fn merge_disk(&mut self, label: &str, theirs: Project) {
+        let mine = self.project();
+        let outcome = merge3(&self.base, &mine, &theirs);
+        let model = self.active_model.clone();
+        let base = std::mem::replace(&mut self.base, theirs.clone());
+        let conflicts = (!outcome.conflicts.is_empty()).then(|| DiskConflicts {
+            count: outcome.conflicts.len(),
+            elements: outcome.conflicting_elements(&model),
+            model,
+            base,
+            theirs: theirs.clone(),
+        });
+        let dirty = outcome.merged != theirs;
+        self.replace_content(label, outcome.merged, dirty);
+        self.conflicts = conflicts;
+    }
+
+    /// Swaps the values in conflict for the file's, as one undo step named `label`. Does nothing without conflicts.
+    pub fn take_disk_side(&mut self, label: &str) {
+        let Some(conflicts) = self.conflicts.take() else {
+            return;
+        };
+        let mine = self.project();
+        let outcome = merge3_preferring(&conflicts.base, &mine, &conflicts.theirs, Prefer::Theirs);
+        let dirty = outcome.merged != conflicts.theirs;
+        self.replace_content(label, outcome.merged, dirty);
+    }
+
+    /// Selects the elements of the active model that conflict with the file.
+    pub fn select_conflicts(&mut self) {
+        let Some(conflicts) = &self.conflicts else {
+            return;
+        };
+        if conflicts.model != self.active_model {
+            return;
+        }
+        let ids: Vec<ElementId> = conflicts
+            .elements
+            .iter()
+            .copied()
+            .filter(|id| self.diagram.get(*id).is_some())
+            .collect();
+        self.select(ids);
+    }
+
+    fn replace_content(&mut self, label: &str, mut project: Project, dirty: bool) {
         if project.models.is_empty() {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
         }
@@ -291,8 +371,10 @@ impl Document {
         self.field = None;
         self.last_edit = None;
         self.rev += 1;
-        self.autosaved_rev = self.rev;
-        self.dirty = false;
+        if !dirty {
+            self.autosaved_rev = self.rev;
+        }
+        self.dirty = dirty;
     }
 
     /// Removes a model, switching to another first if it is the active one.
@@ -422,3 +504,6 @@ impl Document {
         self.last_edit = None;
     }
 }
+
+#[cfg(test)]
+mod tests;

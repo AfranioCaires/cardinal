@@ -2,8 +2,9 @@
 //!
 //! A timer calls [`Workspace::watch_tick`], which stats the file of every tab and feeds the result to the document's
 //! [`DiskWatch`](cardinal_core::disk::DiskWatch). The active tab without unsaved changes reloads on its own, a tab in
-//! the background is only marked and reloads when it comes to the front, and a tab with unsaved changes asks first
-//! through the banner in the status bar. Polling a handful of files every 250 ms costs a few `stat` calls and needs
+//! the background is only marked and reloads when it comes to the front, and a tab with unsaved changes merges the
+//! file into them element by element ([`cardinal_core::merge`]); what both sides changed differently stays as the
+//! user's and is offered through the banner in the status bar. Polling a handful of files every 250 ms costs a few `stat` calls and needs
 //! no dependency or platform backend.
 use super::*;
 use cardinal_core::disk::{decide, Action, Poll};
@@ -55,7 +56,7 @@ impl Workspace {
         }
     }
 
-    /// Acts on the active tab's stale file: reloads it when it is clean, and otherwise leaves the banner to ask.
+    /// Acts on the active tab's stale file: reloads it when it is clean, and otherwise merges it with the unsaved edits.
     ///
     /// `quiet` keeps an unreadable file silent, which is how a write still in progress looks; the next change retries.
     pub(crate) fn react_to_stale(&mut self, quiet: bool, cx: &mut Context<Self>) {
@@ -63,7 +64,7 @@ impl Workspace {
         match decide(doc.disk.stale(), true, doc.dirty) {
             Action::Wait => {}
             Action::Reload => self.reload_from_disk(quiet, cx),
-            Action::Prompt => cx.notify(),
+            Action::Merge => self.merge_from_disk(quiet, cx),
         }
     }
 
@@ -100,10 +101,64 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Keeps the user's unsaved version over the file that changed, until the file changes again.
+    /// Merges the active document's file into its unsaved edits as one undo step. Shows the error unless `quiet`.
+    ///
+    /// Without conflicts a short notice says so; with them the status bar banner takes over.
+    pub(crate) fn merge_from_disk(&mut self, quiet: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let Some(path) = doc.path.clone() else { return };
+        let stamp = io::stamp(&path);
+        match io::read_project(&path) {
+            Ok(project) => {
+                let mut outcome = None;
+                if let Some(doc) = self.doc_mut() {
+                    if doc.project_ref() != &project || doc.dirty {
+                        doc.merge_disk(tr!("workspace.merge_step"), project);
+                        outcome = Some(doc.conflicts.as_ref().map_or(0, |c| c.count));
+                    }
+                    doc.disk.synced(stamp);
+                }
+                if let Some(count) = outcome {
+                    self.inspector.invalidate();
+                    if count == 0 {
+                        self.say(tr!("workspace.merged"), Tone::Info);
+                    }
+                }
+            }
+            Err(error) => {
+                if let Some(doc) = self.doc_mut() {
+                    doc.disk.dismiss();
+                }
+                if !quiet {
+                    self.say(format!("{error:#}"), Tone::Error);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Takes the file's values in the conflicts of the last merge, as one undo step.
+    pub(crate) fn use_disk_side(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.doc_mut() {
+            doc.take_disk_side(tr!("workspace.use_disk_step"));
+        }
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Selects the elements in conflict with the file.
+    pub(crate) fn show_conflicts(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.doc_mut() {
+            doc.select_conflicts();
+        }
+        self.inspector.invalidate();
+        cx.notify();
+    }
+
+    /// Keeps the user's values in the conflicts and closes the banner.
     pub(crate) fn keep_mine(&mut self, cx: &mut Context<Self>) {
         if let Some(doc) = self.doc_mut() {
-            doc.disk.dismiss();
+            doc.conflicts = None;
         }
         cx.notify();
     }

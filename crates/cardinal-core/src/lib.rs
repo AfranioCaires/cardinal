@@ -47,6 +47,8 @@ pub mod history;
 /// What each diagram kind means: its family, line presets, routing and how its trees branch.
 pub mod kinds;
 pub mod layout;
+/// Three-way merge of two versions of a project that share a base.
+pub mod merge;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;

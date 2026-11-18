@@ -380,6 +380,7 @@ pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
     write_file(path, &text)?;
     doc.path = Some(path.to_path_buf());
     doc.dirty = false;
+    doc.set_base(project);
     #[cfg(not(target_family = "wasm"))]
     doc.disk.synced(stamp(path));
     clear_autosave(doc.id);
