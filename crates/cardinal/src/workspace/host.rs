@@ -6,7 +6,9 @@
 //! save is in flight: the next waits for `saved` or `save-rejected`.
 use super::*;
 use crate::web::bridge::{self, Inbound};
+use cardinal_core::bridge::conflict_notices;
 use cardinal_core::bridge::{ExportFormat, FromEditor, ToEditor};
+use cardinal_core::disk::{decide, Action};
 use cardinal_core::format;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
@@ -37,6 +39,8 @@ pub(super) struct Host {
     announced: bool,
     last_edit: Option<Instant>,
     saving: Option<Saving>,
+    /// A save was refused: nothing is sent until the `external-change` that explains it arrives.
+    rejected: bool,
     blurred: bool,
 }
 
@@ -117,9 +121,13 @@ impl Workspace {
             ToEditor::SaveRejected { .. } => {
                 if let Some(host) = self.host.as_mut() {
                     host.saving = None;
+                    host.rejected = true;
                 }
             }
-            ToEditor::ExternalChange { .. } => {}
+            ToEditor::ExternalChange { rev } => match bytes {
+                Some(bytes) => self.host_external_change(bytes, rev, cx),
+                None => self.host_error("missing-bytes", "external-change without bytes".into()),
+            },
         }
     }
 
@@ -148,6 +156,38 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Applies the file's new content: a clean document is replaced, an edited one is merged with the user's side
+    /// winning every conflict, and the host is told what was settled that way.
+    fn host_external_change(&mut self, bytes: Vec<u8>, rev: String, cx: &mut Context<Self>) {
+        let project = match std::str::from_utf8(&bytes)
+            .map_err(|error| error.to_string())
+            .and_then(|text| format::read(text).map_err(|error| error.to_string()))
+        {
+            Ok(project) => project,
+            Err(error) => return self.host_error("load-failed", error),
+        };
+        let Some(doc) = self.doc_mut() else { return };
+        let notices = match decide(true, true, doc.dirty) {
+            Action::Merge => {
+                doc.merge_disk(tr!("workspace.merge_step"), project);
+                doc.conflicts.take().map(|c| conflict_notices(&c.places))
+            }
+            _ => {
+                doc.reload(tr!("workspace.reload_step"), project);
+                None
+            }
+        };
+        if let Some(host) = self.host.as_mut() {
+            host.base_rev = rev;
+            host.saving = None;
+            host.rejected = false;
+        }
+        if let Some(conflicts) = notices.filter(|c| !c.is_empty()) {
+            bridge::post(&FromEditor::MergeNotice { conflicts }, None);
+        }
+        cx.notify();
+    }
+
     /// Announces edits, and sends the save when the document has been still long enough or the page lost focus.
     fn host_watch(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
@@ -172,7 +212,7 @@ impl Workspace {
             bridge::post(&FromEditor::Dirty, None);
         }
         let quiet = host.last_edit.is_some_and(|at| at.elapsed() >= SAVE_QUIET);
-        if host.saving.is_none() && (quiet || host.blurred) {
+        if host.saving.is_none() && !host.rejected && (quiet || host.blurred) {
             host.blurred = false;
             self.host_save();
         }
@@ -225,24 +265,27 @@ impl Workspace {
         model: Option<String>,
         scale: Option<f32>,
     ) {
-        let rendered = self.doc().ok_or_else(|| "no document".to_string()).and_then(|doc| {
-            let project = doc.project();
-            let diagram = match model {
-                Some(model) => project
-                    .model(&ModelId(model.clone()))
-                    .map(|m| m.diagram.clone())
-                    .ok_or(format!("no model {model}"))?,
-                None => doc.diagram.clone(),
-            };
-            let options = ImageOptions::default();
-            match format {
-                ExportFormat::Svg => Ok(svg_with(&diagram, &options).into_bytes()),
-                ExportFormat::Png => {
-                    let scale = scale.unwrap_or(1.0).clamp(0.1, LARGEST_SCALE);
-                    png_with(&diagram, &options, scale).map_err(|error| format!("{error:#}"))
+        let rendered = self
+            .doc()
+            .ok_or_else(|| "no document".to_string())
+            .and_then(|doc| {
+                let project = doc.project();
+                let diagram = match model {
+                    Some(model) => project
+                        .model(&ModelId(model.clone()))
+                        .map(|m| m.diagram.clone())
+                        .ok_or(format!("no model {model}"))?,
+                    None => doc.diagram.clone(),
+                };
+                let options = ImageOptions::default();
+                match format {
+                    ExportFormat::Svg => Ok(svg_with(&diagram, &options).into_bytes()),
+                    ExportFormat::Png => {
+                        let scale = scale.unwrap_or(1.0).clamp(0.1, LARGEST_SCALE);
+                        png_with(&diagram, &options, scale).map_err(|error| format!("{error:#}"))
+                    }
                 }
-            }
-        });
+            });
         let (error, bytes) = match rendered {
             Ok(bytes) => (None, Some(bytes)),
             Err(error) => (Some(error), None),

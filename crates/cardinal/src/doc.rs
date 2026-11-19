@@ -16,6 +16,8 @@ use web_time::Instant;
 
 use cardinal_core::disk::DiskWatch;
 use cardinal_core::history::History;
+#[cfg(any(test, target_family = "wasm"))]
+use cardinal_core::merge::Conflict;
 use cardinal_core::merge::{merge3, merge3_preferring, Prefer};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
@@ -31,6 +33,9 @@ pub struct DiskConflicts {
     theirs: Project,
     /// How many places could not be merged on their own.
     pub count: usize,
+    /// The places that could not be merged on their own.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub places: Vec<Conflict>,
     /// The elements of the active model that are in conflict.
     pub elements: Vec<ElementId>,
     model: ModelId,
@@ -314,6 +319,8 @@ impl Document {
         let base = std::mem::replace(&mut self.base, theirs.clone());
         let conflicts = (!outcome.conflicts.is_empty()).then(|| DiskConflicts {
             count: outcome.conflicts.len(),
+            #[cfg(any(test, target_family = "wasm"))]
+            places: outcome.conflicts.clone(),
             elements: outcome.conflicting_elements(&model),
             model,
             base,
