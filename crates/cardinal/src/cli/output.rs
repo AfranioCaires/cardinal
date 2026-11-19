@@ -1,0 +1,116 @@
+//! What a command prints, and how a failure is reported in text and in JSON.
+
+use serde_json::{json, Value};
+
+/// Stable machine-readable name of a failure. Never translated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ErrorCode {
+    /// A file could not be read or written, or holds nothing usable.
+    Io,
+    /// The command line is malformed.
+    Usage,
+}
+
+impl ErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ErrorCode::Io => "io",
+            ErrorCode::Usage => "usage",
+        }
+    }
+
+    /// 1 for input, I/O and parse errors, 2 for usage, 3 for a format newer than supported.
+    pub fn exit_code(self) -> i32 {
+        match self {
+            ErrorCode::Io => 1,
+            ErrorCode::Usage => 2,
+        }
+    }
+}
+
+/// A position in the input text, 1-based.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Located {
+    pub line: usize,
+    pub col: usize,
+    pub message: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub code: ErrorCode,
+    pub message: String,
+    pub errors: Vec<Located>,
+    pub json: bool,
+}
+
+impl Failure {
+    pub fn new(code: ErrorCode, message: impl Into<String>, json: bool) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            errors: Vec::new(),
+            json,
+        }
+    }
+
+    /// Prints the failure and returns the exit code: JSON on stdout when requested, the human message on stderr.
+    pub fn report(&self) -> i32 {
+        if self.json {
+            println!("{}", self.to_json());
+        }
+        eprintln!("{}", self.human());
+        self.code.exit_code()
+    }
+
+    fn human(&self) -> String {
+        let mut text = self.message.clone();
+        for error in &self.errors {
+            text.push_str(&format!(
+                "\n{}",
+                cardinal_i18n::tr!(
+                    "interop.dsl.error_at",
+                    line = error.line,
+                    col = error.col,
+                    message = error.message
+                )
+            ));
+        }
+        text
+    }
+
+    fn to_json(&self) -> Value {
+        let mut error = json!({ "code": self.code.as_str(), "message": self.message });
+        if !self.errors.is_empty() {
+            error["errors"] = self
+                .errors
+                .iter()
+                .map(|e| json!({ "line": e.line, "col": e.col, "message": e.message }))
+                .collect();
+        }
+        json!({ "error": error })
+    }
+}
+
+/// What a successful command prints.
+pub struct Output {
+    /// Printed when `--json` was not given. Nothing is printed when it is empty.
+    pub text: String,
+    /// Printed when `--json` was given.
+    pub json: Value,
+}
+
+/// Prints a result and returns the exit code.
+pub fn finish(result: Result<Output, Failure>, json: bool) -> i32 {
+    match result {
+        Ok(output) => {
+            if json {
+                println!("{}", output.json);
+            } else if !output.text.is_empty() {
+                println!("{}", output.text);
+            }
+            0
+        }
+        Err(failure) => failure.report(),
+    }
+}

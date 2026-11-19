@@ -1,0 +1,2 @@
+usage.unknown_option = "unknown option {option}"
+usage.export_files = "usage: cardinal --png|--svg|--pdf <input> <output> [--arrange]"
