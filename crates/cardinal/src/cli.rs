@@ -5,6 +5,7 @@
 //! I/O or parse error, 2 incorrect usage, 3 file format newer than supported.
 
 mod args;
+mod convert;
 mod describe;
 mod load;
 mod output;
@@ -49,6 +50,12 @@ fn execute(command: Command, json: bool) -> Result<Output, Failure> {
             from,
             diagram,
         } => describe::run(&input, from.as_deref(), diagram, json),
+        Command::Convert {
+            input,
+            from,
+            output,
+            arrange,
+        } => convert::run(&input, from.as_deref(), &output, arrange, json),
         Command::Export {
             format,
             input,

@@ -193,7 +193,7 @@ fn arranged(mut imp: Imported) -> Imported {
     imp
 }
 
-fn sniff_dialect(text: &str) -> SqlDialect {
+pub(crate) fn sniff_dialect(text: &str) -> SqlDialect {
     let up = text.to_uppercase();
     DIALECT_HINTS
         .iter()

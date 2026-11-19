@@ -26,6 +26,12 @@ pub enum Command {
         from: Option<String>,
         diagram: Option<usize>,
     },
+    Convert {
+        input: String,
+        from: Option<String>,
+        output: String,
+        arrange: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +71,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
     let mut mode: Option<Mode> = None;
     let mut diagram: Option<usize> = None;
     let mut from: Option<String> = None;
+    let mut output: Option<String> = None;
     let mut positional: Vec<&String> = Vec::new();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -85,6 +92,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             "--svg" => mode = Some(Mode::Export(ExportFormat::Svg)),
             "--pdf" => mode = Some(Mode::Export(ExportFormat::Pdf)),
             "--from" => from = Some(value("--from")?.clone()),
+            "-o" | "--output" => output = Some(value("-o")?.clone()),
             "--diagram" => {
                 let text = value("--diagram")?;
                 diagram = Some(text.parse().map_err(|_| {
@@ -126,6 +134,15 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
                 diagram,
             },
             _ => return Err(usage(cardinal_i18n::tr!("cli.usage.describe"), json)),
+        },
+        (None, [name, rest @ ..]) if name.as_str() == "convert" => match (rest, output) {
+            ([input], Some(output)) => Command::Convert {
+                input: (*input).clone(),
+                from,
+                output,
+                arrange,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.convert"), json)),
         },
         (None, _) => return Ok(Parsed::Gui),
     };
@@ -284,5 +301,26 @@ mod tests {
     fn a_diagram_index_that_is_not_a_number_is_a_usage_error() {
         let error = parsed(&["describe", "a.cardinal", "--diagram", "x"]).expect_err("bad index");
         assert!(error.message.contains('x'));
+    }
+
+    #[test]
+    fn convert_takes_an_input_and_an_output() {
+        assert_eq!(
+            parsed(&["convert", "a.sql", "--from", "sql", "-o", "-"]),
+            Ok(Parsed::Run {
+                command: Command::Convert {
+                    input: "a.sql".into(),
+                    from: Some("sql".into()),
+                    output: "-".into(),
+                    arrange: false,
+                },
+                json: false,
+            })
+        );
+    }
+
+    #[test]
+    fn convert_without_an_output_is_a_usage_error() {
+        assert!(parsed(&["convert", "a.sql"]).is_err());
     }
 }

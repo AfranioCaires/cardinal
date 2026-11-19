@@ -11,6 +11,8 @@ pub enum ErrorCode {
     Io,
     /// The command line is malformed.
     Usage,
+    /// The input text does not parse.
+    Parse,
 }
 
 impl ErrorCode {
@@ -19,13 +21,14 @@ impl ErrorCode {
             ErrorCode::Format => "format",
             ErrorCode::Io => "io",
             ErrorCode::Usage => "usage",
+            ErrorCode::Parse => "parse",
         }
     }
 
     /// 1 for input, I/O and parse errors, 2 for usage, 3 for a format newer than supported.
     pub fn exit_code(self) -> i32 {
         match self {
-            ErrorCode::Io => 1,
+            ErrorCode::Io | ErrorCode::Parse => 1,
             ErrorCode::Usage => 2,
             ErrorCode::Format => 3,
         }
