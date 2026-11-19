@@ -20,6 +20,26 @@ pub struct Entry {
 
 /// Opens `input` (`-` is standard input, which needs `from` to say what it holds) and lists its diagrams.
 pub fn diagrams(input: &str, from: Option<&str>, json: bool) -> Result<Vec<Entry>, Failure> {
+    let documents = documents(input, from, json)?;
+    let models = documents
+        .iter()
+        .flat_map(|document| document.project().models);
+    Ok(models
+        .enumerate()
+        .map(|(index, model)| Entry {
+            index,
+            model: model.id,
+            diagram: model.diagram,
+        })
+        .collect())
+}
+
+/// Opens `input` like [`diagrams`] but keeps each file's project whole.
+pub fn documents(
+    input: &str,
+    from: Option<&str>,
+    json: bool,
+) -> Result<Vec<crate::doc::Document>, Failure> {
     let fail = |code, message: String| Failure::new(code, message, json);
     let (bytes, name, path) = if input == "-" {
         let Some(from) = from else {
@@ -54,22 +74,11 @@ pub fn diagrams(input: &str, from: Option<&str>, json: bool) -> Result<Vec<Entry
         ));
     }
     let mut next_id = 0;
-    let documents = match path {
+    match path {
         Some(path) if path.is_dir() => io::open(path, &mut next_id),
         _ => io::open_bytes(bytes, &name, path, &mut next_id),
     }
-    .map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?;
-    let models = documents
-        .iter()
-        .flat_map(|document| document.project().models);
-    Ok(models
-        .enumerate()
-        .map(|(index, model)| Entry {
-            index,
-            model: model.id,
-            diagram: model.diagram,
-        })
-        .collect())
+    .map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))
 }
 
 /// The file extension a `--from` value stands for: `text` is the `.txt` format, the rest name themselves.

@@ -1,5 +1,5 @@
 usage.unknown_option = "unknown option {option}"
-usage.export_files = "usage: cardinal --png|--svg|--pdf <input> <output> [--arrange]"
+usage.export_files = "usage: cardinal export <file|-> --png|--svg|--pdf -o <output|-> [--diagram <n>] [--arrange]"
 usage.missing_value = "{option} needs a value"
 usage.bad_number = "{option} expects a number, got {value}"
 usage.describe = "usage: cardinal describe <file> [--from <format>] [--diagram <n>] [--json]"
@@ -10,3 +10,6 @@ usage.convert = "usage: cardinal convert <input|-> [--from auto|text|mermaid|pri
 usage.convert_json_stdout = "--json cannot be combined with -o -, because the file itself goes to standard output"
 usage.unknown_from = "unknown input format {value} for --from"
 error.parse = "the input has {count} syntax error(s)"
+usage.apply = "usage: cardinal apply <file|-> --text <file|-> -o <output|-> [--diagram <n>] [--from <format>] [--json]"
+usage.apply_one_stdin = "apply reads one input from standard input, not both the file and the text"
+error.not_editable = "the diagram {index} cannot be edited as text"

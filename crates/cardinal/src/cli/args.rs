@@ -18,8 +18,17 @@ pub enum Command {
     Export {
         format: ExportFormat,
         input: String,
+        from: Option<String>,
         output: String,
+        diagram: Option<usize>,
         arrange: bool,
+    },
+    Apply {
+        input: String,
+        from: Option<String>,
+        text: String,
+        output: String,
+        diagram: Option<usize>,
     },
     Describe {
         input: String,
@@ -72,6 +81,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
     let mut diagram: Option<usize> = None;
     let mut from: Option<String> = None;
     let mut output: Option<String> = None;
+    let mut text: Option<String> = None;
     let mut positional: Vec<&String> = Vec::new();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -92,6 +102,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             "--svg" => mode = Some(Mode::Export(ExportFormat::Svg)),
             "--pdf" => mode = Some(Mode::Export(ExportFormat::Pdf)),
             "--from" => from = Some(value("--from")?.clone()),
+            "--text" => text = Some(value("--text")?.clone()),
             "-o" | "--output" => output = Some(value("-o")?.clone()),
             "--diagram" => {
                 let text = value("--diagram")?;
@@ -115,15 +126,29 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             _ => positional.push(arg),
         }
     }
+    if matches!(mode, Some(Mode::Export(_)))
+        && positional.first().is_some_and(|p| p.as_str() == "export")
+    {
+        positional.remove(0);
+    }
     let command = match (mode, positional.as_slice()) {
         (Some(Mode::Version), _) => Command::Version,
         (Some(Mode::Check), _) => Command::Check,
-        (Some(Mode::Export(format)), [input, output]) => Command::Export {
-            format,
-            input: (*input).clone(),
-            output: (*output).clone(),
-            arrange,
-        },
+        (Some(Mode::Export(format)), [input, legacy_output @ ..]) => {
+            let output = match (legacy_output, output) {
+                ([legacy], None) => (*legacy).clone(),
+                ([], Some(output)) => output,
+                _ => return Err(usage(cardinal_i18n::tr!("cli.usage.export_files"), json)),
+            };
+            Command::Export {
+                format,
+                input: (*input).clone(),
+                from,
+                output,
+                diagram,
+                arrange,
+            }
+        }
         (Some(Mode::Export(_)), _) => {
             return Err(usage(cardinal_i18n::tr!("cli.usage.export_files"), json))
         }
@@ -134,6 +159,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
                 diagram,
             },
             _ => return Err(usage(cardinal_i18n::tr!("cli.usage.describe"), json)),
+        },
+        (None, [name, rest @ ..]) if name.as_str() == "apply" => match (rest, text, output) {
+            ([input], Some(text), Some(output)) => Command::Apply {
+                input: (*input).clone(),
+                from,
+                text,
+                output,
+                diagram,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.apply"), json)),
         },
         (None, [name, rest @ ..]) if name.as_str() == "convert" => match (rest, output) {
             ([input], Some(output)) => Command::Convert {
@@ -205,7 +240,9 @@ mod tests {
                 command: Command::Export {
                     format: ExportFormat::Png,
                     input: "in.cardinal".into(),
+                    from: None,
                     output: "out.png".into(),
+                    diagram: None,
                     arrange: false,
                 },
                 json: false
@@ -322,5 +359,45 @@ mod tests {
     #[test]
     fn convert_without_an_output_is_a_usage_error() {
         assert!(parsed(&["convert", "a.sql"]).is_err());
+    }
+
+    #[test]
+    fn export_reads_standard_input_and_one_diagram() {
+        assert_eq!(
+            parsed(&[
+                "export",
+                "-",
+                "--svg",
+                "--from",
+                "cardinal",
+                "--diagram",
+                "1",
+                "-o",
+                "-"
+            ]),
+            Ok(Parsed::Run {
+                command: Command::Export {
+                    format: ExportFormat::Svg,
+                    input: "-".into(),
+                    from: Some("cardinal".into()),
+                    output: "-".into(),
+                    diagram: Some(1),
+                    arrange: false,
+                },
+                json: false,
+            })
+        );
+    }
+
+    #[test]
+    fn apply_needs_text_and_an_output() {
+        assert!(matches!(
+            parsed(&["apply", "a.cardinal", "--text", "t.txt", "-o", "-"]),
+            Ok(Parsed::Run {
+                command: Command::Apply { .. },
+                ..
+            })
+        ));
+        assert!(parsed(&["apply", "a.cardinal", "-o", "-"]).is_err());
     }
 }

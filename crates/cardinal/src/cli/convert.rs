@@ -191,7 +191,7 @@ fn stem(input: &str) -> String {
         .unwrap_or_default()
 }
 
-fn parse_failure(errors: &[ParseError], json: bool) -> Failure {
+pub(super) fn parse_failure(errors: &[ParseError], json: bool) -> Failure {
     let mut failure = Failure::new(
         ErrorCode::Parse,
         tr!("cli.error.parse", count = errors.len()),
