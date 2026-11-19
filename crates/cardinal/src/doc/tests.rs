@@ -70,6 +70,23 @@ fn a_conflict_keeps_my_value_and_taking_the_disk_side_swaps_it() {
 }
 
 #[test]
+fn a_conflict_lists_its_place_for_the_host_notice() {
+    let mut doc = opened();
+    let mut theirs = doc.project();
+    theirs.models[0]
+        .diagram
+        .elements
+        .retain(|e| e.id != ElementId(1));
+    doc.edit("rename", |d| d.elements[0].text = "A-mine".into());
+    doc.merge_disk("merge", theirs);
+    let notices = cardinal_core::bridge::conflict_notices(&doc.conflicts.as_ref().unwrap().places);
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].kind, "deleted-vs-changed");
+    assert_eq!(notices[0].id, Some(1));
+    assert_eq!(doc.diagram.elements[0].text, "A-mine");
+}
+
+#[test]
 fn a_merge_equal_to_the_file_leaves_the_document_clean() {
     let mut doc = opened();
     let mut theirs = doc.project();

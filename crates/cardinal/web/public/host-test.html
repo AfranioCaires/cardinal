@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cardinal host bridge test</title>
+<style>
+  body { margin: 0; display: grid; grid-template-columns: 1fr 360px; height: 100vh; font: 13px system-ui, sans-serif; }
+  iframe { width: 100%; height: 100%; border: 0; }
+  aside { display: flex; flex-direction: column; border-left: 1px solid #8884; min-height: 0; }
+  #tools { padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  #log { flex: 1; margin: 0; padding: 8px; overflow: auto; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+  .bad { color: #c33; }
+</style>
+</head>
+<body>
+<!-- Simulated host page: stands in for the Hades panel. Same sandbox as the real embedding. -->
+<iframe id="editor" sandbox="allow-scripts" src="./index.html?host=1"></iframe>
+<aside>
+  <div id="tools">
+    <button id="load">load</button>
+    <button id="readonly">toggle read-only</button>
+    <button id="svg">export svg</button>
+    <button id="png">export png</button>
+    <button id="reject">reject next save</button>
+    <button id="external">external change</button>
+  </div>
+  <pre id="log"></pre>
+</aside>
+<script>
+const frame = document.getElementById("editor");
+const log = document.getElementById("log");
+const params = new URLSearchParams(location.search);
+let rev = 1;
+let current = new TextEncoder().encode(
+  JSON.stringify({ format: "cardinal", version: 2, project: { name: "Host test", models: [] } }));
+let rejectNext = false;
+let readOnly = false;
+
+function note(text, bad) {
+  const line = document.createElement("span");
+  line.textContent = text + "\n";
+  if (bad) line.className = "bad";
+  log.append(line);
+  log.scrollTop = log.scrollHeight;
+  document.title = "Cardinal host bridge test";
+  window.events = (window.events || []).concat(text);
+}
+
+function send(message, bytes) {
+  const body = { cardinal: 1, ...message };
+  const transfer = [];
+  if (bytes) { body.bytes = bytes.slice().buffer; transfer.push(body.bytes); }
+  frame.contentWindow.postMessage(body, "*", transfer);
+  note("-> " + message.type);
+}
+
+function load() { send({ type: "load", rev: "r" + rev, readOnly }, current); }
+
+window.addEventListener("message", (event) => {
+  if (event.source !== frame.contentWindow) return;
+  const m = event.data;
+  if (!m || m.cardinal !== 1) return note("ignored: " + JSON.stringify(m), true);
+  const size = m.bytes ? " (" + m.bytes.byteLength + " bytes)" : "";
+  note("<- " + m.type + size + (m.baseRev ? " base=" + m.baseRev : "") + (m.error ? " error=" + m.error : ""));
+  if (m.type === "ready") load();
+  if (m.type === "save") {
+    if (rejectNext || m.baseRev !== "r" + rev) {
+      rejectNext = false;
+      send({ type: "save-rejected", currentRev: "r" + rev });
+      send({ type: "external-change", rev: "r" + rev }, current);
+    } else {
+      current = new Uint8Array(m.bytes);
+      rev++;
+      send({ type: "saved", rev: "r" + rev });
+    }
+  }
+  if (m.type === "export-result" && m.bytes) window.lastExport = { format: m.format, bytes: m.bytes.byteLength };
+});
+
+document.getElementById("load").addEventListener("click", load);
+document.getElementById("readonly").addEventListener("click", () => {
+  readOnly = !readOnly;
+  send({ type: "set-readonly", value: readOnly });
+});
+document.getElementById("svg").addEventListener("click", () => send({ type: "request-export", id: "svg" + Date.now(), format: "svg" }));
+document.getElementById("png").addEventListener("click", () => send({ type: "request-export", id: "png" + Date.now(), format: "png", scale: 2 }));
+document.getElementById("reject").addEventListener("click", () => { rejectNext = true; note("next save will be rejected"); });
+document.getElementById("external").addEventListener("click", () => { rev++; send({ type: "external-change", rev: "r" + rev }, current); });
+</script>
+</body>
+</html>
