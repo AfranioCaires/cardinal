@@ -5,6 +5,8 @@
 //! I/O or parse error, 2 incorrect usage, 3 file format newer than supported.
 
 mod args;
+mod describe;
+mod load;
 mod output;
 
 use std::path::Path;
@@ -42,6 +44,11 @@ fn execute(command: Command, json: bool) -> Result<Output, Failure> {
             text: "ok".into(),
             json: json!({ "ok": true }),
         }),
+        Command::Describe {
+            input,
+            from,
+            diagram,
+        } => describe::run(&input, from.as_deref(), diagram, json),
         Command::Export {
             format,
             input,

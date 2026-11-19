@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 /// Stable machine-readable name of a failure. Never translated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCode {
+    /// The file is a newer Cardinal format than this build reads.
+    Format,
     /// A file could not be read or written, or holds nothing usable.
     Io,
     /// The command line is malformed.
@@ -14,6 +16,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
+            ErrorCode::Format => "format",
             ErrorCode::Io => "io",
             ErrorCode::Usage => "usage",
         }
@@ -24,6 +27,7 @@ impl ErrorCode {
         match self {
             ErrorCode::Io => 1,
             ErrorCode::Usage => 2,
+            ErrorCode::Format => 3,
         }
     }
 }

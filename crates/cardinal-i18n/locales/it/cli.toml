@@ -1,2 +1,8 @@
 usage.unknown_option = "opzione sconosciuta {option}"
 usage.export_files = "uso: cardinal --png|--svg|--pdf <ingresso> <uscita> [--arrange]"
+usage.missing_value = "{option} richiede un valore"
+usage.bad_number = "{option} richiede un numero, ricevuto {value}"
+usage.describe = "uso: cardinal describe <file> [--from <formato>] [--diagram <n>] [--json]"
+usage.stdin_needs_from = "leggere lo standard input richiede --from <formato>"
+error.stdin = "impossibile leggere lo standard input: {error}"
+error.no_diagram = "il file non ha il diagramma {index} (ne ha {count})"

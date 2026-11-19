@@ -21,6 +21,11 @@ pub enum Command {
         output: String,
         arrange: bool,
     },
+    Describe {
+        input: String,
+        from: Option<String>,
+        diagram: Option<usize>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,20 +42,40 @@ pub struct UsageError {
     pub json: bool,
 }
 
-fn usage(message: String, json: bool) -> UsageError {
-    UsageError { message, json }
+fn usage(message: impl Into<String>, json: bool) -> UsageError {
+    UsageError {
+        message: message.into(),
+        json,
+    }
+}
+
+enum Mode {
+    Version,
+    Check,
+    Export(ExportFormat),
 }
 
 /// Parses `args`, the arguments after the program name.
 ///
 /// An argument that starts with `-` is an option and must be known; anything else is a positional. A command line
-/// with no option opens the window.
+/// that names no command opens the window.
 pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
     let json = args.iter().any(|a| a == "--json");
     let mut arrange = false;
     let mut mode: Option<Mode> = None;
+    let mut diagram: Option<usize> = None;
+    let mut from: Option<String> = None;
     let mut positional: Vec<&String> = Vec::new();
-    for arg in args {
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let mut value = |option: &str| {
+            rest.next().ok_or_else(|| {
+                usage(
+                    cardinal_i18n::tr!("cli.usage.missing_value", option = option),
+                    json,
+                )
+            })
+        };
         match arg.as_str() {
             "--json" => {}
             "--arrange" | "--organizar" => arrange = true,
@@ -59,6 +84,20 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             "--png" => mode = Some(Mode::Export(ExportFormat::Png)),
             "--svg" => mode = Some(Mode::Export(ExportFormat::Svg)),
             "--pdf" => mode = Some(Mode::Export(ExportFormat::Pdf)),
+            "--from" => from = Some(value("--from")?.clone()),
+            "--diagram" => {
+                let text = value("--diagram")?;
+                diagram = Some(text.parse().map_err(|_| {
+                    usage(
+                        cardinal_i18n::tr!(
+                            "cli.usage.bad_number",
+                            option = "--diagram",
+                            value = text
+                        ),
+                        json,
+                    )
+                })?);
+            }
             option if option.len() > 1 && option.starts_with('-') => {
                 return Err(usage(
                     cardinal_i18n::tr!("cli.usage.unknown_option", option = option),
@@ -68,32 +107,29 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             _ => positional.push(arg),
         }
     }
-    let command = match mode {
-        None => return Ok(Parsed::Gui),
-        Some(Mode::Version) => Command::Version,
-        Some(Mode::Check) => Command::Check,
-        Some(Mode::Export(format)) => {
-            let [input, output] = positional.as_slice() else {
-                return Err(usage(
-                    cardinal_i18n::tr!("cli.usage.export_files").to_string(),
-                    json,
-                ));
-            };
-            Command::Export {
-                format,
-                input: (*input).clone(),
-                output: (*output).clone(),
-                arrange,
-            }
+    let command = match (mode, positional.as_slice()) {
+        (Some(Mode::Version), _) => Command::Version,
+        (Some(Mode::Check), _) => Command::Check,
+        (Some(Mode::Export(format)), [input, output]) => Command::Export {
+            format,
+            input: (*input).clone(),
+            output: (*output).clone(),
+            arrange,
+        },
+        (Some(Mode::Export(_)), _) => {
+            return Err(usage(cardinal_i18n::tr!("cli.usage.export_files"), json))
         }
+        (None, [name, rest @ ..]) if name.as_str() == "describe" => match rest {
+            [input] => Command::Describe {
+                input: (*input).clone(),
+                from,
+                diagram,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.describe"), json)),
+        },
+        (None, _) => return Ok(Parsed::Gui),
     };
     Ok(Parsed::Run { command, json })
-}
-
-enum Mode {
-    Version,
-    Check,
-    Export(ExportFormat),
 }
 
 #[cfg(test)]
@@ -209,5 +245,44 @@ mod tests {
     #[test]
     fn a_lone_dash_is_a_positional() {
         assert_eq!(parsed(&["-"]), Ok(Parsed::Gui));
+    }
+
+    #[test]
+    fn describe_takes_a_file_a_diagram_index_and_a_source_format() {
+        assert_eq!(
+            parsed(&["describe", "a.cardinal", "--diagram", "2", "--json"]),
+            Ok(Parsed::Run {
+                command: Command::Describe {
+                    input: "a.cardinal".into(),
+                    from: None,
+                    diagram: Some(2),
+                },
+                json: true
+            })
+        );
+        assert!(matches!(
+            parsed(&["describe", "-", "--from", "cardinal"]),
+            Ok(Parsed::Run {
+                command: Command::Describe { from: Some(_), .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn describe_without_exactly_one_input_is_a_usage_error() {
+        assert!(parsed(&["describe"]).is_err());
+        assert!(parsed(&["describe", "a", "b"]).is_err());
+    }
+
+    #[test]
+    fn an_option_missing_its_value_is_a_usage_error() {
+        assert!(parsed(&["describe", "a.cardinal", "--diagram"]).is_err());
+    }
+
+    #[test]
+    fn a_diagram_index_that_is_not_a_number_is_a_usage_error() {
+        let error = parsed(&["describe", "a.cardinal", "--diagram", "x"]).expect_err("bad index");
+        assert!(error.message.contains('x'));
     }
 }
