@@ -70,6 +70,8 @@ pub struct Document {
     pub imported: Option<ImportOrigin>,
     /// True when there are changes not yet saved to `path`.
     pub dirty: bool,
+    /// Refuses edits made through [`Document::edit`] and its siblings; set when a host page locks the document.
+    pub read_only: bool,
     pub history: History,
     pub selection: Vec<ElementId>,
     /// Id of the saved view that filters the canvas to a subset of elements, or `None` to show everything.
@@ -124,6 +126,7 @@ impl Document {
             source: None,
             imported: None,
             dirty: false,
+            read_only: false,
             history: History::new(UNDO_DEPTH),
             selection: Vec::new(),
             view: None,
@@ -165,6 +168,9 @@ impl Document {
 
     /// Applies `change` to the project itself (for example renaming or reordering models) and marks the document changed. Does not record undo history.
     pub fn edit_project(&mut self, change: impl FnOnce(&mut Project)) {
+        if self.read_only {
+            return;
+        }
         change(&mut self.project);
         self.touch();
     }
@@ -284,6 +290,12 @@ impl Document {
         self.base = project.clone();
         self.conflicts = None;
         self.replace_content(label, project, false);
+    }
+
+    /// The project as last read from or written to the file.
+    #[cfg(target_family = "wasm")]
+    pub fn base(&self) -> &Project {
+        &self.base
     }
 
     /// Records `project` as what the file on disk holds, after the app wrote it.
@@ -419,6 +431,9 @@ impl Document {
 
     /// Records `label` as an undo step, applies `change` to the diagram and marks the document changed.
     pub fn edit(&mut self, label: &str, change: impl FnOnce(&mut Diagram)) {
+        if self.read_only {
+            return;
+        }
         self.history.record(label, &self.diagram);
         change(&mut self.diagram);
         self.touch();
@@ -433,6 +448,9 @@ impl Document {
 
     /// Replaces the diagram with `next`, an edited copy, as one undo step named `label`, without copying it again.
     pub fn commit(&mut self, label: &str, next: Diagram) {
+        if self.read_only {
+            return;
+        }
         let before = std::mem::replace(&mut self.diagram, next);
         self.history.record_owned(label, before);
         self.touch();
@@ -443,6 +461,9 @@ impl Document {
     ///
     /// Used for continuous input such as typing or dragging a slider, so one gesture undoes in one go.
     pub fn edit_coalesced(&mut self, key: &str, label: &str, change: impl FnOnce(&mut Diagram)) {
+        if self.read_only {
+            return;
+        }
         let fresh =
             !matches!(&self.last_edit, Some((k, t)) if k == key && t.elapsed().as_secs_f32() < 2.0);
         if fresh {

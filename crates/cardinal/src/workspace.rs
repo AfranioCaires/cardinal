@@ -14,6 +14,9 @@ pub mod actions;
 pub mod editing;
 pub mod exports;
 pub mod files;
+/// The editor embedded in a host page: file in, save and export out.
+#[cfg(target_family = "wasm")]
+mod host;
 pub mod imports;
 /// Links on elements: following them and pointing them at other diagrams.
 pub mod links;
@@ -247,6 +250,8 @@ pub struct Workspace {
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
     pub clipboard_cache: Option<String>,
+    #[cfg(target_family = "wasm")]
+    host: Option<host::Host>,
     pub _subs: Vec<Subscription>,
 }
 
@@ -480,8 +485,12 @@ impl Workspace {
             start_tab: Default::default(),
             last_autosave: None,
             clipboard_cache: None,
+            #[cfg(target_family = "wasm")]
+            host: crate::web::bridge::hosted().then(host::Host::default),
             _subs: Vec::new(),
         };
+        #[cfg(target_family = "wasm")]
+        ws.start_host(cx);
         for file in files {
             ws.open_path(&file, cx);
         }

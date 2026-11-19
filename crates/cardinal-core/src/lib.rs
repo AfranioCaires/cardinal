@@ -29,6 +29,8 @@
 
 /// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
 pub mod bpmn;
+/// The `postMessage` protocol between a host page and the embedded web editor.
+pub mod bridge;
 /// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
 pub mod c4;
 /// Value codecs shared by the import and export crates: escaping, numbers, unique names and protocol keys.
