@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use web_time::Instant;
 
-use cardinal_core::disk::DiskWatch;
+use cardinal_core::disk::{DiskWatch, WriteBack};
 use cardinal_core::history::History;
 #[cfg(any(test, target_family = "wasm"))]
 use cardinal_core::merge::Conflict;
@@ -99,6 +99,8 @@ pub struct Document {
     pub autosaved_rev: u64,
     /// How `path` on disk relates to what the document shows; drives reloading when another program rewrites it.
     pub disk: DiskWatch,
+    /// Debounce of the writes of edits to `path`.
+    pub write_back: WriteBack,
     /// The project as last read from or written to `path`: the common ancestor of a merge with the file.
     base: Project,
     /// Conflicts of the last merge with the file, until the user chooses a side or saves.
@@ -145,6 +147,7 @@ impl Document {
             rev: 0,
             autosaved_rev: 0,
             disk: DiskWatch::default(),
+            write_back: WriteBack::default(),
             conflicts: None,
             parked: HashMap::new(),
         }

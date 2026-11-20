@@ -542,6 +542,8 @@ impl Workspace {
         let inactive = cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.space_down = false;
+                #[cfg(not(target_family = "wasm"))]
+                this.write_back_tick(true, cx);
                 cx.notify();
             }
         });

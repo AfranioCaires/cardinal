@@ -215,6 +215,25 @@ impl Workspace {
                 }
             },
         );
+        let write_back = ui::toggle(
+            tokens,
+            "settings-write-back",
+            tr!("settings.write_back"),
+            !self.settings.write_back_off,
+            true,
+            {
+                let ws = cx.entity().downgrade();
+                move |_, _, cx| {
+                    if let Some(ws) = ws.upgrade() {
+                        ws.update(cx, |w, cx| {
+                            w.settings.write_back_off = !w.settings.write_back_off;
+                            w.settings.save();
+                            cx.notify();
+                        });
+                    }
+                }
+            },
+        );
         let labels: Vec<String> = INTERVALS.iter().map(|s| interval_label(*s)).collect();
         let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         let every = self.settings.autosave_interval();
@@ -234,6 +253,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(18.0))
+            .child(switches(tr!("settings.saving"), vec![write_back]))
             .child(switches(tr!("settings.recovery"), vec![toggle]))
             .when(on, |d| {
                 d.child(field(

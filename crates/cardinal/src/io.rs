@@ -171,6 +171,9 @@ pub struct Settings {
     /// Seconds between autosaves; 0 uses [`DEFAULT_AUTOSAVE_SECS`].
     #[serde(default, skip_serializing_if = "is_zero")]
     pub autosave_secs: u32,
+    /// True when the user turned off writing edits to `.cardinal` files by themselves.
+    #[serde(default)]
+    pub write_back_off: bool,
 }
 
 /// Autosave interval used until the user picks another.

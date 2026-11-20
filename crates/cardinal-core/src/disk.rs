@@ -73,6 +73,11 @@ impl DiskWatch {
         self.stale
     }
 
+    /// Whether `seen`, the file's stamp now, is the one the app last wrote or read: nothing foreign is waiting to be absorbed.
+    pub fn knows(&self, seen: Option<Stamp>) -> bool {
+        self.known == seen
+    }
+
     /// Marks the file as changed and remembers `stamp`, so the same content is not reported again.
     pub fn settled(&mut self, stamp: Stamp) {
         self.known = Some(stamp);
@@ -117,6 +122,45 @@ impl DiskWatch {
                 Poll::Idle
             }
         }
+    }
+}
+
+/// How long a document must go without edits before they are written to its file.
+pub const WRITE_BACK_MS: u64 = 800;
+
+/// Debounce for writing a document's edits back to its file.
+///
+/// The caller asks [`WriteBack::due`] on every tick with the document's revision; a write is due once the revision
+/// has stayed the same for [`WRITE_BACK_MS`], or at once when forced (the window lost focus).
+#[derive(Clone, Debug, Default)]
+pub struct WriteBack {
+    /// The revision last seen and the time (ms) it was first seen.
+    seen: Option<(u64, u64)>,
+    /// The revision last handed to the writer, whether or not the write worked, so a failure is not retried in a loop.
+    attempted: Option<u64>,
+}
+
+impl WriteBack {
+    /// Whether the document at `rev` should be written now.
+    pub fn due(&mut self, rev: u64, dirty: bool, now_ms: u64, force: bool) -> bool {
+        if !dirty || self.attempted == Some(rev) {
+            self.seen = None;
+            return false;
+        }
+        let since = match self.seen {
+            Some((seen, since)) if seen == rev => since,
+            _ => {
+                self.seen = Some((rev, now_ms));
+                now_ms
+            }
+        };
+        force || now_ms.saturating_sub(since) >= WRITE_BACK_MS
+    }
+
+    /// Records that revision `rev` was handed to the writer.
+    pub fn attempted(&mut self, rev: u64) {
+        self.attempted = Some(rev);
+        self.seen = None;
     }
 }
 
@@ -246,5 +290,53 @@ mod tests {
         assert_eq!(decide(true, false, true), Action::Wait);
         assert_eq!(decide(true, true, false), Action::Reload);
         assert_eq!(decide(true, true, true), Action::Merge);
+    }
+
+    #[test]
+    fn write_back_waits_for_a_quiet_interval() {
+        let mut write = WriteBack::default();
+        assert!(!write.due(1, true, 0, false));
+        assert!(!write.due(1, true, WRITE_BACK_MS - 1, false));
+        assert!(write.due(1, true, WRITE_BACK_MS, false));
+    }
+
+    #[test]
+    fn write_back_restarts_on_every_edit() {
+        let mut write = WriteBack::default();
+        assert!(!write.due(1, true, 0, false));
+        assert!(!write.due(2, true, 500, false));
+        assert!(!write.due(2, true, 500 + WRITE_BACK_MS - 1, false));
+        assert!(write.due(2, true, 500 + WRITE_BACK_MS, false));
+    }
+
+    #[test]
+    fn write_back_is_immediate_when_forced() {
+        let mut write = WriteBack::default();
+        assert!(write.due(1, true, 0, true));
+    }
+
+    #[test]
+    fn write_back_skips_a_clean_document() {
+        let mut write = WriteBack::default();
+        assert!(!write.due(1, false, 0, true));
+        assert!(!write.due(1, false, WRITE_BACK_MS, false));
+    }
+
+    #[test]
+    fn write_back_does_not_retry_a_revision_it_already_tried() {
+        let mut write = WriteBack::default();
+        assert!(write.due(3, true, 0, true));
+        write.attempted(3);
+        assert!(!write.due(3, true, 10 * WRITE_BACK_MS, true));
+        assert!(write.due(4, true, 10 * WRITE_BACK_MS, true));
+    }
+
+    #[test]
+    fn a_foreign_write_is_not_known_until_absorbed() {
+        let mut watch = synced(10, 1);
+        assert!(watch.knows(Some(stamp(10, 1))));
+        assert!(!watch.knows(Some(stamp(12, 5))));
+        watch.synced(Some(stamp(12, 5)));
+        assert!(watch.knows(Some(stamp(12, 5))));
     }
 }

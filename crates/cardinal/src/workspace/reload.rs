@@ -54,6 +54,49 @@ impl Workspace {
         if settled.iter().any(|id| Some(*id) == active_id) {
             self.react_to_stale(true, cx);
         }
+        self.write_back_tick(false, cx);
+    }
+
+    /// Writes the edits of every `.cardinal` tab to its file once they have settled, or at once when `force`.
+    ///
+    /// The write is the app's own: [`io::save`] records the new stamp, so the next poll sees nothing foreign and no
+    /// reload follows. A file that another program changed and the tab has not absorbed yet is left alone.
+    pub(super) fn write_back_tick(&mut self, force: bool, cx: &mut Context<Self>) {
+        if let Some(error) = self.write_back_docs(force) {
+            self.say(error, Tone::Error);
+            cx.notify();
+        }
+    }
+
+    /// Does the work of [`Workspace::write_back_tick`] and returns the first error, translated.
+    pub(super) fn write_back_docs(&mut self, force: bool) -> Option<String> {
+        if self.settings.write_back_off {
+            return None;
+        }
+        let now = now_ms();
+        let mut failure = None;
+        for doc in &mut self.docs {
+            let Some(path) = doc.path.clone() else {
+                continue;
+            };
+            let is_cardinal = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(cardinal_core::format::EXTENSION));
+            if !is_cardinal || doc.conflicts.is_some() || doc.disk.stale() {
+                continue;
+            }
+            if !doc.write_back.due(doc.rev, doc.dirty, now, force) {
+                continue;
+            }
+            if !doc.disk.knows(io::stamp(&path)) {
+                continue;
+            }
+            doc.write_back.attempted(doc.rev);
+            if let Err(error) = io::save(doc, &path) {
+                failure.get_or_insert_with(|| format!("{error:#}"));
+            }
+        }
+        failure
     }
 
     /// Acts on the active tab's stale file: reloads it when it is clean, and otherwise merges it with the unsaved edits.
