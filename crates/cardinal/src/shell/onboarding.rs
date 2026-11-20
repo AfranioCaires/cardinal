@@ -12,7 +12,7 @@ use crate::commands::Cmd;
 use crate::io::Background;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
-use crate::workspace::{Tone, Workspace};
+use crate::workspace::{Tone, Workspace, NARROW_W, SHORT_H};
 
 /// The choices of each preference screen: mode and accent, background and rail.
 mod choices;
@@ -62,6 +62,15 @@ impl Step {
             Step::Canvas => tr!("onboarding.canvas.subtitle"),
         }
     }
+}
+
+/// How much room the window leaves the setup.
+#[derive(Clone, Copy)]
+struct Fit {
+    /// Too narrow for the live window beside the choices.
+    narrow: bool,
+    /// Too short for the usual spacing.
+    short: bool,
 }
 
 /// How long a screen takes to fade in.
@@ -202,18 +211,24 @@ impl Workspace {
         &self,
         step: Step,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let size = window.viewport_size();
+        let fit = Fit {
+            narrow: f32::from(size.width) < NARROW_W,
+            short: f32::from(size.height) < SHORT_H,
+        };
         let body = match step {
-            Step::Welcome => self.onboarding_welcome(tokens, cx),
+            Step::Welcome => self.onboarding_welcome(tokens, fit.short, cx),
             Step::Language => {
-                self.onboarding_screen(step, self.onboarding_language(tokens, cx), tokens, cx)
+                self.onboarding_screen(step, self.onboarding_language(tokens, cx), tokens, fit, cx)
             }
             Step::Look => {
-                self.onboarding_screen(step, self.onboarding_look(tokens, cx), tokens, cx)
+                self.onboarding_screen(step, self.onboarding_look(tokens, cx), tokens, fit, cx)
             }
             Step::Canvas => {
-                self.onboarding_screen(step, self.onboarding_canvas(tokens, cx), tokens, cx)
+                self.onboarding_screen(step, self.onboarding_canvas(tokens, cx), tokens, fit, cx)
             }
         };
         let done = step.index() as f32 / Step::ALL.len() as f32;
@@ -262,6 +277,7 @@ impl Workspace {
         step: Step,
         options: AnyElement,
         tokens: &Tokens,
+        fit: Fit,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let last = step.next().is_none();
@@ -296,7 +312,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .text_size(px(22.0))
+                    .text_size(px(if fit.short { 17.0 } else { 22.0 }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(step.title()),
             )
@@ -306,27 +322,50 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(step.subtitle()),
             )
-            .child(div().pt(px(18.0)).child(options))
+            .child(
+                div()
+                    .pt(px(if fit.short { 10.0 } else { 18.0 }))
+                    .child(options),
+            )
             .with_animation(
                 SharedString::from(format!("onboarding-enter-{step:?}")),
                 Animation::new(ENTER).with_easing(ease_out_quint()),
                 |d, p| d.opacity(p).relative().top(px((1.0 - p) * 8.0)),
             );
+        let (pad_x, pad_top, pad_bottom) = if fit.short {
+            (20.0, 14.0, 10.0)
+        } else {
+            (32.0, 36.0, 28.0)
+        };
         let side = div()
-            .w(px(360.0))
+            .when(!fit.narrow, |d| d.w(px(360.0)).flex_none())
+            .when(fit.narrow, |d| d.flex_1().min_w(px(0.0)))
             .h_full()
-            .flex_none()
             .flex()
             .flex_col()
-            .px(px(32.0))
-            .pt(px(36.0))
-            .pb(px(28.0))
+            .px(px(pad_x))
+            .pt(px(pad_top))
+            .pb(px(pad_bottom))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
-            .child(question)
-            .child(div().flex_1().min_h(px(16.0)))
-            .child(div().flex().justify_between().child(back).child(next));
+            .child(
+                div()
+                    .id("onboarding-scroll")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .child(question),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .pt(px(10.0))
+                    .flex()
+                    .justify_between()
+                    .child(back)
+                    .child(next),
+            );
         let stage = div()
             .flex_1()
             .h_full()
@@ -346,7 +385,7 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .child(side)
-            .child(stage)
+            .when(!fit.narrow, |d| d.child(stage))
             .into_any_element()
     }
 

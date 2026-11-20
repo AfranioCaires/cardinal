@@ -90,9 +90,11 @@ impl Workspace {
     pub fn render_palette(
         &mut self,
         tokens: &Tokens,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let height = f32::from(window.viewport_size().height);
+        let top = (height * 0.12).clamp(8.0, 72.0);
         let items = self.filtered(cx);
         let sel = self
             .palette
@@ -152,7 +154,7 @@ impl Workspace {
             .flex()
             .items_start()
             .justify_center()
-            .pt(px(72.0))
+            .pt(px(top))
             .bg(if tokens.dark {
                 gpui::hsla(0.0, 0.0, 0.0, 0.35)
             } else {
@@ -170,7 +172,8 @@ impl Workspace {
                 div()
                     .id("palette")
                     .w(px(560.0))
-                    .max_h(px(480.0))
+                    .max_w_full()
+                    .max_h(px((height - top - 8.0).clamp(120.0, 480.0)))
                     .flex()
                     .flex_col()
                     .bg(tokens.raised)
