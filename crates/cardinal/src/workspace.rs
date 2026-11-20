@@ -414,12 +414,23 @@ pub(crate) fn os_dark(window: &Window) -> bool {
     )
 }
 
+/// Whether the first-run onboarding covers the window.
+/// The editor embedded in a host page (`?host=1`) never shows it: its sandbox has no `localStorage`, so `onboarded` could
+/// not persist and the welcome screen would come back over the diagram on every load.
+fn show_onboarding(settings: &Settings) -> bool {
+    #[cfg(target_family = "wasm")]
+    if crate::web::bridge::hosted() {
+        return false;
+    }
+    !settings.onboarded
+}
+
 impl Workspace {
     /// Builds the workspace for a new window.
     /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
-        let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Welcome);
+        let first_run = show_onboarding(&settings).then_some(crate::shell::onboarding::Step::Welcome);
         cardinal_i18n::set_language(
             settings
                 .language
@@ -638,5 +649,18 @@ impl Workspace {
             return Screen::Start;
         }
         Screen::Editor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn onboarding_shows_only_until_settings_say_onboarded() {
+        let mut settings = Settings::default();
+        assert!(show_onboarding(&settings));
+        settings.onboarded = true;
+        assert!(!show_onboarding(&settings));
     }
 }
