@@ -1,4 +1,5 @@
 use super::*;
+use cardinal_core::disk::{decide, Action};
 use cardinal_core::geom::Rect;
 use cardinal_core::model::ElementKind;
 
@@ -93,5 +94,99 @@ fn a_merge_equal_to_the_file_leaves_the_document_clean() {
     rename(&mut theirs, 1, "A2");
     doc.edit("rename", |d| d.elements[0].text = "A2".into());
     doc.merge_disk("merge", theirs);
+    assert!(!doc.dirty);
+}
+
+/// Mirrors what the embedded editor does on `external-change`, which only builds for the web: the file's text is read,
+/// `decide` picks the merge for a document with unsaved edits, and the conflicts become the `merge-notice` list.
+fn external_change(doc: &mut Document, file_text: &str) -> Vec<(&'static str, Option<u32>)> {
+    let theirs = cardinal_core::format::read(file_text).unwrap();
+    assert_eq!(decide(true, true, doc.dirty), Action::Merge);
+    doc.merge_disk("merge", theirs);
+    let notices = doc
+        .conflicts
+        .as_ref()
+        .map(|conflicts| cardinal_core::bridge::conflict_notices(&conflicts.places))
+        .unwrap_or_default();
+    notices
+        .into_iter()
+        .map(|notice| (notice.kind, notice.id))
+        .collect()
+}
+
+fn with_four_entities() -> Document {
+    let mut diagram = Diagram::new(DiagramKind::Conceptual, "d");
+    for name in ["A", "B", "C", "D"] {
+        diagram.add(ElementKind::Entity, rect(), name);
+    }
+    Document::new(1, diagram)
+}
+
+fn text_of(doc: &Document, id: u32) -> Option<&str> {
+    doc.diagram
+        .elements
+        .iter()
+        .find(|e| e.id == ElementId(id))
+        .map(|e| e.text.as_str())
+}
+
+#[test]
+fn an_agent_rewrite_arriving_over_unsaved_edits_keeps_the_user_text_and_reports_each_conflict() {
+    let mut doc = with_four_entities();
+    let mut agent_file = doc.project();
+    rename(&mut agent_file, 2, "B-agent");
+    rename(&mut agent_file, 3, "C-agent");
+    rename(&mut agent_file, 4, "D-agent");
+    let agent_text = cardinal_core::format::write(&agent_file).unwrap();
+
+    doc.edit("edit", |d| {
+        d.elements[0].text = "A-user".into();
+        d.elements[2].text = "C-user".into();
+        d.elements.retain(|e| e.id != ElementId(4));
+    });
+    let notices = external_change(&mut doc, &agent_text);
+
+    assert_eq!(text_of(&doc, 1), Some("A-user"));
+    assert_eq!(text_of(&doc, 2), Some("B-agent"));
+    assert_eq!(text_of(&doc, 3), Some("C-user"));
+    assert_eq!(text_of(&doc, 4), Some("D-agent"));
+    assert_eq!(
+        notices,
+        [("both-changed", Some(3)), ("deleted-vs-changed", Some(4))]
+    );
+    assert!(doc.dirty);
+    assert_eq!(doc.base, agent_file);
+}
+
+#[test]
+fn an_agent_edit_to_a_different_element_merges_without_a_notice() {
+    let mut doc = with_four_entities();
+    let mut agent_file = doc.project();
+    rename(&mut agent_file, 2, "B-agent");
+    let agent_text = cardinal_core::format::write(&agent_file).unwrap();
+
+    doc.edit("edit", |d| d.elements[0].text = "A-user".into());
+    let notices = external_change(&mut doc, &agent_text);
+
+    assert!(notices.is_empty());
+    assert!(doc.conflicts.is_none());
+    assert_eq!(text_of(&doc, 1), Some("A-user"));
+    assert_eq!(text_of(&doc, 2), Some("B-agent"));
+    assert!(doc.dirty);
+}
+
+#[test]
+fn the_user_can_still_take_the_agent_side_after_the_notice() {
+    let mut doc = with_four_entities();
+    let mut agent_file = doc.project();
+    rename(&mut agent_file, 3, "C-agent");
+    let agent_text = cardinal_core::format::write(&agent_file).unwrap();
+
+    doc.edit("edit", |d| d.elements[2].text = "C-user".into());
+    external_change(&mut doc, &agent_text);
+    assert_eq!(text_of(&doc, 3), Some("C-user"));
+    doc.take_disk_side("use disk");
+
+    assert_eq!(text_of(&doc, 3), Some("C-agent"));
     assert!(!doc.dirty);
 }
