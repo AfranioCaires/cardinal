@@ -1,6 +1,9 @@
 //! The editor as the host page sees it: a single document opened by `load`, saved through `save`, and rendered to
 //! images on `request-export`.
 //!
+//! The preferences live in the host page, whose sandbox leaves the editor without `localStorage`: the host hands them
+//! over in `settings` (or in `load`) and the editor reports every change in `settings-changed`.
+//!
 //! A timer drains what [`crate::web::bridge`] queued and watches the document. The first edit after a save is
 //! announced with `dirty`; a save goes out 800 ms after the last edit, or at once when the page loses focus. Only one
 //! save is in flight: the next waits for `saved` or `save-rejected`.
@@ -13,12 +16,21 @@ use cardinal_core::format;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
 
+use crate::io::Settings;
+use crate::store;
+use crate::theme;
+
 use crate::render::export::{png_with, svg_with, ImageOptions};
 
 const TICK: Duration = Duration::from_millis(100);
 
 /// How long the document must stay still before it is saved.
 const SAVE_QUIET: Duration = Duration::from_millis(800);
+
+/// How long the preferences must stay still before they go to the host.
+const SETTINGS_QUIET: Duration = Duration::from_millis(400);
+
+const SETTINGS_KEY: &str = "settings.json";
 
 const LARGEST_SCALE: f32 = 8.0;
 
@@ -28,9 +40,24 @@ struct Saving {
     doc_rev: u64,
 }
 
+/// Where the preferences stand between the editor and the host.
+#[derive(Default)]
+struct Prefs {
+    /// The host's stored preferences were adopted; the later ones of the session are ignored.
+    adopted: bool,
+    /// The text in the store at the last tick, to notice a change.
+    seen: Option<String>,
+    seen_at: Option<Instant>,
+    /// The text the host already holds.
+    sent: Option<String>,
+    /// The page lost focus: changes go out without waiting for the quiet.
+    flush: bool,
+}
+
 /// State of the embedded editor.
 #[derive(Default)]
 pub(super) struct Host {
+    prefs: Prefs,
     ready_sent: bool,
     /// Revision of the file the document is based on, as the host named it.
     base_rev: String,
@@ -46,22 +73,25 @@ pub(super) struct Host {
 
 impl Workspace {
     /// Starts talking to the host page when the app was opened with `?host=1`.
-    pub(super) fn start_host(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_host(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.host.is_none() {
             return;
         }
         self.recovered = 0;
         bridge::install();
-        cx.spawn(async move |this, cx| loop {
+        cx.spawn_in(window, async move |this, cx| loop {
             cx.background_executor().timer(TICK).await;
-            if this.update(cx, |this, cx| this.host_tick(cx)).is_err() {
+            if this
+                .update_in(cx, |this, window, cx| this.host_tick(window, cx))
+                .is_err()
+            {
                 break;
             }
         })
         .detach();
     }
 
-    fn host_tick(&mut self, cx: &mut Context<Self>) {
+    fn host_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = self.host.as_mut() else {
             return;
         };
@@ -77,16 +107,18 @@ impl Workspace {
         }
         for item in bridge::drain() {
             match item {
-                Inbound::Message(message, bytes) => self.host_receive(message, bytes, cx),
+                Inbound::Message(message, bytes) => self.host_receive(message, bytes, window, cx),
                 Inbound::Invalid(reason) => self.host_error("invalid-message", reason),
                 Inbound::Blur => {
                     if let Some(host) = self.host.as_mut() {
                         host.blurred = true;
+                        host.prefs.flush = true;
                     }
                 }
             }
         }
         self.host_watch(cx);
+        self.host_watch_settings();
     }
 
     fn host_error(&self, code: &str, message: String) {
@@ -99,12 +131,28 @@ impl Workspace {
         );
     }
 
-    fn host_receive(&mut self, message: ToEditor, bytes: Option<Vec<u8>>, cx: &mut Context<Self>) {
+    fn host_receive(
+        &mut self,
+        message: ToEditor,
+        bytes: Option<Vec<u8>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match message {
-            ToEditor::Load { rev, read_only } => match bytes {
-                Some(bytes) => self.host_load(bytes, rev, read_only, cx),
-                None => self.host_error("missing-bytes", "load without bytes".into()),
-            },
+            ToEditor::Load {
+                rev,
+                read_only,
+                settings,
+            } => {
+                if let Some(settings) = settings {
+                    self.host_adopt_settings(settings, window, cx);
+                }
+                match bytes {
+                    Some(bytes) => self.host_load(bytes, rev, read_only, cx),
+                    None => self.host_error("missing-bytes", "load without bytes".into()),
+                }
+            }
+            ToEditor::Settings { settings } => self.host_adopt_settings(settings, window, cx),
             ToEditor::SetReadonly { value } => {
                 if let Some(doc) = self.doc_mut() {
                     doc.read_only = value;
@@ -150,6 +198,7 @@ impl Workspace {
             *host = Host {
                 ready_sent: true,
                 base_rev: rev,
+                prefs: std::mem::take(&mut host.prefs),
                 ..Host::default()
             };
         }
@@ -215,6 +264,73 @@ impl Workspace {
         if host.saving.is_none() && !host.rejected && (quiet || host.blurred) {
             host.blurred = false;
             self.host_save();
+        }
+    }
+
+    /// Takes the host's stored preferences as the editor's own: language, theme and the rest apply at once, and the
+    /// first-run setup opens when they say it never ran. Only the first set of a session counts, so a later one cannot
+    /// undo what the user changed since.
+    fn host_adopt_settings(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(host) = self.host.as_mut() else {
+            return;
+        };
+        if host.prefs.adopted {
+            return;
+        }
+        host.prefs = Prefs {
+            adopted: true,
+            seen: Some(text.clone()),
+            sent: Some(text.clone()),
+            ..Prefs::default()
+        };
+        store::write(SETTINGS_KEY, &text);
+        self.settings = Settings::load();
+        cardinal_i18n::set_language(
+            self.settings
+                .language
+                .as_deref()
+                .unwrap_or_else(|| cardinal_i18n::system_language()),
+        );
+        let appearance = crate::themes::Appearance::from_settings(&self.settings);
+        let tokens = appearance.resolve(crate::workspace::os_dark(window));
+        theme::apply(&tokens, Some(window), cx);
+        self.theme = crate::workspace::Theme { appearance, tokens };
+        if !self.settings.onboarded {
+            self.open_onboarding(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Sends the preferences to the host once they have been still for a moment, or at once when the page loses focus.
+    fn host_watch_settings(&mut self) {
+        let current = store::read(SETTINGS_KEY);
+        let Some(host) = self.host.as_mut() else {
+            return;
+        };
+        let prefs = &mut host.prefs;
+        // Before the host's copy arrives the store only holds defaults, which must not replace it.
+        if !prefs.adopted {
+            return;
+        }
+        if current != prefs.seen {
+            prefs.seen = current;
+            prefs.seen_at = Some(Instant::now());
+        }
+        let Some(text) = prefs
+            .seen
+            .clone()
+            .filter(|text| prefs.sent.as_ref() != Some(text))
+        else {
+            prefs.flush = false;
+            return;
+        };
+        let quiet = prefs
+            .seen_at
+            .is_some_and(|at| at.elapsed() >= SETTINGS_QUIET);
+        if quiet || prefs.flush {
+            prefs.flush = false;
+            prefs.sent = Some(text.clone());
+            bridge::post(&FromEditor::SettingsChanged { settings: text }, None);
         }
     }
 

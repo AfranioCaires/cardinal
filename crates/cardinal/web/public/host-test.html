@@ -35,6 +35,8 @@ let current = new TextEncoder().encode(
   JSON.stringify({ format: "cardinal", version: 2, project: { name: "Host test", models: [] } }));
 let rejectNext = false;
 let readOnly = false;
+// The preferences the host keeps for the editor: "" until the editor reports the first change.
+let settings = params.get("settings") || "";
 
 function note(text, bad) {
   const line = document.createElement("span");
@@ -54,15 +56,16 @@ function send(message, bytes) {
   note("-> " + message.type);
 }
 
-function load() { send({ type: "load", rev: "r" + rev, readOnly }, current); }
+function load() { send({ type: "load", rev: "r" + rev, readOnly, settings }, current); }
 
 window.addEventListener("message", (event) => {
   if (event.source !== frame.contentWindow) return;
   const m = event.data;
   if (!m || m.cardinal !== 1) return note("ignored: " + JSON.stringify(m), true);
   const size = m.bytes ? " (" + m.bytes.byteLength + " bytes)" : "";
-  note("<- " + m.type + size + (m.baseRev ? " base=" + m.baseRev : "") + (m.error ? " error=" + m.error : ""));
+  note("<- " + m.type + size + (m.baseRev ? " base=" + m.baseRev : "") + (m.error ? " error=" + m.error : "") + (m.settings ? " settings=" + m.settings.length + " chars" : ""));
   if (m.type === "ready") load();
+  if (m.type === "settings-changed") { settings = m.settings; window.settings = settings; }
   if (m.type === "save") {
     if (rejectNext || m.baseRev !== "r" + rev) {
       rejectNext = false;

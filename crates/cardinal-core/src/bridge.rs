@@ -30,10 +30,23 @@ pub enum ToEditor {
         rev: String,
         #[serde(default, rename = "readOnly")]
         read_only: bool,
+        /// The stored preferences, adopted like [`ToEditor::Settings`] before the file opens; absent when the host
+        /// sends them separately or has none to say anything about.
+        #[serde(default)]
+        settings: Option<String>,
+    },
+    /// The preferences the host stored, as the JSON text the editor last sent in `settings-changed`; empty when the
+    /// host has none yet. Only the first one of a session is adopted.
+    Settings {
+        settings: String,
     },
     /// Another writer changed the file: `bytes` is its current content at `rev`.
-    ExternalChange { rev: String },
-    SetReadonly { value: bool },
+    ExternalChange {
+        rev: String,
+    },
+    SetReadonly {
+        value: bool,
+    },
     /// Renders model `diagram` (the active one when absent) at `scale` (1 when absent).
     RequestExport {
         id: String,
@@ -44,7 +57,9 @@ pub enum ToEditor {
         scale: Option<f32>,
     },
     /// The last `save` was written; the file is now at `rev`.
-    Saved { rev: String },
+    Saved {
+        rev: String,
+    },
     /// The last `save` was refused because the file is no longer at its `baseRev`.
     SaveRejected {
         #[serde(rename = "currentRev")]
@@ -77,6 +92,7 @@ pub fn parse(json: &str) -> Result<ToEditor, ParseError> {
     serde_json::from_value(value.clone()).map_err(|error| {
         let known = [
             "load",
+            "settings",
             "external-change",
             "set-readonly",
             "request-export",
@@ -123,11 +139,16 @@ pub fn conflict_notices(conflicts: &[Conflict]) -> Vec<ConflictNotice> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromEditor {
     /// The editor started; `format` is the highest file format version it reads.
-    Ready { app: String, format: u32 },
+    Ready {
+        app: String,
+        format: u32,
+    },
     /// There is an edit that was not saved.
     Dirty,
     /// Asks the host to write the file whose `bytes` come with it; `base_rev` is the revision the editor knows.
-    Save { base_rev: String },
+    Save {
+        base_rev: String,
+    },
     /// Answer to `request-export`: the image in `bytes`, or `error`.
     ExportResult {
         id: String,
@@ -135,8 +156,17 @@ pub enum FromEditor {
         error: Option<String>,
     },
     /// Conflicts of a merge that were decided in favor of the user.
-    MergeNotice { conflicts: Vec<ConflictNotice> },
-    Error { code: String, message: String },
+    MergeNotice {
+        conflicts: Vec<ConflictNotice>,
+    },
+    /// A preference changed: `settings` is the complete JSON text, for the host to keep as is.
+    SettingsChanged {
+        settings: String,
+    },
+    Error {
+        code: String,
+        message: String,
+    },
 }
 
 impl FromEditor {
@@ -157,6 +187,9 @@ impl FromEditor {
             }
             Self::MergeNotice { conflicts } => {
                 json!({ "type": "merge-notice", "conflicts": conflicts })
+            }
+            Self::SettingsChanged { settings } => {
+                json!({ "type": "settings-changed", "settings": settings })
             }
             Self::Error { code, message } => {
                 json!({ "type": "error", "code": code, "message": message })
@@ -180,12 +213,14 @@ mod tests {
 
     #[test]
     fn load_reads_rev_and_read_only() {
-        let message = parse(r#"{"cardinal":1,"type":"load","rev":"a1","readOnly":true,"bytes":{}}"#);
+        let message =
+            parse(r#"{"cardinal":1,"type":"load","rev":"a1","readOnly":true,"bytes":{}}"#);
         assert_eq!(
             message,
             Ok(ToEditor::Load {
                 rev: "a1".into(),
-                read_only: true
+                read_only: true,
+                settings: None
             })
         );
     }
@@ -197,8 +232,47 @@ mod tests {
             message,
             Ok(ToEditor::Load {
                 rev: "a1".into(),
-                read_only: false
+                read_only: false,
+                settings: None
             })
+        );
+    }
+
+    #[test]
+    fn load_can_carry_the_stored_settings() {
+        let message =
+            parse(r#"{"cardinal":1,"type":"load","rev":"a1","settings":"{\"onboarded\":true}"}"#);
+        assert_eq!(
+            message,
+            Ok(ToEditor::Load {
+                rev: "a1".into(),
+                read_only: false,
+                settings: Some(r#"{"onboarded":true}"#.into())
+            })
+        );
+    }
+
+    #[test]
+    fn settings_message_may_be_empty() {
+        assert_eq!(
+            parse(r#"{"cardinal":1,"type":"settings","settings":""}"#),
+            Ok(ToEditor::Settings {
+                settings: String::new()
+            })
+        );
+        assert!(matches!(
+            parse(r#"{"cardinal":1,"type":"settings"}"#),
+            Err(ParseError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn settings_changed_carries_the_json_text_whole() {
+        assert_eq!(
+            encoded(&FromEditor::SettingsChanged {
+                settings: r#"{"dark":true}"#.into()
+            }),
+            json!({ "cardinal": 1, "type": "settings-changed", "settings": r#"{"dark":true}"# })
         );
     }
 
@@ -249,7 +323,10 @@ mod tests {
 
     #[test]
     fn a_message_without_the_envelope_is_refused() {
-        assert_eq!(parse(r#"{"type":"saved","rev":"c3"}"#), Err(ParseError::Protocol));
+        assert_eq!(
+            parse(r#"{"type":"saved","rev":"c3"}"#),
+            Err(ParseError::Protocol)
+        );
         assert_eq!(
             parse(r#"{"cardinal":2,"type":"saved","rev":"c3"}"#),
             Err(ParseError::Protocol)
@@ -284,9 +361,14 @@ mod tests {
 
     #[test]
     fn save_and_dirty_carry_the_envelope() {
-        assert_eq!(encoded(&FromEditor::Dirty), json!({ "cardinal": 1, "type": "dirty" }));
         assert_eq!(
-            encoded(&FromEditor::Save { base_rev: "a1".into() }),
+            encoded(&FromEditor::Dirty),
+            json!({ "cardinal": 1, "type": "dirty" })
+        );
+        assert_eq!(
+            encoded(&FromEditor::Save {
+                base_rev: "a1".into()
+            }),
             json!({ "cardinal": 1, "type": "save", "baseRev": "a1" })
         );
     }
@@ -298,7 +380,10 @@ mod tests {
             format: ExportFormat::Svg,
             error: None,
         });
-        assert_eq!(ok, json!({ "cardinal": 1, "type": "export-result", "id": "x", "format": "svg" }));
+        assert_eq!(
+            ok,
+            json!({ "cardinal": 1, "type": "export-result", "id": "x", "format": "svg" })
+        );
         let failed = encoded(&FromEditor::ExportResult {
             id: "x".into(),
             format: ExportFormat::Png,

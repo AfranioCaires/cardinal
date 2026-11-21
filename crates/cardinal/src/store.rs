@@ -68,7 +68,21 @@ mod imp {
 
 #[cfg(target_family = "wasm")]
 mod imp {
+    use std::cell::RefCell;
+
     const PREFIX: &str = "cardinal/";
+
+    /// The one key the embedded editor keeps in memory: its sandbox has no `localStorage`, so the host page stores
+    /// the preferences and the editor hands them over through `settings-changed`.
+    const HOSTED_KEY: &str = "settings.json";
+
+    thread_local! {
+        static HOSTED_SETTINGS: RefCell<Option<String>> = const { RefCell::new(None) };
+    }
+
+    fn in_memory(name: &str) -> bool {
+        name == HOSTED_KEY && crate::web::bridge::hosted()
+    }
 
     fn storage() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
@@ -76,19 +90,26 @@ mod imp {
 
     /// Returns the stored text, or `None` if the key is missing or unreadable.
     pub fn read(name: &str) -> Option<String> {
+        if in_memory(name) {
+            return HOSTED_SETTINGS.with(|cell| cell.borrow().clone());
+        }
         storage()?.get_item(&format!("{PREFIX}{name}")).ok()?
     }
 
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
     pub fn write(name: &str, text: &str) {
-        if let Some(storage) = storage() {
+        if in_memory(name) {
+            HOSTED_SETTINGS.with(|cell| *cell.borrow_mut() = Some(text.to_string()));
+        } else if let Some(storage) = storage() {
             storage.set_item(&format!("{PREFIX}{name}"), text).ok();
         }
     }
 
     /// Deletes `name`; a missing key is not an error.
     pub fn remove(name: &str) {
-        if let Some(storage) = storage() {
+        if in_memory(name) {
+            HOSTED_SETTINGS.with(|cell| *cell.borrow_mut() = None);
+        } else if let Some(storage) = storage() {
             storage.remove_item(&format!("{PREFIX}{name}")).ok();
         }
     }
