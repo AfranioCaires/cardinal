@@ -34,6 +34,19 @@ pub fn diagrams(input: &str, from: Option<&str>, json: bool) -> Result<Vec<Entry
         .collect())
 }
 
+/// Where diagram `index`, numbered across every document like [`diagrams`] does, lives: the document and its position
+/// among that document's models. `counts` is the number of models of each document, in order.
+pub fn locate(counts: &[usize], index: usize) -> Option<(usize, usize)> {
+    let mut before = 0;
+    for (document, count) in counts.iter().enumerate() {
+        if index < before + count {
+            return Some((document, index - before));
+        }
+        before += count;
+    }
+    None
+}
+
 /// Opens `input` like [`diagrams`] but keeps each file's project whole.
 pub fn documents(
     input: &str,
@@ -128,6 +141,22 @@ mod tests {
     #[test]
     fn a_file_of_another_tool_is_never_too_new() {
         assert_eq!(newer_than_supported(br#"{"version":99}"#), None);
+    }
+
+    #[test]
+    fn a_diagram_number_runs_across_the_documents() {
+        let counts = [2, 1, 3];
+        assert_eq!(locate(&counts, 0), Some((0, 0)));
+        assert_eq!(locate(&counts, 1), Some((0, 1)));
+        assert_eq!(locate(&counts, 2), Some((1, 0)));
+        assert_eq!(locate(&counts, 5), Some((2, 2)));
+        assert_eq!(locate(&counts, 6), None);
+    }
+
+    #[test]
+    fn a_document_without_models_does_not_shift_the_numbers() {
+        assert_eq!(locate(&[0, 2], 0), Some((1, 0)));
+        assert_eq!(locate(&[], 0), None);
     }
 
     #[test]

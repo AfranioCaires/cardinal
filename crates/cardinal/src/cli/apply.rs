@@ -33,18 +33,35 @@ pub fn run(
         ));
     }
     let source = read_text(text, json)?;
-    let mut documents = load::documents(input, Some(from.unwrap_or("cardinal")), json)?;
+    let documents = load::documents(input, Some(from.unwrap_or("cardinal")), json)?;
     if documents.is_empty() {
         return Err(fail(ErrorCode::Io, tr!("files.empty", path = input)));
     }
-    let mut project = documents.swap_remove(0).project();
+    let projects: Vec<_> = documents
+        .iter()
+        .map(|document| document.project())
+        .collect();
+    let counts: Vec<usize> = projects
+        .iter()
+        .map(|project| project.models.len())
+        .collect();
     let index = diagram.unwrap_or(0);
-    let count = project.models.len();
-    let Some(model) = project.models.get_mut(index) else {
-        return Err(fail(
+    let no_diagram = || {
+        fail(
             ErrorCode::Io,
-            tr!("cli.error.no_diagram", index = index, count = count),
-        ));
+            tr!(
+                "cli.error.no_diagram",
+                index = index,
+                count = counts.iter().sum::<usize>()
+            ),
+        )
+    };
+    let (position, local) = load::locate(&counts, index).ok_or_else(no_diagram)?;
+    let Some(mut project) = projects.into_iter().nth(position) else {
+        return Err(no_diagram());
+    };
+    let Some(model) = project.models.get_mut(local) else {
+        return Err(no_diagram());
     };
     if !matches!(
         model.diagram.kind,
