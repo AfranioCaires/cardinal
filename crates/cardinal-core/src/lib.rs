@@ -29,6 +29,8 @@
 
 /// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
 pub mod bpmn;
+/// The `postMessage` protocol between a host page and the embedded web editor.
+pub mod bridge;
 /// C4 architecture diagrams: reading names, descriptions and technologies, and zooming into a system.
 pub mod c4;
 /// Value codecs shared by the import and export crates: escaping, numbers, unique names and protocol keys.
@@ -38,6 +40,8 @@ pub mod convert;
 pub mod dfd;
 /// Differences between two versions of a diagram, and undoing chosen ones.
 pub mod diff;
+/// Telling the app's own writes from another program's when an open file changes on disk.
+pub mod disk;
 pub mod edit;
 pub mod format;
 pub mod geom;
@@ -45,6 +49,8 @@ pub mod history;
 /// What each diagram kind means: its family, line presets, routing and how its trees branch.
 pub mod kinds;
 pub mod layout;
+/// Three-way merge of two versions of a project that share a base.
+pub mod merge;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;

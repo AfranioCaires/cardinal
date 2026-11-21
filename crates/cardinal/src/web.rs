@@ -2,6 +2,8 @@
 //!
 //! Files are handed to the user as downloads of an in-memory `Blob`; the MIME type is chosen from the file extension.
 
+pub mod bridge;
+
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};

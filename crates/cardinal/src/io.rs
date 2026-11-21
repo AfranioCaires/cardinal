@@ -171,6 +171,9 @@ pub struct Settings {
     /// Seconds between autosaves; 0 uses [`DEFAULT_AUTOSAVE_SECS`].
     #[serde(default, skip_serializing_if = "is_zero")]
     pub autosave_secs: u32,
+    /// True when the user turned off writing edits to `.cardinal` files by themselves.
+    #[serde(default)]
+    pub write_back_off: bool,
 }
 
 /// Autosave interval used until the user picks another.
@@ -233,6 +236,7 @@ pub fn open(path: &Path, next_id: &mut u64) -> Result<Vec<Document>> {
     } else {
         path
     };
+    let stamp = stamp(read_from);
     let bytes = std::fs::read(read_from).map_err(|e| {
         anyhow!(
             "{}",
@@ -243,7 +247,49 @@ pub fn open(path: &Path, next_id: &mut u64) -> Result<Vec<Document>> {
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    open_bytes(bytes, &file, Some(path), next_id)
+    let mut docs = open_bytes(bytes, &file, Some(path), next_id)?;
+    for doc in docs.iter_mut().filter(|d| d.path.is_some()) {
+        doc.disk.synced(stamp);
+    }
+    Ok(docs)
+}
+
+/// Size and modification time of the file at `path`, or `None` when it cannot be read.
+#[cfg(not(target_family = "wasm"))]
+pub fn stamp(path: &Path) -> Option<cardinal_core::disk::Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos());
+    Some(cardinal_core::disk::Stamp {
+        len: meta.len(),
+        modified_ns,
+    })
+}
+
+/// Reads the native file at `path` into the project of a single document, for reloading an open tab.
+///
+/// Fails when the file cannot be read, is not a native diagram (a half-written file, say), or holds several documents.
+#[cfg(not(target_family = "wasm"))]
+pub fn read_project(path: &Path) -> Result<cardinal_core::project::Project> {
+    let bytes = std::fs::read(path).map_err(|e| {
+        anyhow!(
+            "{}",
+            tr!("files.read_failed", path = path.display(), error = e)
+        )
+    })?;
+    let file = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut next_id = 0;
+    let mut docs = open_bytes(bytes, &file, Some(path), &mut next_id)?;
+    match (docs.pop(), docs.is_empty()) {
+        (Some(doc), true) if doc.path.is_some() => Ok(doc.project()),
+        _ => Err(anyhow!("{}", tr!("files.nothing_recoverable"))),
+    }
 }
 
 /// Imports file content into documents, assigning ids from `next_id`.
@@ -337,6 +383,9 @@ pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
     write_file(path, &text)?;
     doc.path = Some(path.to_path_buf());
     doc.dirty = false;
+    doc.set_base(project);
+    #[cfg(not(target_family = "wasm"))]
+    doc.disk.synced(stamp(path));
     clear_autosave(doc.id);
     Ok(())
 }

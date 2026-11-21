@@ -1,6 +1,8 @@
 //! Block-level parser for `.prisma` files.
 
-use super::syntax::{parse_attr, split_top, strip_comment, unquote, PEnum, PField, PModel};
+use super::syntax::{
+    located, parse_attr, split_top, strip_comment, unquote, PEnum, PField, PModel,
+};
 use crate::ReverseError;
 use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
@@ -18,9 +20,23 @@ pub(super) struct Parsed {
     pub(super) provider: String,
     pub(super) models: Vec<PModel>,
     pub(super) enums: Vec<PEnum>,
+    /// File and line of the datasource block already read, so a second one can be reported.
+    datasource: Option<(String, usize)>,
+    /// File and line where each model, view or enum name was first declared.
+    declared: Vec<(String, String, usize)>,
 }
 
 impl Parsed {
+    pub(super) fn new() -> Self {
+        Parsed {
+            provider: String::new(),
+            models: Vec::new(),
+            enums: Vec::new(),
+            datasource: None,
+            declared: Vec::new(),
+        }
+    }
+
     /// The SQL dialect of the provider; providers without a mapping of their own get [`Dialect::Generic`].
     pub(super) fn dialect(&self) -> Dialect {
         match self.provider.as_str() {
@@ -32,19 +48,22 @@ impl Parsed {
     }
 }
 
-/// Parses `text` into models, enums and the datasource provider.
+/// Parses the text of the file called `file` and adds its models and enums to `parsed`; `file` is empty for unnamed text.
+///
+/// The first `datasource` block gives the provider; a later one is reported and ignored. Declaring a model, view or enum
+/// whose name was already declared, in this file or another, is a syntax error naming both places.
 ///
 /// `generator` blocks are skipped, `type` blocks (MongoDB composite types) are skipped with a warning,
 /// and `view` blocks are read as models with a warning. Enum values follow `@map`. Returns a syntax
 /// error for text outside a block, a block without a name, a missing brace, an unclosed block or a
 /// field with no type.
-pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, ReverseError> {
+pub(super) fn parse(
+    text: &str,
+    file: &str,
+    parsed: &mut Parsed,
+    warnings: &mut Vec<String>,
+) -> Result<(), ReverseError> {
     let lines: Vec<&str> = text.lines().collect();
-    let mut parsed = Parsed {
-        provider: String::new(),
-        models: Vec::new(),
-        enums: Vec::new(),
-    };
     let mut doc: Vec<String> = Vec::new();
     let mut i = 0;
     while i < lines.len() {
@@ -109,6 +128,18 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
         let block_doc = std::mem::take(&mut doc).join("\n");
         match kw {
             "datasource" => {
+                if parsed.datasource.is_some() {
+                    warnings.push(located(
+                        file,
+                        tr!(
+                            "reverse.prisma.duplicate_datasource",
+                            line = ln,
+                            name = name
+                        ),
+                    ));
+                    continue;
+                }
+                parsed.datasource = Some((file.to_string(), ln));
                 for (_, text) in &body {
                     let text = strip_comment(text);
                     if let Some((k, v)) = text.split_once('=') {
@@ -119,12 +150,27 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                 }
             }
             "generator" => {}
-            "type" => warnings.push(tr!(
-                "reverse.prisma.composite_type_ignored",
-                line = ln,
-                name = name
+            "type" => warnings.push(located(
+                file,
+                tr!(
+                    "reverse.prisma.composite_type_ignored",
+                    line = ln,
+                    name = name
+                ),
             )),
+            "enum" | "model" | "view" if declared_before(parsed, &name).is_some() => {
+                let (other_file, other_line) = declared_before(parsed, &name).unwrap_or_default();
+                return Err(syntax(
+                    ln,
+                    tr!(
+                        "reverse.prisma.duplicate_name",
+                        name = name,
+                        place = place(&other_file, other_line)
+                    ),
+                ));
+            }
             "enum" => {
+                parsed.declared.push((name.clone(), file.to_string(), ln));
                 let mut values = Vec::new();
                 for (_, raw) in &body {
                     let text = strip_comment(raw).trim();
@@ -143,8 +189,12 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                 parsed.enums.push(PEnum { name, values });
             }
             _ => {
+                parsed.declared.push((name.clone(), file.to_string(), ln));
                 if kw == "view" {
-                    warnings.push(tr!("reverse.prisma.view_as_table", line = ln, name = name));
+                    warnings.push(located(
+                        file,
+                        tr!("reverse.prisma.view_as_table", line = ln, name = name),
+                    ));
                 }
                 let mut fields = Vec::new();
                 let mut block = Vec::new();
@@ -215,9 +265,26 @@ pub(super) fn parse(text: &str, warnings: &mut Vec<String>) -> Result<Parsed, Re
                     fields,
                     block,
                     doc: block_doc,
+                    file: file.to_string(),
                 });
             }
         }
     }
-    Ok(parsed)
+    Ok(())
+}
+
+fn declared_before(parsed: &Parsed, name: &str) -> Option<(String, usize)> {
+    parsed
+        .declared
+        .iter()
+        .find(|(declared, _, _)| declared == name)
+        .map(|(_, file, line)| (file.clone(), *line))
+}
+
+fn place(file: &str, line: usize) -> String {
+    if file.is_empty() {
+        format!("{line}")
+    } else {
+        format!("{file}:{line}")
+    }
 }

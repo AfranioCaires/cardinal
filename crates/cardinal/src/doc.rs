@@ -14,12 +14,32 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use web_time::Instant;
 
+use cardinal_core::disk::{DiskWatch, WriteBack};
 use cardinal_core::history::History;
+#[cfg(any(test, target_family = "wasm"))]
+use cardinal_core::merge::Conflict;
+use cardinal_core::merge::{merge3, merge3_preferring, Prefer};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
 
 /// How many steps each model can undo.
 const UNDO_DEPTH: usize = 200;
+
+/// What a merge with the file on disk left for the user to settle.
+pub struct DiskConflicts {
+    /// The base the merge started from, kept so the disk's side of the conflicts can be taken later.
+    base: Project,
+    /// The file's content that was merged.
+    theirs: Project,
+    /// How many places could not be merged on their own.
+    pub count: usize,
+    /// The places that could not be merged on their own.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub places: Vec<Conflict>,
+    /// The elements of the active model that are in conflict.
+    pub elements: Vec<ElementId>,
+    model: ModelId,
+}
 
 /// Where a document imported from another tool's format came from.
 #[derive(Clone, Debug)]
@@ -55,6 +75,8 @@ pub struct Document {
     pub imported: Option<ImportOrigin>,
     /// True when there are changes not yet saved to `path`.
     pub dirty: bool,
+    /// Refuses edits made through [`Document::edit`] and its siblings; set when a host page locks the document.
+    pub read_only: bool,
     pub history: History,
     pub selection: Vec<ElementId>,
     /// Id of the saved view that filters the canvas to a subset of elements, or `None` to show everything.
@@ -75,6 +97,14 @@ pub struct Document {
     pub rev: u64,
     /// Value of `rev` when the autosave last ran; differing values mean an autosave is due.
     pub autosaved_rev: u64,
+    /// How `path` on disk relates to what the document shows; drives reloading when another program rewrites it.
+    pub disk: DiskWatch,
+    /// Debounce of the writes of edits to `path`.
+    pub write_back: WriteBack,
+    /// The project as last read from or written to `path`: the common ancestor of a merge with the file.
+    base: Project,
+    /// Conflicts of the last merge with the file, until the user chooses a side or saves.
+    pub conflicts: Option<DiskConflicts>,
     parked: HashMap<ModelId, Parked>,
 }
 
@@ -95,6 +125,7 @@ impl Document {
         let (active_model, diagram) = (first.id.clone(), first.diagram.clone());
         Self {
             id,
+            base: project.clone(),
             project,
             active_model,
             diagram,
@@ -102,6 +133,7 @@ impl Document {
             source: None,
             imported: None,
             dirty: false,
+            read_only: false,
             history: History::new(UNDO_DEPTH),
             selection: Vec::new(),
             view: None,
@@ -114,6 +146,9 @@ impl Document {
             last_edit: None,
             rev: 0,
             autosaved_rev: 0,
+            disk: DiskWatch::default(),
+            write_back: WriteBack::default(),
+            conflicts: None,
             parked: HashMap::new(),
         }
     }
@@ -141,6 +176,9 @@ impl Document {
 
     /// Applies `change` to the project itself (for example renaming or reordering models) and marks the document changed. Does not record undo history.
     pub fn edit_project(&mut self, change: impl FnOnce(&mut Project)) {
+        if self.read_only {
+            return;
+        }
         change(&mut self.project);
         self.touch();
     }
@@ -251,6 +289,116 @@ impl Document {
         }
     }
 
+    /// Replaces the content with `project`, read from the file after another program changed it, and marks the document clean.
+    ///
+    /// The active model's change is one undo step named `label`; zoom, scroll and the selection of ids that still exist
+    /// stay. The other models are replaced without undo, and their histories restart. When the active model is gone, the
+    /// first one takes its place with a fresh history and a fit.
+    pub fn reload(&mut self, label: &str, project: Project) {
+        self.base = project.clone();
+        self.conflicts = None;
+        self.replace_content(label, project, false);
+    }
+
+    /// The project as last read from or written to the file.
+    #[cfg(target_family = "wasm")]
+    pub fn base(&self) -> &Project {
+        &self.base
+    }
+
+    /// Records `project` as what the file on disk holds, after the app wrote it.
+    pub fn set_base(&mut self, project: Project) {
+        self.base = project;
+        self.conflicts = None;
+    }
+
+    /// Merges the file's content `theirs` into the open project, keeping the unsaved edits, as one undo step named
+    /// `label`. What conflicts keeps this document's value and is left in [`Document::conflicts`]; `theirs` becomes the
+    /// base. The document stays changed unless the merge came out equal to the file.
+    pub fn merge_disk(&mut self, label: &str, theirs: Project) {
+        let mine = self.project();
+        let outcome = merge3(&self.base, &mine, &theirs);
+        let model = self.active_model.clone();
+        let base = std::mem::replace(&mut self.base, theirs.clone());
+        let conflicts = (!outcome.conflicts.is_empty()).then(|| DiskConflicts {
+            count: outcome.conflicts.len(),
+            #[cfg(any(test, target_family = "wasm"))]
+            places: outcome.conflicts.clone(),
+            elements: outcome.conflicting_elements(&model),
+            model,
+            base,
+            theirs: theirs.clone(),
+        });
+        let dirty = outcome.merged != theirs;
+        self.replace_content(label, outcome.merged, dirty);
+        self.conflicts = conflicts;
+    }
+
+    /// Swaps the values in conflict for the file's, as one undo step named `label`. Does nothing without conflicts.
+    pub fn take_disk_side(&mut self, label: &str) {
+        let Some(conflicts) = self.conflicts.take() else {
+            return;
+        };
+        let mine = self.project();
+        let outcome = merge3_preferring(&conflicts.base, &mine, &conflicts.theirs, Prefer::Theirs);
+        let dirty = outcome.merged != conflicts.theirs;
+        self.replace_content(label, outcome.merged, dirty);
+    }
+
+    /// Selects the elements of the active model that conflict with the file.
+    pub fn select_conflicts(&mut self) {
+        let Some(conflicts) = &self.conflicts else {
+            return;
+        };
+        if conflicts.model != self.active_model {
+            return;
+        }
+        let ids: Vec<ElementId> = conflicts
+            .elements
+            .iter()
+            .copied()
+            .filter(|id| self.diagram.get(*id).is_some())
+            .collect();
+        self.select(ids);
+    }
+
+    fn replace_content(&mut self, label: &str, mut project: Project, dirty: bool) {
+        if project.models.is_empty() {
+            project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
+        }
+        self.parked.retain(|id, _| project.model(id).is_some());
+        for parked in self.parked.values_mut() {
+            parked.history = History::new(UNDO_DEPTH);
+            parked.selection.clear();
+        }
+        match project.model(&self.active_model).map(|m| m.diagram.clone()) {
+            Some(next) => {
+                let before = std::mem::replace(&mut self.diagram, next);
+                self.history.record_owned(label, before);
+                let diagram = &self.diagram;
+                self.selection.retain(|id| diagram.get(*id).is_some());
+            }
+            None => {
+                if let Some(first) = project.models.first() {
+                    self.active_model = first.id.clone();
+                    self.diagram = first.diagram.clone();
+                }
+                self.history = History::new(UNDO_DEPTH);
+                self.selection.clear();
+                self.needs_fit = true;
+                self.parked.clear();
+            }
+        }
+        self.project = project;
+        self.field = None;
+        self.last_edit = None;
+        self.rev += 1;
+        if !dirty {
+            self.autosaved_rev = self.rev;
+        }
+        self.dirty = dirty;
+    }
+
     /// Removes a model, switching to another first if it is the active one.
     ///
     /// Returns `false` and keeps everything when it is the only model left.
@@ -293,6 +441,9 @@ impl Document {
 
     /// Records `label` as an undo step, applies `change` to the diagram and marks the document changed.
     pub fn edit(&mut self, label: &str, change: impl FnOnce(&mut Diagram)) {
+        if self.read_only {
+            return;
+        }
         self.history.record(label, &self.diagram);
         change(&mut self.diagram);
         self.touch();
@@ -307,6 +458,9 @@ impl Document {
 
     /// Replaces the diagram with `next`, an edited copy, as one undo step named `label`, without copying it again.
     pub fn commit(&mut self, label: &str, next: Diagram) {
+        if self.read_only {
+            return;
+        }
         let before = std::mem::replace(&mut self.diagram, next);
         self.history.record_owned(label, before);
         self.touch();
@@ -317,6 +471,9 @@ impl Document {
     ///
     /// Used for continuous input such as typing or dragging a slider, so one gesture undoes in one go.
     pub fn edit_coalesced(&mut self, key: &str, label: &str, change: impl FnOnce(&mut Diagram)) {
+        if self.read_only {
+            return;
+        }
         let fresh =
             !matches!(&self.last_edit, Some((k, t)) if k == key && t.elapsed().as_secs_f32() < 2.0);
         if fresh {
@@ -378,3 +535,6 @@ impl Document {
         self.last_edit = None;
     }
 }
+
+#[cfg(test)]
+mod tests;

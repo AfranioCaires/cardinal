@@ -97,6 +97,41 @@ impl Workspace {
                 );
             }
         }
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
+            let hov = tokens.hover;
+            let action = |id: &'static str, label: String| {
+                div()
+                    .id(id)
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .px(px(6.0))
+                    .rounded(px(4.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .text_color(tokens.accent_text)
+                    .child(SharedString::from(label))
+            };
+            left = left
+                .child(
+                    div()
+                        .id("disk-conflicts")
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .cursor_pointer()
+                        .text_color(tokens.warning)
+                        .child(SharedString::from(tr_n!("workspace.disk_conflicts", count)))
+                        .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
+                )
+                .child(
+                    action("disk-reload", tr!("workspace.use_disk").to_string())
+                        .on_click(cx.listener(|this, _, _, cx| this.use_disk_side(cx))),
+                )
+                .child(
+                    action("disk-keep", tr!("workspace.keep_mine").to_string())
+                        .on_click(cx.listener(|this, _, _, cx| this.keep_mine(cx))),
+                );
+        }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
         if let Some(doc) = doc {
             if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {

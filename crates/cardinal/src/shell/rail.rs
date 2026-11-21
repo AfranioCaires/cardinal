@@ -74,9 +74,18 @@ fn group_heading(tokens: &Tokens, text: &'static str, first: bool) -> gpui::Div 
 }
 
 impl Workspace {
+    /// The rail mode in use: the saved one, except that a narrow window always shows icons.
+    pub(crate) fn rail_mode(&self) -> RailMode {
+        if self.narrow.get() {
+            RailMode::Compact
+        } else {
+            self.settings.tool_rail
+        }
+    }
+
     /// Width the rail takes in the layout.
     pub(crate) fn rail_width(&self) -> f32 {
-        match self.settings.tool_rail {
+        match self.rail_mode() {
             RailMode::Wide => WIDE_W,
             RailMode::Compact => RAIL_W,
         }
@@ -251,7 +260,7 @@ impl Workspace {
             .map(Entry::Drawer)
             .chain([Entry::Picture])
             .collect();
-        let mode = self.settings.tool_rail;
+        let mode = self.rail_mode();
         let mut count = 0;
         let mut entries = |list: &[Entry], look: Look, this: &Self, cx: &mut Context<Self>| {
             list.iter()
@@ -339,7 +348,7 @@ impl Workspace {
             .when(compact, |d| d.flex_col())
             .child(settings)
             .when(!compact, |d| d.child(div().flex_1()))
-            .child(names);
+            .when(!self.narrow.get(), |d| d.child(names));
         div()
             .id("rail")
             .w(px(self.rail_width()))

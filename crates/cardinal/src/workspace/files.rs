@@ -54,6 +54,8 @@ impl Workspace {
         self.compare = None;
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
+        #[cfg(not(target_family = "wasm"))]
+        self.react_to_stale(false, cx);
         cx.notify();
     }
 
@@ -347,6 +349,9 @@ impl Workspace {
 
     /// Autosaves dirty documents and clears the autosaves of clean ones.
     pub(crate) fn on_quit(&mut self) {
+        // A failed write leaves the document dirty, so the recovery copy below still keeps the edits.
+        #[cfg(not(target_family = "wasm"))]
+        let _ = self.write_back_docs(true);
         for doc in &self.docs {
             if doc.dirty {
                 io::autosave(doc);

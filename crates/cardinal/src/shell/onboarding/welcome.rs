@@ -14,18 +14,26 @@ use crate::workspace::Workspace;
 
 /// Size of the mark on the greeting.
 const MARK: f32 = 88.0;
+/// Size of the mark when the window is too short for the full greeting.
+const MARK_SHORT: f32 = 44.0;
 /// How long the mark takes to draw itself; the words fade in over its second half.
 const DRAW: Duration = Duration::from_millis(1200);
 
 impl Workspace {
     /// The greeting: the dotted sheet, the mark drawing itself stroke by stroke, the name, one line on what Cardinal
     /// is, the button that starts the setup and how long it takes.
-    pub(super) fn onboarding_welcome(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn onboarding_welcome(
+        &self,
+        tokens: &Tokens,
+        short: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (ink, accent) = (tokens.text, tokens.accent);
-        let mark = div().size(px(MARK)).with_animation(
+        let mark_size = if short { MARK_SHORT } else { MARK };
+        let mark = div().size(px(mark_size)).with_animation(
             "onboarding-mark",
             Animation::new(DRAW).with_easing(ease_in_out),
-            move |d, p| d.child(preview::mark(MARK, ink, accent, p)),
+            move |d, p| d.child(preview::mark(mark_size, ink, accent, p)),
         );
         let start = ui::button_with(tokens, "onboarding-start", Kind::Primary, |d| {
             d.gap(px(8.0))
@@ -52,13 +60,15 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(tr!("onboarding.welcome.tagline")),
             )
-            .child(div().pt(px(14.0)).child(start))
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(tokens.text_faint)
-                    .child(tr!("onboarding.welcome.hint")),
-            )
+            .child(div().pt(px(if short { 4.0 } else { 14.0 })).child(start))
+            .when(!short, |d| {
+                d.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(tokens.text_faint)
+                        .child(tr!("onboarding.welcome.hint")),
+                )
+            })
             .with_animation("onboarding-words", Animation::new(DRAW), |d, p| {
                 d.opacity(((p - 0.45) / 0.55).clamp(0.0, 1.0))
             });
@@ -70,7 +80,8 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(22.0))
+            .gap(px(if short { 8.0 } else { 22.0 }))
+            .overflow_hidden()
             .bg(tokens.sheet)
             .child(preview::pattern(tokens, Background::Dots, 20.0))
             .child(mark)

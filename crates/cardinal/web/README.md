@@ -13,3 +13,12 @@ npm run preview   # serves dist/ at http://localhost:4173
 `npm run all` runs `wasm` and `build` together. It needs the
 `wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.130 (the same
 version as `Cargo.lock`).
+
+## Embedding in a host page
+
+Open the app with `?host=1` inside an iframe (`sandbox="allow-scripts"` is enough) and it talks to the page that
+embeds it through `postMessage`; the messages are described in `crates/cardinal-core/src/bridge.rs`.
+`public/host-test.html` is a simulated host: serve `dist/` and open `/host-test.html`.
+
+`dist/version.txt` has two lines, `cardinal <version>` (the workspace version) and `format <n>` (the highest file
+format version the editor reads). `build-wasm.sh` writes it.

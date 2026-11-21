@@ -14,11 +14,17 @@ pub mod actions;
 pub mod editing;
 pub mod exports;
 pub mod files;
+/// The editor embedded in a host page: file in, save and export out.
+#[cfg(target_family = "wasm")]
+mod host;
 pub mod imports;
 /// Links on elements: following them and pointing them at other diagrams.
 pub mod links;
 /// Joining a dropped window to the window whose tab strip is under the pointer.
 mod merge;
+/// Reloading a tab when its file is rewritten by another program.
+#[cfg(not(target_family = "wasm"))]
+mod reload;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
 mod window_move;
@@ -210,6 +216,10 @@ pub struct Workspace {
     pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
     /// Width of the title bar actions in the last frame, so the tab strip can take exactly the space left.
     pub actions_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// Whether the window was narrower than [`NARROW_W`] at the last render; read by handlers that have no window.
+    pub narrow: std::cell::Cell<bool>,
+    /// Whether the side area was already folded away for this session because the window is narrow.
+    pub narrow_folded: bool,
     /// True while a window being moved would drop its tabs into this one; the tab strip shows it.
     pub merge_hint: bool,
     pub pins: crate::canvas::pins::Pins,
@@ -244,6 +254,8 @@ pub struct Workspace {
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
     pub clipboard_cache: Option<String>,
+    #[cfg(target_family = "wasm")]
+    host: Option<host::Host>,
     pub _subs: Vec<Subscription>,
 }
 
@@ -253,12 +265,23 @@ impl Focusable for Workspace {
     }
 }
 
+/// Window width below which the rail stays on icons and the side area floats over the canvas.
+pub const NARROW_W: f32 = 720.0;
+/// Window height below which the setup drops its decoration and the dialogs scroll.
+pub const SHORT_H: f32 = 480.0;
+
 /// Prefix that marks clipboard text as serialized Cardinal elements.
 pub const CLIP_MARK: &str = "cardinal-elements:";
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = self.tokens();
+        let narrow = f32::from(window.viewport_size().width) < NARROW_W;
+        self.narrow.set(narrow);
+        if narrow && !self.narrow_folded {
+            self.narrow_folded = true;
+            self.settings.side_hidden = true;
+        }
         if self.focus_canvas_pending
             && self.app_menu.is_none()
             && self.review.is_none()
@@ -340,7 +363,9 @@ impl Render for Workspace {
         actions::wire(root, cx)
             .child(self.render_titlebar(&tokens, window, cx))
             .child(match self.onboarding {
-                Some(step) => self.render_onboarding(step, &tokens, cx).into_any_element(),
+                Some(step) => self
+                    .render_onboarding(step, &tokens, window, cx)
+                    .into_any_element(),
                 None => body,
             })
             .when(
@@ -389,12 +414,24 @@ pub(crate) fn os_dark(window: &Window) -> bool {
     )
 }
 
+/// Whether the first-run onboarding covers the window.
+/// The editor embedded in a host page (`?host=1`) does not start it: the host owns the preferences, and the setup opens
+/// only when the host's copy arrives saying it never ran.
+fn show_onboarding(settings: &Settings) -> bool {
+    #[cfg(target_family = "wasm")]
+    if crate::web::bridge::hosted() {
+        return false;
+    }
+    !settings.onboarded
+}
+
 impl Workspace {
     /// Builds the workspace for a new window.
     /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
-        let first_run = (!settings.onboarded).then_some(crate::shell::onboarding::Step::Welcome);
+        let first_run =
+            show_onboarding(&settings).then_some(crate::shell::onboarding::Step::Welcome);
         cardinal_i18n::set_language(
             settings
                 .language
@@ -451,6 +488,8 @@ impl Workspace {
             merge_hint: false,
             tab_scroll: (gpui::ScrollHandle::new(), None),
             actions_w: std::rc::Rc::new(std::cell::Cell::new(320.0)),
+            narrow: std::cell::Cell::new(false),
+            narrow_folded: false,
             pins: Default::default(),
             sprout_menu: None,
             confirm: None,
@@ -477,8 +516,12 @@ impl Workspace {
             start_tab: Default::default(),
             last_autosave: None,
             clipboard_cache: None,
+            #[cfg(target_family = "wasm")]
+            host: crate::web::bridge::hosted().then(host::Host::default),
             _subs: Vec::new(),
         };
+        #[cfg(target_family = "wasm")]
+        ws.start_host(window, cx);
         for file in files {
             ws.open_path(&file, cx);
         }
@@ -506,6 +549,14 @@ impl Workspace {
             }
         })
         .detach();
+        #[cfg(not(target_family = "wasm"))]
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(reload::TICK).await;
+            if this.update(cx, |this, cx| this.watch_tick(cx)).is_err() {
+                break;
+            }
+        })
+        .detach();
         let follow = cx.observe_window_appearance(window, |this, window, cx| {
             if this.theme.appearance.mode == crate::themes::Mode::System {
                 let appearance = this.theme.appearance.clone();
@@ -522,6 +573,8 @@ impl Workspace {
         let inactive = cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.space_down = false;
+                #[cfg(not(target_family = "wasm"))]
+                this.write_back_tick(true, cx);
                 cx.notify();
             }
         });
@@ -597,5 +650,18 @@ impl Workspace {
             return Screen::Start;
         }
         Screen::Editor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn onboarding_shows_only_until_settings_say_onboarded() {
+        let mut settings = Settings::default();
+        assert!(show_onboarding(&settings));
+        settings.onboarded = true;
+        assert!(!show_onboarding(&settings));
     }
 }

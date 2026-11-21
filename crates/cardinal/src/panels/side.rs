@@ -16,6 +16,8 @@ use crate::ui;
 use crate::workspace::Workspace;
 
 const MIN_W: f32 = 260.0;
+/// Canvas left visible beside the side area when it floats over a narrow window.
+const FLOAT_MARGIN: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 /// A panel that can be shown in the side area.
@@ -288,8 +290,27 @@ impl Workspace {
             Side::Comments => self.render_comments(tokens, window, cx).into_any_element(),
             Side::Layers => self.render_layers(tokens, cx).into_any_element(),
         };
+        let narrow = self.narrow.get();
+        let width = if narrow {
+            width.min(f32::from(window.viewport_size().width) - self.rail_width() - FLOAT_MARGIN)
+        } else {
+            width
+        };
         div()
-            .relative()
+            .when(!narrow, |d| d.relative())
+            .when(narrow, |d| {
+                d.absolute()
+                    .top_0()
+                    .right_0()
+                    .bottom_0()
+                    .shadow(vec![gpui::BoxShadow {
+                        color: tokens.shadow,
+                        offset: gpui::point(px(-6.0), px(0.0)),
+                        blur_radius: px(24.0),
+                        spread_radius: px(0.0),
+                        inset: false,
+                    }])
+            })
             .w(px(width))
             .flex_none()
             .h_full()
