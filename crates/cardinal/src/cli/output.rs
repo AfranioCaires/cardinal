@@ -1,5 +1,7 @@
 //! What a command prints, and how a failure is reported in text and in JSON.
 
+use std::io::Write;
+
 use serde_json::{json, Value};
 
 /// Stable machine-readable name of a failure. Never translated.
@@ -64,9 +66,9 @@ impl Failure {
     /// Prints the failure and returns the exit code: JSON on stdout when requested, the human message on stderr.
     pub fn report(&self) -> i32 {
         if self.json {
-            println!("{}", self.to_json());
+            write_line(&mut std::io::stdout().lock(), self.to_json());
         }
-        eprintln!("{}", self.human());
+        write_line(&mut std::io::stderr().lock(), self.human());
         self.code.exit_code()
     }
 
@@ -111,13 +113,25 @@ pub struct Output {
 pub fn finish(result: Result<Output, Failure>, json: bool) -> i32 {
     match result {
         Ok(output) => {
-            if json {
-                println!("{}", output.json);
+            let mut stdout = std::io::stdout().lock();
+            let written = if json {
+                writeln!(stdout, "{}", output.json)
             } else if !output.text.is_empty() {
-                println!("{}", output.text);
+                writeln!(stdout, "{}", output.text)
+            } else {
+                Ok(())
+            };
+            if written.is_err() {
+                return ErrorCode::Io.exit_code();
             }
             0
         }
         Err(failure) => failure.report(),
     }
+}
+
+/// Writes `text` and a newline. A closed pipe is not worth a second report: the exit code already says the command failed.
+pub fn write_line(out: &mut impl Write, text: impl std::fmt::Display) {
+    // The reader went away; there is nowhere left to say so.
+    writeln!(out, "{text}").ok();
 }

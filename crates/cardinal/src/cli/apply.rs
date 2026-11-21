@@ -1,6 +1,6 @@
 //! `cardinal apply`: applies edited text to an existing diagram and writes the whole project back.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use cardinal_core::{format, DiagramKind};
@@ -33,7 +33,7 @@ pub fn run(
         ));
     }
     let source = read_text(text, json)?;
-    let documents = load::documents(input, Some(from.unwrap_or("cardinal")), json)?;
+    let documents = load::documents(input, load::native_stdin(input, from), json)?;
     if documents.is_empty() {
         return Err(fail(ErrorCode::Io, tr!("files.empty", path = input)));
     }
@@ -91,15 +91,13 @@ pub fn run(
 
 fn read_text(path: &str, json: bool) -> Result<String, Failure> {
     let fail = |message: String| Failure::new(ErrorCode::Io, message, json);
-    let mut bytes = Vec::new();
-    if path == "-" {
-        std::io::stdin()
-            .read_to_end(&mut bytes)
-            .map_err(|e| fail(tr!("cli.error.stdin", error = e)))?;
-    } else {
-        bytes = std::fs::read(path)
-            .map_err(|e| fail(tr!("files.read_failed", path = path, error = e)))?;
-    }
+    let bytes = load::read_input(path).map_err(|e| {
+        fail(if path == "-" {
+            tr!("cli.error.stdin", error = e)
+        } else {
+            tr!("files.read_failed", path = path, error = e)
+        })
+    })?;
     String::from_utf8(bytes).map_err(|e| fail(tr!("workspace.read_failed", name = path, error = e)))
 }
 

@@ -70,12 +70,30 @@ enum Mode {
     Export(ExportFormat),
 }
 
+/// The options that take the next argument as their value, which may itself be spelled `--json`.
+const VALUE_OPTIONS: [&str; 5] = ["--from", "--text", "-o", "--output", "--diagram"];
+
+/// Whether `--json` is given as an option, not as the value of another one.
+fn json_requested(args: &[String]) -> bool {
+    let mut is_value = false;
+    for arg in args {
+        if is_value {
+            is_value = false;
+        } else if arg == "--json" {
+            return true;
+        } else {
+            is_value = VALUE_OPTIONS.contains(&arg.as_str());
+        }
+    }
+    false
+}
+
 /// Parses `args`, the arguments after the program name.
 ///
 /// An argument that starts with `-` is an option and must be known; anything else is a positional. A command line
 /// that names no command opens the window.
 pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
-    let json = args.iter().any(|a| a == "--json");
+    let json = json_requested(args);
     let mut arrange = false;
     let mut mode: Option<Mode> = None;
     let mut diagram: Option<usize> = None;
@@ -289,6 +307,15 @@ mod tests {
         let error = parsed(&["--bogus"]).expect_err("unknown option");
         assert!(error.message.contains("--bogus"));
         assert!(!error.json);
+    }
+
+    #[test]
+    fn json_as_the_value_of_another_option_is_not_the_flag() {
+        let error = parsed(&["describe", "a.cardinal", "--from", "--json", "--bogus"])
+            .expect_err("unknown");
+        assert!(!error.json);
+        let error = parsed(&["describe", "a.cardinal", "--json", "--bogus"]).expect_err("unknown");
+        assert!(error.json);
     }
 
     #[test]
