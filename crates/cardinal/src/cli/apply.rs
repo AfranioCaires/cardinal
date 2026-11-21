@@ -1,6 +1,6 @@
 //! `cardinal apply`: applies edited text to an existing diagram and writes the whole project back.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use cardinal_core::{format, DiagramKind};
@@ -33,18 +33,35 @@ pub fn run(
         ));
     }
     let source = read_text(text, json)?;
-    let mut documents = load::documents(input, Some(from.unwrap_or("cardinal")), json)?;
+    let documents = load::documents(input, load::native_stdin(input, from), json)?;
     if documents.is_empty() {
         return Err(fail(ErrorCode::Io, tr!("files.empty", path = input)));
     }
-    let mut project = documents.swap_remove(0).project();
+    let projects: Vec<_> = documents
+        .iter()
+        .map(|document| document.project())
+        .collect();
+    let counts: Vec<usize> = projects
+        .iter()
+        .map(|project| project.models.len())
+        .collect();
     let index = diagram.unwrap_or(0);
-    let count = project.models.len();
-    let Some(model) = project.models.get_mut(index) else {
-        return Err(fail(
+    let no_diagram = || {
+        fail(
             ErrorCode::Io,
-            tr!("cli.error.no_diagram", index = index, count = count),
-        ));
+            tr!(
+                "cli.error.no_diagram",
+                index = index,
+                count = counts.iter().sum::<usize>()
+            ),
+        )
+    };
+    let (position, local) = load::locate(&counts, index).ok_or_else(no_diagram)?;
+    let Some(mut project) = projects.into_iter().nth(position) else {
+        return Err(no_diagram());
+    };
+    let Some(model) = project.models.get_mut(local) else {
+        return Err(no_diagram());
     };
     if !matches!(
         model.diagram.kind,
@@ -74,15 +91,13 @@ pub fn run(
 
 fn read_text(path: &str, json: bool) -> Result<String, Failure> {
     let fail = |message: String| Failure::new(ErrorCode::Io, message, json);
-    let mut bytes = Vec::new();
-    if path == "-" {
-        std::io::stdin()
-            .read_to_end(&mut bytes)
-            .map_err(|e| fail(tr!("cli.error.stdin", error = e)))?;
-    } else {
-        bytes = std::fs::read(path)
-            .map_err(|e| fail(tr!("files.read_failed", path = path, error = e)))?;
-    }
+    let bytes = load::read_input(path).map_err(|e| {
+        fail(if path == "-" {
+            tr!("cli.error.stdin", error = e)
+        } else {
+            tr!("files.read_failed", path = path, error = e)
+        })
+    })?;
     String::from_utf8(bytes).map_err(|e| fail(tr!("workspace.read_failed", name = path, error = e)))
 }
 

@@ -58,6 +58,8 @@ pub mod model;
 pub mod network;
 pub mod project;
 pub mod route;
+/// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.
+pub mod save_sync;
 pub mod shapes;
 /// Event Storming sticky notes: their kinds and colors.
 pub mod storm;

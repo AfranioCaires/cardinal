@@ -19,6 +19,7 @@ use crate::schema::{schema_to_imported, Schema, SchemaTable};
 use crate::{Imported, ReverseError};
 use cardinal_i18n::tr;
 use std::path::{Path, PathBuf};
+use syntax::located;
 
 /// Imports the models of a Prisma schema as a logical diagram.
 ///
@@ -93,10 +94,16 @@ fn read_failed(path: &Path, error: &std::io::Error) -> ReverseError {
 fn collect_prisma_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), ReverseError> {
     let entries = std::fs::read_dir(dir).map_err(|error| read_failed(dir, &error))?;
     for entry in entries {
-        let path = entry.map_err(|error| read_failed(dir, &error))?.path();
+        let entry = entry.map_err(|error| read_failed(dir, &error))?;
+        let path = entry.path();
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
         let name = name.unwrap_or_default();
-        if path.is_dir() {
+        // file_type() does not follow symlinks, so a link cycle cannot fail the import.
+        let is_dir = entry
+            .file_type()
+            .map_err(|error| read_failed(&path, &error))?
+            .is_dir();
+        if is_dir {
             if !name.starts_with('.') && name != "node_modules" {
                 collect_prisma_files(&path, found)?;
             }
@@ -137,7 +144,15 @@ fn build(parsed: parse::Parsed, mut warnings: Vec<String>) -> Result<Imported, R
         schema.tables.push(schema_table);
     }
     for enum_name in used_enums {
-        warnings.push(tr!("reverse.prisma.enum_as_varchar", name = enum_name));
+        let file = parsed
+            .enums
+            .iter()
+            .find(|p_enum| p_enum.name == enum_name)
+            .map_or("", |p_enum| p_enum.file.as_str());
+        warnings.push(located(
+            file,
+            tr!("reverse.prisma.enum_as_varchar", name = enum_name),
+        ));
     }
 
     joins::add_implicit_joins(&parsed, &mut schema, &mut warnings);

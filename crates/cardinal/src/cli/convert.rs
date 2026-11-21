@@ -1,6 +1,6 @@
 //! `cardinal convert`: turns text, Mermaid, Prisma, SQL, JSON samples or another tool's file into a `.cardinal`.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use cardinal_core::project::Project;
@@ -11,7 +11,7 @@ use cardinal_reverse::{Imported, ReverseError};
 use serde_json::json;
 
 use super::load;
-use super::output::{ErrorCode, Failure, Located, Output};
+use super::output::{write_line, ErrorCode, Failure, Located, Output};
 use crate::workspace::imports::sniff_dialect;
 
 /// The input languages `--from` names, besides `auto`.
@@ -51,6 +51,12 @@ pub fn run(
         Some(source) => convert(source, input, arrange, json)?,
         None => foreign(input, from, json)?,
     };
+    if !json {
+        let mut stderr = std::io::stderr().lock();
+        for warning in &converted.warnings {
+            write_line(&mut stderr, warning);
+        }
+    }
     let diagrams = converted.project.models.len();
     let text =
         format::write(&converted.project).map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?;
@@ -84,14 +90,21 @@ fn detect(input: &str) -> Option<&'static str> {
     }
 }
 
-/// Anything `io::open` reads (draw.io, Excalidraw, Astah, brModelo, a `.cardinal`): every diagram it holds.
+/// Anything `io::open` reads (draw.io, Excalidraw, Astah, brModelo, a `.cardinal`): every diagram it holds. A file
+/// that opens as one document keeps its project whole, with its links, comments, snapshots and model ids.
 fn foreign(input: &str, from: Option<&str>, json: bool) -> Result<Converted, Failure> {
-    let entries = load::diagrams(input, from.filter(|f| *f != "auto"), json)?;
-    let stem = stem(input);
-    let mut project = Project::new(stem);
-    for entry in entries {
-        project.add_model(entry.diagram);
-    }
+    let mut documents = load::documents(input, from, json)?;
+    let project = if documents.len() == 1 {
+        documents.remove(0).project()
+    } else {
+        let mut project = Project::new(stem(input));
+        for document in documents {
+            for model in document.project().models {
+                project.add_model(model.diagram);
+            }
+        }
+        project
+    };
     Ok(Converted {
         project,
         warnings: Vec::new(),
@@ -171,15 +184,13 @@ fn finish(mut diagram: Diagram, warnings: Vec<String>, name: &str, arrange: bool
 
 fn read_text(input: &str, json: bool) -> Result<String, Failure> {
     let fail = |message: String| Failure::new(ErrorCode::Io, message, json);
-    let mut bytes = Vec::new();
-    if input == "-" {
-        std::io::stdin()
-            .read_to_end(&mut bytes)
-            .map_err(|e| fail(tr!("cli.error.stdin", error = e)))?;
-    } else {
-        bytes = std::fs::read(input)
-            .map_err(|e| fail(tr!("files.read_failed", path = input, error = e)))?;
-    }
+    let bytes = load::read_input(input).map_err(|e| {
+        fail(if input == "-" {
+            tr!("cli.error.stdin", error = e)
+        } else {
+            tr!("files.read_failed", path = input, error = e)
+        })
+    })?;
     String::from_utf8(bytes)
         .map_err(|e| fail(tr!("workspace.read_failed", name = input, error = e)))
 }

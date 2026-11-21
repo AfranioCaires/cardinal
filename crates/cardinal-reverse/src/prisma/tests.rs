@@ -417,3 +417,41 @@ fn directory_import_finds_nested_prisma_files_and_skips_node_modules() {
     assert_eq!(fk_to(&imp.diagram, a, "B").len(), 1);
     assert!(matches!(none, Err(ReverseError::Unsupported(_))));
 }
+
+#[test]
+fn enum_and_implicit_join_warnings_name_their_file() {
+    let imp = import_prisma_files(&files(&[
+        (
+            "post.prisma",
+            "model Post {\n  id Int @id\n  tags Tag[]\n  kind Kind\n}\n",
+        ),
+        (
+            "tag.prisma",
+            "model Tag {\n  id Int @id\n  posts Post[]\n}\n",
+        ),
+        ("kind.prisma", "enum Kind {\n  A\n  B\n}\n"),
+    ]))
+    .unwrap();
+    let from = |file: &str| {
+        imp.warnings
+            .iter()
+            .filter(|w| w.starts_with(&format!("{file}: ")))
+            .count()
+    };
+    assert_eq!(from("kind.prisma"), 1, "{:?}", imp.warnings);
+    assert_eq!(from("post.prisma"), 1, "{:?}", imp.warnings);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_cycle_in_the_directory_does_not_fail_the_import() {
+    let root = std::env::temp_dir().join(format!("cardinal-prisma-loop-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    let schema = format!("{BASE_FILE}\nmodel A {{\n  id Int @id\n}}\n");
+    std::fs::write(root.join("schema.prisma"), schema).unwrap();
+    std::os::unix::fs::symlink(&root, root.join("a/back")).unwrap();
+
+    let imported = import_prisma_dir(&root);
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(imported.is_ok(), "{:?}", imported.err());
+}

@@ -97,7 +97,8 @@ pub fn install() {
     on_blur.forget();
 }
 
-/// Sends `message` to the host page, with `bytes` moved (not copied) as an `ArrayBuffer`.
+/// Sends `message` to the host page. `bytes` are copied once into an `ArrayBuffer`, which is then transferred to the
+/// host without a second copy.
 pub fn post(message: &FromEditor, bytes: Option<Vec<u8>>) {
     let Some(parent) = host() else { return };
     let Ok(envelope) = JSON::parse(&message.encode()) else {

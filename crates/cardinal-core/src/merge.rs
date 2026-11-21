@@ -15,7 +15,10 @@
 //!   inside `line`…), and the `extra` map of an element, a diagram and the project `settings` key by key. Two
 //!   sides touching different fields both stay. Diagram and project properties follow the same rule.
 //! - **Added** on one side only: it enters. **Removed** on one side while the other left it untouched: removed.
-//!   **Removed** on one side and **changed** on the other: a conflict, and the element stays.
+//!   **Removed** on one side and **changed** on the other: a conflict, and the edit wins over the removal so nothing
+//!   is lost, whichever side removed it. [`Prefer::Theirs`] is the one exception: it removes what theirs removed.
+//! - **Same id, different kind** (one side deleted the element and drew another that was given the freed id): a
+//!   conflict of the whole element, with no field-by-field mix; the preferred side's element is kept.
 //! - **Added on both sides with the same id** (both allocated the next free id): theirs is given a new id, with
 //!   every reference inside theirs rewritten, so neither is lost. Other lists (models, layers…) report a conflict.
 //! - **Order.** The merged order starts from mine; an element new in theirs goes right after the element that
@@ -37,6 +40,10 @@ use crate::model::{Element, ElementId};
 use crate::project::{ModelId, Project};
 
 /// Which side keeps its value where both changed the same thing.
+///
+/// It does not decide an element one side removed and the other changed: the changed element stays in both modes, so
+/// an edit is never silently thrown away, and the conflict is reported so the removal can be redone. The one
+/// exception is `Theirs` when theirs removed it, which takes the removal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prefer {
     Mine,
@@ -101,22 +108,37 @@ impl MergeOutcome {
     }
 }
 
+/// The projects could not be merged: the combined result is not a valid project, so neither side may be replaced by it.
+#[derive(Debug, thiserror::Error)]
+#[error("the merged project is not valid: {0}")]
+pub struct MergeError(#[from] serde_json::Error);
+
 /// Merges `mine` and `theirs`, which both descend from `base`, keeping mine where they cannot be told apart.
-pub fn merge3(base: &Project, mine: &Project, theirs: &Project) -> MergeOutcome {
+pub fn merge3(
+    base: &Project,
+    mine: &Project,
+    theirs: &Project,
+) -> Result<MergeOutcome, MergeError> {
     merge3_preferring(base, mine, theirs, Prefer::Mine)
 }
 
-/// Like [`merge3`], with `prefer` choosing the value kept in every conflict. Choosing [`Prefer::Theirs`] is how the
-/// user takes the disk's side of the conflicts. A dangling reference is always repaired by restoring its target.
+/// Like [`merge3`], with `prefer` choosing the value kept where both sides changed the same thing. Choosing
+/// [`Prefer::Theirs`] is how the user takes the disk's side of the conflicts. An element removed on one side and
+/// changed on the other stays with its changes (see [`Prefer`]), and a dangling reference is always repaired by
+/// restoring its target.
+///
+/// Fails when the combination cannot be read back as a project; the caller then keeps both sides as they were.
 pub fn merge3_preferring(
     base: &Project,
     mine: &Project,
     theirs: &Project,
     prefer: Prefer,
-) -> MergeOutcome {
-    let unchanged = |merged: &Project| MergeOutcome {
-        merged: merged.clone(),
-        conflicts: Vec::new(),
+) -> Result<MergeOutcome, MergeError> {
+    let unchanged = |merged: &Project| {
+        Ok(MergeOutcome {
+            merged: merged.clone(),
+            conflicts: Vec::new(),
+        })
     };
     if mine == theirs || theirs == base {
         return unchanged(mine);
@@ -124,34 +146,19 @@ pub fn merge3_preferring(
     if mine == base {
         return unchanged(theirs);
     }
-    let (Ok(base_value), Ok(mine_value), Ok(theirs_value)) = (
-        serde_json::to_value(base),
-        serde_json::to_value(mine),
-        serde_json::to_value(theirs),
-    ) else {
-        return unchanged(mine);
-    };
+    let base_value = serde_json::to_value(base)?;
+    let mine_value = serde_json::to_value(mine)?;
+    let theirs_value = serde_json::to_value(theirs)?;
     let mut ctx = Ctx {
         prefer,
         model: None,
         conflicts: Vec::new(),
     };
     let merged = merge_project(&mut ctx, &base_value, &mine_value, &theirs_value);
-    match Project::deserialize(&merged) {
-        Ok(project) => MergeOutcome {
-            merged: project,
-            conflicts: ctx.conflicts,
-        },
-        Err(_) => MergeOutcome {
-            merged: mine.clone(),
-            conflicts: vec![Conflict {
-                model: None,
-                place: Place::Project,
-                kind: ConflictKind::BothChanged,
-                fields: vec!["*".to_string()],
-            }],
-        },
-    }
+    Ok(MergeOutcome {
+        merged: Project::deserialize(&merged)?,
+        conflicts: ctx.conflicts,
+    })
 }
 
 struct Ctx {
@@ -386,6 +393,11 @@ fn merge_element(
     mine: &Value,
     theirs: &Value,
 ) -> Value {
+    let place = Place::Element(ElementId(key.parse().unwrap_or_default()));
+    if mine.get("type") != theirs.get("type") {
+        ctx.record(place, ConflictKind::BothChanged, vec!["*".to_string()]);
+        return ctx.pick(mine, theirs).clone();
+    }
     let mut fields = Vec::new();
     let merged = Value::Object(merge_objects(
         ctx.prefer,
@@ -397,7 +409,6 @@ fn merge_element(
         "",
         &mut fields,
     ));
-    let place = Place::Element(ElementId(key.parse().unwrap_or_default()));
     if Element::deserialize(&merged).is_err() {
         ctx.record(place, ConflictKind::BothChanged, vec!["*".to_string()]);
         return ctx.pick(mine, theirs).clone();

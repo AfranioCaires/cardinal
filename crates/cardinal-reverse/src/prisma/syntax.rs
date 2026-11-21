@@ -90,6 +90,8 @@ impl PModel {
 pub(super) struct PEnum {
     pub(super) name: String,
     pub(super) values: Vec<String>,
+    /// Source file name; empty for text imported without a name.
+    pub(super) file: String,
 }
 
 /// Prefixes `message` with the name of the file it comes from; text imported without a name is returned as is.

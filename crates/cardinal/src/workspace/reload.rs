@@ -59,7 +59,7 @@ impl Workspace {
 
     /// Writes the edits of every `.cardinal` tab to its file once they have settled, or at once when `force`.
     ///
-    /// The write is the app's own: [`io::save`] records the new stamp, so the next poll sees nothing foreign and no
+    /// The write is the app's own: [`io::write_back`] records the new stamp, so the next poll sees nothing foreign and no
     /// reload follows. A file that another program changed and the tab has not absorbed yet is left alone.
     pub(super) fn write_back_tick(&mut self, force: bool, cx: &mut Context<Self>) {
         if let Some(error) = self.write_back_docs(force) {
@@ -91,9 +91,15 @@ impl Workspace {
             if !doc.disk.knows(io::stamp(&path)) {
                 continue;
             }
-            doc.write_back.attempted(doc.rev);
-            if let Err(error) = io::save(doc, &path) {
-                failure.get_or_insert_with(|| format!("{error:#}"));
+            let rev = doc.rev;
+            match io::write_back(doc, &path) {
+                Ok(true) => doc.write_back.attempted(rev),
+                // A foreign change landed during the write; the poll merges it and the edits are retried.
+                Ok(false) => {}
+                Err(error) => {
+                    doc.write_back.attempted(rev);
+                    failure.get_or_insert_with(|| format!("{error:#}"));
+                }
             }
         }
         failure
@@ -154,12 +160,22 @@ impl Workspace {
         match io::read_project(&path) {
             Ok(project) => {
                 let mut outcome = None;
+                let mut failure = None;
                 if let Some(doc) = self.doc_mut() {
                     if doc.project_ref() != &project || doc.dirty {
-                        doc.merge_disk(tr!("workspace.merge_step"), project);
-                        outcome = Some(doc.conflicts.as_ref().map_or(0, |c| c.count));
+                        match doc.merge_disk(tr!("workspace.merge_step"), project) {
+                            Ok(()) => {
+                                outcome = Some(doc.conflicts.as_ref().map_or(0, |c| c.count));
+                            }
+                            Err(error) => failure = Some(error),
+                        }
                     }
-                    doc.disk.synced(stamp);
+                    if failure.is_none() {
+                        doc.disk.synced(stamp);
+                    }
+                }
+                if let Some(error) = failure {
+                    self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
                 }
                 if let Some(count) = outcome {
                     self.inspector.invalidate();
@@ -182,8 +198,11 @@ impl Workspace {
 
     /// Takes the file's values in the conflicts of the last merge, as one undo step.
     pub(crate) fn use_disk_side(&mut self, cx: &mut Context<Self>) {
-        if let Some(doc) = self.doc_mut() {
-            doc.take_disk_side(tr!("workspace.use_disk_step"));
+        let failure = self
+            .doc_mut()
+            .and_then(|doc| doc.take_disk_side(tr!("workspace.use_disk_step")).err());
+        if let Some(error) = failure {
+            self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
         }
         self.inspector.invalidate();
         cx.notify();

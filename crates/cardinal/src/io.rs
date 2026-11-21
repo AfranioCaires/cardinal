@@ -353,6 +353,20 @@ pub fn open_bytes(
 /// The file is written to a temporary sibling and renamed, so a crash cannot leave a
 /// truncated file. Also deletes the document's autosave.
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
+    save_with(doc, path, false).map(|_| ())
+}
+
+/// The unattended write of a document's edits to its own file.
+///
+/// Unlike [`save`], it checks right before the rename that the file is still the one the app last wrote or read, and
+/// gives up with `Ok(false)` when another program replaced it meanwhile: the poll merges that change instead of the
+/// app overwriting it.
+#[cfg(not(target_family = "wasm"))]
+pub fn write_back(doc: &mut Document, path: &Path) -> Result<bool> {
+    save_with(doc, path, true)
+}
+
+fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -369,25 +383,64 @@ pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
         .map_err(|e| anyhow!("{e}"))?;
     #[cfg(not(target_family = "wasm"))]
     {
-        let tmp = path.with_extension(format!("{}.tmp", format::EXTENSION));
-        std::fs::write(&tmp, text)
-            .and_then(|_| std::fs::rename(&tmp, path))
-            .map_err(|e| {
-                anyhow!(
-                    "{}",
-                    tr!("files.write_failed", path = path.display(), error = e)
-                )
-            })?;
+        let guard = guarded.then_some(&doc.disk);
+        let written = replace_file(path, &text, guard, || {}).map_err(|e| {
+            anyhow!(
+                "{}",
+                tr!("files.write_failed", path = path.display(), error = e)
+            )
+        })?;
+        let Replaced::Done(own_stamp) = written else {
+            return Ok(false);
+        };
+        doc.disk.synced(own_stamp);
     }
     #[cfg(target_family = "wasm")]
-    write_file(path, &text)?;
+    {
+        // A download has no file on disk to conflict with.
+        let _ = guarded;
+        write_file(path, &text)?;
+    }
     doc.path = Some(path.to_path_buf());
     doc.dirty = false;
     doc.set_base(project);
-    #[cfg(not(target_family = "wasm"))]
-    doc.disk.synced(stamp(path));
     clear_autosave(doc.id);
-    Ok(())
+    Ok(true)
+}
+
+/// What [`replace_file`] did.
+#[cfg(not(target_family = "wasm"))]
+enum Replaced {
+    /// The file was replaced; carries the stamp of the content the app wrote.
+    Done(Option<cardinal_core::disk::Stamp>),
+    /// The guard found a foreign change, so the file was left alone.
+    Skipped,
+}
+
+/// Writes `bytes` to a temporary sibling of `path` and renames it over `path`.
+///
+/// Returns the stamp of the file the app itself wrote, taken from the temporary file before the rename so a change
+/// by another program right after the rename is not mistaken for the app's own. With a `guard`, the rename is
+/// skipped ([`Replaced::Skipped`]) when `path` no longer has the stamp the guard knows. `before_rename` runs between the write
+/// and that check, which is where a foreign write can land.
+#[cfg(not(target_family = "wasm"))]
+fn replace_file(
+    path: &Path,
+    bytes: &[u8],
+    guard: Option<&cardinal_core::disk::DiskWatch>,
+    before_rename: impl FnOnce(),
+) -> std::io::Result<Replaced> {
+    let tmp = path.with_extension(format!("{}.tmp", format::EXTENSION));
+    std::fs::write(&tmp, bytes)?;
+    let written = stamp(&tmp);
+    before_rename();
+    if guard.is_some_and(|watch| !watch.knows(stamp(path))) {
+        // A leftover temporary file is overwritten by the next write.
+        std::fs::remove_file(&tmp).ok();
+        return Ok(Replaced::Skipped);
+    }
+    std::fs::rename(&tmp, path)?;
+    Ok(Replaced::Done(written.or_else(|| stamp(path))))
 }
 
 /// Default save location: the document's folder (or the documents directory) plus its title with filesystem-reserved characters replaced by `_`.
@@ -618,5 +671,55 @@ mod tests {
             !format::looks_native(written.as_bytes()),
             "an exported scene must not pass for a Cardinal file"
         );
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn scratch_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("cardinal-{name}-{}.cardinal", std::process::id()))
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_write_records_the_stamp_of_the_file_it_wrote() {
+        let path = scratch_path("own-stamp");
+        let mut doc = Document::blank(1, cardinal_core::DiagramKind::Class, 1);
+        save(&mut doc, &path).unwrap();
+        let known = doc.disk.knows(stamp(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert!(known, "the next poll must see the app's own write as known");
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_foreign_write_before_the_rename_is_not_overwritten() {
+        let path = scratch_path("race");
+        let mut doc = Document::blank(1, cardinal_core::DiagramKind::Class, 1);
+        save(&mut doc, &path).unwrap();
+        let foreign = b"changed by another program".to_vec();
+        let outcome = replace_file(&path, b"the app's version", Some(&doc.disk), || {
+            std::fs::write(&path, &foreign).unwrap();
+        })
+        .unwrap();
+        let on_disk = std::fs::read(&path).unwrap();
+        let tmp_left = path
+            .with_extension(format!("{}.tmp", format::EXTENSION))
+            .exists();
+        std::fs::remove_file(&path).unwrap();
+        assert!(matches!(outcome, Replaced::Skipped));
+        assert_eq!(on_disk, foreign);
+        assert!(!tmp_left);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn an_unattended_write_replaces_a_file_nobody_touched() {
+        let path = scratch_path("quiet");
+        let mut doc = Document::blank(1, cardinal_core::DiagramKind::Class, 1);
+        save(&mut doc, &path).unwrap();
+        let written = write_back(&mut doc, &path).unwrap();
+        let known = doc.disk.knows(stamp(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert!(written);
+        assert!(known);
     }
 }

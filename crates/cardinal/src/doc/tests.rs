@@ -31,7 +31,7 @@ fn merging_disk_changes_without_conflicts_keeps_both_and_stays_unsaved() {
     let mut theirs = doc.project();
     rename(&mut theirs, 2, "B-disk");
     doc.edit("rename", |d| d.elements[0].text = "A-mine".into());
-    doc.merge_disk("merge", theirs.clone());
+    doc.merge_disk("merge", theirs.clone()).unwrap();
     assert!(doc.conflicts.is_none());
     assert!(doc.dirty);
     assert_eq!(doc.diagram.elements[0].text, "A-mine");
@@ -45,7 +45,7 @@ fn merging_disk_changes_is_one_undo_step() {
     let mut theirs = doc.project();
     rename(&mut theirs, 2, "B-disk");
     doc.edit("rename", |d| d.elements[0].text = "A-mine".into());
-    doc.merge_disk("merge", theirs);
+    doc.merge_disk("merge", theirs).unwrap();
     assert_eq!(doc.undo().as_deref(), Some("merge"));
     assert_eq!(doc.diagram.elements[1].text, "B");
     assert_eq!(doc.diagram.elements[0].text, "A-mine");
@@ -57,14 +57,14 @@ fn a_conflict_keeps_my_value_and_taking_the_disk_side_swaps_it() {
     let mut theirs = doc.project();
     rename(&mut theirs, 1, "A-disk");
     doc.edit("rename", |d| d.elements[0].text = "A-mine".into());
-    doc.merge_disk("merge", theirs.clone());
+    doc.merge_disk("merge", theirs.clone()).unwrap();
     let conflicts = doc.conflicts.as_ref().unwrap();
     assert_eq!(conflicts.count, 1);
     assert_eq!(conflicts.elements, [ElementId(1)]);
     assert_eq!(doc.diagram.elements[0].text, "A-mine");
     doc.select_conflicts();
     assert_eq!(doc.selection, [ElementId(1)]);
-    doc.take_disk_side("use disk");
+    doc.take_disk_side("use disk").unwrap();
     assert!(doc.conflicts.is_none());
     assert_eq!(doc.diagram.elements[0].text, "A-disk");
     assert!(!doc.dirty);
@@ -79,7 +79,7 @@ fn a_conflict_lists_its_place_for_the_host_notice() {
         .elements
         .retain(|e| e.id != ElementId(1));
     doc.edit("rename", |d| d.elements[0].text = "A-mine".into());
-    doc.merge_disk("merge", theirs);
+    doc.merge_disk("merge", theirs).unwrap();
     let notices = cardinal_core::bridge::conflict_notices(&doc.conflicts.as_ref().unwrap().places);
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].kind, "deleted-vs-changed");
@@ -93,7 +93,7 @@ fn a_merge_equal_to_the_file_leaves_the_document_clean() {
     let mut theirs = doc.project();
     rename(&mut theirs, 1, "A2");
     doc.edit("rename", |d| d.elements[0].text = "A2".into());
-    doc.merge_disk("merge", theirs);
+    doc.merge_disk("merge", theirs).unwrap();
     assert!(!doc.dirty);
 }
 
@@ -102,7 +102,7 @@ fn a_merge_equal_to_the_file_leaves_the_document_clean() {
 fn external_change(doc: &mut Document, file_text: &str) -> Vec<(&'static str, Option<u32>)> {
     let theirs = cardinal_core::format::read(file_text).unwrap();
     assert_eq!(decide(true, true, doc.dirty), Action::Merge);
-    doc.merge_disk("merge", theirs);
+    doc.merge_disk("merge", theirs).unwrap();
     let notices = doc
         .conflicts
         .as_ref()
@@ -185,7 +185,7 @@ fn the_user_can_still_take_the_agent_side_after_the_notice() {
     doc.edit("edit", |d| d.elements[2].text = "C-user".into());
     external_change(&mut doc, &agent_text);
     assert_eq!(text_of(&doc, 3), Some("C-user"));
-    doc.take_disk_side("use disk");
+    doc.take_disk_side("use disk").unwrap();
 
     assert_eq!(text_of(&doc, 3), Some("C-agent"));
     assert!(!doc.dirty);

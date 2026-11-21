@@ -18,7 +18,8 @@ version as `Cargo.lock`).
 
 Open the app with `?host=1` inside an iframe (`sandbox="allow-scripts"` is enough) and it talks to the page that
 embeds it through `postMessage`; the messages are described in `crates/cardinal-core/src/bridge.rs`.
-`public/host-test.html` is a simulated host: serve `dist/` and open `/host-test.html`.
+`dev/host-test.html` is a simulated host: run `npm run dev` and open `/dev/host-test.html`. It lives outside `public/`
+so that it does not end up in `dist/`.
 
 `dist/version.txt` has two lines, `cardinal <version>` (the workspace version) and `format <n>` (the highest file
 format version the editor reads). `build-wasm.sh` writes it.

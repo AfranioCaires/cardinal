@@ -25,7 +25,9 @@ pub enum ExportFormat {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ToEditor {
-    /// Opens the file in `bytes`; `rev` identifies that content and becomes the merge base.
+    /// Opens the file in `bytes`; `rev` identifies that content and becomes the merge base. It replaces the open
+    /// document: edits not yet saved are lost, and the editor answers with an `edits-discarded` error when there were
+    /// any. Send it only when the editor is clean (after `saved`), or wait for the save first.
     Load {
         rev: String,
         #[serde(default, rename = "readOnly")]
@@ -40,7 +42,8 @@ pub enum ToEditor {
     Settings {
         settings: String,
     },
-    /// Another writer changed the file: `bytes` is its current content at `rev`.
+    /// Another writer changed the file: `bytes` is its current content at `rev`. A `rev` the editor is already based
+    /// on (the echo of its own `save`, or a repeat) is ignored, so the host may send it without checking.
     ExternalChange {
         rev: String,
     },
@@ -60,7 +63,9 @@ pub enum ToEditor {
     Saved {
         rev: String,
     },
-    /// The last `save` was refused because the file is no longer at its `baseRev`.
+    /// The last `save` was refused because the file is no longer at its `baseRev`. The editor holds further saves
+    /// until the `external-change` for `currentRev` arrives, unless it is already based on `currentRev`, in which
+    /// case it sends the save again.
     SaveRejected {
         #[serde(rename = "currentRev")]
         current_rev: String,

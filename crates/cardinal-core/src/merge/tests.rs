@@ -11,6 +11,19 @@ fn rect(x: f32) -> Rect {
     }
 }
 
+fn merge3(base: &Project, mine: &Project, theirs: &Project) -> MergeOutcome {
+    super::merge3(base, mine, theirs).unwrap()
+}
+
+fn merge3_preferring(
+    base: &Project,
+    mine: &Project,
+    theirs: &Project,
+    prefer: Prefer,
+) -> MergeOutcome {
+    super::merge3_preferring(base, mine, theirs, prefer).unwrap()
+}
+
 fn base_project() -> Project {
     let mut diagram = Diagram::new(DiagramKind::Conceptual, "d");
     diagram.add(ElementKind::Entity, rect(0.0), "A");
@@ -209,6 +222,19 @@ fn a_removal_against_a_change_is_a_conflict_that_keeps_the_element() {
 }
 
 #[test]
+fn an_edit_beats_my_removal_whichever_side_is_preferred() {
+    let base = base_project();
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    diagram_of(&mut mine).remove(&[ElementId(2)]);
+    element(&mut theirs, 2).text = "B2".into();
+    for prefer in [Prefer::Mine, Prefer::Theirs] {
+        let outcome = merge3_preferring(&base, &mine, &theirs, prefer);
+        assert_eq!(texts(&outcome.merged), strings(&["A", "B2", "C"]));
+        assert_eq!(outcome.conflicts[0].kind, ConflictKind::DeletedVsChanged);
+    }
+}
+
+#[test]
 fn a_reference_to_a_removed_element_restores_it_and_reports_the_referrer() {
     let base = base_project();
     let (mut mine, mut theirs) = (base.clone(), base.clone());
@@ -284,4 +310,39 @@ fn a_model_removed_on_disk_takes_its_comments_along() {
     assert_eq!(outcome.merged.models.len(), 1);
     assert!(outcome.merged.comments.is_empty());
     assert!(outcome.conflicts.is_empty());
+}
+
+#[test]
+fn an_id_reused_for_another_kind_is_a_conflict_of_the_whole_element() {
+    let base = base_project();
+    let mut mine = base.clone();
+    let diagram = diagram_of(&mut mine);
+    diagram.elements.retain(|e| e.id != ElementId(3));
+    let reused = diagram.add(ElementKind::Relationship, rect(60.0), "New");
+    assert_eq!(reused, ElementId(3));
+    let mut theirs = base.clone();
+    element(&mut theirs, 3).text = "Renamed".into();
+
+    let outcome = merge3(&base, &mine, &theirs);
+    assert_eq!(
+        outcome.conflicts,
+        vec![Conflict {
+            model: Some(outcome.merged.models[0].id.clone()),
+            place: Place::Element(ElementId(3)),
+            kind: ConflictKind::BothChanged,
+            fields: vec!["*".to_string()],
+        }]
+    );
+    let kept = &outcome.merged.models[0].diagram.get(ElementId(3)).unwrap();
+    assert_eq!(
+        (kept.kind.clone(), kept.text.as_str()),
+        (ElementKind::Relationship, "New")
+    );
+
+    let taken = merge3_preferring(&base, &mine, &theirs, Prefer::Theirs);
+    let kept = taken.merged.models[0].diagram.get(ElementId(3)).unwrap();
+    assert_eq!(
+        (kept.kind.clone(), kept.text.as_str()),
+        (ElementKind::Entity, "Renamed")
+    );
 }

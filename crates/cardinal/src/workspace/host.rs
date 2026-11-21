@@ -14,6 +14,7 @@ use cardinal_core::bridge::{ExportFormat, FromEditor, ToEditor};
 use cardinal_core::disk::{decide, Action};
 use cardinal_core::format;
 use cardinal_core::project::{ModelId, Project};
+use cardinal_core::save_sync::{External, SaveSync};
 use cardinal_i18n::tr;
 
 use crate::io::Settings;
@@ -34,12 +35,6 @@ const SETTINGS_KEY: &str = "settings.json";
 
 const LARGEST_SCALE: f32 = 8.0;
 
-/// The save the host has not answered yet.
-struct Saving {
-    project: Project,
-    doc_rev: u64,
-}
-
 /// Where the preferences stand between the editor and the host.
 #[derive(Default)]
 struct Prefs {
@@ -59,15 +54,12 @@ struct Prefs {
 pub(super) struct Host {
     prefs: Prefs,
     ready_sent: bool,
-    /// Revision of the file the document is based on, as the host named it.
-    base_rev: String,
+    /// The save conversation with the host; the payload is the project the save in flight carries.
+    sync: SaveSync<Project>,
     /// `doc.rev` last seen, to notice edits.
     seen_rev: u64,
     announced: bool,
     last_edit: Option<Instant>,
-    saving: Option<Saving>,
-    /// A save was refused: nothing is sent until the `external-change` that explains it arrives.
-    rejected: bool,
     blurred: bool,
 }
 
@@ -166,10 +158,9 @@ impl Workspace {
                 scale,
             } => self.host_export(id, format, diagram, scale),
             ToEditor::Saved { rev } => self.host_saved(rev),
-            ToEditor::SaveRejected { .. } => {
+            ToEditor::SaveRejected { current_rev } => {
                 if let Some(host) = self.host.as_mut() {
-                    host.saving = None;
-                    host.rejected = true;
+                    host.sync.save_rejected(&current_rev);
                 }
             }
             ToEditor::ExternalChange { rev } => match bytes {
@@ -190,6 +181,13 @@ impl Workspace {
             Err(error) => return self.host_error("load-failed", format!("{error:#}")),
         };
         doc.read_only = read_only;
+        let abandons_save = self.host.as_ref().is_some_and(|h| h.sync.abandons_save());
+        if abandons_save || self.doc().is_some_and(|d| d.dirty) {
+            self.host_error(
+                "edits-discarded",
+                "load replaced a document with unsaved edits".into(),
+            );
+        }
         self.docs.clear();
         self.active = None;
         self.add_doc(doc, cx);
@@ -197,7 +195,7 @@ impl Workspace {
         if let Some(host) = self.host.as_mut() {
             *host = Host {
                 ready_sent: true,
-                base_rev: rev,
+                sync: SaveSync::new(rev),
                 prefs: std::mem::take(&mut host.prefs),
                 ..Host::default()
             };
@@ -215,10 +213,22 @@ impl Workspace {
             Ok(project) => project,
             Err(error) => return self.host_error("load-failed", error),
         };
+        let echo = self
+            .host
+            .as_mut()
+            .is_some_and(|host| host.sync.external_change(rev) == External::Ignore);
+        if echo {
+            return;
+        }
         let Some(doc) = self.doc_mut() else { return };
         let notices = match decide(true, true, doc.dirty) {
             Action::Merge => {
-                doc.merge_disk(tr!("workspace.merge_step"), project);
+                if let Err(error) = doc.merge_disk(tr!("workspace.merge_step"), project) {
+                    if let Some(host) = self.host.as_mut() {
+                        host.sync.external_change_failed();
+                    }
+                    return self.host_error("merge-failed", error.to_string());
+                }
                 doc.conflicts.take().map(|c| conflict_notices(&c.places))
             }
             _ => {
@@ -226,11 +236,6 @@ impl Workspace {
                 None
             }
         };
-        if let Some(host) = self.host.as_mut() {
-            host.base_rev = rev;
-            host.saving = None;
-            host.rejected = false;
-        }
         if let Some(conflicts) = notices.filter(|c| !c.is_empty()) {
             bridge::post(&FromEditor::MergeNotice { conflicts }, None);
         }
@@ -261,7 +266,7 @@ impl Workspace {
             bridge::post(&FromEditor::Dirty, None);
         }
         let quiet = host.last_edit.is_some_and(|at| at.elapsed() >= SAVE_QUIET);
-        if host.saving.is_none() && !host.rejected && (quiet || host.blurred) {
+        if host.sync.may_send(quiet || host.blurred) {
             host.blurred = false;
             self.host_save();
         }
@@ -354,21 +359,18 @@ impl Workspace {
         let Some(host) = self.host.as_mut() else {
             return;
         };
-        let base_rev = host.base_rev.clone();
-        host.saving = Some(Saving { project, doc_rev });
+        let base_rev = host.sync.base_rev().to_owned();
+        host.sync.sent(doc_rev, project);
         bridge::post(&FromEditor::Save { base_rev }, Some(text.into_bytes()));
     }
 
     fn host_saved(&mut self, rev: String) {
-        let Some(saving) = self.host.as_mut().and_then(|h| h.saving.take()) else {
+        let Some(saved) = self.host.as_mut().and_then(|h| h.sync.saved(rev)) else {
             return;
         };
-        if let Some(host) = self.host.as_mut() {
-            host.base_rev = rev;
-        }
         if let Some(doc) = self.doc_mut() {
-            doc.set_base(saving.project);
-            if doc.rev == saving.doc_rev {
+            doc.set_base(saved.payload);
+            if doc.rev == saved.doc_rev {
                 doc.dirty = false;
             }
         }

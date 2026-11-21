@@ -18,7 +18,7 @@ use cardinal_core::disk::{DiskWatch, WriteBack};
 use cardinal_core::history::History;
 #[cfg(any(test, target_family = "wasm"))]
 use cardinal_core::merge::Conflict;
-use cardinal_core::merge::{merge3, merge3_preferring, Prefer};
+use cardinal_core::merge::{merge3, merge3_preferring, MergeError, Prefer};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
 
@@ -315,9 +315,11 @@ impl Document {
     /// Merges the file's content `theirs` into the open project, keeping the unsaved edits, as one undo step named
     /// `label`. What conflicts keeps this document's value and is left in [`Document::conflicts`]; `theirs` becomes the
     /// base. The document stays changed unless the merge came out equal to the file.
-    pub fn merge_disk(&mut self, label: &str, theirs: Project) {
+    ///
+    /// When the two cannot be combined into a valid project the document is left exactly as it was.
+    pub fn merge_disk(&mut self, label: &str, theirs: Project) -> Result<(), MergeError> {
         let mine = self.project();
-        let outcome = merge3(&self.base, &mine, &theirs);
+        let outcome = merge3(&self.base, &mine, &theirs)?;
         let model = self.active_model.clone();
         let base = std::mem::replace(&mut self.base, theirs.clone());
         let conflicts = (!outcome.conflicts.is_empty()).then(|| DiskConflicts {
@@ -332,17 +334,27 @@ impl Document {
         let dirty = outcome.merged != theirs;
         self.replace_content(label, outcome.merged, dirty);
         self.conflicts = conflicts;
+        Ok(())
     }
 
-    /// Swaps the values in conflict for the file's, as one undo step named `label`. Does nothing without conflicts.
-    pub fn take_disk_side(&mut self, label: &str) {
+    /// Swaps the values in conflict for the file's, as one undo step named `label`. Does nothing without conflicts,
+    /// and keeps them when the swap cannot be combined into a valid project.
+    pub fn take_disk_side(&mut self, label: &str) -> Result<(), MergeError> {
         let Some(conflicts) = self.conflicts.take() else {
-            return;
+            return Ok(());
         };
         let mine = self.project();
-        let outcome = merge3_preferring(&conflicts.base, &mine, &conflicts.theirs, Prefer::Theirs);
+        let outcome =
+            match merge3_preferring(&conflicts.base, &mine, &conflicts.theirs, Prefer::Theirs) {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    self.conflicts = Some(conflicts);
+                    return Err(error);
+                }
+            };
         let dirty = outcome.merged != conflicts.theirs;
         self.replace_content(label, outcome.merged, dirty);
+        Ok(())
     }
 
     /// Selects the elements of the active model that conflict with the file.

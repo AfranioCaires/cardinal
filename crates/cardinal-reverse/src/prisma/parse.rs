@@ -186,7 +186,11 @@ pub(super) fn parse(
                         .and_then(|a| a.arg("name", Some(0)).map(unquote));
                     values.push(mapped.unwrap_or_else(|| toks[0].clone()));
                 }
-                parsed.enums.push(PEnum { name, values });
+                parsed.enums.push(PEnum {
+                    name,
+                    values,
+                    file: file.to_owned(),
+                });
             }
             _ => {
                 parsed.declared.push((name.clone(), file.to_string(), ln));

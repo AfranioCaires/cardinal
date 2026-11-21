@@ -17,7 +17,7 @@ use std::path::Path;
 use cardinal_core::Diagram;
 use serde_json::json;
 
-use crate::{io, render};
+use crate::render;
 use args::{Command, ExportFormat, Parsed};
 use output::{ErrorCode, Failure, Output};
 
@@ -95,60 +95,69 @@ fn version() -> Output {
 
 /// The diagram `export` draws: `diagram` of the input, or the first one.
 ///
-/// A Mermaid or JSON-sample file read by its extension still goes through its importer.
+/// A Mermaid or JSON-sample file read by its extension (in any case) still goes through its importer, and holds one
+/// diagram.
 fn exported_diagram(
     input: &str,
     from: Option<&str>,
     diagram: Option<usize>,
     json: bool,
 ) -> Result<Diagram, Failure> {
-    let by_extension = from.is_none() && (input.ends_with(".mmd") || input.ends_with(".json"));
-    if by_extension && diagram.is_none() {
-        return first_diagram(input)
+    let no_diagram = |index, count| {
+        Failure::new(
+            ErrorCode::Io,
+            cardinal_i18n::tr!("cli.error.no_diagram", index = index, count = count),
+            json,
+        )
+    };
+    let sample = from.is_none().then(|| sample_extension(input)).flatten();
+    if let Some(extension) = sample {
+        let index = diagram.unwrap_or(0);
+        if index != 0 {
+            return Err(no_diagram(index, 1));
+        }
+        return sample_diagram(input, extension)
             .map_err(|error| Failure::new(ErrorCode::Io, format!("{error:#}"), json));
     }
-    let entries = load::diagrams(input, Some(from.unwrap_or("cardinal")), json)?;
+    let entries = load::diagrams(input, load::native_stdin(input, from), json)?;
     let index = diagram.unwrap_or(0);
     let count = entries.len();
     entries
         .into_iter()
         .find(|entry| entry.index == index)
         .map(|entry| entry.diagram)
-        .ok_or_else(|| {
-            Failure::new(
-                ErrorCode::Io,
-                cardinal_i18n::tr!("cli.error.no_diagram", index = index, count = count),
-                json,
-            )
-        })
+        .ok_or_else(|| no_diagram(index, count))
 }
 
-fn first_diagram(path: &str) -> anyhow::Result<Diagram> {
-    if path.ends_with(".mmd") {
-        let text = std::fs::read_to_string(path)?;
+/// `mmd` or `json` when the input's extension, in any case, says it is a Mermaid or a JSON-sample file.
+fn sample_extension(input: &str) -> Option<&'static str> {
+    let extension = Path::new(input).extension()?.to_str()?;
+    if extension.eq_ignore_ascii_case("mmd") {
+        Some("mmd")
+    } else if extension.eq_ignore_ascii_case("json") {
+        Some("json")
+    } else {
+        None
+    }
+}
+
+fn sample_diagram(path: &str, extension: &str) -> anyhow::Result<Diagram> {
+    let bytes = load::read_input(path)?;
+    let text = String::from_utf8(bytes)?;
+    if extension == "mmd" {
         return cardinal_interop::parse_mermaid(&text).map_err(|errs| {
             let all: Vec<String> = errs.iter().map(ToString::to_string).collect();
             anyhow::anyhow!("{path}: {}", all.join("; "))
         });
     }
-    if path.ends_with(".json") {
-        let text = std::fs::read_to_string(path)?;
-        let stem = Path::new(path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut diagram = cardinal_interop::nosql::diagram_from_json(&text, &stem)
-            .map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
-        cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
-        return Ok(diagram);
-    }
-    let mut next = 0;
-    let docs = io::open(Path::new(path), &mut next)?;
-    let doc = docs
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("{}", cardinal_i18n::tr!("files.empty", path = path)))?;
-    Ok(doc.diagram)
+    let stem = Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut diagram = cardinal_interop::nosql::diagram_from_json(&text, &stem)
+        .map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
+    cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+    Ok(diagram)
 }
 
 fn export(

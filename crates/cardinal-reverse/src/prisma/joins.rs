@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::parse::Parsed;
-use super::syntax::{unquote, PField, PModel};
+use super::syntax::{located, unquote, PField, PModel};
 use crate::schema::{ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 use cardinal_i18n::tr;
 
@@ -65,15 +65,21 @@ pub(super) fn add_implicit_joins(parsed: &Parsed, schema: &mut Schema, warnings:
             ))
         };
         let (Some((ida, ta)), Some((idb, tb))) = (id_of(ma), id_of(mb)) else {
-            warnings.push(tr!("reverse.prisma.implicit_needs_id", name = rname));
+            warnings.push(located(
+                &ma.file,
+                tr!("reverse.prisma.implicit_needs_id", name = rname),
+            ));
             continue;
         };
         let name = format!("_{rname}");
-        warnings.push(tr!(
-            "reverse.prisma.implicit_join",
-            a = first,
-            b = second,
-            name = name
+        warnings.push(located(
+            &ma.file,
+            tr!(
+                "reverse.prisma.implicit_join",
+                a = first,
+                b = second,
+                name = name
+            ),
         ));
         schema.tables.push(SchemaTable {
             name: name.clone(),
