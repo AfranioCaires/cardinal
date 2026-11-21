@@ -9,6 +9,8 @@
 //! - At most one `save` is in flight. The next waits for `saved` or `save-rejected`.
 //! - `external-change` for the revision the document is already based on is an echo (the host's report of the
 //!   editor's own save, or a repeat) and changes nothing.
+//! - An `external-change` whose content cannot be merged is reported with an `error` and the editor stops saving
+//!   until the next `external-change`; the document is not replaced.
 //! - A `save-rejected` that names the revision the document is already based on is stale: the change it complains
 //!   about was absorbed meanwhile, so the save is simply sent again.
 //! - `load` replaces the document; edits not yet saved are lost, and the editor says so with an `error`.
@@ -37,6 +39,8 @@ pub struct SaveSync<T> {
     in_flight: Option<InFlight<T>>,
     /// The host refused a save: nothing is sent until the `external-change` that explains it arrives.
     rejected: bool,
+    /// The revision the document was based on before the last `external-change` was applied.
+    previous_rev: String,
 }
 
 impl<T> Default for SaveSync<T> {
@@ -52,6 +56,7 @@ impl<T> SaveSync<T> {
             base_rev: rev,
             in_flight: None,
             rejected: false,
+            previous_rev: String::new(),
         }
     }
 
@@ -96,9 +101,17 @@ impl<T> SaveSync<T> {
         if rev == self.base_rev {
             return External::Ignore;
         }
-        self.base_rev = rev;
+        self.previous_rev = std::mem::replace(&mut self.base_rev, rev);
         self.rejected = false;
         External::Apply
+    }
+
+    /// The content of the last `external-change` could not be merged into the document, so the document is still
+    /// based on the revision before it. Saving over the file would lose that change: nothing is sent until the
+    /// host reports another change, which is applied again even if it names the same revision.
+    pub fn external_change_failed(&mut self) {
+        self.base_rev = std::mem::take(&mut self.previous_rev);
+        self.rejected = true;
     }
 
     /// The host loads another file over this one. Returns whether a save was in flight and is now abandoned.
@@ -157,6 +170,18 @@ mod tests {
         let mut sync = sync();
         sync.sent(3, "p");
         assert!(!sync.save_rejected("r2"));
+        assert!(!sync.may_send(true));
+        assert_eq!(sync.external_change("r2".into()), External::Apply);
+        assert!(sync.may_send(true));
+        assert_eq!(sync.base_rev(), "r2");
+    }
+
+    #[test]
+    fn a_change_that_could_not_be_merged_blocks_saving_and_is_applied_again() {
+        let mut sync = sync();
+        assert_eq!(sync.external_change("r2".into()), External::Apply);
+        sync.external_change_failed();
+        assert_eq!(sync.base_rev(), "r1");
         assert!(!sync.may_send(true));
         assert_eq!(sync.external_change("r2".into()), External::Apply);
         assert!(sync.may_send(true));

@@ -160,12 +160,22 @@ impl Workspace {
         match io::read_project(&path) {
             Ok(project) => {
                 let mut outcome = None;
+                let mut failure = None;
                 if let Some(doc) = self.doc_mut() {
                     if doc.project_ref() != &project || doc.dirty {
-                        doc.merge_disk(tr!("workspace.merge_step"), project);
-                        outcome = Some(doc.conflicts.as_ref().map_or(0, |c| c.count));
+                        match doc.merge_disk(tr!("workspace.merge_step"), project) {
+                            Ok(()) => {
+                                outcome = Some(doc.conflicts.as_ref().map_or(0, |c| c.count));
+                            }
+                            Err(error) => failure = Some(error),
+                        }
                     }
-                    doc.disk.synced(stamp);
+                    if failure.is_none() {
+                        doc.disk.synced(stamp);
+                    }
+                }
+                if let Some(error) = failure {
+                    self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
                 }
                 if let Some(count) = outcome {
                     self.inspector.invalidate();
@@ -188,8 +198,11 @@ impl Workspace {
 
     /// Takes the file's values in the conflicts of the last merge, as one undo step.
     pub(crate) fn use_disk_side(&mut self, cx: &mut Context<Self>) {
-        if let Some(doc) = self.doc_mut() {
-            doc.take_disk_side(tr!("workspace.use_disk_step"));
+        let failure = self
+            .doc_mut()
+            .and_then(|doc| doc.take_disk_side(tr!("workspace.use_disk_step")).err());
+        if let Some(error) = failure {
+            self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
         }
         self.inspector.invalidate();
         cx.notify();

@@ -223,7 +223,12 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let notices = match decide(true, true, doc.dirty) {
             Action::Merge => {
-                doc.merge_disk(tr!("workspace.merge_step"), project);
+                if let Err(error) = doc.merge_disk(tr!("workspace.merge_step"), project) {
+                    if let Some(host) = self.host.as_mut() {
+                        host.sync.external_change_failed();
+                    }
+                    return self.host_error("merge-failed", error.to_string());
+                }
                 doc.conflicts.take().map(|c| conflict_notices(&c.places))
             }
             _ => {
