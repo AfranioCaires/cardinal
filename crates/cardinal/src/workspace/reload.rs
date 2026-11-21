@@ -59,7 +59,7 @@ impl Workspace {
 
     /// Writes the edits of every `.cardinal` tab to its file once they have settled, or at once when `force`.
     ///
-    /// The write is the app's own: [`io::save`] records the new stamp, so the next poll sees nothing foreign and no
+    /// The write is the app's own: [`io::write_back`] records the new stamp, so the next poll sees nothing foreign and no
     /// reload follows. A file that another program changed and the tab has not absorbed yet is left alone.
     pub(super) fn write_back_tick(&mut self, force: bool, cx: &mut Context<Self>) {
         if let Some(error) = self.write_back_docs(force) {
@@ -91,9 +91,15 @@ impl Workspace {
             if !doc.disk.knows(io::stamp(&path)) {
                 continue;
             }
-            doc.write_back.attempted(doc.rev);
-            if let Err(error) = io::save(doc, &path) {
-                failure.get_or_insert_with(|| format!("{error:#}"));
+            let rev = doc.rev;
+            match io::write_back(doc, &path) {
+                Ok(true) => doc.write_back.attempted(rev),
+                // A foreign change landed during the write; the poll merges it and the edits are retried.
+                Ok(false) => {}
+                Err(error) => {
+                    doc.write_back.attempted(rev);
+                    failure.get_or_insert_with(|| format!("{error:#}"));
+                }
             }
         }
         failure
