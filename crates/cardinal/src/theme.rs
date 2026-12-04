@@ -32,16 +32,28 @@ pub struct Tokens {
     pub panel: Rgba,
     /// Surfaces that sit above a panel: inputs, popovers, active segmented options.
     pub raised: Rgba,
+    /// Recessed areas: wells, tracks and the idle secondary button.
+    pub recessed: Rgba,
     /// Translucent overlay for hovered rows and buttons, so it works on any surface.
     pub hover: Rgba,
+    /// Translucent overlay for pressed rows and buttons.
+    pub pressed: Rgba,
+    /// Translucent overlay for selected rows and buttons.
+    pub selected: Rgba,
     /// Subtle divider between regions.
     pub hairline: Rgba,
     /// Border of controls that must be visible against the panel.
     pub hairline_strong: Rgba,
+    /// Border of a hovered control.
+    pub border_hover: Rgba,
     pub text: Rgba,
     pub text_muted: Rgba,
     /// Lowest-emphasis text such as disabled labels and placeholders.
     pub text_faint: Rgba,
+    /// Primary button fill on hover; the idle fill is `text`.
+    pub primary_hover: Rgba,
+    /// Text and icons drawn on the primary button.
+    pub on_primary: Rgba,
     pub accent: Rgba,
     pub accent_hover: Rgba,
     /// Accent shade tuned to stay legible as text on `panel`, which `accent` itself may not be.
@@ -53,18 +65,22 @@ pub struct Tokens {
     pub danger: Rgba,
     pub danger_wash: Rgba,
     pub warning: Rgba,
+    pub warning_wash: Rgba,
+    /// Equal to `text` in the default family, which has no success colour: status is shown by icon and word.
     pub success: Rgba,
     /// Canvas background, the paper the diagram is drawn on.
     pub sheet: Rgba,
     /// Dots or lines of the canvas background pattern.
     pub grid: Rgba,
+    /// Connectors and the hover outline of diagram elements.
+    pub edge: Rgba,
     /// Default stroke and label color of diagram elements.
     pub ink: Rgba,
     /// Secondary diagram text such as cardinality labels and notes.
     pub ink_muted: Rgba,
     /// Default fill of diagram elements.
     pub shape_fill: Rgba,
-    /// Fill of table headers in the logical model.
+    /// Fill of table headers in the logical model; the default family draws none, so it equals `shape_fill`.
     pub header_fill: Rgba,
     /// Outline and handles of selected elements.
     pub selection: Rgba,
@@ -132,6 +148,13 @@ impl Tokens {
                 b: base.b + (danger.b - base.b) * 0.14,
                 a: 1.0,
             };
+            let warning = self.warning;
+            self.warning_wash = Rgba {
+                r: base.r + (warning.r - base.r) * 0.14,
+                g: base.g + (warning.g - base.g) * 0.14,
+                b: base.b + (warning.b - base.b) * 0.14,
+                a: 1.0,
+            };
             if let Some(selection) = status.selection {
                 self.selection = from_color(selection, 1.0);
                 self.selection_wash = Rgba {
@@ -166,6 +189,7 @@ impl Tokens {
             self.danger = lift(self.danger, panel, palette::AAA);
             self.warning = lift(self.warning, panel, palette::AAA);
             self.success = lift(self.success, panel, palette::AAA);
+            self.edge = lift(self.edge, sheet, 3.0);
             self.ink = lift(self.ink, sheet, palette::AAA);
             self.ink_muted = lift(self.ink_muted, sheet, palette::AAA);
         }
@@ -176,33 +200,41 @@ impl Tokens {
     pub fn light() -> Self {
         Self {
             dark: false,
-            chrome: c(0xFAFAFA),
-            panel: c(0xFFFFFF),
+            chrome: c(0xFFFFFF),
+            panel: c(0xFAFAFA),
             raised: c(0xFFFFFF),
-            hover: a(0x000000, 0.05),
-            hairline: c(0xEAEAEA),
-            hairline_strong: c(0xD4D4D4),
+            recessed: c(0xF2F2F2),
+            hover: a(0x000000, 0.04),
+            pressed: a(0x000000, 0.08),
+            selected: a(0x000000, 0.06),
+            hairline: c(0xEDEDED),
+            hairline_strong: c(0xE3E3E3),
+            border_hover: c(0xC9C9C9),
             text: c(0x0A0A0A),
-            text_muted: c(0x5C5C5C),
-            text_faint: c(0x6B6B6B),
+            text_muted: c(0x666666),
+            text_faint: c(0x767676),
+            primary_hover: c(0x27272A),
+            on_primary: c(0xFFFFFF),
             accent: c(0xC41E3A),
             accent_hover: c(0xA81832),
             accent_text: c(0xC41E3A),
             on_accent: c(0xFFFFFF),
             accent_wash: c(0xFBE8EB),
             danger: c(0xC2410C),
-            danger_wash: c(0xFDF0E9),
+            danger_wash: c(0xFCEBEA),
             warning: c(0x7A6200),
-            success: c(0x1D7046),
-            sheet: c(0xFFFFFF),
-            grid: c(0xE5E5E5),
+            warning_wash: c(0xFBF5DC),
+            success: c(0x0A0A0A),
+            sheet: c(0xFAFAFA),
+            grid: c(0xD4D4D4),
+            edge: c(0xA1A1A1),
             ink: c(0x0A0A0A),
-            ink_muted: c(0x5C5C5C),
+            ink_muted: c(0x666666),
             shape_fill: c(0xFFFFFF),
-            header_fill: c(0xF5F5F5),
+            header_fill: c(0xFFFFFF),
             selection: c(0xC41E3A),
             selection_wash: a(0xC41E3A, 0.08),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.05),
+            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.06),
         }
     }
 
@@ -213,12 +245,18 @@ impl Tokens {
             chrome: c(0xEEE8D5),
             panel: c(0xF5EFDC),
             raised: c(0xFDF6E3),
+            recessed: c(0xEEE8D5),
             hover: a(0x586E75, 0.08),
+            pressed: a(0x586E75, 0.14),
+            selected: a(0x586E75, 0.11),
             hairline: c(0xE2DBC4),
             hairline_strong: c(0xD0C8AE),
+            border_hover: c(0xBDB598),
             text: c(0x073642),
             text_muted: c(0x4E656D),
             text_faint: c(0x536970),
+            primary_hover: mix(c(0x073642), c(0xF5EFDC), 0.86),
+            on_primary: c(0xF5EFDC),
             accent: c(0x268BD2),
             accent_hover: c(0x1F7ABD),
             accent_text: c(0x1D6FA8),
@@ -227,9 +265,11 @@ impl Tokens {
             danger: c(0xC4271F),
             danger_wash: c(0xF8E2D2),
             warning: c(0x8F6B00),
+            warning_wash: c(0xF3EBC9),
             success: c(0x5F7000),
             sheet: c(0xFDF6E3),
             grid: c(0xE4DCC4),
+            edge: c(0xB7AE92),
             ink: c(0x073642),
             ink_muted: c(0x586E75),
             shape_fill: c(0xFDF6E3),
@@ -247,12 +287,18 @@ impl Tokens {
             chrome: c(0x00222B),
             panel: c(0x002B36),
             raised: c(0x073642),
+            recessed: c(0x00222B),
             hover: a(0x93A1A1, 0.08),
+            pressed: a(0x93A1A1, 0.14),
+            selected: a(0x93A1A1, 0.11),
             hairline: c(0x0B3B47),
             hairline_strong: c(0x184B57),
+            border_hover: c(0x2B5F6B),
             text: c(0xA6B3B3),
             text_muted: c(0x96A6A7),
             text_faint: c(0x8FA5A9),
+            primary_hover: mix(c(0xA6B3B3), c(0x002B36), 0.86),
+            on_primary: c(0x002B36),
             accent: c(0x268BD2),
             accent_hover: c(0x3B9BE0),
             accent_text: c(0x4FA7E4),
@@ -261,9 +307,11 @@ impl Tokens {
             danger: c(0xE5534F),
             danger_wash: c(0x2E2A30),
             warning: c(0xC69A1A),
+            warning_wash: c(0x2A2E1E),
             success: c(0x9BAE1A),
             sheet: c(0x002B36),
             grid: c(0x0D3C47),
+            edge: c(0x4F6B72),
             ink: c(0xA6B3B3),
             ink_muted: c(0x6E8287),
             shape_fill: c(0x03303C),
@@ -280,31 +328,39 @@ impl Tokens {
             dark: true,
             chrome: c(0x0A0A0A),
             panel: c(0x111111),
-            raised: c(0x171717),
-            hover: a(0xFFFFFF, 0.07),
-            hairline: c(0x222222),
-            hairline_strong: c(0x333333),
+            raised: c(0x161616),
+            recessed: c(0x1C1C1C),
+            hover: a(0xFFFFFF, 0.05),
+            pressed: a(0xFFFFFF, 0.10),
+            selected: a(0xFFFFFF, 0.08),
+            hairline: c(0x1F1F1F),
+            hairline_strong: c(0x2A2A2A),
+            border_hover: c(0x454545),
             text: c(0xEDEDED),
             text_muted: c(0xA1A1A1),
-            text_faint: c(0x8F8F8F),
+            text_faint: c(0x8A8A8A),
+            primary_hover: c(0xD4D4D4),
+            on_primary: c(0x0A0A0A),
             accent: c(0xFF5C72),
             accent_hover: c(0xFF7A8C),
             accent_text: c(0xFF5C72),
             on_accent: c(0x2A0A0D),
             accent_wash: c(0x3A1A21),
             danger: c(0xFF7A45),
-            danger_wash: c(0x2E1A12),
+            danger_wash: c(0x2A1513),
             warning: c(0xE2BE45),
-            success: c(0x5DCB8E),
-            sheet: c(0x0A0A0A),
-            grid: c(0x262626),
+            warning_wash: c(0x241F0C),
+            success: c(0xEDEDED),
+            sheet: c(0x0D0D0D),
+            grid: c(0x2A2A2A),
+            edge: c(0x5C5C5C),
             ink: c(0xEDEDED),
             ink_muted: c(0xA1A1A1),
-            shape_fill: c(0x111111),
-            header_fill: c(0x171717),
+            shape_fill: c(0x161616),
+            header_fill: c(0x161616),
             selection: c(0xFF5C72),
             selection_wash: a(0xFF5C72, 0.14),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.4),
+            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.45),
         }
     }
 }
@@ -375,7 +431,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
         tokens.accent,
         if tokens.dark { 0.3 } else { 0.22 },
     ));
-    colors.muted = slot(tokens.chrome);
+    colors.muted = slot(tokens.recessed);
     colors.muted_foreground = slot(tokens.text_muted);
     colors.accent = slot(tokens.hover);
     colors.accent_foreground = slot(tokens.text);
@@ -393,12 +449,12 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.primary_foreground = slot(tokens.on_accent);
     // DESIGN.md keeps the accent for selection, focus and the active marker; the primary button is ink.
     colors.button_primary = slot(tokens.text);
-    colors.button_primary_hover = slot(mix(tokens.text, tokens.panel, 0.86));
+    colors.button_primary_hover = slot(tokens.primary_hover);
     colors.button_primary_active = slot(mix(tokens.text, tokens.panel, 0.76));
-    colors.button_primary_foreground = slot(tokens.panel);
-    colors.secondary = slot(tokens.chrome);
+    colors.button_primary_foreground = slot(tokens.on_primary);
+    colors.secondary = slot(tokens.recessed);
     colors.secondary_hover = slot(tokens.hover);
-    colors.secondary_active = slot(tokens.hairline);
+    colors.secondary_active = slot(tokens.pressed);
     colors.secondary_foreground = slot(tokens.text);
     colors.info = slot(tokens.accent);
     colors.info_foreground = slot(tokens.on_accent);
@@ -446,16 +502,15 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
 
     colors.list = slot(tokens.panel);
     colors.list_hover = slot(tokens.hover);
-    // The kit caps the active row alpha at 0.2, so the opaque `accent_wash` cannot go here.
-    colors.list_active = slot(with_alpha(tokens.accent, 0.14));
+    colors.list_active = slot(tokens.selected);
     colors.list_active_border = slot(tokens.accent);
     colors.list_highlight_foreground = slot(tokens.accent_text);
-    colors.table_active = slot(with_alpha(tokens.accent, 0.14));
+    colors.table_active = slot(tokens.selected);
     colors.table_active_border = slot(tokens.accent);
 
     colors.scrollbar = slot(with_alpha(tokens.panel, 0.0));
     colors.scrollbar_thumb = slot(tokens.hairline_strong);
-    colors.scrollbar_thumb_hover = slot(tokens.text_faint);
+    colors.scrollbar_thumb_hover = slot(tokens.border_hover);
     config
 }
 
@@ -548,7 +603,7 @@ mod tests {
                         );
                     }
                 }
-                for surface in [tokens.panel, tokens.raised] {
+                for surface in [tokens.chrome, tokens.raised] {
                     let contrast = ratio(tokens.text_faint, surface);
                     assert!(
                         contrast >= palette::AA,
@@ -561,51 +616,82 @@ mod tests {
     }
 
     #[test]
-    fn default_family_carries_the_design_md_identity() {
+    fn default_family_carries_the_design_system_values() {
         let light = crate::themes::Appearance {
             mode: crate::themes::Mode::Light,
             ..Default::default()
         }
         .resolve(false);
         let dark = crate::themes::Appearance::default().resolve(true);
+        for (tokens, expected) in [
+            (
+                light,
+                [
+                    0x0A0A0A, 0x666666, 0x767676, 0xFFFFFF, 0xFAFAFA, 0xF2F2F2, 0xFFFFFF, 0xE3E3E3,
+                    0xC9C9C9, 0xEDEDED, 0x27272A, 0xFFFFFF, 0xC41E3A, 0xC2410C, 0xFCEBEA, 0x7A6200,
+                    0xFBF5DC, 0xFAFAFA, 0xD4D4D4, 0xA1A1A1,
+                ],
+            ),
+            (
+                dark,
+                [
+                    0xEDEDED, 0xA1A1A1, 0x8A8A8A, 0x0A0A0A, 0x111111, 0x1C1C1C, 0x161616, 0x2A2A2A,
+                    0x454545, 0x1F1F1F, 0xD4D4D4, 0x0A0A0A, 0xFF5C72, 0xFF7A45, 0x2A1513, 0xE2BE45,
+                    0x241F0C, 0x0D0D0D, 0x2A2A2A, 0x5C5C5C,
+                ],
+            ),
+        ] {
+            let actual = [
+                tokens.text,
+                tokens.text_muted,
+                tokens.text_faint,
+                tokens.chrome,
+                tokens.panel,
+                tokens.recessed,
+                tokens.raised,
+                tokens.hairline_strong,
+                tokens.border_hover,
+                tokens.hairline,
+                tokens.primary_hover,
+                tokens.on_primary,
+                tokens.accent,
+                tokens.danger,
+                tokens.danger_wash,
+                tokens.warning,
+                tokens.warning_wash,
+                tokens.sheet,
+                tokens.grid,
+                tokens.edge,
+            ];
+            assert_eq!(actual, expected.map(rgb));
+            assert_eq!(tokens.success, tokens.text);
+            assert_eq!(tokens.header_fill, tokens.raised);
+            assert_eq!(tokens.shape_fill, tokens.raised);
+        }
         assert_eq!(
-            [
-                light.panel,
-                light.chrome,
-                light.hairline,
-                light.accent,
-                light.danger,
-                light.warning
-            ],
-            [
-                rgb(0xFFFFFF),
-                rgb(0xFAFAFA),
-                rgb(0xEAEAEA),
-                rgb(0xC41E3A),
-                rgb(0xC2410C),
-                rgb(0x7A6200)
-            ]
+            [light.hover, light.pressed, light.selected],
+            [a(0x000000, 0.04), a(0x000000, 0.08), a(0x000000, 0.06)]
         );
         assert_eq!(
-            [
-                dark.chrome,
-                dark.panel,
-                dark.hairline,
-                dark.accent,
-                dark.danger,
-                dark.warning
-            ],
-            [
-                rgb(0x0A0A0A),
-                rgb(0x111111),
-                rgb(0x222222),
-                rgb(0xFF5C72),
-                rgb(0xFF7A45),
-                rgb(0xE2BE45)
-            ]
+            [dark.hover, dark.pressed, dark.selected],
+            [a(0xFFFFFF, 0.05), a(0xFFFFFF, 0.10), a(0xFFFFFF, 0.08)]
         );
         assert_eq!(MONO_FONT, "Fragment Mono");
         assert_eq!(DISPLAY_FONT, "Geist");
+    }
+
+    #[test]
+    fn kit_lists_use_the_washes_and_the_primary_button_its_hover() {
+        for tokens in [Tokens::light(), Tokens::dark()] {
+            let theme = kit_theme(&tokens);
+            assert_eq!(hex(solid(theme.list_hover)), hex(tokens.hover));
+            assert_eq!(hex(solid(theme.list_active)), hex(tokens.selected));
+            assert_eq!(
+                to_color(solid(theme.button_primary_hover)),
+                to_color(tokens.primary_hover)
+            );
+            assert_eq!(to_color(solid(theme.popover)), to_color(tokens.raised));
+        }
     }
 
     fn kit_theme(tokens: &Tokens) -> Theme {
@@ -692,7 +778,7 @@ mod tests {
             );
             assert_eq!(
                 to_color(solid(theme.button_primary_foreground)),
-                to_color(tokens.panel),
+                to_color(tokens.on_primary),
                 "{name}"
             );
         }
