@@ -19,7 +19,15 @@ fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 fn keys_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (mac, plural) in [("tr!(\"", false), ("tr_n!(\"", true)] {
-        for part in text.split(mac).skip(1) {
+        let parts: Vec<&str> = text.split(mac).collect();
+        for (before, part) in parts.iter().zip(parts.iter().skip(1)) {
+            let in_other_name = before
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_');
+            if in_other_name {
+                continue;
+            }
             let Some((key, _)) = part.split_once('"') else {
                 continue;
             };

@@ -1,0 +1,53 @@
+# Espécime: the type-specimen look (vercel.com/font). Black and greys only, hairlines, lots of white,
+# a large title over guide lines with its metadata in mono tags at the right edge.
+
+name = "Espécime"
+
+[page]
+paper = "a4"
+# Millimetres.
+margin_top = 30.0
+margin_bottom = 26.0
+margin_left = 24.0
+margin_right = 24.0
+
+[fonts]
+body = "Inter"
+heading = "Geist"
+display = "Geist"
+mono = "Fragment Mono"
+
+[scale]
+# Points, except leading, which is in em.
+body = 10.0
+small = 7.5
+h1 = 22.0
+h2 = 14.0
+h3 = 11.0
+title = 44.0
+number = 52.0
+leading = 0.72
+
+[colors]
+ink = "#0a0a0a"
+muted = "#5c5c5c"
+faint = "#a3a3a3"
+rule = "#d4d4d4"
+fill = "#f4f4f4"
+paper = "#ffffff"
+dark_paper = "#0a0a0a"
+dark_ink = "#ededed"
+dark_rule = "#3a3a3a"
+
+[rules]
+# Points.
+hairline = 0.5
+
+[cover]
+# Guide lines drawn above and below the title.
+guides = 3
+tags = true
+
+[running]
+header = true
+footer = true

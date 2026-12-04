@@ -1,0 +1,402 @@
+//! Typst markup from a paper.
+//!
+//! User text never goes into Typst markup as is: every run of it becomes a string literal (`#"…"`), so characters
+//! such as `#`, `*`, `$` or `[` stay text.
+
+use std::fmt::Write as _;
+
+use cardinal_core::model::{Picture, RichText, Span};
+use cardinal_core::paper::{linked, Align, Block, BlockKind, Cover, Linked, Paper};
+use cardinal_core::project::{ModelId, Project};
+use cardinal_core::Color;
+
+use crate::Aesthetic;
+
+/// Typst source plus the files it reads (images and diagrams), by path.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Markup {
+    pub source: String,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
+/// Words the layout prints that are not in the paper, in the reader's language.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Labels {
+    /// The word before a diagram's number in its caption: "Diagrama 1 — Vendas".
+    pub diagram: String,
+    /// Placeholder of a diagram block whose model was removed.
+    pub missing_diagram: String,
+    /// Placeholder of a diagram block that links to no model yet.
+    pub empty_diagram: String,
+    /// Title of the table of contents.
+    pub contents: String,
+    /// What kind of document this is, shown on the cover and in the header, such as "Documento de arquitetura".
+    pub kind: String,
+    /// The cover's date tag, as a Typst `datetime.display` pattern such as `[day]/[month]/[year]`. Empty for none.
+    pub date_pattern: String,
+}
+
+/// Turns `paper` into Typst markup styled by `aesthetic`. Diagram blocks are drawn from the SVG that `diagram_svg`
+/// returns for their model; their captions are numbered here, in reading order.
+pub fn to_typst(
+    paper: &Paper,
+    project: &Project,
+    aesthetic: &Aesthetic,
+    labels: &Labels,
+    diagram_svg: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
+) -> Markup {
+    let mut writer = Writer {
+        out: String::new(),
+        files: Vec::new(),
+        diagrams: 0,
+        labels,
+        project,
+        diagram_svg,
+    };
+    writer.header(paper, project, labels);
+    writer.out.push_str(&aesthetic.preamble());
+    writer.out.push('\n');
+    writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
+    let mut index = 0;
+    while let Some(block) = paper.blocks.get(index) {
+        if matches!(block.kind, BlockKind::ListItem { .. }) {
+            let run: Vec<&Block> = paper
+                .blocks
+                .get(index..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|b| matches!(b.kind, BlockKind::ListItem { .. }))
+                .collect();
+            index += run.len();
+            writer.list(&run);
+        } else {
+            writer.block(block);
+            index += 1;
+        }
+    }
+    Markup {
+        source: writer.out,
+        files: writer.files,
+    }
+}
+
+struct Writer<'a> {
+    out: String,
+    files: Vec<(String, Vec<u8>)>,
+    diagrams: usize,
+    labels: &'a Labels,
+    project: &'a Project,
+    diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+}
+
+impl Writer<'_> {
+    fn line(&mut self, text: &str) {
+        self.out.push_str(text);
+        self.out.push_str("\n\n");
+    }
+
+    fn header(&mut self, paper: &Paper, project: &Project, labels: &Labels) {
+        let mut tags = Vec::new();
+        if !labels.kind.is_empty() {
+            tags.push(string(&labels.kind));
+        }
+        if !project.author.is_empty() {
+            tags.push(string(&project.author));
+        }
+        if !labels.date_pattern.is_empty() {
+            tags.push(format!(
+                "datetime.today().display({})",
+                string(&labels.date_pattern)
+            ));
+        }
+        let lets = [
+            ("doc-title", string(&paper.name)),
+            ("doc-kind", string(&labels.kind)),
+            ("doc-author", string(&project.author)),
+            (
+                "doc-tags",
+                format!(
+                    "({}{})",
+                    tags.join(", "),
+                    if tags.len() == 1 { "," } else { "" }
+                ),
+            ),
+            ("doc-numbered", paper.props.numbering.to_string()),
+        ];
+        for (name, value) in lets {
+            self.out.push_str(&format!("#let {name} = {value}\n"));
+        }
+    }
+
+    fn block(&mut self, block: &Block) {
+        let body = match &block.kind {
+            BlockKind::Heading { level, text } => {
+                format!("#heading(level: {})[{}]", (*level).clamp(1, 6), rich(text))
+            }
+            BlockKind::Paragraph { text } if text.text.is_empty() => "#par[#sym.zws]".to_string(),
+            BlockKind::Paragraph { text } => rich(text),
+            BlockKind::ListItem { .. } => return self.list(&[block]),
+            BlockKind::Quote { text } => format!("#quote(block: true)[{}]", rich(text)),
+            BlockKind::Code { lang, text } => {
+                let lang = if lang.is_empty() {
+                    String::new()
+                } else {
+                    format!("lang: {}, ", string(lang))
+                };
+                format!("#raw(block: true, {lang}{})", string(text))
+            }
+            BlockKind::Divider => "#divider()".to_string(),
+            BlockKind::PageBreak => "#pagebreak(weak: true)".to_string(),
+            BlockKind::Toc => format!(
+                "#outline(title: {}, indent: auto)",
+                string(&self.labels.contents)
+            ),
+            BlockKind::Image { picture, caption } => self.image(block, picture, caption),
+            BlockKind::Diagram { model, width } => self.diagram(model, *width),
+            BlockKind::Table { rows } => table(rows),
+        };
+        let body = match block.align {
+            Align::Start => body,
+            Align::Center => format!("#align(center)[{body}]"),
+            Align::End => format!("#align(end)[{body}]"),
+            Align::Justify => format!("#[#set par(justify: true)\n{body}]"),
+        };
+        self.line(&body);
+    }
+
+    fn list(&mut self, items: &[&Block]) {
+        let mut text = String::new();
+        for item in items {
+            let BlockKind::ListItem {
+                ordered,
+                level,
+                text: rich_text,
+            } = &item.kind
+            else {
+                continue;
+            };
+            let indent = "  ".repeat(usize::from(*level).min(8));
+            let marker = if *ordered { '+' } else { '-' };
+            let content = if rich_text.text.is_empty() {
+                "#sym.zws".to_string()
+            } else {
+                rich(rich_text)
+            };
+            text.push_str(&format!("{indent}{marker} {content}\n"));
+        }
+        self.out.push_str(&text);
+        self.out.push('\n');
+    }
+
+    fn image(&mut self, block: &Block, picture: &Picture, caption: &str) -> String {
+        let Some(bytes) = picture.bytes() else {
+            return format!("#placeholder({})", string(caption));
+        };
+        let extension = match picture.mime() {
+            "image/jpeg" => "jpg",
+            "image/gif" => "gif",
+            "image/webp" => "webp",
+            "image/svg+xml" => "svg",
+            "image/bmp" => "bmp",
+            _ => "png",
+        };
+        let path = format!("/images/{}.{extension}", block.id.0);
+        self.files.push((path.clone(), bytes));
+        figure(&path, 1.0, caption)
+    }
+
+    fn diagram(&mut self, model: &ModelId, width: f32) -> String {
+        if model.0.is_empty() {
+            return format!("#placeholder({})", string(&self.labels.empty_diagram));
+        }
+        let Linked::Found(found) = linked(self.project, model) else {
+            return format!("#placeholder({})", string(&self.labels.missing_diagram));
+        };
+        let Some(svg) = (self.diagram_svg)(model) else {
+            return format!("#placeholder({})", string(&self.labels.missing_diagram));
+        };
+        self.diagrams += 1;
+        let path = format!("/diagrams/{}.svg", self.diagrams);
+        self.files.push((path.clone(), svg));
+        let caption = format!(
+            "{} {} — {}",
+            self.labels.diagram, self.diagrams, found.diagram.name
+        );
+        figure(&path, width, &caption)
+    }
+}
+
+fn figure(path: &str, width: f32, caption: &str) -> String {
+    let percent = if width.is_finite() {
+        (width.clamp(0.05, 1.0) * 100.0).round()
+    } else {
+        100.0
+    };
+    let image = format!("image({}, width: {percent}%)", string(path));
+    if caption.is_empty() {
+        return format!("#figure({image})");
+    }
+    format!(
+        "#figure({image}, caption: {}, numbering: none)",
+        string(caption)
+    )
+}
+
+fn table(rows: &[Vec<RichText>]) -> String {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return String::new();
+    }
+    let cells = |row: &Vec<RichText>| -> Vec<String> {
+        (0..columns)
+            .map(|i| format!("[{}]", row.get(i).map(rich).unwrap_or_default()))
+            .collect()
+    };
+    let mut parts = Vec::new();
+    let mut rows_iter = rows.iter();
+    if let Some(head) = rows_iter.next() {
+        parts.push(format!("table.header({})", cells(head).join(", ")));
+    }
+    for row in rows_iter {
+        parts.extend(cells(row));
+    }
+    format!("#table(columns: {columns}, {})", parts.join(", "))
+}
+
+/// A Typst string literal holding `text`.
+pub(crate) fn string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => {}
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                // Writing to a String cannot fail.
+                #[allow(clippy::let_underscore_must_use)]
+                let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Markup for styled text: each run a string literal, wrapped in the calls its look needs.
+fn rich(text: &RichText) -> String {
+    let mut out = String::new();
+    for (run, span) in runs(text) {
+        let mut piece = format!("#{}", string(run));
+        if let Some(span) = span {
+            piece = styled(piece, span);
+        }
+        out.push_str(&piece);
+    }
+    out
+}
+
+fn styled(piece: String, span: &Span) -> String {
+    let mut args = Vec::new();
+    match span.bold {
+        Some(true) => args.push("weight: \"semibold\"".to_string()),
+        Some(false) => args.push("weight: \"regular\"".to_string()),
+        None => {}
+    }
+    match span.italic {
+        Some(true) => args.push("style: \"italic\"".to_string()),
+        Some(false) => args.push("style: \"normal\"".to_string()),
+        None => {}
+    }
+    if let Some(color) = span.color {
+        args.push(format!("fill: {}", rgb(color)));
+    }
+    let mut piece = if args.is_empty() {
+        piece
+    } else {
+        format!("#text({})[{piece}]", args.join(", "))
+    };
+    if span.underline == Some(true) {
+        piece = format!("#underline[{piece}]");
+    }
+    if span.strike == Some(true) {
+        piece = format!("#strike[{piece}]");
+    }
+    if let Some(color) = span.highlight {
+        piece = format!("#highlight(fill: {})[{piece}]", rgb(color));
+    }
+    piece
+}
+
+fn rgb(color: Color) -> String {
+    format!("rgb({}, {}, {}, {})", color.0, color.1, color.2, color.3)
+}
+
+/// The text cut at span edges, each run with the span over it. Spans that overlap or fall off the text are ignored.
+fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
+    let mut spans: Vec<&Span> = text
+        .spans
+        .iter()
+        .filter(|s| s.start < s.end && text.text.get(s.start..s.end).is_some())
+        .collect();
+    spans.sort_by_key(|s| s.start);
+    let mut out = Vec::new();
+    let mut at = 0;
+    for span in spans {
+        if span.start < at {
+            continue;
+        }
+        if let Some(plain) = text.text.get(at..span.start).filter(|p| !p.is_empty()) {
+            out.push((plain, None));
+        }
+        if let Some(styled) = text.text.get(span.start..span.end) {
+            out.push((styled, Some(span)));
+        }
+        at = span.end;
+    }
+    if let Some(rest) = text.text.get(at..).filter(|r| !r.is_empty()) {
+        out.push((rest, None));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::model::{Flag, Mark};
+
+    #[test]
+    fn strings_escape_quotes_backslashes_and_newlines() {
+        assert_eq!(string(r#"a "b" \c"#), r#""a \"b\" \\c""#);
+        assert_eq!(string("x\ny"), r#""x\ny""#);
+    }
+
+    #[test]
+    fn runs_cut_the_text_at_span_edges() {
+        let mut text = RichText::new("one two three");
+        text.mark(4..7, Mark::Set(Flag::Bold, true));
+        let runs: Vec<_> = runs(&text)
+            .into_iter()
+            .map(|(t, s)| (t, s.is_some()))
+            .collect();
+        assert_eq!(
+            runs,
+            vec![("one ", false), ("two", true), (" three", false)]
+        );
+    }
+
+    #[test]
+    fn styled_runs_nest_their_calls() {
+        let mut text = RichText::new("x");
+        text.mark(0..1, Mark::Set(Flag::Underline, true));
+        text.mark(0..1, Mark::Set(Flag::Italic, true));
+        text.mark(0..1, Mark::Highlight(Some(Color(255, 240, 0, 255))));
+        assert_eq!(
+            rich(&text),
+            "#highlight(fill: rgb(255, 240, 0, 255))[#underline[#text(style: \"italic\")[#\"x\"]]]"
+        );
+    }
+}

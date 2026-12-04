@@ -1,0 +1,301 @@
+//! Templates as data: Markdown files (`templates/kinds/<language>/*.md`) with a frontmatter and three directives on
+//! lines of their own, `::toc`, `::pagebreak` and `::diagram`, read into the blocks of a new paper.
+
+use std::ops::Range;
+
+use cardinal_core::model::{Flag, Mark, RichText};
+use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_core::project::ModelId;
+use markdown::mdast::Node;
+use markdown::ParseOptions;
+
+use crate::PaperError;
+
+/// Bundled templates: language, slug and Markdown source.
+const BUILTIN: &[(&str, &str, &str)] = &[
+    (
+        "pt-BR",
+        "em-branco",
+        include_str!("../templates/kinds/pt-BR/em-branco.md"),
+    ),
+    (
+        "pt-BR",
+        "documento-de-arquitetura",
+        include_str!("../templates/kinds/pt-BR/documento-de-arquitetura.md"),
+    ),
+];
+
+/// A document skeleton: what the gallery shows and the blocks a new paper starts with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Template {
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    /// The aesthetic it is shown in by default.
+    pub aesthetic: String,
+    pub blocks: Vec<BlockKind>,
+}
+
+/// The bundled templates for `language`, in gallery order.
+pub fn builtin_templates(language: &str) -> Vec<Result<Template, PaperError>> {
+    BUILTIN
+        .iter()
+        .filter(|(lang, _, _)| *lang == language)
+        .map(|(_, slug, text)| Template::parse(slug, text))
+        .collect()
+}
+
+impl Template {
+    /// Reads a template from its Markdown source.
+    pub fn parse(slug: &str, text: &str) -> Result<Self, PaperError> {
+        let mut options = ParseOptions::gfm();
+        options.constructs.frontmatter = true;
+        let root = markdown::to_mdast(text, &options)
+            .map_err(|e| PaperError::Template(format!("{slug}: {e}")))?;
+        let mut template = Template {
+            slug: slug.to_string(),
+            title: String::new(),
+            description: String::new(),
+            aesthetic: String::new(),
+            blocks: Vec::new(),
+        };
+        for node in root.children().map(Vec::as_slice).unwrap_or_default() {
+            if let Node::Yaml(yaml) = node {
+                template.frontmatter(&yaml.value);
+            } else {
+                flow(node, &mut template.blocks);
+            }
+        }
+        if template.title.is_empty() {
+            return Err(PaperError::Template(format!("{slug}: no title")));
+        }
+        Ok(template)
+    }
+
+    fn frontmatter(&mut self, text: &str) {
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim().trim_matches('"').to_string();
+            match key.trim() {
+                "title" => self.title = value,
+                "description" => self.description = value,
+                "aesthetic" => self.aesthetic = value,
+                _ => {}
+            }
+        }
+    }
+
+    /// A new paper `id` called `name` with this template's blocks and aesthetic.
+    pub fn paper(&self, id: ModelId, name: impl Into<String>) -> Paper {
+        let mut paper = Paper::new(id, name);
+        paper.props.template = self.slug.clone();
+        paper.props.aesthetic = self.aesthetic.clone();
+        for kind in &self.blocks {
+            paper.push(kind.clone());
+        }
+        paper
+    }
+}
+
+fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
+    match node {
+        Node::Heading(heading) => blocks.push(BlockKind::Heading {
+            level: heading.depth,
+            text: inline(&heading.children),
+        }),
+        Node::Paragraph(paragraph) => {
+            let text = inline(&paragraph.children);
+            blocks.push(match text.text.trim() {
+                "::toc" => BlockKind::Toc,
+                "::pagebreak" => BlockKind::PageBreak,
+                "::diagram" => BlockKind::Diagram {
+                    model: ModelId::default(),
+                    width: 1.0,
+                },
+                _ => BlockKind::Paragraph { text },
+            });
+        }
+        Node::List(list) => items(&list.children, list.ordered, 0, blocks),
+        Node::Blockquote(quote) => {
+            for child in &quote.children {
+                if let Node::Paragraph(paragraph) = child {
+                    blocks.push(BlockKind::Quote {
+                        text: inline(&paragraph.children),
+                    });
+                }
+            }
+        }
+        Node::Code(code) => blocks.push(BlockKind::Code {
+            lang: code.lang.clone().unwrap_or_default(),
+            text: code.value.clone(),
+        }),
+        Node::ThematicBreak(_) => blocks.push(BlockKind::Divider),
+        Node::Table(table) => {
+            let rows = table
+                .children
+                .iter()
+                .map(|row| {
+                    row.children()
+                        .map(Vec::as_slice)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|cell| inline(cell.children().map(Vec::as_slice).unwrap_or_default()))
+                        .collect()
+                })
+                .collect();
+            blocks.push(BlockKind::Table { rows });
+        }
+        _ => {}
+    }
+}
+
+fn items(nodes: &[Node], ordered: bool, level: u8, blocks: &mut Vec<BlockKind>) {
+    for node in nodes {
+        let Node::ListItem(item) = node else {
+            continue;
+        };
+        let mut text = RichText::new("");
+        let mut nested = Vec::new();
+        for child in &item.children {
+            match child {
+                Node::Paragraph(paragraph) => {
+                    let part = inline(&paragraph.children);
+                    text = if text.text.is_empty() {
+                        part
+                    } else {
+                        let mut joined = text;
+                        let at = joined.text.len() + 1;
+                        joined.text.push(' ');
+                        joined.text.push_str(&part.text);
+                        joined.spans.extend(part.spans.into_iter().map(|mut s| {
+                            s.start += at;
+                            s.end += at;
+                            s
+                        }));
+                        joined
+                    };
+                }
+                Node::List(list) => nested.push(list),
+                _ => {}
+            }
+        }
+        blocks.push(BlockKind::ListItem {
+            ordered,
+            level,
+            text,
+        });
+        for list in nested {
+            items(
+                &list.children,
+                list.ordered,
+                level.saturating_add(1),
+                blocks,
+            );
+        }
+    }
+}
+
+/// Text with its bold, italic and struck-through stretches.
+fn inline(nodes: &[Node]) -> RichText {
+    let mut text = String::new();
+    let mut marks: Vec<(Range<usize>, Flag)> = Vec::new();
+    collect(nodes, &mut text, &mut marks);
+    let mut rich = RichText::new(&text);
+    for (range, flag) in marks {
+        rich.mark(range, Mark::Set(flag, true));
+    }
+    rich
+}
+
+fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Flag)>) {
+    for node in nodes {
+        let flag = match node {
+            Node::Text(plain) => {
+                text.push_str(&plain.value);
+                continue;
+            }
+            Node::InlineCode(code) => {
+                text.push_str(&code.value);
+                continue;
+            }
+            Node::Break(_) => {
+                text.push('\n');
+                continue;
+            }
+            Node::Strong(_) => Some(Flag::Bold),
+            Node::Emphasis(_) => Some(Flag::Italic),
+            Node::Delete(_) => Some(Flag::Strike),
+            _ => None,
+        };
+        let start = text.len();
+        collect(
+            node.children().map(Vec::as_slice).unwrap_or_default(),
+            text,
+            marks,
+        );
+        if let Some(flag) = flag {
+            marks.push((start..text.len(), flag));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn directives_frontmatter_and_inline_styles_are_read() {
+        let source = "---\ntitle: Teste\naesthetic: especime\n---\n\n# Um **forte** e *leve*\n\n::toc\n\n::pagebreak\n\n::diagram\n\n- a\n  - b\n1. c\n\n> citação\n\n---\n\n| x | y |\n|---|---|\n| 1 | 2 |\n";
+        let template = Template::parse("teste", source).unwrap();
+        assert_eq!(template.title, "Teste");
+        assert_eq!(template.aesthetic, "especime");
+        let BlockKind::Heading { level: 1, text } = &template.blocks[0] else {
+            panic!("expected a heading, got {:?}", template.blocks[0]);
+        };
+        assert_eq!(text.text, "Um forte e leve");
+        assert!(text.has(3..8, Flag::Bold, false));
+        assert!(text.has(11..15, Flag::Italic, false));
+        assert_eq!(template.blocks[1], BlockKind::Toc);
+        assert_eq!(template.blocks[2], BlockKind::PageBreak);
+        assert!(
+            matches!(&template.blocks[3], BlockKind::Diagram { model, .. } if model.0.is_empty())
+        );
+        assert!(matches!(
+            &template.blocks[4],
+            BlockKind::ListItem {
+                ordered: false,
+                level: 0,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &template.blocks[5],
+            BlockKind::ListItem {
+                ordered: false,
+                level: 1,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &template.blocks[6],
+            BlockKind::ListItem {
+                ordered: true,
+                level: 0,
+                ..
+            }
+        ));
+        assert!(matches!(&template.blocks[7], BlockKind::Quote { .. }));
+        assert_eq!(template.blocks[8], BlockKind::Divider);
+        assert!(matches!(&template.blocks[9], BlockKind::Table { rows } if rows.len() == 2));
+    }
+
+    #[test]
+    fn a_template_without_a_title_is_refused() {
+        assert!(matches!(
+            Template::parse("x", "# Só corpo\n"),
+            Err(PaperError::Template(_))
+        ));
+    }
+}
