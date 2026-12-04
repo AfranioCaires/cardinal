@@ -27,6 +27,7 @@ mod status;
 mod thumb;
 
 pub use catalog::{Category, StartTab};
+pub use recent::RecentDelegate;
 
 /// Group name tying the drop overlay to the start screen area files are dragged over.
 const DROP_GROUP: &str = "start-drop";

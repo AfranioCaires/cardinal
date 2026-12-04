@@ -25,6 +25,7 @@ pub enum Modal {
     Export,
     Connect,
     Gallery,
+    Palette,
 }
 
 /// How a modal sits in its kit dialog.
@@ -72,6 +73,7 @@ impl Workspace {
             Modal::Export => self.export_dialog.is_some(),
             Modal::Connect => self.connect.is_some(),
             Modal::Gallery => self.gallery_open,
+            Modal::Palette => self.palette.is_some(),
         }
     }
 
@@ -84,6 +86,7 @@ impl Workspace {
             Modal::Export,
             Modal::Connect,
             Modal::Gallery,
+            Modal::Palette,
         ]
         .into_iter()
         .any(|modal| self.modal_open(modal))
@@ -104,6 +107,7 @@ impl Workspace {
             Modal::Export => (Some(tr!("canvas.export_title").into()), 552.0, true),
             Modal::Connect => (Some(tr!("connect.title").into()), 460.0, true),
             Modal::Gallery => (Some(tr!("start.gallery_title").into()), 900.0, true),
+            Modal::Palette => (None, 560.0, false),
         };
         Frame {
             title,
@@ -126,6 +130,7 @@ impl Workspace {
             Modal::Export => self.export_body(tokens, cx).into_any_element(),
             Modal::Connect => self.connect_body(tokens, cx).into_any_element(),
             Modal::Gallery => self.gallery_body(tokens, window, cx),
+            Modal::Palette => self.palette_body(tokens, cx).into_any_element(),
         }
     }
 
@@ -195,6 +200,7 @@ impl Workspace {
             Modal::Export => self.export_dialog = None,
             Modal::Connect => self.connect = None,
             Modal::Gallery => self.gallery_open = false,
+            Modal::Palette => self.palette = None,
         }
         self.shut(modal, window, cx);
         cx.notify();
@@ -221,7 +227,7 @@ fn enter(
             Modal::About => this.dismiss_modal(Modal::About, window, cx),
             Modal::Export => this.save_export(window, cx),
             Modal::Connect => this.run_connect(cx),
-            Modal::Settings | Modal::Gallery => {}
+            Modal::Settings | Modal::Gallery | Modal::Palette => {}
         });
     }
     false

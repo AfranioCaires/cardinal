@@ -373,9 +373,6 @@ impl Render for Workspace {
                 self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
                 |d| d.child(self.render_status(&tokens, cx)),
             )
-            .when(self.palette.is_some(), |d| {
-                d.child(self.render_palette(&tokens, window, cx))
-            })
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
     }
 }

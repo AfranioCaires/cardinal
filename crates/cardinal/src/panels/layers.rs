@@ -1,11 +1,12 @@
 use cardinal_core::{Diagram, LayerId};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, IntoElement, ParentElement,
-    SharedString, Styled, Subscription, Window,
+    div, prelude::*, px, App, ClickEvent, Context, Entity, IntoElement, ParentElement,
+    SharedString, Styled, Subscription, WeakEntity, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::Sizable;
+use gpui_component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_component::{IndexPath, Sizable};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -17,6 +18,177 @@ pub struct LayerRename {
     pub id: LayerId,
     pub input: Entity<InputState>,
     _sub: Subscription,
+}
+
+/// Tallest the layers list grows before it scrolls.
+const LIST_MAX_H: f32 = 320.0;
+
+/// One layer as the list draws it.
+struct LayerRow {
+    id: LayerId,
+    name: String,
+    hidden: bool,
+    locked: bool,
+    count: usize,
+}
+
+/// Feeds the kit's list with the layers from front to back. The workspace refreshes `rows` on every render.
+pub struct LayersDelegate {
+    workspace: WeakEntity<Workspace>,
+    tokens: Tokens,
+    rows: Vec<LayerRow>,
+    renaming: Option<(LayerId, Entity<InputState>)>,
+    selected: Option<IndexPath>,
+}
+
+impl LayersDelegate {
+    pub fn new(workspace: WeakEntity<Workspace>, tokens: Tokens) -> Self {
+        Self {
+            workspace,
+            tokens,
+            rows: Vec::new(),
+            renaming: None,
+            selected: None,
+        }
+    }
+}
+
+impl ListDelegate for LayersDelegate {
+    type Item = ListItem;
+
+    fn items_count(&self, _: usize, _: &App) -> usize {
+        self.rows.len()
+    }
+
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) -> Option<ListItem> {
+        let row = self.rows.get(ix.row)?;
+        let tokens = self.tokens;
+        let id = row.id;
+        let eye = [IconName::Eye, IconName::EyeOff][row.hidden as usize];
+        let lock = [IconName::LockOpen, IconName::Lock][row.locked as usize];
+        let workspace = self.workspace.clone();
+        let name = match self.renaming.as_ref().filter(|(editing, _)| *editing == id) {
+            Some((_, input)) => div()
+                .flex_1()
+                .child(Input::new(input).small())
+                .into_any_element(),
+            None => div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_color([tokens.text, tokens.text_faint][row.hidden as usize])
+                .child(SharedString::from(row.name.clone()))
+                .into_any_element(),
+        };
+        let toggle = |workspace: &WeakEntity<Workspace>, label: String, hidden: bool| {
+            let workspace = workspace.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                cx.stop_propagation();
+                let Some(workspace) = workspace.upgrade() else {
+                    return;
+                };
+                workspace.update(cx, |this, cx| {
+                    this.edit_layers(&label, cx, |diagram| {
+                        if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == id) {
+                            if hidden {
+                                layer.hidden = !layer.hidden;
+                            } else {
+                                layer.locked = !layer.locked;
+                            }
+                        }
+                    })
+                });
+            }
+        };
+        let rename = self.workspace.clone();
+        Some(
+            ListItem::new(SharedString::from(format!("layer-{}", id.0)))
+                .h(px(32.0))
+                .px(px(4.0))
+                .gap(px(2.0))
+                .rounded(px(5.0))
+                .text_size(px(12.5))
+                .accessibility_label(SharedString::from(row.name.clone()))
+                .on_click(move |event, window, cx| {
+                    if event.click_count() < 2 {
+                        return;
+                    }
+                    if let Some(workspace) = rename.upgrade() {
+                        workspace.update(cx, |this, cx| this.rename_layer(id, window, cx));
+                    }
+                })
+                .child(
+                    ui::icon_button(
+                        &tokens,
+                        SharedString::from(format!("layer-eye-{}", id.0)),
+                        eye,
+                        row.hidden,
+                    )
+                    .tooltip(tr!("side.layer_visible"))
+                    .on_click(toggle(
+                        &workspace,
+                        tr!("side.edit.layer_visibility").to_string(),
+                        true,
+                    )),
+                )
+                .child(
+                    ui::icon_button(
+                        &tokens,
+                        SharedString::from(format!("layer-lock-{}", id.0)),
+                        lock,
+                        row.locked,
+                    )
+                    .tooltip(tr!("side.layer_lock"))
+                    .on_click(toggle(
+                        &workspace,
+                        tr!("side.edit.layer_lock").to_string(),
+                        false,
+                    )),
+                )
+                .child(div().w(px(6.0)))
+                .child(name)
+                .child(
+                    div()
+                        .pl(px(6.0))
+                        .text_size(px(11.5))
+                        .text_color(tokens.text_faint)
+                        .child(SharedString::from(row.count.to_string())),
+                ),
+        )
+    }
+
+    fn set_selected_index(
+        &mut self,
+        ix: Option<IndexPath>,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) {
+        self.selected = ix;
+    }
+
+    fn confirm(&mut self, _: bool, _: &mut Window, cx: &mut Context<ListState<Self>>) {
+        let (Some(row), Some(workspace)) = (
+            self.selected
+                .and_then(|selected| self.rows.get(selected.row))
+                .map(|r| r.id),
+            self.workspace.upgrade(),
+        ) else {
+            return;
+        };
+        cx.defer(move |cx| {
+            workspace.update(cx, |this, cx| {
+                if let Some(doc) = this.doc_mut() {
+                    doc.layer = Some(row);
+                }
+                cx.notify();
+            })
+        });
+    }
 }
 
 /// The layer new elements go on: the document's choice when it still exists, else the first.
@@ -38,7 +210,7 @@ fn count(diagram: &Diagram, index: usize) -> usize {
 
 impl Workspace {
     /// Runs `change` on the diagram as one undo step named `label`, then drops from the selection what can no longer be picked.
-    fn edit_layers(
+    pub(crate) fn edit_layers(
         &mut self,
         label: &str,
         cx: &mut Context<Self>,
@@ -122,7 +294,12 @@ impl Workspace {
     }
 
     /// The layers panel: the layers from front to back with their switches, and the actions on the active one.
-    pub fn render_layers(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_layers(
+        &mut self,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
@@ -145,8 +322,38 @@ impl Workspace {
                     .child(tr!("side.layers_none")),
             );
         }
-        for (i, layer) in diagram.layers.iter().enumerate().rev() {
-            col = col.child(self.layer_row(tokens, diagram, i, on == Some(layer.id), cx));
+        let rows: Vec<LayerRow> = diagram
+            .layers
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, layer)| LayerRow {
+                id: layer.id,
+                name: layer.name.clone(),
+                hidden: layer.hidden,
+                locked: layer.locked,
+                count: count(diagram, i),
+            })
+            .collect();
+        let current = rows.iter().position(|row| Some(row.id) == on);
+        let renaming = self.layer_rename.as_ref().map(|r| (r.id, r.input.clone()));
+        let height = (rows.len() as f32 * 32.0).min(LIST_MAX_H);
+        let list = self.panes.layers.clone();
+        list.update(cx, |state, cx| {
+            let delegate = state.delegate_mut();
+            delegate.tokens = *tokens;
+            delegate.rows = rows;
+            delegate.renaming = renaming;
+            state.set_selected_index(current.map(IndexPath::new), window, cx);
+        });
+        if !diagram.layers.is_empty() {
+            col = col.child(
+                div()
+                    .id("layers-list")
+                    .h(px(height))
+                    .on_key_down(ui::list_keys(&list))
+                    .child(List::new(&list).max_h(px(LIST_MAX_H))),
+            );
         }
         let mut actions = div().pt(px(12.0)).flex().flex_wrap().gap(px(6.0)).child(
             ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
@@ -204,100 +411,5 @@ impl Workspace {
             );
         }
         col.into_any_element()
-    }
-
-    /// One layer: visibility and lock switches, its name, or the box renaming it, and how many elements it holds.
-    fn layer_row(
-        &self,
-        tokens: &Tokens,
-        diagram: &Diagram,
-        i: usize,
-        current: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let layer = &diagram.layers[i];
-        let id = layer.id;
-        let hov = tokens.hover;
-        let eye = [IconName::Eye, IconName::EyeOff][layer.hidden as usize];
-        let lock = [IconName::LockOpen, IconName::Lock][layer.locked as usize];
-        let editing = self.layer_rename.as_ref().filter(|r| r.id == id);
-        let name: AnyElement = match editing {
-            Some(draft) => div()
-                .flex_1()
-                .child(Input::new(&draft.input).small())
-                .into_any_element(),
-            None => div()
-                .flex_1()
-                .min_w(px(0.0))
-                .truncate()
-                .text_color([tokens.text, tokens.text_faint][layer.hidden as usize])
-                .child(SharedString::from(layer.name.clone()))
-                .into_any_element(),
-        };
-        div()
-            .id(SharedString::from(format!("layer-{}", id.0)))
-            .h(px(32.0))
-            .px(px(4.0))
-            .flex()
-            .items_center()
-            .gap(px(2.0))
-            .rounded(px(5.0))
-            .text_size(px(12.5))
-            .cursor_pointer()
-            .when(current, |r| r.bg(tokens.accent_wash))
-            .when(!current, |r| r.hover(move |s| s.bg(hov)))
-            .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
-                if let Some(doc) = this.doc_mut() {
-                    doc.layer = Some(id);
-                }
-                if ev.click_count() >= 2 {
-                    this.rename_layer(id, window, cx);
-                }
-                cx.notify();
-            }))
-            .child(
-                ui::icon_button(
-                    tokens,
-                    SharedString::from(format!("layer-eye-{}", id.0)),
-                    eye,
-                    layer.hidden,
-                )
-                .tooltip(tr!("side.layer_visible"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.edit_layers(tr!("side.edit.layer_visibility"), cx, |diagram| {
-                        if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == id) {
-                            layer.hidden = !layer.hidden;
-                        }
-                    })
-                })),
-            )
-            .child(
-                ui::icon_button(
-                    tokens,
-                    SharedString::from(format!("layer-lock-{}", id.0)),
-                    lock,
-                    layer.locked,
-                )
-                .tooltip(tr!("side.layer_lock"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.edit_layers(tr!("side.edit.layer_lock"), cx, |diagram| {
-                        if let Some(layer) = diagram.layers.iter_mut().find(|l| l.id == id) {
-                            layer.locked = !layer.locked;
-                        }
-                    })
-                })),
-            )
-            .child(div().w(px(6.0)))
-            .child(name)
-            .child(
-                div()
-                    .pl(px(6.0))
-                    .text_size(px(11.5))
-                    .text_color(tokens.text_faint)
-                    .child(SharedString::from(count(diagram, i).to_string())),
-            )
-            .into_any_element()
     }
 }

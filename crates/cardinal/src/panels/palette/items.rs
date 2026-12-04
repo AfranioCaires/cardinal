@@ -335,7 +335,7 @@ impl Workspace {
         let query = self
             .palette
             .as_ref()
-            .map(|p| p.input.read(cx).value().to_string())
+            .map(|p| p.command.read(cx).query(cx).to_string())
             .unwrap_or_default();
         let query = cardinal_core::text::fold(&query);
         let words: Vec<&str> = query.split_whitespace().collect();

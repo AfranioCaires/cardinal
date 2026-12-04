@@ -278,7 +278,7 @@ impl Workspace {
             Side::Sql => self.render_sql(tokens, cx).into_any_element(),
             Side::Text => self.render_text(tokens, window, cx).into_any_element(),
             Side::Comments => self.render_comments(tokens, window, cx).into_any_element(),
-            Side::Layers => self.render_layers(tokens, cx).into_any_element(),
+            Side::Layers => self.render_layers(tokens, window, cx).into_any_element(),
         };
         div()
             .size_full()
@@ -340,6 +340,8 @@ pub struct Panes {
     pub lang_search: gpui::Entity<gpui_component::input::InputState>,
     /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
     pub lang_scroll: gpui::ScrollHandle,
+    pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
+    pub recent: gpui::Entity<gpui_component::list::ListState<crate::shell::start::RecentDelegate>>,
     /// Id of the comment being answered, or `None` for a new thread.
     pub reply_to: Option<u32>,
     pub show_resolved: bool,
@@ -422,6 +424,24 @@ impl Panes {
                 ws.commit_text(cx);
             }
         });
+        let workspace = cx.weak_entity();
+        let layers = {
+            let workspace = workspace.clone();
+            cx.new(|cx| {
+                gpui_component::list::ListState::new(
+                    super::layers::LayersDelegate::new(workspace, Tokens::light()),
+                    window,
+                    cx,
+                )
+            })
+        };
+        let recent = cx.new(|cx| {
+            gpui_component::list::ListState::new(
+                crate::shell::start::RecentDelegate::new(workspace, Tokens::light()),
+                window,
+                cx,
+            )
+        });
         let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub, icon_sub, text_sub];
         Self {
             dsl_input,
@@ -441,6 +461,8 @@ impl Panes {
             author_input,
             lang_search,
             lang_scroll: gpui::ScrollHandle::new(),
+            layers,
+            recent,
             reply_to: None,
             show_resolved: false,
             pin_input,

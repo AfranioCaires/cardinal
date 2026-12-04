@@ -7,12 +7,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, px, svg, AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, Rgba, Role,
-    SharedString, Styled, Window,
+    div, px, svg, AnyElement, App, ElementId, Entity, FontWeight, IntoElement, KeyDownEvent,
+    ParentElement, Rgba, Role, ScrollStrategy, SharedString, Styled, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::list::{ListDelegate, ListState};
 use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
+use gpui_component::IndexPath;
 use gpui_component::{Disableable, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
@@ -25,6 +27,40 @@ pub fn icon(name: IconName, color: Rgba, size: f32) -> impl IntoElement {
         .size(px(size))
         .flex_none()
         .text_color(color)
+}
+
+/// Rows a PageUp or PageDown moves in a list.
+const LIST_PAGE: usize = 8;
+
+/// Key handler for the wrapper of a kit list that adds Home, End, PageUp and PageDown to the arrows and Enter the kit
+/// binds. It moves the highlight only; Enter confirms it.
+pub fn list_keys<D: ListDelegate>(
+    list: &Entity<ListState<D>>,
+) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static {
+    let list = list.clone();
+    move |event, window, cx| {
+        let key = event.keystroke.key.as_str();
+        if !matches!(key, "home" | "end" | "pageup" | "pagedown") {
+            return;
+        }
+        list.update(cx, |state, cx| {
+            let Some(last) = state.delegate().items_count(0, cx).checked_sub(1) else {
+                return;
+            };
+            let at = state.selected_index().map_or(0, |ix| ix.row);
+            let row = match key {
+                "home" => 0,
+                "end" => last,
+                "pageup" => at.saturating_sub(LIST_PAGE),
+                _ => (at + LIST_PAGE).min(last),
+            };
+            let ix = IndexPath::new(row);
+            state.set_selected_index(Some(ix), window, cx);
+            state.scroll_to_item(ix, ScrollStrategy::Top, window, cx);
+            cx.notify();
+        });
+        cx.stop_propagation();
+    }
 }
 
 /// A keyboard shortcut label such as `Ctrl+S`, in the monospace font.
@@ -401,5 +437,105 @@ mod tests {
                 |_, _, _| {},
             ))
         }
+    }
+
+    use gpui::AppContext as _;
+    use gpui_component::list::{List, ListItem};
+    use std::cell::RefCell;
+
+    struct Thousand {
+        drawn: Rc<RefCell<std::collections::BTreeSet<usize>>>,
+    }
+
+    impl ListDelegate for Thousand {
+        type Item = ListItem;
+
+        fn items_count(&self, _: usize, _: &App) -> usize {
+            1_000
+        }
+
+        fn render_item(
+            &mut self,
+            ix: IndexPath,
+            _: &mut Window,
+            _: &mut Context<ListState<Self>>,
+        ) -> Option<ListItem> {
+            self.drawn.borrow_mut().insert(ix.row);
+            Some(
+                ListItem::new(ix.row)
+                    .h(px(30.0))
+                    .child(format!("row {}", ix.row)),
+            )
+        }
+
+        fn set_selected_index(
+            &mut self,
+            _: Option<IndexPath>,
+            _: &mut Window,
+            _: &mut Context<ListState<Self>>,
+        ) {
+        }
+    }
+
+    struct Rows(Entity<ListState<Thousand>>);
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(300.0))
+                .h(px(240.0))
+                .on_key_down(list_keys(&self.0))
+                .child(List::new(&self.0))
+        }
+    }
+
+    fn thousand(
+        cx: &mut TestAppContext,
+    ) -> (
+        &mut VisualTestContext,
+        Entity<ListState<Thousand>>,
+        Rc<RefCell<std::collections::BTreeSet<usize>>>,
+    ) {
+        cx.update(gpui_component::init);
+        let drawn = Rc::new(RefCell::new(std::collections::BTreeSet::new()));
+        let state = Rc::new(RefCell::new(None));
+        let (_, cx) = cx.add_window_view({
+            let drawn = drawn.clone();
+            let state = state.clone();
+            move |window, cx| {
+                let list = cx.new(|cx| ListState::new(Thousand { drawn }, window, cx));
+                *state.borrow_mut() = Some(list.clone());
+                Rows(list)
+            }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let list = state.borrow().clone().expect("the window built a list");
+        cx.update(|window, cx| list.update(cx, |state, cx| state.focus(window, cx)));
+        (cx, list, drawn)
+    }
+
+    #[gpui::test]
+    fn a_list_of_a_thousand_rows_draws_only_the_visible_ones(cx: &mut TestAppContext) {
+        let (_, _, drawn) = thousand(cx);
+        let drawn = drawn.borrow();
+        assert!(drawn.len() < 40, "{} rows were drawn", drawn.len());
+        assert!(drawn.contains(&0));
+    }
+
+    #[gpui::test]
+    fn arrows_home_and_end_move_the_highlight_of_a_list(cx: &mut TestAppContext) {
+        let (cx, list, _) = thousand(cx);
+        let row = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| list.read(cx).selected_index().map(|ix| ix.row))
+        };
+        cx.simulate_keystrokes("down down");
+        assert_eq!(row(cx), Some(1));
+        cx.simulate_keystrokes("end");
+        assert_eq!(row(cx), Some(999));
+        cx.simulate_keystrokes("pageup");
+        assert_eq!(row(cx), Some(991));
+        cx.simulate_keystrokes("home");
+        assert_eq!(row(cx), Some(0));
     }
 }
