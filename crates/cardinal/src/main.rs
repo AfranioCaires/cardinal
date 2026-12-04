@@ -92,9 +92,15 @@ fn main() {
     gpui_platform::application()
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
-            let fonts = vec![
+            let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
                 render::HAND_FONT_DATA.into(),
                 render::SANS_FONT_DATA.into(),
+                include_bytes!("../assets/fonts/Inter-Medium.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
                 render::CODE_FONT_DATA.into(),
             ];
             if let Err(error) = cx.text_system().add_fonts(fonts) {

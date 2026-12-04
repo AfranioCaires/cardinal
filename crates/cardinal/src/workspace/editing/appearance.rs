@@ -70,7 +70,7 @@ impl Workspace {
             a.save(&mut self.settings);
             self.settings.save();
         }
-        theme::apply(&tokens, Some(window), cx);
+        theme::apply(&tokens, cx);
         self.theme = crate::workspace::Theme {
             appearance: a,
             tokens,
@@ -91,7 +91,7 @@ impl Workspace {
             crate::workspace::os_dark(window),
             &self.settings.accessibility,
         );
-        theme::apply(&tokens, Some(window), cx);
+        theme::apply(&tokens, cx);
         self.theme.tokens = tokens;
         cx.notify();
     }

@@ -9,8 +9,11 @@
 
 use cardinal_core::palette;
 use cardinal_core::Color;
-use gpui::{px, rgb, App, Hsla, Rgba, Window};
-use gpui_component::{Theme, ThemeMode};
+use std::rc::Rc;
+
+use gpui::{rgb, App, Hsla, Rgba, SharedString};
+use gpui_component::scroll::ScrollbarMode;
+use gpui_component::{Theme, ThemeConfig, ThemeMode};
 
 use crate::io::Accessibility;
 
@@ -71,29 +74,17 @@ pub struct Tokens {
 }
 
 #[cfg(target_os = "windows")]
-mod fonts {
-    pub const UI: &str = "Segoe UI";
-    pub const MONO: &str = "Cascadia Mono";
-}
+const MONO: &str = "Cascadia Mono";
 #[cfg(target_os = "macos")]
-mod fonts {
-    pub const UI: &str = ".SystemUIFont";
-    pub const MONO: &str = "Menlo";
-}
+const MONO: &str = "Menlo";
 #[cfg(target_family = "wasm")]
-mod fonts {
-    pub const UI: &str = "Inter";
-    pub const MONO: &str = "Fira Mono";
-}
+const MONO: &str = "Fira Mono";
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_family = "wasm")))]
-mod fonts {
-    pub const UI: &str = "Inter";
-    pub const MONO: &str = "DejaVu Sans Mono";
-}
-/// Family used for interface text: the platform UI font, or the bundled Inter where none is available.
-pub const UI_FONT: &str = fonts::UI;
+const MONO: &str = "DejaVu Sans Mono";
+/// Family used for interface text: Inter, bundled on every platform (DESIGN.md, Brand).
+pub const UI_FONT: &str = "Inter";
 /// Monospace family for code, SQL and key hints.
-pub const MONO_FONT: &str = fonts::MONO;
+pub const MONO_FONT: &str = MONO;
 
 /// Base interface text size, in pixels.
 pub const UI_SIZE: f32 = 13.0;
@@ -324,70 +315,164 @@ impl Tokens {
     }
 }
 
-fn h(color: Rgba) -> Hsla {
-    color.into()
+fn hex(color: Rgba) -> SharedString {
+    let byte = |channel: f32| (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}{:02x}",
+        byte(color.r),
+        byte(color.g),
+        byte(color.b),
+        byte(color.a)
+    )
+    .into()
 }
 
-/// Installs `chosen` as the active `gpui_component` theme: mode, fonts, radii and the color slots the stock widgets read.
+fn mix(color: Rgba, base: Rgba, amount: f32) -> Rgba {
+    let blend = |from: f32, to: f32| from * amount + to * (1.0 - amount);
+    Rgba {
+        r: blend(color.r, base.r),
+        g: blend(color.g, base.g),
+        b: blend(color.b, base.b),
+        a: 1.0,
+    }
+}
+
+fn with_alpha(color: Rgba, alpha: f32) -> Rgba {
+    Rgba { a: alpha, ..color }
+}
+
+/// The kit theme generated from `tokens`: fonts, radii and every colour slot the stock widgets read.
 ///
-/// Pass the `window` when one is available so it repaints immediately. Scrollbars are
-/// always visible and the library's shadows are disabled to match the flat chrome.
-pub fn apply(chosen: &Tokens, window: Option<&mut Window>, cx: &mut App) {
-    let tokens = *chosen;
-    let dark = tokens.dark;
-    Theme::change(
-        if dark {
-            ThemeMode::Dark
-        } else {
-            ThemeMode::Light
-        },
-        window,
-        cx,
-    );
-    Theme::update(cx, |th| {
-        th.font_family = UI_FONT.into();
-        th.font_size = px(UI_SIZE);
-        th.mono_font_family = MONO_FONT.into();
-        th.mono_font_size = px(12.5);
-        th.radius = px(5.0);
-        th.radius_lg = px(8.0);
-        th.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
-        th.shadow = false;
-        let theme_color = &mut th.colors;
-        theme_color.background = h(tokens.panel);
-        theme_color.foreground = h(tokens.text);
-        theme_color.border = h(tokens.hairline_strong);
-        theme_color.input = h(tokens.hairline_strong);
-        theme_color.ring = h(tokens.accent);
-        theme_color.caret = h(tokens.accent);
-        theme_color.selection = h(Rgba {
-            a: if dark { 0.35 } else { 0.22 },
-            ..tokens.accent
-        });
-        theme_color.primary = h(tokens.accent);
-        theme_color.primary_hover = h(tokens.accent_hover);
-        theme_color.primary_active = h(tokens.accent_hover);
-        theme_color.primary_foreground = h(tokens.on_accent);
-        theme_color.muted = h(tokens.chrome);
-        theme_color.muted_foreground = h(tokens.text_muted);
-        theme_color.accent = h(tokens.hover);
-        theme_color.accent_foreground = h(tokens.text);
-        theme_color.popover = h(tokens.raised);
-        theme_color.popover_foreground = h(tokens.text);
-        theme_color.title_bar = h(tokens.chrome);
-        theme_color.title_bar_border = h(tokens.hairline);
-        theme_color.secondary = h(tokens.chrome);
-        theme_color.secondary_hover = h(tokens.hover);
-        theme_color.secondary_foreground = h(tokens.text);
-        theme_color.list = h(tokens.panel);
-        theme_color.list_hover = h(tokens.hover);
-        theme_color.list_active = h(tokens.accent_wash);
-        theme_color.list_active_border = h(tokens.accent);
-        theme_color.scrollbar = gpui::transparent_black();
-        theme_color.scrollbar_thumb = h(tokens.hairline_strong);
-        theme_color.scrollbar_thumb_hover = h(tokens.text_faint);
-        theme_color.danger = h(tokens.danger);
-        theme_color.window_border = h(tokens.hairline);
+/// The slots the kit would otherwise derive from its own blue (focus ring, switches, sliders, tabs,
+/// sidebars, lists, links) are set from the accent and the neutrals, so a kit widget follows the
+/// user's family, accent and accessibility settings.
+pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
+    let mut config = ThemeConfig::default();
+    config.name = if tokens.dark {
+        "Cardinal Dark"
+    } else {
+        "Cardinal Light"
+    }
+    .into();
+    config.mode = if tokens.dark {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    config.font_family = Some(UI_FONT.into());
+    config.font_size = Some(UI_SIZE);
+    config.mono_font_family = Some(MONO_FONT.into());
+    config.mono_font_size = Some(12.5);
+    // DESIGN.md radii: 8 for controls (the kit derives 4 for chips and checks from it), 14 for dialogs.
+    config.radius = Some(8);
+    config.radius_lg = Some(14);
+    config.shadow = Some(false);
+
+    let slot = |color: Rgba| Some(hex(color));
+    let colors = &mut config.colors;
+    colors.background = slot(tokens.panel);
+    colors.foreground = slot(tokens.text);
+    colors.border = slot(tokens.hairline_strong);
+    colors.input = slot(tokens.hairline_strong);
+    colors.ring = slot(tokens.accent);
+    colors.caret = slot(tokens.accent);
+    // The kit caps the selection alpha at 0.3.
+    colors.selection = slot(with_alpha(
+        tokens.accent,
+        if tokens.dark { 0.3 } else { 0.22 },
+    ));
+    colors.muted = slot(tokens.chrome);
+    colors.muted_foreground = slot(tokens.text_muted);
+    colors.accent = slot(tokens.hover);
+    colors.accent_foreground = slot(tokens.text);
+    colors.popover = slot(tokens.raised);
+    colors.popover_foreground = slot(tokens.text);
+    colors.overlay = slot(with_alpha(
+        rgb(0x000000),
+        if tokens.dark { 0.5 } else { 0.3 },
+    ));
+    colors.window_border = slot(tokens.hairline);
+
+    colors.primary = slot(tokens.accent);
+    colors.primary_hover = slot(tokens.accent_hover);
+    colors.primary_active = slot(tokens.accent_hover);
+    colors.primary_foreground = slot(tokens.on_accent);
+    // DESIGN.md keeps the accent for selection, focus and the active marker; the primary button is ink.
+    colors.button_primary = slot(tokens.text);
+    colors.button_primary_hover = slot(mix(tokens.text, tokens.panel, 0.86));
+    colors.button_primary_active = slot(mix(tokens.text, tokens.panel, 0.76));
+    colors.button_primary_foreground = slot(tokens.panel);
+    colors.secondary = slot(tokens.chrome);
+    colors.secondary_hover = slot(tokens.hover);
+    colors.secondary_active = slot(tokens.hairline);
+    colors.secondary_foreground = slot(tokens.text);
+    colors.info = slot(tokens.accent);
+    colors.info_foreground = slot(tokens.on_accent);
+    colors.danger = slot(tokens.danger);
+    colors.warning = slot(tokens.warning);
+    colors.success = slot(tokens.success);
+    colors.link = slot(tokens.accent_text);
+    colors.progress_bar = slot(tokens.accent);
+    colors.slider_bar = slot(tokens.accent);
+    colors.drag_border = slot(tokens.accent);
+    colors.drop_target = slot(with_alpha(tokens.accent, 0.2));
+
+    colors.switch = slot(tokens.hairline_strong);
+    colors.switch_thumb = slot(if tokens.dark {
+        tokens.text
+    } else {
+        tokens.raised
+    });
+
+    colors.title_bar = slot(tokens.chrome);
+    colors.title_bar_border = slot(tokens.hairline);
+    colors.status_bar = slot(tokens.chrome);
+    colors.status_bar_border = slot(tokens.hairline);
+    colors.tab_bar = slot(tokens.chrome);
+    colors.tab_bar_segmented = slot(tokens.chrome);
+    colors.tab = slot(tokens.chrome);
+    // `text_muted` is tuned for `panel`; on the darker `chrome` of Solarized light it falls under 4.5:1.
+    colors.tab_foreground = slot(from_color(
+        palette::with_contrast(
+            to_color(tokens.text_muted),
+            to_color(tokens.chrome),
+            palette::AA,
+        ),
+        1.0,
+    ));
+    colors.tab_active = slot(tokens.panel);
+    colors.tab_active_foreground = slot(tokens.text);
+    colors.sidebar = slot(tokens.panel);
+    colors.sidebar_foreground = slot(tokens.text);
+    colors.sidebar_border = slot(tokens.hairline);
+    colors.sidebar_accent = slot(tokens.accent_wash);
+    colors.sidebar_accent_foreground = slot(tokens.accent_text);
+    colors.sidebar_primary = slot(tokens.accent);
+    colors.sidebar_primary_foreground = slot(tokens.on_accent);
+
+    colors.list = slot(tokens.panel);
+    colors.list_hover = slot(tokens.hover);
+    // The kit caps the active row alpha at 0.2, so the opaque `accent_wash` cannot go here.
+    colors.list_active = slot(with_alpha(tokens.accent, 0.14));
+    colors.list_active_border = slot(tokens.accent);
+    colors.list_highlight_foreground = slot(tokens.accent_text);
+    colors.table_active = slot(with_alpha(tokens.accent, 0.14));
+    colors.table_active_border = slot(tokens.accent);
+
+    colors.scrollbar = slot(with_alpha(tokens.panel, 0.0));
+    colors.scrollbar_thumb = slot(tokens.hairline_strong);
+    colors.scrollbar_thumb_hover = slot(tokens.text_faint);
+    config
+}
+
+/// Installs `chosen` as the active `gpui_component` theme through [`kit_config`] and refreshes every window.
+///
+/// Scrollbars stay visible, so the canvas and long panels always show where they are.
+pub fn apply(chosen: &Tokens, cx: &mut App) {
+    let config = Rc::new(kit_config(chosen));
+    Theme::update(cx, |theme| {
+        theme.apply_config(&config);
+        theme.scrollbar_mode = ScrollbarMode::Always;
     });
 }
 
@@ -431,5 +516,118 @@ mod tests {
                 .danger,
             Tokens::light().danger
         );
+    }
+
+    fn kit_theme(tokens: &Tokens) -> Theme {
+        let mut theme = Theme::default();
+        theme.apply_config(&Rc::new(kit_config(tokens)));
+        theme
+    }
+
+    fn solid(color: Hsla) -> Rgba {
+        color.into()
+    }
+
+    fn every_variant() -> Vec<(String, Tokens)> {
+        let mut settings = vec![Accessibility::default()];
+        settings.push(Accessibility {
+            high_contrast: true,
+            ..Default::default()
+        });
+        for vision in ColorVision::ALL {
+            settings.push(Accessibility {
+                color_vision: vision,
+                ..Default::default()
+            });
+        }
+        let mut variants = Vec::new();
+        for family in &crate::themes::FAMILIES {
+            for accent in family.accents {
+                for dark in [false, true] {
+                    let appearance = crate::themes::Appearance {
+                        family: family.id,
+                        mode: if dark {
+                            crate::themes::Mode::Dark
+                        } else {
+                            crate::themes::Mode::Light
+                        },
+                        accent: accent.id,
+                    };
+                    for access in &settings {
+                        let name = format!("{}/{}/dark={dark}/{access:?}", family.id, accent.id);
+                        variants.push((name, appearance.resolve_with(false, access)));
+                    }
+                }
+            }
+        }
+        variants
+    }
+
+    #[test]
+    fn kit_accent_slots_take_the_users_accent_in_every_theme() {
+        for (name, tokens) in every_variant() {
+            let theme = kit_theme(&tokens);
+            assert_eq!(theme.is_dark(), tokens.dark, "{name}");
+            for slot in [
+                theme.primary,
+                theme.ring,
+                theme.caret,
+                theme.sidebar_primary,
+                theme.slider_bar,
+                theme.list_active_border,
+            ] {
+                assert_eq!(to_color(solid(slot)), to_color(tokens.accent), "{name}");
+            }
+            assert_eq!(
+                to_color(solid(theme.primary_foreground)),
+                to_color(tokens.on_accent),
+                "{name}"
+            );
+            assert_eq!(
+                to_color(solid(theme.background)),
+                to_color(tokens.panel),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn kit_primary_button_is_ink_on_the_panel_in_every_theme() {
+        for (name, tokens) in every_variant() {
+            let theme = kit_theme(&tokens);
+            assert_eq!(
+                to_color(solid(theme.button_primary)),
+                to_color(tokens.text),
+                "{name}"
+            );
+            assert_eq!(
+                to_color(solid(theme.button_primary_foreground)),
+                to_color(tokens.panel),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn kit_text_meets_aa_on_its_background_in_every_theme() {
+        for (name, tokens) in every_variant() {
+            let theme = kit_theme(&tokens);
+            for (what, text, background) in [
+                ("foreground", theme.foreground, theme.background),
+                ("muted", theme.muted_foreground, theme.background),
+                ("popover", theme.popover_foreground, theme.popover),
+                ("tab", theme.tab_active_foreground, theme.tab_active),
+                ("tab bar", theme.tab_foreground, theme.tab),
+                ("sidebar", theme.sidebar_foreground, theme.sidebar),
+                (
+                    "primary",
+                    theme.button_primary_foreground,
+                    theme.button_primary,
+                ),
+            ] {
+                let contrast = ratio(solid(text), solid(background));
+                assert!(contrast >= palette::AA, "{name} {what}: {contrast:.2}");
+            }
+        }
     }
 }

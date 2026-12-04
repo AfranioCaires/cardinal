@@ -442,7 +442,7 @@ impl Workspace {
         );
         let appearance = crate::themes::Appearance::from_settings(&settings);
         let tokens = appearance.resolve_with(os_dark(window), &settings.accessibility);
-        theme::apply(&tokens, Some(window), cx);
+        theme::apply(&tokens, cx);
         let theme = Theme { appearance, tokens };
         let inspector = Inspector::new(window, cx);
         let panes = crate::panels::side::Panes::new(window, cx);

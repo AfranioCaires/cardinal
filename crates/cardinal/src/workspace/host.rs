@@ -301,7 +301,7 @@ impl Workspace {
             crate::workspace::os_dark(window),
             &self.settings.accessibility,
         );
-        theme::apply(&tokens, Some(window), cx);
+        theme::apply(&tokens, cx);
         self.theme = crate::workspace::Theme { appearance, tokens };
         if !self.settings.onboarded {
             self.open_onboarding(window, cx);
