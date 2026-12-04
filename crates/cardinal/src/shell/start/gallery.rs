@@ -1,18 +1,19 @@
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, KeyDownEvent, Styled};
+use gpui::{div, prelude::*, px, AnyElement, Context, Styled};
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_kit_assets::IconName;
 
 use crate::doc::Document;
+use crate::shell::modal::Modal;
 use crate::templates::mine::{self, Mine};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 
 impl Workspace {
     /// Opens the gallery of blank kinds and templates over the editor.
-    pub fn open_gallery(&mut self, cx: &mut Context<Self>) {
+    pub fn open_gallery(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         self.gallery_open = true;
+        self.open_modal(Modal::Gallery, window, cx);
         cx.notify();
     }
 
@@ -74,96 +75,25 @@ impl Workspace {
         self.ask(confirm, window, cx);
     }
 
-    /// The gallery dialog: blank kinds, templates and the user's own, each card creating its diagram.
-    pub fn render_gallery(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let head = div()
-            .h(px(48.0))
-            .flex_none()
-            .px(px(20.0))
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(tokens.hairline)
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr!("start.gallery_title")),
-            )
-            .child(
-                ui::icon_button(tokens, "gallery-close", IconName::Close, false).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.gallery_open = false;
-                        cx.notify();
-                    }),
-                ),
-            );
-        let body = div()
+    /// The content of the gallery dialog: blank kinds, templates and the user's own, each card creating its diagram.
+    pub(crate) fn gallery_body(
+        &self,
+        tokens: &Tokens,
+        _window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
             .id("gallery-body")
-            .flex_1()
-            .min_h(px(0.0))
+            .h(px(560.0))
             .overflow_y_scrollbar()
             .child(
                 div()
-                    .p(px(20.0))
+                    .py(px(4.0))
                     .flex()
                     .flex_col()
                     .gap(px(22.0))
                     .children(self.create_blocks(tokens, None, cx)),
-            );
-        let dialog = div()
-            .id("gallery")
-            .w(px(900.0))
-            .h(px(640.0))
-            .max_w_full()
-            .max_h_full()
-            .flex()
-            .flex_col()
-            .bg(tokens.raised)
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .overflow_hidden()
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(12.0)),
-                blur_radius: px(32.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                if ev.keystroke.key == "escape" {
-                    this.gallery_open = false;
-                    cx.notify();
-                }
-            }))
-            .child(head)
-            .child(body);
-        div()
-            .id("gallery-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .p(px(24.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(if tokens.dark {
-                gpui::hsla(0.0, 0.0, 0.0, 0.45)
-            } else {
-                gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)
-            })
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.gallery_open = false;
-                cx.notify();
-            }))
-            .child(dialog)
+            )
             .into_any_element()
     }
 }

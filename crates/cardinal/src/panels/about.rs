@@ -1,10 +1,11 @@
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, ClipboardItem, Context, FontWeight, IntoElement, KeyDownEvent,
-    SharedString, Styled, Window,
+    div, prelude::*, px, ClipboardItem, Context, FontWeight, IntoElement, SharedString, Styled,
+    Window,
 };
 use gpui_kit_assets::IconName;
 
+use crate::shell::modal::Modal;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
@@ -40,19 +41,17 @@ impl Workspace {
     /// The first time it opens in a session it also looks for a new release.
     pub(crate) fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.about = true;
-        self.app_menu = None;
-        self.confirm_focus.focus(window, cx);
+        self.close_app_menu(window, cx);
+        self.open_modal(Modal::About, window, cx);
         if matches!(self.update, crate::update::State::Idle) {
             self.check_updates(false, cx);
         }
         cx.notify();
     }
 
-    /// Hides the about dialog and returns focus to the canvas.
+    /// Hides the about dialog.
     pub(crate) fn close_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.about = false;
-        self.canvas_focus.focus(window, cx);
-        cx.notify();
+        self.dismiss_modal(Modal::About, window, cx);
     }
 
     /// The app mark, name, version and tagline.
@@ -187,8 +186,8 @@ impl Workspace {
             )
     }
 
-    /// Renders the about dialog inside a full-window backdrop that swallows clicks and scrolling, so nothing underneath reacts while it is open.
-    pub(crate) fn render_about(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The content of the about dialog: header, update card, details and the links with the close button.
+    pub(crate) fn about_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let footer = self
             .about_links(tokens, cx)
             .px(px(24.0))
@@ -196,38 +195,12 @@ impl Workspace {
             .pb(px(20.0))
             .child(div().flex_1())
             .child(
-                ui::button(tokens, "about-close", tr!("about.close"), Kind::Primary)
-                    .h(px(30.0))
-                    .px(px(14.0))
+                ui::dialog_button(tokens, "about-close", tr!("about.close"), Kind::Primary)
                     .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx))),
             );
-        let dialog = div()
-            .id("about")
-            .track_focus(&self.confirm_focus)
-            .w(px(480.0))
-            .max_w_full()
-            .max_h_full()
-            .overflow_y_scroll()
+        div()
             .flex()
             .flex_col()
-            .bg(tokens.raised)
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(12.0)),
-                blur_radius: px(32.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                cx.stop_propagation();
-                if matches!(ev.keystroke.key.as_str(), "escape" | "enter") {
-                    this.close_about(window, cx);
-                }
-            }))
             .child(
                 self.about_header(tokens)
                     .px(px(24.0))
@@ -236,25 +209,6 @@ impl Workspace {
             )
             .children(self.about_updates(tokens, cx))
             .child(self.about_details(tokens).mx(px(24.0)).mt(px(14.0)))
-            .child(footer);
-        div()
-            .id("about-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(if tokens.dark {
-                gpui::hsla(0.0, 0.0, 0.0, 0.45)
-            } else {
-                gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)
-            })
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx)))
-            .child(dialog)
+            .child(footer)
     }
 }

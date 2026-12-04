@@ -4,6 +4,9 @@ use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Div, FontWeight, IntoElement, SharedString,
     Styled, Window,
 };
+use gpui_component::button::Button;
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_component::Sizable as _;
 use gpui_kit_assets::IconName;
 
 use super::Runner;
@@ -261,21 +264,13 @@ impl Workspace {
     fn theme_select(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let family = self.theme.appearance.family();
         let dark = tokens.dark;
-        let open = self.theme_menu_open;
-        let button = div()
-            .id("settings-theme")
+        let workspace = cx.entity().downgrade();
+        let current = self.theme.appearance.family;
+        let button = Button::new("settings-theme")
+            .outline()
+            .small()
             .w(px(220.0))
             .h(px(28.0))
-            .px(px(8.0))
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .rounded(px(5.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .bg(tokens.raised)
-            .text_size(px(12.5))
-            .cursor_pointer()
             .child(swatch(family, dark))
             .child(
                 div()
@@ -284,60 +279,39 @@ impl Workspace {
                     .child(SharedString::from(family.theme_name(dark))),
             )
             .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.theme_menu_open = !this.theme_menu_open;
-                cx.notify();
-            }));
-        let heading = |text: &'static str| {
-            div()
-                .px(px(8.0))
-                .pt(px(6.0))
-                .pb(px(2.0))
-                .text_size(px(11.5))
-                .text_color(tokens.text_muted)
-                .child(text)
-        };
-        let hover = tokens.hover;
-        let entry = |family: &'static Family, entry_dark: bool| {
-            let on = family.id == self.theme.appearance.family && entry_dark == dark;
-            let id = family.id;
-            div()
-                .id(SharedString::from(format!(
-                    "settings-theme-{id}-{entry_dark}"
-                )))
-                .h(px(28.0))
-                .px(px(8.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .rounded(px(5.0))
-                .text_size(px(12.5))
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover))
-                .child(swatch(family, entry_dark))
-                .child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .child(SharedString::from(family.theme_name(entry_dark))),
-                )
-                .when(on, |d| {
-                    d.child(ui::icon(IconName::Check, tokens.accent_text, 12.0))
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.theme_menu_open = false;
-                    this.set_theme(id, entry_dark, window, cx);
-                }))
-        };
-        let menu = ui::popover(tokens)
-            .w(px(220.0))
-            .p(px(4.0))
-            .flex()
-            .flex_col()
-            .child(heading(tr!("settings.themes_light")))
-            .children(FAMILIES.iter().map(|f| entry(f, false)))
-            .child(heading(tr!("settings.themes_dark")))
-            .children(FAMILIES.iter().map(|f| entry(f, true)));
+            .dropdown_menu(move |menu, _, _| {
+                let mut menu = menu.min_w(px(220.0));
+                for (heading, entry_dark) in [
+                    (tr!("settings.themes_light"), false),
+                    (tr!("settings.themes_dark"), true),
+                ] {
+                    menu = menu.label(heading);
+                    for family in FAMILIES.iter() {
+                        let id = family.id;
+                        let workspace = workspace.clone();
+                        menu = menu.item(
+                            PopupMenuItem::element(move |_, _| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(swatch(family, entry_dark))
+                                    .child(SharedString::from(family.theme_name(entry_dark)))
+                            })
+                            .accessibility_label(family.theme_name(entry_dark))
+                            .checked(id == current && entry_dark == dark)
+                            .on_click(move |_, window, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace.update(cx, |this, cx| {
+                                        this.set_theme(id, entry_dark, window, cx)
+                                    });
+                                }
+                            }),
+                        );
+                    }
+                }
+                menu.scrollable(true)
+            });
         row(
             tokens,
             tr!("settings.family"),
@@ -348,7 +322,6 @@ impl Workspace {
                 .items_end()
                 .gap(px(4.0))
                 .child(button)
-                .when(open, |d| d.child(menu))
                 .into_any_element(),
         )
     }
@@ -399,6 +372,7 @@ impl Workspace {
         let contrast = ui::switch(
             tokens,
             "settings-contrast",
+            tr!("settings.a11y.contrast"),
             access.high_contrast,
             move |_, window, cx| {
                 contrast_update(|a| a.high_contrast = !a.high_contrast, window, cx)
@@ -433,6 +407,7 @@ impl Workspace {
         let thick = ui::switch(
             tokens,
             "settings-thick",
+            tr!("settings.a11y.thick_lines"),
             access.thick_lines,
             move |_, window, cx| thick_update(|a| a.thick_lines = !a.thick_lines, window, cx),
         );
@@ -440,6 +415,7 @@ impl Workspace {
         let ring = ui::switch(
             tokens,
             "settings-focus-ring",
+            tr!("settings.a11y.focus_ring"),
             access.focus_ring,
             move |_, window, cx| ring_update(|a| a.focus_ring = !a.focus_ring, window, cx),
         );

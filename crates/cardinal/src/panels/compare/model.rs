@@ -62,7 +62,6 @@ pub struct Compare {
     pub picked: HashSet<usize>,
     /// Element under the pointer in either pane or in the list.
     pub hover: Option<ElementId>,
-    pub menu_open: bool,
     /// Shows the migration script in the middle column instead of the change list.
     pub migration: bool,
     /// The dialect the migration script is written in.

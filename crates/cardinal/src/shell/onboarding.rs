@@ -155,7 +155,7 @@ impl Workspace {
             let search = self.panes.lang_search.read(cx).focus_handle(cx);
             search.focus(window, cx);
         } else {
-            self.confirm_focus.focus(window, cx);
+            self.onboarding_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -249,7 +249,7 @@ impl Workspace {
         let (up, down, enter, escape) = (key("up"), key("down"), key("enter"), key("escape"));
         div()
             .id("onboarding")
-            .track_focus(&self.confirm_focus)
+            .track_focus(&self.onboarding_focus)
             .flex_1()
             .min_h(px(0.0))
             .w_full()

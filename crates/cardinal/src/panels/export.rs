@@ -3,12 +3,12 @@ use std::sync::Arc;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     canvas, div, fill, img, point, prelude::*, px, size, Bounds, ClipboardItem, Context, Image,
-    ImageFormat, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Pixels, SharedString, Styled,
-    Window,
+    ImageFormat, IntoElement, ObjectFit, ParentElement, Pixels, SharedString, Styled, Window,
 };
 
 use crate::io;
 use crate::render::export::{self, ImageOptions};
+use crate::shell::modal::Modal;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
@@ -63,7 +63,7 @@ fn checkers(bounds: Bounds<Pixels>, window: &mut Window) {
 
 impl Workspace {
     /// Opens the export dialog on PNG or SVG. It starts on the selection when there is one. Does nothing without a document.
-    pub fn open_export(&mut self, png: bool, cx: &mut Context<Self>) {
+    pub fn open_export(&mut self, png: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let selection = !doc.selection.is_empty();
         self.export_prefs.png = png;
@@ -72,14 +72,13 @@ impl Workspace {
             preview: None,
         });
         self.refresh_export_preview();
+        self.open_modal(Modal::Export, window, cx);
         cx.notify();
     }
 
     /// Closes the dialog without exporting.
     pub fn close_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.export_dialog = None;
-        self.canvas_focus.focus(window, cx);
-        cx.notify();
+        self.dismiss_modal(Modal::Export, window, cx);
     }
 
     /// What the dialog's choices export from the active document.
@@ -204,12 +203,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The export dialog over a dimmed window: preview, choices, then Copy image, Cancel and Save.
-    pub(crate) fn render_export(
-        &self,
-        tokens: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    /// The content of the export dialog: preview, choices, then Copy image, Cancel and Save.
+    pub(crate) fn export_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let prefs = self.export_prefs;
         let dlg = self.export_dialog.as_ref();
         let selection = dlg.is_some_and(|d| d.selection);
@@ -233,7 +228,6 @@ impl Workspace {
         };
         let preview = div()
             .h(px(PREVIEW.1))
-            .mx(px(20.0))
             .relative()
             .rounded(px(8.0))
             .border_1()
@@ -281,7 +275,6 @@ impl Workspace {
                 .child(div().flex_1().child(control))
         };
         let choices = div()
-            .px(px(20.0))
             .pt(px(14.0))
             .flex()
             .flex_col()
@@ -350,9 +343,7 @@ impl Workspace {
                     .child(tr!("canvas.export_embed_hint")),
             );
         let footer = div()
-            .px(px(20.0))
             .pt(px(18.0))
-            .pb(px(18.0))
             .flex()
             .items_center()
             .gap(px(8.0))
@@ -380,73 +371,18 @@ impl Workspace {
                     .px(px(14.0))
                     .on_click(cx.listener(|this, _, window, cx| this.save_export(window, cx))),
             );
-        let dialog = div()
-            .id("export")
-            .track_focus(&self.confirm_focus)
-            .w(px(552.0))
-            .max_w_full()
-            .max_h_full()
-            .overflow_y_scroll()
+        div()
             .flex()
             .flex_col()
-            .bg(tokens.raised)
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(12.0)),
-                blur_radius: px(32.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                cx.stop_propagation();
-                match ev.keystroke.key.as_str() {
-                    "escape" => this.close_export(window, cx),
-                    "enter" => this.save_export(window, cx),
-                    _ => {}
-                }
-            }))
-            .child(
-                div()
-                    .px(px(20.0))
-                    .pt(px(18.0))
-                    .pb(px(12.0))
-                    .text_size(px(15.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(tr!("canvas.export_title")),
-            )
             .child(preview)
             .child(
                 div()
-                    .px(px(20.0))
                     .pt(px(6.0))
                     .text_size(px(11.5))
                     .text_color(tokens.text_muted)
                     .child(caption),
             )
             .child(choices)
-            .child(footer);
-        div()
-            .id("export-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(if tokens.dark {
-                gpui::hsla(0.0, 0.0, 0.0, 0.45)
-            } else {
-                gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)
-            })
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|this, _, window, cx| this.close_export(window, cx)))
-            .child(dialog)
+            .child(footer)
     }
 }

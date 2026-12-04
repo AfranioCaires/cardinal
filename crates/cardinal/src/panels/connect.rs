@@ -5,13 +5,13 @@
 use cardinal_i18n::tr;
 use cardinal_reverse::live::{Backend, ConnectParams};
 use gpui::{
-    div, prelude::*, px, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Window,
+    div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window,
 };
 use gpui_component::input::{Input, InputState};
 use gpui_component::Sizable;
 
 use crate::io::SavedConnection;
+use crate::shell::modal::Modal;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
@@ -120,16 +120,15 @@ impl Workspace {
         };
         first.update(cx, |s, cx| s.focus(window, cx));
         self.connect = Some(form);
+        self.open_modal(Modal::Connect, window, cx);
         cx.notify();
     }
 
     fn close_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.connect = None;
-        self.canvas_focus.focus(window, cx);
-        cx.notify();
+        self.dismiss_modal(Modal::Connect, window, cx);
     }
 
-    fn run_connect(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn run_connect(&mut self, cx: &mut Context<Self>) {
         let Some(form) = self.connect.as_mut() else {
             return;
         };
@@ -180,8 +179,12 @@ impl Workspace {
         .detach();
     }
 
-    /// Renders the dialog, or an empty element when it is closed.
-    pub fn render_connect(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The content of the dialog, or an empty element when it is closed.
+    pub(crate) fn connect_body(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(dialog) = self.connect.as_ref() else {
             return div().into_any_element();
         };
@@ -221,43 +224,14 @@ impl Workspace {
         let busy = dialog.busy;
         let form = div()
             .id("connect")
-            .w(px(460.0))
-            .max_w_full()
-            .max_h_full()
-            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .p(px(18.0))
-            .bg(tokens.raised)
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(12.0)),
-                blur_radius: px(32.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(
-                        div()
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr!("connect.title")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(tokens.text_muted)
-                            .child(tr!("connect.description")),
-                    ),
+                    .text_size(px(12.5))
+                    .text_color(tokens.text_muted)
+                    .child(tr!("connect.description")),
             )
             .child(backend)
             .child(
@@ -322,25 +296,6 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.run_connect(cx))),
                     ),
             );
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_start()
-            .justify_center()
-            .pt(px(72.0))
-            .bg(if tokens.dark {
-                gpui::hsla(0.0, 0.0, 0.0, 0.35)
-            } else {
-                gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.12)
-            })
-            .id("connect-backdrop")
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|this, _, window, cx| this.close_connect(window, cx)))
-            .child(form)
-            .into_any_element()
+        form.into_any_element()
     }
 }

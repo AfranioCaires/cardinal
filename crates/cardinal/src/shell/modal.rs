@@ -1,0 +1,396 @@
+//! Hosts the workspace's modal dialogs on the kit's `Dialog`.
+//!
+//! Each modal keeps its state on [`Workspace`] (`about`, `settings_open`, `export_dialog`…); opening one also opens
+//! a kit dialog whose body is a [`Body`] view that draws that state. The kit owns the surface, the focus trap, Escape,
+//! the backdrop and the focus return. A body whose state is gone closes its dialog, so code that only clears the
+//! state, without a window at hand, still closes the modal.
+use std::{cell::Cell, rc::Rc};
+
+use gpui::{
+    div, px, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString,
+    Subscription, WeakEntity, Window,
+};
+use gpui::{AppContext as _, Styled as _};
+use gpui_component::WindowExt as _;
+
+use crate::theme::Tokens;
+use crate::workspace::Workspace;
+
+/// A modal dialog of the workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modal {
+    Confirm,
+    About,
+    Settings,
+    Export,
+    Connect,
+    Gallery,
+}
+
+/// How a modal sits in its kit dialog.
+struct Frame {
+    title: Option<SharedString>,
+    width: f32,
+    /// Whether the dialog keeps the kit's padding; a body that lays out its own edges turns it off.
+    padded: bool,
+}
+
+/// Marks one opening of a modal as closed, so it closes once however many paths ask.
+type Open = Rc<Cell<bool>>;
+
+struct Body {
+    workspace: WeakEntity<Workspace>,
+    modal: Modal,
+    open: Open,
+    _observe: Subscription,
+}
+
+impl Render for Body {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(workspace) = self.workspace.upgrade() else {
+            return div().into_any_element();
+        };
+        if !workspace.read(cx).modal_open(self.modal) {
+            if self.open.replace(false) {
+                window.defer(cx, |window, cx| window.close_dialog(cx));
+            }
+            return div().into_any_element();
+        }
+        let tokens = workspace.read(cx).tokens();
+        let modal = self.modal;
+        workspace.update(cx, |this, cx| this.modal_body(modal, &tokens, window, cx))
+    }
+}
+
+impl Workspace {
+    /// Whether the state of `modal` says it is open.
+    pub(crate) fn modal_open(&self, modal: Modal) -> bool {
+        match modal {
+            Modal::Confirm => self.confirm.is_some(),
+            Modal::About => self.about,
+            Modal::Settings => self.settings_open,
+            Modal::Export => self.export_dialog.is_some(),
+            Modal::Connect => self.connect.is_some(),
+            Modal::Gallery => self.gallery_open,
+        }
+    }
+
+    /// Whether any modal is open.
+    pub(crate) fn any_modal_open(&self) -> bool {
+        [
+            Modal::Confirm,
+            Modal::About,
+            Modal::Settings,
+            Modal::Export,
+            Modal::Connect,
+            Modal::Gallery,
+        ]
+        .into_iter()
+        .any(|modal| self.modal_open(modal))
+    }
+
+    fn modal_frame(&self, modal: Modal) -> Frame {
+        use cardinal_i18n::tr;
+        let (title, width, padded) = match modal {
+            Modal::Confirm => (
+                self.confirm
+                    .as_ref()
+                    .map(|confirm| SharedString::from(confirm.title().to_string())),
+                420.0,
+                true,
+            ),
+            Modal::About => (None, 480.0, false),
+            Modal::Settings => (None, 820.0, false),
+            Modal::Export => (Some(tr!("canvas.export_title").into()), 552.0, true),
+            Modal::Connect => (Some(tr!("connect.title").into()), 460.0, true),
+            Modal::Gallery => (Some(tr!("start.gallery_title").into()), 900.0, true),
+        };
+        Frame {
+            title,
+            width,
+            padded,
+        }
+    }
+
+    fn modal_body(
+        &mut self,
+        modal: Modal,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match modal {
+            Modal::Confirm => self.confirm_body(tokens, cx).into_any_element(),
+            Modal::About => self.about_body(tokens, cx).into_any_element(),
+            Modal::Settings => self.settings_body(tokens, cx).into_any_element(),
+            Modal::Export => self.export_body(tokens, cx).into_any_element(),
+            Modal::Connect => self.connect_body(tokens, cx).into_any_element(),
+            Modal::Gallery => self.gallery_body(tokens, window, cx),
+        }
+    }
+
+    /// Opens `modal` in a kit dialog, closing the one of the same kind that is already open. The caller sets the
+    /// modal's state first.
+    pub(crate) fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
+        self.shut(modal, window, cx);
+        let frame = self.modal_frame(modal);
+        let open: Open = Rc::new(Cell::new(true));
+        self.modals.push((modal, open.clone()));
+        let workspace = cx.entity();
+        let body: Entity<Body> = cx.new(|cx| Body {
+            workspace: workspace.downgrade(),
+            modal,
+            open: open.clone(),
+            _observe: cx.observe(&workspace, |_, _, cx| cx.notify()),
+        });
+        let weak = workspace.downgrade();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let ok = weak.clone();
+            let cancel = weak.clone();
+            let dialog = dialog
+                .w(px(frame.width))
+                .on_ok(move |_, window, cx| enter(&ok, modal, window, cx))
+                .on_cancel(move |_, window, cx| {
+                    leave(&cancel, modal, window, cx);
+                    false
+                })
+                .child(body.clone());
+            let dialog = match frame.title.clone() {
+                Some(title) => dialog.title(title),
+                None => dialog.close_button(false),
+            };
+            if frame.padded {
+                dialog
+            } else {
+                dialog.p_0()
+            }
+        });
+    }
+
+    /// Closes the kit dialog of `modal` if it is open, without touching the modal's state.
+    pub(crate) fn shut(&mut self, modal: Modal, window: &mut Window, cx: &mut App) {
+        let Some(at) = self.modals.iter().position(|(m, _)| *m == modal) else {
+            return;
+        };
+        let (_, open) = self.modals.remove(at);
+        if open.replace(false) {
+            window.close_dialog(cx);
+        }
+    }
+
+    /// Clears the state of `modal` and closes its dialog.
+    pub(crate) fn dismiss_modal(
+        &mut self,
+        modal: Modal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match modal {
+            Modal::Confirm => {
+                self.answer(None, window, cx);
+                return;
+            }
+            Modal::About => self.about = false,
+            Modal::Settings => self.settings_open = false,
+            Modal::Export => self.export_dialog = None,
+            Modal::Connect => self.connect = None,
+            Modal::Gallery => self.gallery_open = false,
+        }
+        self.shut(modal, window, cx);
+        cx.notify();
+    }
+}
+
+fn leave(workspace: &WeakEntity<Workspace>, modal: Modal, window: &mut Window, cx: &mut App) {
+    if let Some(workspace) = workspace.upgrade() {
+        workspace.update(cx, |this, cx| this.dismiss_modal(modal, window, cx));
+    }
+}
+
+/// What Enter does in `modal`: the default action. Returns whether the kit should close the dialog, which it never
+/// should because the action closes it when it is done.
+fn enter(
+    workspace: &WeakEntity<Workspace>,
+    modal: Modal,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if let Some(workspace) = workspace.upgrade() {
+        workspace.update(cx, |this, cx| match modal {
+            Modal::Confirm => this.answer_default(window, cx),
+            Modal::About => this.dismiss_modal(Modal::About, window, cx),
+            Modal::Export => this.save_export(window, cx),
+            Modal::Connect => this.run_connect(cx),
+            Modal::Settings | Modal::Gallery => {}
+        });
+    }
+    false
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::panels::confirm::Confirm;
+    use crate::ui::Kind;
+    use gpui::{TestAppContext, VisualTestContext};
+    use gpui_component::Root;
+    use std::cell::RefCell;
+
+    /// Held by every test that builds a workspace, which sets the process-wide language, and by the golden
+    /// pictures, which need English.
+    pub(crate) static LANGUAGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    thread_local! {
+        static HELD: RefCell<Option<std::sync::MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+    }
+
+    /// A window whose root is the kit's `Root` around a workspace, with the first-run setup out of the way.
+    /// The language lock is held until the test's thread ends.
+    pub(crate) fn window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Workspace>) {
+        let guard = LANGUAGE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        HELD.with(|held| *held.borrow_mut() = Some(guard));
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::workspace::actions::bind_keys(cx);
+            cx.set_reduce_motion(true);
+        });
+        let slot: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::default();
+        let (_, cx) = cx.add_window_view({
+            let slot = slot.clone();
+            move |window, cx| {
+                let workspace = cx.new(|cx| {
+                    let mut workspace = Workspace::new(window, cx, Vec::new());
+                    workspace.onboarding = None;
+                    workspace
+                });
+                *slot.borrow_mut() = Some(workspace.clone());
+                Root::new(workspace, window, cx)
+            }
+        });
+        let workspace = slot.borrow().clone().expect("the window built a workspace");
+        settle(cx);
+        (cx, workspace)
+    }
+
+    pub(crate) fn settle(cx: &mut VisualTestContext) {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    fn ask(
+        cx: &mut VisualTestContext,
+        workspace: &Entity<Workspace>,
+        chosen: &Rc<Cell<Option<usize>>>,
+    ) {
+        let chosen = chosen.clone();
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.ask(
+                    Confirm::new(
+                        "Discard changes?",
+                        "They cannot be recovered.",
+                        vec![("Keep", Kind::Quiet), ("Discard", Kind::Danger)],
+                        0,
+                        move |_, choice, _, _| chosen.set(Some(choice)),
+                    ),
+                    window,
+                    cx,
+                )
+            })
+        });
+        settle(cx);
+    }
+
+    fn dialog_open(cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, cx| window.has_active_dialog(cx))
+    }
+
+    #[gpui::test]
+    fn escape_closes_a_confirmation_and_answers_with_its_cancel_choice(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let chosen = Rc::new(Cell::new(None));
+        ask(cx, &workspace, &chosen);
+        assert!(dialog_open(cx));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert_eq!(chosen.get(), Some(0));
+        assert!(!dialog_open(cx));
+        assert!(!workspace.read_with(cx, |this, _| this.confirm.is_some()));
+    }
+
+    #[gpui::test]
+    fn enter_picks_the_last_choice_of_a_confirmation(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let chosen = Rc::new(Cell::new(None));
+        ask(cx, &workspace, &chosen);
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        assert_eq!(chosen.get(), Some(1));
+        assert!(!dialog_open(cx));
+    }
+
+    #[gpui::test]
+    fn tab_stays_inside_an_open_dialog(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        ask(cx, &workspace, &Rc::new(Cell::new(None)));
+        for _ in 0..8 {
+            cx.simulate_keystrokes("tab");
+            settle(cx);
+            let outside = workspace.read_with(cx, |this, _| this.focus.clone());
+            assert!(
+                !cx.update(|window, cx| outside.contains_focused(window, cx)),
+                "focus left the dialog"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn focus_returns_to_the_canvas_when_a_dialog_closes(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let canvas = workspace.read_with(cx, |this, _| this.canvas_focus.clone());
+        cx.update(|window, cx| canvas.focus(window, cx));
+        ask(cx, &workspace, &Rc::new(Cell::new(None)));
+        assert!(!cx.update(|window, _| canvas.is_focused(window)));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert!(cx.update(|window, _| canvas.is_focused(window)));
+    }
+
+    #[gpui::test]
+    fn workspace_shortcuts_are_dead_under_a_dialog(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        ask(cx, &workspace, &Rc::new(Cell::new(None)));
+        cx.simulate_keystrokes("ctrl-,");
+        settle(cx);
+        assert!(!workspace.read_with(cx, |this, _| this.settings_open));
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_settings_dialog(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.open_settings(window, cx)));
+        settle(cx);
+        assert!(dialog_open(cx));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert!(!dialog_open(cx));
+        assert!(!workspace.read_with(cx, |this, _| this.settings_open));
+    }
+
+    #[gpui::test]
+    fn clearing_the_state_of_a_modal_closes_its_dialog(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.open_gallery(window, cx)));
+        settle(cx);
+        assert!(dialog_open(cx));
+        workspace.update(cx, |this, cx| {
+            this.gallery_open = false;
+            cx.notify();
+        });
+        settle(cx);
+        assert!(!dialog_open(cx));
+    }
+}

@@ -335,26 +335,14 @@ impl Workspace {
         hidden
     }
 
-    /// Handles Escape by undoing the innermost open state: dialog, palette, connect form, review, gesture, pins, field focus, owner selection, tool, then selection.
+    /// Handles Escape by undoing the innermost open state: palette, review, gesture, pins, field focus, owner selection, tool, then selection.
     pub fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        if self.confirm.is_some() {
-            self.answer(None, window, cx);
-            return;
-        }
         if self.palette.take().is_some() {
             self.canvas_focus.focus(window, cx);
             return;
         }
-        if self.export_dialog.take().is_some() {
-            self.canvas_focus.focus(window, cx);
-            return;
-        }
         if self.find.take().is_some() {
-            self.canvas_focus.focus(window, cx);
-            return;
-        }
-        if self.connect.take().is_some() {
             self.canvas_focus.focus(window, cx);
             return;
         }

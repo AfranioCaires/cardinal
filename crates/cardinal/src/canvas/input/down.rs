@@ -22,7 +22,6 @@ impl Workspace {
     /// at the click and put the inspector's name field in focus. A second press while a link is armed completes it.
     pub fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.canvas_focus.focus(window, cx);
-        self.minimap_menu = false;
         self.minimap_drag = false;
         self.format_pop = None;
         self.sprout_menu = None;

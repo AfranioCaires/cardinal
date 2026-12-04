@@ -3,7 +3,7 @@
 //! The minimap shows every shape (not lines, attributes or cardinalities) scaled into a
 //! fixed 112x72 box, together with the visible viewport as an outlined rectangle. Its world is the
 //! union of the diagram extent and the viewport, so the viewport rectangle never leaves the box.
-//! Left click or drag recenters the view; right click opens a menu to hide it, and the choice
+//! Left click or drag recenters the view; right click (or Shift+F10) opens a menu to hide it, and the choice
 //! is stored in `Settings::hide_minimap`.
 //!
 //! The extent and the shape rectangles are computed once per document revision and painted in one pass.
@@ -18,6 +18,8 @@ use gpui::{
     canvas, div, prelude::*, px, Context, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     Pixels, Point, Styled,
 };
+
+use gpui_component::menu::{ContextMenuExt as _, PopupMenuItem};
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -132,7 +134,6 @@ impl Workspace {
     pub fn toggle_minimap(&mut self, cx: &mut Context<Self>) {
         self.settings.hide_minimap = !self.settings.hide_minimap;
         self.settings.save();
-        self.minimap_menu = false;
         if self.settings.hide_minimap {
             self.say(tr!("canvas.minimap_hidden"), crate::workspace::Tone::Info);
         }
@@ -188,36 +189,10 @@ impl Workspace {
         .left_0()
         .size_full();
         let rect = map.to_map(view);
-        let menu = self.minimap_menu.then(|| {
-            let hov = tokens.hover;
-            crate::ui::popover(tokens)
-                .absolute()
-                .right(px(MARGIN))
-                .bottom(px(MARGIN + H + 4.0))
-                .p(px(4.0))
-                .occlude()
-                .child(
-                    div()
-                        .id("minimap-hide")
-                        .px(px(10.0))
-                        .py(px(5.0))
-                        .rounded(px(4.0))
-                        .text_size(px(12.5))
-                        .text_color(tokens.text)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hov))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_minimap(cx)))
-                        .child(tr!("canvas.hide_minimap")),
-                )
-        });
+        let workspace = cx.entity().downgrade();
         let map_box = div()
             .id("minimap")
-            .absolute()
-            .right(px(MARGIN))
-            .bottom(px(MARGIN))
-            .w(px(W))
-            .h(px(H))
+            .size_full()
             .overflow_hidden()
             .rounded(px(6.0))
             .bg(tokens.panel)
@@ -229,17 +204,8 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    this.minimap_menu = false;
                     this.minimap_drag = true;
                     this.minimap_jump(ev.position, cx)
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.minimap_menu = !this.minimap_menu;
-                    cx.notify();
                 }),
             )
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
@@ -265,7 +231,24 @@ impl Workspace {
                     .border_1()
                     .border_color(tokens.accent)
                     .bg(wash),
-            );
-        div().child(map_box).children(menu).into_any_element()
+            )
+            .context_menu(move |menu, _, _| {
+                let workspace = workspace.clone();
+                menu.item(PopupMenuItem::new(tr!("canvas.hide_minimap")).on_click(
+                    move |_, _, cx| {
+                        if let Some(workspace) = workspace.upgrade() {
+                            workspace.update(cx, |this, cx| this.toggle_minimap(cx));
+                        }
+                    },
+                ))
+            });
+        div()
+            .absolute()
+            .right(px(MARGIN))
+            .bottom(px(MARGIN))
+            .w(px(W))
+            .h(px(H))
+            .child(map_box)
+            .into_any_element()
     }
 }

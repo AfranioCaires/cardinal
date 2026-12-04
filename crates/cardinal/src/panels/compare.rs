@@ -9,6 +9,7 @@ use gpui::{
     canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, SharedString,
     Window,
 };
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
 
 use crate::render::paint::{self, View};
@@ -28,6 +29,7 @@ mod list;
 mod migration;
 /// The state of an open comparison and where its older version comes from.
 mod model;
+use model::Source;
 
 pub use model::Compare;
 
@@ -159,70 +161,43 @@ impl Workspace {
         let picked = compare.picked.len();
         let script_label = [tr!("compare.migration_show"), tr!("compare.migration_hide")]
             [compare.migration as usize];
-        let mut menu = ui::popover(tokens)
-            .id("cmp-sources")
-            .absolute()
-            .top(px(34.0))
-            .left(px(0.0))
-            .w(px(320.0))
-            .max_h(px(320.0))
-            .overflow_y_scroll()
-            .py(px(4.0))
-            .flex()
-            .flex_col();
-        for (i, source) in compare.sources.iter().enumerate() {
-            let s2 = source.clone();
-            menu = menu.child(
-                div()
-                    .id(SharedString::from(format!("cmp-src-{i}")))
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_size(px(12.5))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(tokens.hover))
-                    .when(*source == compare.source, |d| {
-                        d.font_weight(FontWeight::SEMIBOLD)
-                    })
-                    .child(SharedString::from(source.label(project)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let sources = this
-                            .compare
-                            .as_ref()
-                            .map(|c| c.sources.clone())
-                            .unwrap_or_default();
-                        this.compare_with(s2.clone(), sources, cx);
-                    })),
-            );
-        }
-        menu = menu.child(
-            div()
-                .id("cmp-src-file")
-                .px(px(12.0))
-                .py(px(6.0))
-                .text_size(px(12.5))
-                .cursor_pointer()
-                .hover(|d| d.bg(tokens.hover))
-                .child(tr!("compare.source_file"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(compare) = &mut this.compare {
-                        compare.menu_open = false;
-                    }
-                    this.compare_file(cx);
-                })),
-        );
-        let chooser = div()
-            .relative()
-            .child(
-                ui::button(tokens, "cmp-source", format!("{source}  ▾"), Kind::Quiet).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        if let Some(compare) = &mut this.compare {
-                            compare.menu_open = !compare.menu_open;
+        let workspace = cx.entity().downgrade();
+        let sources: Vec<(Source, String)> = compare
+            .sources
+            .iter()
+            .map(|option| (option.clone(), option.label(project)))
+            .collect();
+        let current = compare.source.clone();
+        let chooser = ui::button(tokens, "cmp-source", format!("{source}  ▾"), Kind::Quiet)
+            .dropdown_menu(move |menu, _, _| {
+                let all: Vec<Source> = sources.iter().map(|(option, _)| option.clone()).collect();
+                let menu = sources
+                    .iter()
+                    .fold(menu.min_w(px(320.0)), |menu, (option, label)| {
+                        let (workspace, option, all) =
+                            (workspace.clone(), option.clone(), all.clone());
+                        menu.item(
+                            PopupMenuItem::new(label.clone())
+                                .checked(option == current)
+                                .on_click(move |_, _, cx| {
+                                    if let Some(workspace) = workspace.upgrade() {
+                                        workspace.update(cx, |this, cx| {
+                                            this.compare_with(option.clone(), all.clone(), cx)
+                                        });
+                                    }
+                                }),
+                        )
+                    });
+                let workspace = workspace.clone();
+                menu.item(PopupMenuItem::new(tr!("compare.source_file")).on_click(
+                    move |_, _, cx| {
+                        if let Some(workspace) = workspace.upgrade() {
+                            workspace.update(cx, |this, cx| this.compare_file(cx));
                         }
-                        cx.notify();
-                    }),
-                ),
-            )
-            .when(compare.menu_open, |d| d.child(menu));
+                    },
+                ))
+                .scrollable(true)
+            });
         div()
             .h(px(44.0))
             .flex_none()

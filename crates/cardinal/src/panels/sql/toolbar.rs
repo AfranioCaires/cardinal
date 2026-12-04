@@ -5,6 +5,9 @@
 //! It only reads state and dispatches to the actions in [`super::actions`].
 
 use super::*;
+use gpui_component::button::Button;
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_component::{Icon, Sizable as _};
 
 impl Workspace {
     pub(super) fn sql_toolbar(
@@ -17,21 +20,11 @@ impl Workspace {
         migration: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let hov = tokens.hover;
-        let picker = div()
-            .id("sql-target")
+        let workspace = cx.entity().downgrade();
+        let picker = Button::new("sql-target")
+            .outline()
+            .small()
             .h(px(28.0))
-            .pl(px(8.0))
-            .pr(px(6.0))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .rounded(px(5.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .bg(tokens.raised)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hov))
             .child(
                 gpui::svg()
                     .path(target.icon())
@@ -39,70 +32,27 @@ impl Workspace {
                     .flex_none()
                     .text_color(tokens.text_muted),
             )
-            .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(tokens.text)
-                    .child(target.label()),
-            )
+            .child(target.label())
             .child(ui::icon(
                 gpui_kit_assets::IconName::ChevronDown,
                 tokens.text_muted,
                 13.0,
             ))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.sql_target_menu = !this.sql_target_menu;
-                cx.notify();
-            }));
-        let menu = self.sql_target_menu.then(|| {
-            let items = Target::all().map(|d| {
-                let on = d == target;
-                div()
-                    .id(SharedString::from(format!("target-{}", d.name())))
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .text_size(px(12.5))
-                    .text_color(tokens.text)
-                    .hover(move |s| s.bg(hov))
-                    .child(div().size(px(14.0)).flex_none().when(on, |d| {
-                        d.child(ui::icon(
-                            gpui_kit_assets::IconName::Check,
-                            tokens.accent_text,
-                            14.0,
-                        ))
-                    }))
-                    .child(
-                        gpui::svg()
-                            .path(d.icon())
-                            .size(px(14.0))
-                            .flex_none()
-                            .text_color(tokens.text_muted),
+            .dropdown_menu(move |menu, _, _| {
+                Target::all().fold(menu, |menu, option| {
+                    let workspace = workspace.clone();
+                    menu.item(
+                        PopupMenuItem::new(option.label())
+                            .icon(Icon::empty().path(option.icon()))
+                            .checked(option == target)
+                            .on_click(move |_, _, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace.update(cx, |this, cx| this.set_target(option, cx));
+                                }
+                            }),
                     )
-                    .child(d.label())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.sql_target_menu = false;
-                        this.set_target(d, cx);
-                    }))
+                })
             });
-            gpui::deferred(
-                ui::popover(tokens)
-                    .absolute()
-                    .top(px(34.0))
-                    .left(px(10.0))
-                    .w(px(200.0))
-                    .p(px(4.0))
-                    .flex()
-                    .flex_col()
-                    .occlude()
-                    .children(items),
-            )
-            .with_priority(1)
-        });
 
         let copy_text = ddl.text.clone();
         let actions = div()
@@ -238,6 +188,5 @@ impl Workspace {
             )
             .children(prisma_row)
             .children(mode)
-            .children(menu)
     }
 }

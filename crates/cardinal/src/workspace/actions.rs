@@ -112,6 +112,14 @@ pub fn hint(cmd: &Cmd) -> String {
         .unwrap_or_default()
 }
 
+/// The first key bound to `cmd`, for the kit's shortcut tag.
+pub fn keystroke(cmd: &Cmd) -> Option<gpui::Keystroke> {
+    table()
+        .into_iter()
+        .find(|(c, _)| c == cmd)
+        .and_then(|(_, key)| gpui::Keystroke::parse(key).ok())
+}
+
 fn shown(key: &str) -> String {
     let (mods, last) = match key.strip_suffix("--") {
         Some(rest) => (rest, "-"),

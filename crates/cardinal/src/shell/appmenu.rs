@@ -1,19 +1,27 @@
-//! The application menu, the new-tab menu and the canvas context menu, all drawn by one popup.
+//! The application menu, the canvas context menu and the recent-file menu, all on the kit's `PopupMenu`.
 //!
-//! [`AppMenu`] records which menu is open, where, and the keyboard selection. `entries.rs` builds the rows for each [`Which`] and `render.rs` draws them.
-//! Rows run a [`crate::commands::Cmd`] and the popup closes first, so a command that opens a dialog can take focus.
-//! The popup owns keyboard focus while open: arrows move, Right or Enter opens a submenu, Left or Escape goes back.
-use gpui::{px, Context, KeyDownEvent, MouseButton, Window};
+//! [`OpenMenu`] holds the open menu and the place it was opened at. `entries.rs` lists the rows for each [`Which`].
+//! A row runs a [`crate::commands::Cmd`] after the menu has closed, so a command that opens a dialog can take focus.
+//! The kit's menu owns the keyboard: arrows move, Right opens a submenu, Left goes back, Enter picks, Escape closes.
+use std::time::Duration;
+use web_time::Instant;
+
+use gpui::{
+    anchored, deferred, point, px, Anchor, Context, DismissEvent, Entity, IntoElement, MouseButton,
+    ParentElement, Pixels, Styled, Subscription, WeakEntity, Window,
+};
+use gpui_component::kbd::Kbd;
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_component::Side;
 
 use crate::commands::Cmd;
 use crate::tools::Tool;
 use crate::workspace::Workspace;
 
 mod entries;
-mod render;
 
-const W: f32 = 290.0;
-const ROW: f32 = 28.0;
+/// How long after a menu closed a click on its own button is taken as the click that closed it.
+const REOPEN_GUARD: Duration = Duration::from_millis(250);
 
 #[derive(Clone)]
 enum Entry {
@@ -35,10 +43,6 @@ impl Entry {
             cmd,
         }
     }
-
-    fn selectable(&self) -> bool {
-        !matches!(self, Entry::Rule)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -51,23 +55,144 @@ pub enum Which {
     Recent,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-/// State of the open menu popup.
-pub struct AppMenu {
+/// The menu that is open, and where.
+pub struct OpenMenu {
     pub which: Which,
-    /// Left edge in window pixels.
-    pub left: f32,
-    /// Top edge in window pixels.
-    pub top: f32,
-    /// Index of the highlighted row in the entry list.
-    pub sel: usize,
-    /// `(parent row, highlighted item)` while a submenu is open.
-    pub sub: Option<(usize, usize)>,
-    /// Window size in pixels when the menu opened, so the menu and its submenu stay inside it; zero when unknown.
-    pub view: (f32, f32),
+    menu: Entity<PopupMenu>,
+    /// Window position of the menu's top left corner.
+    at: gpui::Point<Pixels>,
+    _dismiss: Subscription,
+}
+
+/// The shortcut of `cmd` as the kit shows it, when it has one.
+fn shortcut(cmd: &Cmd) -> Option<Kbd> {
+    if let Some(keystroke) = crate::workspace::actions::keystroke(cmd) {
+        return Some(Kbd::new(keystroke).appearance(false));
+    }
+    let hint = crate::workspace::actions::hint(cmd);
+    (!hint.is_empty()).then(|| Kbd::label(hint).appearance(false))
+}
+
+/// A menu row that runs `cmd` once the menu has closed.
+fn row(label: String, cmd: Cmd, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
+    let checked = matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
+    let run = {
+        let cmd = cmd.clone();
+        move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
+            let (workspace, cmd) = (workspace.clone(), cmd.clone());
+            window.defer(cx, move |window, cx| {
+                if let Some(workspace) = workspace.upgrade() {
+                    workspace.update(cx, |this, cx| this.run_cmd(cmd, window, cx));
+                }
+            });
+        }
+    };
+    match shortcut(&cmd) {
+        Some(kbd) => {
+            let text = gpui::SharedString::from(label);
+            let shown = text.clone();
+            PopupMenuItem::element(move |_, _| {
+                gpui::div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(16.0))
+                    .child(shown.clone())
+                    .child(kbd.clone())
+            })
+            .accessibility_label(text)
+            .on_click(run)
+        }
+        None => PopupMenuItem::new(label).checked(checked).on_click(run),
+    }
+}
+
+/// Fills `menu` with `entries`, the submenus included.
+fn fill(
+    menu: PopupMenu,
+    entries: &[Entry],
+    workspace: &WeakEntity<Workspace>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let mut menu = menu;
+    for entry in entries {
+        menu = match entry {
+            Entry::Rule => menu.separator(),
+            Entry::Item { label, cmd } => {
+                menu.item(row(label.clone(), cmd.clone(), workspace.clone()))
+            }
+            Entry::Sub { label, items } => {
+                let items = items.clone();
+                let workspace = workspace.clone();
+                menu.submenu(*label, window, cx, move |submenu, _, _| {
+                    let submenu =
+                        items
+                            .iter()
+                            .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
+                                menu.item(row(label.clone(), cmd.clone(), workspace.clone()))
+                            });
+                    submenu.scrollable(true)
+                })
+            }
+        };
+    }
+    menu
 }
 
 impl Workspace {
+    /// Builds the menu `which` and shows it with its top left corner at `at`.
+    fn show_menu(
+        &mut self,
+        which: Which,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = self.menu_entries(which);
+        let workspace = cx.entity().downgrade();
+        let canvas = self.canvas_focus.clone();
+        let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
+            fill(
+                menu.action_context(canvas),
+                &entries,
+                &workspace,
+                window,
+                cx,
+            )
+            .scrollable(true)
+        });
+        let dismiss = cx.subscribe(&menu, move |this, _, _: &DismissEvent, cx| {
+            this.app_menu = None;
+            this.menu_closed = Some((which, Instant::now()));
+            cx.notify();
+        });
+        gpui::Focusable::focus_handle(&menu, cx).focus(window, cx);
+        self.app_menu = Some(OpenMenu {
+            which,
+            menu,
+            at,
+            _dismiss: dismiss,
+        });
+        cx.notify();
+    }
+
+    /// Draws the open menu above everything, kept inside the window, or nothing when none is open.
+    pub(crate) fn render_app_menu(&self) -> impl IntoElement {
+        let open = self.app_menu.as_ref();
+        gpui::div().children(open.map(|open| {
+            deferred(
+                anchored()
+                    .position(open.at)
+                    .snap_to_window_with_margin(px(8.0))
+                    .anchor(Anchor::TopLeft)
+                    .child(open.menu.clone()),
+            )
+            .with_priority(gpui_base::POPUP_PRIORITY)
+        }))
+    }
+
     /// Opens the context menu at `at`.
     /// A right-click on an unselected element selects it first and one on empty canvas clears the selection.
     /// The popup is moved up or left when it would run off the window.
@@ -88,25 +213,9 @@ impl Workspace {
         }
         self.menu_locked = locked;
         self.inspector.invalidate();
-        let (x, y) = (f32::from(at.x), f32::from(at.y));
-        self.menu_at = (x, y);
+        self.menu_at = (f32::from(at.x), f32::from(at.y));
         self.app_menu = None;
-        let entries = self.canvas_entries().len();
-        let size = window.viewport_size();
-        let tall = entries as f32 * ROW + 16.0;
-        let below = y + tall <= f32::from(size.height) - 8.0;
-        let top = if below { y } else { (y - tall).max(8.0) };
-        let left = (x + 2.0).min(f32::from(size.width) - W - 8.0).max(8.0);
-        self.app_menu = Some(AppMenu {
-            which: Which::Canvas,
-            left,
-            top,
-            view: (f32::from(size.width), f32::from(size.height)),
-            ..Default::default()
-        });
-        let menu = self.app_menu_focus.clone();
-        window.defer(cx, move |window, cx| menu.focus(window, cx));
-        cx.notify();
+        self.show_menu(Which::Canvas, point(at.x + px(2.0), at.y), window, cx);
     }
 
     /// Inserts an element of `tool` at window position `(x, y)` by replaying a left click, then starts renaming it when something was created.
@@ -145,20 +254,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.recent_menu = Some(path);
-        let (x, y) = (f32::from(at.x), f32::from(at.y));
-        let size = window.viewport_size();
-        let tall = self.recent_entries().len() as f32 * ROW + 16.0;
-        let top = (y + 2.0).min(f32::from(size.height) - tall - 8.0).max(8.0);
-        let left = (x + 2.0).min(f32::from(size.width) - W - 8.0).max(8.0);
-        self.app_menu = Some(AppMenu {
-            which: Which::Recent,
-            left,
-            top,
-            ..Default::default()
-        });
-        let menu = self.app_menu_focus.clone();
-        window.defer(cx, move |window, cx| menu.focus(window, cx));
-        cx.notify();
+        self.show_menu(
+            Which::Recent,
+            point(at.x + px(2.0), at.y + px(2.0)),
+            window,
+            cx,
+        );
     }
 
     /// Opens or closes the application menu.
@@ -174,93 +275,67 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let was = self.app_menu.take().map(|m| m.which);
-        self.canvas_focus.focus(window, cx);
-        if was != Some(which) {
-            self.app_menu = Some(AppMenu {
-                which,
-                left,
-                top: 38.0,
-                view: {
-                    let size = window.viewport_size();
-                    (f32::from(size.width), f32::from(size.height))
-                },
-                ..Default::default()
-            });
-            self.app_menu_focus.focus(window, cx);
+        let was = self.app_menu.take().map(|open| open.which);
+        let just_closed = self
+            .menu_closed
+            .take()
+            .is_some_and(|(shut, at)| shut == which && at.elapsed() < REOPEN_GUARD);
+        if was != Some(which) && !just_closed {
+            self.show_menu(which, point(px(left), px(38.0)), window, cx);
+        } else {
+            self.canvas_focus.focus(window, cx);
+            cx.notify();
         }
-        cx.notify();
     }
 
-    fn close_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.app_menu = None;
-        self.canvas_focus.focus(window, cx);
-        cx.notify();
-    }
-
-    fn run_menu(&mut self, cmd: Cmd, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_app_menu(window, cx);
-        self.run_cmd(cmd, window, cx);
-    }
-
-    fn menu_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut app_menu) = self.app_menu else {
-            return;
-        };
-        let entries = self.menu_entries(app_menu.which);
-        let step = |from: usize, up: bool| {
-            let count = entries.len();
-            let mut i = from;
-            for _ in 0..count {
-                i = if up {
-                    (i + count - 1) % count
-                } else {
-                    (i + 1) % count
-                };
-                if entries[i].selectable() {
-                    return i;
-                }
-            }
-            from
-        };
-        let sub_len = |i: usize| match &entries[i] {
-            Entry::Sub { items, .. } => items.len(),
-            _ => 0,
-        };
-        cx.stop_propagation();
-        match (ev.keystroke.key.as_str(), app_menu.sub) {
-            ("escape", Some(_)) | ("left", Some(_)) => app_menu.sub = None,
-            ("escape", None) => {
-                self.close_app_menu(window, cx);
-                return;
-            }
-            ("down", Some((s, k))) => app_menu.sub = Some((s, (k + 1) % sub_len(s).max(1))),
-            ("up", Some((s, k))) => {
-                let count = sub_len(s).max(1);
-                app_menu.sub = Some((s, (k + count - 1) % count));
-            }
-            ("down", None) => app_menu.sel = step(app_menu.sel, false),
-            ("up", None) => app_menu.sel = step(app_menu.sel, true),
-            ("right", None) if sub_len(app_menu.sel) > 0 => app_menu.sub = Some((app_menu.sel, 0)),
-            ("enter", Some((s, k))) => {
-                if let Entry::Sub { items, .. } = &entries[s] {
-                    if let Some((_, cmd)) = items.get(k).cloned() {
-                        self.run_menu(cmd, window, cx);
-                        return;
-                    }
-                }
-            }
-            ("enter", None) => match entries.get(app_menu.sel).cloned() {
-                Some(Entry::Item { cmd, .. }) => {
-                    self.run_menu(cmd, window, cx);
-                    return;
-                }
-                Some(Entry::Sub { .. }) => app_menu.sub = Some((app_menu.sel, 0)),
-                _ => {}
-            },
-            _ => {}
+    /// Closes the open menu, if any.
+    pub(crate) fn close_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.app_menu.take().is_some() {
+            self.canvas_focus.focus(window, cx);
+            cx.notify();
         }
-        self.app_menu = Some(app_menu);
-        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::shell::modal::tests::{settle, window};
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn arrows_walk_the_app_menu_and_enter_runs_the_row(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.toggle_app_menu(window, cx)));
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.app_menu.is_some()));
+        cx.simulate_keystrokes("down down enter");
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.app_menu.is_none()));
+        assert!(workspace.read_with(cx, |this, _| this.gallery_open));
+    }
+
+    #[gpui::test]
+    fn right_opens_a_submenu_and_enter_picks_inside_it(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.toggle_app_menu(window, cx)));
+        settle(cx);
+        cx.simulate_keystrokes("down right enter");
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.app_menu.is_none()));
+        assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_app_menu_and_returns_focus_to_the_canvas(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let canvas = workspace.read_with(cx, |this, _| this.canvas_focus.clone());
+        cx.update(|window, cx| canvas.focus(window, cx));
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.toggle_app_menu(window, cx)));
+        settle(cx);
+        assert!(!cx.update(|window, _| canvas.is_focused(window)));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.app_menu.is_none()));
+        assert!(cx.update(|window, _| canvas.is_focused(window)));
     }
 }

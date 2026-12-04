@@ -111,6 +111,22 @@ impl Workspace {
             .overflow_hidden()
             .bg(sheet)
             .on_key_down(cx.listener(Self::key_down))
+            .on_action(cx.listener(
+                |this, _: &gpui_component::menu::ShowContextMenu, window, cx| {
+                    let bounds = this.canvas_bounds.get();
+                    let pointer = window.mouse_position();
+                    let at = if bounds.contains(&pointer) {
+                        pointer
+                    } else {
+                        bounds.origin + gpui::point(px(32.0), px(32.0))
+                    };
+                    let hit = this.doc().and_then(|doc| match doc.selection[..] {
+                        [id] => Some(id),
+                        _ => None,
+                    });
+                    this.open_canvas_menu(at, hit, window, cx);
+                },
+            ))
             .on_key_up(cx.listener(|this, ev: &gpui::KeyUpEvent, _, cx| {
                 if ev.keystroke.key == "space" {
                     this.space_down = false;

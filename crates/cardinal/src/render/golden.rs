@@ -76,6 +76,9 @@ fn templates_look_as_they_did() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
     std::fs::create_dir_all(&dir).expect("the golden folder can be made");
     let update = std::env::var_os("CARDINAL_UPDATE_GOLDEN").is_some();
+    let _language = crate::shell::modal::tests::LANGUAGE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     cardinal_i18n::set_language("en");
     let fonts = bundled_fonts();
     let mut failures = Vec::new();

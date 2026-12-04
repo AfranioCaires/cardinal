@@ -81,7 +81,6 @@ impl Workspace {
             changes: Vec::new(),
             picked: HashSet::new(),
             hover: None,
-            menu_open: false,
             migration: false,
             dialect: match crate::panels::sql::target_of(doc) {
                 crate::panels::sql::Target::Sql(d) => d,

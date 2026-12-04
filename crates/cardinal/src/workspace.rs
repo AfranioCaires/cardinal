@@ -204,9 +204,7 @@ pub struct Workspace {
     pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
     pub sql_migration: bool,
-    pub sql_target_menu: bool,
     pub sql_problems_open: Option<bool>,
-    pub minimap_menu: bool,
     /// A drag that started on the minimap is moving the view. Drags that start on the canvas (a selection band,
     /// a move) and pass over the minimap leave the view alone.
     pub minimap_drag: bool,
@@ -224,12 +222,16 @@ pub struct Workspace {
     /// The menu open on a link port, offering what can grow there.
     pub(crate) sprout_menu: Option<crate::canvas::sprout::SproutMenu>,
     pub confirm: Option<crate::panels::confirm::Confirm>,
-    pub confirm_focus: FocusHandle,
+    /// Focus anchor of the first-run setup, which takes over the window body.
+    pub onboarding_focus: FocusHandle,
+    /// The kit dialogs that are open, each with its opening token.
+    pub(crate) modals: Vec<(
+        crate::shell::modal::Modal,
+        std::rc::Rc<std::cell::Cell<bool>>,
+    )>,
     pub about: bool,
     /// True while the settings dialog is open.
     pub settings_open: bool,
-    /// True while the theme list of the settings dialog is open.
-    pub theme_menu_open: bool,
     /// Screen of the first-run setup being shown, if it is open.
     pub onboarding: Option<crate::shell::onboarding::Step>,
     /// Recent file whose actions menu is open on the start screen.
@@ -238,8 +240,9 @@ pub struct Workspace {
     pub update: crate::update::State,
     /// Page shown in the settings dialog.
     pub settings_page: crate::panels::settings::Page,
-    pub app_menu: Option<crate::shell::appmenu::AppMenu>,
-    pub app_menu_focus: FocusHandle,
+    pub app_menu: Option<crate::shell::appmenu::OpenMenu>,
+    /// The menu that closed last and when, so a click on its button right after is not read as opening it again.
+    pub(crate) menu_closed: Option<(crate::shell::appmenu::Which, Instant)>,
     /// Window position where the canvas context menu was opened, used to place inserted elements.
     pub menu_at: (f32, f32),
     /// The locked element the canvas context menu was opened on, which offers only unlocking.
@@ -287,7 +290,7 @@ impl Render for Workspace {
             && self.review.is_none()
             && self.compare.is_none()
             && self.palette.is_none()
-            && self.connect.is_none()
+            && !self.any_modal_open()
             && !self.docs.is_empty()
         {
             self.focus_canvas_pending = false;
@@ -328,14 +331,11 @@ impl Render for Workspace {
                     .into_any_element()
             }
         };
-        // Shortcuts are dispatched before key handlers: they are switched off while a modal is open so focus stays inside it.
-        let modal = self.about
-            || self.settings_open
-            || self.export_dialog.is_some()
-            || self.onboarding.is_some()
-            || self.confirm.is_some();
-        if modal && !self.confirm_focus.contains_focused(window, cx) {
-            self.confirm_focus.focus(window, cx);
+        // The kit's dialogs live outside this view, so shortcuts cannot reach it while one is open. The setup is
+        // drawn in this view and switches them off itself.
+        let modal = self.onboarding.is_some();
+        if modal && !self.onboarding_focus.contains_focused(window, cx) {
+            self.onboarding_focus.focus(window, cx);
         }
         let root = div()
             .id("workspace")
@@ -376,25 +376,7 @@ impl Render for Workspace {
             .when(self.palette.is_some(), |d| {
                 d.child(self.render_palette(&tokens, window, cx))
             })
-            .when(self.connect.is_some(), |d| {
-                d.child(self.render_connect(&tokens, cx))
-            })
-            .when(self.app_menu.is_some(), |d| {
-                d.child(self.render_app_menu(&tokens, cx))
-            })
-            .when(self.about, |d| d.child(self.render_about(&tokens, cx)))
-            .when(self.settings_open, |d| {
-                d.child(self.render_settings(&tokens, cx))
-            })
-            .when(self.export_dialog.is_some(), |d| {
-                d.child(self.render_export(&tokens, cx))
-            })
-            .when(self.gallery_open, |d| {
-                d.child(self.render_gallery(&tokens, cx))
-            })
-            .when(self.confirm.is_some(), |d| {
-                d.child(self.render_confirm(&tokens, cx))
-            })
+            .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
     }
 }
 
@@ -480,7 +462,6 @@ impl Workspace {
             my_templates: crate::templates::mine::load(),
             gallery_open: false,
             home_tab: false,
-            minimap_menu: false,
             minimap_drag: false,
             merge_hint: false,
             tab_scroll: (gpui::ScrollHandle::new(), None),
@@ -490,16 +471,16 @@ impl Workspace {
             pins: Default::default(),
             sprout_menu: None,
             confirm: None,
-            confirm_focus: cx.focus_handle(),
+            onboarding_focus: cx.focus_handle(),
+            modals: Vec::new(),
             about: false,
             settings_open: false,
-            theme_menu_open: false,
             onboarding: first_run,
             recent_menu: None,
             update: Default::default(),
             settings_page: Default::default(),
             app_menu: None,
-            app_menu_focus: cx.focus_handle(),
+            menu_closed: None,
             menu_at: (0.0, 0.0),
             menu_locked: None,
             theme,
@@ -507,7 +488,6 @@ impl Workspace {
             compare: None,
             side: Default::default(),
             sql_migration: false,
-            sql_target_menu: false,
             sql_problems_open: None,
             panes,
             recovered: io::recoverable().len(),

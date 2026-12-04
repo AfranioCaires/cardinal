@@ -4,8 +4,10 @@
 //! theme. Sizes are fixed (26 to 28 pixels high) to keep the dense inspector layout aligned;
 //! change them here rather than overriding at call sites.
 
+use std::rc::Rc;
+
 use gpui::{
-    div, px, svg, AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, Rgba,
+    div, px, svg, AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, Rgba, Role,
     SharedString, Styled, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
@@ -118,19 +120,6 @@ pub fn icon_button_if(
         .disabled(!enabled)
 }
 
-/// The surface of every floating menu and popover: raised, with a strong hairline and a soft shadow.
-///
-/// The kit's `Popover` anchors to a trigger and owns its open state, so it comes with the menus in 2.3;
-/// this is only the surface those menus draw on.
-pub fn popover(tokens: &Tokens) -> Div {
-    div()
-        .rounded(px(8.0))
-        .bg(tokens.raised)
-        .border_1()
-        .border_color(tokens.hairline_strong)
-        .shadow_md()
-}
-
 /// A text button sized for a dialog's footer.
 pub fn dialog_button(
     tokens: &Tokens,
@@ -153,21 +142,25 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
 }
 
 /// A bare on/off switch that runs `handler` with the requested value, for rows that bring their own label.
+/// `name` is what a screen reader announces.
 pub fn switch(
     _tokens: &Tokens,
     id: impl Into<ElementId>,
+    name: &str,
     on: bool,
     handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     Switch::new(id)
         .small()
         .checked(on)
+        .accessibility_label(SharedString::from(name.to_string()))
         .on_change(handler)
         .into_any_element()
 }
 
-/// A labelled on/off switch row. `on` is the current state; `handler` runs with the requested value and the
-/// row is dimmed and inert when `enabled` is false.
+/// A labelled on/off switch row: the label on the left, the switch on the right, and a click on the label flips
+/// the switch. `on` is the current state; `handler` runs with the requested value and the row is dimmed and inert
+/// when `enabled` is false.
 pub fn toggle(
     tokens: &Tokens,
     id: impl Into<ElementId>,
@@ -176,33 +169,39 @@ pub fn toggle(
     enabled: bool,
     handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    let id = id.into();
     let label = SharedString::from(label.to_string());
-    div()
+    let on_row = Rc::new(handler);
+    Button::new(id.clone())
+        .ghost()
+        .w_full()
         .h(px(28.0))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .text_size(px(12.5))
-        .text_color(if enabled {
-            tokens.text
-        } else {
-            tokens.text_faint
-        })
+        .px(px(0.0))
+        .disabled(!enabled)
+        .role(Role::Switch)
+        .accessibility_label(label.clone())
+        .toggled(on)
+        .on_click(move |_, window, cx| on_row(&!on, window, cx))
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .child(label.clone()),
+                .text_left()
+                .text_size(px(12.5))
+                .text_color(if enabled {
+                    tokens.text
+                } else {
+                    tokens.text_faint
+                })
+                .child(label),
         )
         .child(
-            Switch::new(id)
+            Switch::new((id, "switch"))
                 .small()
                 .checked(on)
                 .disabled(!enabled)
-                .accessibility_label(label)
-                .on_change(handler),
+                .tab_stop(false),
         )
         .into_any_element()
 }
@@ -241,6 +240,10 @@ mod tests {
     use gpui::{Context, InteractiveElement as _, Render, TestAppContext, VisualTestContext};
     use std::{cell::Cell, rc::Rc};
 
+    thread_local! {
+        static FLIPS: Cell<u32> = const { Cell::new(0) };
+    }
+
     struct Panel {
         tokens: Tokens,
         toggled: Rc<Cell<bool>>,
@@ -270,7 +273,10 @@ mod tests {
                     "Third",
                     false,
                     true,
-                    move |on, _, _| toggled.set(*on),
+                    move |on, _, _| {
+                        FLIPS.with(|flips| flips.set(flips.get() + 1));
+                        toggled.set(*on)
+                    },
                 ))
                 .child(button(&self.tokens, "fourth", "Fourth", Kind::Primary))
         }
@@ -329,5 +335,71 @@ mod tests {
         });
         cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
         assert!(toggled.get());
+    }
+
+    fn row_bounds(cx: &mut VisualTestContext, id: &'static str) -> gpui::Bounds<gpui::Pixels> {
+        cx.update(|window, _| {
+            gpui_base::test_support::find(window, &[], &ElementId::from(id))
+                .map(|element| element.bounds())
+        })
+        .expect("the row draws its switch")
+    }
+
+    #[gpui::test]
+    fn clicking_the_label_side_of_a_toggle_row_flips_it(cx: &mut TestAppContext) {
+        let (cx, toggled) = panel(cx);
+        let row = row_bounds(cx, "third");
+        cx.simulate_click(
+            gpui::point(row.left() + px(12.0), row.center().y),
+            gpui::Modifiers::none(),
+        );
+        assert!(toggled.get());
+    }
+
+    #[gpui::test]
+    fn clicking_the_switch_of_a_toggle_row_flips_it_once(cx: &mut TestAppContext) {
+        let (cx, toggled) = panel(cx);
+        FLIPS.with(|flips| flips.set(0));
+        let row = row_bounds(cx, "third");
+        cx.simulate_click(
+            gpui::point(row.right() - px(12.0), row.center().y),
+            gpui::Modifiers::none(),
+        );
+        assert!(toggled.get());
+        assert_eq!(FLIPS.with(Cell::get), 1);
+    }
+
+    #[gpui::test]
+    fn a_toggle_row_spans_the_panel_so_its_label_stays_left_of_its_switch(cx: &mut TestAppContext) {
+        let (cx, _) = panel(cx);
+        let row = row_bounds(cx, "third");
+        assert!(row.left() < px(8.0));
+        assert!(row.right() > px(392.0));
+    }
+
+    #[gpui::test]
+    fn a_bare_switch_is_named_for_a_screen_reader(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| Bare);
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let name = cx.update(|window, _| {
+            gpui_base::test_support::find(window, &[], &ElementId::from("bare"))
+                .and_then(|element| element.label().map(str::to_string))
+        });
+        assert_eq!(name.as_deref(), Some("High contrast"));
+    }
+
+    struct Bare;
+
+    impl Render for Bare {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size(px(200.0)).child(switch(
+                &Tokens::light(),
+                "bare",
+                "High contrast",
+                false,
+                |_, _, _| {},
+            ))
+        }
     }
 }

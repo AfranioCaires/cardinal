@@ -1,11 +1,11 @@
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, SharedString, Styled,
-    Window,
+    div, prelude::*, px, App, Context, FontWeight, IntoElement, SharedString, Styled, Window,
 };
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
+use crate::shell::modal::Modal;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
@@ -67,23 +67,21 @@ impl Workspace {
     /// Shows the settings dialog and moves focus into it.
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_open = true;
-        self.app_menu = None;
-        self.confirm_focus.focus(window, cx);
+        self.close_app_menu(window, cx);
+        self.open_modal(Modal::Settings, window, cx);
         cx.notify();
     }
 
-    /// Hides the settings dialog and returns focus to the canvas.
+    /// Hides the settings dialog.
     pub(crate) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings_open = false;
-        self.canvas_focus.focus(window, cx);
-        cx.notify();
+        self.dismiss_modal(Modal::Settings, window, cx);
     }
 
-    /// Renders the settings dialog: pages on the left, the controls of the current page on the right.
+    /// The content of the settings dialog: pages on the left, the controls of the current page on the right.
     ///
     /// Controls run the same [`Cmd`] as their menu or palette entry, so a setting is applied and saved the same way
     /// wherever it is changed.
-    pub(crate) fn render_settings(
+    pub(crate) fn settings_body(
         &self,
         tokens: &Tokens,
         cx: &mut Context<Self>,
@@ -138,41 +136,16 @@ impl Workspace {
             Page::General => self.settings_general(tokens, cx),
             Page::About => self.settings_about(tokens, cx),
         };
-        let dialog = div()
+        div()
             .id("settings")
-            .track_focus(&self.confirm_focus)
-            .w(px(820.0))
+            .w_full()
             .h(px(580.0))
-            .max_w_full()
-            .max_h_full()
             .flex()
-            .bg(tokens.raised)
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(tokens.hairline_strong)
-            .p(px(1.0))
-            .overflow_hidden()
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(12.0)),
-                blur_radius: px(32.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    this.close_settings(window, cx);
-                }
-            }))
             .child(
                 div()
                     .w(px(210.0))
                     .flex_none()
                     .p(px(12.0))
-                    .rounded_tl(px(9.0))
-                    .rounded_bl(px(9.0))
                     .bg(tokens.panel)
                     .border_r_1()
                     .border_color(tokens.hairline)
@@ -237,25 +210,6 @@ impl Workspace {
                                 )),
                             ),
                     ),
-            );
-        div()
-            .id("settings-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(if tokens.dark {
-                gpui::hsla(0.0, 0.0, 0.0, 0.45)
-            } else {
-                gpui::hsla(220.0 / 360.0, 0.2, 0.2, 0.18)
-            })
-            .occlude()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|this, _, window, cx| this.close_settings(window, cx)))
-            .child(dialog)
+            )
     }
 }

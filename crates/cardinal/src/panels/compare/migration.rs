@@ -236,7 +236,6 @@ mod tests {
             changes: Vec::new(),
             picked: HashSet::new(),
             hover: None,
-            menu_open: false,
             migration: true,
             dialect: Dialect::PostgreSql,
             script: None,
