@@ -200,11 +200,12 @@ pub fn with_contrast(foreground: Color, background: Color, minimum: f32) -> Colo
     if contrast_ratio(foreground, background) >= minimum {
         return foreground;
     }
-    let target = if luminance(background) > 0.5 {
-        Color::BLACK
-    } else {
-        Color::WHITE
-    };
+    let target =
+        if contrast_ratio(Color::BLACK, background) >= contrast_ratio(Color::WHITE, background) {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        };
     let toward = |from: u8, to: u8, amount: f32| {
         (from as f32 + (to as f32 - from as f32) * amount).round() as u8
     };
@@ -338,5 +339,13 @@ mod tests {
             assert!(contrast_ratio(fixed, background) >= AAA);
         }
         assert_eq!(with_contrast(Color::BLACK, Color::WHITE, AAA), Color::BLACK);
+    }
+
+    #[test]
+    fn with_contrast_on_a_mid_tone_moves_toward_the_stronger_extreme() {
+        let accent = Color(0x5B, 0x7C, 0xFF, 255);
+        let navy = Color(0x0B, 0x10, 0x30, 255);
+        let lifted = with_contrast(navy, accent, AAA);
+        assert!(contrast_ratio(lifted, accent) >= contrast_ratio(navy, accent));
     }
 }
