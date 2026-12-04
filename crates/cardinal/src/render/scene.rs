@@ -193,6 +193,8 @@ pub struct Paint<'a> {
     pub stroke_scale: f32,
     /// Remaps the colors of the drawing to a set that stays apart in this colour vision.
     pub vision: cardinal_core::palette::ColorVision,
+    /// Draws links that have no color of their own in `Tokens::edge`; only the live canvas does.
+    pub edge_links: bool,
 }
 
 /// Highlights nothing, shared by every [`Paint::plain`].
@@ -209,6 +211,7 @@ impl<'a> Paint<'a> {
             keep_ink: false,
             stroke_scale: 1.0,
             vision: cardinal_core::palette::ColorVision::Standard,
+            edge_links: false,
         }
     }
 
@@ -216,6 +219,7 @@ impl<'a> Paint<'a> {
     pub fn for_screen(mut self, scale: f32, vision: cardinal_core::palette::ColorVision) -> Self {
         self.stroke_scale = scale;
         self.vision = vision;
+        self.edge_links = true;
         self
     }
 }

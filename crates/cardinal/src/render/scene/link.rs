@@ -68,7 +68,11 @@ pub(super) fn line(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
         .border
         .map(|c| cx.adapt(rgba(c)))
         .filter(|_| !cx.paint.highlight.contains(&element.id))
-        .unwrap_or(ink);
+        .unwrap_or(if cx.paint.edge_links && ink == cx.paint.tokens.ink {
+            cx.paint.tokens.edge
+        } else {
+            ink
+        });
     let width = if diagram.kind.spec().whiteboard {
         line.width
     } else {

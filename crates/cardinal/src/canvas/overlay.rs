@@ -78,8 +78,7 @@ impl Workspace {
                 && matches!(self.drag, Drag::None | Drag::Link { .. })
             {
                 if let Some(element) = doc.diagram.get(element_id) {
-                    let mut outline = tokens.selection;
-                    outline.a = 0.45;
+                    let outline = tokens.edge;
                     push_outline(
                         &mut over,
                         &doc.diagram,

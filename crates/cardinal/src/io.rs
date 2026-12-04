@@ -64,9 +64,9 @@ fn lenient_kind<'de, D: serde::Deserializer<'de>>(
 ///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Background {
+    #[default]
     #[serde(rename = "dots")]
     Dots,
-    #[default]
     #[serde(rename = "grid")]
     Grid,
     #[serde(rename = "plain")]
