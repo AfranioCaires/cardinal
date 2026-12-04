@@ -631,27 +631,49 @@ fn autosaved_doc(base: &str) -> String {
     format!("{base}.{}", format::EXTENSION)
 }
 
-/// Rebuilds documents from the autosave area and empties it, marking each one dirty so the user is prompted to save.
+/// Rebuilds documents from the autosave area, marking each one dirty so the user is prompted to save.
 ///
+/// A recovered document keeps its autosave id, and its files stay until it is saved ([`clear_autosave`]), so a crash
+/// right after recovery loses nothing. An id already taken in this session moves the files to a fresh id instead.
 /// Entries that cannot be parsed are discarded.
 pub fn recover(next_id: &mut u64) -> Vec<Document> {
+    let bases = recoverable();
+    let taken = *next_id;
+    let saved_ids = bases
+        .iter()
+        .filter_map(|base| base.strip_prefix("autosave/")?.parse::<u64>().ok());
+    *next_id = saved_ids.fold(taken, u64::max);
     let mut out = Vec::new();
-    for base in recoverable() {
+    for base in bases {
         let doc_name = autosaved_doc(&base);
         let meta_name = format!("{base}.json");
         let project = store::read(&doc_name).and_then(|t| format::read(&t).ok());
         let meta: Option<AutosaveMeta> =
             store::read(&meta_name).and_then(|s| serde_json::from_str(&s).ok());
-        store::remove(&doc_name);
-        store::remove(&meta_name);
-        let Some(project) = project else { continue };
-        *next_id += 1;
-        let mut doc = Document::from_project(*next_id, project);
+        let Some(project) = project else {
+            store::remove(&doc_name);
+            store::remove(&meta_name);
+            continue;
+        };
+        let saved_id = base
+            .strip_prefix("autosave/")
+            .and_then(|id| id.parse::<u64>().ok())
+            .filter(|id| *id > taken);
+        let id = saved_id.unwrap_or_else(|| {
+            *next_id += 1;
+            *next_id
+        });
+        let mut doc = Document::from_project(id, project);
         if let Some(autosave_meta) = meta {
             doc.path = autosave_meta.path;
             doc.source = autosave_meta.source;
         }
         doc.dirty = true;
+        if saved_id.is_none() {
+            autosave(&doc);
+            store::remove(&doc_name);
+            store::remove(&meta_name);
+        }
         out.push(doc);
     }
     out
@@ -741,6 +763,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn recovered_autosaves_stay_until_the_document_is_saved() {
+        let dir = std::env::temp_dir().join(format!("cardinal-recover-{}", std::process::id()));
+        store::use_test_dir(dir.clone());
+        let diagram = cardinal_interop::dsl::parse(
+            "model logical \"m\"
+table t { id: INT pk; }
+",
+        )
+        .unwrap()
+        .diagram;
+        autosave(&Document::new(7, diagram));
+        let mut next_id = 0;
+        let docs = recover(&mut next_id);
+        assert_eq!(docs.len(), 1);
+        assert!(
+            autosaved(docs[0].id),
+            "a crash right after recovery would lose the work"
+        );
+        assert_eq!(recoverable().len(), 1);
+        clear_autosave(docs[0].id);
+        assert!(recoverable().is_empty());
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn background_is_saved_in_english() {

@@ -19,8 +19,24 @@ mod imp {
         dir.join("portable").exists().then(|| dir.join("data"))
     }
 
+    #[cfg(test)]
+    thread_local! {
+        static TEST_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// Points this thread's store at `dir`, so tests never touch the user's real settings and autosaves.
+    #[cfg(test)]
+    pub fn use_test_dir(dir: PathBuf) {
+        TEST_DIR.with(|slot| *slot.borrow_mut() = Some(dir));
+    }
+
     /// Returns the data directory, creating it if needed.
     pub fn data_dir() -> PathBuf {
+        #[cfg(test)]
+        if let Some(dir) = TEST_DIR.with(|slot| slot.borrow().clone()) {
+            fs::create_dir_all(&dir).ok();
+            return dir;
+        }
         if let Some(dir) = portable_dir() {
             fs::create_dir_all(&dir).ok();
             return dir;
