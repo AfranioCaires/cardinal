@@ -49,6 +49,9 @@ impl Workspace {
         let text = self.panes.dsl_input.read(cx).value().to_string();
         let mermaid = self.panes.dsl_mermaid;
         let Some(doc) = self.doc_mut() else { return };
+        if !super::text_sync::writable(doc.diagram.kind) {
+            return;
+        }
         let mermaid = mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
         let res = if mermaid {
             cardinal_interop::apply_mermaid(&text, &doc.diagram)
@@ -142,19 +145,25 @@ impl Workspace {
                     div()
                         .text_size(px(12.0))
                         .text_color(tokens.text_muted)
-                        .child(tr!("text_panel.read_only_hint")),
+                        .child(if super::text_sync::lacks_text_form(kind) {
+                            tr!("text_panel.no_text_form")
+                        } else {
+                            tr!("text_panel.read_only_hint")
+                        }),
                 )
             })
             .child(
                 div()
                     .flex()
                     .gap(px(6.0))
-                    .child(
-                        ui::button(tokens, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.apply_dsl(window, cx)),
-                            ),
-                    )
+                    .when(!read_only, |d| {
+                        d.child(
+                            ui::button(tokens, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.apply_dsl(window, cx)),
+                                ),
+                        )
+                    })
                     .child(
                         ui::button(tokens, "dsl-reload", tr!("text_panel.reload"), Kind::Quiet)
                             .on_click(cx.listener(|this, _, window, cx| {

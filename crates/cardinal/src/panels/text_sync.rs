@@ -13,10 +13,21 @@ pub(crate) fn mermaid_only(kind: DiagramKind) -> bool {
     !kind.is_relational()
 }
 
-/// Whether the text can be applied back to diagrams of `kind`; the UML kinds are written but not read, and
-/// document diagrams show their JSON Schema.
+/// Kinds that Mermaid can only draw as a generic flowchart. Applying that text back would drop what the flowchart
+/// cannot say (C4 levels, BPMN gateway and task types, device types), so they stay read-only until each has its own
+/// text form.
+pub(crate) fn lacks_text_form(kind: DiagramKind) -> bool {
+    use DiagramKind::*;
+    matches!(
+        kind,
+        C4 | Bpmn | Wireframe | Network | Dfd | EventStorming | OrgChart | Tree | MindMap
+    )
+}
+
+/// Whether the text can be applied back to diagrams of `kind`; the UML kinds are written but not read, document
+/// diagrams show their JSON Schema, and [`lacks_text_form`] kinds are read-only.
 pub(crate) fn writable(kind: DiagramKind) -> bool {
-    !kind.is_uml() && kind != DiagramKind::Document
+    !kind.is_uml() && kind != DiagramKind::Document && !lacks_text_form(kind)
 }
 
 /// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
@@ -188,5 +199,28 @@ mod tests {
         assert_eq!(&text[range], "    pay{Paid?}");
         assert_eq!(lead("  order_2[\"Order\"]"), "order_2");
         assert!(line_of(text, "ship").is_none());
+    }
+
+    #[test]
+    fn kinds_shown_as_a_generic_flowchart_are_read_only() {
+        use DiagramKind::*;
+        for kind in [
+            C4,
+            Bpmn,
+            Wireframe,
+            Network,
+            Dfd,
+            EventStorming,
+            OrgChart,
+            Tree,
+            MindMap,
+        ] {
+            assert!(
+                !writable(kind),
+                "{kind:?} would lose data when the text is applied"
+            );
+            assert!(lacks_text_form(kind));
+        }
+        assert!(writable(Flowchart) && writable(Logical) && !lacks_text_form(Flowchart));
     }
 }
