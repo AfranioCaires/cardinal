@@ -51,7 +51,6 @@ impl Workspace {
                         .child(SharedString::from(comment.text.clone())),
                 )
         };
-        let hov = tokens.hover;
         let mut card = div()
             .flex()
             .flex_col()
@@ -63,12 +62,9 @@ impl Workspace {
             .when(!resolved, |d| d.bg(tokens.raised))
             .when_some(element.filter(|_| show_element), |d, name| {
                 d.child(
-                    div()
-                        .id(SharedString::from(format!("comment-el-{id}")))
+                    ui::plain_button(SharedString::from(format!("comment-el-{id}")))
                         .text_size(px(11.5))
                         .text_color(tokens.accent_text)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hov))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if let Some(element_id) = el {
                                 this.reveal(element_id, cx)

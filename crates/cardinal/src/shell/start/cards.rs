@@ -1,9 +1,9 @@
+use crate::ui;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
-use gpui_component::tooltip::Tooltip;
 
 use super::catalog::{self, Category};
 use super::starters::{cover, picture};
@@ -47,11 +47,9 @@ impl Workspace {
         kinds: impl Iterator<Item = DiagramKind>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let accent = tokens.accent;
         kinds
             .map(|kind| {
-                div()
-                    .id(SharedString::from(format!("blank-{kind:?}")))
+                ui::plain_button(SharedString::from(format!("blank-{kind:?}")))
                     .w(px(CARD_W))
                     .h(px(TILE_H))
                     .px(px(10.0))
@@ -62,11 +60,7 @@ impl Workspace {
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
-                    .cursor_pointer()
-                    .hover(move |s| s.border_color(accent))
-                    .tooltip(move |w, cx| {
-                        Tooltip::new((crate::kinds::ui(kind).detail)()).build(w, cx)
-                    })
+                    .tooltip((crate::kinds::ui(kind).detail)())
                     .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
                     .child(div().w(px(34.0)).h(px(24.0)).flex_none().child(
                         super::thumb::thumbnail(kind, tokens.text_muted, tokens.panel),
@@ -92,11 +86,9 @@ impl Workspace {
         templates: impl Iterator<Item = Template>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let accent = tokens.accent;
         templates
             .map(|s| {
-                div()
-                    .id(SharedString::from(format!("template-{s:?}")))
+                ui::plain_button(SharedString::from(format!("template-{s:?}")))
                     .w(px(CARD_W))
                     .p(px(6.0))
                     .flex()
@@ -106,9 +98,7 @@ impl Workspace {
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
-                    .cursor_pointer()
-                    .hover(move |st| st.border_color(accent))
-                    .tooltip(move |w, cx| Tooltip::new(s.detail()).build(w, cx))
+                    .tooltip(s.detail())
                     .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(s, cx)))
                     .child(
                         div()
@@ -170,14 +160,12 @@ impl Workspace {
                     .child(tr!("start.mine_empty")),
             );
         }
-        let accent = tokens.accent;
         let cards = self
             .my_templates
             .iter()
             .enumerate()
             .map(|(i, m)| {
-                div()
-                    .id(SharedString::from(format!("mine-{i}")))
+                ui::plain_button(SharedString::from(format!("mine-{i}")))
                     .w(px(CARD_W))
                     .p(px(6.0))
                     .flex()
@@ -187,9 +175,7 @@ impl Workspace {
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
-                    .cursor_pointer()
-                    .hover(move |st| st.border_color(accent))
-                    .tooltip(|w, cx| Tooltip::new(tr!("start.mine_tip")).build(w, cx))
+                    .tooltip(tr!("start.mine_tip"))
                     .on_click(cx.listener(move |this, _, _, cx| this.new_from_mine(i, cx)))
                     .on_mouse_down(
                         gpui::MouseButton::Right,

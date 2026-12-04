@@ -9,12 +9,15 @@ use cardinal_core::Point;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 use gpui::{
-    div, px, AnyElement, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, SharedString, Styled,
+    div, px, AnyElement, ClickEvent, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent, ParentElement, SharedString, StyleRefinement, Styled,
 };
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::hover_card::HoverCard;
 use gpui_component::input::{Input, Textarea};
 use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
+use std::time::Duration;
 
 use crate::doc::Document;
 use crate::panels::comments::when;
@@ -66,14 +69,10 @@ impl Workspace {
                 .filter(|r| r.reply_to == Some(thread.id))
                 .collect();
             let open = self.pins.open == Some(thread.id);
-            pins.push(self.pin(tokens, thread, x, y, open, cx));
-            let hovered = self.pins.hover == Some(thread.id) && dragged.is_none();
-            let card = open
-                .then(|| self.thread_card(tokens, doc, thread, &replies, (x, y, w, h), cx))
-                .or_else(|| {
-                    hovered.then(|| preview_card(tokens, thread, replies.len(), (x, y, w, h)))
-                });
-            cards.extend(card);
+            pins.push(self.pin(tokens, thread, x, y, open, replies.len(), cx));
+            if open {
+                cards.push(self.thread_card(tokens, doc, thread, &replies, (x, y, w, h), cx));
+            }
         }
         if let Some(draft) = self.pins.draft {
             let (x, y) = screen(draft.tip);
@@ -92,6 +91,7 @@ impl Workspace {
         x: f32,
         y: f32,
         open: bool,
+        replies: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = comment.id;
@@ -112,11 +112,18 @@ impl Workspace {
                 .child(SharedString::from(initials(&comment.author)))
                 .into_any_element()
         };
-        pin_shape(tokens, x, y, bg, ring)
-            .id(SharedString::from(format!("pin-{id}")))
-            .text_color(fg)
-            .cursor_pointer()
+        let name = if comment.resolved {
+            tr!("canvas.pin_resolved", name = author_name(comment))
+        } else {
+            tr!("canvas.pin_open", name = author_name(comment))
+        };
+        let button = Button::new(SharedString::from(format!("pin-{id}")))
+            .ghost()
+            .size(px(PIN))
+            .p_0()
+            .rounded(px(PIN / 2.0))
             .occlude()
+            .accessibility_label(SharedString::from(name))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
@@ -124,16 +131,24 @@ impl Workspace {
                     this.grab_pin(id, ev.position, cx);
                 }),
             )
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                let now = hovered
-                    .then_some(id)
-                    .or(this.pins.hover.filter(|h| *h != id));
-                if now != this.pins.hover {
-                    this.pins.hover = now;
-                    cx.notify();
+            .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                if ev.is_keyboard() {
+                    this.drop_pin(id, Point::new(0.0, 0.0), false, window, cx);
                 }
             }))
-            .child(face)
+            .child(pin_face(tokens, bg, ring).text_color(fg).child(face));
+        let (tokens, comment) = (*tokens, comment.clone());
+        HoverCard::new(SharedString::from(format!("pin-hover-{id}")))
+            .open_delay(Duration::from_millis(250))
+            .appearance(false)
+            .trigger_style(
+                StyleRefinement::default()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y - PIN)),
+            )
+            .trigger(button)
+            .content(move |_, _, _| preview_content(&tokens, &comment, replies))
             .into_any_element()
     }
 
@@ -289,9 +304,17 @@ impl Workspace {
             .border_t_1()
             .border_color(tokens.hairline)
             .when(ask_name, |d| {
-                d.child(Input::new(&self.panes.author_input).small())
+                d.child(
+                    Input::new(&self.panes.author_input)
+                        .small()
+                        .aria_label(tr!("side.author_placeholder")),
+                )
             })
-            .child(Textarea::new(&self.panes.pin_input).small())
+            .child(
+                Textarea::new(&self.panes.pin_input)
+                    .small()
+                    .aria_label(send),
+            )
             .child(
                 div()
                     .flex()
@@ -318,19 +341,10 @@ impl Workspace {
     }
 }
 
-/// The rounded pin marker with a square bottom-left corner, placed so that corner (the tip) sits at the screen point `(x, y)`, filled with `bg` and outlined with `ring`.
-pub(super) fn pin_shape(
-    tokens: &Tokens,
-    x: f32,
-    y: f32,
-    bg: gpui::Rgba,
-    ring: gpui::Rgba,
-) -> gpui::Div {
+/// The rounded pin marker with a square bottom-left corner, filled with `bg` and outlined with `ring`.
+fn pin_face(tokens: &Tokens, bg: gpui::Rgba, ring: gpui::Rgba) -> gpui::Div {
     let radius = px(PIN / 2.0);
     div()
-        .absolute()
-        .left(px(x))
-        .top(px(y - PIN))
         .size(px(PIN))
         .flex()
         .items_center()
@@ -355,7 +369,10 @@ pub(super) fn pin_shape(
 
 /// The pin for a draft, showing the saved author's initials.
 pub(super) fn draft_pin(tokens: &Tokens, author: &str, x: f32, y: f32) -> AnyElement {
-    pin_shape(tokens, x, y, tokens.accent, tokens.accent_text)
+    pin_face(tokens, tokens.accent, tokens.accent_text)
+        .absolute()
+        .left(px(x))
+        .top(px(y - PIN))
         .text_color(tokens.on_accent)
         .child(SharedString::from(initials(author)))
         .into_any_element()
@@ -436,21 +453,12 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
 const PREVIEW_H: f32 = 140.0;
 
 /// The compact card shown while hovering a pin: the first comment and the number of replies.
-pub(super) fn preview_card(
-    tokens: &Tokens,
-    comment: &Comment,
-    replies: usize,
-    (x, y, w, h): (f32, f32, f32, f32),
-) -> AnyElement {
-    let (left, top) = card_origin(x, y, w, h, PREVIEW_H);
+fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyElement {
     let more = match replies {
         0 => String::new(),
         n => tr_n!("canvas.replies", n),
     };
     div()
-        .absolute()
-        .left(px(left))
-        .top(px(top))
         .w(px(CARD_W - 40.0))
         .max_h(px(PREVIEW_H))
         .overflow_hidden()

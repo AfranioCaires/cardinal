@@ -204,13 +204,11 @@ impl Workspace {
             ];
         let (hov, accent, muted_c) = (tokens.hover, tokens.accent, tokens.text_muted);
         for (i, (aid, name, ident)) in attrs.into_iter().enumerate() {
-            let dot = div()
-                .id(SharedString::from(format!("attr-dot-{i}")))
+            let dot = ui::plain_button(SharedString::from(format!("attr-dot-{i}")))
                 .size(px(18.0))
                 .flex()
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .child(
                     div()
                         .size(px(9.0))
@@ -224,12 +222,10 @@ impl Workspace {
                         set_attr(diagram, aid, |x| x.identifier = !x.identifier)
                     })
                 }));
-            let label = div()
-                .id(SharedString::from(format!("attr-name-{i}")))
+            let label = ui::plain_button(SharedString::from(format!("attr-name-{i}")))
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .cursor_pointer()
                 .when(ident, |s| s.font_weight(FontWeight::SEMIBOLD))
                 .child(SharedString::from(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -239,16 +235,13 @@ impl Workspace {
                     this.inspector.invalidate();
                     cx.notify();
                 }));
-            let remove = div()
-                .id(SharedString::from(format!("attr-del-{i}")))
+            let remove = ui::plain_button(SharedString::from(format!("attr-del-{i}")))
                 .size(px(18.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(3.0))
                 .text_color(muted_c)
-                .cursor_pointer()
-                .hover(move |s| s.bg(hov))
                 .child("×")
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_doc(tr!("inspector.edit.remove_attribute"), cx, |diagram| {

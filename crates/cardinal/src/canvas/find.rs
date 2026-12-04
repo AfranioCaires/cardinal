@@ -9,7 +9,8 @@ use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
     Subscription, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState, SelectAll};
+use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
+use gpui_component::live_region::LiveRegion;
 use gpui_kit_assets::IconName;
 
 use crate::doc::Document;
@@ -265,6 +266,10 @@ impl Workspace {
         let bar = div()
             .id("find-bar")
             .occlude()
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                cx.stop_propagation();
+                this.close_find(window, cx);
+            }))
             .w(px(460.0))
             .max_w_full()
             .flex()
@@ -283,19 +288,19 @@ impl Workspace {
         let row = row
             .child(ui::icon(IconName::Search, tokens.text_muted, 15.0))
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(Input::new(&find_state.input).appearance(false)),
+                div().flex_1().min_w(px(0.0)).child(
+                    Input::new(&find_state.input)
+                        .appearance(false)
+                        .aria_label(tr!("canvas.find_placeholder")),
+                ),
             )
             .when(typed, |d| {
                 d.child(
-                    div()
+                    LiveRegion::new("find-count", count)
                         .px(px(4.0))
                         .text_size(px(12.0))
                         .text_color(tokens.text_muted)
-                        .whitespace_nowrap()
-                        .child(count),
+                        .whitespace_nowrap(),
                 )
             })
             .when(many, |d| {
@@ -390,5 +395,30 @@ mod tests {
             ("box a", 0.0, 0.0),
         ]);
         assert_eq!(texts(&diagram, "box"), ["box a", "box b", "box c"]);
+    }
+
+    use crate::shell::modal::tests::{settle, window};
+    use gpui::TestAppContext;
+
+    fn open_bar(cx: &mut gpui::VisualTestContext, workspace: &Entity<Workspace>) {
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| this.open_blank(DiagramKind::Conceptual, cx))
+        });
+        settle(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.open_find(window, cx)));
+        settle(cx);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_find_bar_and_returns_focus_to_the_canvas(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        open_bar(cx, &workspace);
+        assert!(workspace.read_with(cx, |this, _| this.find.is_some()));
+        let canvas = workspace.read_with(cx, |this, _| this.canvas_focus.clone());
+        assert!(!cx.update(|window, _| canvas.is_focused(window)));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.find.is_none()));
+        assert!(cx.update(|window, _| canvas.is_focused(window)));
     }
 }

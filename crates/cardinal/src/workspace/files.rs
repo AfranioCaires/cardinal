@@ -47,7 +47,6 @@ impl Workspace {
         self.export_dialog = None;
         self.port_owner = None;
         self.pins.open = None;
-        self.pins.hover = None;
         self.tool = Tool::Select;
         self.drag = Drag::None;
         self.review = None;

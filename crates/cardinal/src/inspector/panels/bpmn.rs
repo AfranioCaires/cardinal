@@ -175,11 +175,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let current = task_type(element);
-        let hov = tokens.hover;
         let chips = TaskType::ALL.into_iter().map(|k| {
             let on = k == current;
-            div()
-                .id(SharedString::from(format!("bpmn-task-{}", k.name())))
+            ui::plain_button(SharedString::from(format!("bpmn-task-{}", k.name())))
                 .px(px(7.0))
                 .h(px(22.0))
                 .flex()
@@ -189,8 +187,6 @@ impl Workspace {
                 .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_size(px(11.5))
                 .text_color([tokens.text_muted, tokens.accent_text][on as usize])
-                .cursor_pointer()
-                .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(task_label(k))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.bpmn.task"), cx, |diagram, id| {

@@ -53,18 +53,8 @@ impl Workspace {
         let x = x.clamp(8.0, (cw - w - 8.0).max(8.0));
         let y = y.clamp(8.0, (ch - h - 8.0).max(8.0));
         let (from, side) = (menu.from, menu.side);
-        let hov = tokens.hover;
         let cell = |id: SharedString, tip: &'static str| {
-            div()
-                .id(id)
-                .size(px(CELL))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(5.0))
-                .cursor_pointer()
-                .hover(move |s| s.bg(hov))
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            ui::face_button(tokens, id, tip, false).size(px(CELL)).p_0()
         };
         let same = cell("sprout-same".into(), tr!("canvas.sprout_same"))
             .on_click(

@@ -232,15 +232,13 @@ impl Workspace {
                             .child(SharedString::from(document.title())),
                     )
                     .child(
-                        div()
-                            .id(SharedString::from(format!("close-{}", document.id)))
+                        ui::plain_button(SharedString::from(format!("close-{}", document.id)))
                             .size(px(18.0))
                             .flex_none()
                             .flex()
                             .items_center()
                             .justify_center()
                             .rounded(px(4.0))
-                            .hover(move |s| s.bg(hov))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close_tab(i, window, cx);
@@ -258,7 +256,6 @@ impl Workspace {
             );
         }
         if self.home_tab && !self.docs.is_empty() {
-            let hov = tokens.hover;
             tabs = tabs.child(
                 div()
                     .id("tab-home")
@@ -284,15 +281,13 @@ impl Workspace {
                             .child(tr!("shell.home_tab")),
                     )
                     .child(
-                        div()
-                            .id("close-home")
+                        ui::plain_button("close-home")
                             .size(px(18.0))
                             .flex_none()
                             .flex()
                             .items_center()
                             .justify_center()
                             .rounded(px(4.0))
-                            .hover(move |s| s.bg(hov))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.home_tab = false;
@@ -327,24 +322,15 @@ impl Workspace {
                     .min_w(px(0.0))
                     .overflow_hidden()
                     .child(
-                        div()
-                            .id("brand")
+                        ui::plain_button("brand")
                             .h(px(26.0))
                             .px(px(4.0))
                             .flex()
                             .items_center()
                             .rounded(px(5.0))
-                            .cursor_pointer()
                             .occlude()
-                            .hover({
-                                let hov = tokens.hover;
-                                move |s| s.bg(hov)
-                            })
                             .when(self.app_menu.is_none(), |d| {
-                                d.tooltip(|w, cx| {
-                                    gpui_component::tooltip::Tooltip::new(tr!("shell.menu_tip"))
-                                        .build(w, cx)
-                                })
+                                d.tooltip(tr!("shell.menu_tip"))
                             })
                             .when(self.app_menu.is_some(), |d| d.bg(tokens.hover))
                             .on_click(
@@ -397,8 +383,7 @@ impl Workspace {
                     .gap(px(6.0))
                     .pr(px(8.0))
                     .child(
-                        div()
-                            .id("palette-btn")
+                        ui::plain_button("palette-btn")
                             .h(px(26.0))
                             .px(px(8.0))
                             .flex()
@@ -408,7 +393,6 @@ impl Workspace {
                             .border_1()
                             .border_color(tokens.hairline)
                             .bg(tokens.panel)
-                            .cursor_pointer()
                             .text_size(px(12.0))
                             .text_color(tokens.text_muted)
                             .on_click(

@@ -1,3 +1,4 @@
+use crate::ui;
 use cardinal_core::diff::{Aspect, Change};
 use cardinal_core::{Diagram, Element, ElementKind};
 use cardinal_i18n::tr;
@@ -96,15 +97,13 @@ impl Workspace {
                         .child("✓")
                 });
             list = list.child(
-                div()
-                    .id(SharedString::from(format!("cmp-{i}")))
+                ui::plain_button(SharedString::from(format!("cmp-{i}")))
                     .px(px(14.0))
                     .py(px(5.0))
                     .flex()
                     .items_center()
                     .gap(px(8.0))
                     .text_size(px(12.0))
-                    .cursor_pointer()
                     .when(hovered, |d| d.bg(tokens.hover))
                     .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                         let Some(compare) = &mut this.compare else {

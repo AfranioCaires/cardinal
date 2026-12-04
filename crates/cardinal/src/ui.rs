@@ -156,6 +156,33 @@ pub fn icon_button_if(
         .disabled(!enabled)
 }
 
+/// A ghost button for a floating bar whose face the caller adds as children. `name` is both its tooltip and what a
+/// screen reader announces; `active` raises it.
+pub fn face_button(
+    _tokens: &Tokens,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    active: bool,
+) -> Button {
+    let name = name.into();
+    Button::new(id)
+        .ghost()
+        .small()
+        .h(px(28.0))
+        .flex_none()
+        .selected(active)
+        .toggled(active)
+        .accessibility_label(name.clone())
+        .tooltip(name)
+}
+
+/// A borderless ghost button whose content the caller adds as children and whose look the caller refines with
+/// styles; for rows, chips and cells that must be reached with Tab and pressed with Enter or Space. Without a label
+/// or `accessibility_label`, a screen reader reads its text content.
+pub fn plain_button(id: impl Into<ElementId>) -> Button {
+    Button::new(id).ghost().small().h_auto().flex_none()
+}
+
 /// A text button sized for a dialog's footer.
 pub fn dialog_button(
     tokens: &Tokens,

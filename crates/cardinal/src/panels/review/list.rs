@@ -1,6 +1,8 @@
 //! Middle column of the review: decisions the user can change and the conversion steps that explain the result.
 use super::*;
+use crate::ui;
 use gpui::Div;
+use gpui_component::Disableable;
 
 impl Workspace {
     pub(super) fn review_list(tokens: &Tokens, review: &Review, cx: &mut Context<Self>) -> Div {
@@ -159,10 +161,9 @@ impl Workspace {
             for (oi, opt) in dec.options.iter().enumerate() {
                 let chosen = dec.chosen == oi;
                 let key = dec.key;
-                let hov = tokens.hover;
                 item = item.child(
-                    div()
-                        .id(SharedString::from(format!("dec-{i}-{oi}")))
+                    ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
+                        .disabled(!opt.enabled)
                         .ml(px(24.0))
                         .min_h(px(26.0))
                         .px(px(6.0))
@@ -172,17 +173,13 @@ impl Workspace {
                         .gap(px(8.0))
                         .text_size(px(12.0))
                         .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
-                        .when(opt.enabled, |d| {
-                            d.cursor_pointer()
-                                .hover(move |s| s.bg(hov))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(review) = &mut this.review {
-                                        review.opts.choices.insert(key, oi);
-                                        review.rerun();
-                                        cx.notify();
-                                    }
-                                }))
-                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(review) = &mut this.review {
+                                review.opts.choices.insert(key, oi);
+                                review.rerun();
+                                cx.notify();
+                            }
+                        }))
                         .child(
                             div()
                                 .size(px(13.0))

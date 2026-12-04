@@ -146,22 +146,16 @@ impl Workspace {
                 .ok();
             },
         );
-        let hov = tokens.hover;
         let cells = shown.iter().map(|icon| {
             let icon: &'static ServiceIcon = icon;
             let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
-            div()
-                .id(SharedString::from(format!("icon-{}", icon.id)))
+            ui::plain_button(SharedString::from(format!("icon-{}", icon.id)))
                 .size(px(CELL))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(6.0))
-                .cursor_pointer()
-                .hover(move |s| s.bg(hov))
-                .tooltip(move |w, cx| {
-                    gpui_component::tooltip::Tooltip::new(icon.label).build(w, cx)
-                })
+                .tooltip(icon.label)
                 .on_click(cx.listener(move |this, _, _, cx| this.insert_icon(icon, cx)))
                 .children(picture.map(|p| {
                     img(ImageSource::Render(p))

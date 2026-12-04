@@ -41,7 +41,6 @@ impl Workspace {
                 )))
                 .into_any_element(),
         );
-        let hov = tokens.hover;
         let mut index = 0;
         for (severity, group) in groups {
             let title = match severity {
@@ -76,8 +75,7 @@ impl Workspace {
                 let ids = finding.elements.clone();
                 let repair = finding.fix.zip(finding.elements.first().copied());
                 out.push(
-                    div()
-                        .id(SharedString::from(format!("finding-{index}")))
+                    ui::plain_button(SharedString::from(format!("finding-{index}")))
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
@@ -85,8 +83,6 @@ impl Workspace {
                         .px(px(6.0))
                         .mx(px(-6.0))
                         .rounded(px(4.0))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hov))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)),
                         )

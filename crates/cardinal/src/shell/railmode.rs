@@ -4,6 +4,7 @@ use gpui::{
 
 use crate::io::RailMode;
 use crate::theme::Tokens;
+use crate::ui;
 use crate::workspace::Workspace;
 
 /// Size of the miniature drawn in each mode card.
@@ -106,13 +107,11 @@ impl Workspace {
             .map(|mode| {
                 let mode = *mode;
                 let on = mode == current;
-                div()
-                    .id(SharedString::from(format!("{id}-{mode:?}")))
+                ui::plain_button(SharedString::from(format!("{id}-{mode:?}")))
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap(px(7.0))
-                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(mode, cx)))
                     .child(
                         div()

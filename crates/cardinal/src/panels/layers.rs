@@ -75,7 +75,11 @@ impl ListDelegate for LayersDelegate {
         let name = match self.renaming.as_ref().filter(|(editing, _)| *editing == id) {
             Some((_, input)) => div()
                 .flex_1()
-                .child(Input::new(input).small())
+                .child(
+                    Input::new(input)
+                        .small()
+                        .aria_label(tr!("side.edit.rename_layer")),
+                )
                 .into_any_element(),
             None => div()
                 .flex_1()

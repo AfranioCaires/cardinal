@@ -157,10 +157,11 @@ impl Workspace {
                     15.0,
                 ))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(Input::new(&find_state.with).appearance(false)),
+                    div().flex_1().min_w(px(0.0)).child(
+                        Input::new(&find_state.with)
+                            .appearance(false)
+                            .aria_label(tr!("canvas.replace_placeholder")),
+                    ),
                 )
                 .child(
                     ui::button_if(

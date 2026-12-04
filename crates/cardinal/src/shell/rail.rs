@@ -1,6 +1,7 @@
 //! The vertical tool rail, with the settings and rail mode buttons at its bottom.
 //!
 //! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own rail.
+use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
@@ -120,7 +121,7 @@ impl Workspace {
         i: usize,
         look: Look,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    ) -> gpui_component::button::Button {
         let active = match entry {
             Entry::Tool(tool) => tool == self.tool,
             Entry::Organize | Entry::Picture => false,
@@ -131,7 +132,6 @@ impl Workspace {
         } else {
             tokens.text_muted
         };
-        let hov = tokens.hover;
         let size = 18.0;
         let glyph = match entry {
             Entry::Tool(tool) => gpui::canvas(
@@ -161,15 +161,12 @@ impl Workspace {
             "" => entry.label().to_string(),
             key => format!("{}  {key}", entry.label()),
         };
-        let base = div()
-            .id(entry.id(i))
+        let base = ui::plain_button(entry.id(i))
             .flex()
             .flex_none()
             .items_center()
             .rounded(px(6.0))
-            .cursor_pointer()
             .when(active, |d| d.bg(tokens.accent_wash))
-            .when(!active, |d| d.hover(move |s| s.bg(hov)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 match entry {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
@@ -180,14 +177,11 @@ impl Workspace {
                 this.canvas_focus.focus(window, cx);
             }));
         match look {
-            Look::Icon => {
-                base.size(px(32.0))
-                    .justify_center()
-                    .child(glyph)
-                    .tooltip(move |w, cx| {
-                        gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-                    })
-            }
+            Look::Icon => base
+                .size(px(32.0))
+                .justify_center()
+                .child(glyph)
+                .tooltip(tip),
             Look::Row => base
                 .h(px(30.0))
                 .px(px(7.0))

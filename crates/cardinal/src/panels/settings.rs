@@ -92,26 +92,22 @@ impl Workspace {
                 ws.update(cx, |w, cx| w.run_cmd(cmd, window, cx));
             }
         });
-        let hov = tokens.hover;
         let current = self.settings_page;
         let nav: Vec<_> = Page::ALL
             .into_iter()
             .map(|p| {
                 let on = p == current;
-                div()
-                    .id(SharedString::from(format!("settings-page-{p:?}")))
+                ui::plain_button(SharedString::from(format!("settings-page-{p:?}")))
                     .h(px(30.0))
                     .px(px(10.0))
                     .rounded(px(5.0))
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .cursor_pointer()
                     .text_size(px(13.0))
                     .when(on, |d| {
                         d.bg(tokens.accent_wash).text_color(tokens.accent_text)
                     })
-                    .when(!on, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.settings_page = p;
                         cx.notify();

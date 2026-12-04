@@ -1,3 +1,4 @@
+use crate::ui;
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Stateful,
@@ -47,7 +48,6 @@ fn option(
     picture: impl IntoElement,
     label: &'static str,
 ) -> Stateful<Div> {
-    let hov = tokens.hover;
     div()
         .id(id)
         .flex_1()
@@ -70,7 +70,6 @@ fn option(
             d.border_color(tokens.hairline)
                 .bg(tokens.panel)
                 .text_color(tokens.text_muted)
-                .hover(move |s| s.bg(hov))
         })
         .child(
             div()
@@ -118,8 +117,7 @@ impl Workspace {
                 let color = gpui::rgb([a.light.accent, a.dark.accent][tokens.dark as usize]);
                 let on = id == accent.id;
                 let name = a.label();
-                div()
-                    .id(SharedString::from(format!("onboarding-accent-{id}")))
+                ui::plain_button(SharedString::from(format!("onboarding-accent-{id}")))
                     .size(px(30.0))
                     .flex()
                     .items_center()
@@ -131,8 +129,7 @@ impl Workspace {
                     } else {
                         gpui::transparent_black().into()
                     })
-                    .cursor_pointer()
-                    .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(name).build(w, cx))
+                    .tooltip(name)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.run_cmd(Cmd::Accent(id), window, cx)
                     }))
@@ -175,27 +172,22 @@ impl Workspace {
             }))
         });
         let rail = self.settings.tool_rail;
-        let hov = tokens.hover;
         let modes = RailMode::ALL.iter().map(|m| {
             let rail_mode = *m;
             let on = rail_mode == rail;
-            div()
-                .id(SharedString::from(format!("onboarding-rail-{rail_mode:?}")))
+            ui::plain_button(SharedString::from(format!("onboarding-rail-{rail_mode:?}")))
                 .flex_1()
                 .h(px(30.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(4.0))
-                .cursor_pointer()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
                 .when(on, |d| {
                     d.bg(tokens.raised).text_color(tokens.text).shadow_sm()
                 })
-                .when(!on, |d| {
-                    d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
-                })
+                .when(!on, |d| d.text_color(tokens.text_muted))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(rail_mode, cx)))
                 .child(rail_mode.label())
         });

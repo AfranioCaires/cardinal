@@ -52,11 +52,9 @@ impl Workspace {
             return Vec::new();
         }
         let current = cardinal_core::extra::ui_icon(&element.extra);
-        let hov = tokens.hover;
         let chips = UI_ICONS.into_iter().map(|name| {
             let on = name == current;
-            div()
-                .id(SharedString::from(format!("ui-icon-{name}")))
+            ui::plain_button(SharedString::from(format!("ui-icon-{name}")))
                 .px(px(7.0))
                 .h(px(22.0))
                 .flex()
@@ -66,8 +64,6 @@ impl Workspace {
                 .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_size(px(11.5))
                 .text_color([tokens.text_muted, tokens.accent_text][on as usize])
-                .cursor_pointer()
-                .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .child(icon_label(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.ui_icon_label"), cx, |diagram, id| {

@@ -18,11 +18,9 @@ impl Workspace {
         field: &Field,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let hov = tokens.hover;
         let types = DOCUMENT_TYPES.into_iter().map(|ty| {
             let on = field.data_type == ty;
-            div()
-                .id(SharedString::from(format!("f-type-{ty}")))
+            ui::plain_button(SharedString::from(format!("f-type-{ty}")))
                 .px(px(6.0))
                 .py(px(2.0))
                 .rounded(px(4.0))
@@ -31,8 +29,6 @@ impl Workspace {
                 .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .font_family(MONO_FONT)
                 .text_size(px(11.0))
-                .cursor_pointer()
-                .when(!on, |d| d.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_doc(tr!("sql_panel.edit_set_type"), cx, |diagram| {
                         if let Some(ElementKind::Table(tb)) =

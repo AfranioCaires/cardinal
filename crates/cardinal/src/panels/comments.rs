@@ -241,9 +241,11 @@ impl Workspace {
                     .items_center()
                     .gap(px(6.0))
                     .child(
-                        div()
-                            .flex_1()
-                            .child(Input::new(&self.panes.author_input).small()),
+                        div().flex_1().child(
+                            Input::new(&self.panes.author_input)
+                                .small()
+                                .aria_label(tr!("side.author_placeholder")),
+                        ),
                     )
                     .child(
                         ui::button(tokens, "comment-post", tr!("comments.post"), Kind::Primary)

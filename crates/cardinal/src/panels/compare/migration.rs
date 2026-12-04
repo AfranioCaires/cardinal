@@ -54,11 +54,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let ddl = compare.ddl();
-        let hov = tokens.hover;
         let dialects = Dialect::ALL.into_iter().map(|d| {
             let on = d == compare.dialect;
-            div()
-                .id(SharedString::from(format!("cmp-dialect-{}", d.name())))
+            ui::plain_button(SharedString::from(format!("cmp-dialect-{}", d.name())))
                 .px(px(8.0))
                 .py(px(3.0))
                 .rounded(px(5.0))
@@ -74,8 +72,6 @@ impl Workspace {
                 } else {
                     tokens.text_muted
                 })
-                .cursor_pointer()
-                .when(!on, |e| e.hover(move |s| s.bg(hov)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(compare) = &mut this.compare {
                         compare.dialect = d;

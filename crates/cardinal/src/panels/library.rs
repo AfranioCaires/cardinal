@@ -7,7 +7,7 @@ use gpui::{
     SharedString, Styled, Subscription, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::Sizable;
+use gpui_component::{Disableable, Sizable};
 use gpui_kit_assets::IconName;
 
 use crate::library::{self, Item};
@@ -325,12 +325,15 @@ impl Workspace {
         let item = &self.library[i];
         let diagram = item.diagram();
         let prims = Rc::new(scene::build(&diagram, &Paint::plain(tokens)));
-        let hov = tokens.hover;
         let editing = self.library_rename.as_ref().filter(|r| r.index == i);
         let name: AnyElement = match editing {
             Some(draft) => div()
                 .flex_1()
-                .child(Input::new(&draft.input).small())
+                .child(
+                    Input::new(&draft.input)
+                        .small()
+                        .aria_label(tr!("side.library_rename")),
+                )
                 .into_any_element(),
             None => div()
                 .flex_1()
@@ -340,8 +343,8 @@ impl Workspace {
                 .into_any_element(),
         };
         let renaming = editing.is_some();
-        let pick = div()
-            .id(SharedString::from(format!("lib-item-{i}")))
+        let pick = ui::plain_button(SharedString::from(format!("lib-item-{i}")))
+            .disabled(renaming)
             .flex_1()
             .min_w(px(0.0))
             .p(px(4.0))
@@ -349,11 +352,7 @@ impl Workspace {
             .items_center()
             .gap(px(8.0))
             .rounded(px(5.0))
-            .when(!renaming, |d| {
-                d.cursor_pointer()
-                    .hover(move |s| s.bg(hov))
-                    .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
-            })
+            .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
             .child(
                 div()
                     .w(px(THUMB.0))

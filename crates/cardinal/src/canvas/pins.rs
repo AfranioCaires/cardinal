@@ -42,8 +42,6 @@ pub struct Pins {
     pub draft: Option<Draft>,
     /// Id of the thread whose card is expanded.
     pub open: Option<u32>,
-    /// Id of the thread whose pin is hovered, shown as a preview card.
-    pub hover: Option<u32>,
 }
 
 /// Diagram position of the pin for comment `comment`, or `None` when it has neither an element nor a point or its element is gone.

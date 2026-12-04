@@ -45,7 +45,7 @@ pub struct ExportDialog {
 }
 
 /// Paints `bounds` with the light gray checkerboard that stands for transparency.
-fn checkers(bounds: Bounds<Pixels>, window: &mut Window) {
+fn checkers(bounds: Bounds<Pixels>, color: gpui::Rgba, window: &mut Window) {
     const CELL: f32 = 8.0;
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (cols, rows) = ((w / CELL).ceil() as usize, (h / CELL).ceil() as usize);
@@ -54,10 +54,7 @@ fn checkers(bounds: Bounds<Pixels>, window: &mut Window) {
             continue;
         }
         let origin = bounds.origin + point(px(column as f32 * CELL), px(row as f32 * CELL));
-        window.paint_quad(fill(
-            Bounds::new(origin, size(px(CELL), px(CELL))),
-            gpui::rgb(0xe6e7eb),
-        ));
+        window.paint_quad(fill(Bounds::new(origin, size(px(CELL), px(CELL))), color));
     }
 }
 
@@ -226,18 +223,19 @@ impl Workspace {
             0 => tr!("canvas.export_selection").to_string(),
             n => tr_n!("canvas.export_selection_n", n),
         };
+        let hairline = tokens.hairline;
         let preview = div()
             .h(px(PREVIEW.1))
             .relative()
             .rounded(px(8.0))
             .border_1()
             .border_color(tokens.hairline)
-            .bg(gpui::rgb(0xffffff))
+            .bg(tokens.sheet)
             .when(prefs.transparent, |d| {
                 d.child(
                     canvas(
                         |_, _, _| {},
-                        |bounds, _, window, _| checkers(bounds, window),
+                        move |bounds, _, window, _| checkers(bounds, hairline, window),
                     )
                     .absolute()
                     .size_full(),

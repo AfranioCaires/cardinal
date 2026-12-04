@@ -336,13 +336,11 @@ impl Workspace {
         let mut out = Vec::new();
         if choices.len() > 1 {
             let current = Relation::of(element, choices);
-            let hov = tokens.hover;
             out.push(ui::section_label(tokens, tr!("inspector.uml_relation")).into_any_element());
             for (i, &relation) in choices.iter().enumerate() {
                 let on = current == Some(relation);
                 out.push(
-                    div()
-                        .id(SharedString::from(format!("rel-{i}")))
+                    ui::plain_button(SharedString::from(format!("rel-{i}")))
                         .h(px(26.0))
                         .px(px(6.0))
                         .mx(px(-6.0))
@@ -351,8 +349,6 @@ impl Workspace {
                         .items_center()
                         .justify_between()
                         .text_size(px(12.5))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hov))
                         .when(on, |s| s.text_color(tokens.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_one(relation.label(), cx, |diagram, id| {
@@ -413,13 +409,11 @@ impl Workspace {
         if links.is_empty() {
             return Vec::new();
         }
-        let hov = tokens.hover;
         let mut out =
             vec![ui::section_label(tokens, tr!("inspector.linked_to")).into_any_element()];
         for (i, (element_id, label)) in links.into_iter().enumerate() {
             out.push(
-                div()
-                    .id(SharedString::from(format!("link-{i}")))
+                ui::plain_button(SharedString::from(format!("link-{i}")))
                     .h(px(26.0))
                     .px(px(6.0))
                     .mx(px(-6.0))
@@ -427,8 +421,6 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .text_size(px(12.5))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
                             doc.select(vec![element_id]);

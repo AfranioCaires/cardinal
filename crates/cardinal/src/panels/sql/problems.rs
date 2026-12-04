@@ -15,7 +15,6 @@ impl Workspace {
         fixable: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let hov = tokens.hover;
         let count = ddl.problems.len();
         let errors = ddl
             .problems
@@ -38,18 +37,15 @@ impl Workspace {
                     warnings = count - e
                 ),
             };
-            div()
-                .id("sql-problems-toggle")
+            ui::plain_button("sql-problems-toggle")
                 .flex_none()
                 .h(px(30.0))
                 .px(px(12.0))
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .cursor_pointer()
                 .border_b_1()
                 .border_color(tokens.hairline)
-                .hover(move |s| s.bg(hov))
                 .child(div().size(px(7.0)).rounded_full().bg(col))
                 .child(
                     div()

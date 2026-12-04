@@ -52,9 +52,7 @@ impl Workspace {
         } else {
             tokens.warning
         };
-        let hov = tokens.hover;
-        let badge = div()
-            .id("lint-badge")
+        let badge = ui::plain_button("lint-badge")
             .absolute()
             .left(px(12.0))
             .bottom(px(12.0))
@@ -68,8 +66,6 @@ impl Workspace {
             .border_1()
             .border_color(tokens.hairline)
             .text_size(px(12.0))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hov))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.side = Side::Check;
                 this.settings.side_hidden = false;

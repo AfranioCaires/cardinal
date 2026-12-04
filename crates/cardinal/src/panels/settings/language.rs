@@ -1,8 +1,8 @@
 use cardinal_core::text::fold;
 use cardinal_i18n::{completeness, language, language_label, language_name, tr};
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Stateful,
-    Styled, Window,
+    div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
+    Window,
 };
 use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
@@ -128,14 +128,12 @@ impl Workspace {
         tokens: &Tokens,
         code: &'static str,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> impl IntoElement {
         let on = code == language();
         let own = language_name(code);
         let label = language_label(code);
         let share = completeness(code);
-        let hov = tokens.hover;
-        div()
-            .id(SharedString::from(format!("lang-{code}")))
+        ui::plain_button(SharedString::from(format!("lang-{code}")))
             .h(px(if label == own { 34.0 } else { 44.0 }))
             .flex_none()
             .px(px(10.0))
@@ -143,9 +141,7 @@ impl Workspace {
             .items_center()
             .gap(px(10.0))
             .rounded(px(6.0))
-            .cursor_pointer()
             .when(on, |d| d.bg(tokens.accent_wash))
-            .when(!on, |d| d.hover(move |s| s.bg(hov)))
             .on_click(
                 cx.listener(move |this, _, window, cx| {
                     this.run_cmd(Cmd::Language(code), window, cx)
@@ -204,10 +200,8 @@ impl Workspace {
             let own = language_name(code);
             let label = language_label(code);
             let share = completeness(code);
-            let hov = tokens.hover;
             let mono: String = code.split('-').next().unwrap_or(code).to_uppercase();
-            div()
-                .id(SharedString::from(format!("lang-card-{code}")))
+            ui::plain_button(SharedString::from(format!("lang-card-{code}")))
                 .w(px(250.0))
                 .h(px(64.0))
                 .px(px(14.0))
@@ -216,13 +210,8 @@ impl Workspace {
                 .gap(px(12.0))
                 .rounded(px(10.0))
                 .border_1()
-                .cursor_pointer()
                 .when(on, |d| d.bg(tokens.accent_wash).border_color(tokens.accent))
-                .when(!on, |d| {
-                    d.bg(tokens.raised)
-                        .border_color(tokens.hairline)
-                        .hover(move |s| s.bg(hov))
-                })
+                .when(!on, |d| d.bg(tokens.raised).border_color(tokens.hairline))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.run_cmd(Cmd::Language(code), window, cx)
                 }))

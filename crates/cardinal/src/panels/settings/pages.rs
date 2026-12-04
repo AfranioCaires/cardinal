@@ -190,8 +190,7 @@ impl Workspace {
                 });
                 let on = id == current;
                 let name = a.label();
-                div()
-                    .id(SharedString::from(format!("settings-accent-{id}")))
+                ui::plain_button(SharedString::from(format!("settings-accent-{id}")))
                     .size(px(26.0))
                     .flex()
                     .items_center()
@@ -203,8 +202,7 @@ impl Workspace {
                     } else {
                         gpui::transparent_black().into()
                     })
-                    .cursor_pointer()
-                    .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(name).build(w, cx))
+                    .tooltip(name)
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.set_accent(id, window, cx)),
                     )

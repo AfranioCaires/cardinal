@@ -1,7 +1,6 @@
 use cardinal_core::{Color, Style};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
-use gpui_component::tooltip::Tooltip;
 use gpui_kit_assets::IconName;
 
 use super::format_bar::ColorPop;
@@ -40,17 +39,8 @@ fn act_button(
     cx: &Context<Workspace>,
     act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
 ) -> AnyElement {
-    let hov = tokens.hover;
-    div()
-        .id(id)
-        .h(px(28.0))
+    ui::face_button(tokens, id, tip, false)
         .px(px(6.0))
-        .flex()
-        .items_center()
-        .rounded(px(5.0))
-        .cursor_pointer()
-        .hover(move |s| s.bg(hov))
-        .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
         .on_click(cx.listener(move |this, _, _, cx| act(this, cx)))
         .child(face)
         .into_any_element()
@@ -75,26 +65,21 @@ pub(super) fn pop_button(
     face: AnyElement,
     cx: &Context<Workspace>,
 ) -> AnyElement {
-    let hov = tokens.hover;
-    div()
-        .id(SharedString::from(format!("fmt-pop-{which:?}")))
-        .h(px(28.0))
-        .px(px(5.0))
-        .flex()
-        .items_center()
-        .gap(px(3.0))
-        .rounded(px(5.0))
-        .cursor_pointer()
-        .when(open == Some(which), |d| d.bg(tokens.accent_wash))
-        .hover(move |s| s.bg(hov))
-        .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.format_pop = (open != Some(which)).then_some(which);
-            cx.notify();
-        }))
-        .child(face)
-        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
-        .into_any_element()
+    ui::face_button(
+        tokens,
+        SharedString::from(format!("fmt-pop-{which:?}")),
+        tip,
+        open == Some(which),
+    )
+    .px(px(5.0))
+    .gap(px(3.0))
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.format_pop = (open != Some(which)).then_some(which);
+        cx.notify();
+    }))
+    .child(face)
+    .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
+    .into_any_element()
 }
 
 /// A round chip filled with `fill`.
@@ -132,28 +117,25 @@ fn weights(tokens: &Tokens) -> AnyElement {
 fn options(
     tokens: &Tokens,
     id: &str,
-    faces: Vec<AnyElement>,
+    faces: Vec<(SharedString, AnyElement)>,
     on: Option<usize>,
     cx: &Context<Workspace>,
     pick: fn(&mut Workspace, usize, &mut Context<Workspace>),
 ) -> AnyElement {
-    let hov = tokens.hover;
-    let cells = faces.into_iter().enumerate().map(|(i, face)| {
-        div()
-            .id(SharedString::from(format!("{id}-{i}")))
-            .h(px(26.0))
-            .min_w(px(34.0))
-            .px(px(6.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(5.0))
-            .border_1()
-            .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
-            .cursor_pointer()
-            .hover(move |s| s.bg(hov))
-            .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
-            .child(face)
+    let cells = faces.into_iter().enumerate().map(|(i, (name, face))| {
+        ui::face_button(
+            tokens,
+            SharedString::from(format!("{id}-{i}")),
+            name,
+            on == Some(i),
+        )
+        .h(px(26.0))
+        .min_w(px(34.0))
+        .px(px(6.0))
+        .border_1()
+        .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
+        .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
+        .child(face)
     });
     div().flex().gap(px(4.0)).children(cells).into_any_element()
 }
@@ -328,11 +310,15 @@ impl Workspace {
         let bars = WIDTHS
             .iter()
             .map(|w| {
-                div()
+                let bar = div()
                     .w(px(20.0))
                     .h(px(w.max(1.0)))
                     .bg(tokens.text)
-                    .into_any_element()
+                    .into_any_element();
+                (
+                    SharedString::from(format!("{} {w}", tr!("canvas.format.width"))),
+                    bar,
+                )
             })
             .collect();
         let dash = |gap: bool| {
@@ -355,8 +341,14 @@ impl Workspace {
                 .child(s)
         };
         let ends = vec![
-            div().text_size(px(12.0)).child("—").into_any_element(),
-            div().text_size(px(12.0)).child("→").into_any_element(),
+            (
+                SharedString::from(tr!("canvas.format.arrow_none")),
+                div().text_size(px(12.0)).child("—").into_any_element(),
+            ),
+            (
+                SharedString::from(tr!("canvas.format.arrow_end")),
+                div().text_size(px(12.0)).child("→").into_any_element(),
+            ),
         ];
         div()
             .flex()
@@ -384,7 +376,16 @@ impl Workspace {
                     .child(options(
                         tokens,
                         "fmt-dash",
-                        vec![dash(false), dash(true)],
+                        vec![
+                            (
+                                SharedString::from(tr!("canvas.format.dash_solid")),
+                                dash(false),
+                            ),
+                            (
+                                SharedString::from(tr!("canvas.format.dash_dashed")),
+                                dash(true),
+                            ),
+                        ],
                         Some(dashed as usize),
                         cx,
                         |this, i, cx| this.edit_lines(cx, move |l| l.dashed = i == 1),

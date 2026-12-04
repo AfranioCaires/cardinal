@@ -120,7 +120,6 @@ impl Workspace {
     }
 
     fn render_start_sidebar(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let hov = tokens.hover;
         let current = self.start_tab;
         let item =
             |id: SharedString, icon: IconName, label: &'static str, count: usize, tab: StartTab| {
@@ -130,20 +129,17 @@ impl Workspace {
                 } else {
                     tokens.text_muted
                 };
-                div()
-                    .id(id)
+                ui::plain_button(id)
                     .h(px(30.0))
                     .px(px(10.0))
                     .rounded(px(4.0))
                     .flex()
                     .items_center()
                     .justify_between()
-                    .cursor_pointer()
                     .text_size(px(13.0))
                     .when(on, |d| {
                         d.bg(tokens.accent_wash).text_color(tokens.accent_text)
                     })
-                    .when(!on, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.start_tab = tab;
                         cx.notify();
@@ -238,8 +234,7 @@ impl Workspace {
                     .child(tr!("start.title")),
             )
             .child(
-                div()
-                    .id("start-search")
+                ui::plain_button("start-search")
                     .w(px(320.0))
                     .h(px(30.0))
                     .px(px(10.0))

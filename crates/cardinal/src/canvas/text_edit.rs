@@ -252,7 +252,11 @@ impl Workspace {
                     this.canvas_focus.focus(window, cx);
                     this.commit_text(cx);
                 }))
-                .child(Textarea::new(&self.panes.text_input).appearance(false))
+                .child(
+                    Textarea::new(&self.panes.text_input)
+                        .appearance(false)
+                        .aria_label(tr!("canvas.text_edit")),
+                )
                 .into_any_element(),
         )
     }
