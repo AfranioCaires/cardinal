@@ -39,7 +39,7 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let doc = self.doc()?;
         let data = doc.diagram.kind.is_relational();
-        let checking = self.side == Side::Check && !self.settings.side_hidden;
+        let checking = self.shown_side() == Side::Check && !self.settings.side_hidden;
         if !data || checking {
             return None;
         }

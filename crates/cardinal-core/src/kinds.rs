@@ -281,6 +281,13 @@ impl DiagramKind {
         matches!(self, DiagramKind::Conceptual | DiagramKind::Logical)
     }
 
+    /// The side panels that apply to this kind, in the order the panel rail lists them.
+    pub fn side_panels(self) -> impl Iterator<Item = SidePanel> {
+        SidePanel::ALL
+            .into_iter()
+            .filter(move |panel| self.is_relational() || !panel.is_analysis())
+    }
+
     /// Whether this kind holds a data model (entities or tables) rather than shapes.
     pub fn is_data(self) -> bool {
         self.spec().family == Family::Data
@@ -305,9 +312,69 @@ impl DiagramKind {
     }
 }
 
+/// A panel of the side area, named by what it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidePanel {
+    #[default]
+    Inspector,
+    Layers,
+    Comments,
+    Sql,
+    Check,
+    Text,
+}
+
+impl SidePanel {
+    /// Every panel, in the order the rail lists them.
+    pub const ALL: [SidePanel; 6] = [
+        SidePanel::Inspector,
+        SidePanel::Layers,
+        SidePanel::Comments,
+        SidePanel::Sql,
+        SidePanel::Check,
+        SidePanel::Text,
+    ];
+
+    /// Whether the panel only applies to conceptual and logical models.
+    fn is_analysis(self) -> bool {
+        matches!(self, SidePanel::Sql | SidePanel::Check)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sql_is_hidden_for_a_flowchart() {
+        let panels: Vec<_> = DiagramKind::Flowchart.side_panels().collect();
+        assert_eq!(
+            panels,
+            [
+                SidePanel::Inspector,
+                SidePanel::Layers,
+                SidePanel::Comments,
+                SidePanel::Text
+            ]
+        );
+    }
+
+    #[test]
+    fn check_is_shown_for_a_logical_model_and_the_rail_order_is_fixed() {
+        let panels: Vec<_> = DiagramKind::Logical.side_panels().collect();
+        assert_eq!(panels, SidePanel::ALL);
+    }
+
+    #[test]
+    fn every_kind_keeps_the_inspector_first() {
+        for kind in DiagramKind::ALL {
+            assert_eq!(
+                kind.side_panels().next(),
+                Some(SidePanel::Inspector),
+                "{kind:?}"
+            );
+        }
+    }
 
     #[test]
     fn shared_brmodelo_names_read_as_the_kind_brmodelo_meant() {

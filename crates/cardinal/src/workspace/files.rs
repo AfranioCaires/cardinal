@@ -61,13 +61,18 @@ impl Workspace {
 
     /// Opens a blank diagram of `kind`, numbered after the existing ones of that kind.
     pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
-        let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
-        let doc = Document::blank(self.new_doc_id(), kind, number);
-        self.add_doc(doc, cx);
+        self.open_blank(kind, cx);
         self.say(
             tr!("workspace.new_diagram", kind = kind.label().to_lowercase()),
             Tone::Info,
         );
+    }
+
+    /// Opens a blank diagram of `kind` with no message, so the empty canvas is the whole arrival.
+    pub fn open_blank(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
+        let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
+        let doc = Document::blank(self.new_doc_id(), kind, number);
+        self.add_doc(doc, cx);
     }
 
     /// Opens a new document holding a copy of starter `template`, fitted to the view.

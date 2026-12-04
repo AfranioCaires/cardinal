@@ -281,7 +281,9 @@ impl Workspace {
         let doc = self.doc()?;
         Some(match crate::kinds::ui(doc.diagram.kind).primary? {
             Primary::ToLogical => tr!("shell.convert_logical"),
-            Primary::Sql if self.side == crate::panels::side::Side::Sql => tr!("shell.close_sql"),
+            Primary::Sql if self.shown_side() == crate::panels::side::Side::Sql => {
+                tr!("shell.close_sql")
+            }
             Primary::Sql => tr!("shell.generate_sql"),
         })
     }
@@ -322,7 +324,8 @@ impl Workspace {
 
     /// Shows the inspector panel, unhiding the side area, and returns whether it had to change anything.
     pub fn reveal_properties(&mut self, cx: &mut Context<Self>) -> bool {
-        let hidden = self.settings.side_hidden || self.side != crate::panels::side::Side::Inspector;
+        let hidden =
+            self.settings.side_hidden || self.shown_side() != crate::panels::side::Side::Inspector;
         if self.settings.side_hidden {
             self.settings.side_hidden = false;
             self.settings.save();

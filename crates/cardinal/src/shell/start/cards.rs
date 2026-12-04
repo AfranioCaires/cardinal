@@ -67,7 +67,7 @@ impl Workspace {
                     .tooltip(move |w, cx| {
                         Tooltip::new((crate::kinds::ui(kind).detail)()).build(w, cx)
                     })
-                    .on_click(cx.listener(move |this, _, _, cx| this.new_doc(kind, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
                     .child(div().w(px(34.0)).h(px(24.0)).flex_none().child(
                         super::thumb::thumbnail(kind, tokens.text_muted, tokens.panel),
                     ))

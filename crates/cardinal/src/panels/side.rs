@@ -1,4 +1,4 @@
-//! The right-hand side panel, which holds properties and analysis only: tab strip, resizing and the per-panel state in [`Panes`].
+//! The right-hand side panel, which holds properties and analysis only: icon rail on the outer edge, resizing and the per-panel state in [`Panes`].
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
 //! The width is stored in the user settings under `side_panel` and clamped while dragging. While a drag is in progress `render_side_drag` covers the window to keep receiving mouse events.
@@ -19,47 +19,28 @@ const MIN_W: f32 = 260.0;
 /// Canvas left visible beside the side area when it floats over a narrow window.
 const FLOAT_MARGIN: f32 = 48.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 /// A panel that can be shown in the side area.
-pub enum Side {
-    #[default]
-    Inspector,
-    /// Model validation and normalization; conceptual and logical diagrams only.
-    Check,
-    /// Generated SQL or Prisma schema; conceptual and logical diagrams only.
-    Sql,
-    /// Text-format and Mermaid editor; conceptual and logical diagrams only.
-    Text,
-    Comments,
-    Layers,
+pub use cardinal_core::kinds::SidePanel as Side;
+
+fn label(side: Side) -> &'static str {
+    match side {
+        Side::Inspector => tr!("side.properties"),
+        Side::Check => tr!("side.check"),
+        Side::Sql => tr!("side.sql"),
+        Side::Text => tr!("side.text"),
+        Side::Comments => tr!("side.comments"),
+        Side::Layers => tr!("side.layers"),
+    }
 }
 
-impl Side {
-    const ALL: [Side; 6] = [
-        Side::Inspector,
-        Side::Check,
-        Side::Sql,
-        Side::Text,
-        Side::Comments,
-        Side::Layers,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Side::Inspector => tr!("side.properties"),
-            Side::Check => tr!("side.check"),
-            Side::Sql => tr!("side.sql"),
-            Side::Text => tr!("side.text"),
-            Side::Comments => tr!("side.comments"),
-            Side::Layers => tr!("side.layers"),
-        }
-    }
-
-    fn fits(self, kind: DiagramKind) -> bool {
-        match self {
-            Side::Inspector | Side::Comments | Side::Layers | Side::Text => true,
-            Side::Check | Side::Sql => kind.is_relational(),
-        }
+fn icon(side: Side) -> IconName {
+    match side {
+        Side::Inspector => IconName::SlidersHorizontal,
+        Side::Layers => IconName::Layers,
+        Side::Comments => IconName::MessageSquare,
+        Side::Sql => IconName::Database,
+        Side::Check => IconName::ShieldCheck,
+        Side::Text => IconName::FileCode,
     }
 }
 
@@ -129,14 +110,14 @@ impl Workspace {
         let kind = self
             .doc()
             .map_or(DiagramKind::Conceptual, |d| d.diagram.kind);
-        if self.side.fits(kind) {
+        if kind.side_panels().any(|panel| panel == self.side) {
             self.side
         } else {
             Side::Inspector
         }
     }
 
-    /// Renders the side area with its tabs and the active panel, or only a reopen button when it is hidden.
+    /// Renders the side area with its icon rail and the active panel, or only a reopen button when it is hidden.
     pub fn render_side(
         &mut self,
         tokens: &Tokens,
@@ -166,103 +147,57 @@ impl Workspace {
             .doc()
             .map_or(DiagramKind::Conceptual, |d| d.diagram.kind);
         let shown = self.shown_side();
-        let mut tabs = div()
-            .id("side-tabs")
-            .flex_1()
-            .min_w(px(0.0))
-            .h_full()
-            .flex()
-            .items_end()
-            .gap(px(2.0))
-            .overflow_x_scroll();
-        let text_tabs = Side::ALL
-            .into_iter()
-            .filter(|s| s.fits(kind) && !matches!(s, Side::Comments | Side::Layers));
-        for side in text_tabs {
-            let active = side == shown;
-            let hov = tokens.hover;
-            tabs = tabs.child(
-                div()
-                    .id(SharedString::from(format!("side-{side:?}")))
-                    .h(px(30.0))
-                    .flex_none()
-                    .px(px(7.0))
-                    .flex()
-                    .items_center()
-                    .text_size(px(12.5))
-                    .cursor_pointer()
-                    .rounded_t(px(4.0))
-                    .border_b_2()
-                    .border_color(if active {
-                        tokens.accent
-                    } else {
-                        gpui::transparent_black().into()
-                    })
-                    .text_color(if active {
-                        tokens.text
-                    } else {
-                        tokens.text_muted
-                    })
-                    .when(!active, |d| d.hover(move |s| s.bg(hov)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.side = side;
-                        cx.notify();
-                    }))
-                    .child(side.label()),
-            );
-        }
-        let tabs = div()
+        let header = div()
             .h(px(36.0))
             .flex_none()
             .flex()
-            .gap(px(4.0))
-            .pl(px(8.0))
+            .items_center()
+            .justify_between()
+            .pl(px(12.0))
             .pr(px(4.0))
             .border_b_1()
             .border_color(tokens.hairline)
-            .child(tabs)
             .child(
                 div()
-                    .flex_none()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(2.0))
-                    .child(
-                        ui::icon_button(
-                            tokens,
-                            "side-layers",
-                            IconName::Layers,
-                            shown == Side::Layers,
-                        )
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.layers")).build(w, cx)
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side(Side::Layers, cx))),
-                    )
-                    .child(
-                        ui::icon_button(
-                            tokens,
-                            "side-comments",
-                            IconName::MessageSquare,
-                            shown == Side::Comments,
-                        )
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.comments")).build(w, cx)
-                        })
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.toggle_side(Side::Comments, cx)),
-                        ),
-                    )
-                    .child(
-                        ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
-                            .tooltip(|w, cx| {
-                                gpui_component::tooltip::Tooltip::new(tr!("side.hide_panel"))
-                                    .build(w, cx)
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
-                    ),
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(tokens.text)
+                    .child(label(shown)),
+            )
+            .child(
+                ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
+                    .tooltip(|w, cx| {
+                        gpui_component::tooltip::Tooltip::new(tr!("side.hide_panel")).build(w, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
             );
+        let mut rail = div()
+            .w(px(36.0))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(2.0))
+            .py(px(4.0))
+            .border_l_1()
+            .border_color(tokens.hairline);
+        for side in kind.side_panels() {
+            let label = label(side);
+            rail = rail.child(
+                ui::icon_button(
+                    tokens,
+                    SharedString::from(format!("side-{side:?}")),
+                    icon(side),
+                    side == shown,
+                )
+                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.side = side;
+                    cx.notify();
+                })),
+            );
+        }
         let width = self.side_width();
         let hairline = tokens.hairline_strong;
         let handle = div()
@@ -315,12 +250,20 @@ impl Workspace {
             .flex_none()
             .h_full()
             .flex()
-            .flex_col()
             .bg(tokens.panel)
             .border_l_1()
             .border_color(tokens.hairline)
-            .child(tabs)
-            .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body)),
+            )
+            .child(rail)
             .child(handle)
             .into_any_element()
     }
