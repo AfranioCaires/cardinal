@@ -1,8 +1,8 @@
 //! Problem list of the SQL panel.
 //!
 //! Shows the errors and warnings that `cardinal_sql` reported while generating the DDL, with a collapsible
-//! summary line. The list starts open when there is at least one error. Rows link back to the offending
-//! element and, when `fixable`, offer the one-click fixes from [`super::actions`].
+//! summary line. The list starts open when there is at least one error. Every row has a Show button for the offending
+//! element and, when `fixable`, offers the one-click fixes from [`super::actions`].
 
 use super::*;
 use gpui::AnyElement;
@@ -87,6 +87,10 @@ impl Workspace {
                     .px(px(7.0))
                     .text_size(px(11.5))
             };
+            fixes = fixes.child(
+                small(tr!("sql_panel.show"), format!("fix-{i}-show"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_only(id, cx))),
+            );
             match problem.fix.clone().filter(|_| fixable) {
                 Some(cardinal_sql::Fix::SetType { field }) => {
                     for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
@@ -132,12 +136,6 @@ impl Workspace {
                                 this.inspector.focus_name_next(window, cx);
                             }),
                         ),
-                    );
-                }
-                None if fixable => {
-                    fixes = fixes.child(
-                        small(tr!("sql_panel.show"), format!("fix-{i}-show"))
-                            .on_click(cx.listener(move |this, _, _, cx| this.select_only(id, cx))),
                     );
                 }
                 None => {}

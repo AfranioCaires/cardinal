@@ -95,8 +95,6 @@ pub const MONO_FONT: &str = fonts::MONO;
 pub const UI_SIZE: f32 = 13.0;
 /// Width of the tool rail, in pixels.
 pub const RAIL_W: f32 = 44.0;
-/// Default width of the inspector panel, in pixels.
-pub const INSPECTOR_W: f32 = 280.0;
 /// Height of the status bar, in pixels.
 pub const STATUS_H: f32 = 24.0;
 

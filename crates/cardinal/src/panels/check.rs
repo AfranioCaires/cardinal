@@ -8,7 +8,7 @@ use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
 use cardinal_analysis::normalize::{self, NormalForm};
-use cardinal_analysis::{validate, Config, RuleId, Severity};
+use cardinal_analysis::{group_by_severity, validate, Config, RuleId, Severity};
 use cardinal_core::{Diagram, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{

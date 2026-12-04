@@ -36,7 +36,6 @@ library_empty = "Select shapes and click Save selection to keep them here. Saved
 library_export = "Export…"
 library_exported = "Library exported as a draw.io library."
 library_filter = "draw.io library"
-library_hint = "Click an item to add it to the middle of the canvas."
 library_rename = "Rename"
 library_import = "Import…"
 library_imported_n.one = "Imported {n} shape."

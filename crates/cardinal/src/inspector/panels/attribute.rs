@@ -279,13 +279,6 @@ impl Workspace {
                 .child(self.input(Key::NewAttr))
                 .into_any_element(),
         );
-        out.push(
-            muted(tokens, tr!("inspector.attr_input_hint"))
-                .pt(px(4.0))
-                .pb(px(4.0))
-                .text_size(px(11.0))
-                .into_any_element(),
-        );
         out
     }
 }

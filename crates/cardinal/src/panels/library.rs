@@ -317,15 +317,7 @@ impl Workspace {
         for i in 0..self.library.len() {
             col = col.child(self.library_row(tokens, i, cx));
         }
-        col.child(
-            div()
-                .pt(px(8.0))
-                .px(px(4.0))
-                .text_size(px(11.5))
-                .text_color(tokens.text_faint)
-                .child(tr!("side.library_hint")),
-        )
-        .into_any_element()
+        col.into_any_element()
     }
 
     /// One library item: its preview, its name or the box renaming it, and rename and delete buttons. A click inserts it.

@@ -25,11 +25,6 @@ impl Workspace {
         if !matches!(k, C4::Person | C4::Boundary) {
             out.push(row(tokens, tr!("inspector.c4_tech"), self.input(Key::Tech)));
         }
-        out.push(
-            muted(tokens, tr!("inspector.c4_text_hint"))
-                .pb(px(6.0))
-                .into_any_element(),
-        );
         if let Some(level) = level_below(k) {
             let id = element.id;
             out.push(

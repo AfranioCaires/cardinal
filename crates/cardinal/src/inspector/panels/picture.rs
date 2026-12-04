@@ -70,9 +70,6 @@ impl Workspace {
         vec![
             row(tokens, tr!("inspector.picture"), muted(tokens, &format)),
             buttons.into_any_element(),
-            muted(tokens, tr!("inspector.picture_hint"))
-                .pb(px(6.0))
-                .into_any_element(),
         ]
     }
 }

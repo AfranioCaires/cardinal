@@ -2,7 +2,7 @@ use super::*;
 use cardinal_i18n::tr;
 
 use cardinal_core::{Bends, Line, LinePath};
-use gpui::{AnyElement, Context, IntoElement};
+use gpui::{AnyElement, Context};
 
 use crate::theme::Tokens;
 use crate::ui;
@@ -90,10 +90,6 @@ impl Workspace {
                     })
                 }),
             ),
-            muted(tokens, tr!("inspector.bend_hint"))
-                .pt(px(4.0))
-                .pb(px(6.0))
-                .into_any_element(),
         ]
     }
 }

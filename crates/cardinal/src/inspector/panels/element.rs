@@ -148,9 +148,6 @@ impl Workspace {
             return vec![
                 ui::section_label(tokens, tr!("inspector.class_content")).into_any_element(),
                 self.tall_area(Area::Body, 160.0).into_any_element(),
-                muted(tokens, tr!("inspector.class_hint"))
-                    .pt(px(4.0))
-                    .into_any_element(),
             ];
         }
         if element.kind.is_line() && diagram.kind.is_uml() {

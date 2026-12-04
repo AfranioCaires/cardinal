@@ -202,11 +202,6 @@ impl Workspace {
                     },
                 ),
             ));
-            out.push(
-                muted(tokens, tr!("inspector.nested.relation_hint"))
-                    .pb(px(6.0))
-                    .into_any_element(),
-            );
         }
         let connector = self.section_connector(tokens, line, cx);
         let flip = |label: &'static str, toggle: fn(&mut cardinal_core::Line)| {

@@ -24,9 +24,6 @@ impl Workspace {
             .count();
         vec![
             muted(tokens, tr_n!("inspector.group_members_n", members)).into_any_element(),
-            muted(tokens, tr!("inspector.group_hint"))
-                .pt(px(6.0))
-                .into_any_element(),
             div()
                 .pt(px(12.0))
                 .child(

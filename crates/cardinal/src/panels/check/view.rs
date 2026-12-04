@@ -84,9 +84,10 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
         out.push(
             div()
                 .mb(px(8.0))
-                .pl(px(10.0))
-                .border_l_2()
-                .border_color(tokens.warning)
+                .p(px(8.0))
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(tokens.hairline)
                 .child(mono(problem.chain.clone(), tokens.text))
                 .child(small(problem.kind.to_string(), tokens.warning))
                 .child(small(problem.hint.clone(), tokens.text_muted))

@@ -80,13 +80,7 @@ impl Workspace {
             })
             .child(entry(comment));
         for reply in replies {
-            card = card.child(
-                div()
-                    .pl(px(10.0))
-                    .border_l_2()
-                    .border_color(tokens.hairline_strong)
-                    .child(entry(reply)),
-            );
+            card = card.child(div().pl(px(16.0)).child(entry(reply)));
         }
         card.child(
             div()

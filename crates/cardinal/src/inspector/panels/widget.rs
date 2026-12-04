@@ -37,9 +37,6 @@ impl Workspace {
         vec![
             ui::section_label(tokens, tr!("inspector.ui_table")).into_any_element(),
             self.tall_area(Area::Body, 120.0).into_any_element(),
-            muted(tokens, tr!("inspector.ui_table_hint"))
-                .pt(px(4.0))
-                .into_any_element(),
         ]
     }
 

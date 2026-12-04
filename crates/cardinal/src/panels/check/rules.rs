@@ -12,62 +12,103 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let findings = self.findings(doc);
-        let count = |s: Severity| findings.iter().filter(|f| f.severity == s).count();
-        let summary = match findings.len() {
-            0 => tr!("check.no_findings").to_string(),
-            _ => tr!(
-                "check.summary",
-                errors = count(Severity::Error),
-                warnings = count(Severity::Warning),
-                hints = count(Severity::Hint)
-            ),
-        };
-        let mut out = vec![
-            heading(tokens, tr!("check.review_heading")).into_any_element(),
-            div()
-                .pb(px(6.0))
-                .text_size(px(12.5))
-                .child(SharedString::from(summary))
-                .into_any_element(),
-        ];
-        let hov = tokens.hover;
-        for (i, finding) in findings.iter().cloned().enumerate() {
-            let ids = finding.elements.clone();
-            let repair = finding.fix.zip(finding.elements.first().copied());
+        let mut out = vec![heading(tokens, tr!("check.review_heading")).into_any_element()];
+        if findings.is_empty() {
             out.push(
                 div()
-                    .id(SharedString::from(format!("finding-{i}")))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .py(px(6.0))
-                    .px(px(6.0))
-                    .mx(px(-6.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
-                    .on_click(cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)))
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .child(
-                                div()
-                                    .text_color(severity_color(tokens, finding.severity))
-                                    .child(SharedString::from(finding.severity.label())),
-                            )
-                            .child(SharedString::from(finding.message)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(finding.why)),
-                    )
-                    .when_some(repair, |d, (fix, target)| {
-                        d.child(Self::fix_buttons(tokens, i, target, fix, cx))
-                    })
+                    .pb(px(6.0))
+                    .text_size(px(12.5))
+                    .child(tr!("check.no_findings"))
                     .into_any_element(),
             );
+            return out;
+        }
+        let groups = group_by_severity(&findings);
+        let count = |wanted: Severity| {
+            groups
+                .iter()
+                .find(|(severity, _)| *severity == wanted)
+                .map_or(0, |(_, group)| group.len())
+        };
+        out.push(
+            div()
+                .text_size(px(12.5))
+                .child(SharedString::from(tr!(
+                    "check.summary",
+                    errors = count(Severity::Error),
+                    warnings = count(Severity::Warning),
+                    hints = count(Severity::Hint)
+                )))
+                .into_any_element(),
+        );
+        let hov = tokens.hover;
+        let mut index = 0;
+        for (severity, group) in groups {
+            let title = match severity {
+                Severity::Error => tr!("check.group_errors"),
+                Severity::Warning => tr!("check.group_warnings"),
+                Severity::Hint => tr!("check.group_hints"),
+            };
+            out.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .pt(px(8.0))
+                    .pb(px(2.0))
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        div()
+                            .size(px(7.0))
+                            .rounded_full()
+                            .bg(severity_color(tokens, severity)),
+                    )
+                    .child(div().text_color(tokens.text).child(title))
+                    .child(
+                        div()
+                            .text_color(tokens.text_muted)
+                            .child(SharedString::from(group.len().to_string())),
+                    )
+                    .into_any_element(),
+            );
+            for finding in group {
+                let ids = finding.elements.clone();
+                let repair = finding.fix.zip(finding.elements.first().copied());
+                out.push(
+                    div()
+                        .id(SharedString::from(format!("finding-{index}")))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .py(px(6.0))
+                        .px(px(6.0))
+                        .mx(px(-6.0))
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hov))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .child(SharedString::from(finding.message.clone())),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(tokens.text_muted)
+                                .line_clamp(2)
+                                .child(SharedString::from(finding.why.clone())),
+                        )
+                        .when_some(repair, |d, (fix, target)| {
+                            d.child(Self::fix_buttons(tokens, index, target, fix, cx))
+                        })
+                        .into_any_element(),
+                );
+                index += 1;
+            }
         }
         out
     }

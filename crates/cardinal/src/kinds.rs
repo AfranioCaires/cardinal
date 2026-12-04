@@ -20,8 +20,8 @@ pub struct KindUi {
     /// Line under the kind's name in the gallery telling what it is for.
     pub detail: fn() -> &'static str,
     pub category: Category,
-    /// Shown at the bottom of an empty diagram.
-    pub empty_hint: fn() -> &'static str,
+    /// Title of the empty state shown while the diagram has no elements.
+    pub empty_title: fn() -> &'static str,
     pub primary: Option<Primary>,
     pub services: Services,
 }
@@ -41,16 +41,11 @@ pub enum Services {
 pub fn ui(kind: DiagramKind) -> KindUi {
     use Category as C;
     use DiagramKind as K;
-    let shapes_hint = if kind.spec().free_lines {
-        (|| tr!("canvas.hint_board")) as fn() -> &'static str
-    } else {
-        || tr!("canvas.hint_shapes")
-    };
-    let row = |chip, detail, category, empty_hint| KindUi {
+    let row = |chip, detail, category, empty_title| KindUi {
         chip,
         detail,
         category,
-        empty_hint,
+        empty_title,
         primary: None,
         services: Services::None,
     };
@@ -61,7 +56,7 @@ pub fn ui(kind: DiagramKind) -> KindUi {
                 || tr!("shell.chip.conceptual"),
                 || tr!("start.detail.conceptual"),
                 C::Data,
-                || tr!("canvas.hint_entity"),
+                || tr!("canvas.empty_title.conceptual"),
             )
         },
         K::Logical => KindUi {
@@ -70,32 +65,32 @@ pub fn ui(kind: DiagramKind) -> KindUi {
                 || tr!("shell.chip.logical"),
                 || tr!("start.detail.logical"),
                 C::Data,
-                || tr!("canvas.hint_table"),
+                || tr!("canvas.empty_title.logical"),
             )
         },
         K::Document => row(
             || tr!("shell.chip.document"),
             || tr!("start.detail.document"),
             C::Data,
-            || tr!("canvas.hint_collection"),
+            || tr!("canvas.empty_title.document"),
         ),
         K::Flowchart => row(
             || tr!("shell.chip.flowchart"),
             || tr!("start.detail.flowchart"),
             C::Process,
-            shapes_hint,
+            || tr!("canvas.empty_title.flowchart"),
         ),
         K::Activity => row(
             || tr!("shell.chip.activity"),
             || tr!("start.detail.activity"),
             C::Process,
-            shapes_hint,
+            || tr!("canvas.empty_title.activity"),
         ),
         K::Wbs => row(
             || tr!("shell.chip.wbs"),
             || tr!("start.detail.wbs"),
             C::Planning,
-            shapes_hint,
+            || tr!("canvas.empty_title.wbs"),
         ),
         K::Free => KindUi {
             services: Services::Icons,
@@ -103,14 +98,14 @@ pub fn ui(kind: DiagramKind) -> KindUi {
                 || tr!("shell.chip.free"),
                 || tr!("start.detail.free"),
                 C::Free,
-                shapes_hint,
+                || tr!("canvas.empty_title.free"),
             )
         },
         K::Excalidraw => row(
             || tr!("shell.chip.excalidraw"),
             || tr!("start.detail.excalidraw"),
             C::Free,
-            shapes_hint,
+            || tr!("canvas.empty_title.excalidraw"),
         ),
         K::SystemDesign => KindUi {
             services: Services::Shapes,
@@ -118,86 +113,86 @@ pub fn ui(kind: DiagramKind) -> KindUi {
                 || tr!("shell.chip.system_design"),
                 || tr!("start.detail.system_design"),
                 C::Architecture,
-                shapes_hint,
+                || tr!("canvas.empty_title.system_design"),
             )
         },
         K::Wireframe => row(
             || tr!("shell.chip.wireframe"),
             || tr!("start.detail.wireframe"),
             C::Screens,
-            shapes_hint,
+            || tr!("canvas.empty_title.wireframe"),
         ),
         K::OrgChart => row(
             || tr!("shell.chip.org_chart"),
             || tr!("start.detail.org_chart"),
             C::Structure,
-            || tr!("canvas.hint_org_chart"),
+            || tr!("canvas.empty_title.org_chart"),
         ),
         K::Tree => row(
             || tr!("shell.chip.tree"),
             || tr!("start.detail.tree"),
             C::Structure,
-            || tr!("canvas.hint_tree"),
+            || tr!("canvas.empty_title.tree"),
         ),
         K::MindMap => row(
             || tr!("shell.chip.mind_map"),
             || tr!("start.detail.mind_map"),
             C::Structure,
-            || tr!("canvas.hint_mind_map"),
+            || tr!("canvas.empty_title.mind_map"),
         ),
         K::Network => row(
             || tr!("shell.chip.network"),
             || tr!("start.detail.network"),
             C::Architecture,
-            || tr!("canvas.hint_network"),
+            || tr!("canvas.empty_title.network"),
         ),
         K::C4 => row(
             || tr!("shell.chip.c4"),
             || tr!("start.detail.c4"),
             C::Architecture,
-            || tr!("canvas.hint_c4"),
+            || tr!("canvas.empty_title.c4"),
         ),
         K::Dfd => row(
             || tr!("shell.chip.dfd"),
             || tr!("start.detail.dfd"),
             C::Process,
-            || tr!("canvas.hint_dfd"),
+            || tr!("canvas.empty_title.dfd"),
         ),
         K::EventStorming => row(
             || tr!("shell.chip.event_storming"),
             || tr!("start.detail.event_storming"),
             C::Process,
-            || tr!("canvas.hint_event_storming"),
+            || tr!("canvas.empty_title.event_storming"),
         ),
         K::Bpmn => row(
             || tr!("shell.chip.bpmn"),
             || tr!("start.detail.bpmn"),
             C::Process,
-            || tr!("canvas.hint_bpmn"),
+            || tr!("canvas.empty_title.bpmn"),
         ),
         K::Class => row(
             || tr!("shell.chip.class"),
             || tr!("start.detail.class"),
             C::Uml,
-            shapes_hint,
+            || tr!("canvas.empty_title.class"),
         ),
         K::UseCase => row(
             || tr!("shell.chip.use_case"),
             || tr!("start.detail.use_case"),
             C::Uml,
-            shapes_hint,
+            || tr!("canvas.empty_title.use_case"),
         ),
         K::Sequence => row(
             || tr!("shell.chip.sequence"),
             || tr!("start.detail.sequence"),
             C::Uml,
-            shapes_hint,
+            || tr!("canvas.empty_title.sequence"),
         ),
         K::State => row(
             || tr!("shell.chip.state"),
             || tr!("start.detail.state"),
             C::Uml,
-            shapes_hint,
+            || tr!("canvas.empty_title.state"),
         ),
     }
 }

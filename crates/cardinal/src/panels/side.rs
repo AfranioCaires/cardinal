@@ -11,11 +11,13 @@ use gpui::{
 use gpui_component::input::{EditorState, InputEvent, TextareaState};
 use gpui_kit_assets::IconName;
 
-use crate::theme::{Tokens, INSPECTOR_W};
+use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-const MIN_W: f32 = 260.0;
+const RAIL_W: f32 = 40.0;
+const BODY_W: f32 = 320.0;
+const MIN_W: f32 = 260.0 + RAIL_W;
 /// Canvas left visible beside the side area when it floats over a narrow window.
 const FLOAT_MARGIN: f32 = 48.0;
 
@@ -45,7 +47,7 @@ fn icon(side: Side) -> IconName {
 }
 
 pub(crate) const WIDTH_KEY: &str = "side_panel";
-const DEFAULT_W: f32 = INSPECTOR_W + 140.0;
+const DEFAULT_W: f32 = BODY_W + RAIL_W;
 
 impl Workspace {
     /// Shows `side`, or returns to the inspector when it is already the visible panel; always unhides the area.
@@ -74,7 +76,7 @@ impl Workspace {
             .unwrap_or(DEFAULT_W)
     }
 
-    /// Full-window overlay that tracks a width drag, clamping the panel between 260 px and the window width minus 420 px.
+    /// Full-window overlay that tracks a width drag, clamping the panel between 260 px (plus the rail) and the window width minus 420 px.
     /// The width is saved when the button is released.
     pub fn render_side_drag(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let max = (f32::from(window.viewport_size().width) - 420.0).max(MIN_W);
@@ -171,8 +173,11 @@ impl Workspace {
                     })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
             );
+        let accent = tokens.accent;
         let mut rail = div()
-            .w(px(36.0))
+            .id("side-rail")
+            .tab_group()
+            .w(px(RAIL_W))
             .flex_none()
             .h_full()
             .flex()
@@ -182,7 +187,7 @@ impl Workspace {
             .py(px(4.0))
             .border_l_1()
             .border_color(tokens.hairline);
-        for side in kind.side_panels() {
+        for (index, side) in kind.side_panels().enumerate() {
             let label = label(side);
             rail = rail.child(
                 ui::icon_button(
@@ -191,6 +196,10 @@ impl Workspace {
                     icon(side),
                     side == shown,
                 )
+                .tab_index(index as isize)
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .focus_visible(move |style| style.border_color(accent))
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.side = side;

@@ -110,10 +110,6 @@ impl Workspace {
                 .child(SharedString::from(e.clone()))
         });
         let mermaid = self.panes.dsl_mermaid || only_mermaid;
-        let hint = [
-            [tr!("text_panel.live_hint"), tr!("text_panel.mermaid_hint")][mermaid as usize],
-            tr!("text_panel.read_only_hint"),
-        ][read_only as usize];
         let ent = cx.entity().downgrade();
         let language = ui::segmented(
             tokens,
@@ -141,12 +137,14 @@ impl Workspace {
             .px(px(14.0))
             .py(px(10.0))
             .when(!only_mermaid, |d| d.child(language))
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(tokens.text_muted)
-                    .child(hint),
-            )
+            .when(read_only, |d| {
+                d.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(tokens.text_muted)
+                        .child(tr!("text_panel.read_only_hint")),
+                )
+            })
             .child(
                 div()
                     .flex()

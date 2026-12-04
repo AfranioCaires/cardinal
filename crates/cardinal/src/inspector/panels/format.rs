@@ -96,11 +96,6 @@ impl Workspace {
                 align_buttons(tokens, "ifmt", &look, cx),
             ));
         }
-        out.push(
-            muted(tokens, tr!("inspector.format_hint"))
-                .pb(px(4.0))
-                .into_any_element(),
-        );
         out
     }
 }

@@ -19,6 +19,7 @@ mod bar_style;
 pub mod bends;
 /// Cropping images: the part of the image an image shape shows.
 mod crop;
+mod empty;
 /// The find bar: Ctrl F searches element text and steps through the matches.
 mod find;
 /// The quick formatting bar floating over the selection.
@@ -41,7 +42,6 @@ pub(crate) mod text_edit;
 /// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
 mod trace;
 
-use cardinal_i18n::tr;
 use std::collections::HashSet;
 
 use gpui::{
@@ -147,7 +147,7 @@ impl Workspace {
                 )
                 .size_full(),
             )
-            .child(self.render_canvas_empty_hint(tokens))
+            .child(self.render_canvas_empty_state(tokens))
             .child(self.render_minimap(tokens, cx))
             .children(self.render_lint_badge(tokens, cx))
             .children(self.render_pins(tokens, cx))
@@ -155,35 +155,6 @@ impl Workspace {
             .children(self.render_text_edit(tokens, cx))
             .children(self.render_sprout_menu(tokens, cx))
             .into_any_element()
-    }
-
-    /// The hint shown at the bottom of an empty diagram, worded for the logical model or the others. Renders nothing once there are elements.
-    pub(crate) fn render_canvas_empty_hint(&self, tokens: &Tokens) -> impl IntoElement {
-        let empty = self.doc().is_some_and(|d| d.diagram.elements.is_empty());
-        let kind = self.doc().map(|d| d.diagram.kind);
-        div().when(empty, |d| {
-            let msg = kind.map_or(tr!("canvas.hint_shapes"), |k| {
-                (crate::kinds::ui(k).empty_hint)()
-            });
-            d.absolute()
-                .bottom(px(20.0))
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .px(px(12.0))
-                        .py(px(6.0))
-                        .rounded(px(6.0))
-                        .bg(tokens.panel)
-                        .border_1()
-                        .border_color(tokens.hairline)
-                        .text_size(px(12.5))
-                        .text_color(tokens.text_muted)
-                        .child(msg),
-                )
-        })
     }
 }
 

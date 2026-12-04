@@ -1,8 +1,6 @@
 edit_label = "Editar como texto"
 applied = "Texto aplicado ao desenho. Ctrl Z desfaz."
-mermaid_hint = "Mermaid: erDiagram nos modelos de dados, flowchart nos demais. As posições ficam ao editar; cores e estilos não passam pelo Mermaid."
 apply = "Aplicar ao desenho"
 reload = "Recarregar do desenho"
 outdated = "O desenho mudou desde que este texto foi gerado. Aplicar sobrescreve essas mudanças."
-live_hint = "As edições entram no diagrama enquanto você digita; as posições ficam."
 read_only_hint = "O Mermaid de UML é só exportação: edições aqui não são aplicadas."

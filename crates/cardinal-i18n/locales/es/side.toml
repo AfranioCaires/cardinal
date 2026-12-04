@@ -36,7 +36,6 @@ library_empty = "Selecciona formas y haz clic en Guardar selección para conserv
 library_export = "Exportar…"
 library_exported = "Biblioteca exportada como biblioteca de draw.io."
 library_filter = "Biblioteca de draw.io"
-library_hint = "Haz clic en un elemento para agregarlo al centro del área de dibujo."
 library_rename = "Renombrar"
 library_import = "Importar…"
 library_imported_n.one = "Se importó {n} forma."

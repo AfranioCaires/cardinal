@@ -230,7 +230,6 @@ impl Workspace {
         let body = match one {
             Some(element) => body.children(self.panel_element(tokens, doc, element, cx)),
             None if sel.len() > 1 => body
-                .child(muted(tokens, tr!("inspector.multi_hint")))
                 .children(
                     diagram
                         .get(sel[0])

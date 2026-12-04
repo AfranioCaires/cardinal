@@ -404,3 +404,42 @@ fn findings_with_an_obvious_repair_carry_it() {
         .unwrap();
     assert_eq!(no_id.fix, Some(Fix::AddIdentifier));
 }
+
+fn finding(rule: RuleId, severity: Severity, message: &str) -> Finding {
+    Finding {
+        rule,
+        severity,
+        elements: Vec::new(),
+        message: message.into(),
+        why: String::new(),
+        fix: None,
+    }
+}
+
+#[test]
+fn findings_group_by_severity_in_order() {
+    let findings = [
+        finding(RuleId::all()[0], Severity::Hint, "h1"),
+        finding(RuleId::all()[0], Severity::Error, "e1"),
+        finding(RuleId::all()[0], Severity::Hint, "h2"),
+        finding(RuleId::all()[0], Severity::Error, "e2"),
+    ];
+    let groups = group_by_severity(&findings);
+    let shape: Vec<(Severity, Vec<&str>)> = groups
+        .iter()
+        .map(|(severity, group)| {
+            (
+                *severity,
+                group.iter().map(|f| f.message.as_str()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            (Severity::Error, vec!["e1", "e2"]),
+            (Severity::Hint, vec!["h1", "h2"])
+        ]
+    );
+    assert!(group_by_severity(&[]).is_empty());
+}

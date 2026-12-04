@@ -162,6 +162,18 @@ pub struct Finding {
     pub fix: Option<Fix>,
 }
 
+/// The findings of each severity, most severe first, keeping their order within a group. Severities with no findings are left out.
+pub fn group_by_severity(findings: &[Finding]) -> Vec<(Severity, Vec<&Finding>)> {
+    [Severity::Error, Severity::Warning, Severity::Hint]
+        .into_iter()
+        .map(|severity| {
+            let group: Vec<&Finding> = findings.iter().filter(|f| f.severity == severity).collect();
+            (severity, group)
+        })
+        .filter(|(_, group)| !group.is_empty())
+        .collect()
+}
+
 /// A one-step repair for a [`Finding`], applied to its first element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
