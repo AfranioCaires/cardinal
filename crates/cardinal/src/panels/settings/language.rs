@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn search_finds_languages_by_any_of_their_names() {
-        cardinal_i18n::set_language("en");
+        let _language = crate::shell::modal::tests::english();
         assert!(matches("", "pt-BR"));
         assert!(matches("PORT", "pt-BR"));
         assert!(matches("br", "pt-BR"));

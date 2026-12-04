@@ -246,6 +246,15 @@ pub(crate) mod tests {
     /// pictures, which need English.
     pub(crate) static LANGUAGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    /// Takes the language lock and sets English, for tests that read translated text without building a window.
+    pub(crate) fn english() -> std::sync::MutexGuard<'static, ()> {
+        let guard = LANGUAGE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        cardinal_i18n::set_language("en");
+        guard
+    }
+
     thread_local! {
         static HELD: RefCell<Option<std::sync::MutexGuard<'static, ()>>> = const { RefCell::new(None) };
     }
@@ -398,5 +407,29 @@ pub(crate) mod tests {
         });
         settle(cx);
         assert!(!dialog_open(cx));
+    }
+
+    #[gpui::test]
+    fn ctrl_w_keeps_the_tab_while_the_palette_connect_or_gallery_is_open(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        type Opener = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
+        let openers: [Opener; 3] = [
+            |this, window, cx| this.open_palette(window, cx),
+            |this, window, cx| this.open_connect(window, cx),
+            |this, window, cx| this.open_gallery(window, cx),
+        ];
+        for opener in openers {
+            workspace.update(cx, |this, cx| {
+                this.docs.clear();
+                this.open_blank(cardinal_core::DiagramKind::Logical, cx);
+            });
+            cx.update(|window, cx| workspace.update(cx, |this, cx| opener(this, window, cx)));
+            settle(cx);
+            cx.simulate_keystrokes("ctrl-w");
+            settle(cx);
+            assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
+            cx.simulate_keystrokes("escape");
+            settle(cx);
+        }
     }
 }

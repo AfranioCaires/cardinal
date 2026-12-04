@@ -2,6 +2,7 @@ use super::analyse_fds;
 
 #[test]
 fn transitive_dependency_is_reported_and_decomposed() {
+    let _language = crate::shell::modal::tests::english();
     let fd_report =
         analyse_fds("Order(number, date, ssn, name, city)\nnumber -> date, ssn\nssn -> name, city")
             .unwrap();
