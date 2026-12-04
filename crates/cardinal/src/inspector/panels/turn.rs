@@ -2,7 +2,9 @@ use super::*;
 use cardinal_i18n::tr;
 
 use cardinal_core::{layout, Element};
-use gpui::{div, px, AnyElement, Context, ParentElement, SharedString, Styled};
+use gpui::{div, px, AnyElement, Context, ParentElement, Styled};
+use gpui_component::input::NumberInput;
+use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -31,14 +33,12 @@ impl Workspace {
             .items_center()
             .gap(px(4.0))
             .child(
-                div()
-                    .min_w(px(48.0))
-                    .text_size(px(13.0))
-                    .text_color(tokens.text)
-                    .child(SharedString::from(format!(
-                        "{}°",
-                        element.rotation.round() as i32
-                    ))),
+                div().w(px(96.0)).child(
+                    NumberInput::new(&self.inspector.rotation)
+                        .small()
+                        .suffix("°")
+                        .accessibility_label(tr!("inspector.rotation")),
+                ),
             )
             .child(
                 tool(

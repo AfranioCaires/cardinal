@@ -36,7 +36,11 @@ impl Workspace {
         let mut out = Vec::new();
         match element.glyph() {
             Some(Glyph::Device(_)) => {
-                out.push(row(tokens, tr!("inspector.ip"), self.mono_input(Key::Ip)));
+                out.push(row(
+                    tokens,
+                    tr!("inspector.ip"),
+                    self.mono_input(Key::Ip, tr!("inspector.ip")),
+                ));
                 let warning = address_problem(diagram, element).map(|p| match p {
                     AddressProblem::Unreadable => tr!("inspector.ip_unreadable"),
                     AddressProblem::OutsideZone => tr!("inspector.ip_outside"),
@@ -47,7 +51,7 @@ impl Workspace {
                 out.push(row(
                     tokens,
                     tr!("inspector.cidr"),
-                    self.mono_input(Key::Cidr),
+                    self.mono_input(Key::Cidr, tr!("inspector.cidr")),
                 ));
                 let cidr = element.extra.get(CIDR).map_or("", |c| c.trim());
                 if !cidr.is_empty() && parse_cidr(cidr).is_none() {
@@ -122,8 +126,16 @@ impl Workspace {
             ui::section_label(tokens, tr!("inspector.cable")).into_any_element(),
             row(tokens, tr!("inspector.cable_kind"), kind),
             row(tokens, tr!("inspector.cable_speed"), speed),
-            row(tokens, tr!("inspector.port_a"), self.mono_input(Key::EndA)),
-            row(tokens, tr!("inspector.port_b"), self.mono_input(Key::EndB)),
+            row(
+                tokens,
+                tr!("inspector.port_a"),
+                self.mono_input(Key::EndA, tr!("inspector.port_a")),
+            ),
+            row(
+                tokens,
+                tr!("inspector.port_b"),
+                self.mono_input(Key::EndB, tr!("inspector.port_b")),
+            ),
         ]
     }
 }

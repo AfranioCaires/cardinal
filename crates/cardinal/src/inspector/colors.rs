@@ -1,5 +1,6 @@
 use cardinal_core::{Color, Style};
-use gpui::{div, prelude::*, px, Context, Div, Rgba, SharedString, Stateful, Styled};
+use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
+use gpui_component::button::{Button, ButtonVariants};
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -36,7 +37,7 @@ const INKS: [Color; 8] = [
 ];
 
 /// One color of an element's style.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Slot {
     Fill,
     Border,
@@ -93,18 +94,16 @@ pub(crate) fn to_hex(color: Color) -> String {
     format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2)
 }
 
-/// Reads `#RGB` or `#RRGGBB`, with or without the `#`.
-pub(crate) fn parse_hex(input: &str) -> Option<Color> {
-    let text = input.trim().trim_start_matches('#');
-    let digits: Vec<u8> = text
-        .chars()
-        .map(|c| c.to_digit(16).map(|d| d as u8))
-        .collect::<Option<_>>()?;
-    match digits.as_slice() {
-        [r, g, b] => Some(Color(r * 17, g * 17, b * 17, 255)),
-        [r1, r2, g1, g2, b1, b2] => Some(Color(r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2, 255)),
-        _ => None,
-    }
+/// `color` as the kit's color type.
+pub(crate) fn hsla(color: Color) -> gpui::Hsla {
+    rgba(color).into()
+}
+
+/// The opaque color closest to `color`.
+pub(crate) fn from_hsla(color: gpui::Hsla) -> Color {
+    let rgba = Rgba::from(color);
+    let channel = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    Color(channel(rgba.r), channel(rgba.g), channel(rgba.b), 255)
 }
 
 pub(crate) fn rgba(color: Color) -> Rgba {
@@ -113,16 +112,17 @@ pub(crate) fn rgba(color: Color) -> Rgba {
 
 /// A color swatch of `size` pixels: round when `round`, a rounded square otherwise.
 ///
-/// `fill` is drawn inside an outline of `edge`; `None` is the theme default, shown crossed out. `on` rings it in the accent.
+/// `fill` is drawn inside an outline of `edge`; `None` is the theme default, shown crossed out. `on` rings it in the
+/// accent. It is a kit button named after its color, so Tab reaches it and Enter or Space picks it.
 pub(crate) fn swatch(
     tokens: &Tokens,
-    id: impl Into<SharedString>,
+    id: impl Into<gpui::ElementId>,
     fill: Option<Color>,
     edge: Option<Color>,
     on: bool,
     size: f32,
     round: bool,
-) -> Stateful<Div> {
+) -> Button {
     let accent = tokens.accent;
     let radius = if round { size / 2.0 } else { 5.0 };
     let face = div()
@@ -142,9 +142,15 @@ pub(crate) fn swatch(
                 size * 0.55,
             ))
         });
-    div()
-        .id(id.into())
+    let name = fill.or(edge).map_or_else(
+        || cardinal_i18n::tr!("inspector.color_default").to_string(),
+        to_hex,
+    );
+    Button::new(id)
+        .ghost()
+        .accessibility_label(SharedString::from(name))
         .p(px(2.0))
+        .h_auto()
         .rounded(px(radius + 2.0))
         .border_1()
         .border_color(if on {
@@ -152,8 +158,6 @@ pub(crate) fn swatch(
         } else {
             gpui::transparent_black().into()
         })
-        .cursor_pointer()
-        .hover(move |s| s.border_color(accent))
         .child(face)
 }
 
@@ -183,6 +187,25 @@ impl Workspace {
         );
     }
 
+    /// Sets one color of the selection from the color picker. A drag across the picker is one undo step.
+    pub(crate) fn pick_color(&mut self, slot: Slot, color: Color, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let ids = doc.selection.clone();
+        let key = format!("color:{slot:?}:{ids:?}");
+        doc.edit_coalesced(
+            &key,
+            cardinal_i18n::tr!("inspector.edit.colors"),
+            |diagram| {
+                for id in &ids {
+                    if let Some(element) = diagram.get_mut(*id) {
+                        slot.set(&mut element.style, Some(color));
+                    }
+                }
+            },
+        );
+        cx.notify();
+    }
+
     /// Sets one color of the selection; `None` returns it to the theme default.
     pub(crate) fn set_color(&mut self, slot: Slot, color: Option<Color>, cx: &mut Context<Self>) {
         self.restyle(cx, move |s| slot.set(s, color));
@@ -195,19 +218,5 @@ impl Workspace {
             s.border = look.map(|l| l.1);
             s.text_color = look.map(|l| l.2);
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hex_round_trips() {
-        assert_eq!(parse_hex("#DAE8FC"), Some(hex(0xdae8fc)));
-        assert_eq!(parse_hex("fff"), Some(hex(0xffffff)));
-        assert_eq!(parse_hex("#12"), None);
-        assert_eq!(parse_hex("#GG0000"), None);
-        assert_eq!(to_hex(hex(0x0a0b0c)), "#0A0B0C");
     }
 }

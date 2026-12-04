@@ -134,18 +134,6 @@ impl Workspace {
     /// the names derived from it stay consistent, and renaming an attribute resizes it to fit the text. The foreign-key
     /// actions are stored on the constraint that owns the selected line, not on the line.
     pub fn apply_input(&mut self, k: Key, text: String, cx: &mut Context<Self>) {
-        if k == Key::Hex {
-            let slot = self.inspector.color_slot;
-            let current = slot
-                .zip(self.selection_style())
-                .and_then(|(s, (st, _))| s.get(&st));
-            if let (Some(slot), Some(color)) = (slot, super::colors::parse_hex(&text)) {
-                if current != Some(color) {
-                    self.set_color(slot, Some(color), cx);
-                }
-            }
-            return;
-        }
         let one = self.target_one();
         let Some(doc) = self.doc_mut() else { return };
         let field = doc.field;
@@ -180,6 +168,22 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    /// Escape in a focused inspector box: puts back the text it had when it got focus, in the model too, and hands
+    /// focus to the canvas. Returns whether it did, so Escape does its usual work otherwise.
+    pub fn revert_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((target, original)) = self.inspector.restore_focused(window, cx) else {
+            return false;
+        };
+        match target {
+            Editing::Key(key) => self.apply_input(key, original, cx),
+            Editing::Area(area) => self.apply_area(area, original, cx),
+            Editing::Rotation => self.apply_rotation(&original, cx),
+        }
+        self.canvas_focus.focus(window, cx);
+        cx.notify();
+        true
     }
 
     /// Stores the new text of multi-line box `area`: notes, data dictionary, the hidden-attribute list, or the

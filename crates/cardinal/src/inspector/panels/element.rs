@@ -62,7 +62,7 @@ impl Workspace {
                 out.push(row(
                     tokens,
                     tr!("inspector.internal_relationship"),
-                    self.input(Key::RelName),
+                    self.input(Key::RelName, tr!("inspector.internal_relationship")),
                 ));
             }
             ElementKind::Attribute(attribute) => {
@@ -104,7 +104,7 @@ impl Workspace {
             out.push(row(
                 tokens,
                 tr!("inspector.hidden_hint"),
-                self.area(Area::Hidden),
+                self.area(Area::Hidden, tr!("inspector.hidden_hint")),
             ));
         }
         let editing_field = matches!(element.kind, ElementKind::Table(_)) && doc.field.is_some();
@@ -112,11 +112,18 @@ impl Workspace {
             out.push(
                 ui::section_label(tokens, tr!("inspector.data_dictionary")).into_any_element(),
             );
-            out.push(self.area(Area::Dict).into_any_element());
+            out.push(
+                self.area(Area::Dict, tr!("inspector.data_dictionary"))
+                    .into_any_element(),
+            );
             out.push(
                 div()
                     .pt(px(10.0))
-                    .child(row(tokens, tr!("inspector.notes"), self.area(Area::Notes)))
+                    .child(row(
+                        tokens,
+                        tr!("inspector.notes"),
+                        self.area(Area::Notes, tr!("inspector.notes")),
+                    ))
                     .into_any_element(),
             );
         }
@@ -147,14 +154,15 @@ impl Workspace {
         if cardinal_core::uml::is_class_box(element) {
             return vec![
                 ui::section_label(tokens, tr!("inspector.class_content")).into_any_element(),
-                self.tall_area(Area::Body, 160.0).into_any_element(),
+                self.tall_area(Area::Body, 160.0, tr!("inspector.class_content"))
+                    .into_any_element(),
             ];
         }
         if element.kind.is_line() && diagram.kind.is_uml() {
             return vec![row(
                 tokens,
                 tr!("inspector.line_label"),
-                self.input(Key::Name),
+                self.input(Key::Name, tr!("inspector.line_label")),
             )];
         }
         if element.kind.is_connector() {
@@ -165,6 +173,6 @@ impl Workspace {
         } else {
             tr!("inspector.name")
         };
-        vec![row(tokens, label, self.input(Key::Name))]
+        vec![row(tokens, label, self.input(Key::Name, label))]
     }
 }

@@ -131,9 +131,7 @@ pub(crate) fn swatches(
         18.0,
         false,
     )
-    .tooltip(|w, cx| {
-        gpui_component::tooltip::Tooltip::new(tr!("canvas.format.theme_color")).build(w, cx)
-    })
+    .tooltip(tr!("canvas.format.theme_color"))
     .on_click(cx.listener(move |this, _, _, cx| {
         this.format_pop = None;
         this.format_color(None, highlight, cx)

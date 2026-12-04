@@ -73,12 +73,12 @@ impl Workspace {
                     .child(div().flex_1().child(row(
                         tokens,
                         tr!("inspector.minimum"),
-                        self.mono_input(Key::CardMin),
+                        self.mono_input(Key::CardMin, tr!("inspector.minimum")),
                     )))
                     .child(div().flex_1().child(row(
                         tokens,
                         tr!("inspector.maximum"),
-                        self.mono_input(Key::CardMax),
+                        self.mono_input(Key::CardMax, tr!("inspector.maximum")),
                     )))
                     .into_any_element(),
             );
@@ -89,7 +89,7 @@ impl Workspace {
                 .child(row(
                     tokens,
                     tr!("inspector.domain_type"),
-                    self.mono_input(Key::DataType),
+                    self.mono_input(Key::DataType, tr!("inspector.domain_type")),
                 ))
                 .into_any_element(),
         );
@@ -165,7 +165,7 @@ impl Workspace {
                 .child(row(
                     tokens,
                     tr!("inspector.default_value"),
-                    self.mono_input(Key::SqlDefault),
+                    self.mono_input(Key::SqlDefault, tr!("inspector.default_value")),
                 ))
                 .into_any_element(),
         ]
@@ -276,7 +276,7 @@ impl Workspace {
         out.push(
             div()
                 .pt(px(6.0))
-                .child(self.input(Key::NewAttr))
+                .child(self.input(Key::NewAttr, tr!("inspector.ph.new_attr")))
                 .into_any_element(),
         );
         out

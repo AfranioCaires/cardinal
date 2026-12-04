@@ -25,7 +25,11 @@ impl Workspace {
         if element.glyph() != Some(Glyph::Person) {
             return Vec::new();
         }
-        vec![row(tokens, tr!("inspector.area"), self.input(Key::Area))]
+        vec![row(
+            tokens,
+            tr!("inspector.area"),
+            self.input(Key::Area, tr!("inspector.area")),
+        )]
     }
 
     /// How far along a feature tree node is; empty for anything else.

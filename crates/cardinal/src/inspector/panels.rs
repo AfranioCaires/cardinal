@@ -16,8 +16,10 @@ use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window,
 };
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::form::field;
 use gpui_component::input::{Input, Textarea};
-use gpui_component::Sizable;
+use gpui_component::{Icon, Sizable};
 
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
@@ -78,19 +80,19 @@ pub(crate) fn count_summary(diagram: &Diagram) -> Vec<(String, usize)> {
     counts
 }
 
-/// A labelled form row: small caption above the control.
+/// A labelled form row: small caption above the control, in the kit's form field.
 pub(super) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.0))
+    let caption = SharedString::from(label.to_string());
+    let color = tokens.text_muted;
+    field()
         .pb(px(10.0))
-        .child(
+        .label_fn(move |_, _| {
             div()
                 .text_size(px(11.5))
-                .text_color(tokens.text_muted)
-                .child(SharedString::from(label.to_string())),
-        )
+                .font_weight(FontWeight::NORMAL)
+                .text_color(color)
+                .child(caption.clone())
+        })
         .child(el)
         .into_any_element()
 }
@@ -113,30 +115,45 @@ pub(super) fn display_name(element: &Element) -> String {
 }
 
 impl Workspace {
-    /// A compact single-line box bound to `key`.
-    pub(crate) fn input(&self, key: Key) -> impl IntoElement {
-        Input::new(&self.inspector.inputs[&key]).small()
+    /// A compact single-line box bound to `key`; `label` is the name a screen reader announces.
+    pub(crate) fn input(&self, key: Key, label: impl Into<SharedString>) -> impl IntoElement {
+        Input::new(&self.inspector.inputs[&key])
+            .small()
+            .aria_label(label)
     }
 
-    /// Like [`Workspace::input`] in the monospace font, for SQL types and constraints.
-    pub(crate) fn mono_input(&self, key: Key) -> impl IntoElement {
-        div()
-            .font_family(MONO_FONT)
-            .child(Input::new(&self.inspector.inputs[&key]).small())
+    /// Like [`Workspace::input`] in the monospace font, for SQL types and constraints. Boxes that have suggestions
+    /// show them under the box while the user types.
+    pub(crate) fn mono_input(&self, key: Key, label: impl Into<SharedString>) -> impl IntoElement {
+        let input = Input::new(&self.inspector.inputs[&key])
+            .small()
+            .aria_label(label);
+        let input = match self.inspector.lists.get(&key) {
+            Some(list) => input.list(list),
+            None => input,
+        };
+        div().font_family(MONO_FONT).child(input)
     }
 
     /// A multi-line box bound to `area`, 72 pixels high.
-    pub(crate) fn area(&self, area: Area) -> impl IntoElement {
+    pub(crate) fn area(&self, area: Area, label: impl Into<SharedString>) -> impl IntoElement {
         Textarea::new(&self.inspector.areas[&area])
             .small()
+            .aria_label(label)
             .h(px(72.0))
     }
 
     /// A multi-line box bound to `area` in the monospace font, `height` pixels high, for content where columns line up, such as class members.
-    pub(crate) fn tall_area(&self, area: Area, height: f32) -> impl IntoElement {
+    pub(crate) fn tall_area(
+        &self,
+        area: Area,
+        height: f32,
+        label: impl Into<SharedString>,
+    ) -> impl IntoElement {
         div().font_family(MONO_FONT).child(
             Textarea::new(&self.inspector.areas[&area])
                 .small()
+                .aria_label(label)
                 .h(px(height)),
         )
     }
@@ -169,37 +186,18 @@ impl Workspace {
         let field_back = one
             .filter(|e| matches!(e.kind, ElementKind::Table(_)) && doc.field.is_some())
             .map(|e| (e.id, display_name(e)));
-        let hov = tokens.hover;
         let crumb = back.clone().or(field_back.clone()).map(|(owner, name)| {
             let to_table = field_back.is_some() && back.is_none();
-            div()
-                .id("inspector-back")
+            Button::new("inspector-back")
+                .ghost()
+                .small()
                 .h(px(24.0))
                 .max_w_full()
-                .px(px(6.0))
                 .ml(px(-6.0))
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .rounded(px(4.0))
-                .cursor_pointer()
-                .text_size(px(12.0))
                 .text_color(tokens.accent_text)
-                .hover(move |s| s.bg(hov))
-                .child(ui::icon(
-                    gpui_kit_assets::IconName::ArrowLeft,
-                    tokens.accent_text,
-                    13.0,
-                ))
-                .child(
-                    div()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .child(SharedString::from(name)),
-                )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("inspector.back_tip")).build(w, cx)
-                })
+                .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft).size(px(13.0)))
+                .label(SharedString::from(name))
+                .tooltip(tr!("inspector.back_tip"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(doc) = this.doc_mut() {
                         if to_table {
@@ -276,6 +274,13 @@ impl Workspace {
         div()
             .id("inspector-scroll")
             .key_context("Inspector")
+            .capture_action(
+                cx.listener(|this, _: &gpui_component::input::Escape, window, cx| {
+                    if this.revert_input(window, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
             .capture_action(cx.listener(
                 |this, _: &gpui_component::input::IndentInline, window, cx| {
                     let name = gpui::Focusable::focus_handle(

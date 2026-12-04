@@ -16,13 +16,17 @@ pub mod fields;
 /// The nesting and BSON type tools of a collection's fields.
 mod nested;
 pub mod panels;
+/// The suggestions under SQL type and foreign-key action boxes.
+mod suggest;
 
 use cardinal_i18n::tr;
 use std::collections::HashMap;
 
 use cardinal_core::{ElementId, ElementKind};
-use gpui::{prelude::*, App, Context, Entity, Subscription, Window};
-use gpui_component::input::{InputEvent, InputState, TextareaState};
+use gpui::{prelude::*, App, Context, Entity, Focusable, Subscription, Window};
+use gpui_component::color_picker::{ColorPickerEvent, ColorPickerState};
+use gpui_component::input::{InputEvent, InputState, MaskPattern, TextareaState};
+use gpui_component::list::ListState;
 
 use crate::doc::Document;
 use crate::workspace::Workspace;
@@ -58,8 +62,6 @@ pub enum Key {
     EndA,
     /// Label at end `b` of the selected line.
     EndB,
-    /// Any color for the open color row, as `#RRGGBB`.
-    Hex,
     /// Web address or diagram the element links to.
     Link,
     /// Area of an org chart person.
@@ -94,20 +96,34 @@ struct Target {
     field: Option<(ElementId, usize)>,
 }
 
+/// A text box of the inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Editing {
+    Key(Key),
+    Area(Area),
+    Rotation,
+}
+
 /// Text boxes and binding state of the properties panel. It is created once with the workspace.
 pub struct Inspector {
     inputs: HashMap<Key, Entity<InputState>>,
     areas: HashMap<Area, Entity<TextareaState>>,
+    /// Suggestions under the boxes that take free text with a few usual values.
+    lists: HashMap<Key, Entity<ListState<suggest::SuggestDelegate>>>,
+    /// The angle of the selected shapes, in degrees.
+    rotation: Entity<InputState>,
+    /// One picker per color of the appearance section.
+    colors: HashMap<colors::Slot, Entity<ColorPickerState>>,
+    /// The box being edited and its text when it got focus, which Escape puts back.
+    revert: Option<(Editing, String)>,
     bound: Option<Target>,
     /// Box to focus after the next sync, set when a new element is created so the user can type its name immediately.
     pending_focus: Option<Key>,
-    /// The color row of the appearance section whose palette is open.
-    pub color_slot: Option<colors::Slot>,
     _subs: Vec<Subscription>,
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 25] = [
+pub(crate) const KEYS: [Key; 24] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -126,7 +142,6 @@ pub(crate) const KEYS: [Key; 25] = [
     Key::SqlDefault,
     Key::EndA,
     Key::EndB,
-    Key::Hex,
     Key::Link,
     Key::Area,
     Key::Ip,
@@ -155,7 +170,6 @@ pub(crate) fn placeholder(key: Key) -> &'static str {
         Key::NewAttr => tr!("inspector.ph.new_attr"),
         Key::SqlDefault => tr!("inspector.ph.sql_default"),
         Key::EndA | Key::EndB => "0..*",
-        Key::Hex => "#RRGGBB",
         Key::Link => "https://…",
         Key::Area => tr!("inspector.ph.area"),
         Key::Ip => "10.0.20.11",
@@ -180,6 +194,10 @@ impl Inspector {
                     InputEvent::Change => {
                         let v = st.read(cx).value().to_string();
                         ws.apply_input(k, v, cx);
+                    }
+                    InputEvent::Focus => {
+                        let text = st.read(cx).value().to_string();
+                        ws.inspector.revert = Some((Editing::Key(k), text));
                     }
                     InputEvent::PressEnter { .. } if k == Key::NewAttr => {
                         ws.add_attribute_from_input(w, cx);
@@ -208,21 +226,81 @@ impl Inspector {
             subs.push(cx.subscribe_in(
                 &st,
                 window,
-                move |ws: &mut Workspace, st, ev: &InputEvent, _w, cx| {
-                    if let InputEvent::Change = ev {
+                move |ws: &mut Workspace, st, ev: &InputEvent, _w, cx| match ev {
+                    InputEvent::Change => {
                         let text = st.read(cx).value().to_string();
                         ws.apply_area(area, text, cx);
                     }
+                    InputEvent::Focus => {
+                        let text = st.read(cx).value().to_string();
+                        ws.inspector.revert = Some((Editing::Area(area), text));
+                    }
+                    _ => {}
                 },
             ));
             areas.insert(area, st);
         }
+        let mut lists = HashMap::new();
+        for (key, options) in [
+            (Key::FieldType, &suggest::SQL_TYPES[..]),
+            (Key::OnDelete, &suggest::FK_ACTIONS[..]),
+            (Key::OnUpdate, &suggest::FK_ACTIONS[..]),
+        ] {
+            let input = inputs[&key].clone();
+            let list = cx.new(|cx| {
+                ListState::new(suggest::SuggestDelegate::new(input, options), window, cx)
+            });
+            lists.insert(key, list);
+        }
+        let rotation = cx.new(|cx| {
+            InputState::new(window, cx)
+                .mask_pattern(MaskPattern::number(None))
+                .step(15.0)
+                .min(0.0)
+                .max(360.0)
+        });
+        subs.push(cx.subscribe_in(
+            &rotation,
+            window,
+            |ws: &mut Workspace, st, ev: &InputEvent, w, cx| match ev {
+                InputEvent::Change => {
+                    let text = st.read(cx).value().to_string();
+                    ws.apply_rotation(&text, cx);
+                }
+                InputEvent::Focus => {
+                    let text = st.read(cx).value().to_string();
+                    ws.inspector.revert = Some((Editing::Rotation, text));
+                }
+                InputEvent::PressEnter { .. } => {
+                    ws.canvas_focus.focus(w, cx);
+                    cx.notify();
+                }
+                InputEvent::Blur => {}
+            },
+        ));
+        let mut pickers = HashMap::new();
+        for slot in [colors::Slot::Fill, colors::Slot::Border, colors::Slot::Text] {
+            let picker = cx.new(|cx| ColorPickerState::new(window, cx));
+            subs.push(cx.subscribe_in(
+                &picker,
+                window,
+                move |ws: &mut Workspace, _, ev: &ColorPickerEvent, _w, cx| {
+                    if let ColorPickerEvent::Change(Some(color)) = ev {
+                        ws.pick_color(slot, colors::from_hsla(*color), cx);
+                    }
+                },
+            ));
+            pickers.insert(slot, picker);
+        }
         Self {
             inputs,
             areas,
+            lists,
+            rotation,
+            colors: pickers,
+            revert: None,
             bound: None,
             pending_focus: None,
-            color_slot: None,
             _subs: subs,
         }
     }
@@ -272,9 +350,43 @@ impl Inspector {
         self.pending_focus = Some(Key::Name);
     }
 
-    /// Puts `text` in the hex box of the open color row.
-    pub fn set_hex(&self, text: &str, window: &mut Window, cx: &mut App) {
-        self.set(Key::Hex, text, window, cx);
+    /// Puts the text the focused box had when it got focus back in it and returns the box with that text, or `None`
+    /// when no inspector box is focused or its text is unchanged.
+    fn restore_focused(&mut self, window: &mut Window, cx: &mut App) -> Option<(Editing, String)> {
+        let (target, original) = self.revert.clone()?;
+        let (focused, current) = match target {
+            Editing::Key(key) => {
+                let input = self.inputs.get(&key)?;
+                (
+                    input.focus_handle(cx).is_focused(window),
+                    input.read(cx).value().to_string(),
+                )
+            }
+            Editing::Area(area) => {
+                let input = self.areas.get(&area)?;
+                (
+                    input.focus_handle(cx).is_focused(window),
+                    input.read(cx).value().to_string(),
+                )
+            }
+            Editing::Rotation => (
+                self.rotation.focus_handle(cx).is_focused(window),
+                self.rotation.read(cx).value().to_string(),
+            ),
+        };
+        if !focused || current == original {
+            return None;
+        }
+        match target {
+            Editing::Key(key) => self.set(key, &original, window, cx),
+            Editing::Area(area) => self.set_area(area, &original, window, cx),
+            Editing::Rotation => {
+                let text = original.clone();
+                self.rotation
+                    .update(cx, |s, cx| s.set_value(text, window, cx));
+            }
+        }
+        Some((target, original))
     }
 
     fn set(&self, key: Key, v: &str, window: &mut Window, cx: &mut App) {
@@ -303,6 +415,15 @@ impl Inspector {
             self.bound = None;
             return;
         };
+        if let Some(list) = self.lists.get(&Key::FieldType) {
+            let options: &[&'static str] =
+                if doc.diagram.kind == cardinal_core::DiagramKind::Document {
+                    &cardinal_core::edit::DOCUMENT_TYPES
+                } else {
+                    &suggest::SQL_TYPES
+                };
+            list.update(cx, |state, _| state.delegate_mut().set_options(options));
+        }
         let target = Target {
             doc: doc.id,
             sel: doc.selection.clone(),
@@ -312,13 +433,21 @@ impl Inspector {
             return;
         }
         let diagram = &doc.diagram;
-        let hex = self
-            .color_slot
-            .zip(doc.selection.first().and_then(|id| diagram.get(*id)))
-            .and_then(|(slot, e)| slot.get(&e.style))
-            .map(colors::to_hex)
-            .unwrap_or_default();
-        self.set(Key::Hex, &hex, window, cx);
+        let first = doc.selection.first().and_then(|id| diagram.get(*id));
+        for (slot, picker) in &self.colors {
+            let color = first.and_then(|e| slot.get(&e.style));
+            picker.update(cx, |state, cx| match color {
+                Some(color) => state.set_value(colors::hsla(color), window, cx),
+                None => state.clear_value(window, cx),
+            });
+        }
+        let angle = first.map_or(0.0, |e| e.rotation);
+        let text = format!("{}", angle.round() as i32);
+        self.rotation.update(cx, |state, cx| {
+            if state.value().as_ref() != text {
+                state.set_value(text, window, cx);
+            }
+        });
         let one = (doc.selection.len() == 1)
             .then(|| diagram.get(doc.selection[0]))
             .flatten();
@@ -452,3 +581,6 @@ pub(crate) fn fk_of_line(
             .map(|c| (c.clone(), e.id))
     })
 }
+
+#[cfg(test)]
+mod tests;

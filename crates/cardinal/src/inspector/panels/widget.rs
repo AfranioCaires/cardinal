@@ -36,7 +36,8 @@ impl Workspace {
     pub(super) fn section_table_text(&self, tokens: &Tokens) -> Vec<AnyElement> {
         vec![
             ui::section_label(tokens, tr!("inspector.ui_table")).into_any_element(),
-            self.tall_area(Area::Body, 120.0).into_any_element(),
+            self.tall_area(Area::Body, 120.0, tr!("inspector.ui_table"))
+                .into_any_element(),
         ]
     }
 

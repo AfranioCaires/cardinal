@@ -85,8 +85,16 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let diagram = &doc.diagram;
         let mut out = vec![
-            row(tokens, tr!("inspector.diagram_name"), self.input(Key::Name)),
-            row(tokens, tr!("inspector.authorship"), self.input(Key::Author)),
+            row(
+                tokens,
+                tr!("inspector.diagram_name"),
+                self.input(Key::Name, tr!("inspector.diagram_name")),
+            ),
+            row(
+                tokens,
+                tr!("inspector.authorship"),
+                self.input(Key::Author, tr!("inspector.authorship")),
+            ),
         ];
         let options = Notation::for_kind(diagram.kind);
         if options.len() > 1 {
@@ -137,15 +145,19 @@ impl Workspace {
             out.push(row(
                 tokens,
                 tr!("inspector.command_separator"),
-                self.mono_input(Key::SqlSep),
+                self.mono_input(Key::SqlSep, tr!("inspector.command_separator")),
             ));
             out.push(row(
                 tokens,
                 tr!("inspector.name_prefix"),
-                self.mono_input(Key::SqlPrefix),
+                self.mono_input(Key::SqlPrefix, tr!("inspector.name_prefix")),
             ));
         }
-        out.push(row(tokens, tr!("inspector.notes"), self.area(Area::Notes)));
+        out.push(row(
+            tokens,
+            tr!("inspector.notes"),
+            self.area(Area::Notes, tr!("inspector.notes")),
+        ));
         if let Some(import_origin) = &doc.imported {
             out.push(ui::section_label(tokens, tr!("inspector.origin")).into_any_element());
             out.push(

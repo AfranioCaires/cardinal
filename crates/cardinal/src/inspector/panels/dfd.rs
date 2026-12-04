@@ -27,7 +27,7 @@ impl Workspace {
         let mut out = vec![row(
             tokens,
             tr!("inspector.dfd_number"),
-            self.input(Key::Number),
+            self.input(Key::Number, tr!("inspector.dfd_number")),
         )];
         if is_process(element) {
             let id = element.id;

@@ -51,7 +51,11 @@ impl Workspace {
                     },
                 ),
             ),
-            row(tokens, tr!("inspector.role"), self.input(Key::Role)),
+            row(
+                tokens,
+                tr!("inspector.role"),
+                self.input(Key::Role, tr!("inspector.role")),
+            ),
             ui::toggle(
                 tokens,
                 "card-manual",
@@ -301,8 +305,16 @@ impl Workspace {
                 .pb(px(8.0))
                 .into_any_element(),
             );
-            out.push(row(tokens, "ON DELETE", self.mono_input(Key::OnDelete)));
-            out.push(row(tokens, "ON UPDATE", self.mono_input(Key::OnUpdate)));
+            out.push(row(
+                tokens,
+                "ON DELETE",
+                self.mono_input(Key::OnDelete, "ON DELETE"),
+            ));
+            out.push(row(
+                tokens,
+                "ON UPDATE",
+                self.mono_input(Key::OnUpdate, "ON UPDATE"),
+            ));
         }
         out
     }
@@ -365,12 +377,12 @@ impl Workspace {
             out.push(row(
                 tokens,
                 tr!("inspector.end_a"),
-                self.mono_input(Key::EndA),
+                self.mono_input(Key::EndA, tr!("inspector.end_a")),
             ));
             out.push(row(
                 tokens,
                 tr!("inspector.end_b"),
-                self.mono_input(Key::EndB),
+                self.mono_input(Key::EndB, tr!("inspector.end_b")),
             ));
         }
         out.push(div().pt(px(8.0)).into_any_element());

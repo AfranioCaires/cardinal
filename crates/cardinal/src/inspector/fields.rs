@@ -13,6 +13,9 @@ use gpui::{
     Window,
 };
 
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::Selectable as _;
+
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
@@ -91,22 +94,26 @@ impl Workspace {
         }
         for (i, field) in tb.fields.iter().enumerate() {
             let sel = selected == Some(i);
-            let hov = tokens.hover;
             let tag = crate::render::scene::key_tag(field);
+            let name = if field.name.is_empty() {
+                "—".to_string()
+            } else {
+                field.name.clone()
+            };
             list = list.child(
-                div()
-                    .id(SharedString::from(format!("field-{i}")))
+                Button::new(SharedString::from(format!("field-{i}")))
+                    .ghost()
+                    .selected(sel)
+                    .accessibility_label(SharedString::from(format!("{name}, {}", field.data_type)))
+                    .w_full()
                     .h(px(28.0))
+                    .rounded(px(0.0))
                     .pr(px(8.0))
                     .pl(px(8.0 + field.depth as f32 * 12.0))
-                    .flex()
-                    .items_center()
                     .gap(px(8.0))
                     .text_size(px(12.5))
-                    .cursor_pointer()
                     .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
                     .when(sel, |d| d.bg(tokens.accent_wash))
-                    .when(!sel, |d| d.hover(move |s| s.bg(hov)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
                             doc.field = if doc.field == Some((table, i)) {
@@ -138,11 +145,8 @@ impl Workspace {
                             .overflow_hidden()
                             .text_ellipsis()
                             .whitespace_nowrap()
-                            .child(SharedString::from(if field.name.is_empty() {
-                                "—".to_string()
-                            } else {
-                                field.name.clone()
-                            })),
+                            .text_left()
+                            .child(SharedString::from(name)),
                     )
                     .child(
                         div()
@@ -177,11 +181,13 @@ impl Workspace {
             col = col.child(ui::section_label(tokens, tr!("inspector.selected_field")));
             col = col.child(row(
                 tr!("inspector.name"),
-                self.input(Key::FieldName).into_any_element(),
+                self.input(Key::FieldName, tr!("inspector.name"))
+                    .into_any_element(),
             ));
             col = col.child(row(
                 tr!("inspector.type"),
-                self.mono_input(Key::FieldType).into_any_element(),
+                self.mono_input(Key::FieldType, tr!("inspector.type"))
+                    .into_any_element(),
             ));
             if document {
                 col = col.child(self.nested_field_tools(tokens, table, i, &field, cx));
@@ -189,7 +195,8 @@ impl Workspace {
             col = col.when(!document, |col| {
                 col.child(row(
                     tr!("inspector.constraints"),
-                    self.mono_input(Key::FieldComp).into_any_element(),
+                    self.mono_input(Key::FieldComp, tr!("inspector.constraints"))
+                        .into_any_element(),
                 ))
             });
             col = col.when(!document, |col| {
@@ -270,7 +277,7 @@ impl Workspace {
                     ),
             );
             col = col.child(ui::section_label(tokens, tr!("inspector.data_dictionary")));
-            col = col.child(self.area(Area::Dict));
+            col = col.child(self.area(Area::Dict, tr!("inspector.data_dictionary")));
         }
         col.into_any_element()
     }

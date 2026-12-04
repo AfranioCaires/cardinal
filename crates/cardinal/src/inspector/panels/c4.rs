@@ -23,7 +23,11 @@ impl Workspace {
         };
         let mut out = Vec::new();
         if !matches!(k, C4::Person | C4::Boundary) {
-            out.push(row(tokens, tr!("inspector.c4_tech"), self.input(Key::Tech)));
+            out.push(row(
+                tokens,
+                tr!("inspector.c4_tech"),
+                self.input(Key::Tech, tr!("inspector.c4_tech")),
+            ));
         }
         if let Some(level) = level_below(k) {
             let id = element.id;

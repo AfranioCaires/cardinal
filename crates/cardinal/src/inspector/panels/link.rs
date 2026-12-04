@@ -19,11 +19,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let id = element.id;
-        let mut field = div()
-            .flex()
-            .gap(px(6.0))
-            .items_center()
-            .child(div().flex_1().child(self.input(Key::Link)));
+        let mut field = div().flex().gap(px(6.0)).items_center().child(
+            div()
+                .flex_1()
+                .child(self.input(Key::Link, tr!("inspector.link"))),
+        );
         if !element.link.is_empty() {
             field = field.child(
                 ui::button(tokens, "link-open", tr!("inspector.open_link"), Kind::Quiet)
@@ -42,27 +42,16 @@ impl Workspace {
         if others.is_empty() {
             return out;
         }
-        let hov = tokens.hover;
         let mut chips = div().flex().flex_wrap().gap(px(4.0)).pb(px(6.0));
         for (i, (model, _, name)) in others.into_iter().enumerate() {
             chips = chips.child(
-                div()
-                    .id(SharedString::from(format!("link-model-{i}")))
-                    .px(px(7.0))
-                    .h(px(22.0))
-                    .flex()
-                    .items_center()
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(tokens.hairline_strong)
-                    .text_size(px(11.5))
-                    .text_color(tokens.text_muted)
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
-                    .child(SharedString::from(name))
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.link_to_model(model.clone(), cx)),
-                    ),
+                ui::button(
+                    tokens,
+                    SharedString::from(format!("link-model-{i}")),
+                    name,
+                    Kind::Quiet,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.link_to_model(model.clone(), cx))),
             );
         }
         out.push(
