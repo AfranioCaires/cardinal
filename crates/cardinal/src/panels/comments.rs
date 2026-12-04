@@ -63,6 +63,7 @@ impl Workspace {
                 id,
                 model,
                 element,
+                block: None,
                 author,
                 text,
                 created: rfc3339(now_secs()),

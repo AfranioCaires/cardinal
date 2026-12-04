@@ -1,0 +1,172 @@
+//! Documents ("papers"): a flat list of blocks with page properties, stored in a [`Project`] next to its models.
+//!
+//! A paper shares the model id space, so a comment, a link or a tab can name either. Its blocks hold text, images,
+//! tables and links to diagrams of the same project; a linked diagram is only a [`ModelId`], so it follows the model
+//! and shows a placeholder once the model is gone ([`linked`]). Edits are in [`edit`].
+
+mod block;
+pub mod edit;
+
+pub use block::*;
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::Picture;
+use crate::project::{Model, ModelId, Project};
+
+/// A document of the project: its name, page properties and blocks in reading order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Paper {
+    /// Allocated by [`Project::next_model_id`], the same allocator as models.
+    pub id: ModelId,
+    pub name: String,
+    #[serde(default)]
+    pub props: PaperProps,
+    #[serde(default)]
+    pub blocks: Vec<Block>,
+}
+
+/// How a paper is laid out: which template and aesthetic it follows and the choices those leave open.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PaperProps {
+    /// The template the paper was made from, such as `documento-de-arquitetura`. Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub template: String,
+    /// The aesthetic that styles the pages, such as `especime`. Empty for the default one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aesthetic: String,
+    #[serde(default)]
+    pub cover: Cover,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<Picture>,
+    /// Whether headings are numbered (1, 1.1, …).
+    #[serde(default = "numbered")]
+    pub numbering: bool,
+}
+
+fn numbered() -> bool {
+    true
+}
+
+impl Default for PaperProps {
+    fn default() -> Self {
+        Self {
+            template: String::new(),
+            aesthetic: String::new(),
+            cover: Cover::default(),
+            logo: None,
+            numbering: numbered(),
+        }
+    }
+}
+
+/// The cover page's background.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cover {
+    #[default]
+    Light,
+    Dark,
+}
+
+impl Paper {
+    pub fn new(id: ModelId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            props: PaperProps::default(),
+            blocks: Vec::new(),
+        }
+    }
+
+    /// One above the highest block id in use, starting at 1.
+    pub fn next_block_id(&self) -> BlockId {
+        BlockId(self.blocks.iter().map(|b| b.id.0).max().unwrap_or(0) + 1)
+    }
+
+    /// Appends a block of `kind` and returns its new id.
+    pub fn push(&mut self, kind: BlockKind) -> BlockId {
+        let id = self.next_block_id();
+        self.blocks.push(Block::new(id, kind));
+        id
+    }
+
+    pub fn block(&self, id: BlockId) -> Option<&Block> {
+        self.blocks.iter().find(|b| b.id == id)
+    }
+
+    pub fn block_mut(&mut self, id: BlockId) -> Option<&mut Block> {
+        self.blocks.iter_mut().find(|b| b.id == id)
+    }
+
+    /// Position of block `id` in reading order.
+    pub fn index_of(&self, id: BlockId) -> Option<usize> {
+        self.blocks.iter().position(|b| b.id == id)
+    }
+
+    /// The models the diagram blocks link to, in reading order, repeated when linked twice.
+    pub fn linked_models(&self) -> impl Iterator<Item = &ModelId> {
+        self.blocks.iter().filter_map(|b| match &b.kind {
+            BlockKind::Diagram { model, .. } => Some(model),
+            _ => None,
+        })
+    }
+}
+
+/// What a diagram block's link points at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Linked<'a> {
+    Found(&'a Model),
+    /// The model was removed; the block shows a placeholder.
+    Missing,
+}
+
+/// Looks up the model a diagram block links to.
+pub fn linked<'a>(project: &'a Project, model: &ModelId) -> Linked<'a> {
+    project.model(model).map_or(Linked::Missing, Linked::Found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Diagram, DiagramKind};
+
+    #[test]
+    fn papers_and_models_share_one_id_space() {
+        let mut project = Project::new("p");
+        let model = project.add_model(Diagram::new(DiagramKind::Conceptual, "m"));
+        let paper = project.add_paper("doc");
+        assert_eq!(model, ModelId("m1".into()));
+        assert_eq!(paper, ModelId("m2".into()));
+        assert_eq!(
+            project.add_model(Diagram::new(DiagramKind::Logical, "l")),
+            ModelId("m3".into())
+        );
+    }
+
+    #[test]
+    fn a_diagram_block_of_a_removed_model_is_missing() {
+        let mut project = Project::new("p");
+        let model = project.add_model(Diagram::new(DiagramKind::Conceptual, "Vendas"));
+        let paper_id = project.add_paper("doc");
+        let paper = project.paper_mut(&paper_id).unwrap();
+        paper.push(BlockKind::Diagram {
+            model: model.clone(),
+            width: 1.0,
+        });
+        assert!(matches!(linked(&project, &model), Linked::Found(found) if found.id == model));
+
+        project.remove_model(&model);
+        let paper = project.paper(&paper_id).unwrap();
+        assert_eq!(paper.linked_models().collect::<Vec<_>>(), vec![&model]);
+        assert_eq!(linked(&project, &model), Linked::Missing);
+    }
+
+    #[test]
+    fn block_ids_count_up_from_the_highest() {
+        let mut paper = Paper::new(ModelId("m1".into()), "doc");
+        assert_eq!(paper.push(BlockKind::Divider), BlockId(1));
+        paper.blocks[0].id = BlockId(7);
+        assert_eq!(paper.push(BlockKind::Toc), BlockId(8));
+    }
+}
