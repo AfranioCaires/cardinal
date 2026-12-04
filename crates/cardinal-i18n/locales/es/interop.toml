@@ -141,6 +141,7 @@ one_attribute_per_line = "escribe cada atributo en su propia línea, después de
 unknown_relation = "relación no reconocida: \"{line}\" (usa por ejemplo A ||--o{ B : etiqueta)"
 unclosed_block = "bloque sin la '}' de cierre"
 no_entity = "no hay ninguna entidad en el texto"
+unsupported_type = "el tipo de Mermaid \"{kind}\" aún no es compatible"
 
 [nosql]
 references = "Referencia a la colección {name}."

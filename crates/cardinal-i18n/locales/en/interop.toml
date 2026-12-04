@@ -141,6 +141,7 @@ one_attribute_per_line = "write each attribute on its own line, after '{'"
 unknown_relation = "relationship not recognized: \"{line}\" (use for example A ||--o{ B : label)"
 unclosed_block = "block without a closing '}'"
 no_entity = "no entity in the text"
+unsupported_type = "the Mermaid type \"{kind}\" is not supported yet"
 
 [nosql]
 references = "References the collection {name}."

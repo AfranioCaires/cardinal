@@ -117,3 +117,21 @@ fn words_aliases_and_errors() {
     assert_eq!(errors.len(), 3, "{errors:?}");
     assert_eq!(errors[0].line, 2);
 }
+
+#[test]
+fn a_mermaid_type_that_is_not_read_says_so_instead_of_failing_on_a_line() {
+    let errors = parse_mermaid("sequenceDiagram\n    Alice->>Bob: Hi\n").unwrap_err();
+    assert_eq!(errors.len(), 1);
+    let message = errors[0].to_string();
+    assert!(message.contains("sequenceDiagram"), "{message}");
+    assert!(!message.contains("Alice"), "{message}");
+}
+
+#[test]
+fn er_text_skips_style_class_and_accessibility_lines() {
+    let text = "erDiagram\n    accTitle: Shop\n    accDescr: Customers and orders\n    \
+                CUSTOMER ||--o{ ORDER : places\n    classDef big fill:#f9f\n    class CUSTOMER big\n    \
+                style ORDER fill:#bbf\n";
+    let diagram = parse_mermaid(text).unwrap();
+    assert!(diagram.elements.iter().any(|e| e.text == "CUSTOMER"));
+}

@@ -195,6 +195,36 @@ fn restore(attr: &mut Attr) {
     attr.comment = notes.join("; ");
 }
 
+/// Mermaid diagram types other than `erDiagram` and flowcharts, named in the error instead of being read as ER lines.
+const UNSUPPORTED: &[&str] = &[
+    "classDiagram",
+    "classDiagram-v2",
+    "sequenceDiagram",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "gantt",
+    "pie",
+    "journey",
+    "gitGraph",
+    "mindmap",
+    "timeline",
+    "quadrantChart",
+    "requirementDiagram",
+    "C4Context",
+    "C4Container",
+    "C4Component",
+    "C4Dynamic",
+    "C4Deployment",
+    "sankey-beta",
+    "xychart-beta",
+    "block-beta",
+    "packet-beta",
+    "architecture-beta",
+    "kanban",
+    "radar-beta",
+    "zenuml",
+];
+
 /// Parses a whole `erDiagram` document, collecting every error before failing.
 ///
 /// Skips `%%` comments, the title in the YAML front matter and `direction` lines. Fails with a "no entity"
@@ -205,6 +235,7 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
     let mut names: HashMap<String, String> = HashMap::new();
     let mut open: Option<String> = None;
     let mut front = false;
+    let mut seen_statement = false;
     for (i, raw) in text.lines().enumerate() {
         let line_number = i + 1;
         let line = raw.split("%%").next().unwrap_or("").trim();
@@ -221,6 +252,16 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
         if line.is_empty() || line == "erDiagram" || line.starts_with("direction ") {
             continue;
         }
+        if !seen_statement {
+            seen_statement = true;
+            let word = line.split(char::is_whitespace).next().unwrap_or_default();
+            if UNSUPPORTED.contains(&word) {
+                return Err(vec![err(
+                    line_number,
+                    tr!("interop.mermaid.unsupported_type", kind = word),
+                )]);
+            }
+        }
         if let Some(owner) = open.clone() {
             if line == "}" {
                 open = None;
@@ -233,6 +274,13 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
                     tr!("interop.mermaid.unknown_attribute", line = line),
                 )),
             }
+            continue;
+        }
+        let first = line.split(|c: char| c.is_whitespace() || c == ':').next();
+        if matches!(
+            first,
+            Some("style" | "classDef" | "class" | "accTitle" | "accDescr")
+        ) {
             continue;
         }
         let Some((id, name, rest)) = take_name(line) else {

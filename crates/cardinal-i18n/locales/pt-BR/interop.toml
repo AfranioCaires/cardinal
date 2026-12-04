@@ -141,6 +141,7 @@ one_attribute_per_line = "escreva cada atributo numa linha, depois de '{'"
 unknown_relation = "relação não reconhecida: \"{line}\" (use por exemplo A ||--o{ B : rotulo)"
 unclosed_block = "bloco sem '}' de fechamento"
 no_entity = "nenhuma entidade no texto"
+unsupported_type = "o tipo de Mermaid \"{kind}\" ainda não é suportado"
 
 [nosql]
 references = "Referencia a coleção {name}."
