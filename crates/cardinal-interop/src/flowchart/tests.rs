@@ -199,3 +199,28 @@ fn subgraphs_move_existing_elements_between_containers() {
     assert_eq!(back.get(by_text(&diagram, "Paid?").id).unwrap().owner, None);
     assert_eq!(back.elements.len(), diagram.elements.len());
 }
+
+#[test]
+fn modern_node_shapes_are_read() {
+    let text = "flowchart TD\n    A@{ shape: diam, label: \"Is it ok, really?\" }\n    B@{ shape: rect, label: \"Do it\" }\n    C@{ icon: \"fa:user\", form: \"square\", label: \"User\", pos: \"b\", h: 48 }\n    D@{ img: \"https://example.com/x.png\", label: \"Picture\", pos: \"t\", w: 60, h: 60, constraint: \"on\" }\n    E@{ shape: something-new }\n    A --> B\n    B --> C --> D --> E\n";
+    let diagram = crate::parse_mermaid(text).unwrap();
+    let decision = by_text(&diagram, "Is it ok, really?");
+    assert_eq!(
+        form_of(decision),
+        FORMS.iter().position(|f| f.open == "{").unwrap()
+    );
+    assert_eq!(form_of(by_text(&diagram, "Do it")), 0);
+    assert!(diagram.elements.iter().any(|e| e.text == "User"));
+    assert!(diagram.elements.iter().any(|e| e.text == "Picture"));
+    assert!(diagram.elements.iter().any(|e| e.text == "E"));
+    assert_eq!(count(&diagram, |e| e.line().is_some()), 4);
+}
+
+#[test]
+fn edge_ids_and_their_properties_are_read() {
+    let text = "flowchart LR\n    A e1@--> B\n    B e2@-.->|go| C\n    e1@{ animate: true }\n    e2@{ animation: fast }\n";
+    let diagram = crate::parse_mermaid(text).unwrap();
+    assert_eq!(count(&diagram, |e| e.line().is_some()), 2);
+    assert_eq!(count(&diagram, |e| e.line().is_none()), 3);
+    assert_eq!(by_text(&diagram, "go").line().map(|l| l.dashed), Some(true));
+}

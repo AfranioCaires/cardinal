@@ -31,6 +31,61 @@ pub(super) fn id(text: &str) -> (&str, &str) {
     text.split_at(end)
 }
 
+/// Reads the `{ key: value, ... }` properties of a modern `id@{ ... }` declaration at the start of `text`.
+///
+/// Values may be quoted, in which case they may hold commas and braces. Returns the pairs and the text after `}`.
+pub(super) fn props(text: &str) -> Option<(Vec<(String, String)>, &str)> {
+    let inner = text.strip_prefix('{')?;
+    let mut quoted = false;
+    let end = inner.char_indices().find_map(|(i, c)| match c {
+        '"' => {
+            quoted = !quoted;
+            None
+        }
+        '}' if !quoted => Some(i),
+        _ => None,
+    })?;
+    let mut pairs = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let mut fields = Vec::new();
+    for c in inner[..end].chars() {
+        match c {
+            '"' => {
+                in_quotes = !in_quotes;
+                field.push(c);
+            }
+            ',' if !in_quotes => fields.push(std::mem::take(&mut field)),
+            _ => field.push(c),
+        }
+    }
+    fields.push(field);
+    for field in fields {
+        if let Some((key, value)) = field.split_once(':') {
+            pairs.push((key.trim().to_string(), decode(value, false)));
+        }
+    }
+    Some((pairs, &inner[end + 1..]))
+}
+
+/// Index into [`FORMS`] of the bracket form that stands for the modern shape `name`; unknown names read as a rectangle.
+pub(super) fn modern_form(name: &str) -> usize {
+    let open = match name {
+        "rounded" | "event" => "(",
+        "stadium" | "terminal" | "pill" => "([",
+        "fr-rect" | "subproc" | "subprocess" | "subroutine" | "framed-rectangle" => "[[",
+        "cyl" | "cylinder" | "database" | "db" => "[(",
+        "circle" | "circ" | "sm-circ" | "small-circle" | "start" | "f-circ" | "filled-circle"
+        | "fr-circ" | "framed-circle" | "stop" => "((",
+        "dbl-circ" | "double-circle" => "(((",
+        "diam" | "diamond" | "decision" | "question" => "{",
+        "hex" | "hexagon" | "prepare" => "{{",
+        "cloud" => ">",
+        _ => "[",
+    };
+    FORMS.iter().position(|f| f.open == open).unwrap_or(0)
+}
+
 /// Reads a bracketed label at the start of `text`: `(label, form index, rest)`.
 ///
 /// Longer openers win (`((` over `(`); among forms sharing an opener, the closer found first wins. An
@@ -74,6 +129,15 @@ fn closed(inner: &str, close: &str) -> Option<(String, usize)> {
         return None;
     }
     Some((decode(raw, false), at + close.len()))
+}
+
+/// Splits the `id@` that names an edge off the front of its operator, as in `e1@-->`.
+pub(super) fn split_edge_id(input: &str) -> (Option<&str>, &str) {
+    let (name, rest) = id(input);
+    match rest.strip_prefix('@') {
+        Some(after) if !name.is_empty() && !after.starts_with('{') => (Some(name), after),
+        _ => (None, input),
+    }
 }
 
 /// Reads an edge operator, with its `|label|` or `-- label -->` text, at the start of `input`.

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cardinal_i18n::tr;
 
@@ -38,6 +38,8 @@ pub(super) struct Flow {
     pub(super) nodes: Vec<Node>,
     pub(super) edges: Vec<Edge>,
     index: HashMap<String, usize>,
+    /// Ids given to edges (`e1@-->`), whose `e1@{ ... }` property statements are ignored.
+    edge_ids: HashSet<String>,
 }
 
 impl Flow {
@@ -191,6 +193,10 @@ fn statement(
     if IGNORED.contains(&word) {
         return Ok(());
     }
+    let (name, after_name) = lex::id(text);
+    if after_name.starts_with("@{") && flow.edge_ids.contains(name) {
+        return Ok(());
+    }
     match word {
         "subgraph" => {
             let (id, label) = subgraph(text["subgraph".len()..].trim()).ok_or(text.len())?;
@@ -242,7 +248,9 @@ fn chain(text: &str, flow: &mut Flow, parent: Option<String>) -> Result<(), usiz
         if remaining.is_empty() {
             return Ok(());
         }
-        let (op, rest) = lex::op(remaining).ok_or(at(remaining))?;
+        let (edge_id, unnamed) = lex::split_edge_id(remaining);
+        flow.edge_ids.extend(edge_id.map(str::to_string));
+        let (op, rest) = lex::op(unnamed).ok_or(at(remaining))?;
         let (next, rest) = nodes(rest, flow, parent.as_ref()).ok_or(at(rest))?;
         for from in group.iter().filter(|_| !op.invisible) {
             for to in &next {
@@ -273,9 +281,20 @@ fn nodes<'a>(
         if id.is_empty() {
             return None;
         }
-        let (decl, mut rest) = match lex::shape(rest) {
-            Some((label, form, tail)) => (Some((label, form)), tail),
-            None => (None, rest),
+        let (decl, mut rest) = match rest.strip_prefix('@') {
+            Some(after) => {
+                let (pairs, tail) = lex::props(after)?;
+                let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+                let form = get("shape").map_or(0, |name| lex::modern_form(&name));
+                (
+                    Some((get("label").unwrap_or_else(|| id.to_string()), form)),
+                    tail,
+                )
+            }
+            None => match lex::shape(rest) {
+                Some((label, form, tail)) => (Some((label, form)), tail),
+                None => (None, rest),
+            },
         };
         if let Some(class_suffix) = rest.strip_prefix(":::") {
             rest = lex::id(class_suffix).1;
