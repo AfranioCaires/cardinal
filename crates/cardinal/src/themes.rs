@@ -111,6 +111,24 @@ const fn def(id: &'static str, name: &'static str, light: Accent, dark: Accent) 
 
 const CARDINAL: [AccentDef; 7] = [
     def(
+        "cardinal",
+        "Cardinal",
+        acc(0xC41E3A, 0xFFFFFF, 0xFBE8EB, 0xC41E3A, 0xC41E3A),
+        acc(0xFF5C72, 0x2A0A0D, 0x3A1A21, 0xFF5C72, 0xFF5C72),
+    ),
+    def(
+        "violet",
+        "Violet",
+        acc(0x4D41D2, 0xFFFFFF, 0xECEAFB, 0x4D41D2, 0x4D41D2),
+        acc(0x8C82FF, 0x12103A, 0x26224F, 0x8C82FF, 0x8C82FF),
+    ),
+    def(
+        "orange",
+        "Orange",
+        acc(0xF25C05, 0x1A0A00, 0xFDEDE4, 0xB23C0B, 0xF25C05),
+        acc(0xFF7B2E, 0x2E1203, 0x45281A, 0xFF7B2E, 0xFF7B2E),
+    ),
+    def(
         "blue",
         "Blue",
         acc(0x2448D8, 0xFFFFFF, 0xE5EBFD, 0x1F40C8, 0x2448D8),
@@ -123,34 +141,16 @@ const CARDINAL: [AccentDef; 7] = [
         acc(0x818CF8, 0x12103A, 0x27264F, 0xA5B4FC, 0x8F98F9),
     ),
     def(
-        "violet",
-        "Violet",
-        acc(0x7C3AED, 0xFFFFFF, 0xF1E9FE, 0x6D28D9, 0x7C3AED),
-        acc(0xA78BFA, 0x1C0F3D, 0x2E2550, 0xC4B5FD, 0xB197FB),
-    ),
-    def(
         "teal",
         "Teal",
         acc(0x0F766E, 0xFFFFFF, 0xE0F2F0, 0x0D6B64, 0x0F766E),
-        acc(0x2DD4BF, 0x042F2B, 0x133A37, 0x5EEAD4, 0x6F8CFF),
+        acc(0x2DD4BF, 0x042F2B, 0x133A37, 0x5EEAD4, 0x2DD4BF),
     ),
     def(
         "graphite",
         "Graphite",
-        acc(0x2E3440, 0xFFFFFF, 0xE7E9ED, 0x2E3440, 0x2448D8),
-        acc(0xD5D9E0, 0x16181C, 0x2E323A, 0xE7E9ED, 0x6F8CFF),
-    ),
-    def(
-        "cardinal",
-        "Cardinal",
-        acc(0xC41E3A, 0xFFFFFF, 0xFBE8EB, 0xB01A33, 0xC41E3A),
-        acc(0xF2555A, 0x2A0A0D, 0x47212A, 0xFF8A8E, 0xF46368),
-    ),
-    def(
-        "orange",
-        "Orange",
-        acc(0xC2410C, 0xFFFFFF, 0xFDEDE4, 0xB23C0B, 0xC2410C),
-        acc(0xFB8B4C, 0x2E1203, 0x45281A, 0xFDB38A, 0x6F8CFF),
+        acc(0x171717, 0xFFFFFF, 0xEFEFEF, 0x171717, 0x2448D8),
+        acc(0xEDEDED, 0x0A0A0A, 0x2A2A2A, 0xEDEDED, 0x6F8CFF),
     ),
 ];
 
@@ -212,7 +212,7 @@ pub static FAMILIES: [Family; 2] = [
         name: "Cardinal",
         light: Tokens::light,
         dark: Tokens::dark,
-        wash: [0.08, 0.12],
+        wash: [0.08, 0.14],
         accents: &CARDINAL,
     },
     Family {

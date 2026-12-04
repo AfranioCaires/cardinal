@@ -101,6 +101,15 @@ fn main() {
                 include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
                     .as_slice()
                     .into(),
+                include_bytes!("../assets/fonts/Geist-Regular.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
+                    .as_slice()
+                    .into(),
                 render::CODE_FONT_DATA.into(),
             ];
             if let Err(error) = cx.text_system().add_fonts(fonts) {
@@ -130,6 +139,15 @@ fn main() {
                     .as_slice()
                     .into(),
                 include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Geist-Regular.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
+                    .as_slice()
+                    .into(),
+                include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
                     .as_slice()
                     .into(),
                 render::CODE_FONT_DATA.into(),

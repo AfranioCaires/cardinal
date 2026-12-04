@@ -88,7 +88,8 @@ impl Workspace {
                             .gap(px(8.0))
                             .child(
                                 div()
-                                    .text_size(px(20.0))
+                                    .text_size(px(28.0))
+                                    .font_family(crate::theme::DISPLAY_FONT)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(NAME),
                             )

@@ -125,8 +125,8 @@ fn avatar(tokens: &Tokens, name: &str, size: f32) -> impl IntoElement {
 fn card_shadow(tokens: &Tokens) -> Vec<gpui::BoxShadow> {
     vec![gpui::BoxShadow {
         color: tokens.shadow,
-        offset: gpui::point(px(0.0), px(6.0)),
-        blur_radius: px(18.0),
+        offset: gpui::point(px(0.0), px(2.0)),
+        blur_radius: px(6.0),
         spread_radius: px(0.0),
         inset: false,
     }]

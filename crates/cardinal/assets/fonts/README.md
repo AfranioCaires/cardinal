@@ -7,6 +7,9 @@ Fonts for the web build (a browser canvas has no system fonts), plus the hand-dr
   family still resolves.
 - `FiraMono-Medium.ttf`: Fira Mono (SIL OFL 1.1, `FiraMono-LICENSE.txt`),
   subset to Latin.
+- `Geist-Regular.ttf`, `Geist-SemiBold.ttf`: Geist by Vercel (SIL OFL 1.1, `Geist-OFL.txt`), the face of titles from 28 px up.
+- `FragmentMono-Regular.ttf`: Fragment Mono (SIL OFL 1.1, `FragmentMono-OFL.txt`), the family of data, values, code and
+  identifiers in the interface.
 - `Excalifont-Regular.ttf`: Excalifont by Excalidraw (SIL OFL 1.1, `Excalifont-OFL.txt`), the font of hand-drawn
   diagrams, converted from the WOFF2 Excalidraw serves. Registered on desktop and web and loaded for PNG/PDF export.
   Virgil, Excalidraw's older font, is not shipped: its license is freeware for personal use only, so scenes that

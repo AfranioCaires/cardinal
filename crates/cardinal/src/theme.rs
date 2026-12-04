@@ -73,18 +73,12 @@ pub struct Tokens {
     pub shadow: Hsla,
 }
 
-#[cfg(target_os = "windows")]
-const MONO: &str = "Cascadia Mono";
-#[cfg(target_os = "macos")]
-const MONO: &str = "Menlo";
-#[cfg(target_family = "wasm")]
-const MONO: &str = "Fira Mono";
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_family = "wasm")))]
-const MONO: &str = "DejaVu Sans Mono";
 /// Family used for interface text: Inter, bundled on every platform (DESIGN.md, Brand).
 pub const UI_FONT: &str = "Inter";
-/// Monospace family for code, SQL and key hints.
-pub const MONO_FONT: &str = MONO;
+/// Family for titles from 28 px up: Geist, bundled on every platform (DESIGN.md, Brand).
+pub const DISPLAY_FONT: &str = "Geist";
+/// Monospace family for data, values, code and identifiers: Fragment Mono, bundled on every platform.
+pub const MONO_FONT: &str = "Fragment Mono";
 
 /// Base interface text size, in pixels.
 pub const UI_SIZE: f32 = 13.0;
@@ -178,37 +172,37 @@ impl Tokens {
         self
     }
 
-    /// Default light palette. Image and PDF exports always use it, whatever the UI theme.
+    /// Default light palette (DESIGN.md: pure greys, no tint). Image and PDF exports always use it, whatever the UI theme.
     pub fn light() -> Self {
         Self {
             dark: false,
-            chrome: c(0xECEEF2),
-            panel: c(0xF6F7F9),
+            chrome: c(0xFAFAFA),
+            panel: c(0xFFFFFF),
             raised: c(0xFFFFFF),
-            hover: a(0x1A2233, 0.06),
-            hairline: c(0xDCE0E7),
-            hairline_strong: c(0xC5CBD6),
-            text: c(0x171A21),
-            text_muted: c(0x535B69),
-            text_faint: c(0x687080),
-            accent: c(0x2448D8),
-            accent_hover: c(0x1C3CBF),
-            accent_text: c(0x1F40C8),
+            hover: a(0x000000, 0.05),
+            hairline: c(0xEAEAEA),
+            hairline_strong: c(0xD4D4D4),
+            text: c(0x0A0A0A),
+            text_muted: c(0x5C5C5C),
+            text_faint: c(0x6B6B6B),
+            accent: c(0xC41E3A),
+            accent_hover: c(0xA81832),
+            accent_text: c(0xC41E3A),
             on_accent: c(0xFFFFFF),
-            accent_wash: c(0xE5EBFD),
-            danger: c(0xB8322A),
-            danger_wash: c(0xFBECEA),
-            warning: c(0x8A5A00),
+            accent_wash: c(0xFBE8EB),
+            danger: c(0xC2410C),
+            danger_wash: c(0xFDF0E9),
+            warning: c(0x7A6200),
             success: c(0x1D7046),
             sheet: c(0xFFFFFF),
-            grid: c(0xD3D8E1),
-            ink: c(0x15171C),
-            ink_muted: c(0x5C6370),
+            grid: c(0xE5E5E5),
+            ink: c(0x0A0A0A),
+            ink_muted: c(0x5C5C5C),
             shape_fill: c(0xFFFFFF),
-            header_fill: c(0xF1F3F7),
-            selection: c(0x2448D8),
-            selection_wash: a(0x2448D8, 0.08),
-            shadow: gpui::hsla(222.0 / 360.0, 0.25, 0.12, 0.16),
+            header_fill: c(0xF5F5F5),
+            selection: c(0xC41E3A),
+            selection_wash: a(0xC41E3A, 0.08),
+            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.05),
         }
     }
 
@@ -223,8 +217,8 @@ impl Tokens {
             hairline: c(0xE2DBC4),
             hairline_strong: c(0xD0C8AE),
             text: c(0x073642),
-            text_muted: c(0x586E75),
-            text_faint: c(0x6F8289),
+            text_muted: c(0x4E656D),
+            text_faint: c(0x536970),
             accent: c(0x268BD2),
             accent_hover: c(0x1F7ABD),
             accent_text: c(0x1D6FA8),
@@ -257,8 +251,8 @@ impl Tokens {
             hairline: c(0x0B3B47),
             hairline_strong: c(0x184B57),
             text: c(0xA6B3B3),
-            text_muted: c(0x8A9A9B),
-            text_faint: c(0x6E8287),
+            text_muted: c(0x96A6A7),
+            text_faint: c(0x8FA5A9),
             accent: c(0x268BD2),
             accent_hover: c(0x3B9BE0),
             accent_text: c(0x4FA7E4),
@@ -280,37 +274,37 @@ impl Tokens {
         }
     }
 
-    /// Default dark palette, used when the resolved theme is dark and no other palette is chosen.
+    /// Default dark palette (DESIGN.md: pure greys, no tint), used when the resolved theme is dark and no other palette is chosen.
     pub fn dark() -> Self {
         Self {
             dark: true,
-            chrome: c(0x16181C),
-            panel: c(0x1B1E23),
-            raised: c(0x23272E),
-            hover: a(0xE8ECF4, 0.06),
-            hairline: c(0x2C3038),
-            hairline_strong: c(0x3A3F49),
-            text: c(0xE7E9ED),
-            text_muted: c(0xA3A9B4),
-            text_faint: c(0x8A919E),
-            accent: c(0x5B7CFF),
-            accent_hover: c(0x7390FF),
-            accent_text: c(0x8EA5FF),
-            on_accent: c(0x0B1030),
-            accent_wash: c(0x222C4F),
-            danger: c(0xF07167),
-            danger_wash: c(0x3A2022),
-            warning: c(0xE0B252),
+            chrome: c(0x0A0A0A),
+            panel: c(0x111111),
+            raised: c(0x171717),
+            hover: a(0xFFFFFF, 0.07),
+            hairline: c(0x222222),
+            hairline_strong: c(0x333333),
+            text: c(0xEDEDED),
+            text_muted: c(0xA1A1A1),
+            text_faint: c(0x8F8F8F),
+            accent: c(0xFF5C72),
+            accent_hover: c(0xFF7A8C),
+            accent_text: c(0xFF5C72),
+            on_accent: c(0x2A0A0D),
+            accent_wash: c(0x3A1A21),
+            danger: c(0xFF7A45),
+            danger_wash: c(0x2E1A12),
+            warning: c(0xE2BE45),
             success: c(0x5DCB8E),
-            sheet: c(0x111316),
-            grid: c(0x2A2E35),
-            ink: c(0xE9EBEF),
-            ink_muted: c(0x9AA1AD),
-            shape_fill: c(0x17191D),
-            header_fill: c(0x1E2126),
-            selection: c(0x6F8CFF),
-            selection_wash: a(0x6F8CFF, 0.12),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.5),
+            sheet: c(0x0A0A0A),
+            grid: c(0x262626),
+            ink: c(0xEDEDED),
+            ink_muted: c(0xA1A1A1),
+            shape_fill: c(0x111111),
+            header_fill: c(0x171717),
+            selection: c(0xFF5C72),
+            selection_wash: a(0xFF5C72, 0.14),
+            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.4),
         }
     }
 }
@@ -516,6 +510,102 @@ mod tests {
                 .danger,
             Tokens::light().danger
         );
+    }
+
+    #[test]
+    fn text_meets_aa_on_its_surfaces_in_every_family() {
+        for family in &crate::themes::FAMILIES {
+            for dark in [false, true] {
+                let tokens = family.neutrals(dark);
+                for (what, text, surfaces) in [
+                    (
+                        "text",
+                        tokens.text,
+                        [tokens.chrome, tokens.panel, tokens.raised, tokens.sheet],
+                    ),
+                    (
+                        "muted",
+                        tokens.text_muted,
+                        [tokens.chrome, tokens.panel, tokens.raised, tokens.sheet],
+                    ),
+                    (
+                        "ink",
+                        tokens.ink,
+                        [
+                            tokens.sheet,
+                            tokens.shape_fill,
+                            tokens.header_fill,
+                            tokens.sheet,
+                        ],
+                    ),
+                ] {
+                    for surface in surfaces {
+                        let contrast = ratio(text, surface);
+                        assert!(
+                            contrast >= palette::AA,
+                            "{} dark={dark} {what}: {contrast:.2}",
+                            family.id
+                        );
+                    }
+                }
+                for surface in [tokens.panel, tokens.raised] {
+                    let contrast = ratio(tokens.text_faint, surface);
+                    assert!(
+                        contrast >= palette::AA,
+                        "{} dark={dark} faint: {contrast:.2}",
+                        family.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn default_family_carries_the_design_md_identity() {
+        let light = crate::themes::Appearance {
+            mode: crate::themes::Mode::Light,
+            ..Default::default()
+        }
+        .resolve(false);
+        let dark = crate::themes::Appearance::default().resolve(true);
+        assert_eq!(
+            [
+                light.panel,
+                light.chrome,
+                light.hairline,
+                light.accent,
+                light.danger,
+                light.warning
+            ],
+            [
+                rgb(0xFFFFFF),
+                rgb(0xFAFAFA),
+                rgb(0xEAEAEA),
+                rgb(0xC41E3A),
+                rgb(0xC2410C),
+                rgb(0x7A6200)
+            ]
+        );
+        assert_eq!(
+            [
+                dark.chrome,
+                dark.panel,
+                dark.hairline,
+                dark.accent,
+                dark.danger,
+                dark.warning
+            ],
+            [
+                rgb(0x0A0A0A),
+                rgb(0x111111),
+                rgb(0x222222),
+                rgb(0xFF5C72),
+                rgb(0xFF7A45),
+                rgb(0xE2BE45)
+            ]
+        );
+        assert_eq!(MONO_FONT, "Fragment Mono");
+        assert_eq!(DISPLAY_FONT, "Geist");
     }
 
     fn kit_theme(tokens: &Tokens) -> Theme {
