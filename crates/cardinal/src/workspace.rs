@@ -206,8 +206,6 @@ pub struct Workspace {
     pub sql_migration: bool,
     pub sql_target_menu: bool,
     pub sql_problems_open: Option<bool>,
-    /// Side-panel resize in progress, as `(pointer x, width)` at the start of the drag.
-    pub side_drag: Option<(f32, f32)>,
     pub minimap_menu: bool,
     /// A drag that started on the minimap is moving the view. Drags that start on the canvas (a selection band,
     /// a move) and pass over the minimap leave the view alone.
@@ -301,33 +299,34 @@ impl Render for Workspace {
             Screen::Review => self.render_review(&tokens, window, cx).into_any_element(),
             Screen::Compare => self.render_compare(&tokens, window, cx).into_any_element(),
             Screen::Start => self.render_start(&tokens, cx).into_any_element(),
-            Screen::Editor => div()
-                .relative()
-                .flex()
-                .flex_1()
-                .min_h(px(0.0))
-                .child(self.render_rail(&tokens, cx))
-                .children(self.render_drawer(&tokens, cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .child(self.render_model_bar(&tokens, cx))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_h(px(0.0))
-                                .relative()
-                                .flex()
-                                .child(self.render_canvas(&tokens, window, cx))
-                                .children(self.render_find(&tokens, cx)),
-                        ),
-                )
-                .child(self.render_side(&tokens, window, cx))
-                .into_any_element(),
+            Screen::Editor => {
+                let canvas = div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(self.render_model_bar(&tokens, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .relative()
+                            .flex()
+                            .child(self.render_canvas(&tokens, window, cx))
+                            .children(self.render_find(&tokens, cx)),
+                    )
+                    .into_any_element();
+                div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .child(self.render_rail(&tokens, cx))
+                    .children(self.render_drawer(&tokens, cx))
+                    .children(self.render_side(canvas, &tokens, window, cx))
+                    .into_any_element()
+            }
         };
         // Shortcuts are dispatched before key handlers: they are switched off while a modal is open so focus stays inside it.
         let modal = self.about
@@ -379,9 +378,6 @@ impl Render for Workspace {
             })
             .when(self.connect.is_some(), |d| {
                 d.child(self.render_connect(&tokens, cx))
-            })
-            .when(self.side_drag.is_some(), |d| {
-                d.child(self.render_side_drag(window, cx))
             })
             .when(self.app_menu.is_some(), |d| {
                 d.child(self.render_app_menu(&tokens, cx))
@@ -480,7 +476,6 @@ impl Workspace {
             export_prefs: Default::default(),
             export_dialog: None,
             connect: None,
-            side_drag: None,
             drawer: None,
             my_templates: crate::templates::mine::load(),
             gallery_open: false,

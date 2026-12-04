@@ -814,6 +814,7 @@ dependencies = [
  "cardinal-uml",
  "chrono",
  "dirs 6.0.0",
+ "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",

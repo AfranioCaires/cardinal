@@ -30,6 +30,8 @@ gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", default-features = false, features = ["wayland", "x11"] }
 gpui-component = "=0.12.0"
 gpui-kit-assets = "=0.12.0"
+# The kit builds on it; its roving-focus `Toolbar` has the vertical axis the side rail needs, which the kit's own does not.
+gpui-base = { version = "=0.12.0", default-features = false }
 rfd = "0.15"
 resvg = "=0.45.1"
 base64 = "=0.22.1"

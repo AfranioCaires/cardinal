@@ -1,14 +1,20 @@
 //! The right-hand side panel, which holds properties and analysis only: icon rail on the outer edge, resizing and the per-panel state in [`Panes`].
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
-//! The width is stored in the user settings under `side_panel` and clamped while dragging. While a drag is in progress `render_side_drag` covers the window to keep receiving mouse events.
+//! The width is stored in the user settings under `side_panel`. A wide window resizes the area with the kit's panel group; a narrow one floats it over the canvas with a standalone kit resize handle.
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, CursorStyle, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, SharedString, Styled, Window,
+    div, prelude::*, px, AnyElement, Axis, Context, DragMoveEvent, Empty, IntoElement, MouseButton,
+    SharedString, Styled, Window,
 };
+use gpui_base::Toolbar;
+use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::{EditorState, InputEvent, TextareaState};
+use gpui_component::resizable::{
+    h_resizable, resizable_panel, resize_handle, HandleEdge, ResizablePanelGroup,
+};
+use gpui_component::{Icon, Selectable, Sizable, Size};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -18,6 +24,8 @@ use crate::workspace::Workspace;
 const RAIL_W: f32 = 40.0;
 const BODY_W: f32 = 320.0;
 const MIN_W: f32 = 260.0 + RAIL_W;
+/// Narrowest the canvas gets beside the side area.
+const CANVAS_MIN_W: f32 = 420.0;
 /// Canvas left visible beside the side area when it floats over a narrow window.
 const FLOAT_MARGIN: f32 = 48.0;
 
@@ -76,37 +84,6 @@ impl Workspace {
             .unwrap_or(DEFAULT_W)
     }
 
-    /// Full-window overlay that tracks a width drag, clamping the panel between 260 px (plus the rail) and the window width minus 420 px.
-    /// The width is saved when the button is released.
-    pub fn render_side_drag(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let max = (f32::from(window.viewport_size().width) - 420.0).max(MIN_W);
-        div()
-            .id("side-drag")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .occlude()
-            .cursor(CursorStyle::ResizeLeftRight)
-            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
-                let Some((x0, w0)) = this.side_drag else {
-                    return;
-                };
-                let w = (w0 + x0 - f32::from(ev.position.x)).clamp(MIN_W, max);
-                this.settings.side_widths.insert(WIDTH_KEY.into(), w);
-                cx.notify();
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.side_drag = None;
-                    this.settings.save();
-                    cx.notify();
-                }),
-            )
-            .into_any_element()
-    }
-
     /// The panel actually shown: the selected [`Side`] if it fits the active diagram kind, else the inspector.
     pub fn shown_side(&self) -> Side {
         let kind = self
@@ -119,15 +96,17 @@ impl Workspace {
         }
     }
 
-    /// Renders the side area with its icon rail and the active panel, or only a reopen button when it is hidden.
+    /// Lays out `canvas` beside the side area: the area resizes with the kit's panel group and keeps its width in the settings.
+    /// A narrow window floats the area over the canvas, and a hidden one leaves only a reopen button.
     pub fn render_side(
         &mut self,
+        canvas: AnyElement,
         tokens: &Tokens,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Vec<AnyElement> {
         if self.settings.side_hidden {
-            return div()
+            let reopen = div()
                 .absolute()
                 .top_0()
                 .right_0()
@@ -144,7 +123,102 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
                 .into_any_element();
+            return vec![canvas, reopen];
         }
+        let inner = self.render_side_inner(tokens, window, cx);
+        let width = self.side_width();
+        let viewport = f32::from(window.viewport_size().width);
+        if self.narrow.get() {
+            let width = width.min(viewport - self.rail_width() - FLOAT_MARGIN);
+            let handle =
+                resize_handle::<NarrowResize, NarrowResize>("side-resize", Axis::Horizontal)
+                    .inside(HandleEdge::Leading)
+                    .on_drag(NarrowResize, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                    .on_drag_move(cx.listener(
+                        move |this, event: &DragMoveEvent<NarrowResize>, window, cx| {
+                            let width = f32::from(window.viewport_size().width)
+                                - f32::from(event.event.position.x);
+                            let max =
+                                (f32::from(window.viewport_size().width) - FLOAT_MARGIN).max(MIN_W);
+                            this.settings
+                                .side_widths
+                                .insert(WIDTH_KEY.into(), width.clamp(MIN_W, max));
+                            cx.notify();
+                        },
+                    ))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.settings.save()),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.settings.save()),
+                    );
+            let floating = div()
+                .absolute()
+                .top_0()
+                .right_0()
+                .bottom_0()
+                .w(px(width))
+                .flex()
+                .border_l_1()
+                .border_color(tokens.hairline)
+                .shadow(vec![gpui::BoxShadow {
+                    color: tokens.shadow,
+                    offset: gpui::point(px(-6.0), px(0.0)),
+                    blur_radius: px(24.0),
+                    spread_radius: px(0.0),
+                    inset: false,
+                }])
+                .child(inner)
+                .child(handle)
+                .into_any_element();
+            return vec![canvas, floating];
+        }
+        let max = (viewport - CANVAS_MIN_W).max(MIN_W);
+        let workspace = cx.entity().downgrade();
+        let split: ResizablePanelGroup = h_resizable("side-split")
+            .on_resize(move |state, _, cx| {
+                let Some(width) = state.read(cx).sizes().get(1).copied() else {
+                    return;
+                };
+                if let Some(workspace) = workspace.upgrade() {
+                    workspace.update(cx, |this, cx| {
+                        this.settings
+                            .side_widths
+                            .insert(WIDTH_KEY.into(), f32::from(width));
+                        this.settings.save();
+                        cx.notify();
+                    });
+                }
+            })
+            .child(
+                resizable_panel()
+                    .size_range(px(CANVAS_MIN_W)..gpui::Pixels::MAX)
+                    .child(canvas),
+            )
+            .child(
+                resizable_panel()
+                    .size(px(width))
+                    .size_range(px(MIN_W)..px(max))
+                    .fixed()
+                    .child(inner),
+            );
+        vec![div()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .child(split)
+            .into_any_element()]
+    }
+
+    /// The side area's content: the active panel with its header, and the icon rail on the outer edge.
+    fn render_side_inner(
+        &mut self,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let kind = self
             .doc()
             .map_or(DiagramKind::Conceptual, |d| d.diagram.kind);
@@ -173,10 +247,8 @@ impl Workspace {
                     })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
             );
-        let accent = tokens.accent;
-        let mut rail = div()
-            .id("side-rail")
-            .tab_group()
+        let rail = Toolbar::new("side-rail")
+            .axis(Axis::Vertical)
             .w(px(RAIL_W))
             .flex_none()
             .h_full()
@@ -186,50 +258,25 @@ impl Workspace {
             .gap(px(2.0))
             .py(px(4.0))
             .border_l_1()
-            .border_color(tokens.hairline);
-        let always_ring = self.settings.accessibility.focus_ring;
-        for (index, side) in kind.side_panels().enumerate() {
-            let label = label(side);
-            rail = rail.child(
-                ui::icon_button(
-                    tokens,
-                    SharedString::from(format!("side-{side:?}")),
-                    icon(side),
-                    side == shown,
-                )
-                .tab_index(index as isize)
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .focus_visible(move |style| style.border_color(accent))
-                .when(always_ring, |button| {
-                    button.focus(move |style| style.border_color(accent))
-                })
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.side = side;
-                    cx.notify();
-                })),
-            );
-        }
-        let width = self.side_width();
-        let hairline = tokens.hairline_strong;
-        let handle = div()
-            .id("side-resize")
-            .absolute()
-            .left(px(-3.0))
-            .top_0()
-            .bottom_0()
-            .w(px(6.0))
-            .cursor(CursorStyle::ResizeLeftRight)
-            .hover(move |s| s.bg(hairline))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
-                    this.side_drag = Some((f32::from(ev.position.x), width));
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            );
+            .border_color(tokens.hairline)
+            .children(kind.side_panels().map(|side| {
+                Button::new(SharedString::from(format!("side-{side:?}")))
+                    .ghost()
+                    .with_size(Size::Size(px(20.0)))
+                    .size(px(28.0))
+                    .icon(Icon::new(icon(side)))
+                    .selected(side == shown)
+                    .when(side == shown, |button| {
+                        button.bg(tokens.accent_wash).text_color(tokens.accent_text)
+                    })
+                    .toggled(side == shown)
+                    .tooltip(label(side))
+                    .accessibility_label(label(side))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.side = side;
+                        cx.notify();
+                    }))
+            }));
         let body = match shown {
             Side::Inspector => self.render_inspector(tokens, window, cx).into_any_element(),
             Side::Check => self.render_check(tokens, cx).into_any_element(),
@@ -238,34 +285,10 @@ impl Workspace {
             Side::Comments => self.render_comments(tokens, window, cx).into_any_element(),
             Side::Layers => self.render_layers(tokens, cx).into_any_element(),
         };
-        let narrow = self.narrow.get();
-        let width = if narrow {
-            width.min(f32::from(window.viewport_size().width) - self.rail_width() - FLOAT_MARGIN)
-        } else {
-            width
-        };
         div()
-            .when(!narrow, |d| d.relative())
-            .when(narrow, |d| {
-                d.absolute()
-                    .top_0()
-                    .right_0()
-                    .bottom_0()
-                    .shadow(vec![gpui::BoxShadow {
-                        color: tokens.shadow,
-                        offset: gpui::point(px(-6.0), px(0.0)),
-                        blur_radius: px(24.0),
-                        spread_radius: px(0.0),
-                        inset: false,
-                    }])
-            })
-            .w(px(width))
-            .flex_none()
-            .h_full()
+            .size_full()
             .flex()
             .bg(tokens.panel)
-            .border_l_1()
-            .border_color(tokens.hairline)
             .child(
                 div()
                     .flex_1()
@@ -277,8 +300,17 @@ impl Workspace {
                     .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body)),
             )
             .child(rail)
-            .child(handle)
             .into_any_element()
+    }
+}
+
+/// Payload of the drag that resizes a floating side area.
+#[derive(Clone)]
+struct NarrowResize;
+
+impl gpui::Render for NarrowResize {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
     }
 }
 

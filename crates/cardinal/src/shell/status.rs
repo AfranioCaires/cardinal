@@ -1,9 +1,13 @@
-//! The status bar: diagram kind, imported-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`.
+//! The status bar on the kit's `StatusBar`: diagram kind, imported-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`, which a `LiveRegion` announces to screen readers.
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
 
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::live_region::LiveRegion;
+use gpui_component::status_bar::StatusBar;
+use gpui_component::{Icon, Sizable};
 
 use crate::theme::{self, Tokens, STATUS_H};
 
@@ -81,46 +85,46 @@ impl Workspace {
                 );
             }
         }
-        if let Some((msg, tone, at)) = &self.status {
-            if at.elapsed() < Duration::from_secs(8) || *tone == Tone::Error {
-                let col = match tone {
-                    Tone::Error => tokens.danger,
-                    Tone::Ok => tokens.success,
-                    Tone::Info => tokens.text,
-                };
-                left = left.child(
-                    div()
-                        .min_w(px(0.0))
-                        .text_color(col)
-                        .truncate()
-                        .child(SharedString::from(msg.clone())),
-                );
-            }
-        }
+        let shown = self
+            .status
+            .as_ref()
+            .filter(|(_, tone, at)| at.elapsed() < Duration::from_secs(8) || *tone == Tone::Error);
+        let (message, tone) = shown.map_or((String::new(), Tone::Info), |(msg, tone, _)| {
+            (msg.clone(), *tone)
+        });
+        let tone_color = match tone {
+            Tone::Error => tokens.danger,
+            Tone::Ok => tokens.success,
+            Tone::Info => tokens.text,
+        };
+        let announcement = LiveRegion::new("status-message", message.clone())
+            .min_w(px(0.0))
+            .text_color(tone_color)
+            .truncate()
+            .when(message.is_empty(), |region| region.absolute());
+        left = left.child(if tone == Tone::Error {
+            announcement.assertive()
+        } else {
+            announcement
+        });
         #[cfg(not(target_family = "wasm"))]
         if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
-            let hov = tokens.hover;
             let action = |id: &'static str, label: String| {
-                div()
-                    .id(id)
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .px(px(6.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
+                Button::new(id)
+                    .ghost()
+                    .xsmall()
+                    .compact()
                     .text_color(tokens.accent_text)
-                    .child(SharedString::from(label))
+                    .label(label)
             };
             left = left
                 .child(
-                    div()
-                        .id("disk-conflicts")
-                        .flex_none()
-                        .whitespace_nowrap()
-                        .cursor_pointer()
+                    Button::new("disk-conflicts")
+                        .ghost()
+                        .xsmall()
+                        .compact()
                         .text_color(tokens.warning)
-                        .child(SharedString::from(tr_n!("workspace.disk_conflicts", count)))
+                        .label(tr_n!("workspace.disk_conflicts", count))
                         .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
                 )
                 .child(
@@ -157,77 +161,55 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(tr_n!("shell.elements", count))),
             );
-            let hov = tokens.hover;
             let snap_on = !self.settings.snap_off;
-            right = right.child(
-                div()
-                    .id("snap")
-                    .h(px(18.0))
-                    .px(px(6.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
-                    .text_color(if snap_on {
-                        tokens.accent_text
-                    } else {
-                        tokens.text_muted
-                    })
-                    .child(crate::ui::icon(
-                        gpui_kit_assets::IconName::Magnet,
-                        if snap_on {
+            right = right
+                .child(
+                    Button::new("snap")
+                        .ghost()
+                        .xsmall()
+                        .compact()
+                        .text_color(if snap_on {
                             tokens.accent_text
                         } else {
-                            tokens.text_faint
-                        },
-                        12.0,
-                    ))
-                    .child(if snap_on {
-                        tr!("shell.snap_on")
-                    } else {
-                        tr!("shell.snap_off")
-                    })
-                    .tooltip(move |w, cx| {
-                        gpui_component::tooltip::Tooltip::new(if snap_on {
+                            tokens.text_muted
+                        })
+                        .icon(Icon::new(gpui_kit_assets::IconName::Magnet).size(px(12.0)))
+                        .label(if snap_on {
+                            tr!("shell.snap_on")
+                        } else {
+                            tr!("shell.snap_off")
+                        })
+                        .toggled(snap_on)
+                        .tooltip(if snap_on {
                             tr!("shell.snap_on_tip")
                         } else {
                             tr!("shell.snap_off_tip")
                         })
-                        .build(w, cx)
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx))),
-            );
-            right = right.child(
-                div()
-                    .id("zoom")
-                    .px(px(6.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hov))
-                    .font_family(theme::MONO_FONT)
-                    .text_color(tokens.text)
-                    .tooltip(|w, cx| {
-                        gpui_component::tooltip::Tooltip::new(tr!("shell.fit_tip")).build(w, cx)
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_fit(cx)))
-                    .child(SharedString::from(format!("{:.0}%", doc.zoom * 100.0))),
-            );
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx))),
+                )
+                .child(
+                    Button::new("zoom")
+                        .ghost()
+                        .xsmall()
+                        .compact()
+                        .font_family(theme::MONO_FONT)
+                        .text_color(tokens.text)
+                        .label(format!("{:.0}%", doc.zoom * 100.0))
+                        .tooltip(tr!("shell.fit_tip"))
+                        .on_click(cx.listener(|this, _, _, cx| this.zoom_fit(cx))),
+                );
         }
-        div()
+        StatusBar::new()
             .h(px(STATUS_H))
             .flex_none()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(12.0))
             .px(px(10.0))
-            .bg(tokens.chrome)
-            .border_t_1()
-            .border_color(tokens.hairline)
+            .py(px(0.0))
+            .gap(px(12.0))
             .text_size(px(11.5))
-            .child(left)
-            .child(right)
+            .text_color(tokens.text_muted)
+            .bg(tokens.chrome)
+            .border_color(tokens.hairline)
+            .left(left)
+            .right(right)
     }
 }

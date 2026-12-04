@@ -9,6 +9,8 @@ use gpui::{
     div, prelude::*, px, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     Window,
 };
+use gpui_component::tab::{Tab, TabBar};
+use gpui_component::Sizable;
 
 use crate::theme::Tokens;
 use crate::ui;
@@ -98,8 +100,64 @@ impl Workspace {
             .iter()
             .map(|l| l.to.clone())
             .collect();
-        let hov = tokens.hover;
         let side_hidden = self.settings.side_hidden;
+        let ids: Vec<ModelId> = models.iter().map(|(id, _, _)| id.clone()).collect();
+        let selected = ids.iter().position(|id| *id == active);
+        let tabs = TabBar::new("model-tabs")
+            .segmented()
+            .small()
+            .when_some(selected, |bar, index| bar.selected_index(index))
+            .on_click(cx.listener(move |this, index: &usize, _, cx| {
+                if let Some(id) = ids.get(*index) {
+                    this.switch_model(&id.clone(), cx);
+                }
+            }))
+            .children(models.into_iter().map(|(id, kind, name)| {
+                let is_active = id == active;
+                let is_linked = linked.contains(&id);
+                Tab::new().aria_label(name.clone()).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(if is_active {
+                                    tokens.accent_text
+                                } else {
+                                    tokens.text_faint
+                                })
+                                .child((crate::kinds::ui(kind).chip)()),
+                        )
+                        .child(
+                            div()
+                                .min_w(px(0.0))
+                                .max_w(px(180.0))
+                                .text_size(px(12.0))
+                                .truncate()
+                                .child(SharedString::from(name)),
+                        )
+                        .when(is_linked, |row| {
+                            row.child(
+                                div()
+                                    .id(SharedString::from(format!("model-link-{}", id.0)))
+                                    .tooltip(|w, cx| {
+                                        gpui_component::tooltip::Tooltip::new(tr!(
+                                            "shell.model_linked_tip"
+                                        ))
+                                        .build(w, cx)
+                                    })
+                                    .child(ui::icon(
+                                        gpui_kit_assets::IconName::Network,
+                                        tokens.text_faint,
+                                        11.0,
+                                    )),
+                            )
+                        }),
+                )
+            }));
         let mut bar = div()
             .id("model-bar")
             .h(px(32.0))
@@ -112,70 +170,8 @@ impl Workspace {
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)
-            .overflow_x_scroll();
-        for (id, kind, name) in models {
-            let is_active = id == active;
-            let is_linked = linked.contains(&id);
-            let target = id.clone();
-            bar = bar.child(
-                div()
-                    .id(SharedString::from(format!("model-{}", id.0)))
-                    .flex_none()
-                    .max_w(px(200.0))
-                    .h(px(24.0))
-                    .px(px(8.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .rounded(px(4.0))
-                    .cursor_pointer()
-                    .when(is_active, |d| {
-                        d.bg(tokens.panel).border_1().border_color(tokens.hairline)
-                    })
-                    .when(!is_active, |d| d.hover(move |s| s.bg(hov)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.switch_model(&target, cx)))
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if is_active {
-                                tokens.accent_text
-                            } else {
-                                tokens.text_faint
-                            })
-                            .child((crate::kinds::ui(kind).chip)()),
-                    )
-                    .child(
-                        div()
-                            .min_w(px(0.0))
-                            .text_size(px(12.0))
-                            .truncate()
-                            .text_color(if is_active {
-                                tokens.text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .child(SharedString::from(name)),
-                    )
-                    .when(is_linked, |d| {
-                        d.child(
-                            div()
-                                .id(SharedString::from(format!("model-link-{}", id.0)))
-                                .tooltip(|w, cx| {
-                                    gpui_component::tooltip::Tooltip::new(tr!(
-                                        "shell.model_linked_tip"
-                                    ))
-                                    .build(w, cx)
-                                })
-                                .child(ui::icon(
-                                    gpui_kit_assets::IconName::Network,
-                                    tokens.text_faint,
-                                    11.0,
-                                )),
-                        )
-                    }),
-            );
-        }
+            .overflow_x_hidden()
+            .child(div().min_w(px(0.0)).flex_shrink(1.0).child(tabs));
         bar = bar.when(several, |b| {
             b.child(
                 ui::icon_button(tokens, "model-add", gpui_kit_assets::IconName::Plus, false)
