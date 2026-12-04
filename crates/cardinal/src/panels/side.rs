@@ -187,6 +187,7 @@ impl Workspace {
             .py(px(4.0))
             .border_l_1()
             .border_color(tokens.hairline);
+        let always_ring = self.settings.accessibility.focus_ring;
         for (index, side) in kind.side_panels().enumerate() {
             let label = label(side);
             rail = rail.child(
@@ -200,6 +201,9 @@ impl Workspace {
                 .border_1()
                 .border_color(gpui::transparent_black())
                 .focus_visible(move |style| style.border_color(accent))
+                .when(always_ring, |button| {
+                    button.focus(move |style| style.border_color(accent))
+                })
                 .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.side = side;

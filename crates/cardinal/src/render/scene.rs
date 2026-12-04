@@ -189,6 +189,10 @@ pub struct Paint<'a> {
     pub dim_others: bool,
     /// Keeps highlighted elements in their normal colors instead of recoloring them with the accent.
     pub keep_ink: bool,
+    /// Multiplier of every line width. Only the live canvas sets it; exports and thumbnails keep 1.
+    pub stroke_scale: f32,
+    /// Remaps the colors of the drawing to a set that stays apart in this colour vision.
+    pub vision: cardinal_core::palette::ColorVision,
 }
 
 /// Highlights nothing, shared by every [`Paint::plain`].
@@ -203,7 +207,16 @@ impl<'a> Paint<'a> {
             highlight: &NO_HIGHLIGHT,
             dim_others: false,
             keep_ink: false,
+            stroke_scale: 1.0,
+            vision: cardinal_core::palette::ColorVision::Standard,
         }
+    }
+
+    /// Draws for the screen: lines `scale` times as wide and colors remapped for `vision`.
+    pub fn for_screen(mut self, scale: f32, vision: cardinal_core::palette::ColorVision) -> Self {
+        self.stroke_scale = scale;
+        self.vision = vision;
+        self
     }
 }
 
@@ -590,7 +603,55 @@ impl Ctx<'_> {
 ///
 /// Routes of links are computed once and shared for the whole call through `cardinal_core::route::with_routes`.
 pub fn build(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
-    cardinal_core::route::with_routes(diagram, || build_inner(diagram, paint))
+    let mut prims = cardinal_core::route::with_routes(diagram, || build_inner(diagram, paint));
+    if paint.stroke_scale != 1.0 || !paint.vision.is_standard() {
+        retouch(&mut prims, paint.stroke_scale, paint.vision);
+    }
+    prims
+}
+
+/// Widens every stroke by `scale` and remaps every color for `vision`.
+fn retouch(prims: &mut [Prim], scale: f32, vision: cardinal_core::palette::ColorVision) {
+    let recolor = |color: &mut Rgba| {
+        let mapped = cardinal_core::palette::remap(
+            Color(
+                (color.r * 255.0).round() as u8,
+                (color.g * 255.0).round() as u8,
+                (color.b * 255.0).round() as u8,
+                255,
+            ),
+            vision,
+        );
+        *color = Rgba {
+            a: color.a,
+            ..rgba(mapped)
+        };
+    };
+    let restyle = |fill: &mut Option<Rgba>, stroke: &mut Option<Stroke>| {
+        if let Some(fill) = fill {
+            recolor(fill);
+        }
+        if let Some(stroke) = stroke {
+            stroke.width *= scale;
+            recolor(&mut stroke.color);
+        }
+    };
+    for prim in prims {
+        match prim {
+            Prim::Rect { fill, stroke, .. }
+            | Prim::Ellipse { fill, stroke, .. }
+            | Prim::Path { fill, stroke, .. } => restyle(fill, stroke),
+            Prim::Text(text) => {
+                recolor(&mut text.color);
+                for run in &mut text.runs {
+                    for color in [&mut run.color, &mut run.highlight].into_iter().flatten() {
+                        recolor(color);
+                    }
+                }
+            }
+            Prim::Image { .. } | Prim::Picture { .. } | Prim::Clip(_) => {}
+        }
+    }
 }
 
 fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
@@ -893,5 +954,78 @@ mod clip_tests {
             extent.right() < 150.0 && extent.bottom() < 150.0,
             "{extent:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::palette::ColorVision;
+    use cardinal_core::DiagramKind;
+
+    fn two_entities() -> Diagram {
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "test");
+        diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "A");
+        diagram.add(ElementKind::Entity, Rect::new(300.0, 0.0, 120.0, 50.0), "B");
+        diagram
+    }
+
+    fn widths(prims: &[Prim]) -> Vec<f32> {
+        prims
+            .iter()
+            .filter_map(|prim| match prim {
+                Prim::Rect { stroke, .. }
+                | Prim::Ellipse { stroke, .. }
+                | Prim::Path { stroke, .. } => stroke.as_ref().map(|s| s.width),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn thick_lines_do_not_reach_export() {
+        let tokens = Tokens::light();
+        let diagram = two_entities();
+        let plain = build(&diagram, &Paint::plain(&tokens));
+        let thick = build(
+            &diagram,
+            &Paint::plain(&tokens).for_screen(2.0, ColorVision::Standard),
+        );
+        let (plain_widths, thick_widths) = (widths(&plain), widths(&thick));
+        assert!(!plain_widths.is_empty());
+        for (normal, wide) in plain_widths.iter().zip(&thick_widths) {
+            assert_eq!(*wide, normal * 2.0);
+        }
+        let svg = crate::render::export::svg_in(&diagram, &tokens, None, "", "");
+        assert!(svg.contains(&format!("stroke-width=\"{STROKE}\"")));
+        assert!(!svg.contains(&format!("stroke-width=\"{}\"", STROKE * 2.0)));
+    }
+
+    #[test]
+    fn colour_vision_remaps_the_screen_but_not_the_export() {
+        let tokens = Tokens::light();
+        let mut diagram = two_entities();
+        let green = Color(30, 160, 60, 255);
+        for element in &mut diagram.elements {
+            element.style.fill = Some(green);
+        }
+        let fills = |prims: &[Prim]| -> Vec<Rgba> {
+            prims
+                .iter()
+                .filter_map(|prim| match prim {
+                    Prim::Rect { fill, .. } => *fill,
+                    _ => None,
+                })
+                .collect()
+        };
+        let plain = fills(&build(&diagram, &Paint::plain(&tokens)));
+        let remapped = fills(&build(
+            &diagram,
+            &Paint::plain(&tokens).for_screen(1.0, ColorVision::Deuteranopia),
+        ));
+        assert!(plain.contains(&rgba(green)));
+        assert!(!remapped.contains(&rgba(green)));
+        let svg = crate::render::export::svg_in(&diagram, &tokens, None, "", "");
+        assert!(svg.contains(&crate::render::export::col(rgba(green))));
     }
 }

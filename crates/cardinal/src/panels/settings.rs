@@ -20,6 +20,7 @@ mod pages;
 pub enum Page {
     #[default]
     Appearance,
+    Accessibility,
     Editing,
     Files,
     General,
@@ -27,8 +28,9 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 5] = [
+    const ALL: [Page; 6] = [
         Page::Appearance,
+        Page::Accessibility,
         Page::Editing,
         Page::Files,
         Page::General,
@@ -38,6 +40,7 @@ impl Page {
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => tr!("settings.page.appearance"),
+            Page::Accessibility => tr!("settings.page.accessibility"),
             Page::Editing => tr!("settings.page.editing"),
             Page::Files => tr!("settings.page.files"),
             Page::General => tr!("settings.page.general"),
@@ -48,6 +51,7 @@ impl Page {
     fn icon(self) -> IconName {
         match self {
             Page::Appearance => IconName::Palette,
+            Page::Accessibility => IconName::Accessibility,
             Page::Editing => IconName::Magnet,
             Page::Files => IconName::Download,
             Page::General => IconName::Settings,
@@ -128,6 +132,7 @@ impl Workspace {
             .collect();
         let body = match current {
             Page::Appearance => self.settings_appearance(tokens, &run, cx),
+            Page::Accessibility => self.settings_accessibility(tokens, cx),
             Page::Editing => self.settings_editing(tokens, &run, cx),
             Page::Files => self.settings_files(tokens, cx),
             Page::General => self.settings_general(tokens, cx),

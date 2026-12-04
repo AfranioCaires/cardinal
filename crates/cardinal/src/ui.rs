@@ -197,6 +197,43 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
         .child(SharedString::from(text.to_string()))
 }
 
+/// The track and knob of a switch.
+fn track(tokens: &Tokens, on: bool, enabled: bool) -> Div {
+    let track = if on {
+        tokens.accent
+    } else {
+        tokens.hairline_strong
+    };
+    let knob = if on { tokens.on_accent } else { tokens.raised };
+    div()
+        .flex_none()
+        .w(px(26.0))
+        .h(px(15.0))
+        .rounded(px(8.0))
+        .bg(track)
+        .when(!enabled, |d| d.opacity(0.5))
+        .flex()
+        .items_center()
+        .px(px(2.0))
+        .when(on, |d| d.justify_end())
+        .child(div().size(px(11.0)).rounded(px(6.0)).bg(knob))
+}
+
+/// A bare on/off switch that runs `handler` on click, for rows that bring their own label.
+pub fn switch(
+    tokens: &Tokens,
+    id: impl Into<ElementId>,
+    on: bool,
+    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div()
+        .id(id)
+        .cursor_pointer()
+        .on_click(handler)
+        .child(track(tokens, on, true))
+        .into_any_element()
+}
+
 /// A labelled on/off switch row. `on` is the current state; `handler` runs on click and is not attached when `enabled` is false, in which case the row is dimmed.
 pub fn toggle(
     tokens: &Tokens,
@@ -207,12 +244,6 @@ pub fn toggle(
     handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let hov = tokens.hover;
-    let track = if on {
-        tokens.accent
-    } else {
-        tokens.hairline_strong
-    };
-    let knob = if on { tokens.on_accent } else { tokens.raised };
     div()
         .id(id)
         .h(px(28.0))
@@ -241,20 +272,7 @@ pub fn toggle(
                 .truncate()
                 .child(SharedString::from(label.to_string())),
         )
-        .child(
-            div()
-                .flex_none()
-                .w(px(26.0))
-                .h(px(15.0))
-                .rounded(px(8.0))
-                .bg(track)
-                .when(!enabled, |d| d.opacity(0.5))
-                .flex()
-                .items_center()
-                .px(px(2.0))
-                .when(on, |d| d.justify_end())
-                .child(div().size(px(11.0)).rounded(px(6.0)).bg(knob)),
-        )
+        .child(track(tokens, on, enabled))
         .into_any_element()
 }
 

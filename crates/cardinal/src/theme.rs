@@ -7,8 +7,12 @@
 //! Views must take colors from `Tokens` rather than hard-coding hex values, or
 //! they will not follow theme changes.
 
+use cardinal_core::palette;
+use cardinal_core::Color;
 use gpui::{px, rgb, App, Hsla, Rgba, Window};
 use gpui_component::{Theme, ThemeMode};
+
+use crate::io::Accessibility;
 
 /// The complete palette of one theme variant.
 ///
@@ -108,7 +112,81 @@ fn a(hex: u32, alpha: f32) -> Rgba {
     color
 }
 
+fn to_color(color: Rgba) -> Color {
+    let byte = |channel: f32| (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color(byte(color.r), byte(color.g), byte(color.b), 255)
+}
+
+fn from_color(color: Color, alpha: f32) -> Rgba {
+    let channel = |byte: u8| byte as f32 / 255.0;
+    Rgba {
+        r: channel(color.0),
+        g: channel(color.1),
+        b: channel(color.2),
+        a: alpha,
+    }
+}
+
 impl Tokens {
+    /// These tokens adjusted for the user's colour vision and contrast settings.
+    ///
+    /// A colour-vision mode swaps the status colours and the selection colour for the safe ones of
+    /// [`palette::status`]; high contrast then pushes text, borders and status colours to at least
+    /// [`palette::AAA`] (borders to 3:1) against the surface they sit on.
+    pub fn with_accessibility(mut self, access: &Accessibility) -> Self {
+        let vision = access.color_vision;
+        if !vision.is_standard() {
+            let status = palette::status(vision, self.dark);
+            self.danger = from_color(status.error, 1.0);
+            self.warning = from_color(status.warning, 1.0);
+            self.success = status.success.map_or(self.text, |c| from_color(c, 1.0));
+            let (danger, base) = (self.danger, self.panel);
+            self.danger_wash = Rgba {
+                r: base.r + (danger.r - base.r) * 0.14,
+                g: base.g + (danger.g - base.g) * 0.14,
+                b: base.b + (danger.b - base.b) * 0.14,
+                a: 1.0,
+            };
+            if let Some(selection) = status.selection {
+                self.selection = from_color(selection, 1.0);
+                self.selection_wash = Rgba {
+                    a: self.selection_wash.a,
+                    ..self.selection
+                };
+            }
+        }
+        if access.high_contrast {
+            let (panel, sheet, accent) = (
+                to_color(self.panel),
+                to_color(self.sheet),
+                to_color(self.accent),
+            );
+            let lift = |color: Rgba, background: Color, minimum: f32| {
+                from_color(
+                    palette::with_contrast(to_color(color), background, minimum),
+                    1.0,
+                )
+            };
+            self.text = if self.dark {
+                rgb(0xFFFFFF)
+            } else {
+                rgb(0x000000)
+            };
+            self.text_muted = lift(self.text_muted, panel, palette::AAA);
+            self.text_faint = lift(self.text_faint, panel, palette::AAA);
+            self.hairline = lift(self.hairline, panel, 3.0);
+            self.hairline_strong = lift(self.hairline_strong, panel, 3.0);
+            self.accent_text = lift(self.accent_text, panel, palette::AAA);
+            self.on_accent = lift(self.on_accent, accent, palette::AAA);
+            self.danger = lift(self.danger, panel, palette::AAA);
+            self.warning = lift(self.warning, panel, palette::AAA);
+            self.success = lift(self.success, panel, palette::AAA);
+            self.ink = lift(self.ink, sheet, palette::AAA);
+            self.ink_muted = lift(self.ink_muted, sheet, palette::AAA);
+        }
+        self
+    }
+
     /// Default light palette. Image and PDF exports always use it, whatever the UI theme.
     pub fn light() -> Self {
         Self {
@@ -311,4 +389,47 @@ pub fn apply(chosen: &Tokens, window: Option<&mut Window>, cx: &mut App) {
         theme_color.danger = h(tokens.danger);
         theme_color.window_border = h(tokens.hairline);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::palette::ColorVision;
+
+    fn ratio(a: Rgba, b: Rgba) -> f32 {
+        palette::contrast_ratio(to_color(a), to_color(b))
+    }
+
+    #[test]
+    fn high_contrast_lifts_text_and_borders_in_both_modes() {
+        let access = Accessibility {
+            high_contrast: true,
+            ..Default::default()
+        };
+        for base in [Tokens::light(), Tokens::dark()] {
+            let tokens = base.with_accessibility(&access);
+            assert!(ratio(tokens.text_muted, tokens.panel) >= palette::AAA);
+            assert!(ratio(tokens.text_faint, tokens.panel) >= palette::AAA);
+            assert!(ratio(tokens.hairline_strong, tokens.panel) >= 3.0);
+            assert!(ratio(tokens.danger, tokens.panel) >= palette::AAA);
+        }
+    }
+
+    #[test]
+    fn colour_vision_makes_success_plain_text_and_selection_blue() {
+        let access = Accessibility {
+            color_vision: ColorVision::Deuteranopia,
+            ..Default::default()
+        };
+        let tokens = Tokens::light().with_accessibility(&access);
+        assert_eq!(tokens.success, tokens.text);
+        assert_ne!(tokens.danger, tokens.success);
+        assert_eq!(tokens.selection, rgb(0x0072B2));
+        assert_eq!(
+            Tokens::light()
+                .with_accessibility(&Accessibility::default())
+                .danger,
+            Tokens::light().danger
+        );
+    }
 }

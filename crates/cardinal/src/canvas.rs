@@ -91,7 +91,7 @@ impl Workspace {
         };
         let needs_fit = doc.needs_fit;
         let view = self.find_set().or_else(|| self.view_set());
-        let key = scene_key(doc, tokens, view.as_ref());
+        let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
         let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
         let over = self.overlay_prims(doc, tokens);
 
@@ -224,6 +224,7 @@ fn scene_key(
     doc: &crate::doc::Document,
     tokens: &Tokens,
     view: Option<&HashSet<cardinal_core::ElementId>>,
+    access: &crate::io::Accessibility,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut default_hasher = std::collections::hash_map::DefaultHasher::new();
@@ -232,6 +233,7 @@ fn scene_key(
     doc.active_model.hash(&mut default_hasher);
     doc.diagram.elements.len().hash(&mut default_hasher);
     format!("{tokens:?}").hash(&mut default_hasher);
+    (access.thick_lines, access.color_vision).hash(&mut default_hasher);
     let members = view.into_iter().flatten().fold(0u64, |acc, id| {
         let mut one = std::collections::hash_map::DefaultHasher::new();
         id.hash(&mut one);

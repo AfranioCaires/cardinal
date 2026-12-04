@@ -280,6 +280,7 @@ impl Workspace {
         fit: Fit,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let reduce_motion = self.settings.accessibility.reduces_motion();
         let last = step.next().is_none();
         let next_label = [tr!("onboarding.next"), tr!("onboarding.done")][last as usize];
         let back = ui::button(
@@ -330,7 +331,10 @@ impl Workspace {
             .with_animation(
                 SharedString::from(format!("onboarding-enter-{step:?}")),
                 Animation::new(ENTER).with_easing(ease_out_quint()),
-                |d, p| d.opacity(p).relative().top(px((1.0 - p) * 8.0)),
+                move |d, p| {
+                    let p = if reduce_motion { 1.0 } else { p };
+                    d.opacity(p).relative().top(px((1.0 - p) * 8.0))
+                },
             );
         let (pad_x, pad_top, pad_bottom) = if fit.short {
             (20.0, 14.0, 10.0)
@@ -379,6 +383,7 @@ impl Workspace {
                 tokens,
                 self.settings.tool_rail,
                 self.settings.background(),
+                reduce_motion,
             ));
         div()
             .flex_1()

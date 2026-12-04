@@ -66,6 +66,7 @@ gpui_kit_assets::icon_assets!(
         Moon,
         Network,
         Palette,
+        Accessibility,
         PanelLeftClose,
         PanelLeftOpen,
         PanelRight,

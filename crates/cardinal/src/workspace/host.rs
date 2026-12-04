@@ -297,7 +297,10 @@ impl Workspace {
                 .unwrap_or_else(|| cardinal_i18n::system_language()),
         );
         let appearance = crate::themes::Appearance::from_settings(&self.settings);
-        let tokens = appearance.resolve(crate::workspace::os_dark(window));
+        let tokens = appearance.resolve_with(
+            crate::workspace::os_dark(window),
+            &self.settings.accessibility,
+        );
         theme::apply(&tokens, Some(window), cx);
         self.theme = crate::workspace::Theme { appearance, tokens };
         if !self.settings.onboarded {

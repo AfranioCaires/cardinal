@@ -246,7 +246,12 @@ fn chip(tokens: &Tokens) -> Div {
 /// A Cardinal window drawn from the live tokens `tokens`, so it follows every choice of the setup as it is made: the
 /// language of its words, the mode and accent of its colors, the `background` of its sheet and the `rail` mode,
 /// whose width springs between compact and named.
-pub(super) fn live(tokens: &Tokens, rail: RailMode, background: Background) -> impl IntoElement {
+pub(super) fn live(
+    tokens: &Tokens,
+    rail: RailMode,
+    background: Background,
+    reduce_motion: bool,
+) -> impl IntoElement {
     let bar = div()
         .h(px(32.0))
         .flex_none()
@@ -371,7 +376,7 @@ pub(super) fn live(tokens: &Tokens, rail: RailMode, background: Background) -> i
                 .flex_1()
                 .min_h(px(0.0))
                 .flex()
-                .child(tool_rail(tokens, rail))
+                .child(tool_rail(tokens, rail, reduce_motion))
                 .child(sheet)
                 .child(inspector),
         )
@@ -394,7 +399,7 @@ fn rail_heading(tokens: &Tokens, wide: bool, text: &'static str) -> Div {
 }
 
 /// The rail of the live window: tool glyphs in groups, with their names and keys when `rail` is wide.
-fn tool_rail(tokens: &Tokens, rail: RailMode) -> impl IntoElement {
+fn tool_rail(tokens: &Tokens, rail: RailMode, reduce_motion: bool) -> impl IntoElement {
     let wide = rail == RailMode::Wide;
     let tool = |tool: Tool| {
         let on = tool == Tool::Entity;
@@ -462,7 +467,13 @@ fn tool_rail(tokens: &Tokens, rail: RailMode) -> impl IntoElement {
         .with_spring(
             "onboarding-rail",
             SpringAnimation::new(SPRING).to(RAIL[wide as usize]),
-            |d, w| d.w(px(w)),
+            move |d, w| {
+                d.w(px(if reduce_motion {
+                    RAIL[wide as usize]
+                } else {
+                    w
+                }))
+            },
         )
 }
 

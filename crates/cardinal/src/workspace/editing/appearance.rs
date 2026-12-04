@@ -21,6 +21,19 @@ impl Workspace {
         self.set_appearance(appearance, window, cx);
     }
 
+    /// Picks theme family `id` in its light or dark variant, which also sets the mode.
+    pub fn set_theme(&mut self, id: &str, dark: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let appearance = crate::themes::Appearance {
+            mode: if dark {
+                crate::themes::Mode::Dark
+            } else {
+                crate::themes::Mode::Light
+            },
+            ..self.theme.appearance.with_family(id)
+        };
+        self.set_appearance(appearance, window, cx);
+    }
+
     pub fn set_mode(
         &mut self,
         mode: crate::themes::Mode,
@@ -49,7 +62,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let tokens = a.resolve(crate::workspace::os_dark(window));
+        let tokens = a.resolve_with(
+            crate::workspace::os_dark(window),
+            &self.settings.accessibility,
+        );
         if a != self.theme.appearance {
             a.save(&mut self.settings);
             self.settings.save();
@@ -59,6 +75,24 @@ impl Workspace {
             appearance: a,
             tokens,
         };
+        cx.notify();
+    }
+
+    /// Applies `change` to the accessibility settings, saves them and recolors the interface.
+    pub fn update_accessibility(
+        &mut self,
+        change: impl FnOnce(&mut crate::io::Accessibility),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        change(&mut self.settings.accessibility);
+        self.settings.save();
+        let tokens = self.theme.appearance.resolve_with(
+            crate::workspace::os_dark(window),
+            &self.settings.accessibility,
+        );
+        theme::apply(&tokens, Some(window), cx);
+        self.theme.tokens = tokens;
         cx.notify();
     }
 }

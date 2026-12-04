@@ -1,10 +1,16 @@
+use cardinal_core::palette::ColorVision;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Context, Div, FontWeight, IntoElement, SharedString,
+    Styled, Window,
+};
+use gpui_kit_assets::IconName;
 
 use super::Runner;
 use crate::commands::Cmd;
+use crate::io::{Accessibility, MotionPreference};
 use crate::theme::Tokens;
-use crate::themes::{Mode, FAMILIES};
+use crate::themes::{Family, Mode, FAMILIES};
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
@@ -56,6 +62,93 @@ fn interval_label(secs: u32) -> String {
     }
 }
 
+/// One settings row: the label, and under it an optional line of explanation, on the left and the control on the right.
+fn row(
+    tokens: &Tokens,
+    label: &'static str,
+    hint: Option<&'static str>,
+    control: AnyElement,
+) -> AnyElement {
+    div()
+        .min_h(px(44.0))
+        .py(px(6.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(16.0))
+        .border_b_1()
+        .border_color(tokens.hairline)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .child(div().text_size(px(12.5)).child(label))
+                .children(hint.map(|h| {
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(tokens.text_muted)
+                        .child(h)
+                })),
+        )
+        .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
+/// A heading with the rows of one group under it.
+fn group(tokens: &Tokens, heading: &'static str, rows: Vec<AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .pb(px(6.0))
+                .border_b_1()
+                .border_color(tokens.hairline)
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(heading),
+        )
+        .children(rows)
+        .into_any_element()
+}
+
+/// A segmented control of `width` pixels whose options are `labels`.
+fn choice(
+    tokens: &Tokens,
+    id: &str,
+    width: f32,
+    labels: &[&str],
+    selected: usize,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div()
+        .w(px(width))
+        .child(ui::segmented(tokens, id, labels, selected, on_pick))
+        .into_any_element()
+}
+
+/// A little sheet in the colors of a theme, for the theme list.
+fn swatch(family: &Family, dark: bool) -> Div {
+    let neutrals = family.neutrals(dark);
+    let accent = family.accents.first().map_or(neutrals.accent, |a| {
+        gpui::rgb(if dark { a.dark.accent } else { a.light.accent })
+    });
+    div()
+        .flex_none()
+        .size(px(16.0))
+        .rounded(px(4.0))
+        .bg(neutrals.sheet)
+        .border_1()
+        .border_color(neutrals.hairline_strong)
+        .flex()
+        .items_end()
+        .justify_center()
+        .pb(px(3.0))
+        .child(div().w(px(8.0)).h(px(2.0)).rounded_full().bg(accent))
+}
+
 impl Workspace {
     pub(super) fn settings_appearance(
         &self,
@@ -67,22 +160,17 @@ impl Workspace {
         let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
         let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
         let run_mode = run.clone();
-        let mode = ui::segmented(tokens, "settings-mode", &modes, mode_at, move |i, w, cx| {
-            run_mode(Cmd::Mode(Mode::ALL[i]), w, cx)
-        });
-
-        let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let fam_at = FAMILIES
-            .iter()
-            .position(|f| f.id == look.family)
-            .unwrap_or(0);
-        let run_family = run.clone();
-        let family = ui::segmented(
+        let mode = choice(
             tokens,
-            "settings-family",
-            &names,
-            fam_at,
-            move |i, w, cx| run_family(Cmd::Family(FAMILIES[i].id), w, cx),
+            "settings-mode",
+            250.0,
+            &modes,
+            mode_at,
+            move |i, w, cx| {
+                if let Some(mode) = Mode::ALL.get(i) {
+                    run_mode(Cmd::Mode(*mode), w, cx);
+                }
+            },
         );
 
         let current = look.accent_def().id;
@@ -120,30 +208,277 @@ impl Workspace {
                     .child(div().size(px(18.0)).rounded_full().bg(color))
             })
             .collect();
-
-        let background = self.background_picker(tokens, "settings-bg", cx);
-
-        div()
+        let accent_row = div()
+            .py(px(10.0))
             .flex()
             .flex_col()
-            .gap(px(18.0))
-            .child(field(tokens, tr!("settings.mode"), None, mode))
-            .child(field(tokens, tr!("settings.family"), None, family))
-            .child(field(
-                tokens,
-                tr!("settings.accent"),
-                None,
+            .gap(px(10.0))
+            .border_b_1()
+            .border_color(tokens.hairline)
+            .child(
                 div()
                     .flex()
-                    .gap(px(6.0))
-                    .children(accents)
-                    .into_any_element(),
-            ))
+                    .justify_between()
+                    .text_size(px(12.5))
+                    .child(tr!("settings.accent"))
+                    .child(
+                        div()
+                            .text_color(tokens.text_muted)
+                            .child(look.accent_def().label()),
+                    ),
+            )
+            .child(div().flex().gap(px(6.0)).children(accents))
+            .into_any_element();
+
+        let background = div()
+            .py(px(10.0))
             .child(field(
                 tokens,
                 tr!("settings.background"),
                 Some(tr!("settings.background_hint")),
-                background,
+                self.background_picker(tokens, "settings-bg", cx),
+            ))
+            .into_any_element();
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(22.0))
+            .child(group(
+                tokens,
+                tr!("settings.interface"),
+                vec![
+                    row(tokens, tr!("settings.mode"), None, mode),
+                    self.theme_select(tokens, cx),
+                    accent_row,
+                ],
+            ))
+            .child(group(tokens, tr!("settings.canvas"), vec![background]))
+            .into_any_element()
+    }
+
+    /// The theme row: the current theme in a select that opens a list of light themes, then dark ones.
+    fn theme_select(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let family = self.theme.appearance.family();
+        let dark = tokens.dark;
+        let open = self.theme_menu_open;
+        let button = div()
+            .id("settings-theme")
+            .w(px(220.0))
+            .h(px(28.0))
+            .px(px(8.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(tokens.hairline_strong)
+            .bg(tokens.raised)
+            .text_size(px(12.5))
+            .cursor_pointer()
+            .child(swatch(family, dark))
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .child(SharedString::from(family.theme_name(dark))),
+            )
+            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.theme_menu_open = !this.theme_menu_open;
+                cx.notify();
+            }));
+        let heading = |text: &'static str| {
+            div()
+                .px(px(8.0))
+                .pt(px(6.0))
+                .pb(px(2.0))
+                .text_size(px(11.5))
+                .text_color(tokens.text_muted)
+                .child(text)
+        };
+        let hover = tokens.hover;
+        let entry = |family: &'static Family, entry_dark: bool| {
+            let on = family.id == self.theme.appearance.family && entry_dark == dark;
+            let id = family.id;
+            div()
+                .id(SharedString::from(format!(
+                    "settings-theme-{id}-{entry_dark}"
+                )))
+                .h(px(28.0))
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .rounded(px(5.0))
+                .text_size(px(12.5))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .child(swatch(family, entry_dark))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .child(SharedString::from(family.theme_name(entry_dark))),
+                )
+                .when(on, |d| {
+                    d.child(ui::icon(IconName::Check, tokens.accent_text, 12.0))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.theme_menu_open = false;
+                    this.set_theme(id, entry_dark, window, cx);
+                }))
+        };
+        let menu = ui::popover(tokens)
+            .w(px(220.0))
+            .p(px(4.0))
+            .flex()
+            .flex_col()
+            .child(heading(tr!("settings.themes_light")))
+            .children(FAMILIES.iter().map(|f| entry(f, false)))
+            .child(heading(tr!("settings.themes_dark")))
+            .children(FAMILIES.iter().map(|f| entry(f, true)));
+        row(
+            tokens,
+            tr!("settings.family"),
+            None,
+            div()
+                .flex()
+                .flex_col()
+                .items_end()
+                .gap(px(4.0))
+                .child(button)
+                .when(open, |d| d.child(menu))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn settings_accessibility(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let access = self.settings.accessibility;
+        let workspace = cx.entity().downgrade();
+        let update = move |change: fn(&mut Accessibility), window: &mut Window, cx: &mut App| {
+            if let Some(workspace) = workspace.upgrade() {
+                workspace.update(cx, |this, cx| this.update_accessibility(change, window, cx));
+            }
+        };
+
+        let visions = [
+            tr!("settings.a11y.vision_standard"),
+            tr!("settings.a11y.vision_protanopia"),
+            tr!("settings.a11y.vision_deuteranopia"),
+            tr!("settings.a11y.vision_tritanopia"),
+        ];
+        let vision_at = ColorVision::ALL
+            .iter()
+            .position(|v| *v == access.color_vision)
+            .unwrap_or(0);
+        let pick_vision = update.clone();
+        let vision = choice(
+            tokens,
+            "settings-vision",
+            340.0,
+            &visions,
+            vision_at,
+            move |i, window, cx| {
+                const SET: [fn(&mut Accessibility); 4] = [
+                    |a| a.color_vision = ColorVision::Standard,
+                    |a| a.color_vision = ColorVision::Protanopia,
+                    |a| a.color_vision = ColorVision::Deuteranopia,
+                    |a| a.color_vision = ColorVision::Tritanopia,
+                ];
+                if let Some(set) = SET.get(i) {
+                    pick_vision(*set, window, cx);
+                }
+            },
+        );
+        let contrast_update = update.clone();
+        let contrast = ui::switch(
+            tokens,
+            "settings-contrast",
+            access.high_contrast,
+            move |_, window, cx| {
+                contrast_update(|a| a.high_contrast = !a.high_contrast, window, cx)
+            },
+        );
+
+        let motions: Vec<&str> = MotionPreference::ALL.iter().map(|m| m.label()).collect();
+        let motion_at = MotionPreference::ALL
+            .iter()
+            .position(|m| *m == access.motion)
+            .unwrap_or(0);
+        let pick_motion = update.clone();
+        let motion = choice(
+            tokens,
+            "settings-motion",
+            290.0,
+            &motions,
+            motion_at,
+            move |i, window, cx| {
+                const SET: [fn(&mut Accessibility); 3] = [
+                    |a| a.motion = MotionPreference::System,
+                    |a| a.motion = MotionPreference::Reduce,
+                    |a| a.motion = MotionPreference::Full,
+                ];
+                if let Some(set) = SET.get(i) {
+                    pick_motion(*set, window, cx);
+                }
+            },
+        );
+
+        let thick_update = update.clone();
+        let thick = ui::switch(
+            tokens,
+            "settings-thick",
+            access.thick_lines,
+            move |_, window, cx| thick_update(|a| a.thick_lines = !a.thick_lines, window, cx),
+        );
+        let ring_update = update;
+        let ring = ui::switch(
+            tokens,
+            "settings-focus-ring",
+            access.focus_ring,
+            move |_, window, cx| ring_update(|a| a.focus_ring = !a.focus_ring, window, cx),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(22.0))
+            .child(group(
+                tokens,
+                tr!("settings.a11y.group_colors"),
+                vec![
+                    row(
+                        tokens,
+                        tr!("settings.a11y.vision"),
+                        (!access.color_vision.is_standard())
+                            .then_some(tr!("settings.a11y.vision_hint")),
+                        vision,
+                    ),
+                    row(tokens, tr!("settings.a11y.contrast"), None, contrast),
+                ],
+            ))
+            .child(group(
+                tokens,
+                tr!("settings.a11y.group_motion"),
+                vec![row(tokens, tr!("settings.a11y.motion"), None, motion)],
+            ))
+            .child(group(
+                tokens,
+                tr!("settings.a11y.group_size"),
+                vec![
+                    row(
+                        tokens,
+                        tr!("settings.a11y.thick_lines"),
+                        Some(tr!("settings.a11y.thick_lines_hint")),
+                        thick,
+                    ),
+                    row(tokens, tr!("settings.a11y.focus_ring"), None, ring),
+                ],
             ))
             .into_any_element()
     }

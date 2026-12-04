@@ -230,6 +230,8 @@ pub struct Workspace {
     pub about: bool,
     /// True while the settings dialog is open.
     pub settings_open: bool,
+    /// True while the theme list of the settings dialog is open.
+    pub theme_menu_open: bool,
     /// Screen of the first-run setup being shown, if it is open.
     pub onboarding: Option<crate::shell::onboarding::Step>,
     /// Recent file whose actions menu is open on the start screen.
@@ -439,7 +441,7 @@ impl Workspace {
                 .unwrap_or_else(|| cardinal_i18n::system_language()),
         );
         let appearance = crate::themes::Appearance::from_settings(&settings);
-        let tokens = appearance.resolve(os_dark(window));
+        let tokens = appearance.resolve_with(os_dark(window), &settings.accessibility);
         theme::apply(&tokens, Some(window), cx);
         let theme = Theme { appearance, tokens };
         let inspector = Inspector::new(window, cx);
@@ -496,6 +498,7 @@ impl Workspace {
             confirm_focus: cx.focus_handle(),
             about: false,
             settings_open: false,
+            theme_menu_open: false,
             onboarding: first_run,
             recent_menu: None,
             update: Default::default(),

@@ -63,6 +63,7 @@ impl Workspace {
             highlight: &hover,
             dim_others: !hover.is_empty(),
             keep_ink: true,
+            ..Paint::plain(tokens)
         };
         let marks = |d: &Diagram, keep: fn(&Change) -> bool| -> Vec<Prim> {
             compare

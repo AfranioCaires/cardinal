@@ -246,6 +246,17 @@ pub fn family(id: &str) -> &'static Family {
     FAMILIES.iter().find(|f| f.id == id).unwrap_or(&FAMILIES[0])
 }
 
+impl Family {
+    /// Localized name of the family in its light or dark variant, as the theme list shows it.
+    pub fn theme_name(&self, dark: bool) -> String {
+        if dark {
+            tr!("settings.theme_dark", name = self.name)
+        } else {
+            self.name.to_string()
+        }
+    }
+}
+
 /// Whether to render light, dark, or follow the operating system.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -382,6 +393,11 @@ impl Appearance {
             mode: self.mode,
             accent,
         }
+    }
+
+    /// [`Appearance::resolve`], then adjusted for the colour vision and contrast of `access`.
+    pub fn resolve_with(&self, os_dark: bool, access: &crate::io::Accessibility) -> Tokens {
+        self.resolve(os_dark).with_accessibility(access)
     }
 
     /// Produces the final palette: the family's neutrals for the effective mode, recolored with the accent.

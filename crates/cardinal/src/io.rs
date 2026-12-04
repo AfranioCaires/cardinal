@@ -111,6 +111,116 @@ impl RailMode {
     }
 }
 
+/// When the interface may animate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MotionPreference {
+    /// Animate unless the operating system asks for less motion.
+    #[default]
+    System,
+    /// Never animate.
+    Reduce,
+    /// Always animate.
+    Full,
+}
+
+impl MotionPreference {
+    /// Every choice, in the order they are offered.
+    pub const ALL: [MotionPreference; 3] = [
+        MotionPreference::System,
+        MotionPreference::Reduce,
+        MotionPreference::Full,
+    ];
+
+    /// Localized name of the choice.
+    pub fn label(self) -> &'static str {
+        match self {
+            MotionPreference::System => tr!("settings.a11y.motion_follow"),
+            MotionPreference::Reduce => tr!("settings.a11y.motion_always"),
+            MotionPreference::Full => tr!("settings.a11y.motion_never"),
+        }
+    }
+}
+
+/// Settings that make the interface easier to see and use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Accessibility {
+    /// Remaps status, selection and diagram colours to a set that stays apart for this colour vision.
+    #[serde(default)]
+    pub color_vision: cardinal_core::palette::ColorVision,
+    /// Raises the contrast of text, borders and status colours.
+    #[serde(default)]
+    pub high_contrast: bool,
+    /// Reduces motion; see [`Accessibility::reduces_motion`].
+    #[serde(default)]
+    pub motion: MotionPreference,
+    /// Draws diagram lines thicker on screen. Exports keep their normal thickness.
+    #[serde(default)]
+    pub thick_lines: bool,
+    /// Shows the focus ring when a control is focused with the mouse too, not only with the keyboard.
+    #[serde(default)]
+    pub focus_ring: bool,
+}
+
+impl Accessibility {
+    /// Whether animations should be skipped.
+    pub fn reduces_motion(&self) -> bool {
+        match self.motion {
+            MotionPreference::Reduce => true,
+            MotionPreference::Full => false,
+            MotionPreference::System => system_reduces_motion(),
+        }
+    }
+
+    /// Multiplier of the width of diagram lines on screen.
+    pub fn stroke_scale(&self) -> f32 {
+        if self.thick_lines {
+            THICK_STROKE_SCALE
+        } else {
+            1.0
+        }
+    }
+}
+
+/// How much thicker diagram lines are drawn when [`Accessibility::thick_lines`] is on.
+pub const THICK_STROKE_SCALE: f32 = 2.0;
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn system_reduces_motion() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION,
+    };
+    let mut animations: i32 = 1;
+    // SAFETY: for this action `pvParam` points to a BOOL, which `animations` is, and `uiParam` is unused.
+    let read = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            std::ptr::addr_of_mut!(animations).cast(),
+            0,
+        )
+    };
+    read != 0 && animations == 0
+}
+
+#[cfg(target_family = "wasm")]
+fn system_reduces_motion() -> bool {
+    web_sys::window()
+        .and_then(|window| {
+            window
+                .match_media("(prefers-reduced-motion: reduce)")
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|query| query.matches())
+}
+
+#[cfg(not(any(windows, target_family = "wasm")))]
+fn system_reduces_motion() -> bool {
+    false
+}
+
 /// User preferences, stored as JSON in the per-user data directory.
 ///
 /// Every field has a serde default so a file missing some of them still loads,
@@ -174,6 +284,8 @@ pub struct Settings {
     /// True when the user turned off writing edits to `.cardinal` files by themselves.
     #[serde(default)]
     pub write_back_off: bool,
+    #[serde(default)]
+    pub accessibility: Accessibility,
 }
 
 /// Autosave interval used until the user picks another.
@@ -611,6 +723,23 @@ pub use crate::formats::{drawio_project, drawio_text, excalidraw_project};
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn settings_without_accessibility_load_with_defaults() {
+        let settings: Settings = serde_json::from_str(r#"{"snap_off": true}"#).unwrap();
+        assert_eq!(settings.accessibility, Accessibility::default());
+        let saved = Settings {
+            accessibility: Accessibility {
+                color_vision: cardinal_core::palette::ColorVision::Tritanopia,
+                thick_lines: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(back.accessibility, saved.accessibility);
+        assert_eq!(back.accessibility.stroke_scale(), THICK_STROKE_SCALE);
+    }
+
     use super::*;
 
     #[test]

@@ -50,6 +50,7 @@ impl Workspace {
                 highlight: &hl,
                 dim_others: dim,
                 keep_ink: false,
+                ..Paint::plain(tokens)
             },
         );
         let syncing = review.sync.is_some();
@@ -61,6 +62,7 @@ impl Workspace {
                 highlight: if syncing { &no_hl } else { &hr },
                 dim_others: dim && !syncing,
                 keep_ink: false,
+                ..Paint::plain(tokens)
             },
         );
         let tables = review

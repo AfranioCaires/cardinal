@@ -52,7 +52,12 @@ impl Workspace {
                     highlight: view.unwrap_or(&none),
                     dim_others: view.is_some(),
                     keep_ink: true,
-                },
+                    ..Paint::plain(tokens)
+                }
+                .for_screen(
+                    self.settings.accessibility.stroke_scale(),
+                    self.settings.accessibility.color_vision,
+                ),
             ))
         });
         *self.scene_cache.borrow_mut() = Some((key, prims.clone()));

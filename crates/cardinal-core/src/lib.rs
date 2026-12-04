@@ -56,6 +56,8 @@ pub mod mind;
 pub mod model;
 /// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
 pub mod network;
+/// Colour-vision safe palettes, the colours that carry status, and contrast arithmetic.
+pub mod palette;
 pub mod project;
 pub mod route;
 /// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.
