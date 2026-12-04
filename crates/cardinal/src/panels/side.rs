@@ -116,10 +116,7 @@ impl Workspace {
                 .items_center()
                 .child(
                     ui::icon_button(tokens, "side-show", IconName::PanelRight, false)
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.show_panel"))
-                                .build(w, cx)
-                        })
+                        .tooltip(tr!("side.show_panel"))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
                 .into_any_element();
@@ -242,9 +239,7 @@ impl Workspace {
             )
             .child(
                 ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
-                    .tooltip(|w, cx| {
-                        gpui_component::tooltip::Tooltip::new(tr!("side.hide_panel")).build(w, cx)
-                    })
+                    .tooltip(tr!("side.hide_panel"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
             );
         let rail = Toolbar::new("side-rail")

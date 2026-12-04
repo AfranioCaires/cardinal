@@ -165,7 +165,7 @@ impl Workspace {
                 active,
             )
             .size(px(24.0))
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            .tooltip(tip)
         };
         let header = div()
             .flex()

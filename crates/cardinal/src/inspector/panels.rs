@@ -265,10 +265,7 @@ impl Workspace {
                                 tr!("inspector.create_view"),
                                 Kind::Quiet,
                             )
-                            .tooltip(|w, cx| {
-                                gpui_component::tooltip::Tooltip::new(tr!("inspector.view_tip"))
-                                    .build(w, cx)
-                            })
+                            .tooltip(tr!("inspector.view_tip"))
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.add_view_from_selection(cx)),
                             ),

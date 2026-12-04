@@ -325,7 +325,7 @@ impl Workspace {
             ),
         };
         let names = crate::ui::icon_button(tokens, "rail-names", icon, false)
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            .tooltip(tip)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
         let settings = crate::ui::icon_button(
             tokens,
@@ -333,9 +333,7 @@ impl Workspace {
             gpui_kit_assets::IconName::Settings,
             false,
         )
-        .tooltip(|w, cx| {
-            gpui_component::tooltip::Tooltip::new(tr!("shell.settings_tip")).build(w, cx)
-        })
+        .tooltip(tr!("shell.settings_tip"))
         .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
         let compact = mode == RailMode::Compact;
         let footer = div()

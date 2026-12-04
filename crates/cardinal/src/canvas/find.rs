@@ -252,7 +252,7 @@ impl Workspace {
                 active,
             )
             .size(px(26.0))
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            .tooltip(tip)
         };
         let replace_row = self.render_replace_row(tokens, cx);
         let row = div()

@@ -105,18 +105,13 @@ impl Workspace {
         });
 
         let copy_text = ddl.text.clone();
-        let tip = |text: &'static str| {
-            move |w: &mut gpui::Window, cx: &mut gpui::App| {
-                gpui_component::tooltip::Tooltip::new(text).build(w, cx)
-            }
-        };
         let actions = div()
             .flex()
             .items_center()
             .gap(px(2.0))
             .child(
                 ui::icon_button(tokens, "sql-copy", gpui_kit_assets::IconName::Copy, false)
-                    .tooltip(tip(tr!("sql_panel.copy_script")))
+                    .tooltip(tr!("sql_panel.copy_script"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
                         this.say(tr!("sql_panel.script_copied"), Tone::Ok);
@@ -130,11 +125,11 @@ impl Workspace {
                     gpui_kit_assets::IconName::Download,
                     false,
                 )
-                .tooltip(tip(if target == Target::Prisma {
+                .tooltip(if target == Target::Prisma {
                     tr!("sql_panel.save_prisma")
                 } else {
                     tr!("sql_panel.save_sql")
-                }))
+                })
                 .on_click(cx.listener(|this, _, _, cx| this.save_sql(cx))),
             )
             .when(target != Target::Prisma, |d| {
@@ -145,7 +140,7 @@ impl Workspace {
                         gpui_kit_assets::IconName::BookmarkPlus,
                         false,
                     )
-                    .tooltip(tip(tr!("sql_panel.mark_version")))
+                    .tooltip(tr!("sql_panel.mark_version"))
                     .on_click(cx.listener(|this, _, _, cx| this.mark_version(cx))),
                 )
             });

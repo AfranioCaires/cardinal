@@ -358,10 +358,7 @@ impl Workspace {
                             .flex_none()
                             .occlude()
                             .when(self.app_menu.is_none(), |b| {
-                                b.tooltip(|w, cx| {
-                                    gpui_component::tooltip::Tooltip::new(tr!("shell.new_tab_tip"))
-                                        .build(w, cx)
-                                })
+                                b.tooltip(tr!("shell.new_tab_tip"))
                             })
                             // Like a browser's new tab: the start screen, where every kind and template is.
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -433,10 +430,7 @@ impl Workspace {
                                 },
                                 false,
                             )
-                            .tooltip(|w, cx| {
-                                gpui_component::tooltip::Tooltip::new(tr!("shell.toggle_theme_tip"))
-                                    .build(w, cx)
-                            })
+                            .tooltip(tr!("shell.toggle_theme_tip"))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.toggle_theme(window, cx)),
                             ),

@@ -213,9 +213,7 @@ impl Workspace {
                 gpui_kit_assets::IconName::ScanEye,
                 false,
             )
-            .tooltip(|w, cx| {
-                gpui_component::tooltip::Tooltip::new(tr!("shell.view_add_tip")).build(w, cx)
-            })
+            .tooltip(tr!("shell.view_add_tip"))
             .on_click(cx.listener(|this, _, _, cx| this.add_view_from_selection(cx))),
         )
         .when(active.is_some(), |d| {
@@ -226,9 +224,7 @@ impl Workspace {
                     gpui_kit_assets::IconName::Trash,
                     false,
                 )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("shell.view_remove_tip")).build(w, cx)
-                })
+                .tooltip(tr!("shell.view_remove_tip"))
                 .on_click(cx.listener(|this, _, _, cx| this.remove_active_view(cx))),
             )
         })

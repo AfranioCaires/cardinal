@@ -213,6 +213,12 @@ impl Workspace {
                 })
             })
         };
+        let press = |label: &'static str, toggle: fn(&mut cardinal_core::Line)| {
+            let run = flip(label, toggle);
+            move |_: &gpui::ClickEvent, window: &mut gpui::Window, cx: &mut gpui::App| {
+                run(&true, window, cx)
+            }
+        };
         out.extend([
             ui::toggle(
                 tokens,
@@ -251,7 +257,7 @@ impl Workspace {
                     tr!("inspector.reverse_line"),
                     Kind::Quiet,
                 )
-                .on_click(flip(tr!("inspector.reverse_line"), |l| l.reverse())),
+                .on_click(press(tr!("inspector.reverse_line"), |l| l.reverse())),
             )
             .into_any_element()]);
         if line.points.len() > 2 {
@@ -265,7 +271,7 @@ impl Workspace {
                             tr!("inspector.remove_bends"),
                             Kind::Quiet,
                         )
-                        .on_click(flip(
+                        .on_click(press(
                             tr!("inspector.remove_bends"),
                             |line| {
                                 if let (Some(&first), Some(&last)) =

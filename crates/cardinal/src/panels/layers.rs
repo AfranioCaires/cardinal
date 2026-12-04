@@ -158,9 +158,7 @@ impl Workspace {
             actions = actions
                 .child(
                     ui::icon_button_if(tokens, "layer-up", IconName::ArrowUp, false, !front)
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.layer_up")).build(w, cx)
-                        })
+                        .tooltip(tr!("side.layer_up"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_layers(tr!("side.edit.move_layer"), cx, |diagram| {
                                 diagram.shift_layer(id, false)
@@ -169,10 +167,7 @@ impl Workspace {
                 )
                 .child(
                     ui::icon_button_if(tokens, "layer-down", IconName::ArrowDown, false, at > 0)
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.layer_down"))
-                                .build(w, cx)
-                        })
+                        .tooltip(tr!("side.layer_down"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_layers(tr!("side.edit.move_layer"), cx, |diagram| {
                                 diagram.shift_layer(id, true)
@@ -181,10 +176,7 @@ impl Workspace {
                 )
                 .child(
                     ui::icon_button(tokens, "layer-delete", IconName::Trash, false)
-                        .tooltip(|w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tr!("side.delete_layer"))
-                                .build(w, cx)
-                        })
+                        .tooltip(tr!("side.delete_layer"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_layers(tr!("side.edit.delete_layer"), cx, |diagram| {
                                 diagram.remove_layer(id)
@@ -270,9 +262,7 @@ impl Workspace {
                     eye,
                     layer.hidden,
                 )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("side.layer_visible")).build(w, cx)
-                })
+                .tooltip(tr!("side.layer_visible"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.edit_layers(tr!("side.edit.layer_visibility"), cx, |diagram| {
@@ -289,9 +279,7 @@ impl Workspace {
                     lock,
                     layer.locked,
                 )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("side.layer_lock")).build(w, cx)
-                })
+                .tooltip(tr!("side.layer_lock"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.edit_layers(tr!("side.edit.layer_lock"), cx, |diagram| {

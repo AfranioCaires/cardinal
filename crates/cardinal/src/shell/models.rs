@@ -175,10 +175,7 @@ impl Workspace {
         bar = bar.when(several, |b| {
             b.child(
                 ui::icon_button(tokens, "model-add", gpui_kit_assets::IconName::Plus, false)
-                    .tooltip(|w, cx| {
-                        gpui_component::tooltip::Tooltip::new(tr!("shell.model_add_tip"))
-                            .build(w, cx)
-                    })
+                    .tooltip(tr!("shell.model_add_tip"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_palette_with(
                             cardinal_i18n::tr!("palette.search_add_model"),

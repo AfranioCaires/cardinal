@@ -24,7 +24,7 @@ impl Workspace {
         let tool = |id: &'static str, icon: IconName, tip: &'static str, enabled: bool| {
             ui::icon_button_if(tokens, id, icon, false, enabled)
                 .size(px(26.0))
-                .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+                .tooltip(tip)
         };
         let controls = div()
             .flex()

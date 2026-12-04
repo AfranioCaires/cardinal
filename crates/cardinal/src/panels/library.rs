@@ -392,9 +392,7 @@ impl Workspace {
                     IconName::Pencil,
                     false,
                 )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("side.library_rename")).build(w, cx)
-                })
+                .tooltip(tr!("side.library_rename"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.rename_library_item(i, window, cx);
                 })),
@@ -406,9 +404,7 @@ impl Workspace {
                     IconName::Trash,
                     false,
                 )
-                .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(tr!("side.library_delete")).build(w, cx)
-                })
+                .tooltip(tr!("side.library_delete"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.remove_from_library(i, window, cx);
                 })),

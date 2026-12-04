@@ -5,9 +5,13 @@
 //! change them here rather than overriding at call sites.
 
 use gpui::{
-    div, prelude::*, px, svg, AnyElement, App, ClickEvent, Div, ElementId, FontWeight, IntoElement,
-    ParentElement, Rgba, SharedString, Stateful, Styled, Window,
+    div, px, svg, AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, Rgba,
+    SharedString, Styled, Window,
 };
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::switch::Switch;
+use gpui_component::tab::{Tab, TabBar};
+use gpui_component::{Disableable, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, MONO_FONT};
@@ -34,7 +38,7 @@ pub fn kbd(tokens: &Tokens, keys: &str) -> impl IntoElement {
 /// Visual weight of a button.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// Filled with the accent; the main action of a dialog.
+    /// Filled with the primary color; the main action of a dialog.
     Primary,
     /// Outlined, for secondary actions.
     Quiet,
@@ -42,131 +46,82 @@ pub enum Kind {
     Danger,
 }
 
-/// Opacity of a control that can't be used right now.
-const DISABLED: f32 = 0.45;
+fn styled(button: Button, kind: Kind) -> Button {
+    match kind {
+        Kind::Primary => button.primary(),
+        Kind::Quiet => button.outline(),
+        Kind::Danger => button.danger().outline(),
+    }
+    .small()
+    .h(px(26.0))
+    .max_w_full()
+}
 
-/// A text button. The caller attaches `on_click` to the returned element.
+/// A text button. The caller attaches `on_click` to the returned button.
 pub fn button(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     kind: Kind,
-) -> Stateful<Div> {
-    button_if(tokens, id, label, kind, true)
+) -> Button {
+    styled(Button::new(id).label(label), kind)
 }
 
-/// A text button that, unless `enabled`, is dimmed with no hover or pointer; the caller attaches `on_click` only
-/// when enabled.
+/// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
 pub fn button_if(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     kind: Kind,
     enabled: bool,
-) -> Stateful<Div> {
-    let label = label.into();
-    styled_button(tokens, id, kind, enabled, |d| {
-        d.child(div().min_w(px(0.0)).truncate().child(label))
-    })
+) -> Button {
+    button(tokens, id, label, kind).disabled(!enabled)
 }
 
-/// A button whose content `content` adds to the styled base, for labels with a key cap or an icon.
+/// A button whose content `content` adds to the base, for labels with a key cap or an icon.
 pub fn button_with(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: impl Into<ElementId>,
     kind: Kind,
-    content: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
-) -> Stateful<Div> {
-    styled_button(tokens, id, kind, true, content)
+    content: impl FnOnce(Button) -> Button,
+) -> Button {
+    content(styled(Button::new(id), kind))
 }
 
-fn styled_button(
-    tokens: &Tokens,
-    id: impl Into<ElementId>,
-    kind: Kind,
-    enabled: bool,
-    content: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
-) -> Stateful<Div> {
-    let base = div()
-        .id(id)
-        .h(px(26.0))
-        .px(px(10.0))
-        .max_w_full()
-        .overflow_hidden()
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .rounded(px(5.0))
-        .text_size(px(12.5))
-        .whitespace_nowrap()
-        .when(enabled, |d| d.cursor_pointer())
-        .when(!enabled, |d| d.opacity(DISABLED));
-    let base = content(base);
-    let (hov, base) = match kind {
-        Kind::Primary => (
-            tokens.accent_hover,
-            base.bg(tokens.accent)
-                .text_color(tokens.on_accent)
-                .font_weight(FontWeight::MEDIUM),
-        ),
-        Kind::Quiet => (
-            tokens.hover,
-            base.text_color(tokens.text)
-                .border_1()
-                .border_color(tokens.hairline_strong),
-        ),
-        Kind::Danger => (
-            tokens.danger_wash,
-            base.text_color(tokens.danger)
-                .border_1()
-                .border_color(tokens.hairline_strong),
-        ),
-    };
-    base.when(enabled, |d| d.hover(move |s| s.bg(hov)))
-}
-
-/// A square icon button, highlighted when `active` (for toggled tools and panels).
+/// A square icon button, pressed when `active` (for toggled tools and panels). Callers add a
+/// `tooltip`, which is also the name a screen reader announces.
 pub fn icon_button(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     name: IconName,
     active: bool,
-) -> Stateful<Div> {
+) -> Button {
     icon_button_if(tokens, id, name, active, true)
 }
 
-/// An [`icon_button`] that, unless `enabled`, is dimmed with no hover or pointer.
+/// An [`icon_button`] that is disabled unless `enabled`.
 pub fn icon_button_if(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: impl Into<ElementId>,
     name: IconName,
     active: bool,
     enabled: bool,
-) -> Stateful<Div> {
-    let hov = tokens.hover;
-    div()
-        .id(id)
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .icon(Icon::new(name))
         .size(px(28.0))
         .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(5.0))
-        .when(active, |d| d.bg(tokens.accent_wash))
-        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hov)))
-        .when(!enabled, |d| d.opacity(DISABLED))
-        .child(icon(
-            name,
-            if active {
-                tokens.accent_text
-            } else {
-                tokens.text_muted
-            },
-            15.0,
-        ))
+        .selected(active)
+        .toggled(active)
+        .disabled(!enabled)
 }
 
 /// The surface of every floating menu and popover: raised, with a strong hairline and a soft shadow.
+///
+/// The kit's `Popover` anchors to a trigger and owns its open state, so it comes with the menus in 2.3;
+/// this is only the surface those menus draw on.
 pub fn popover(tokens: &Tokens) -> Div {
     div()
         .rounded(px(8.0))
@@ -176,13 +131,13 @@ pub fn popover(tokens: &Tokens) -> Div {
         .shadow_md()
 }
 
-/// A text button sized for a dialog's footer, 30 pixels high.
+/// A text button sized for a dialog's footer.
 pub fn dialog_button(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     kind: Kind,
-) -> Stateful<Div> {
+) -> Button {
     button(tokens, id, label, kind).h(px(30.0)).px(px(14.0))
 }
 
@@ -197,59 +152,33 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
         .child(SharedString::from(text.to_string()))
 }
 
-/// The track and knob of a switch.
-fn track(tokens: &Tokens, on: bool, enabled: bool) -> Div {
-    let track = if on {
-        tokens.accent
-    } else {
-        tokens.hairline_strong
-    };
-    let knob = if on { tokens.on_accent } else { tokens.raised };
-    div()
-        .flex_none()
-        .w(px(26.0))
-        .h(px(15.0))
-        .rounded(px(8.0))
-        .bg(track)
-        .when(!enabled, |d| d.opacity(0.5))
-        .flex()
-        .items_center()
-        .px(px(2.0))
-        .when(on, |d| d.justify_end())
-        .child(div().size(px(11.0)).rounded(px(6.0)).bg(knob))
-}
-
-/// A bare on/off switch that runs `handler` on click, for rows that bring their own label.
+/// A bare on/off switch that runs `handler` with the requested value, for rows that bring their own label.
 pub fn switch(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: impl Into<ElementId>,
     on: bool,
-    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    div()
-        .id(id)
-        .cursor_pointer()
-        .on_click(handler)
-        .child(track(tokens, on, true))
+    Switch::new(id)
+        .small()
+        .checked(on)
+        .on_change(handler)
         .into_any_element()
 }
 
-/// A labelled on/off switch row. `on` is the current state; `handler` runs on click and is not attached when `enabled` is false, in which case the row is dimmed.
+/// A labelled on/off switch row. `on` is the current state; `handler` runs with the requested value and the
+/// row is dimmed and inert when `enabled` is false.
 pub fn toggle(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     label: &str,
     on: bool,
     enabled: bool,
-    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let hov = tokens.hover;
+    let label = SharedString::from(label.to_string());
     div()
-        .id(id)
         .h(px(28.0))
-        .px(px(6.0))
-        .mx(px(-6.0))
-        .rounded(px(5.0))
         .flex()
         .items_center()
         .justify_between()
@@ -260,75 +189,145 @@ pub fn toggle(
         } else {
             tokens.text_faint
         })
-        .when(enabled, |d| {
-            d.cursor_pointer()
-                .hover(move |s| s.bg(hov))
-                .on_click(handler)
-        })
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
-                .child(SharedString::from(label.to_string())),
+                .child(label.clone()),
         )
-        .child(track(tokens, on, enabled))
+        .child(
+            Switch::new(id)
+                .small()
+                .checked(on)
+                .disabled(!enabled)
+                .accessibility_label(label)
+                .on_change(handler),
+        )
         .into_any_element()
 }
 
 /// A full-width segmented control showing `options` with the one at `selected` raised.
 ///
-/// `on_pick` receives the clicked index, including when it is the current one. `id` must be
-/// unique per control on screen since the segments derive their element ids from it.
+/// `on_pick` receives the clicked index, including when it is the current one.
 pub fn segmented(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: &str,
     options: &[&str],
     selected: usize,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let on_pick = std::rc::Rc::new(on_pick);
-    let hov = tokens.hover;
     let symbolic = options.iter().all(|o| !o.chars().any(char::is_alphabetic));
-    div()
-        .flex()
+    TabBar::new(SharedString::from(id.to_string()))
+        .segmented()
+        .small()
         .w_full()
-        .h(px(26.0))
-        .p(px(2.0))
-        .gap(px(2.0))
-        .rounded(px(6.0))
-        .bg(tokens.chrome)
-        .border_1()
-        .border_color(tokens.hairline)
-        .children(options.iter().enumerate().map(|(i, o)| {
-            let pick = on_pick.clone();
-            let sel = i == selected;
-            div()
-                .id(SharedString::from(format!("{id}-{i}")))
-                .flex_1()
-                .min_w(px(0.0))
-                .px(px(4.0))
-                .overflow_hidden()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.0))
-                .text_size(px(12.0))
-                .when(symbolic, |d| d.font_family(MONO_FONT))
-                .cursor_pointer()
-                .when(sel, |d| {
-                    d.bg(tokens.raised).text_color(tokens.text).shadow_xs()
-                })
-                .when(!sel, |d| {
-                    d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
-                })
-                .on_click(move |_, w, cx| pick(i, w, cx))
-                .child(
-                    div()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .child(SharedString::from(o.to_string())),
-                )
+        .selected_index(selected)
+        .on_click(move |index, window, cx| on_pick(*index, window, cx))
+        .children(options.iter().map(|o| {
+            let tab = Tab::new().label(SharedString::from(o.to_string()));
+            if symbolic {
+                tab.font_family(MONO_FONT)
+            } else {
+                tab
+            }
         }))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, InteractiveElement as _, Render, TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc};
+
+    struct Panel {
+        tokens: Tokens,
+        toggled: Rc<Cell<bool>>,
+    }
+
+    impl Render for Panel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let toggled = self.toggled.clone();
+            div()
+                .id("panel")
+                .tab_group()
+                .size(px(400.0))
+                .flex()
+                .flex_col()
+                .child(button(&self.tokens, "first", "First", Kind::Quiet))
+                .child(icon_button(&self.tokens, "second", IconName::Copy, false).tooltip("Second"))
+                .child(button_if(
+                    &self.tokens,
+                    "skipped",
+                    "Off",
+                    Kind::Quiet,
+                    false,
+                ))
+                .child(toggle(
+                    &self.tokens,
+                    "third",
+                    "Third",
+                    false,
+                    true,
+                    move |on, _, _| toggled.set(*on),
+                ))
+                .child(button(&self.tokens, "fourth", "Fourth", Kind::Primary))
+        }
+    }
+
+    fn panel(cx: &mut TestAppContext) -> (&mut VisualTestContext, Rc<Cell<bool>>) {
+        cx.update(gpui_component::init);
+        let toggled = Rc::new(Cell::new(false));
+        let (_, cx) = cx.add_window_view({
+            let toggled = toggled.clone();
+            move |_, _| Panel {
+                tokens: Tokens::light(),
+                toggled,
+            }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        (cx, toggled)
+    }
+
+    /// What the Tab key does: GPUI moves focus to the next tab stop of the painted frame.
+    fn tab(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.focus_next(cx);
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    fn focused(cx: &mut VisualTestContext, id: &'static str) -> Option<bool> {
+        cx.update(|window, _| {
+            gpui_base::test_support::find(window, &[], &ElementId::from(id))
+                .and_then(|element| element.focused())
+        })
+    }
+
+    #[gpui::test]
+    fn tab_walks_the_controls_of_a_panel_in_order_and_skips_disabled_ones(cx: &mut TestAppContext) {
+        let (cx, _) = panel(cx);
+        for id in ["first", "second", "third", "fourth"] {
+            tab(cx);
+            assert_eq!(focused(cx, id), Some(true), "{id} takes focus on Tab");
+        }
+        assert_ne!(focused(cx, "skipped"), Some(true));
+    }
+
+    #[gpui::test]
+    fn space_flips_a_focused_toggle_row(cx: &mut TestAppContext) {
+        let (cx, toggled) = panel(cx);
+        for _ in 0..3 {
+            tab(cx);
+        }
+        let space = gpui::Keystroke::parse("space").unwrap();
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: space.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
+        assert!(toggled.get());
+    }
 }

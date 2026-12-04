@@ -104,7 +104,7 @@ pub(crate) fn flag_buttons(
                 icon,
                 on,
             )
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            .tooltip(tip)
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_format(flag, cx)))
             .into_any_element()
         })
@@ -176,7 +176,7 @@ pub(crate) fn size_buttons(
             icon,
             false,
         )
-        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+        .tooltip(tip)
         .on_click(cx.listener(move |this, _, _, cx| this.step_font_size(up, cx)))
         .into_any_element()
     };
@@ -227,7 +227,7 @@ pub(crate) fn align_buttons(
                 icon,
                 look.align == Some(align),
             )
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip).build(w, cx))
+            .tooltip(tip)
             .on_click(cx.listener(move |this, _, _, cx| this.set_text_align(align, cx)))
             .into_any_element()
         })
@@ -242,7 +242,7 @@ pub(crate) fn clear_button(tokens: &Tokens, prefix: &str, cx: &Context<Workspace
         IconName::RemoveFormatting,
         false,
     )
-    .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(tr!("canvas.format.clear")).build(w, cx))
+    .tooltip(tr!("canvas.format.clear"))
     .on_click(cx.listener(|this, _, _, cx| this.clear_format(cx)))
     .into_any_element()
 }
