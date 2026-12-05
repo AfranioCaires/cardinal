@@ -243,19 +243,14 @@ pub fn apply_decomposition(
                 .iter()
                 .filter_map(|&i| old_names.get(i).cloned())
                 .collect();
-            match holder(&cols) {
-                Some(i) => {
-                    constraint.references = Some(planned[i].id);
-                    constraint.referenced_fields =
-                        indexes(&planned[i].names, &cols).unwrap_or_default();
-                    moves.push((constraint.line, planned[i].id));
-                    true
-                }
-                None => {
-                    dead_lines.extend(constraint.line);
-                    false
-                }
-            }
+            let Some(i) = holder(&cols) else {
+                dead_lines.extend(constraint.line);
+                return false;
+            };
+            constraint.references = Some(planned[i].id);
+            constraint.referenced_fields = indexes(&planned[i].names, &cols).unwrap_or_default();
+            moves.push((constraint.line, planned[i].id));
+            true
         });
         for (line, to) in moves {
             repoint_line(diagram, line, table, to);
