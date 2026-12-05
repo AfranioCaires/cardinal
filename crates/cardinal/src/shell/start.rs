@@ -63,6 +63,32 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
 }
 
 impl Workspace {
+    /// Asks for confirmation, then deletes the autosaves left by the last session without opening them.
+    pub(crate) fn discard_autosaves(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let confirm = crate::panels::confirm::Confirm::new(
+            tr!("shell.discard_title"),
+            tr!("shell.discard_detail"),
+            vec![
+                (tr!("shell.discard"), ui::Kind::Danger),
+                (tr!("shell.cancel"), ui::Kind::Quiet),
+            ],
+            1,
+            |this, choice, _, cx| {
+                if choice != 0 {
+                    return;
+                }
+                crate::io::discard_recoverable();
+                this.recovered = 0;
+                cx.notify();
+            },
+        );
+        self.ask(confirm, window, cx);
+    }
+
     /// Renders the start screen: template categories on the left, templates and recent files on the right.
     pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -286,10 +312,8 @@ impl Workspace {
                         .gap(px(6.0))
                         .child(
                             ui::button(tokens, "discard", tr!("shell.discard"), ui::Kind::Quiet)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    crate::io::discard_recoverable();
-                                    this.recovered = 0;
-                                    cx.notify();
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.discard_autosaves(window, cx)
                                 })),
                         )
                         .child(

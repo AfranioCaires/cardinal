@@ -55,27 +55,26 @@ impl Workspace {
         } else {
             tr!("shell.model_remove_plain").to_string()
         };
-        let answer = window.prompt(
-            gpui::PromptLevel::Warning,
-            &tr!("shell.model_remove_title", name = name),
-            Some(&detail),
-            &[tr!("shell.remove"), tr!("shell.cancel")],
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            if answer.await.ok() == Some(0) {
-                if let Some(this) = this.upgrade() {
-                    this.update(cx, |this, cx| {
-                        if let Some(doc) = this.doc_mut() {
-                            doc.remove_model(&id);
-                        }
-                        this.say(tr!("shell.model_removed", name = name), Tone::Ok);
-                        this.after_switch(cx);
-                    });
+        let confirm = crate::panels::confirm::Confirm::new(
+            tr!("shell.model_remove_title", name = name),
+            detail,
+            vec![
+                (tr!("shell.remove"), ui::Kind::Danger),
+                (tr!("shell.cancel"), ui::Kind::Quiet),
+            ],
+            1,
+            move |this, choice, _, cx| {
+                if choice != 0 {
+                    return;
                 }
-            }
-        })
-        .detach();
+                if let Some(doc) = this.doc_mut() {
+                    doc.remove_model(&id);
+                }
+                this.say(tr!("shell.model_removed", name = name), Tone::Ok);
+                this.after_switch(cx);
+            },
+        );
+        self.ask(confirm, window, cx);
     }
 
     /// Renders the model tabs followed by the view chips, or an empty element when there is nothing to choose between.

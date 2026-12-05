@@ -432,4 +432,153 @@ pub(crate) mod tests {
             settle(cx);
         }
     }
+
+    fn asking(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> bool {
+        workspace.read_with(cx, |this, _| this.confirm.is_some())
+    }
+
+    fn answer(cx: &mut VisualTestContext, workspace: &Entity<Workspace>, choice: usize) {
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.answer(Some(choice), window, cx))
+        });
+        settle(cx);
+    }
+
+    /// A logical diagram with one table, in the active tab.
+    fn open_table(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) {
+        workspace.update(cx, |this, cx| {
+            let diagram = cardinal_interop::dsl::parse(
+                "model logical \"m\"
+table t { id: INT pk; }
+",
+            )
+            .unwrap()
+            .diagram;
+            let id = this.new_doc_id();
+            this.add_doc(crate::doc::Document::new(id, diagram), cx);
+        });
+    }
+
+    #[gpui::test]
+    fn deleting_a_layer_with_elements_asks_first(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        open_table(cx, &workspace);
+        let layer = workspace.update(cx, |this, _| {
+            let doc = this.doc_mut().unwrap();
+            let layer = doc.diagram.add_layer("Top", "Base");
+            for element in &mut doc.diagram.elements {
+                element.layer = Some(layer);
+            }
+            layer
+        });
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.delete_layer(layer, window, cx))
+        });
+        settle(cx);
+        assert!(asking(cx, &workspace));
+        assert_eq!(
+            workspace.read_with(cx, |this, _| this.doc().unwrap().diagram.layers.len()),
+            2
+        );
+        answer(cx, &workspace, 1);
+        assert_eq!(
+            workspace.read_with(cx, |this, _| this.doc().unwrap().diagram.layers.len()),
+            2
+        );
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.delete_layer(layer, window, cx))
+        });
+        settle(cx);
+        answer(cx, &workspace, 0);
+        assert_eq!(
+            workspace.read_with(cx, |this, _| this.doc().unwrap().diagram.layers.len()),
+            1
+        );
+    }
+
+    #[gpui::test]
+    fn deleting_an_empty_layer_needs_no_question(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        open_table(cx, &workspace);
+        let layer = workspace.update(cx, |this, _| {
+            this.doc_mut().unwrap().diagram.add_layer("Empty", "Base")
+        });
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.delete_layer(layer, window, cx))
+        });
+        settle(cx);
+        assert!(!asking(cx, &workspace));
+        assert_eq!(
+            workspace.read_with(cx, |this, _| this.doc().unwrap().diagram.layers.len()),
+            1
+        );
+    }
+
+    #[gpui::test]
+    fn removing_a_view_asks_first(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        open_table(cx, &workspace);
+        workspace.update(cx, |this, cx| {
+            let doc = this.doc_mut().unwrap();
+            let first = doc
+                .diagram
+                .elements
+                .iter()
+                .find(|e| !e.kind.is_line())
+                .unwrap()
+                .id;
+            doc.select(vec![first]);
+            this.add_view_from_selection(cx);
+        });
+        let views =
+            |cx: &mut VisualTestContext| workspace.read_with(cx, |this, _| this.views().len());
+        assert_eq!(views(cx), 1);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.remove_active_view(window, cx))
+        });
+        settle(cx);
+        assert!(asking(cx, &workspace));
+        assert_eq!(views(cx), 1);
+        answer(cx, &workspace, 0);
+        assert_eq!(views(cx), 0);
+    }
+
+    #[gpui::test]
+    fn removing_a_model_asks_inside_the_app_not_in_a_system_prompt(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        open_table(cx, &workspace);
+        // Everything happens before the next frame: the model bar with two tabs is not drawn in the test window.
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.add_model(cardinal_core::DiagramKind::Flowchart, cx);
+                this.remove_active_model(window, cx);
+                assert!(this.confirm.is_some());
+                assert_eq!(this.doc().unwrap().models().len(), 2);
+                this.answer(Some(0), window, cx);
+                assert_eq!(this.doc().unwrap().models().len(), 1);
+            })
+        });
+    }
+
+    #[gpui::test]
+    fn discarding_the_recovered_autosaves_asks_first(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("cardinal-discard-{}", std::process::id()));
+        crate::store::use_test_dir(dir.clone());
+        let (cx, workspace) = window(cx);
+        let diagram = cardinal_interop::dsl::parse(
+            "model logical \"m\"
+table t { id: INT pk; }
+",
+        )
+        .unwrap()
+        .diagram;
+        crate::io::autosave(&crate::doc::Document::new(7, diagram));
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.discard_autosaves(window, cx)));
+        settle(cx);
+        assert!(asking(cx, &workspace));
+        assert_eq!(crate::io::recoverable().len(), 1);
+        answer(cx, &workspace, 0);
+        assert!(crate::io::recoverable().is_empty());
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

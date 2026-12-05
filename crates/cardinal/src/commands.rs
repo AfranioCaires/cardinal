@@ -189,7 +189,7 @@ impl Workspace {
             Cmd::SidePanel => self.toggle_side_panel(cx),
             Cmd::NewView => self.add_view_from_selection(cx),
             Cmd::View(id) => self.set_view(id, cx),
-            Cmd::RemoveView => self.remove_active_view(cx),
+            Cmd::RemoveView => self.remove_active_view(window, cx),
             Cmd::ExportPng => self.open_export(true, window, cx),
             Cmd::ExportSvg => self.open_export(false, window, cx),
             Cmd::ExportPdf => self.export_pdf(cx),

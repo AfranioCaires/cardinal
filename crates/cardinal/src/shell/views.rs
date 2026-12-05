@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use cardinal_core::project::View;
 use cardinal_core::{Diagram, ElementId, ElementKind};
-use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled};
+use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled, Window};
 
 use crate::theme::Tokens;
 use crate::ui;
@@ -138,18 +138,42 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Deletes the active view and returns to the whole model.
-    pub fn remove_active_view(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc_mut() else { return };
-        let Some(id) = doc.view.take() else { return };
-        let model = doc.active_model.clone();
-        doc.edit_project(|project| {
-            if let Some(target) = project.model_mut(&model) {
-                target.views.retain(|v| v.id != id);
-            }
-        });
-        self.say(tr!("shell.view_removed"), Tone::Info);
-        cx.notify();
+    /// Asks for confirmation, then deletes the active view and returns to the whole model.
+    pub fn remove_active_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let Some(id) = doc.view.clone() else { return };
+        let name = self
+            .views()
+            .into_iter()
+            .find(|v| v.id == id)
+            .map_or(id.clone(), |v| v.name);
+        let confirm = crate::panels::confirm::Confirm::new(
+            tr!("shell.view_remove_title"),
+            tr!("shell.view_remove_detail", name = name),
+            vec![
+                (tr!("shell.remove"), ui::Kind::Danger),
+                (tr!("shell.cancel"), ui::Kind::Quiet),
+            ],
+            1,
+            move |this, choice, _, cx| {
+                if choice != 0 {
+                    return;
+                }
+                let Some(doc) = this.doc_mut() else { return };
+                if doc.view.as_ref() == Some(&id) {
+                    doc.view = None;
+                }
+                let model = doc.active_model.clone();
+                doc.edit_project(|project| {
+                    if let Some(target) = project.model_mut(&model) {
+                        target.views.retain(|v| v.id != id);
+                    }
+                });
+                this.say(tr!("shell.view_removed"), Tone::Info);
+                cx.notify();
+            },
+        );
+        self.ask(confirm, window, cx);
     }
 
     /// Renders the view chips, with a chip for the whole model.
@@ -225,7 +249,7 @@ impl Workspace {
                     false,
                 )
                 .tooltip(tr!("shell.view_remove_tip"))
-                .on_click(cx.listener(|this, _, _, cx| this.remove_active_view(cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.remove_active_view(window, cx))),
             )
         })
     }

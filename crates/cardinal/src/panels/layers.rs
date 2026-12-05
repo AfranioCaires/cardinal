@@ -234,6 +234,46 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Deletes layer `id` with its elements, asking first when it holds any.
+    pub(crate) fn delete_layer(
+        &mut self,
+        id: LayerId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc() else { return };
+        let diagram = &doc.diagram;
+        let Some(at) = diagram.layers.iter().position(|l| l.id == id) else {
+            return;
+        };
+        let elements = count(diagram, at);
+        let delete = move |this: &mut Self, cx: &mut Context<Self>| {
+            this.edit_layers(tr!("side.edit.delete_layer"), cx, |diagram| {
+                diagram.remove_layer(id)
+            })
+        };
+        if elements == 0 {
+            delete(self, cx);
+            return;
+        }
+        let name = diagram.layers[at].name.clone();
+        let confirm = crate::panels::confirm::Confirm::new(
+            tr!("side.delete_layer_title", name = name),
+            tr!("side.delete_layer_detail", count = elements),
+            vec![
+                (tr!("side.delete_layer_confirm"), Kind::Danger),
+                (tr!("shell.cancel"), Kind::Quiet),
+            ],
+            1,
+            move |this, choice, _, cx| {
+                if choice == 0 {
+                    delete(this, cx);
+                }
+            },
+        );
+        self.ask(confirm, window, cx);
+    }
+
     /// Adds a layer in front of the others and makes it the one new elements go on.
     pub fn add_layer(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
@@ -388,10 +428,8 @@ impl Workspace {
                 .child(
                     ui::icon_button(tokens, "layer-delete", IconName::Trash, false)
                         .tooltip(tr!("side.delete_layer"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_layers(tr!("side.edit.delete_layer"), cx, |diagram| {
-                                diagram.remove_layer(id)
-                            })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.delete_layer(id, window, cx)
                         })),
                 );
         }
