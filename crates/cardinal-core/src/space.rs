@@ -31,11 +31,8 @@ pub const LIBRARY_FILE: &str = "library.json";
 /// File of the user's own templates inside a workspace folder.
 pub const TEMPLATES_FILE: &str = "templates.json";
 
-/// Name of the default workspace folder, inside the Documents folder.
+/// Folder inside Documents (or the app data folder) that holds every workspace Cardinal creates.
 pub const FOLDER_NAME: &str = "Cardinal";
-
-/// Folder, next to the default workspace folder, that holds the workspaces created from the title bar menu.
-pub const SPACES_FOLDER: &str = "Cardinal workspaces";
 
 /// Workspaces the title bar menu lists, one for each of the shortcuts Ctrl+Alt+1 to Ctrl+Alt+9.
 pub const MENU_LIMIT: usize = 9;
@@ -207,13 +204,18 @@ pub fn rename(files: &dyn SpaceFiles, root: &Path, name: &str) -> Result<(), Spa
     save(files, root, &manifest)
 }
 
-/// Where the first workspace goes: `Cardinal` inside Documents, or inside the app data folder when there is no
-/// Documents folder.
-pub fn default_root(documents: Option<PathBuf>, data: &Path) -> PathBuf {
+/// The folder that holds the workspaces Cardinal creates: `Cardinal` inside Documents, or inside the app data folder
+/// when there is no Documents folder.
+pub fn spaces_root(documents: Option<PathBuf>, data: &Path) -> PathBuf {
     match documents {
         Some(documents) => documents.join(FOLDER_NAME),
         None => data.join(FOLDER_NAME),
     }
+}
+
+/// Where the first workspace goes: a folder named after `name` inside [`spaces_root`].
+pub fn default_root(documents: Option<PathBuf>, data: &Path, name: &str) -> PathBuf {
+    spaces_root(documents, data).join(folder_name(name))
 }
 
 /// A folder name made from a workspace name: characters a file system refuses become `_`, and trailing dots and
@@ -487,13 +489,20 @@ mod tests {
     }
 
     #[test]
-    fn default_root_falls_back_to_the_data_folder() {
+    fn the_first_workspace_goes_in_a_folder_of_its_name_inside_cardinal_in_documents() {
         let data = Path::new("data");
         assert_eq!(
-            default_root(Some(PathBuf::from("docs")), data),
-            Path::new("docs").join(FOLDER_NAME)
+            default_root(Some(PathBuf::from("docs")), data, "Meu workspace"),
+            Path::new("docs").join("Cardinal").join("Meu workspace")
         );
-        assert_eq!(default_root(None, data), data.join(FOLDER_NAME));
+        assert_eq!(
+            default_root(None, data, "Meu workspace"),
+            data.join("Cardinal").join("Meu workspace")
+        );
+        assert_eq!(
+            spaces_root(Some(PathBuf::from("docs")), data),
+            Path::new("docs").join("Cardinal")
+        );
     }
 
     #[test]

@@ -815,13 +815,20 @@ impl SpaceFiles for DiskFiles {
     }
 }
 
-/// Where the first workspace goes. Tests get a folder of their own so they never touch the user's Documents.
+/// The folder that holds the workspaces Cardinal creates. Tests get a folder of their own so they never touch the
+/// user's Documents.
 #[cfg(not(target_family = "wasm"))]
-fn default_space_root() -> PathBuf {
+fn spaces_parent() -> PathBuf {
     #[cfg(test)]
-    return std::env::temp_dir().join(format!("cardinal-test-space-{}", std::process::id()));
+    return std::env::temp_dir().join(format!("cardinal-test-spaces-{}", std::process::id()));
     #[cfg(not(test))]
-    space::default_root(dirs::document_dir(), &store::data_dir())
+    space::spaces_root(dirs::document_dir(), &store::data_dir())
+}
+
+/// Where the first workspace, named `name`, goes.
+#[cfg(not(target_family = "wasm"))]
+fn default_space_root(name: &str) -> PathBuf {
+    spaces_parent().join(space::folder_name(name))
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -829,7 +836,7 @@ impl Settings {
     /// Opens the last workspace, or creates the first one named `default_name`. Returns what went wrong when the
     /// last workspace could not be opened; the default workspace is then tried instead.
     pub fn open_space(&mut self, default_name: &str) -> Option<SpaceError> {
-        let fallback = default_space_root();
+        let fallback = default_space_root(default_name);
         let mut failure = None;
         if let Some(root) = self.space.clone() {
             match self.enter_space(&root, default_name) {
@@ -855,11 +862,7 @@ impl Settings {
 
     /// Creates a workspace called `name` in its own folder among the others and makes it the current one.
     pub fn create_space(&mut self, name: &str) -> Result<(), SpaceError> {
-        let first = default_space_root();
-        let parent = first
-            .parent()
-            .map_or_else(store::data_dir, Path::to_path_buf)
-            .join(space::SPACES_FOLDER);
+        let parent = spaces_parent();
         let folder = space::unique_folder_name(&space::folder_name(name), |candidate| {
             parent.join(candidate).exists()
         });
@@ -1170,18 +1173,25 @@ table t { id: INT pk; }
     #[test]
     fn the_first_launch_creates_the_default_workspace_and_the_next_reopens_it() {
         let base = space_sandbox("first-use");
-        std::fs::remove_dir_all(default_space_root()).ok();
+        std::fs::remove_dir_all(default_space_root("Meu workspace")).ok();
         let mut settings = Settings::load();
         assert!(settings.open_space("Meu workspace").is_none());
         assert_eq!(settings.space_name, "Meu workspace");
         let root = settings.space.clone().unwrap();
+        assert_eq!(root, spaces_parent().join("Meu workspace"));
         assert!(root.join(space::MANIFEST_FILE).is_file());
         let mut again = Settings::load();
         assert!(again.open_space("Other").is_none());
         assert_eq!(again.space.as_deref(), Some(root.as_path()));
         assert_eq!(again.space_name, "Meu workspace");
+        assert!(again.create_space("Faculdade").is_ok());
+        assert_eq!(
+            again.space.as_deref(),
+            Some(spaces_parent().join("Faculdade").as_path())
+        );
         std::fs::remove_dir_all(base).ok();
         std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(spaces_parent().join("Faculdade")).ok();
     }
 
     #[cfg(not(target_family = "wasm"))]
