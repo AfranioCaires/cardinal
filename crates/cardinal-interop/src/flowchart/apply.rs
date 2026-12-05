@@ -45,16 +45,13 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
     let mut el: HashMap<String, ElementId> = HashMap::new();
     let mut fresh = HashSet::new();
     for node in &flow.nodes {
-        let id = match by_name.get(node.id.as_str()) {
-            Some(id) => {
-                update(&mut diagram, *id, node);
-                *id
-            }
-            None => {
-                let id = create(&mut diagram, node);
-                fresh.insert(id);
-                id
-            }
+        let id = if let Some(&id) = by_name.get(node.id.as_str()) {
+            update(&mut diagram, id, node);
+            id
+        } else {
+            let id = create(&mut diagram, node);
+            fresh.insert(id);
+            id
         };
         if let Some(element) = diagram.get_mut(id) {
             dress(element, node, &flow.class_defs);

@@ -153,14 +153,14 @@ fn attr(out: &mut String, attr_node: &AttrNode, indent: usize) {
     clauses(out, &attr_node.el.notes, &attr_node.el.dictionary);
     if attr_node.children.is_empty() {
         out.push_str(";\n");
-    } else {
-        out.push_str(" {\n");
-        for child in &attr_node.children {
-            attr(out, child, indent + 1);
-        }
-        out.push_str(&pad);
-        out.push_str("}\n");
+        return;
     }
+    out.push_str(" {\n");
+    for child in &attr_node.children {
+        attr(out, child, indent + 1);
+    }
+    out.push_str(&pad);
+    out.push_str("}\n");
 }
 
 /// Writes a `{ ... }` block of attributes, or nothing when there are none.

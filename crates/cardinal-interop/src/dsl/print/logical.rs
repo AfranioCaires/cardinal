@@ -78,6 +78,35 @@ fn fk_lines(diagram: &Diagram) -> HashSet<ElementId> {
 }
 
 /// Prints a logical diagram: tables, then links between tables not explained by a foreign key.
+/// The ` no link` or ` cardinality â€¦` clause of `constraint` on table `table_id`: empty unless it is a foreign key
+/// to another table whose line is missing or has other than the default cardinalities.
+fn link_clause(diagram: &Diagram, table_id: ElementId, constraint: &Constraint) -> String {
+    if constraint.kind != ConstraintKind::ForeignKey {
+        return String::new();
+    }
+    let Some(referenced) = constraint
+        .references
+        .filter(|r| diagram.get(*r).is_some_and(|x| x.table().is_some()))
+    else {
+        return String::new();
+    };
+    if referenced == table_id {
+        return String::new();
+    }
+    let has_line = constraint
+        .line
+        .and_then(|l| diagram.get(l))
+        .is_some_and(|l| l.line().is_some());
+    if !has_line {
+        return " no link".to_string();
+    }
+    let (child_card, parent_card) = graph::fk_cards(diagram, table_id, constraint);
+    if (child_card, parent_card) == (Card::ZeroMany, Card::OneOne) {
+        return String::new();
+    }
+    format!(" cardinality {} {}", card(child_card), card(parent_card))
+}
+
 pub(super) fn logical(diagram: &Diagram) -> String {
     let mut text = String::new();
     header(&mut text, diagram, "logical");
@@ -169,32 +198,7 @@ pub(super) fn logical(diagram: &Diagram) -> String {
                 if !constraint.name.is_empty() {
                     text.push_str(&format!(" name {}", quote(&constraint.name)));
                 }
-                if constraint.kind == ConstraintKind::ForeignKey {
-                    if let Some(element_id) = constraint
-                        .references
-                        .filter(|r| diagram.get(*r).is_some_and(|x| x.table().is_some()))
-                    {
-                        if element_id != element.id {
-                            let has_line = constraint
-                                .line
-                                .and_then(|l| diagram.get(l))
-                                .is_some_and(|l| l.line().is_some());
-                            if !has_line {
-                                text.push_str(" no link");
-                            } else {
-                                let (child_card, parent_card) =
-                                    graph::fk_cards(diagram, element.id, constraint);
-                                if (child_card, parent_card) != (Card::ZeroMany, Card::OneOne) {
-                                    text.push_str(&format!(
-                                        " cardinality {} {}",
-                                        card(child_card),
-                                        card(parent_card)
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                }
+                text.push_str(&link_clause(diagram, element.id, constraint));
                 text.push_str(";\n");
             }
         }

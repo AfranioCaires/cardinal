@@ -96,16 +96,16 @@ fn scalar_type(json: &Json) -> Option<&'static str> {
 fn merge_object(into: &mut Vec<Seen>, doc: &Json) {
     let Json::Obj(kv) = doc else { return };
     for (text, json) in kv {
-        let at = match into.iter().position(|s| &s.name == text) {
-            Some(i) => i,
-            None => {
+        let at = into
+            .iter()
+            .position(|s| &s.name == text)
+            .unwrap_or_else(|| {
                 into.push(Seen {
                     name: text.clone(),
                     ..Seen::default()
                 });
                 into.len() - 1
-            }
-        };
+            });
         merge_value(&mut into[at], json);
     }
 }

@@ -77,21 +77,17 @@ pub(super) fn element(out: &mut Out, element: &Element) {
                 ));
             }
             let font = font_style(element, false);
-            if attribute.direction != 0 {
-                out.text(
-                    &format!("anchor=east{font}"),
-                    Point::new(rect.x - 3.0, rect.center().y),
-                    None,
-                    &name,
-                );
+            let (anchor, x) = if attribute.direction == 0 {
+                ("west", rect.right() + 3.0)
             } else {
-                out.text(
-                    &format!("anchor=west{font}"),
-                    Point::new(rect.right() + 3.0, rect.center().y),
-                    None,
-                    &name,
-                );
-            }
+                ("east", rect.x - 3.0)
+            };
+            out.text(
+                &format!("anchor={anchor}{font}"),
+                Point::new(x, rect.center().y),
+                None,
+                &name,
+            );
         }
         ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
             let tri = layout::triangle(bounds, specialization.direction);

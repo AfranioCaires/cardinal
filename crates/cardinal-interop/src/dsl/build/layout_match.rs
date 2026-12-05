@@ -18,50 +18,47 @@ fn keys(diagram: &Diagram) -> HashMap<String, ElementId> {
     let mut counts = HashMap::new();
     let mut out: HashMap<String, ElementId> = HashMap::new();
     let mut key_of: HashMap<ElementId, String> = HashMap::new();
-    match diagram.kind {
-        DiagramKind::Logical => {
-            for (table, _) in graph::tables(diagram) {
-                let k = occurrence(&mut counts, format!("T:{}", table.text));
-                out.insert(k, table.id);
+    if diagram.kind == DiagramKind::Logical {
+        for (table, _) in graph::tables(diagram) {
+            let k = occurrence(&mut counts, format!("T:{}", table.text));
+            out.insert(k, table.id);
+        }
+    } else {
+        let conceptual_walk = walk(diagram);
+        fn attrs(
+            nodes: &[graph::AttrNode],
+            owner: &str,
+            counts: &mut HashMap<String, usize>,
+            out: &mut HashMap<String, ElementId>,
+        ) {
+            for node in nodes {
+                let k = occurrence(counts, format!("{owner}/A:{}", node.el.text));
+                out.insert(k.clone(), node.el.id);
+                attrs(&node.children, &k, counts, out);
             }
         }
-        _ => {
-            let conceptual_walk = walk(diagram);
-            fn attrs(
-                nodes: &[graph::AttrNode],
-                owner: &str,
-                counts: &mut HashMap<String, usize>,
-                out: &mut HashMap<String, ElementId>,
-            ) {
-                for node in nodes {
-                    let k = occurrence(counts, format!("{owner}/A:{}", node.el.text));
-                    out.insert(k.clone(), node.el.id);
-                    attrs(&node.children, &k, counts, out);
-                }
-            }
-            for (entity, attributes) in &conceptual_walk.entities {
-                let k = occurrence(&mut counts, format!("E:{}", entity.text));
-                key_of.insert(entity.id, k.clone());
-                out.insert(k.clone(), entity.id);
-                attrs(attributes, &k, &mut counts, &mut out);
-            }
-            for (relationship, attributes) in &conceptual_walk.relationships {
-                let k = occurrence(&mut counts, format!("R:{}", relationship.text));
-                out.insert(k.clone(), relationship.id);
-                attrs(attributes, &k, &mut counts, &mut out);
-            }
-            attrs(&conceptual_walk.orphans, "", &mut counts, &mut out);
-            for (element, _, union) in graph::triangles(diagram) {
-                let general = graph::triangle_members(diagram, element.id)
-                    .0
-                    .and_then(|g| key_of.get(&g).cloned())
-                    .unwrap_or_default();
-                let k = occurrence(
-                    &mut counts,
-                    format!("{}:{general}", if union { "U" } else { "S" }),
-                );
-                out.insert(k, element.id);
-            }
+        for (entity, attributes) in &conceptual_walk.entities {
+            let k = occurrence(&mut counts, format!("E:{}", entity.text));
+            key_of.insert(entity.id, k.clone());
+            out.insert(k.clone(), entity.id);
+            attrs(attributes, &k, &mut counts, &mut out);
+        }
+        for (relationship, attributes) in &conceptual_walk.relationships {
+            let k = occurrence(&mut counts, format!("R:{}", relationship.text));
+            out.insert(k.clone(), relationship.id);
+            attrs(attributes, &k, &mut counts, &mut out);
+        }
+        attrs(&conceptual_walk.orphans, "", &mut counts, &mut out);
+        for (element, _, union) in graph::triangles(diagram) {
+            let general = graph::triangle_members(diagram, element.id)
+                .0
+                .and_then(|g| key_of.get(&g).cloned())
+                .unwrap_or_default();
+            let k = occurrence(
+                &mut counts,
+                format!("{}:{general}", if union { "U" } else { "S" }),
+            );
+            out.insert(k, element.id);
         }
     }
     for element in diagram.elements.iter().filter(|e| e.parent.is_none()) {
@@ -235,15 +232,12 @@ pub(crate) fn keep_layout(new: &mut Diagram, old: &Diagram) -> Vec<ElementId> {
     let mut fin: HashMap<ElementId, ElementId> = HashMap::new();
     let mut fresh = Vec::new();
     for element in &new.elements {
-        let id = match map.get(&element.id) {
-            Some(&old_id) => old_id,
-            None => {
-                let id = ElementId(next);
-                next += 1;
-                fresh.push(id);
-                id
-            }
-        };
+        let id = map.get(&element.id).copied().unwrap_or_else(|| {
+            let id = ElementId(next);
+            next += 1;
+            fresh.push(id);
+            id
+        });
         fin.insert(element.id, id);
     }
     remap(new, &fin);

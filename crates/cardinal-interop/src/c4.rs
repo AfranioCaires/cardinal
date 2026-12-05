@@ -135,9 +135,10 @@ pub fn mermaid_c4(diagram: &Diagram) -> String {
                 ["Rel", "BiRel"][element.line().is_some_and(|l| l.a.arrow) as usize],
                 String::as_str,
             );
-        let (source, target) = match call.contains("Back") {
-            true => (target, source),
-            false => (source, target),
+        let (source, target) = if call.contains("Back") {
+            (target, source)
+        } else {
+            (source, target)
         };
         let text = element.text.trim();
         let (label, technology) = match text.rsplit_once('\n') {

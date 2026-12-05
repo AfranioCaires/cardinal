@@ -66,17 +66,16 @@ pub fn add_topics(
     for (i, (depth, text)) in topics.iter().enumerate() {
         let level = [depth + shift, (*depth).max(1)][(parent.is_none() && i > 0) as usize];
         chain.truncate(level);
-        let id = match chain.last().copied() {
-            Some(up) => match mind::add_topic(diagram, up) {
-                Ok(id) => id,
-                Err(_) => continue,
-            },
-            None => {
-                let Some(def) = shapes::def("mind_root") else {
-                    continue;
-                };
-                create_shape(diagram, def, Point::new(0.0, 0.0))
-            }
+        let id = if let Some(up) = chain.last().copied() {
+            let Ok(id) = mind::add_topic(diagram, up) else {
+                continue;
+            };
+            id
+        } else {
+            let Some(def) = shapes::def("mind_root") else {
+                continue;
+            };
+            create_shape(diagram, def, Point::new(0.0, 0.0))
         };
         if let Some(element) = diagram.get_mut(id) {
             element.set_text(text.clone());

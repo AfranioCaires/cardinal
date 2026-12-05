@@ -124,29 +124,26 @@ pub fn place_new(diagram: &mut Diagram, new_ids: &[ElementId]) {
             }
             _ => {}
         }
-        let at = match spot {
-            Some(point) => point,
-            None => {
-                let mut guard = 0;
-                loop {
-                    if x > origin.x && x + fw > origin.x + shelf_w {
-                        x = origin.x;
-                        y += row_h + 60.0;
-                        row_h = 0.0;
-                    }
-                    let candidate = Rect::new(x, y, fw, fh);
-                    if free(&occupied, candidate, 20.0) || guard > 2000 {
-                        break;
-                    }
-                    x += 40.0;
-                    guard += 1;
+        let at = spot.unwrap_or_else(|| {
+            let mut guard = 0;
+            loop {
+                if x > origin.x && x + fw > origin.x + shelf_w {
+                    x = origin.x;
+                    y += row_h + 60.0;
+                    row_h = 0.0;
                 }
-                let point = Point::new(x, y);
-                x += fw + 60.0;
-                row_h = row_h.max(fh);
-                point
+                let candidate = Rect::new(x, y, fw, fh);
+                if free(&occupied, candidate, 20.0) || guard > 2000 {
+                    break;
+                }
+                x += 40.0;
+                guard += 1;
             }
-        };
+            let point = Point::new(x, y);
+            x += fw + 60.0;
+            row_h = row_h.max(fh);
+            point
+        });
         let Some(element) = diagram.get_mut(id) else {
             continue;
         };

@@ -54,25 +54,19 @@ fn node(statement: &str) -> Node {
             .find_map(|(i, inner)| Some((i, inner?)))
             .map(|(i, inner)| (at, i, inner))
     });
-    match found {
-        Some((at, i, inner)) => {
-            let (text, markdown) = label(inner);
-            Node {
-                id: statement.get(..at).unwrap_or("").trim().to_string(),
-                brackets: Some(i),
-                text,
-                markdown,
-            }
-        }
-        None => {
-            let (text, markdown) = label(statement);
-            Node {
-                id: statement.to_string(),
-                brackets: None,
-                text,
-                markdown,
-            }
-        }
+    let (id, brackets, inner) = found.map_or_else(
+        || (statement.to_string(), None, statement),
+        |(at, i, inner)| {
+            let id = statement.get(..at).unwrap_or("").trim().to_string();
+            (id, Some(i), inner)
+        },
+    );
+    let (text, markdown) = label(inner);
+    Node {
+        id,
+        brackets,
+        text,
+        markdown,
     }
 }
 
@@ -133,15 +127,14 @@ pub(crate) fn read(text: &str) -> Option<Diagram> {
         while chain.len() > 1 && chain.last().is_some_and(|(at, _)| *at >= indent) {
             chain.pop();
         }
-        let id = match chain.last() {
-            Some(&(_, parent)) => match mind::add_topic(&mut diagram, parent) {
-                Ok(id) => id,
-                Err(_) => continue,
-            },
-            None => {
-                let def = shapes::def("mind_root")?;
-                create_shape(&mut diagram, def, Point::new(0.0, 0.0))
-            }
+        let id = if let Some(&(_, parent)) = chain.last() {
+            let Ok(id) = mind::add_topic(&mut diagram, parent) else {
+                continue;
+            };
+            id
+        } else {
+            let def = shapes::def("mind_root")?;
+            create_shape(&mut diagram, def, Point::new(0.0, 0.0))
         };
         let node = node(statement);
         if let Some(element) = diagram.get_mut(id) {
@@ -178,9 +171,10 @@ fn written_label(element: &Element) -> String {
         return format!("\"`{text}`\"");
     }
     let text = text.replace('\n', "<br/>");
-    match text.contains(['(', ')', '[', ']', '{', '}']) {
-        true => format!("\"{}\"", text.replace('"', "#quot;")),
-        false => text,
+    if text.contains(['(', ')', '[', ']', '{', '}']) {
+        format!("\"{}\"", text.replace('"', "#quot;"))
+    } else {
+        text
     }
 }
 

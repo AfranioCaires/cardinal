@@ -86,9 +86,7 @@ pub fn add_people(diagram: &mut Diagram, people: &[Person]) -> Vec<ElementId> {
             .filter(|b| *b != id);
         let Some(element_id) = boss else { continue };
         // A link the org chart refuses leaves the person heading a tree of their own, like an unknown boss.
-        if connect_shapes(diagram, *element_id, *id).is_err() {
-            continue;
-        }
+        connect_shapes(diagram, *element_id, *id).ok();
     }
     ids
 }

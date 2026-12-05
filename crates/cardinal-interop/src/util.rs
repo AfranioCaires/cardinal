@@ -54,9 +54,10 @@ impl Namer {
     }
 
     fn key(&self, text: &str) -> String {
-        match self.fold {
-            true => text.to_lowercase(),
-            false => text.to_string(),
+        if self.fold {
+            text.to_lowercase()
+        } else {
+            text.to_string()
         }
     }
 

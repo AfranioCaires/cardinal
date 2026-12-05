@@ -66,13 +66,11 @@ impl P {
     /// Parses one top-level declaration into `model`, dispatching on its keyword.
     pub(super) fn decl(&mut self, model: &mut Model) -> R<()> {
         let pos = self.pos();
-        let kw = match self.peek() {
-            Tok::Ident(word) => keyword(word),
-            _ => {
-                let found = self.found();
-                return self.err(tr!("interop.dsl.expected_declaration", found = found));
-            }
+        let Tok::Ident(word) = self.peek() else {
+            let found = self.found();
+            return self.err(tr!("interop.dsl.expected_declaration", found = found));
         };
+        let kw = keyword(word);
         let decl = match kw.as_str() {
             "model" => {
                 let mut header = std::mem::take(&mut model.header);
@@ -149,25 +147,23 @@ impl P {
                 let (mut total, mut exclusive) = (false, true);
                 if self.eat(Tok::LParen) {
                     loop {
-                        match self.peek() {
-                            Tok::Ident(word) => match keyword(word).as_str() {
-                                "total" => total = true,
-                                "partial" => total = false,
-                                "exclusive" => exclusive = true,
-                                "overlapping" => exclusive = false,
-                                other => {
-                                    let option = other.to_string();
-                                    return self.err(tr!(
-                                        "interop.dsl.expected_specialization_option",
-                                        found = format!("\"{option}\"")
-                                    ));
-                                }
-                            },
-                            _ => {
-                                let found = self.found();
+                        let Tok::Ident(word) = self.peek() else {
+                            let found = self.found();
+                            return self.err(tr!(
+                                "interop.dsl.expected_specialization_option",
+                                found = found
+                            ));
+                        };
+                        match keyword(word).as_str() {
+                            "total" => total = true,
+                            "partial" => total = false,
+                            "exclusive" => exclusive = true,
+                            "overlapping" => exclusive = false,
+                            other => {
+                                let option = other.to_string();
                                 return self.err(tr!(
                                     "interop.dsl.expected_specialization_option",
-                                    found = found
+                                    found = format!("\"{option}\"")
                                 ));
                             }
                         }

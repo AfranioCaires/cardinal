@@ -138,20 +138,16 @@ impl P {
     }
     /// Reads a quoted string only.
     fn string(&mut self, what: &str) -> R<String> {
-        match self.peek().clone() {
-            Tok::Str(text) => {
-                self.bump();
-                Ok(text)
-            }
-            _ => {
-                let text = self.found();
-                self.err(tr!(
-                    "interop.dsl.expected_quoted",
-                    what = what,
-                    found = text
-                ))
-            }
-        }
+        let Tok::Str(text) = self.peek().clone() else {
+            let text = self.found();
+            return self.err(tr!(
+                "interop.dsl.expected_quoted",
+                what = what,
+                found = text
+            ));
+        };
+        self.bump();
+        Ok(text)
     }
     /// Reads a bare word or a quoted string as plain text.
     fn word_or_string(&mut self, what: &str) -> R<String> {

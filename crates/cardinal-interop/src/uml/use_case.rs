@@ -76,13 +76,14 @@ fn plain_operator(relation: Option<Relation>, line: &Element) -> &'static str {
 /// A Mermaid label: a Markdown string when it was one, else a quoted string with quotes as entities.
 fn mermaid_label(element: &Element) -> String {
     let text = element.text.trim();
-    match element
+    let markdown = element
         .extra
         .get(keys::MARKDOWN)
-        .is_some_and(|v| v == "true")
-    {
-        true => format!("\"`{text}`\""),
-        false => format!("\"{}\"", one_line(text).replace('"', "#quot;")),
+        .is_some_and(|v| v == "true");
+    if markdown {
+        format!("\"`{text}`\"")
+    } else {
+        format!("\"{}\"", one_line(text).replace('"', "#quot;"))
     }
 }
 
