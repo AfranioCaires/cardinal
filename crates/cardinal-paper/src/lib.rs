@@ -6,10 +6,12 @@
 //! no clock: the caller passes today's date.
 
 mod aesthetic;
+mod markdown_out;
 mod markup;
 mod template;
 
 pub use aesthetic::Aesthetic;
+pub use markdown_out::{to_markdown, MarkdownText};
 pub use markup::{to_typst, Labels, Markup};
 pub use template::{builtin_templates, Template};
 
@@ -42,6 +44,24 @@ pub struct BlockMark {
     pub page: usize,
     pub x: f32,
     pub y: f32,
+}
+
+/// The top-level headings of `paper` with the page each starts on, counted from 1, as a table of contents lists
+/// them. Headings `marks` does not place are left out.
+pub fn sections(paper: &cardinal_core::paper::Paper, marks: &[BlockMark]) -> Vec<(String, usize)> {
+    paper
+        .blocks
+        .iter()
+        .filter_map(|block| match &block.kind {
+            cardinal_core::paper::BlockKind::Heading { level: 1, text }
+                if !text.text.trim().is_empty() =>
+            {
+                let mark = marks.iter().find(|m| m.block == block.id)?;
+                Some((text.text.trim().to_string(), mark.page + 1))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The fonts every document can use, by the family names the aesthetics give.

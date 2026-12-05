@@ -26,7 +26,7 @@ mod peek;
 /// The recent files, as cards or a list.
 mod recent;
 /// The covers of the examples, drawn small and monochrome.
-mod starters;
+pub(crate) mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
 /// Small sketches of each diagram kind for the blank tiles.
@@ -51,6 +51,8 @@ pub struct StartState {
     pub kinds_all: bool,
     /// Category chosen among the chips of the examples, or `None` for all of them.
     pub examples_filter: Option<Category>,
+    /// Subject chosen among the chips of the documents, or `None` for all of them.
+    pub documents_filter: Option<String>,
     /// Whether the recent files are a list instead of cards.
     pub recent_list: bool,
     /// The search box of the header.
@@ -82,6 +84,7 @@ impl StartState {
             kinds_filter: None,
             kinds_all: false,
             examples_filter: None,
+            documents_filter: None,
             recent_list: false,
             search,
             peek: None,
@@ -98,6 +101,7 @@ fn search_hint(tab: StartTab) -> &'static str {
         StartTab::Examples => tr!("start.search.examples"),
         StartTab::Recent => tr!("start.search.recent"),
         StartTab::Mine => tr!("start.search.mine"),
+        StartTab::Documents => tr!("start.search.documents"),
     }
 }
 
@@ -143,6 +147,7 @@ impl Workspace {
         self.start.tab = tab;
         self.start.kinds_all = false;
         self.start.examples_filter = None;
+        self.start.documents_filter = None;
         self.start.search.update(cx, |state, cx| {
             state.set_value("", window, cx);
             state.set_placeholder(search_hint(tab), window, cx);
@@ -181,6 +186,16 @@ impl Workspace {
                 }
             }
             StartTab::Mine => {}
+            StartTab::Documents => {
+                let language = cardinal_i18n::language();
+                let found = cardinal_paper::builtin_templates(language)
+                    .into_iter()
+                    .filter_map(Result::ok)
+                    .find(|t| catalog::matches(&query, &[&t.title, &t.description]));
+                if let Some(template) = found {
+                    self.new_paper_doc(&template.slug, cx);
+                }
+            }
         }
     }
 
@@ -277,6 +292,7 @@ impl Workspace {
             StartTab::Examples => self.examples_blocks(tokens, &query, cx),
             StartTab::Recent => self.render_recent(tokens, &query, cx),
             StartTab::Mine => self.mine_blocks(tokens, &query, cx),
+            StartTab::Documents => self.documents_blocks(tokens, &query, cx),
         }
     }
 
@@ -352,7 +368,7 @@ impl Workspace {
                 parts::heading(tokens, tr!("start.templates"), None, None),
                 parts::grid(4, 20.0, 22.0, items),
             ),
-            self.documents_section(tokens, "", cx),
+            self.documents_section(tokens, "", None, cx),
         ];
         let mine = self.mine_cards(tokens, "", cx);
         if !mine.is_empty() {
@@ -380,7 +396,7 @@ impl Workspace {
             ));
         }
         out.push(self.kinds_section(tokens, tiles, cx));
-        out.push(self.documents_section(tokens, "", cx));
+        out.push(self.documents_section(tokens, "", Some(usize::from(tiles)), cx));
         let examples: Vec<_> = catalog::examples(None)
             .take(usize::from(self.start_columns(4, 2)))
             .collect();
@@ -491,26 +507,115 @@ impl Workspace {
         )
     }
 
-    /// The document templates, or none of them when `query` matches nothing.
+    /// The document templates, or none of them when `query` matches nothing; the first `limit` of them, with a
+    /// link to the Documents destination, when a limit is given.
     fn documents_section(
         &self,
         tokens: &Tokens,
         query: &str,
+        limit: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let cards = self.paper_cards(tokens, query, cx);
+        let mut cards = self.paper_cards(tokens, query, None, cx);
         if cards.is_empty() {
             return div().into_any_element();
         }
+        let total = cards.len();
+        let link = limit.map(|limit| {
+            cards.truncate(limit);
+            self.heading_link(
+                "documents-all",
+                tr!("start.see_all"),
+                StartTab::Documents,
+                None,
+                cx,
+            )
+        });
         parts::section(
             parts::heading(
                 tokens,
                 tr!("start.documents"),
-                Some(SharedString::from(tr_n!("start.models", cards.len())).to_string()),
-                None,
+                Some(total.to_string()),
+                link,
             ),
-            div().flex().flex_wrap().gap(px(20.0)).children(cards),
+            div().flex().flex_wrap().gap(px(32.0)).children(cards),
         )
+    }
+
+    /// The Documents destination: chips by subject over every document template.
+    fn documents_blocks(
+        &mut self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let filter = self.start.documents_filter.clone();
+        let templates: Vec<_> = cardinal_paper::builtin_templates(cardinal_i18n::language())
+            .into_iter()
+            .filter_map(Result::ok)
+            .collect();
+        let mut subjects: Vec<(String, &'static str, usize)> = Vec::new();
+        for template in &templates {
+            let Some(label) = catalog::document_category(&template.category) else {
+                continue;
+            };
+            match subjects
+                .iter_mut()
+                .find(|(c, _, _)| *c == template.category)
+            {
+                Some((_, _, count)) => *count += 1,
+                None => subjects.push((template.category.clone(), label, 1)),
+            }
+        }
+        let mut chips = vec![parts::chip(
+            tokens,
+            "documents-all-chip",
+            tr!("start.filter_all"),
+            templates.len(),
+            filter.is_none(),
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.start.documents_filter = None;
+            cx.notify();
+        }))
+        .into_any_element()];
+        chips.extend(subjects.into_iter().map(|(category, label, count)| {
+            let on = filter.as_deref() == Some(category.as_str());
+            parts::chip(
+                tokens,
+                SharedString::from(format!("documents-{category}")),
+                label,
+                count,
+                on,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.start.documents_filter = Some(category.clone());
+                cx.notify();
+            }))
+            .into_any_element()
+        }));
+        let mut out = vec![div()
+            .mb(px(20.0))
+            .flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .children(chips)
+            .into_any_element()];
+        let cards = self.paper_cards(tokens, query, filter.as_deref(), cx);
+        if cards.is_empty() {
+            out.push(self.no_results(tokens, query, cx));
+            return out;
+        }
+        out.push(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(32.0))
+                .gap_y(px(28.0))
+                .children(cards)
+                .into_any_element(),
+        );
+        out
     }
 
     /// Tudo with a search: the kinds, examples, documents and recent files that match.
@@ -523,7 +628,7 @@ impl Workspace {
         let kinds = catalog::kinds_matching(query);
         let examples = catalog::examples_matching(query);
         let recent = self.recent_matching(query);
-        let papers = self.paper_cards(tokens, query, cx);
+        let papers = self.paper_cards(tokens, query, None, cx);
         if kinds.is_empty() && examples.is_empty() && recent.is_empty() && papers.is_empty() {
             return vec![self.no_results(tokens, query, cx)];
         }
@@ -570,7 +675,7 @@ impl Workspace {
             ));
         }
         if !papers.is_empty() {
-            out.push(self.documents_section(tokens, query, cx));
+            out.push(self.documents_section(tokens, query, None, cx));
         }
         if !recent.is_empty() {
             let columns = self.start_columns(4, 3);
@@ -821,6 +926,7 @@ impl Workspace {
             StartTab::Examples => tr!("start.examples"),
             StartTab::Recent => tr!("start.recent"),
             StartTab::Mine => tr!("start.mine"),
+            StartTab::Documents => tr!("start.documents"),
         };
         let narrow = self.narrow.get();
         let (space_name, space_path) = self.space_caption();

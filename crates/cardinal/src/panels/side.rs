@@ -227,8 +227,9 @@ impl Workspace {
         let panels = self.side_panels();
         let paper = self.paper_is_open();
         let shown = self.shown_side();
+        let own_header = paper && shown != Side::Inspector;
         let header = div()
-            .h(px(36.0))
+            .h(px(if paper { 40.0 } else { 36.0 }))
             .flex_none()
             .flex()
             .items_center()
@@ -239,16 +240,22 @@ impl Workspace {
             .border_color(tokens.hairline)
             .child(
                 div()
-                    .text_size(px(13.0))
-                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_size(px(if paper { 12.5 } else { 13.0 }))
+                    .font_weight(if paper {
+                        gpui::FontWeight::SEMIBOLD
+                    } else {
+                        gpui::FontWeight::MEDIUM
+                    })
                     .text_color(tokens.text)
                     .child(label(shown)),
             )
-            .child(
-                ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
-                    .tooltip(tr!("side.hide_panel"))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
-            );
+            .when(!paper, |header| {
+                header.child(
+                    ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
+                        .tooltip(tr!("side.hide_panel"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+                )
+            });
         let rail = Toolbar::new("side-rail")
             .axis(Axis::Vertical)
             .w(px(RAIL_W))
@@ -268,7 +275,10 @@ impl Workspace {
                     .size(px(28.0))
                     .icon(Icon::new(icon(side)))
                     .selected(side == shown)
-                    .when(side == shown, |button| {
+                    .when(side == shown && paper, |button| {
+                        button.bg(tokens.selected).text_color(tokens.text)
+                    })
+                    .when(side == shown && !paper, |button| {
                         button.bg(tokens.accent_wash).text_color(tokens.accent_text)
                     })
                     .toggled(side == shown)
@@ -278,10 +288,18 @@ impl Workspace {
                         this.side = side;
                         cx.notify();
                     }))
-            }));
+            }))
+            .when(paper, |rail| {
+                rail.child(div().flex_1()).child(
+                    ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
+                        .tooltip(tr!("side.hide_panel"))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+                )
+            });
         let body = match shown {
             Side::Inspector if paper => self.render_paper_props(tokens, window, cx),
             Side::Text if paper => self.render_paper_markup(tokens, window, cx),
+            Side::Comments if paper => self.render_paper_comments(tokens, window, cx),
             Side::Inspector => self.render_inspector(tokens, window, cx).into_any_element(),
             Side::Check => self.render_check(tokens, cx).into_any_element(),
             Side::Sql => self.render_sql(tokens, cx).into_any_element(),
@@ -300,7 +318,7 @@ impl Workspace {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(header)
+                    .when(!own_header, |column| column.child(header))
                     .child(div().flex_1().min_h(px(0.0)).flex().flex_col().child(body)),
             )
             .child(rail)

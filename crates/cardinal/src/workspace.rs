@@ -350,17 +350,15 @@ impl Render for Workspace {
                     .flex()
                     .flex_1()
                     .min_h(px(0.0))
-                    .when(!paper && !self.settings.floating_tools, |area| {
+                    .when(paper || !self.settings.floating_tools, |area| {
                         area.child(self.render_rail(&tokens, cx))
                     })
+                    .children(self.render_project_column(&tokens, cx))
                     .when(!paper, |area| {
-                        area.children(self.render_project_column(&tokens, cx))
-                            .children(self.render_drawer(&tokens, cx))
+                        area.children(self.render_drawer(&tokens, cx))
                     })
                     .children(self.render_side(canvas, &tokens, window, cx))
-                    .when(!paper, |area| {
-                        area.children(self.render_project_overlay(&tokens, cx))
-                    })
+                    .children(self.render_project_overlay(&tokens, cx))
                     .into_any_element()
             }
         };

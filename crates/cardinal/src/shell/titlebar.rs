@@ -7,6 +7,7 @@ use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled,
 };
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::TitleBar;
 use gpui_kit_assets::IconName;
 
@@ -233,6 +234,49 @@ impl Workspace {
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.toggle_theme(window, cx)),
                             ),
+                        )
+                    })
+                    .when(self.paper_is_open(), |d| {
+                        let workspace = cx.entity().downgrade();
+                        d.child(
+                            ui::button(
+                                tokens,
+                                "paper-export",
+                                tr!("paper.export.label"),
+                                Kind::Quiet,
+                            )
+                            .dropdown_menu(move |menu, _, _| {
+                                let (pdf, markdown) = (workspace.clone(), workspace.clone());
+                                menu.item(PopupMenuItem::new(tr!("paper.export.pdf")).on_click(
+                                    move |_, _, cx| {
+                                        if let Some(workspace) = pdf.upgrade() {
+                                            workspace
+                                                .update(cx, |this, cx| this.export_paper_pdf(cx));
+                                        }
+                                    },
+                                ))
+                                .item(
+                                    PopupMenuItem::new(tr!("paper.export.markdown")).on_click(
+                                        move |_, _, cx| {
+                                            if let Some(workspace) = markdown.upgrade() {
+                                                workspace.update(cx, |this, cx| {
+                                                    this.export_paper_markdown(cx)
+                                                });
+                                            }
+                                        },
+                                    ),
+                                )
+                            }),
+                        )
+                        .child(
+                            ui::button(
+                                tokens,
+                                "paper-pdf",
+                                tr!("paper.export.generate_pdf"),
+                                Kind::Primary,
+                            )
+                            .loading(self.paper_pdf_running())
+                            .on_click(cx.listener(|this, _, _, cx| this.export_paper_pdf(cx))),
                         )
                     })
                     .when_some(primary, |d, label| {

@@ -6,6 +6,7 @@ use std::time::Duration;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::live_region::LiveRegion;
+use gpui_component::menu::DropdownMenu as _;
 use gpui_component::status_bar::StatusBar;
 use gpui_component::{Icon, Sizable};
 
@@ -79,7 +80,11 @@ impl Workspace {
                 None if count > 1 => Some(tr!("shell.selected_n", n = count)),
                 None => None,
             };
-            if let Some(label) = label.filter(|_| paper.is_none()) {
+            let label = match paper {
+                Some(paper) => self.paper_selection_label(paper, cx),
+                None => label,
+            };
+            if let Some(label) = label {
                 left = left.child(
                     div()
                         .min_w(px(0.0))
@@ -142,30 +147,72 @@ impl Workspace {
         }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
         if let Some(paper) = paper {
-            let layout = self.current_layout();
-            let pages = layout.map_or(0, |l| l.pages.len());
-            let page = self
-                .paper
-                .selected
-                .zip(layout)
-                .and_then(|(block, layout)| layout.page_of(block))
-                .map_or(1, |page| page + 1)
-                .min(pages.max(1));
-            right = right
-                .when(pages > 0, |row| {
-                    row.child(SharedString::from(tr!(
-                        "paper.page_of",
-                        page = page,
-                        pages = pages
-                    )))
-                })
-                .child(SharedString::from(tr_n!("paper.words", paper.word_count())))
-                .child(
-                    div()
-                        .font_family(theme::MONO_FONT)
-                        .text_color(tokens.text)
-                        .child(format!("{:.0}%", crate::paper::ZOOM_PERCENT)),
-                );
+            let pages = self.current_layout().map_or(0, |l| l.pages.len());
+            let page = (self.paper_current_page() + 1).min(pages.max(1));
+            let zoom = self.paper.zoom;
+            let workspace = cx.entity().downgrade();
+            right =
+                right
+                    .child(if self.paper_laying_out() {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                gpui_component::spinner::Spinner::new()
+                                    .xsmall()
+                                    .color(tokens.text_muted.into()),
+                            )
+                            .child(tr!("paper.laying_out"))
+                            .into_any_element()
+                    } else {
+                        div()
+                            .child(if doc.is_some_and(|d| d.dirty) {
+                                tr!("paper.unsaved")
+                            } else {
+                                tr!("paper.saved")
+                            })
+                            .into_any_element()
+                    })
+                    .when(pages > 0, |row| {
+                        row.child(SharedString::from(tr!(
+                            "paper.page_of",
+                            page = page,
+                            pages = pages
+                        )))
+                    })
+                    .child(SharedString::from(tr_n!("paper.words", paper.word_count())))
+                    .child(
+                        Button::new("paper-zoom")
+                            .ghost()
+                            .xsmall()
+                            .compact()
+                            .font_family(theme::MONO_FONT)
+                            .text_color(tokens.text)
+                            .label(format!("{:.0}%", zoom * 100.0))
+                            .accessibility_label(tr!("paper.zoom"))
+                            .dropdown_menu(move |menu, _, _| {
+                                crate::paper::ZOOM_LEVELS
+                                    .into_iter()
+                                    .fold(menu, |menu, level| {
+                                        let workspace = workspace.clone();
+                                        menu.item(
+                                            gpui_component::menu::PopupMenuItem::new(format!(
+                                                "{:.0}%",
+                                                level * 100.0
+                                            ))
+                                            .checked((level - zoom).abs() < 0.01)
+                                            .on_click(move |_, _, cx| {
+                                                if let Some(workspace) = workspace.upgrade() {
+                                                    workspace.update(cx, |this, cx| {
+                                                        this.set_paper_zoom(level, cx)
+                                                    });
+                                                }
+                                            }),
+                                        )
+                                    })
+                            }),
+                    );
         } else if let Some(doc) = doc {
             if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {
                 let secs = at.elapsed().as_secs();

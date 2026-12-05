@@ -1,9 +1,7 @@
 ---
 title: Em branco
-description: Uma página vazia para começar do zero.
+description: Só a capa
 aesthetic: especime
 ---
 
-# Sem título
-
-Comece a escrever aqui.
+#

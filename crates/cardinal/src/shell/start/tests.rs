@@ -27,6 +27,7 @@ fn every_destination_draws(cx: &mut TestAppContext) {
         StartTab::Examples,
         StartTab::Recent,
         StartTab::Mine,
+        StartTab::Documents,
     ] {
         cx.update(|window, cx| {
             workspace.update(cx, |this, cx| this.set_start_tab(tab, window, cx))

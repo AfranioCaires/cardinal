@@ -1,34 +1,134 @@
-//! The side panel of a paper: its properties (or those of the selected diagram block) and its markup.
+//! The side panel of a paper: its properties (or those of the selected diagram block), its comments and its text.
 
-use cardinal_core::paper::{BlockKind, Cover, Linked, Paper};
-use cardinal_core::project::ModelId;
-use cardinal_i18n::{tr, tr_n};
+use cardinal_core::paper::{edit, Align, BlockId, BlockKind, Cover, Linked, Paper, Status};
+use cardinal_i18n::tr;
 use cardinal_paper::Aesthetic;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Styled, Window};
-use gpui_component::button::Button;
-use gpui_component::input::{Input, Textarea};
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Context, Div, ElementId, Focusable, FontWeight,
+    SharedString, Styled, Window,
+};
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::input::Input;
+use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Sizable;
+use gpui_component::tab::{Tab, TabBar};
+use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::inspector::panels::row;
+use super::insert::chip;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
-/// A dropdown button showing `label`, whose menu `menu` fills.
-fn picker(
+/// A text box of the document's properties.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Field {
+    Name,
+    Code,
+    Version,
+    Date,
+}
+
+/// The width the diagram block's Width choices set, in their order.
+const WIDTHS: [f32; 3] = [0.5, 0.75, 1.0];
+
+/// The heading of the panel's first group.
+fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
+    div()
+        .pt(px(10.0))
+        .pb(px(6.0))
+        .px(px(12.0))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(tokens.text)
+        .child(text.into())
+}
+
+/// The heading of a later group, under a rule.
+fn section(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(32.0))
+        .mt(px(8.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .border_t_1()
+        .border_color(tokens.hairline)
+        .text_size(px(12.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(tokens.text)
+        .child(text.into())
+}
+
+/// A labelled row: the name on the left, the value filling the rest.
+fn row(tokens: &Tokens, label: &str, value: impl IntoElement) -> Div {
+    div()
+        .min_h(px(32.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(
+            div()
+                .w(px(104.0))
+                .flex_none()
+                .truncate()
+                .text_size(px(12.0))
+                .text_color(tokens.text_muted)
+                .child(SharedString::from(label.to_string())),
+        )
+        .child(div().flex_1().min_w(px(0.0)).child(value))
+}
+
+/// A count of the Content group: the name, then the number in mono type.
+fn count(tokens: &Tokens, label: &str, value: usize) -> Div {
+    div()
+        .h(px(24.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .text_size(px(12.5))
+        .child(SharedString::from(label.to_string()))
+        .child(
+            div()
+                .font_family(MONO_FONT)
+                .text_size(px(11.0))
+                .text_color(tokens.text_muted)
+                .child(SharedString::from(value.to_string())),
+        )
+}
+
+/// The look of a field that is read, not typed into.
+fn field(tokens: &Tokens) -> Div {
+    div()
+        .h(px(28.0))
+        .px(px(8.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .rounded(px(8.0))
+        .bg(tokens.chrome)
+        .border_1()
+        .border_color(tokens.hairline_strong)
+        .text_size(px(12.5))
+        .overflow_hidden()
+}
+
+/// A menu field showing `label`, whose menu `menu` fills.
+fn select(
     tokens: &Tokens,
-    id: &'static str,
-    label: String,
-    menu: impl Fn(gpui_component::menu::PopupMenu) -> gpui_component::menu::PopupMenu + 'static,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    menu: impl Fn(PopupMenu) -> PopupMenu + 'static,
 ) -> AnyElement {
     Button::new(id)
         .outline()
         .small()
         .w_full()
-        .h(px(26.0))
+        .h(px(28.0))
+        .pl(px(8.0))
+        .pr(px(6.0))
         .child(
             div()
                 .flex_1()
@@ -37,11 +137,49 @@ fn picker(
                 .justify_between()
                 .gap(px(6.0))
                 .min_w(px(0.0))
-                .child(div().truncate().child(SharedString::from(label)))
-                .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0)),
+                .font_weight(FontWeight::NORMAL)
+                .child(div().truncate().child(label.into()))
+                .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 14.0)),
         )
         .dropdown_menu(move |popup, _, _| menu(popup))
         .into_any_element()
+}
+
+/// Segmented choices drawn as icons, with `selected` raised.
+fn icon_choices(
+    id: &'static str,
+    icons: &[(IconName, &'static str)],
+    selected: Option<usize>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    TabBar::new(id)
+        .segmented()
+        .small()
+        .w_full()
+        .when_some(selected, |bar, index| bar.selected_index(index))
+        .on_click(move |index, window, cx| on_pick(*index, window, cx))
+        .children(
+            icons
+                .iter()
+                .map(|(icon, name)| Tab::new().icon(Icon::new(*icon)).aria_label(*name)),
+        )
+        .into_any_element()
+}
+
+/// A small action button of the panel.
+fn action(id: &'static str, icon: IconName, label: &'static str, outline: bool) -> Button {
+    let button = Button::new(id)
+        .small()
+        .h(px(24.0))
+        .px(px(8.0))
+        .text_size(px(12.0))
+        .icon(Icon::new(icon))
+        .label(label);
+    if outline {
+        button.outline()
+    } else {
+        button.ghost()
+    }
 }
 
 impl Workspace {
@@ -51,18 +189,40 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Gives the open paper the name in the name box.
-    pub(crate) fn rename_paper(&mut self, cx: &mut Context<Self>) {
-        let name = self.paper.name_input.read(cx).value().trim().to_string();
-        let unchanged = self
-            .doc()
-            .and_then(|d| d.paper())
-            .is_none_or(|p| p.name == name);
-        if name.is_empty() || unchanged {
+    /// Takes what was typed into a box of the properties.
+    pub(crate) fn paper_field_done(&mut self, which: Field, cx: &mut Context<Self>) {
+        let input = match which {
+            Field::Name => &self.paper.name_input,
+            Field::Code => &self.paper.code_input,
+            Field::Version => &self.paper.version_input,
+            Field::Date => &self.paper.date_input,
+        };
+        let value = input.read(cx).value().trim().to_string();
+        let Some(paper) = self.doc().and_then(|d| d.paper()) else {
+            return;
+        };
+        let props = &paper.props;
+        let unchanged = match which {
+            Field::Name => value.is_empty() || paper.name == value,
+            Field::Code => props.code == value,
+            Field::Version => props.version == value,
+            Field::Date => props.date == value,
+        };
+        if unchanged {
             return;
         }
+        let label = if which == Field::Name {
+            tr!("paper.edit.rename")
+        } else {
+            tr!("paper.edit.props")
+        };
         if let Some(doc) = self.doc_mut() {
-            doc.edit_paper(tr!("paper.edit.rename"), |paper| paper.name = name);
+            doc.edit_paper(label, |paper| match which {
+                Field::Name => paper.name = value,
+                Field::Code => paper.props.code = value,
+                Field::Version => paper.props.version = value,
+                Field::Date => paper.props.date = value,
+            });
         }
         cx.notify();
     }
@@ -90,10 +250,42 @@ impl Workspace {
                     return;
                 };
                 let picture = cardinal_core::Picture::from_bytes(mime, &bytes);
-                this.set_paper_props(cx, |paper| paper.props.logo = Some(picture));
+                this.set_paper_props(cx, |paper| {
+                    paper.props.logo = Some(picture);
+                    paper.props.logo_name = name;
+                });
             });
         })
         .detach();
+    }
+
+    /// Fills the boxes of the properties from the open paper when it changed, leaving alone the one being typed in.
+    fn sync_paper_fields(&mut self, paper: &Paper, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let key = (doc.id, paper.id.clone(), doc.rev);
+        if self.paper.props_of.as_ref() == Some(&key) {
+            return;
+        }
+        self.paper.props_of = Some(key);
+        let values = [
+            (self.paper.name_input.clone(), paper.name.clone()),
+            (self.paper.code_input.clone(), paper.props.code.clone()),
+            (
+                self.paper.version_input.clone(),
+                paper.props.version.clone(),
+            ),
+            (self.paper.date_input.clone(), paper.props.date.clone()),
+        ];
+        for (input, value) in values {
+            if input.read(cx).focus_handle(cx).is_focused(window) {
+                continue;
+            }
+            input.update(cx, |state, cx| state.set_value(value, window, cx));
+        }
+        let today = super::today_label();
+        self.paper
+            .date_input
+            .update(cx, |state, cx| state.set_placeholder(today, window, cx));
     }
 
     /// The Properties panel of the open paper.
@@ -103,25 +295,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(doc) = self.doc() else {
+        let Some(paper) = self.doc().and_then(|d| d.paper()).cloned() else {
             return div().into_any_element();
         };
-        let Some(paper) = doc.paper().cloned() else {
-            return div().into_any_element();
-        };
-        let key = (doc.id, paper.id.clone());
-        if self.paper.name_of.as_ref() != Some(&key) {
-            self.paper.name_of = Some(key);
-            let name = paper.name.clone();
-            self.paper
-                .name_input
-                .update(cx, |state, cx| state.set_value(name, window, cx));
-        }
+        self.sync_paper_fields(&paper, window, cx);
         let selected = self.selected_block().cloned();
-        let body = match selected.as_ref().map(|b| &b.kind) {
-            Some(BlockKind::Diagram { model, .. }) => {
-                let block = selected.as_ref().map(|b| b.id);
-                self.diagram_block_props(&paper, model.clone(), block, tokens, cx)
+        let body = match selected.as_ref().map(|b| (&b.kind, b.id, b.align)) {
+            Some((BlockKind::Diagram { model, width }, block, align)) => {
+                self.diagram_block_props(&paper, model.clone(), *width, align, block, tokens, cx)
             }
             _ => self.document_props(&paper, tokens, cx),
         };
@@ -129,45 +310,73 @@ impl Workspace {
             .id("paper-props")
             .size_full()
             .overflow_y_scrollbar()
-            .child(div().px(px(12.0)).py(px(4.0)).flex().flex_col().child(body))
+            .child(div().pb(px(12.0)).flex().flex_col().child(body))
             .into_any_element()
     }
 
     fn document_props(&self, paper: &Paper, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let template = Some(super::template_title(&paper.props.template))
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| tr!("paper.props.no_template").to_string());
+        let set = {
+            let workspace = cx.entity().downgrade();
+            move |change: Box<dyn FnOnce(&mut Paper)>, cx: &mut App| {
+                if let Some(workspace) = workspace.upgrade() {
+                    workspace.update(cx, |this, cx| this.set_paper_props(cx, change));
+                }
+            }
+        };
+        let templates = cardinal_paper::builtin_templates(cardinal_i18n::language())
+            .into_iter()
+            .filter_map(Result::ok)
+            .map(|t| (t.slug, t.title))
+            .collect::<Vec<_>>();
+        let template_name = templates
+            .iter()
+            .find(|(slug, _)| *slug == paper.props.template)
+            .map(|(_, title)| title.clone())
+            .unwrap_or_default();
+        let current_template = paper.props.template.clone();
+        let model = {
+            let set = set.clone();
+            select(tokens, "paper-template", template_name, move |menu| {
+                templates.iter().fold(menu, |menu, (slug, title)| {
+                    let set = set.clone();
+                    let slug = slug.clone();
+                    let checked = slug == current_template;
+                    menu.item(PopupMenuItem::new(title.clone()).checked(checked).on_click(
+                        move |_, _, cx| {
+                            let slug = slug.clone();
+                            set(Box::new(move |paper| paper.props.template = slug), cx)
+                        },
+                    ))
+                })
+            })
+        };
         let current = paper.props.aesthetic.clone();
         let aesthetic_name = super::aesthetic_of(paper)
             .map(|a| a.name)
             .unwrap_or_default();
-        let workspace = cx.entity().downgrade();
         let aesthetics = {
-            let workspace = workspace.clone();
-            picker(tokens, "paper-aesthetic", aesthetic_name, move |menu| {
+            let set = set.clone();
+            select(tokens, "paper-aesthetic", aesthetic_name, move |menu| {
                 Aesthetic::builtin_slugs().fold(menu, |menu, slug| {
                     let name = Aesthetic::builtin(slug)
                         .and_then(Result::ok)
                         .map_or_else(|| slug.to_string(), |a| a.name);
-                    let workspace = workspace.clone();
+                    let set = set.clone();
                     let checked =
                         current == slug || (current.is_empty() && slug == super::DEFAULT_AESTHETIC);
                     menu.item(PopupMenuItem::new(name).checked(checked).on_click(
                         move |_, _, cx| {
-                            if let Some(workspace) = workspace.upgrade() {
-                                workspace.update(cx, |this, cx| {
-                                    this.set_paper_props(cx, |paper| {
-                                        paper.props.aesthetic = slug.to_string()
-                                    })
-                                });
-                            }
+                            set(
+                                Box::new(move |paper| paper.props.aesthetic = slug.to_string()),
+                                cx,
+                            )
                         },
                     ))
                 })
             })
         };
         let cover = {
-            let workspace = workspace.clone();
+            let set = set.clone();
             ui::segmented(
                 tokens,
                 "paper-cover",
@@ -177,108 +386,141 @@ impl Workspace {
                 ],
                 usize::from(paper.props.cover == Cover::Dark),
                 move |index, _, cx| {
-                    if let Some(workspace) = workspace.upgrade() {
-                        let cover = if index == 1 {
-                            Cover::Dark
-                        } else {
-                            Cover::Light
-                        };
-                        workspace.update(cx, |this, cx| {
-                            this.set_paper_props(cx, |paper| paper.props.cover = cover)
-                        });
-                    }
-                },
-            )
-        };
-        let has_logo = paper.props.logo.is_some();
-        let logo = div()
-            .flex()
-            .gap(px(6.0))
-            .child(
-                ui::button(
-                    tokens,
-                    "paper-logo-pick",
-                    if has_logo {
-                        tr!("paper.props.logo_change")
+                    let cover = if index == 1 {
+                        Cover::Dark
                     } else {
-                        tr!("paper.props.logo_pick")
-                    },
-                    ui::Kind::Quiet,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
-            )
-            .when(has_logo, |row| {
-                row.child(
-                    ui::button(
-                        tokens,
-                        "paper-logo-remove",
-                        tr!("paper.props.logo_remove"),
-                        ui::Kind::Quiet,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.set_paper_props(cx, |paper| paper.props.logo = None)
-                    })),
-                )
-            });
-        let numbering = {
-            ui::toggle(
-                tokens,
-                "paper-numbering",
-                tr!("paper.props.numbering"),
-                paper.props.numbering,
-                true,
-                move |on, _, cx| {
-                    let on = *on;
-                    if let Some(workspace) = workspace.upgrade() {
-                        workspace.update(cx, |this, cx| {
-                            this.set_paper_props(cx, |paper| paper.props.numbering = on)
-                        });
-                    }
+                        Cover::Light
+                    };
+                    set(Box::new(move |paper| paper.props.cover = cover), cx)
                 },
             )
         };
+        let logo = match &paper.props.logo {
+            Some(_) => {
+                let name = Some(paper.props.logo_name.clone())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| tr!("paper.props.logo").to_string());
+                field(tokens)
+                    .pr(px(2.0))
+                    .child(ui::icon(IconName::Image, tokens.text_muted, 14.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(name)),
+                    )
+                    .child(
+                        Button::new("paper-logo-remove")
+                            .ghost()
+                            .xsmall()
+                            .size(px(22.0))
+                            .icon(Icon::new(IconName::X))
+                            .tooltip(tr!("paper.props.logo_remove"))
+                            .accessibility_label(tr!("paper.props.logo_remove"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_paper_props(cx, |paper| {
+                                    paper.props.logo = None;
+                                    paper.props.logo_name.clear();
+                                })
+                            })),
+                    )
+                    .into_any_element()
+            }
+            None => div()
+                .flex()
+                .child(
+                    Button::new("paper-logo-pick")
+                        .outline()
+                        .small()
+                        .h(px(24.0))
+                        .px(px(8.0))
+                        .text_size(px(12.0))
+                        .label(tr!("paper.props.logo_pick"))
+                        .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
+                )
+                .into_any_element(),
+        };
+        let status = paper.props.status;
+        let statuses = {
+            let set = set.clone();
+            select(
+                tokens,
+                "paper-status",
+                super::status_label(status),
+                move |menu| {
+                    Status::ALL.into_iter().fold(menu, |menu, choice| {
+                        let set = set.clone();
+                        menu.item(
+                            PopupMenuItem::new(super::status_label(choice))
+                                .checked(choice == status)
+                                .on_click(move |_, _, cx| {
+                                    set(Box::new(move |paper| paper.props.status = choice), cx)
+                                }),
+                        )
+                    })
+                },
+            )
+        };
+        let mono = |input: &gpui::Entity<gpui_component::input::InputState>, name: &'static str| {
+            div()
+                .font_family(MONO_FONT)
+                .child(Input::new(input).small().h(px(28.0)).aria_label(name))
+        };
+        let counts = self
+            .doc()
+            .map(|d| paper.counts(d.project_ref()))
+            .unwrap_or_default();
         let pages = self.current_layout().map_or(0, |l| l.pages.len());
         div()
             .flex()
             .flex_col()
-            .child(ui::section_label(tokens, tr!("paper.props.document")))
+            .child(title(tokens, tr!("paper.props.document")))
             .child(row(
                 tokens,
                 tr!("paper.props.name"),
                 Input::new(&self.paper.name_input)
                     .small()
+                    .h(px(28.0))
                     .aria_label(tr!("paper.props.name")),
             ))
-            .child(row(
-                tokens,
-                tr!("paper.props.template"),
-                div()
-                    .text_size(px(12.5))
-                    .child(SharedString::from(template)),
-            ))
+            .child(row(tokens, tr!("paper.props.template"), model))
             .child(row(tokens, tr!("paper.props.aesthetic"), aesthetics))
             .child(row(tokens, tr!("paper.props.cover"), cover))
             .child(row(tokens, tr!("paper.props.logo"), logo))
-            .child(numbering)
-            .child(ui::section_label(tokens, tr!("paper.props.pages")))
-            .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(tokens.text_muted)
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(SharedString::from(tr_n!("paper.pages", pages)))
-                    .child(SharedString::from(tr_n!("paper.words", paper.word_count()))),
-            )
+            .child(section(tokens, tr!("paper.props.labels")))
+            .child(row(
+                tokens,
+                tr!("paper.props.code"),
+                mono(&self.paper.code_input, tr!("paper.props.code")),
+            ))
+            .child(row(
+                tokens,
+                tr!("paper.props.version"),
+                mono(&self.paper.version_input, tr!("paper.props.version")),
+            ))
+            .child(row(
+                tokens,
+                tr!("paper.props.date"),
+                mono(&self.paper.date_input, tr!("paper.props.date")),
+            ))
+            .child(row(tokens, tr!("paper.props.status"), statuses))
+            .child(section(tokens, tr!("paper.props.contents")))
+            .child(count(tokens, tr!("paper.props.diagrams"), counts.diagrams))
+            .child(count(tokens, tr!("paper.props.tables"), counts.tables))
+            .child(count(tokens, tr!("paper.props.images"), counts.images))
+            .child(count(tokens, tr!("paper.props.pages"), pages))
             .into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)] // One call site; the pieces are the selected block's.
     fn diagram_block_props(
         &self,
         paper: &Paper,
-        model: ModelId,
-        block: Option<cardinal_core::paper::BlockId>,
+        model: cardinal_core::project::ModelId,
+        width: f32,
+        align: Align,
+        block: BlockId,
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -286,9 +528,9 @@ impl Workspace {
             return div().into_any_element();
         };
         let project = doc.project_ref();
-        let number = block.and_then(|b| paper.diagram_number(project, b));
-        let title = match number {
-            Some(n) => tr!("paper.props.diagram_n", n = n),
+        let caption = paper.diagram_caption(project, block);
+        let heading = match caption {
+            Some((n, _)) => tr!("paper.props.diagram_n", n = n),
             None => tr!("paper.diagram").to_string(),
         };
         let found = !model.0.is_empty()
@@ -301,99 +543,281 @@ impl Workspace {
             .into_iter()
             .find(|(id, _, _)| *id == model)
             .map(|(_, kind, name)| ((crate::kinds::ui(kind).chip)(), name));
-        let models: Vec<(ModelId, String)> = doc
-            .models()
-            .into_iter()
-            .map(|(id, _, name)| (id, name))
-            .collect();
-        let workspace = cx.entity().downgrade();
-        let label = source
-            .as_ref()
-            .map(|(chip, name)| format!("{chip}  {name}"))
-            .unwrap_or_else(|| {
-                if model.0.is_empty() {
-                    tr!("paper.props.no_link").to_string()
+        let origin = match source {
+            Some((tag, name)) => field(tokens).child(chip(tokens, tag)).child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .child(SharedString::from(name)),
+            ),
+            None => field(tokens)
+                .text_color(tokens.text_muted)
+                .child(if model.0.is_empty() {
+                    tr!("paper.props.no_link")
                 } else {
-                    tr!("paper.missing_diagram").to_string()
-                }
+                    tr!("paper.missing_diagram")
+                }),
+        };
+        let view = select(
+            tokens,
+            "paper-diagram-view",
+            tr!("paper.props.whole"),
+            |menu| menu.item(PopupMenuItem::new(tr!("paper.props.whole")).checked(true)),
+        );
+        let link = div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .text_size(px(12.5))
+            .child(ui::icon(
+                if found {
+                    IconName::Link
+                } else {
+                    IconName::Unlink
+                },
+                tokens.text_muted,
+                14.0,
+            ))
+            .child(if found {
+                tr!("paper.props.linked")
+            } else {
+                tr!("paper.props.unlinked")
             });
-        let relink = picker(tokens, "paper-diagram-source", label, move |menu| {
-            models.iter().fold(menu, |menu, (id, name)| {
-                let workspace = workspace.clone();
-                let id = id.clone();
-                menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
-                    if let (Some(workspace), Some(block)) = (workspace.upgrade(), block) {
-                        let id = id.clone();
+        let open_model = model;
+        let buttons = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .when(found, |row| {
+                row.child(
+                    action(
+                        "paper-open-diagram",
+                        IconName::ExternalLink,
+                        tr!("paper.props.open_diagram"),
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.paper_commit(cx);
+                        this.switch_model(&open_model, cx)
+                    })),
+                )
+                .child(
+                    action(
+                        "paper-unlink",
+                        IconName::Unlink,
+                        tr!("paper.props.unlink"),
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.unlink_diagram(block, cx))),
+                )
+            });
+        let width_index = WIDTHS
+            .iter()
+            .position(|w| (w - width).abs() < 0.01)
+            .unwrap_or(2);
+        let widths = {
+            let workspace = cx.entity().downgrade();
+            ui::segmented(
+                tokens,
+                "paper-diagram-width",
+                &["50%", "75%", "100%"],
+                width_index,
+                move |index, _, cx| {
+                    let Some(width) = WIDTHS.get(index).copied() else {
+                        return;
+                    };
+                    if let Some(workspace) = workspace.upgrade() {
                         workspace.update(cx, |this, cx| {
-                            this.paper_step(tr!("paper.edit.link"), |paper| {
-                                if let Some(BlockKind::Diagram { model, .. }) =
-                                    paper.block_mut(block).map(|b| &mut b.kind)
-                                {
-                                    *model = id;
-                                }
+                            this.paper_step(tr!("paper.edit.width"), |paper| {
+                                edit::set_width(paper, block, width)
                             });
                             cx.notify();
                         });
                     }
-                }))
-            })
-        });
+                },
+            )
+        };
+        let aligns = {
+            let workspace = cx.entity().downgrade();
+            let choices = [Align::Start, Align::Center, Align::End];
+            icon_choices(
+                "paper-diagram-align",
+                &[
+                    (IconName::TextAlignStart, tr!("paper.align.start")),
+                    (IconName::TextAlignCenter, tr!("paper.align.center")),
+                    (IconName::TextAlignEnd, tr!("paper.align.end")),
+                ],
+                choices.iter().position(|a| *a == align),
+                move |index, window, cx| {
+                    let Some(choice) = choices.get(index).copied() else {
+                        return;
+                    };
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| this.paper_set_align(choice, window, cx));
+                    }
+                },
+            )
+        };
+        let legend = caption
+            .map(|(n, name)| format!("{} {n} — {name}", tr!("paper.diagram")))
+            .unwrap_or_default();
         div()
             .flex()
             .flex_col()
-            .child(ui::section_label(tokens, &title))
-            .child(row(tokens, tr!("paper.props.source"), relink))
-            .when(found, |column| {
-                column.child(
-                    Button::new("paper-open-diagram")
-                        .outline()
-                        .small()
-                        .h(px(26.0))
-                        .label(tr!("paper.props.open_diagram"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.paper_commit(cx);
-                            this.switch_model(&model, cx)
-                        })),
-                )
-            })
+            .child(title(tokens, heading))
+            .child(row(tokens, tr!("paper.props.source"), origin))
+            .child(row(tokens, tr!("paper.props.view"), view))
+            .child(row(tokens, tr!("paper.props.link"), link))
+            .child(buttons)
+            .child(section(tokens, tr!("paper.props.size")))
+            .child(row(tokens, tr!("paper.props.width"), widths))
+            .child(row(tokens, tr!("paper.props.align"), aligns))
+            .child(section(tokens, tr!("paper.props.caption")))
+            .child(
+                div().px(px(12.0)).pt(px(2.0)).pb(px(8.0)).child(
+                    field(tokens)
+                        .bg(tokens.recessed)
+                        .border_color(gpui::transparent_black())
+                        .text_color(tokens.text_muted)
+                        .child(div().truncate().child(SharedString::from(legend))),
+                ),
+            )
             .into_any_element()
     }
 
-    /// The Text panel of the open paper: the Typst markup it is laid out from, read-only.
+    /// Replaces diagram block `block` with a still picture of the diagram as it is now, which no longer follows it.
+    fn unlink_diagram(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let project = doc.project();
+        let Some(paper) = doc.paper() else { return };
+        let Some(BlockKind::Diagram { model, .. }) = paper.block(block).map(|b| &b.kind) else {
+            return;
+        };
+        let Some(svg) = super::diagram_svg(&project, model) else {
+            return;
+        };
+        let caption = paper
+            .diagram_caption(&project, block)
+            .map(|(_, name)| name.to_string())
+            .unwrap_or_default();
+        let picture = cardinal_core::Picture::from_bytes("image/svg+xml", &svg);
+        self.paper_step(tr!("paper.edit.unlink"), |paper| {
+            edit::unlink_diagram(paper, block, picture, &caption)
+        });
+        cx.notify();
+    }
+
+    /// The Text panel of the open paper: its Markdown, read-only, with the lines of the selected block marked.
     pub(crate) fn render_paper_markup(
         &mut self,
         tokens: &Tokens,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
         let key = (doc.id, doc.rev);
-        if self.paper.markup_of != Some(key) {
+        if self.paper.markdown.as_ref().map(|(k, _)| *k) != Some(key) {
             let project = doc.project();
-            let source = doc
+            let text = doc
                 .paper()
-                .and_then(|paper| super::markup(paper, &project))
-                .map(|m| m.source)
+                .map(|paper| cardinal_paper::to_markdown(paper, &project))
                 .unwrap_or_default();
-            self.paper.markup_of = Some(key);
-            self.paper
-                .markup_view
-                .update(cx, |state, cx| state.set_value(source, window, cx));
+            self.paper.markdown = Some((key, text));
         }
+        let Some((_, text)) = self.paper.markdown.as_ref() else {
+            return div().into_any_element();
+        };
+        let marked = self.paper.selected.and_then(|b| text.lines_of(b));
+        if self.paper.text_scrolled != self.paper.selected {
+            self.paper.text_scrolled = self.paper.selected;
+            if let Some(lines) = &marked {
+                self.paper
+                    .text_scroll
+                    .scroll_to_item(lines.start.saturating_sub(2));
+            }
+        }
+        let copy = text.lines.join("\n");
+        let lines = text.lines.iter().enumerate().map(|(index, line)| {
+            let on = marked.as_ref().is_some_and(|m| m.contains(&index));
+            div()
+                .h(px(20.0))
+                .flex()
+                .items_center()
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .when(on, |row| row.bg(tokens.accent_wash))
+                .child(
+                    div()
+                        .w(px(30.0))
+                        .mr(px(10.0))
+                        .flex_none()
+                        .text_right()
+                        .text_color(tokens.text_faint)
+                        .child(SharedString::from((index + 1).to_string())),
+                )
+                .child(SharedString::from(line.clone()))
+        });
         div()
             .size_full()
-            .p(px(8.0))
-            .font_family(MONO_FONT)
-            .text_size(px(11.5))
+            .flex()
+            .flex_col()
             .child(
-                Textarea::new(&self.paper.markup_view)
-                    .readonly(true)
-                    .h_full()
-                    .aria_label(tr!("side.text")),
+                div()
+                    .h(px(40.0))
+                    .flex_none()
+                    .pl(px(12.0))
+                    .pr(px(6.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .border_b_1()
+                    .border_color(tokens.hairline)
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(tr!("paper.text.markdown")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .text_size(px(12.0))
+                            .text_color(tokens.text_muted)
+                            .child(ui::icon(IconName::Lock, tokens.text_muted, 13.0))
+                            .child(tr!("paper.text.read_only")),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        ui::icon_button(tokens, "paper-text-copy", IconName::Copy, false)
+                            .tooltip(tr!("paper.text.copy"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    copy.clone(),
+                                ));
+                                this.say(tr!("paper.text.copied"), Tone::Info);
+                                cx.notify();
+                            })),
+                    ),
             )
-            .text_color(tokens.text)
+            .child(
+                div()
+                    .id("paper-text")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .py(px(6.0))
+                    .track_scroll(&self.paper.text_scroll)
+                    .overflow_y_scrollbar()
+                    .font_family(MONO_FONT)
+                    .text_size(px(11.5))
+                    .text_color(tokens.text)
+                    .children(lines),
+            )
             .into_any_element()
     }
 }

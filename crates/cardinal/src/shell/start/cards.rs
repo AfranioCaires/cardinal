@@ -187,58 +187,68 @@ impl Workspace {
         self.peekable(&id, PeekKey::Example(template), card, cx)
     }
 
-    /// One card per bundled document template in the content language, each with a preview and opening a new document.
+    /// One card per bundled document template in the content language whose name or description holds `query`,
+    /// and that is filed under `category` when one is given: the blank page first, which opens a new document, then
+    /// the templates by their real cover, which open their preview.
     pub(super) fn paper_cards(
         &self,
         tokens: &Tokens,
         query: &str,
+        category: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let language = cardinal_i18n::language().to_string();
-        cardinal_paper::builtin_templates(&language)
+        let blank = crate::paper::BLANK_TEMPLATE;
+        let mut templates: Vec<_> = cardinal_paper::builtin_templates(&language)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|t| super::catalog::matches(query, &[&t.title, &t.description]))
+            .filter(|t| t.slug == blank || category.is_none_or(|c| t.category == c))
+            .collect();
+        templates.sort_by_key(|t| t.slug != blank);
+        templates
+            .into_iter()
             .enumerate()
             .map(|(index, template)| {
+                let slug = template.slug.clone();
+                let is_blank = slug == blank;
                 let cover = self
                     .paper
                     .covers
                     .images
-                    .get(&(language.clone(), template.slug.clone()))
+                    .get(&(language.clone(), slug.clone()))
                     .cloned();
-                let slug = template.slug.clone();
-                let id = format!("paper-template-{slug}");
+                let hover = tokens.border_hover;
+                let page = div()
+                    .w(px(PAPER_W))
+                    .aspect_ratio(210.0 / 297.0)
+                    .rounded(px(4.0))
+                    .overflow_hidden()
+                    .bg(gpui::white())
+                    .border_1()
+                    .border_color(tokens.hairline_strong)
+                    .group_hover("paper-card", move |page| page.border_color(hover))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(match cover.filter(|_| !is_blank) {
+                        Some(image) => gpui::img(gpui::ImageSource::Render(image))
+                            .size_full()
+                            .object_fit(gpui::ObjectFit::Cover)
+                            .into_any_element(),
+                        None => {
+                            ui::icon(gpui_kit_assets::IconName::Plus, gpui::rgb(0x8a8a8a), 20.0)
+                                .into_any_element()
+                        }
+                    });
                 let body = parts::stack(8.0)
-                    .child(
-                        div()
-                            .w(px(PAPER_W))
-                            .aspect_ratio(210.0 / 297.0)
-                            .rounded(px(6.0))
-                            .overflow_hidden()
-                            .bg(gpui::white())
-                            .border_1()
-                            .border_color(tokens.hairline)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(match cover {
-                                Some(image) => gpui::img(gpui::ImageSource::Render(image))
-                                    .size_full()
-                                    .object_fit(gpui::ObjectFit::Cover)
-                                    .into_any_element(),
-                                None => ui::icon(
-                                    gpui_kit_assets::IconName::Plus,
-                                    tokens.text_muted,
-                                    20.0,
-                                )
-                                .into_any_element(),
-                            }),
-                    )
+                    .child(page)
                     .child(
                         div()
                             .w_full()
+                            .mt(px(4.0))
                             .text_size(px(13.0))
+                            .line_height(px(18.0))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(SharedString::from(template.title.clone())),
@@ -251,24 +261,24 @@ impl Workspace {
                             .truncate()
                             .child(SharedString::from(template.description)),
                     );
-                let card = ui::plain_button(SharedString::from(id.clone()))
+                let id = format!("paper-template-{slug}");
+                ui::plain_button(SharedString::from(id))
+                    .group("paper-card")
                     .w(px(PAPER_W))
                     .p_0()
-                    .on_click({
-                        let slug = slug.clone();
-                        cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx))
-                    })
-                    .child(body);
-                let has_preview = cover_exists(self, &language, &slug);
-                let card = if has_preview {
-                    self.peekable(&id, PeekKey::Paper(slug), card, cx)
-                } else {
-                    card.into_any_element()
-                };
-                div()
-                    .w(px(PAPER_W))
                     .debug_selector(|| format!("paper-card-{index}"))
-                    .child(card)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if is_blank {
+                            this.new_paper_doc(&slug, cx);
+                        } else {
+                            this.open_peek(
+                                PeekKey::Paper(slug.clone()),
+                                gpui::point(px(0.0), px(0.0)),
+                                cx,
+                            );
+                        }
+                    }))
+                    .child(body)
                     .into_any_element()
             })
             .collect()
@@ -319,13 +329,4 @@ impl Workspace {
             })
             .collect()
     }
-}
-
-/// Whether the cover of document template `slug` is drawn; its preview needs it.
-fn cover_exists(workspace: &Workspace, language: &str, slug: &str) -> bool {
-    workspace
-        .paper
-        .covers
-        .images
-        .contains_key(&(language.to_string(), slug.to_string()))
 }

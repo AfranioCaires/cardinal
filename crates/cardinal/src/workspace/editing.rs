@@ -269,6 +269,10 @@ impl Workspace {
 
     /// Runs the main action of the active diagram's kind, the Ctrl+Enter one.
     pub fn primary_action(&mut self, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            self.export_paper_pdf(cx);
+            return;
+        }
         let Some(doc) = self.doc() else { return };
         match crate::kinds::ui(doc.diagram.kind).primary {
             Some(Primary::ToLogical) => self.open_review(cx),
@@ -279,7 +283,7 @@ impl Workspace {
 
     /// The name of the main action of the active diagram, as the title bar's button shows it.
     pub fn primary_label(&self) -> Option<&'static str> {
-        let doc = self.doc()?;
+        let doc = self.doc().filter(|_| !self.paper_is_open())?;
         Some(match crate::kinds::ui(doc.diagram.kind).primary? {
             Primary::ToLogical => tr!("shell.convert_logical"),
             Primary::Sql if self.shown_side() == crate::panels::side::Side::Sql => {

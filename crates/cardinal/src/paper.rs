@@ -2,14 +2,17 @@
 //!
 //! Typst lays the paper out ([`layout`]); the pages are drawn from its SVG, rasterized off the main thread and kept
 //! per page. A click finds the block under the pointer from the markers Typst reports, and a text box opens over a
-//! text block ([`editor`]). The fixed toolbar and the "/" menu insert blocks ([`toolbar`]); the side panel shows the
-//! paper's properties ([`props`]).
+//! text block ([`editor`]). The fixed toolbar, the Insert menu and the "/" menu insert blocks ([`toolbar`],
+//! [`insert`]); the side panel shows the paper's properties, comments and text ([`props`]).
 //!
 //! Typing changes the paper through `Document::paper_live` and becomes one undo step when the block is left; every
 //! other change is one step of `Document::edit_paper`.
 
+mod comments;
 mod editor;
+mod insert;
 pub(crate) mod layout;
+mod pdf;
 mod props;
 #[cfg(test)]
 mod tests;
@@ -17,7 +20,7 @@ mod toolbar;
 
 use std::rc::Rc;
 
-use cardinal_core::paper::{BlockId, Paper};
+use cardinal_core::paper::{BlockId, Paper, Status};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
 use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels};
@@ -36,12 +39,16 @@ use layout::Layout;
 
 /// The aesthetic a paper without one is drawn in.
 const DEFAULT_AESTHETIC: &str = "especime";
-/// The template a paper added from the model bar starts from.
-const BLANK_TEMPLATE: &str = "em-branco";
-/// Screen pixels per Typst point: 100%, a point being 1/72 inch and a pixel 1/96.
+/// The template a paper added from the project starts from.
+pub(crate) const BLANK_TEMPLATE: &str = "em-branco";
+/// Screen pixels per Typst point at 100%: a point is 1/72 inch and a pixel 1/96.
 const ZOOM: f32 = 96.0 / 72.0;
 /// Gap between pages, and around them.
-const PAGE_GAP: f32 = 24.0;
+const PAGE_GAP: f32 = 20.0;
+/// The zoom levels the status bar offers, as fractions of 100%.
+pub(crate) const ZOOM_LEVELS: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+/// At this zoom and below the pages are laid out in rows, as thumbnails.
+const GRID_ZOOM: f32 = 0.5;
 
 /// Editor state of the paper view, kept on the workspace so it survives tab switches.
 pub struct PaperState {
@@ -49,24 +56,46 @@ pub struct PaperState {
     pub input: Entity<TextareaState>,
     /// The block being written, while the text box is open.
     pub(crate) editing: Option<editor::Editing>,
+    /// The block last written and the text selected in it when its box closed, which the toolbar's marks apply
+    /// to after a click on them took the focus.
+    pub(crate) last_selection: Option<(BlockId, std::ops::Range<usize>)>,
     /// The block the toolbar and the properties act on: the one being written or the last one clicked.
     pub selected: Option<BlockId>,
     /// The "/" menu, while it is open.
     pub(crate) slash: Option<editor::Slash>,
+    /// The Insert menu or the project's diagrams, while open.
+    pub(crate) insert: Option<insert::InsertMenu>,
+    /// When the Insert menu last closed, so the click on its button that closed it does not open it again.
+    pub(crate) insert_closed: Option<std::time::Instant>,
+    /// Where the Insert button was drawn, which the menu opens under.
+    pub(crate) insert_button: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// The search box of the project's diagrams.
+    pub(crate) picker_search: Entity<InputState>,
     /// The pages last laid out, and the work laying out the next ones.
     pub(crate) layout: Option<Layout>,
     pub(crate) pending: layout::Pending,
     /// Focus of the pages when no block is being written, so undo and Delete reach the paper.
     pub focus: FocusHandle,
     pub scroll: ScrollHandle,
+    /// A page to bring into view on the next frame.
+    pub(crate) scroll_to: Option<usize>,
+    /// Zoom of the pages, as a fraction of 100%.
+    pub(crate) zoom: f32,
     /// Where each page was drawn in the last frame, for finding what a click hit.
     pub(crate) page_bounds: Rc<std::cell::RefCell<Vec<gpui::Bounds<gpui::Pixels>>>>,
-    /// The name box of the properties and the paper it was filled from.
+    /// The boxes of the properties and the paper they were filled from.
     pub name_input: Entity<InputState>,
-    pub(crate) name_of: Option<(u64, ModelId)>,
-    /// The markup shown in the Text panel and the revision it was written from.
-    pub markup_view: Entity<TextareaState>,
-    pub(crate) markup_of: Option<(u64, u64)>,
+    pub code_input: Entity<InputState>,
+    pub version_input: Entity<InputState>,
+    pub date_input: Entity<InputState>,
+    pub(crate) props_of: Option<(u64, ModelId, u64)>,
+    /// The Markdown shown in the Text panel and the revision it was written from.
+    pub(crate) markdown: Option<((u64, u64), cardinal_paper::MarkdownText)>,
+    pub(crate) text_scroll: ScrollHandle,
+    /// The block whose lines the Text panel last scrolled to.
+    pub(crate) text_scrolled: Option<BlockId>,
+    /// The PDF being written or the reason the last one failed.
+    pub(crate) pdf: Option<pdf::PdfJob>,
     /// Covers of the templates on the start screen, drawn once.
     pub(crate) covers: layout::Covers,
     _subs: Vec<gpui::Subscription>,
@@ -84,32 +113,66 @@ impl PaperState {
                 _ => {}
             },
         );
-        let name_input = cx.new(|cx| InputState::new(window, cx));
-        let name_sub = cx.subscribe(
-            &name_input,
-            |this: &mut Workspace, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    this.rename_paper(cx);
+        let field = |window: &mut Window, cx: &mut Context<Workspace>| {
+            cx.new(|cx| InputState::new(window, cx))
+        };
+        let name_input = field(window, cx);
+        let code_input = field(window, cx);
+        let version_input = field(window, cx);
+        let date_input = field(window, cx);
+        let mut subs = vec![input_sub];
+        for (input, which) in [
+            (&name_input, props::Field::Name),
+            (&code_input, props::Field::Code),
+            (&version_input, props::Field::Version),
+            (&date_input, props::Field::Date),
+        ] {
+            subs.push(cx.subscribe(
+                input,
+                move |this: &mut Workspace, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        this.paper_field_done(which, cx);
+                    }
+                },
+            ));
+        }
+        let picker_search = cx
+            .new(|cx| InputState::new(window, cx).placeholder(tr!("paper.insert.search_project")));
+        subs.push(
+            cx.subscribe(&picker_search, |_, _, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    cx.notify();
                 }
-            },
+            }),
         );
-        let markup_view = cx.new(|cx| TextareaState::new(window, cx));
         Self {
             input,
             editing: None,
+            last_selection: None,
             selected: None,
             slash: None,
+            insert: None,
+            insert_closed: None,
+            insert_button: Default::default(),
+            picker_search,
             layout: None,
             pending: Default::default(),
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            scroll_to: None,
+            zoom: 1.0,
             page_bounds: Default::default(),
             name_input,
-            name_of: None,
-            markup_view,
-            markup_of: None,
+            code_input,
+            version_input,
+            date_input,
+            props_of: None,
+            markdown: None,
+            text_scroll: ScrollHandle::new(),
+            text_scrolled: None,
+            pdf: None,
             covers: Default::default(),
-            _subs: vec![input_sub, name_sub],
+            _subs: subs,
         }
     }
 }
@@ -123,6 +186,12 @@ pub(crate) fn today() -> Date {
         month: u8::try_from(now.month()).unwrap_or(1),
         day: u8::try_from(now.day()).unwrap_or(1),
     }
+}
+
+/// Today's date as the cover's date label shows it when the paper gives none.
+pub(crate) fn today_label() -> String {
+    let date = today();
+    format!("{:02}.{:02}.{}", date.day, date.month, date.year)
 }
 
 /// The aesthetic `paper` is drawn in, or the default one when it names none or one that is not bundled.
@@ -139,12 +208,16 @@ pub(crate) fn template_title(slug: &str) -> String {
     if slug.is_empty() || slug == BLANK_TEMPLATE {
         return String::new();
     }
-    builtin_templates(cardinal_i18n::language())
-        .into_iter()
-        .filter_map(Result::ok)
-        .find(|t| t.slug == slug)
-        .map(|t| t.title)
-        .unwrap_or_default()
+    find_template(slug).map(|t| t.title).unwrap_or_default()
+}
+
+/// A paper's status in words.
+pub(crate) fn status_label(status: Status) -> &'static str {
+    match status {
+        Status::Draft => tr!("paper.status.draft"),
+        Status::Review => tr!("paper.status.review"),
+        Status::Approved => tr!("paper.status.approved"),
+    }
 }
 
 /// The words the layout prints that are not in the paper, in the content language.
@@ -156,21 +229,15 @@ pub(crate) fn labels(paper: &Paper) -> Labels {
         contents: tr!("paper.contents").into(),
         kind: template_title(&paper.props.template),
         date_pattern: tr!("paper.date_pattern").into(),
+        version: tr!("paper.version").into(),
+        status: status_label(paper.props.status).into(),
     }
 }
 
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
-    let options = crate::render::export::ImageOptions {
-        only: Vec::new(),
-        transparent: true,
-        embed: false,
-    };
-    let svg = |model: &ModelId| {
-        let diagram = &project.model(model)?.diagram;
-        Some(crate::render::export::svg_with(diagram, &options).into_bytes())
-    };
+    let svg = |model: &ModelId| diagram_svg(project, model);
     Some(cardinal_paper::to_typst(
         paper,
         project,
@@ -180,10 +247,41 @@ pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper:
     ))
 }
 
+/// The SVG of model `model` of `project` as a paper draws it.
+pub(crate) fn diagram_svg(project: &Project, model: &ModelId) -> Option<Vec<u8>> {
+    let options = crate::render::export::ImageOptions {
+        only: Vec::new(),
+        transparent: true,
+        embed: false,
+    };
+    let diagram = &project.model(model)?.diagram;
+    Some(crate::render::export::svg_with(diagram, &options).into_bytes())
+}
+
 impl Workspace {
     /// Whether the editor shows a paper instead of the canvas.
     pub(crate) fn paper_is_open(&self) -> bool {
         self.doc().is_some_and(|d| d.active_paper.is_some())
+    }
+
+    /// Screen pixels per Typst point at the current zoom.
+    fn paper_scale(&self) -> f32 {
+        ZOOM * self.paper.zoom
+    }
+
+    /// Whether the pages are drawn in rows, as thumbnails.
+    pub(crate) fn paper_grid(&self) -> bool {
+        self.paper.zoom <= GRID_ZOOM
+    }
+
+    /// Sets the zoom of the pages, keeping the current page in view.
+    pub(crate) fn set_paper_zoom(&mut self, zoom: f32, cx: &mut Context<Self>) {
+        let page = self.paper_current_page();
+        self.paper.zoom = zoom.clamp(0.1, 4.0);
+        if !self.paper_grid() {
+            self.paper.scroll_to = Some(page);
+        }
+        cx.notify();
     }
 
     /// Opens paper `id` of the active document in the editor.
@@ -192,6 +290,7 @@ impl Workspace {
         if let Some(doc) = self.doc_mut() {
             if doc.open_paper(id) {
                 self.paper.selected = None;
+                self.paper.insert = None;
                 self.after_switch(cx);
             }
         }
@@ -204,9 +303,7 @@ impl Workspace {
         };
         self.paper_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
-        let number = doc.papers().len() + 1;
-        let name = format!("{}_{number}", tr!("paper.kind"));
-        doc.add_paper(template.paper(ModelId::default(), name));
+        doc.add_paper(template.paper(ModelId::default(), tr!("paper.untitled")));
         self.paper.selected = None;
         self.say(tr!("paper.added"), Tone::Info);
         self.after_switch(cx);
@@ -217,10 +314,15 @@ impl Workspace {
         let Some(template) = find_template(slug) else {
             return;
         };
-        let mut project = Project::new(template.title.clone());
+        let name = if slug == BLANK_TEMPLATE {
+            tr!("paper.untitled").to_string()
+        } else {
+            template.title.clone()
+        };
+        let mut project = Project::new(name.clone());
         project
             .papers
-            .push(template.paper(ModelId("m1".into()), template.title.clone()));
+            .push(template.paper(ModelId("m1".into()), name));
         let mut doc = Document::from_project(self.new_doc_id(), project);
         self.seed_defaults(&mut doc);
         self.paper.selected = None;
@@ -262,49 +364,34 @@ impl Workspace {
         self.ask(confirm, window, cx);
     }
 
-    /// Asks where to save, then writes the open paper as PDF.
-    pub(crate) fn export_paper_pdf(&mut self, cx: &mut Context<Self>) {
-        self.paper_commit(cx);
-        let Some(doc) = self.doc() else { return };
-        let Some(paper) = doc.paper() else { return };
-        let id = doc.id;
-        let paper_id = paper.id.clone();
-        let suggested = crate::io::suggested_path(doc)
-            .with_file_name(&paper.name)
-            .with_extension("pdf");
-        self.ask_save_path(
-            tr!("workspace.export_pdf"),
-            tr!("workspace.pdf_document"),
-            &["pdf"],
-            suggested,
-            cx,
-            move |this, path, cx| {
-                let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
-                    return;
-                };
-                let project = doc.project();
-                let result = project
-                    .paper(&paper_id)
-                    .and_then(|paper| markup(paper, &project))
-                    .ok_or_else(|| anyhow::anyhow!("{}", tr!("paper.no_aesthetic")))
-                    .and_then(|markup| Ok(cardinal_paper::pdf(&markup, today())?))
-                    .and_then(|bytes| crate::io::write_file(&path, &bytes));
-                match result {
-                    Ok(()) => this.say(
-                        tr!("workspace.pdf_exported", path = path.display()),
-                        Tone::Ok,
-                    ),
-                    Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
-                        Tone::Error,
-                    ),
-                }
-                cx.notify();
-            },
-        );
+    /// The page in the middle of the view, counted from 0: the one the status bar names.
+    pub(crate) fn paper_current_page(&self) -> usize {
+        let Some(layout) = self.current_layout() else {
+            return 0;
+        };
+        if self.paper_grid() {
+            return self
+                .paper
+                .selected
+                .and_then(|b| layout.page_of(b))
+                .unwrap_or(0);
+        }
+        let scale = self.paper_scale();
+        let view = self.paper.scroll.bounds().size.height;
+        let middle = -f32::from(self.paper.scroll.offset().y) + f32::from(view) / 2.0;
+        let mut top = PAGE_GAP;
+        let mut current = 0;
+        for (index, page) in layout.pages.iter().enumerate() {
+            if top > middle {
+                break;
+            }
+            current = index;
+            top += page.h * scale + PAGE_GAP;
+        }
+        current
     }
 
-    /// The paper view: the fixed toolbar over the pages.
+    /// The paper view: the fixed toolbar over the pages, with the PDF notice and the Insert menu over them.
     pub(crate) fn render_paper(
         &mut self,
         tokens: &Tokens,
@@ -312,8 +399,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.paper_relayout(window, cx);
-        let toolbar = self.render_paper_toolbar(tokens, cx);
+        let toolbar = self.render_paper_toolbar(tokens, window, cx);
         let pages = self.render_pages(tokens, cx);
+        let toast = self.render_pdf_toast(tokens, cx);
+        let menu = self.render_insert_menu(tokens, cx);
         div()
             .id("paper")
             .key_context("Paper")
@@ -321,6 +410,7 @@ impl Workspace {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 this.paper_key(event, window, cx)
             }))
+            .relative()
             .flex_1()
             .min_w(px(0.0))
             .min_h(px(0.0))
@@ -328,22 +418,36 @@ impl Workspace {
             .flex_col()
             .child(toolbar)
             .child(pages)
+            .children(toast)
+            .children(menu)
             .into_any_element()
     }
 
-    /// The pages, one under the other, with the text box and the selection drawn over theirs.
+    /// The pages on the desk: one under the other, or in rows when zoomed far out, with the text box, the selection
+    /// and the comment pins drawn over them.
     fn render_pages(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let desk = if tokens.dark {
+            gpui::rgb(0x141414)
+        } else {
+            tokens.recessed
+        };
+        let grid = self.paper_grid();
         let area = div()
             .id("paper-pages")
             .flex_1()
             .min_h(px(0.0))
-            .bg(tokens.chrome)
+            .bg(desk)
             .track_scroll(&self.paper.scroll)
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .overflow_y_scrollbar();
+        let scroll_to = self.paper.scroll_to.take();
+        if self.current_layout().is_none() {
+            self.paper.scroll_to = scroll_to;
+        }
         let Some(layout) = self.current_layout() else {
             let message = match self.paper.layout.as_ref().and_then(|l| l.error.clone()) {
                 Some(error) => tr!("paper.layout_failed", error = error),
-                None => tr!("paper.laying_out").to_string(),
+                None => String::new(),
             };
             return area
                 .flex()
@@ -353,89 +457,226 @@ impl Workspace {
                 .child(SharedString::from(message))
                 .into_any_element();
         };
+        let scale = self.paper_scale();
+        if let Some(page) = scroll_to {
+            let top: f32 = layout
+                .pages
+                .iter()
+                .take(page)
+                .map(|p| p.h * scale + PAGE_GAP)
+                .sum();
+            self.paper.scroll.set_offset(gpui::point(px(0.0), px(-top)));
+        }
         let bounds = self.paper.page_bounds.clone();
         bounds
             .borrow_mut()
             .resize(layout.pages.len(), Default::default());
         let selected = self.paper.selected;
         let editing = self.paper.editing.as_ref().map(|e| e.block);
-        let zoom = ZOOM;
-        let pages: Vec<AnyElement> = layout
-            .pages
-            .iter()
-            .enumerate()
-            .map(|(index, page)| {
-                let cell = bounds.clone();
-                let mut sheet = div()
-                    .id(("paper-page", index))
-                    .relative()
-                    .flex_none()
-                    .w(px(page.w * zoom))
-                    .h(px(page.h * zoom))
-                    .bg(gpui::white())
-                    .shadow(vec![gpui::BoxShadow {
-                        color: tokens.shadow,
-                        offset: gpui::point(px(0.0), px(1.0)),
-                        blur_radius: px(4.0),
-                        spread_radius: px(0.0),
-                        inset: false,
-                    }])
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            this.paper_click(index, event.position, window, cx)
-                        }),
+        let current = self.paper_current_page();
+        let laying_out = self.paper_laying_out();
+        let dim_after = laying_out
+            .then(|| selected.and_then(|b| layout.page_of(b)))
+            .flatten();
+        let pins = self.paper_pins();
+        let diagram_selected = self
+            .selected_block()
+            .is_some_and(|b| matches!(b.kind, cardinal_core::paper::BlockKind::Diagram { .. }));
+        let mut pages: Vec<AnyElement> = Vec::with_capacity(layout.pages.len());
+        for (index, page) in layout.pages.iter().enumerate() {
+            let cell = bounds.clone();
+            let mut sheet = div()
+                .id(("paper-page", index))
+                .relative()
+                .flex_none()
+                .w(px(page.w * scale))
+                .h(px(page.h * scale))
+                .bg(gpui::white())
+                .when(!tokens.dark, |sheet| {
+                    sheet.shadow(vec![ring(gpui::rgb(0xD9D9D9), 0.67)])
+                })
+                .when(dim_after.is_some_and(|after| index > after), |sheet| {
+                    sheet.opacity(0.35)
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        this.paper_click(index, event.position, window, cx)
+                    }),
+                )
+                .children(page.image.clone().map(|image| {
+                    img(gpui::ImageSource::Render(image))
+                        .size_full()
+                        .object_fit(ObjectFit::Fill)
+                }))
+                .child(
+                    canvas(
+                        move |area, _, _| {
+                            if let Some(slot) = cell.borrow_mut().get_mut(index) {
+                                *slot = area;
+                            }
+                        },
+                        |_, _, _, _| {},
                     )
-                    .children(page.image.clone().map(|image| {
-                        img(gpui::ImageSource::Render(image))
-                            .size_full()
-                            .object_fit(ObjectFit::Fill)
-                    }))
+                    .absolute()
+                    .size_full(),
+                );
+            if grid {
+                let label_color = if index == current {
+                    tokens.text
+                } else {
+                    tokens.text_muted
+                };
+                let thumbnail = div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(8.0))
                     .child(
-                        canvas(
-                            move |area, _, _| {
-                                if let Some(slot) = cell.borrow_mut().get_mut(index) {
-                                    *slot = area;
-                                }
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .size_full(),
+                        div()
+                            .relative()
+                            .child(sheet)
+                            .when(index == current, |frame| {
+                                frame.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(-4.0))
+                                        .left(px(-4.0))
+                                        .w(px(page.w * scale + 8.0))
+                                        .h(px(page.h * scale + 8.0))
+                                        .rounded(px(4.0))
+                                        .shadow(vec![ring(tokens.accent, 2.0)]),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(label_color)
+                            .child(SharedString::from((index + 1).to_string())),
                     );
-                if let Some(block) = selected.filter(|b| Some(*b) != editing) {
-                    if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
-                        sheet = sheet.child(
-                            div()
-                                .absolute()
-                                .left(px(rect.x * zoom - 6.0))
-                                .top(px(rect.y * zoom - 6.0))
-                                .w(px(rect.w * zoom + 12.0))
-                                .h(px(rect.h * zoom + 12.0))
-                                .rounded(px(4.0))
-                                .border_1()
-                                .border_color(tokens.accent),
-                        );
+                pages.push(thumbnail.into_any_element());
+                continue;
+            }
+            if let Some(block) = selected.filter(|b| Some(*b) != editing) {
+                if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
+                    let (left, top) = (rect.x * scale - 6.0, rect.y * scale - 6.0);
+                    let (w, h) = (rect.w * scale + 12.0, rect.h * scale + 12.0);
+                    sheet = sheet.child(
+                        div()
+                            .absolute()
+                            .left(px(left))
+                            .top(px(top))
+                            .w(px(w))
+                            .h(px(h))
+                            .rounded(px(3.0))
+                            .shadow(vec![ring(tokens.accent, 1.5)]),
+                    );
+                    if diagram_selected {
+                        let middle = top + h / 2.0 - 4.0;
+                        for x in [left - 4.0, left + w - 4.0] {
+                            sheet = sheet.child(
+                                div()
+                                    .absolute()
+                                    .left(px(x))
+                                    .top(px(middle))
+                                    .size(px(8.0))
+                                    .rounded(px(2.0))
+                                    .bg(gpui::white())
+                                    .shadow(vec![ring(tokens.accent, 1.5)]),
+                            );
+                        }
                     }
                 }
-                if let Some(block) = editing {
-                    if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
-                        sheet = sheet.children(self.render_block_editor(&rect, tokens, cx));
-                    }
+            }
+            if let Some(block) = editing {
+                if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
+                    sheet = sheet.children(self.render_block_editor(&rect, scale, tokens, cx));
                 }
-                sheet.into_any_element()
-            })
-            .collect();
-        area.child(
-            div()
-                .flex()
+            }
+            for (number, block) in pins.iter() {
+                let Some(rect) = layout.block_rect(*block).filter(|r| r.page == index) else {
+                    continue;
+                };
+                let block = *block;
+                sheet = sheet.child(
+                    div()
+                        .id(SharedString::from(format!("paper-pin-{number}")))
+                        .absolute()
+                        .left(px(page.w * scale + 14.0 * scale))
+                        .top(px(rect.y * scale))
+                        .size(px(20.0))
+                        .rounded_tl(px(10.0))
+                        .rounded_tr(px(10.0))
+                        .rounded_br(px(10.0))
+                        .rounded_bl(px(3.0))
+                        .bg(tokens.text)
+                        .text_color(tokens.on_primary)
+                        .text_size(px(11.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.paper_commit(cx);
+                            this.paper.selected = Some(block);
+                            this.side = crate::panels::side::Side::Comments;
+                            this.settings.side_hidden = false;
+                            cx.notify();
+                        }))
+                        .child(SharedString::from(number.to_string())),
+                );
+            }
+            pages.push(sheet.into_any_element());
+        }
+        let area = if grid {
+            area.flex()
+                .flex_row()
+                .flex_wrap()
+                .justify_center()
+                .content_start()
+                .gap_x(px(28.0))
+                .gap_y(px(40.0))
+                .p(px(24.0))
+        } else {
+            area.flex()
                 .flex_col()
                 .items_center()
                 .gap(px(PAGE_GAP))
                 .py(px(PAGE_GAP))
-                .children(pages),
-        )
-        .into_any_element()
+        };
+        area.children(pages).into_any_element()
+    }
+
+    /// Whether the open paper changed since its pages were last laid out.
+    pub(crate) fn paper_laying_out(&self) -> bool {
+        let Some(doc) = self.doc() else { return false };
+        self.current_layout().is_some_and(|l| l.rev != doc.rev) || self.current_layout().is_none()
+    }
+
+    /// The open comment threads pinned to blocks of the open paper, numbered in reading order.
+    fn paper_pins(&self) -> Vec<(usize, BlockId)> {
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
+        let Some(paper) = doc.paper() else {
+            return Vec::new();
+        };
+        let comments = &doc.project_ref().comments;
+        let mut blocks: Vec<BlockId> = comments
+            .iter()
+            .filter(|c| c.model == paper.id && c.reply_to.is_none() && !c.resolved)
+            .filter_map(|c| c.block)
+            .collect();
+        blocks.sort_by_key(|b| paper.index_of(*b));
+        blocks.dedup();
+        blocks
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| (i + 1, b))
+            .collect()
     }
 
     /// The layout of the open paper, when its pages are drawn; an older layout of the same paper stands in while the
@@ -462,6 +703,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if event.keystroke.key == "escape" && self.paper.insert.take().is_some() {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.paper.editing.is_some() {
             return;
         }
@@ -488,13 +734,21 @@ impl Workspace {
     }
 }
 
+/// A ring drawn around an element, `width` pixels wide, like a CSS `box-shadow` with no blur.
+pub(crate) fn ring(color: gpui::Rgba, width: f32) -> gpui::BoxShadow {
+    gpui::BoxShadow {
+        color: color.into(),
+        offset: gpui::point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(width),
+        inset: false,
+    }
+}
+
 /// The bundled template `slug` in the content language.
-fn find_template(slug: &str) -> Option<cardinal_paper::Template> {
+pub(crate) fn find_template(slug: &str) -> Option<cardinal_paper::Template> {
     builtin_templates(cardinal_i18n::language())
         .into_iter()
         .filter_map(Result::ok)
         .find(|t| t.slug == slug)
 }
-
-/// The zoom of the pages as the status bar shows it.
-pub(crate) const ZOOM_PERCENT: f32 = 100.0;

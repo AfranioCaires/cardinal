@@ -243,7 +243,9 @@ impl Workspace {
             .flex_col()
             .items_center()
             .gap(px(2.0))
-            .children(self.tool_buttons(tokens, rule, cx));
+            .when(!self.paper_is_open(), |body| {
+                body.children(self.tool_buttons(tokens, rule, cx))
+            });
         let open = self.settings.project_panel != crate::io::ProjectPanel::Closed;
         let project = div()
             .w_full()

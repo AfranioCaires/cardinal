@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
 use cardinal_core::paper::{edit, BlockKind, Paper};
 use cardinal_core::project::{ModelId, Project};
-use cardinal_paper::{builtin_templates, compile, to_typst, Aesthetic, Date, Labels, Markup};
+use cardinal_paper::{
+    builtin_templates, compile, sections, to_typst, Aesthetic, Date, Labels, Markup,
+};
 
 const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
 <rect x="10" y="30" width="80" height="60" fill="#f4f4f4" stroke="#0a0a0a"/>
@@ -27,6 +29,8 @@ fn labels() -> Labels {
         contents: "Sumário".into(),
         kind: "Documento de arquitetura".into(),
         date_pattern: "[day]/[month]/[year]".into(),
+        version: "versão".into(),
+        status: "Rascunho".into(),
     }
 }
 
@@ -227,4 +231,23 @@ fn reports_a_typst_error() {
         compile(&markup, TODAY),
         Err(cardinal_paper::PaperError::Compile(_))
     ));
+}
+
+#[test]
+fn sections_list_the_top_headings_with_the_page_they_start_on() {
+    let (project, id) = architecture();
+    let paper = project.paper(&id).unwrap();
+    let pages = compile(&markup(paper, &project), TODAY).unwrap();
+    let found = sections(paper, &pages.block_marks());
+    let headings = paper
+        .blocks
+        .iter()
+        .filter(|b| matches!(&b.kind, BlockKind::Heading { level: 1, text } if !text.text.trim().is_empty()))
+        .count();
+    assert_eq!(found.len(), headings);
+    assert!(
+        found.iter().all(|(_, page)| *page >= 2),
+        "the cover holds no section: {found:?}"
+    );
+    assert!(found.windows(2).all(|w| w[0].1 <= w[1].1));
 }

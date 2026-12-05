@@ -66,6 +66,8 @@ pub struct Template {
     pub description: String,
     /// The aesthetic it is shown in by default.
     pub aesthetic: String,
+    /// The subject the gallery files it under, such as `architecture`. Empty for none.
+    pub category: String,
     pub blocks: Vec<BlockKind>,
 }
 
@@ -95,6 +97,7 @@ impl Template {
             title: String::new(),
             description: String::new(),
             aesthetic: String::new(),
+            category: String::new(),
             blocks: Vec::new(),
         };
         for node in root.children().map(Vec::as_slice).unwrap_or_default() {
@@ -120,6 +123,7 @@ impl Template {
                 "title" => self.title = value,
                 "description" => self.description = value,
                 "aesthetic" => self.aesthetic = value,
+                "category" => self.category = value,
                 _ => {}
             }
         }
@@ -285,10 +289,11 @@ mod tests {
 
     #[test]
     fn directives_frontmatter_and_inline_styles_are_read() {
-        let source = "---\ntitle: Teste\naesthetic: especime\n---\n\n# Um **forte** e *leve*\n\n::toc\n\n::pagebreak\n\n::diagram\n\n- a\n  - b\n1. c\n\n> citação\n\n---\n\n| x | y |\n|---|---|\n| 1 | 2 |\n";
+        let source = "---\ntitle: Teste\naesthetic: especime\ncategory: architecture\n---\n\n# Um **forte** e *leve*\n\n::toc\n\n::pagebreak\n\n::diagram\n\n- a\n  - b\n1. c\n\n> citação\n\n---\n\n| x | y |\n|---|---|\n| 1 | 2 |\n";
         let template = Template::parse("teste", source).unwrap();
         assert_eq!(template.title, "Teste");
         assert_eq!(template.aesthetic, "especime");
+        assert_eq!(template.category, "architecture");
         let BlockKind::Heading { level: 1, text } = &template.blocks[0] else {
             panic!("expected a heading, got {:?}", template.blocks[0]);
         };
@@ -349,6 +354,18 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(unknown, english);
+    }
+
+    #[test]
+    fn the_blank_template_is_one_empty_heading() {
+        for language in ["en", "es", "it", "pt-BR"] {
+            let blank = builtin_templates(language)
+                .into_iter()
+                .map(Result::unwrap)
+                .find(|t| t.slug == "em-branco")
+                .unwrap();
+            assert_eq!(blank.blocks, vec![BlockKind::heading(1, "")], "{language}");
+        }
     }
 
     #[test]

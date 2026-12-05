@@ -44,7 +44,7 @@ impl Workspace {
         author
     }
 
-    fn post_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn post_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.panes.comment_input.read(cx).value().trim().to_string();
         if text.is_empty() {
             return;

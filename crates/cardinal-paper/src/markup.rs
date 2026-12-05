@@ -32,8 +32,13 @@ pub struct Labels {
     pub contents: String,
     /// What kind of document this is, shown on the cover and in the header, such as "Documento de arquitetura".
     pub kind: String,
-    /// The cover's date tag, as a Typst `datetime.display` pattern such as `[day]/[month]/[year]`. Empty for none.
+    /// The cover's date tag when the paper gives no date, as a Typst `datetime.display` pattern such as
+    /// `[day]/[month]/[year]`. Empty for none.
     pub date_pattern: String,
+    /// The word before the version in the footer: "versão 1.3".
+    pub version: String,
+    /// The paper's status in words, such as "Em revisão".
+    pub status: String,
 }
 
 /// Turns `paper` into Typst markup styled by `aesthetic`. Diagram blocks are drawn from the SVG that `diagram_svg`
@@ -96,23 +101,32 @@ impl Writer<'_> {
     }
 
     fn header(&mut self, paper: &Paper, project: &Project, labels: &Labels) {
+        let props = &paper.props;
         let mut tags = Vec::new();
+        if !props.code.is_empty() {
+            tags.push(string(&props.code));
+        }
         if !labels.kind.is_empty() {
             tags.push(string(&labels.kind));
         }
-        if !project.author.is_empty() {
-            tags.push(string(&project.author));
+        if !props.version.is_empty() {
+            tags.push(string(&props.version));
         }
-        if !labels.date_pattern.is_empty() {
+        if !props.date.is_empty() {
+            tags.push(string(&props.date));
+        } else if !labels.date_pattern.is_empty() {
             tags.push(format!(
                 "datetime.today().display({})",
                 string(&labels.date_pattern)
             ));
         }
+        if !labels.status.is_empty() {
+            tags.push(string(&labels.status));
+        }
         let lets = [
             ("doc-title", string(&paper.name)),
             ("doc-kind", string(&labels.kind)),
-            ("doc-author", string(&project.author)),
+            ("doc-author", string(&footer(paper, project, labels))),
             (
                 "doc-tags",
                 format!(
@@ -121,7 +135,7 @@ impl Writer<'_> {
                     if tags.len() == 1 { "," } else { "" }
                 ),
             ),
-            ("doc-numbered", paper.props.numbering.to_string()),
+            ("doc-numbered", props.numbering.to_string()),
             ("doc-logo", self.logo(paper)),
         ];
         for (name, value) in lets {
@@ -145,7 +159,12 @@ impl Writer<'_> {
     fn block(&mut self, block: &Block) {
         let body = match &block.kind {
             BlockKind::Heading { level, text } => {
-                format!("#heading(level: {})[{}]", (*level).clamp(1, 6), rich(text))
+                let body = if text.text.is_empty() {
+                    "#sym.zws".to_string()
+                } else {
+                    rich(text)
+                };
+                format!("#heading(level: {})[{body}]", (*level).clamp(1, 6))
             }
             BlockKind::Paragraph { text } if text.text.is_empty() => "#par[#sym.zws]".to_string(),
             BlockKind::Paragraph { text } => rich(text),
@@ -233,8 +252,33 @@ impl Writer<'_> {
     }
 }
 
+/// What the footer of every page but the cover says: the code, version and status the paper gives, or the
+/// project's author when it gives none of them.
+fn footer(paper: &Paper, project: &Project, labels: &Labels) -> String {
+    let props = &paper.props;
+    let version = (!props.version.is_empty()).then(|| {
+        if labels.version.is_empty() {
+            props.version.clone()
+        } else {
+            format!("{} {}", labels.version, props.version)
+        }
+    });
+    let parts: Vec<String> = [Some(props.code.clone()).filter(|c| !c.is_empty()), version]
+        .into_iter()
+        .flatten()
+        .collect();
+    if parts.is_empty() {
+        return project.author.clone();
+    }
+    let mut parts = parts;
+    if !labels.status.is_empty() {
+        parts.push(labels.status.clone());
+    }
+    parts.join(" · ")
+}
+
 /// The file extension Typst reads an image of type `mime` by.
-fn extension(mime: &str) -> &'static str {
+pub(crate) fn extension(mime: &str) -> &'static str {
     match mime {
         "image/jpeg" => "jpg",
         "image/gif" => "gif",
@@ -360,7 +404,7 @@ fn rgb(color: Color) -> String {
 }
 
 /// The text cut at span edges, each run with the span over it. Spans that overlap or fall off the text are ignored.
-fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
+pub(crate) fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
     let mut spans: Vec<&Span> = text
         .spans
         .iter()
@@ -391,6 +435,25 @@ fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
 mod tests {
     use super::*;
     use cardinal_core::model::{Flag, Mark};
+
+    #[test]
+    fn the_footer_reads_code_version_and_status_or_falls_back_to_the_author() {
+        let mut project = Project::new("p");
+        project.author = "Equipe".into();
+        let mut paper = Paper::new(ModelId("m1".into()), "doc");
+        let labels = Labels {
+            version: "versão".into(),
+            status: "Em revisão".into(),
+            ..Labels::default()
+        };
+        assert_eq!(footer(&paper, &project, &labels), "Equipe");
+        paper.props.code = "DOC-ARQ-014".into();
+        paper.props.version = "1.3".into();
+        assert_eq!(
+            footer(&paper, &project, &labels),
+            "DOC-ARQ-014 · versão 1.3 · Em revisão"
+        );
+    }
 
     #[test]
     fn strings_escape_quotes_backslashes_and_newlines() {

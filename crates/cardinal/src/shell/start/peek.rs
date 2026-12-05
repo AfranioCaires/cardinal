@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use cardinal_core::paper::BlockKind;
 use cardinal_i18n::tr;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Bounds, Context,
@@ -122,10 +123,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let peek = self.start.peek.clone()?;
+        if let PeekKey::Paper(slug) = &peek.key {
+            return Some(self.paper_preview(tokens, slug, cx));
+        }
         let (width, body) = match &peek.key {
             PeekKey::Example(template) => (400.0, self.example_peek(tokens, *template, cx)),
             PeekKey::Recent(path) => (400.0, self.recent_peek(tokens, path, cx)),
-            PeekKey::Paper(slug) => (500.0, self.paper_peek(tokens, slug, cx)),
+            PeekKey::Paper(_) => return None,
         };
         let panel = div()
             .id("start-peek")
@@ -334,7 +338,9 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn paper_peek(&self, tokens: &Tokens, slug: &str, cx: &mut Context<Self>) -> AnyElement {
+    /// The large preview of document template `slug`, over the grid: its cover and two inner pages, its numbers,
+    /// its sections with their pages, and the button that starts a document from it.
+    fn paper_preview(&self, tokens: &Tokens, slug: &str, cx: &mut Context<Self>) -> AnyElement {
         let language = cardinal_i18n::language().to_string();
         let Some(template) = cardinal_paper::builtin_templates(&language)
             .into_iter()
@@ -344,84 +350,184 @@ impl Workspace {
             return div().into_any_element();
         };
         let key = (language, slug.to_string());
-        let first = self.paper.covers.images.get(&key).cloned();
-        let (second, pages) = self
-            .paper
-            .covers
-            .second
-            .get(&key)
-            .cloned()
-            .unwrap_or((None, 0));
-        let sections: Vec<String> = template
-            .blocks
-            .iter()
-            .filter_map(|b| match b {
-                cardinal_core::paper::BlockKind::Heading { level, text } if *level <= 2 => {
-                    Some(text.text.clone())
-                }
-                _ => None,
-            })
-            .take(5)
-            .collect();
-        let page = |image: Option<std::sync::Arc<gpui::RenderImage>>| {
+        let cover = self.paper.covers.images.get(&key).cloned();
+        let preview = self.paper.covers.previews.get(&key);
+        let aesthetic = cardinal_paper::Aesthetic::builtin(&template.aesthetic)
+            .and_then(Result::ok)
+            .map(|a| a.name)
+            .unwrap_or_default();
+        let count =
+            |test: fn(&BlockKind) -> bool| template.blocks.iter().filter(|b| test(b)).count();
+        let diagrams = count(|b| matches!(b, BlockKind::Diagram { .. }));
+        let tables = count(|b| matches!(b, BlockKind::Table { .. }));
+        let images = count(|b| matches!(b, BlockKind::Image { .. }));
+        let page = |image: Option<std::sync::Arc<gpui::RenderImage>>, caption: String| {
             div()
                 .flex_1()
-                .aspect_ratio(210.0 / 297.0)
-                .rounded(px(6.0))
-                .overflow_hidden()
-                .bg(gpui::white())
-                .border_1()
-                .border_color(tokens.hairline)
-                .children(image.map(|image| {
-                    gpui::img(gpui::ImageSource::Render(image))
-                        .size_full()
-                        .object_fit(gpui::ObjectFit::Cover)
-                }))
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .w_full()
+                        .aspect_ratio(210.0 / 297.0)
+                        .overflow_hidden()
+                        .bg(gpui::white())
+                        .border_1()
+                        .border_color(tokens.hairline_strong)
+                        .children(image.map(|image| {
+                            gpui::img(gpui::ImageSource::Render(image))
+                                .size_full()
+                                .object_fit(gpui::ObjectFit::Cover)
+                        })),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(caption)),
+                )
         };
-        let slug = slug.to_string();
-        div()
-            .child(
+        let mut pages = vec![page(cover, tr!("start.preview.cover").to_string())];
+        for (index, image) in preview.map(|p| p.pages.clone()).unwrap_or_default() {
+            let caption = if index == 1 {
+                tr!("start.preview.contents").to_string()
+            } else {
+                tr!("start.preview.page", n = index + 1)
+            };
+            pages.push(page(Some(image), caption));
+        }
+        let stat = |label: &'static str, value: String| {
+            div()
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .text_size(px(12.5))
+                .child(div().w(px(86.0)).text_color(tokens.text_muted).child(label))
+                .child(SharedString::from(value))
+        };
+        let stats = div()
+            .w(px(220.0))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(stat(
+                tr!("start.peek.pages"),
+                preview.map_or(String::new(), |p| p.count.to_string()),
+            ))
+            .child(stat(
+                tr!("start.preview.diagrams"),
+                tr!("start.preview.from_project", n = diagrams),
+            ))
+            .child(stat(tr!("start.preview.tables"), tables.to_string()))
+            .child(stat(tr!("start.preview.images"), images.to_string()));
+        let sections: Vec<(String, usize)> =
+            preview.map(|p| p.sections.clone()).unwrap_or_default();
+        let rows = sections
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, page))| {
                 div()
-                    .flex()
-                    .gap(px(12.0))
-                    .child(page(first))
-                    .children(second.map(|image| page(Some(image)))),
-            )
-            .child(self.peek_title(template.title))
-            .child(div().px(px(4.0)).child(self.peek_rows(
-                tokens,
-                vec![
-                    (tr!("start.peek.sections"), sections.join(", ")),
-                    (tr!("start.peek.pages"), pages.to_string()),
-                ],
-            )))
-            .child(
-                div()
-                    .px(px(4.0))
-                    .mt(px(14.0))
+                    .w(px(240.0))
+                    .h(px(26.0))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(12.0))
+                    .border_b_1()
+                    .border_color(tokens.hairline)
+                    .text_size(px(12.5))
                     .child(
                         div()
-                            .px(px(6.0))
-                            .h(px(20.0))
-                            .flex()
-                            .items_center()
-                            .rounded(px(4.0))
-                            .bg(tokens.recessed)
-                            .text_color(tokens.text_muted)
+                            .w(px(12.0))
                             .font_family(MONO_FONT)
                             .text_size(px(11.0))
-                            .child(tr!("start.peek.key")),
+                            .text_color(tokens.text_muted)
+                            .child(SharedString::from((index + 1).to_string())),
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .text_color(tokens.text_muted)
-                            .child(tr!("start.peek.closes")),
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(name)),
                     )
+                    .child(
+                        div()
+                            .font_family(MONO_FONT)
+                            .text_size(px(11.0))
+                            .text_color(tokens.text_muted)
+                            .child(SharedString::from(format!("{page:02}"))),
+                    )
+            });
+        let slug = slug.to_string();
+        let panel = div()
+            .id("start-paper-preview")
+            .w(px(972.0))
+            .rounded(px(12.0))
+            .bg(tokens.raised)
+            .border_1()
+            .border_color(tokens.hairline)
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
+            .child(
+                div()
+                    .h(px(56.0))
+                    .pl(px(20.0))
+                    .pr(px(12.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .text_size(px(19.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(SharedString::from(template.title.clone())),
+                    )
+                    .when(!aesthetic.is_empty(), |row| {
+                        row.child(tag(tokens, SharedString::from(aesthetic)))
+                    })
                     .child(div().flex_1())
+                    .child(
+                        ui::icon_button(
+                            tokens,
+                            "preview-close",
+                            gpui_kit_assets::IconName::X,
+                            false,
+                        )
+                        .tooltip(tr!("start.preview.close"))
+                        .on_click(cx.listener(|this, _, _, cx| this.close_peek(cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(20.0))
+                    .pb(px(16.0))
+                    .flex()
+                    .gap(px(16.0))
+                    .children(pages),
+            )
+            .child(
+                div()
+                    .px(px(20.0))
+                    .py(px(16.0))
+                    .flex()
+                    .items_end()
+                    .gap(px(24.0))
+                    .border_t_1()
+                    .border_color(tokens.hairline)
+                    .child(stats)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(24.0))
+                            .self_start()
+                            .children(rows),
+                    )
                     .child(
                         ui::dialog_button(
                             tokens,
@@ -434,7 +540,15 @@ impl Workspace {
                             this.new_paper_doc(&slug, cx)
                         })),
                     ),
-            )
-            .into_any_element()
+            );
+        deferred(
+            anchored()
+                .position(point(px(292.0), px(116.0)))
+                .anchor(Anchor::TopLeft)
+                .snap_to_window_with_margin(px(16.0))
+                .child(panel),
+        )
+        .with_priority(gpui_base::POPUP_PRIORITY)
+        .into_any_element()
     }
 }

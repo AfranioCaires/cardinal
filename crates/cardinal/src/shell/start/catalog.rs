@@ -13,6 +13,8 @@ pub enum StartTab {
     Recent,
     /// The templates the user saved.
     Mine,
+    /// Every document template, by subject; reached from the Documents heading of All.
+    Documents,
 }
 
 /// A group of diagram kinds and examples.
@@ -99,6 +101,18 @@ pub fn examples_matching(query: &str) -> Vec<crate::templates::Template> {
     examples(None)
         .filter(|t| matches(query, &[t.label(), t.detail(), t.kind.label()]))
         .collect()
+}
+
+/// The name of a document template's subject, as its frontmatter `category` gives it.
+pub fn document_category(category: &str) -> Option<&'static str> {
+    Some(match category {
+        "architecture" => tr!("start.doc_category.architecture"),
+        "database" => tr!("start.doc_category.database"),
+        "decisions" => tr!("start.doc_category.decisions"),
+        "operations" => tr!("start.doc_category.operations"),
+        "presentations" => tr!("start.doc_category.presentations"),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

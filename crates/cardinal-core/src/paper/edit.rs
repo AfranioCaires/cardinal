@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::model::{Mark, RichText, Span};
+use crate::model::{Mark, Picture, RichText, Span};
 
 use super::{Align, Block, BlockId, BlockKind, Paper};
 
@@ -41,6 +41,35 @@ pub fn set_align(paper: &mut Paper, block: BlockId, align: Align) -> bool {
         return false;
     };
     target.align = align;
+    true
+}
+
+/// Sets the width of diagram block `block`, as a fraction of the text width clamped to 0.05–1.
+pub fn set_width(paper: &mut Paper, block: BlockId, width: f32) -> bool {
+    let Some(BlockKind::Diagram { width: slot, .. }) = paper.block_mut(block).map(|b| &mut b.kind)
+    else {
+        return false;
+    };
+    if !width.is_finite() {
+        return false;
+    }
+    *slot = width.clamp(0.05, 1.0);
+    true
+}
+
+/// Replaces diagram block `block` with a still `picture` of it captioned `caption`, which no longer follows the
+/// model. The block keeps its id and alignment.
+pub fn unlink_diagram(paper: &mut Paper, block: BlockId, picture: Picture, caption: &str) -> bool {
+    let Some(target) = paper.block_mut(block) else {
+        return false;
+    };
+    if !matches!(target.kind, BlockKind::Diagram { .. }) {
+        return false;
+    }
+    target.kind = BlockKind::Image {
+        picture,
+        caption: caption.to_string(),
+    };
     true
 }
 
@@ -408,5 +437,39 @@ mod tests {
         assert_eq!(paper.index_of(top), Some(0));
         assert!(remove_block(&mut paper, middle));
         assert!(!remove_block(&mut paper, middle));
+    }
+
+    #[test]
+    fn a_diagram_width_is_clamped_and_other_blocks_refuse_it() {
+        let (mut paper, id) = paper_with(BlockKind::Diagram {
+            model: crate::project::ModelId("m1".into()),
+            width: 1.0,
+        });
+        assert!(set_width(&mut paper, id, 0.5));
+        assert!(matches!(paper.blocks[0].kind, BlockKind::Diagram { width, .. } if width == 0.5));
+        assert!(set_width(&mut paper, id, 3.0));
+        assert!(matches!(paper.blocks[0].kind, BlockKind::Diagram { width, .. } if width == 1.0));
+        let (mut paper, text) = paper_with(BlockKind::paragraph("a"));
+        assert!(!set_width(&mut paper, text, 0.5));
+    }
+
+    #[test]
+    fn unlinking_a_diagram_keeps_its_id_and_alignment_as_an_image() {
+        let (mut paper, id) = paper_with(BlockKind::Diagram {
+            model: crate::project::ModelId("m1".into()),
+            width: 1.0,
+        });
+        set_align(&mut paper, id, Align::Center);
+        let picture = Picture::from_bytes("image/svg+xml", b"<svg/>");
+        assert!(unlink_diagram(&mut paper, id, picture, "Containers"));
+        let block = paper.block(id).unwrap();
+        assert_eq!(block.align, Align::Center);
+        assert!(matches!(&block.kind, BlockKind::Image { caption, .. } if caption == "Containers"));
+        assert!(!unlink_diagram(
+            &mut paper,
+            id,
+            Picture::from_bytes("image/png", b""),
+            "x"
+        ));
     }
 }

@@ -166,12 +166,22 @@ fn lay_out(markup: Markup, today: Date, scale: f32, reuse: HashMap<u64, Arc<Rend
     }
 }
 
+/// The pages the large preview of a template shows, beside its cover.
+pub(crate) struct Preview {
+    /// Pages after the cover, each with its index counted from 0.
+    pub pages: Vec<(usize, Arc<RenderImage>)>,
+    /// How many pages the template has.
+    pub count: usize,
+    /// Its top-level headings with the page each starts on, counted from 1.
+    pub sections: Vec<(String, usize)>,
+}
+
 /// The covers of the bundled templates for the start screen, by language and slug.
 #[derive(Default)]
 pub(crate) struct Covers {
     pub images: HashMap<(String, String), Arc<RenderImage>>,
-    /// The second page of a template, and how many pages it has, for the large preview.
-    pub second: HashMap<(String, String), (Option<Arc<RenderImage>>, usize)>,
+    /// What the large preview of a template shows.
+    pub previews: HashMap<(String, String), Preview>,
     started: Option<String>,
     _task: Option<Task<()>>,
 }
@@ -295,43 +305,49 @@ impl Workspace {
             return;
         }
         self.paper.covers.started = Some(language.clone());
-        let jobs: Vec<(String, Markup)> = cardinal_paper::builtin_templates(&language)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|t| t.slug != super::BLANK_TEMPLATE)
-            .filter_map(|t| {
-                let project = cardinal_core::project::Project::new(t.title.clone());
-                let paper = t.paper(ModelId("m1".into()), t.title.clone());
-                Some((t.slug, super::markup(&paper, &project)?))
-            })
-            .collect();
+        let jobs: Vec<(String, cardinal_core::paper::Paper, Markup)> =
+            cardinal_paper::builtin_templates(&language)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|t| t.slug != super::BLANK_TEMPLATE)
+                .filter_map(|t| {
+                    let project = cardinal_core::project::Project::new(t.title.clone());
+                    let paper = t.paper(ModelId("m1".into()), t.title.clone());
+                    let markup = super::markup(&paper, &project)?;
+                    Some((t.slug, paper, markup))
+                })
+                .collect();
         let task = cx.spawn(async move |this, cx| {
             let today = super::today();
             let drawn = cx
                 .background_executor()
                 .spawn(async move {
                     jobs.into_iter()
-                        .filter_map(|(slug, markup)| {
+                        .filter_map(|(slug, paper, markup)| {
                             let pages = cardinal_paper::compile(&markup, today).ok()?;
-                            let second = pages.svg(1).and_then(|svg| rasterize(&svg, COVER_SCALE));
-                            Some((
-                                slug,
-                                rasterize(&pages.svg(0)?, COVER_SCALE)?,
-                                second,
-                                pages.len(),
-                            ))
+                            let marks = pages.block_marks();
+                            let inner = inner_page(&paper, &marks, pages.len());
+                            let shown = [Some(1), inner]
+                                .into_iter()
+                                .flatten()
+                                .filter(|i| *i < pages.len())
+                                .filter_map(|i| Some((i, rasterize(&pages.svg(i)?, COVER_SCALE)?)))
+                                .collect();
+                            let preview = Preview {
+                                pages: shown,
+                                count: pages.len(),
+                                sections: cardinal_paper::sections(&paper, &marks),
+                            };
+                            Some((slug, rasterize(&pages.svg(0)?, COVER_SCALE)?, preview))
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                for (slug, image, second, count) in drawn {
+                for (slug, image, preview) in drawn {
                     let key = (language.clone(), slug);
-                    this.paper
-                        .covers
-                        .second
-                        .insert(key.clone(), (second, count));
+                    this.paper.covers.previews.insert(key.clone(), preview);
                     this.paper.covers.images.insert(key, image);
                 }
                 cx.notify();
@@ -339,4 +355,20 @@ impl Workspace {
         });
         self.paper.covers._task = Some(task);
     }
+}
+
+/// The page the large preview shows after the contents: the first one past it with a diagram, else the third.
+fn inner_page(
+    paper: &cardinal_core::paper::Paper,
+    marks: &[BlockMark],
+    count: usize,
+) -> Option<usize> {
+    let diagram = paper
+        .blocks
+        .iter()
+        .filter(|b| matches!(b.kind, cardinal_core::paper::BlockKind::Diagram { .. }))
+        .filter_map(|b| marks.iter().find(|m| m.block == b.id))
+        .map(|m| m.page)
+        .find(|page| *page >= 2);
+    diagram.or((count > 2).then_some(2))
 }

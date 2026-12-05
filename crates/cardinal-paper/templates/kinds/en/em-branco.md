@@ -1,9 +1,7 @@
 ---
 title: Blank
-description: An empty page to start from scratch.
+description: Just the cover
 aesthetic: especime
 ---
 
-# Untitled
-
-Start writing here.
+#

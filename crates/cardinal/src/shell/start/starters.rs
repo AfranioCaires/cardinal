@@ -58,7 +58,7 @@ pub(super) fn cover(template: Template, tokens: &Tokens) -> AnyElement {
 }
 
 /// Diagram `diagram` drawn small in the three tones of theme `tokens`, whatever its own colors.
-pub(super) fn picture(diagram: &Diagram, tokens: &Tokens) -> AnyElement {
+pub(crate) fn picture(diagram: &Diagram, tokens: &Tokens) -> AnyElement {
     let light = Tokens::light();
     let mut prims = scene::build(diagram, &Paint::plain(&light));
     let rect = scene::bounds_of(diagram, &prims);

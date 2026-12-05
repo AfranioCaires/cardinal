@@ -9,11 +9,9 @@ use gpui::{
     Styled, Window,
 };
 use gpui_component::input::{Backspace, Enter, Escape, MoveDown, MoveUp, Textarea};
-use gpui_component::list::ListItem;
 use gpui_kit_assets::IconName;
 
 use super::layout::BlockRect;
-use super::ZOOM;
 use crate::theme::{Tokens, DISPLAY_FONT, MONO_FONT, UI_FONT};
 use crate::workspace::Workspace;
 
@@ -45,74 +43,72 @@ pub(crate) enum SlashItem {
     Toc,
     Table,
     Image,
-    /// A diagram of the project; an empty id makes a block that links to nothing yet.
-    Diagram(ModelId, String),
+    /// Opens the list of the project's diagrams.
+    ProjectDiagram,
+    /// A diagram of the project.
+    Diagram(ModelId),
 }
 
 impl SlashItem {
-    /// Every item, with one diagram entry per model of the project (`models` as id and name).
-    pub fn all(models: &[(ModelId, String)]) -> Vec<SlashItem> {
-        let mut items = vec![
+    /// What the Insert menu offers, in groups: text, page, and what comes from the project and files.
+    pub const GROUPS: [&'static [SlashItem]; 3] = [
+        &[
             SlashItem::Heading(1),
-            SlashItem::Heading(2),
-            SlashItem::Heading(3),
             SlashItem::Bullets,
-            SlashItem::Numbers,
             SlashItem::Quote,
             SlashItem::Code,
+        ],
+        &[SlashItem::Divider, SlashItem::PageBreak, SlashItem::Toc],
+        &[
             SlashItem::Image,
+            SlashItem::ProjectDiagram,
             SlashItem::Table,
-        ];
-        if models.is_empty() {
-            items.push(SlashItem::Diagram(ModelId::default(), String::new()));
-        }
-        items.extend(
-            models
-                .iter()
-                .map(|(id, name)| SlashItem::Diagram(id.clone(), name.clone())),
-        );
-        items.extend([SlashItem::Divider, SlashItem::PageBreak, SlashItem::Toc]);
-        items
+        ],
+    ];
+
+    /// Every item of the Insert menu, in its order.
+    pub fn all() -> Vec<SlashItem> {
+        Self::GROUPS
+            .iter()
+            .flat_map(|g| g.iter().cloned())
+            .collect()
     }
 
+    /// The name of the item in the Insert and "/" menus.
     pub fn label(&self) -> String {
         match self {
-            SlashItem::Heading(1) => tr!("paper.style.heading1").into(),
-            SlashItem::Heading(2) => tr!("paper.style.heading2").into(),
-            SlashItem::Heading(_) => tr!("paper.style.heading3").into(),
-            SlashItem::Bullets => tr!("paper.style.bullets").into(),
+            SlashItem::Heading(_) => tr!("paper.insert.heading").into(),
+            SlashItem::Bullets => tr!("paper.insert.list").into(),
             SlashItem::Numbers => tr!("paper.style.numbers").into(),
-            SlashItem::Quote => tr!("paper.style.quote").into(),
-            SlashItem::Code => tr!("paper.style.code").into(),
+            SlashItem::Quote => tr!("paper.insert.quote").into(),
+            SlashItem::Code => tr!("paper.insert.code").into(),
             SlashItem::Divider => tr!("paper.insert.divider").into(),
             SlashItem::PageBreak => tr!("paper.insert.page_break").into(),
             SlashItem::Toc => tr!("paper.insert.toc").into(),
             SlashItem::Table => tr!("paper.insert.table").into(),
             SlashItem::Image => tr!("paper.insert.image").into(),
-            SlashItem::Diagram(id, _) if id.0.is_empty() => tr!("paper.insert.diagram").into(),
-            SlashItem::Diagram(_, name) => tr!("paper.insert.diagram_of", name = name),
+            SlashItem::ProjectDiagram | SlashItem::Diagram(_) => tr!("paper.insert.diagram").into(),
         }
     }
 
     pub fn icon(&self) -> IconName {
         match self {
-            SlashItem::Heading(1) => IconName::Heading1,
-            SlashItem::Heading(2) => IconName::Heading2,
-            SlashItem::Heading(_) => IconName::Heading3,
+            SlashItem::Heading(_) => IconName::Heading,
             SlashItem::Bullets => IconName::List,
             SlashItem::Numbers => IconName::ListOrdered,
-            SlashItem::Quote => IconName::TextQuote,
-            SlashItem::Code => IconName::SquareCode,
+            SlashItem::Quote => IconName::Quote,
+            SlashItem::Code => IconName::Code,
             SlashItem::Divider => IconName::SeparatorHorizontal,
-            SlashItem::PageBreak => IconName::SquareSplitVertical,
+            SlashItem::PageBreak => IconName::FilePlus,
             SlashItem::Toc => IconName::TableOfContents,
             SlashItem::Table => IconName::Table,
             SlashItem::Image => IconName::Image,
-            SlashItem::Diagram(..) => IconName::Network,
+            SlashItem::ProjectDiagram | SlashItem::Diagram(_) => IconName::Network,
         }
     }
 
-    /// The block the item makes; an image has none until its file is chosen.
+    /// The block the item makes; an image has none until its file is chosen, and the project's diagrams none until
+    /// one is picked.
     pub fn kind(&self) -> Option<BlockKind> {
         let empty = RichText::new("");
         Some(match self {
@@ -136,8 +132,8 @@ impl SlashItem {
             SlashItem::Table => BlockKind::Table {
                 rows: vec![vec![RichText::new(""); 3]; 3],
             },
-            SlashItem::Image => return None,
-            SlashItem::Diagram(model, _) => BlockKind::Diagram {
+            SlashItem::Image | SlashItem::ProjectDiagram => return None,
+            SlashItem::Diagram(model) => BlockKind::Diagram {
                 model: model.clone(),
                 width: 1.0,
             },
@@ -200,6 +196,8 @@ impl Workspace {
         let Some(editing) = self.paper.editing.take() else {
             return;
         };
+        let range = self.paper.input.read(cx).selected_range();
+        self.paper.last_selection = Some((editing.block, range));
         if let Some(doc) = self.docs.iter_mut().find(|d| d.id == editing.doc) {
             if doc.active_paper.as_ref() == Some(&editing.paper) {
                 doc.record_paper(tr!("paper.edit.text"), editing.before);
@@ -284,16 +282,7 @@ impl Workspace {
         let Some(slash) = &self.paper.slash else {
             return Vec::new();
         };
-        let models: Vec<(ModelId, String)> = self
-            .doc()
-            .map(|d| {
-                d.models()
-                    .into_iter()
-                    .map(|(id, _, name)| (id, name))
-                    .collect()
-            })
-            .unwrap_or_default();
-        filtered(SlashItem::all(&models), &slash.query)
+        filtered(SlashItem::all(), &slash.query)
     }
 
     /// Enter: picks the highlighted "/" item, or splits the block at the caret. A code block takes the line break;
@@ -380,11 +369,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(kind) = item.kind() else {
-            self.paper_pick_image(cx);
-            return;
-        };
-        self.paper_put(kind, window, cx);
+        match item.kind() {
+            Some(kind) => self.paper_put(kind, window, cx),
+            None if item == SlashItem::ProjectDiagram => self.open_diagram_picker(cx),
+            None => self.paper_pick_image(cx),
+        }
     }
 
     /// Puts block `kind` in the paper; see [`Workspace::paper_insert`].
@@ -474,7 +463,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A click on page `page` at window position `at`: starts writing the block there, or selects it.
+    /// A click on page `page` at window position `at`: starts writing the block there, or selects it. Among
+    /// thumbnails it brings the page back at 100%.
     pub(crate) fn paper_click(
         &mut self,
         page: usize,
@@ -482,10 +472,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.paper.insert = None;
+        if self.paper_grid() {
+            self.paper.zoom = 1.0;
+            self.paper.scroll_to = Some(page);
+            cx.notify();
+            return;
+        }
         let Some(bounds) = self.paper.page_bounds.borrow().get(page).copied() else {
             return;
         };
-        let y = f32::from(at.y - bounds.origin.y) / ZOOM;
+        let y = f32::from(at.y - bounds.origin.y) / self.paper_scale();
         let Some(block) = self.current_layout().and_then(|l| l.block_at(page, y)) else {
             return;
         };
@@ -513,6 +510,7 @@ impl Workspace {
     pub(crate) fn render_block_editor(
         &self,
         rect: &BlockRect,
+        zoom: f32,
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -527,24 +525,21 @@ impl Workspace {
             BlockKind::Quote { .. } => (scale.h3, UI_FONT, FontWeight::NORMAL),
             _ => (scale.body, UI_FONT, FontWeight::NORMAL),
         };
-        let left = rect.x * ZOOM - 4.0;
-        let top = rect.y * ZOOM - 3.0;
-        let width = rect.w * ZOOM + 8.0;
+        let left = rect.x * zoom - 4.0;
+        let top = rect.y * zoom - 3.0;
+        let width = rect.w * zoom + 8.0;
         let editor = crate::workspace::actions::shield_canvas_keys(div())
             .id("paper-block-editor")
             .absolute()
             .left(px(left))
             .top(px(top))
             .w(px(width))
-            .min_h(px(rect.h.min(size * 2.0) * ZOOM + 6.0))
+            .min_h(px(rect.h.min(size * 2.0) * zoom + 6.0))
             .px(px(4.0))
             .py(px(2.0))
-            .rounded(px(3.0))
             .bg(gpui::white())
-            .border_1()
-            .border_color(tokens.accent)
             .text_color(gpui::rgb(0x0a0a0a))
-            .text_size(px(size * ZOOM))
+            .text_size(px(size * zoom))
             .font_family(font)
             .font_weight(weight)
             .occlude()
@@ -586,7 +581,7 @@ impl Workspace {
                     .appearance(false)
                     .aria_label(tr!("paper.block_editor")),
             );
-        let menu = self.render_slash_menu(left, top + size * 1.6 * ZOOM + 10.0, tokens, cx);
+        let menu = self.render_slash_menu(left, top + size * 1.6 * zoom + 10.0, tokens, cx);
         Some(
             div()
                 .absolute()
@@ -599,7 +594,8 @@ impl Workspace {
         )
     }
 
-    /// The "/" menu at (`left`, `top`) on the page, with kit list rows.
+    /// The "/" menu at (`left`, `top`) on the page: the Insert items whose name holds what was typed, the
+    /// highlighted one taken by Enter.
     fn render_slash_menu(
         &self,
         left: f32,
@@ -609,62 +605,31 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let index = self.paper.slash.as_ref()?.index;
         let items = self.slash_items();
+        if items.is_empty() {
+            return None;
+        }
         let rows = items.into_iter().enumerate().map(|(i, item)| {
-            let label = item.label();
-            let icon = item.icon();
-            ListItem::new(("slash", i))
-                .selected(i == index)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.paper_insert(item.clone(), window, cx)
-                }))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .text_size(px(13.0))
-                        .child(crate::ui::icon(icon, tokens.text_muted, 14.0))
-                        .child(SharedString::from(label)),
-                )
+            let on = i == index;
+            super::insert::menu_row(
+                tokens,
+                SharedString::from(format!("slash-{i}")),
+                item.icon(),
+                item.label(),
+                on,
+                on.then(|| super::insert::key_cap(tokens, "Enter").into_any_element()),
+            )
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.paper_insert(item.clone(), window, cx)),
+            )
         });
-        let empty = self.slash_items().is_empty();
         Some(
-            div()
-                .id("paper-slash")
+            super::insert::menu_panel(tokens, "paper-slash", 240.0)
                 .absolute()
                 .left(px(left))
                 .top(px(top))
-                .w(px(240.0))
-                .max_h(px(320.0))
-                .overflow_y_scroll()
-                .p(px(4.0))
-                .rounded(px(8.0))
-                .bg(tokens.raised)
-                .border_1()
-                .border_color(tokens.hairline)
-                .text_color(tokens.text)
                 .font_family(UI_FONT)
                 .font_weight(FontWeight::NORMAL)
-                .shadow(vec![gpui::BoxShadow {
-                    color: tokens.shadow,
-                    offset: gpui::point(px(0.0), px(2.0)),
-                    blur_radius: px(6.0),
-                    spread_radius: px(0.0),
-                    inset: false,
-                }])
-                .occlude()
                 .children(rows)
-                .when(empty, |menu| {
-                    menu.child(
-                        div()
-                            .px(px(8.0))
-                            .py(px(6.0))
-                            .text_size(px(12.5))
-                            .text_color(tokens.text_muted)
-                            .child(tr!("paper.slash_empty")),
-                    )
-                })
                 .into_any_element(),
         )
     }

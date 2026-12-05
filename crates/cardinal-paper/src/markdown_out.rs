@@ -1,0 +1,227 @@
+//! A paper as Markdown in the dialect templates are written in (GFM plus the `::toc`, `::pagebreak` and
+//! `::diagram` directives), for reading the document as text. Styles Markdown cannot write, such as colours and
+//! underline, are dropped.
+
+use std::ops::Range;
+
+use cardinal_core::model::RichText;
+use cardinal_core::paper::{linked, Block, BlockId, BlockKind, Linked, Paper};
+use cardinal_core::project::Project;
+
+use crate::markup::{extension, runs};
+
+/// The Markdown of a paper and the lines each block took, counted from 0, end excluded.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MarkdownText {
+    pub lines: Vec<String>,
+    pub blocks: Vec<(BlockId, Range<usize>)>,
+}
+
+impl MarkdownText {
+    /// The lines block `block` took, when it is in the text.
+    pub fn lines_of(&self, block: BlockId) -> Option<Range<usize>> {
+        self.blocks
+            .iter()
+            .find(|(id, _)| *id == block)
+            .map(|(_, lines)| lines.clone())
+    }
+}
+
+/// Writes `paper` as Markdown; a diagram block names the model it draws from `project`.
+pub fn to_markdown(paper: &Paper, project: &Project) -> MarkdownText {
+    let mut out = MarkdownText::default();
+    let mut previous: Option<&Block> = None;
+    for block in &paper.blocks {
+        let in_list = |b: &Block| matches!(b.kind, BlockKind::ListItem { .. });
+        let joined = previous.is_some_and(in_list) && in_list(block);
+        if previous.is_some() && !joined {
+            out.lines.push(String::new());
+        }
+        let start = out.lines.len();
+        out.lines.extend(lines(block, project));
+        out.blocks.push((block.id, start..out.lines.len()));
+        previous = Some(block);
+    }
+    out
+}
+
+fn lines(block: &Block, project: &Project) -> Vec<String> {
+    let text_lines = |prefix: &str, text: &RichText| -> Vec<String> {
+        inline(text)
+            .split('\n')
+            .map(|line| format!("{prefix}{line}"))
+            .collect()
+    };
+    match &block.kind {
+        BlockKind::Heading { level, text } => {
+            let hashes = "#".repeat(usize::from((*level).clamp(1, 6)));
+            vec![format!("{hashes} {}", inline(text).replace('\n', " "))
+                .trim_end()
+                .to_string()]
+        }
+        BlockKind::Paragraph { text } => text_lines("", text),
+        BlockKind::ListItem {
+            ordered,
+            level,
+            text,
+        } => {
+            let indent = "  ".repeat(usize::from(*level).min(8));
+            let marker = if *ordered { "1." } else { "-" };
+            vec![format!(
+                "{indent}{marker} {}",
+                inline(text).replace('\n', " ")
+            )]
+        }
+        BlockKind::Quote { text } => text_lines("> ", text),
+        BlockKind::Code { lang, text } => {
+            let mut out = vec![format!("```{lang}")];
+            out.extend(text.split('\n').map(str::to_string));
+            out.push("```".into());
+            out
+        }
+        BlockKind::Divider => vec!["---".into()],
+        BlockKind::PageBreak => vec!["::pagebreak".into()],
+        BlockKind::Toc => vec!["::toc".into()],
+        BlockKind::Image { picture, caption } => vec![format!(
+            "![{caption}](images/{}.{})",
+            block.id.0,
+            extension(picture.mime())
+        )],
+        BlockKind::Diagram { model, width } => {
+            let mut line = String::from("::diagram");
+            let found = (!model.0.is_empty())
+                .then(|| linked(project, model))
+                .and_then(|link| match link {
+                    Linked::Found(found) => Some(found),
+                    Linked::Missing => None,
+                });
+            if let Some(found) = found {
+                line.push(' ');
+                line.push_str(&found.diagram.name);
+            }
+            if *width < 0.995 {
+                line.push_str(&format!(" width={:.0}%", width * 100.0));
+            }
+            vec![line]
+        }
+        BlockKind::Table { rows } => table(rows),
+    }
+}
+
+fn table(rows: &[Vec<RichText>]) -> Vec<String> {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return Vec::new();
+    }
+    let row = |cells: &Vec<RichText>| -> String {
+        let cells: Vec<String> = (0..columns)
+            .map(|i| {
+                cells
+                    .get(i)
+                    .map(|c| inline(c).replace('\n', " ").replace('|', "\\|"))
+                    .unwrap_or_default()
+            })
+            .collect();
+        format!("| {} |", cells.join(" | "))
+    };
+    let mut out = Vec::new();
+    let mut iter = rows.iter();
+    if let Some(head) = iter.next() {
+        out.push(row(head));
+        out.push(format!("|{}", "---|".repeat(columns)));
+    }
+    out.extend(iter.map(row));
+    out
+}
+
+/// Styled text with bold as `**` and italic as `*`.
+fn inline(text: &RichText) -> String {
+    let mut out = String::new();
+    for (run, span) in runs(text) {
+        let bold = span.is_some_and(|s| s.bold == Some(true)) && !run.trim().is_empty();
+        let italic = span.is_some_and(|s| s.italic == Some(true)) && !run.trim().is_empty();
+        let marks = match (bold, italic) {
+            (true, true) => "***",
+            (true, false) => "**",
+            (false, true) => "*",
+            (false, false) => "",
+        };
+        out.push_str(marks);
+        out.push_str(run);
+        out.push_str(marks);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
+    use cardinal_core::project::ModelId;
+
+    #[test]
+    fn blocks_become_markdown_lines_with_their_ranges() {
+        let mut project = Project::new("p");
+        let model = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        let heading = paper.push(BlockKind::heading(2, "Visão"));
+        let mut text = RichText::new("quatro containers aqui");
+        text.mark(0..17, Mark::Set(Flag::Bold, true));
+        let paragraph = paper.push(BlockKind::Paragraph { text });
+        let first = paper.push(BlockKind::ListItem {
+            ordered: false,
+            level: 0,
+            text: RichText::new("a"),
+        });
+        let second = paper.push(BlockKind::ListItem {
+            ordered: false,
+            level: 1,
+            text: RichText::new("b"),
+        });
+        let diagram = paper.push(BlockKind::Diagram { model, width: 0.75 });
+        let table = paper.push(BlockKind::Table {
+            rows: vec![
+                vec![RichText::new("ID"), RichText::new("Meta")],
+                vec![RichText::new("RNF-01"), RichText::new("8 s")],
+            ],
+        });
+        paper.push(BlockKind::PageBreak);
+        let text = to_markdown(&paper, &project);
+        assert_eq!(
+            text.lines,
+            vec![
+                "## Visão",
+                "",
+                "**quatro containers** aqui",
+                "",
+                "- a",
+                "  - b",
+                "",
+                "::diagram Containers width=75%",
+                "",
+                "| ID | Meta |",
+                "|---|---|",
+                "| RNF-01 | 8 s |",
+                "",
+                "::pagebreak",
+            ]
+        );
+        assert_eq!(text.lines_of(heading), Some(0..1));
+        assert_eq!(text.lines_of(paragraph), Some(2..3));
+        assert_eq!(text.lines_of(first), Some(4..5));
+        assert_eq!(text.lines_of(second), Some(5..6));
+        assert_eq!(text.lines_of(diagram), Some(7..8));
+        assert_eq!(text.lines_of(table), Some(9..12));
+    }
+
+    #[test]
+    fn a_diagram_block_without_a_model_is_a_bare_directive() {
+        let project = Project::new("p");
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        paper.push(BlockKind::Diagram {
+            model: ModelId::default(),
+            width: 1.0,
+        });
+        assert_eq!(to_markdown(&paper, &project).lines, vec!["::diagram"]);
+    }
+}

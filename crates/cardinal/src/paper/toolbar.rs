@@ -1,10 +1,11 @@
-//! The fixed toolbar over the pages: the style of the block, its alignment, lists and the Insert menu.
+//! The fixed toolbar over the pages: the style of the block, bold, italic and underline, text colour and highlight,
+//! alignment, lists and the Insert menu. A narrow window folds the alignment into a menu.
 
-use cardinal_core::model::RichText;
+use cardinal_core::model::{Flag, Mark, RichText};
 use cardinal_core::paper::{edit, Align, BlockKind};
-use cardinal_core::project::ModelId;
+use cardinal_core::Color;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Styled, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled, Window};
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Disableable, Icon, Sizable};
@@ -15,27 +16,40 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
+/// Below this window width the four alignments fold into one menu.
+const NARROW_W: f32 = 1100.0;
+
 /// The styles a text block can take, in the order the style menu lists them.
-fn styles() -> Vec<(String, BlockKind)> {
+fn styles() -> Vec<(&'static str, BlockKind)> {
     let empty = || RichText::new("");
-    let mut out = vec![(
-        tr!("paper.style.paragraph").to_string(),
-        BlockKind::Paragraph { text: empty() },
-    )];
-    for item in [
-        SlashItem::Heading(1),
-        SlashItem::Heading(2),
-        SlashItem::Heading(3),
-        SlashItem::Bullets,
-        SlashItem::Numbers,
-        SlashItem::Quote,
-        SlashItem::Code,
-    ] {
-        if let Some(kind) = item.kind() {
-            out.push((item.label(), kind));
-        }
-    }
-    out
+    let heading = |level| BlockKind::Heading {
+        level,
+        text: empty(),
+    };
+    let item = |ordered| BlockKind::ListItem {
+        ordered,
+        level: 0,
+        text: empty(),
+    };
+    vec![
+        (
+            tr!("paper.style.paragraph"),
+            BlockKind::Paragraph { text: empty() },
+        ),
+        (tr!("paper.style.heading1"), heading(1)),
+        (tr!("paper.style.heading2"), heading(2)),
+        (tr!("paper.style.heading3"), heading(3)),
+        (tr!("paper.style.bullets"), item(false)),
+        (tr!("paper.style.numbers"), item(true)),
+        (tr!("paper.style.quote"), BlockKind::Quote { text: empty() }),
+        (
+            tr!("paper.style.code"),
+            BlockKind::Code {
+                lang: String::new(),
+                text: String::new(),
+            },
+        ),
+    ]
 }
 
 /// Whether `a` and `b` are the same style, whatever their text.
@@ -61,6 +75,105 @@ fn align_label(align: Align) -> &'static str {
         Align::End => tr!("paper.align.end"),
         Align::Justify => tr!("paper.align.justify"),
     }
+}
+
+/// The text colours offered, the automatic one first.
+fn text_colors() -> [(&'static str, Option<Color>); 6] {
+    [
+        (tr!("paper.color.auto"), None),
+        (tr!("paper.color.gray"), Some(Color(0x66, 0x66, 0x66, 255))),
+        (tr!("paper.color.red"), Some(Color(0xC4, 0x1E, 0x3A, 255))),
+        (tr!("paper.color.blue"), Some(Color(0x1D, 0x4E, 0xD8, 255))),
+        (tr!("paper.color.green"), Some(Color(0x15, 0x80, 0x3D, 255))),
+        (tr!("paper.color.amber"), Some(Color(0xB4, 0x53, 0x09, 255))),
+    ]
+}
+
+/// The highlights offered, none first.
+fn highlights() -> [(&'static str, Option<Color>); 6] {
+    [
+        (tr!("paper.color.none"), None),
+        (
+            tr!("paper.color.yellow"),
+            Some(Color(0xFE, 0xF0, 0x8A, 255)),
+        ),
+        (tr!("paper.color.green"), Some(Color(0xBB, 0xF7, 0xD0, 255))),
+        (tr!("paper.color.blue"), Some(Color(0xBF, 0xDB, 0xFE, 255))),
+        (tr!("paper.color.pink"), Some(Color(0xFB, 0xCF, 0xE8, 255))),
+        (tr!("paper.color.gray"), Some(Color(0xE5, 0xE5, 0xE5, 255))),
+    ]
+}
+
+fn rgba(color: Color) -> Rgba {
+    Rgba {
+        r: f32::from(color.0) / 255.0,
+        g: f32::from(color.1) / 255.0,
+        b: f32::from(color.2) / 255.0,
+        a: f32::from(color.3) / 255.0,
+    }
+}
+
+/// A square button of the toolbar showing `icon`; `on` washes it, with no border.
+fn tool(tokens: &Tokens, id: impl Into<gpui::ElementId>, icon: IconName, on: bool) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .size(px(28.0))
+        .flex_none()
+        .icon(Icon::new(icon))
+        .text_color(if on { tokens.text } else { tokens.text_muted })
+        .when(on, |button| button.bg(tokens.selected))
+        .toggled(on)
+}
+
+/// A menu button of the toolbar: `face` and a small chevron.
+fn dropdown(tokens: &Tokens, id: &'static str, name: &'static str, face: AnyElement) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .h(px(28.0))
+        .pl(px(6.0))
+        .pr(px(4.0))
+        .flex_none()
+        .accessibility_label(name)
+        .tooltip(name)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(1.0))
+                .child(face)
+                .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
+        )
+}
+
+/// An icon with a bar of `color` under it, as the colour menus show the current colour.
+fn swatched(tokens: &Tokens, icon: IconName, color: Option<Rgba>) -> AnyElement {
+    div()
+        .relative()
+        .size(px(16.0))
+        .child(ui::icon(icon, tokens.text_muted, 16.0))
+        .child(
+            div()
+                .absolute()
+                .left(px(3.0))
+                .right(px(3.0))
+                .bottom(px(-2.0))
+                .h(px(2.5))
+                .rounded(px(1.0))
+                .when_some(color, |bar, color| bar.bg(color)),
+        )
+        .into_any_element()
+}
+
+/// A thin vertical rule between groups of the toolbar.
+fn divider(tokens: &Tokens) -> impl IntoElement {
+    div()
+        .w(px(1.0))
+        .h(px(16.0))
+        .mx(px(6.0))
+        .flex_none()
+        .bg(tokens.hairline)
 }
 
 impl Workspace {
@@ -104,22 +217,82 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The bytes selected in the block being written, when some are.
+    fn paper_selection(&self, cx: &Context<Self>) -> Option<std::ops::Range<usize>> {
+        let range = if self.paper.editing.is_some() {
+            self.paper.input.read(cx).selected_range()
+        } else {
+            let (block, range) = self.paper.last_selection.clone()?;
+            if Some(block) != self.paper.selected {
+                return None;
+            }
+            range
+        };
+        (range.start < range.end).then_some(range)
+    }
+
+    /// Applies `mark` to the text selected in the block being written, as one undo step, and goes on writing with
+    /// the same selection.
+    fn paper_mark(&mut self, mark: Mark, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(block) = self.paper.selected else {
+            return;
+        };
+        let Some(range) = self.paper_selection(cx) else {
+            return;
+        };
+        self.paper_step(tr!("paper.edit.style"), |paper| {
+            edit::mark(paper, block, range.clone(), mark)
+        });
+        self.paper_edit_block(block, Some(range.end), window, cx);
+        self.paper
+            .input
+            .update(cx, |state, cx| state.set_selected_range(range, cx));
+    }
+
+    /// Whether every selected character of the block being written has `flag`.
+    fn paper_has(&self, flag: Flag, cx: &Context<Self>) -> bool {
+        let Some(range) = self.paper_selection(cx) else {
+            return false;
+        };
+        self.selected_block()
+            .and_then(|b| b.kind.rich())
+            .is_some_and(|rich| rich.has(range, flag, false))
+    }
+
+    /// The number of words in the text selected in the block being written.
+    pub(crate) fn paper_selected_words(&self, cx: &gpui::App) -> usize {
+        if self.paper.editing.is_none() {
+            return 0;
+        }
+        let state = self.paper.input.read(cx);
+        let range = state.selected_range();
+        let value = state.value();
+        value
+            .get(range)
+            .map(|text| {
+                text.split_whitespace()
+                    .filter(|word| word.chars().any(char::is_alphanumeric))
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
     pub(crate) fn render_paper_toolbar(
         &self,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let narrow = f32::from(window.viewport_size().width) < NARROW_W;
         let selected = self.selected_block().cloned();
         let writable = selected.as_ref().is_some_and(|b| b.kind.is_text());
+        let marking = self.paper_selection(cx).is_some();
         let workspace = cx.entity().downgrade();
         let current = selected.as_ref().map(|b| b.kind.clone());
         let style_name = current
             .as_ref()
             .and_then(|kind| styles().into_iter().find(|(_, s)| same_style(s, kind)))
-            .map_or_else(
-                || tr!("paper.style.paragraph").to_string(),
-                |(name, _)| name,
-            );
+            .map_or(tr!("paper.style.paragraph"), |(name, _)| name);
         let style = {
             let workspace = workspace.clone();
             let current = current.clone();
@@ -127,17 +300,21 @@ impl Workspace {
                 .ghost()
                 .small()
                 .h(px(28.0))
+                .w(px(118.0))
+                .pl(px(8.0))
+                .pr(px(6.0))
+                .flex_none()
                 .disabled(!writable)
                 .accessibility_label(tr!("paper.style.label"))
                 .child(
                     div()
+                        .flex_1()
                         .flex()
                         .items_center()
-                        .gap(px(6.0))
-                        .min_w(px(96.0))
                         .justify_between()
+                        .text_color(tokens.text)
                         .child(SharedString::from(style_name))
-                        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0)),
+                        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
                 )
                 .dropdown_menu(move |menu, _, _| {
                     styles().into_iter().fold(menu, |menu, (name, kind)| {
@@ -156,33 +333,167 @@ impl Workspace {
                     })
                 })
         };
-        let align = selected.as_ref().map(|b| b.align);
-        let aligns = ALIGNS.into_iter().map(|(choice, icon)| {
-            ui::icon_button_if(
+        let flags = [
+            (Flag::Bold, IconName::Bold, tr!("paper.mark.bold")),
+            (Flag::Italic, IconName::Italic, tr!("paper.mark.italic")),
+            (
+                Flag::Underline,
+                IconName::Underline,
+                tr!("paper.mark.underline"),
+            ),
+        ]
+        .map(|(flag, icon, name)| {
+            let on = self.paper_has(flag, cx);
+            tool(
                 tokens,
-                SharedString::from(format!("paper-align-{choice:?}")),
+                SharedString::from(format!("paper-{name}")),
                 icon,
-                align == Some(choice),
-                selected.is_some(),
+                on,
             )
-            .tooltip(align_label(choice))
-            .on_click(
-                cx.listener(move |this, _, window, cx| this.paper_set_align(choice, window, cx)),
-            )
+            .disabled(!marking)
+            .tooltip(name)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.paper_mark(Mark::Set(flag, !on), window, cx)
+            }))
         });
+        let color_menu = |id: &'static str,
+                          name: &'static str,
+                          icon: IconName,
+                          shown: Option<Rgba>,
+                          choices: [(&'static str, Option<Color>); 6],
+                          highlight: bool| {
+            let workspace = workspace.clone();
+            let swatch_tokens = *tokens;
+            dropdown(tokens, id, name, swatched(tokens, icon, shown))
+                .disabled(!marking)
+                .dropdown_menu(move |menu, _, _| {
+                    choices.into_iter().fold(menu, |menu, (label, color)| {
+                        let workspace = workspace.clone();
+                        let tokens = swatch_tokens;
+                        menu.item(
+                            PopupMenuItem::element(move |_, _| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .size(px(14.0))
+                                            .rounded(px(3.0))
+                                            .border_1()
+                                            .border_color(tokens.hairline_strong)
+                                            .when_some(color, |swatch, color| {
+                                                swatch.bg(rgba(color))
+                                            }),
+                                    )
+                                    .child(label)
+                            })
+                            .on_click(move |_, window, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    let mark = if highlight {
+                                        Mark::Highlight(color)
+                                    } else {
+                                        Mark::Color(color)
+                                    };
+                                    workspace
+                                        .update(cx, |this, cx| this.paper_mark(mark, window, cx));
+                                }
+                            }),
+                        )
+                    })
+                })
+        };
+        let rich = selected.as_ref().and_then(|b| b.kind.rich());
+        let range = self.paper_selection(cx);
+        let shown_color = rich
+            .zip(range)
+            .and_then(|(rich, range)| rich.color(range))
+            .map(rgba)
+            .unwrap_or(tokens.text);
+        let text_color = color_menu(
+            "paper-text-color",
+            tr!("paper.mark.color"),
+            IconName::Baseline,
+            Some(shown_color),
+            text_colors(),
+            false,
+        );
+        let highlight = color_menu(
+            "paper-highlight",
+            tr!("paper.mark.highlight"),
+            IconName::Highlighter,
+            None,
+            highlights(),
+            true,
+        );
+        let align = selected.as_ref().map(|b| b.align);
+        let aligns: Vec<AnyElement> = if narrow {
+            let shown = ALIGNS
+                .iter()
+                .find(|(a, _)| Some(*a) == align)
+                .map_or(IconName::TextAlignStart, |(_, icon)| *icon);
+            let workspace = workspace.clone();
+            vec![dropdown(
+                tokens,
+                "paper-align",
+                tr!("paper.align.label"),
+                ui::icon(shown, tokens.text_muted, 16.0).into_any_element(),
+            )
+            .disabled(selected.is_none())
+            .dropdown_menu(move |menu, _, _| {
+                ALIGNS.into_iter().fold(menu, |menu, (choice, icon)| {
+                    let workspace = workspace.clone();
+                    menu.item(
+                        PopupMenuItem::new(align_label(choice))
+                            .icon(Icon::new(icon))
+                            .checked(align == Some(choice))
+                            .on_click(move |_, window, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace.update(cx, |this, cx| {
+                                        this.paper_set_align(choice, window, cx)
+                                    });
+                                }
+                            }),
+                    )
+                })
+            })
+            .into_any_element()]
+        } else {
+            ALIGNS
+                .into_iter()
+                .map(|(choice, icon)| {
+                    tool(
+                        tokens,
+                        SharedString::from(format!("paper-align-{choice:?}")),
+                        icon,
+                        align == Some(choice),
+                    )
+                    .disabled(selected.is_none())
+                    .tooltip(align_label(choice))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.paper_set_align(choice, window, cx)
+                    }))
+                    .into_any_element()
+                })
+                .collect()
+        };
         let lists = [SlashItem::Bullets, SlashItem::Numbers].map(|item| {
             let on = current
                 .as_ref()
                 .zip(item.kind())
                 .is_some_and(|(c, k)| same_style(c, &k));
-            let label = item.label();
-            ui::icon_button_if(
+            let label = if item == SlashItem::Bullets {
+                tr!("paper.style.bullets")
+            } else {
+                tr!("paper.style.numbers")
+            };
+            tool(
                 tokens,
-                SharedString::from(format!("paper-list-{}", item.label())),
+                SharedString::from(format!("paper-list-{label}")),
                 item.icon(),
                 on,
-                writable,
             )
+            .disabled(!writable)
             .tooltip(label)
             .on_click(cx.listener(move |this, _, window, cx| {
                 let kind = if on {
@@ -193,75 +504,42 @@ impl Workspace {
                 this.paper_set_style(kind, window, cx)
             }))
         });
-        let models: Vec<(ModelId, String)> = self
-            .doc()
-            .map(|d| {
-                d.models()
-                    .into_iter()
-                    .map(|(id, _, name)| (id, name))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let insert = Button::new("paper-insert")
-            .ghost()
-            .small()
-            .h(px(28.0))
+        let open = self.paper.insert.as_ref().is_some_and(|m| m.items);
+        let anchor = self.paper.insert_button.clone();
+        let insert = div()
+            .relative()
+            .flex_none()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(tr!("paper.insert.label"))
-                    .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0)),
+                Button::new("paper-insert")
+                    .ghost()
+                    .small()
+                    .h(px(28.0))
+                    .pl(px(8.0))
+                    .pr(px(6.0))
+                    .when(open, |button| button.bg(tokens.selected))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .text_color(tokens.text)
+                            .child(tr!("paper.insert.label"))
+                            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let bounds = this.paper.insert_button.get();
+                        let at = gpui::point(
+                            bounds.origin.x - px(2.0),
+                            bounds.origin.y + bounds.size.height + px(2.0),
+                        );
+                        this.toggle_insert_menu(at, cx)
+                    })),
             )
-            .dropdown_menu(move |menu, window, cx| {
-                let target = workspace.clone();
-                let entry = move |item: SlashItem| {
-                    let workspace = target.clone();
-                    PopupMenuItem::new(item.label())
-                        .icon(Icon::new(item.icon()))
-                        .on_click(move |_, window, cx| {
-                            if let Some(workspace) = workspace.upgrade() {
-                                let item = item.clone();
-                                workspace
-                                    .update(cx, |this, cx| this.paper_insert(item, window, cx));
-                            }
-                        })
-                };
-                let mut menu = menu.item(entry(SlashItem::Image));
-                if models.is_empty() {
-                    menu = menu.item(entry(SlashItem::Diagram(ModelId::default(), String::new())));
-                } else {
-                    let models = models.clone();
-                    let entry_of = entry.clone();
-                    menu = menu.submenu(
-                        tr!("paper.insert.diagram"),
-                        window,
-                        cx,
-                        move |menu, _, _| {
-                            models.iter().fold(menu, |menu, (id, name)| {
-                                let item = SlashItem::Diagram(id.clone(), name.clone());
-                                menu.item(entry_of(item))
-                            })
-                        },
-                    );
-                }
-                [
-                    None,
-                    Some(SlashItem::Table),
-                    Some(SlashItem::Code),
-                    Some(SlashItem::Quote),
-                    None,
-                    Some(SlashItem::Divider),
-                    Some(SlashItem::PageBreak),
-                    Some(SlashItem::Toc),
-                ]
-                .into_iter()
-                .fold(menu, |menu, item| match item {
-                    Some(item) => menu.item(entry(item)),
-                    None => menu.separator(),
-                })
-            });
+            .child(
+                gpui::canvas(move |bounds, _, _| anchor.set(bounds), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            );
         div()
             .id("paper-toolbar")
             .h(px(40.0))
@@ -273,18 +551,19 @@ impl Workspace {
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)
+            .overflow_hidden()
             .child(style)
+            .child(divider(tokens))
+            .children(flags)
+            .child(divider(tokens))
+            .child(text_color)
+            .child(highlight)
             .child(divider(tokens))
             .children(aligns)
             .child(divider(tokens))
             .children(lists)
-            .child(div().flex_1())
+            .child(divider(tokens))
             .child(insert)
             .into_any_element()
     }
-}
-
-/// A thin vertical rule between groups of the toolbar.
-fn divider(tokens: &Tokens) -> impl IntoElement {
-    div().w(px(1.0)).h(px(18.0)).mx(px(6.0)).bg(tokens.hairline)
 }

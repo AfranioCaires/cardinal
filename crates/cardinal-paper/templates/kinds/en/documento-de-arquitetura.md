@@ -1,7 +1,8 @@
 ---
 title: Architecture document
-description: Context, containers, decisions and risks of a system, with the project's diagrams.
+description: Context, containers, data, decisions
 aesthetic: especime
+category: architecture
 ---
 
 ::toc

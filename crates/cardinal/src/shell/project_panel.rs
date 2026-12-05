@@ -115,7 +115,7 @@ impl Workspace {
 
     /// Width the pinned panel takes in the layout: none when it is closed or floats.
     pub(crate) fn project_panel_width(&self) -> f32 {
-        if self.settings.project_panel == ProjectPanel::Pinned && !self.paper_is_open() {
+        if self.settings.project_panel == ProjectPanel::Pinned {
             self.project_panel_setting()
         } else {
             0.0

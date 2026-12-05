@@ -39,9 +39,22 @@ pub struct PaperProps {
     pub cover: Cover,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Picture>,
+    /// The file name the logo was picked from, shown next to it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub logo_name: String,
     /// Whether headings are numbered (1, 1.1, …).
     #[serde(default = "numbered")]
     pub numbering: bool,
+    /// The cover's labels: the document's code, version and date as the author writes them. An empty date prints
+    /// today's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub code: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date: String,
+    #[serde(default)]
+    pub status: Status,
 }
 
 fn numbered() -> bool {
@@ -55,7 +68,12 @@ impl Default for PaperProps {
             aesthetic: String::new(),
             cover: Cover::default(),
             logo: None,
+            logo_name: String::new(),
             numbering: numbered(),
+            code: String::new(),
+            version: String::new(),
+            date: String::new(),
+            status: Status::default(),
         }
     }
 }
@@ -67,6 +85,29 @@ pub enum Cover {
     #[default]
     Light,
     Dark,
+}
+
+/// Where the document stands, printed on its cover.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    #[default]
+    Draft,
+    Review,
+    Approved,
+}
+
+impl Status {
+    pub const ALL: [Status; 3] = [Status::Draft, Status::Review, Status::Approved];
+}
+
+/// How many diagrams, tables and images a paper shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Diagram blocks that draw a diagram; placeholders are not counted.
+    pub diagrams: usize,
+    pub tables: usize,
+    pub images: usize,
 }
 
 impl Paper {
@@ -140,6 +181,42 @@ impl Paper {
             }
         }
         None
+    }
+
+    /// What block `block` shows in its caption: its number and the name of the diagram it draws, or nothing when it
+    /// is not a diagram block that draws one.
+    pub fn diagram_caption<'a>(
+        &self,
+        project: &'a Project,
+        block: BlockId,
+    ) -> Option<(usize, &'a str)> {
+        let number = self.diagram_number(project, block)?;
+        let BlockKind::Diagram { model, .. } = &self.block(block)?.kind else {
+            return None;
+        };
+        let Linked::Found(found) = linked(project, model) else {
+            return None;
+        };
+        Some((number, found.diagram.name.as_str()))
+    }
+
+    /// The diagrams, tables and images the paper shows.
+    pub fn counts(&self, project: &Project) -> Counts {
+        let mut counts = Counts::default();
+        for block in &self.blocks {
+            match &block.kind {
+                BlockKind::Diagram { model, .. }
+                    if !model.0.is_empty()
+                        && matches!(linked(project, model), Linked::Found(_)) =>
+                {
+                    counts.diagrams += 1
+                }
+                BlockKind::Table { .. } => counts.tables += 1,
+                BlockKind::Image { .. } => counts.images += 1,
+                _ => {}
+            }
+        }
+        counts
     }
 
     /// The models the diagram blocks link to, in reading order, repeated when linked twice.
@@ -241,6 +318,41 @@ mod tests {
         });
         paper.push(BlockKind::Divider);
         assert_eq!(paper.word_count(), 2 + 7 + 4);
+    }
+
+    #[test]
+    fn counts_skip_diagram_placeholders() {
+        let mut project = Project::new("p");
+        let model = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        paper.push(BlockKind::Diagram { model, width: 1.0 });
+        paper.push(BlockKind::Diagram {
+            model: ModelId::default(),
+            width: 1.0,
+        });
+        paper.push(BlockKind::Table { rows: Vec::new() });
+        assert_eq!(
+            paper.counts(&project),
+            Counts {
+                diagrams: 1,
+                tables: 1,
+                images: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_diagram_caption_names_the_linked_model() {
+        let mut project = Project::new("p");
+        let model = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        let text = paper.push(BlockKind::paragraph("x"));
+        let block = paper.push(BlockKind::Diagram { model, width: 1.0 });
+        assert_eq!(
+            paper.diagram_caption(&project, block),
+            Some((1, "Containers"))
+        );
+        assert_eq!(paper.diagram_caption(&project, text), None);
     }
 
     #[test]
