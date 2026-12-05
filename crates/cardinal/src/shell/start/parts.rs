@@ -14,7 +14,7 @@ use crate::ui;
 
 /// The isometric drawings of the empty states.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(super) enum Illustration {
+pub(crate) enum Illustration {
     Recents,
     Templates,
     NoResult,
@@ -94,7 +94,7 @@ fn drawing(illustration: Illustration, tokens: &Tokens) -> Option<Arc<gpui::Rend
 }
 
 /// A centered illustration, a title and an optional action, for a destination with nothing in it.
-pub(super) fn empty(
+pub(crate) fn empty(
     tokens: &Tokens,
     illustration: Illustration,
     title: impl Into<SharedString>,

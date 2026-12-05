@@ -22,6 +22,7 @@ gpui_kit_assets::icon_assets!(
         Highlighter,
         ImagePlus,
         Italic,
+        Keyboard,
         RemoveFormatting,
         Strikethrough,
         TextAlignCenter,

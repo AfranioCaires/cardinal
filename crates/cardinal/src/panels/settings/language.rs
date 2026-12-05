@@ -1,5 +1,5 @@
 use cardinal_core::text::fold;
-use cardinal_i18n::{completeness, language, language_label, language_name, tr};
+use cardinal_i18n::{language, language_label, language_name, tr};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
     Window,
@@ -121,8 +121,7 @@ impl Workspace {
         true
     }
 
-    /// One language: a check when active, its own name with its name in the active language below, and how much
-    /// of the interface it translates when that is not all of it.
+    /// One language: a check when active, its own name with its name in the active language below.
     fn language_row(
         &self,
         tokens: &Tokens,
@@ -132,7 +131,6 @@ impl Workspace {
         let on = code == language();
         let own = language_name(code);
         let label = language_label(code);
-        let share = completeness(code);
         ui::plain_button(SharedString::from(format!("lang-{code}")))
             .h(px(if label == own { 34.0 } else { 44.0 }))
             .flex_none()
@@ -172,127 +170,6 @@ impl Workspace {
                         )
                     }),
             )
-            .when(share < 100, |d| {
-                let tip = SharedString::from(tr!("settings.language_partial", n = share));
-                d.child(
-                    div()
-                        .id(SharedString::from(format!("lang-{code}-share")))
-                        .text_size(px(11.0))
-                        .font_family(MONO_FONT)
-                        .text_color(tokens.text_faint)
-                        .tooltip(move |w, cx| {
-                            gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-                        })
-                        .child(format!("{share}%")),
-                )
-            })
-    }
-
-    /// The settings page's language choice: one card per language, two to a row, applied as soon as it is picked.
-    /// Each card shows the language in its own words, its name in the active language, whether it is the system's
-    /// and how much of the interface it translates when that is not all of it.
-    pub(crate) fn language_cards(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let system = cardinal_i18n::system_language();
-        let mut codes: Vec<&'static str> = cardinal_i18n::languages().to_vec();
-        codes.sort_by_cached_key(|c| (*c != system, fold(language_name(c))));
-        let cards = codes.into_iter().map(|code| {
-            let on = code == language();
-            let own = language_name(code);
-            let label = language_label(code);
-            let share = completeness(code);
-            let mono: String = code.split('-').next().unwrap_or(code).to_uppercase();
-            ui::plain_button(SharedString::from(format!("lang-card-{code}")))
-                .w(px(250.0))
-                .h(px(64.0))
-                .px(px(14.0))
-                .flex()
-                .items_center()
-                .gap(px(12.0))
-                .rounded(px(10.0))
-                .border_1()
-                .when(on, |d| d.bg(tokens.accent_wash).border_color(tokens.accent))
-                .when(!on, |d| d.bg(tokens.raised).border_color(tokens.hairline))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.run_cmd(Cmd::Language(code), window, cx)
-                }))
-                .child(
-                    div()
-                        .size(px(34.0))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(17.0))
-                        .text_size(px(11.5))
-                        .font_weight(FontWeight::BOLD)
-                        .font_family(MONO_FONT)
-                        .when(on, |d| d.bg(tokens.accent).text_color(tokens.on_accent))
-                        .when(!on, |d| d.bg(tokens.hover).text_color(tokens.text_muted))
-                        .child(mono),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .child(
-                                    div()
-                                        .text_size(px(14.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(if on {
-                                            tokens.accent_text
-                                        } else {
-                                            tokens.text
-                                        })
-                                        .whitespace_nowrap()
-                                        .child(own),
-                                )
-                                .when(code == system, |d| {
-                                    d.child(
-                                        div()
-                                            .px(px(6.0))
-                                            .rounded(px(4.0))
-                                            .bg(tokens.hover)
-                                            .text_size(px(10.5))
-                                            .text_color(tokens.text_muted)
-                                            .child(tr!("settings.language_system")),
-                                    )
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.5))
-                                .text_color(tokens.text_faint)
-                                .whitespace_nowrap()
-                                .child(if share < 100 {
-                                    SharedString::from(format!(
-                                        "{label} · {}",
-                                        tr!("settings.language_partial", n = share)
-                                    ))
-                                } else {
-                                    SharedString::from(label)
-                                }),
-                        ),
-                )
-                .when(on, |d| {
-                    d.child(ui::icon(IconName::CircleCheck, tokens.accent_text, 18.0))
-                })
-                .into_any_element()
-        });
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(10.0))
-            .max_w(px(520.0))
-            .children(cards)
-            .into_any_element()
     }
 
     /// A search box over every compiled-in language, the system's pinned on top and the rest by their own names;

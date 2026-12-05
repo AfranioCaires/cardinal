@@ -188,7 +188,6 @@ pub struct Workspace {
     pub library_rename: Option<crate::panels::library::LibraryRename>,
     /// The list open under the format bar.
     pub(crate) format_pop: Option<crate::canvas::format_bar::ColorPop>,
-    pub export_prefs: crate::panels::export::ExportPrefs,
     pub export_dialog: Option<crate::panels::export::ExportDialog>,
     pub connect: Option<crate::panels::connect::ConnectForm>,
     pub review: Option<Review>,
@@ -245,6 +244,10 @@ pub struct Workspace {
     pub update: crate::update::State,
     /// Page shown in the settings dialog.
     pub settings_page: crate::panels::settings::Page,
+    /// Focus anchor of the settings sidebar, which the arrow keys step through.
+    pub settings_focus: FocusHandle,
+    /// The credit whose license text is open on the credits page.
+    pub settings_credit: Option<&'static str>,
     pub app_menu: Option<crate::shell::appmenu::OpenMenu>,
     /// The menu that closed last and when, so a click on its button right after is not read as opening it again.
     pub(crate) menu_closed: Option<(crate::shell::appmenu::Which, Instant)>,
@@ -483,7 +486,6 @@ impl Workspace {
             library,
             library_rename: None,
             format_pop: None,
-            export_prefs: Default::default(),
             export_dialog: None,
             connect: None,
             drawer: None,
@@ -509,6 +511,8 @@ impl Workspace {
             space_search: None,
             update: Default::default(),
             settings_page: Default::default(),
+            settings_focus: cx.focus_handle(),
+            settings_credit: None,
             app_menu: None,
             menu_closed: None,
             menu_at: (0.0, 0.0),

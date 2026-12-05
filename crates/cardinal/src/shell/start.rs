@@ -20,7 +20,7 @@ pub mod catalog;
 /// The gallery dialog, saving diagrams as templates and removing them.
 mod gallery;
 /// Headings, grids, chips and empty states the destinations share.
-mod parts;
+pub(crate) mod parts;
 /// The previews that open over a card.
 mod peek;
 /// The recent files, as cards or a list.

@@ -263,6 +263,9 @@ pub struct Settings {
     pub write_back_off: bool,
     #[serde(default)]
     pub accessibility: Accessibility,
+    /// What the export dialog starts with.
+    #[serde(default)]
+    pub export: crate::panels::export::ExportPrefs,
 }
 
 /// Autosave interval used until the user picks another.

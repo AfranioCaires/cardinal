@@ -16,8 +16,9 @@ use crate::workspace::{Tone, Workspace};
 /// Room the preview may take in the dialog, in pixels.
 const PREVIEW: (f32, f32) = (512.0, 260.0);
 
-/// Export choices kept from one opening of the dialog to the next.
-#[derive(Clone, Copy, Debug)]
+/// Export choices kept from one opening of the dialog to the next, and between sessions.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ExportPrefs {
     pub png: bool,
     pub transparent: bool,
@@ -63,7 +64,7 @@ impl Workspace {
     pub fn open_export(&mut self, png: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let selection = !doc.selection.is_empty();
-        self.export_prefs.png = png;
+        self.settings.export.png = png;
         self.export_dialog = Some(ExportDialog {
             selection,
             preview: None,
@@ -87,8 +88,8 @@ impl Workspace {
                 .filter(|_| selection)
                 .map(|doc| doc.selection.clone())
                 .unwrap_or_default(),
-            transparent: self.export_prefs.transparent,
-            embed: self.export_prefs.embed,
+            transparent: self.settings.export.transparent,
+            embed: self.settings.export.embed,
         }
     }
 
@@ -113,7 +114,8 @@ impl Workspace {
 
     /// Changes one of the remembered choices and redraws the preview.
     fn set_export_pref(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ExportPrefs)) {
-        change(&mut self.export_prefs);
+        change(&mut self.settings.export);
+        self.settings.save();
         self.refresh_export_preview();
         cx.notify();
     }
@@ -121,7 +123,7 @@ impl Workspace {
     /// Asks where to save, then writes the image with the dialog's choices.
     pub fn save_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let (id, image_options, prefs) = (doc.id, self.export_options(), self.export_prefs);
+        let (id, image_options, prefs) = (doc.id, self.export_options(), self.settings.export);
         let ext = ["svg", "png"][prefs.png as usize];
         let sug = io::suggested_path(doc).with_extension(ext);
         self.close_export(window, cx);
@@ -174,7 +176,7 @@ impl Workspace {
         let Some(doc) = self.doc() else { return };
         let image_options = ImageOptions {
             only: doc.selection.clone(),
-            transparent: self.export_prefs.transparent,
+            transparent: self.settings.export.transparent,
             embed: false,
         };
         self.copy_image_with(&image_options, cx);
@@ -182,8 +184,12 @@ impl Workspace {
 
     fn copy_image_with(&mut self, image_options: &ImageOptions, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let res = export::pixmap_with(&doc.diagram, image_options, self.export_prefs.scale as f32)
-            .and_then(|pix| Ok((pix.encode_png()?, pix)));
+        let res = export::pixmap_with(
+            &doc.diagram,
+            image_options,
+            self.settings.export.scale as f32,
+        )
+        .and_then(|pix| Ok((pix.encode_png()?, pix)));
         match res {
             Ok((bytes, _pix)) => {
                 let image = Image::from_bytes(ImageFormat::Png, bytes);
@@ -202,7 +208,7 @@ impl Workspace {
 
     /// The content of the export dialog: preview, choices, then Copy image, Cancel and Save.
     pub(crate) fn export_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let prefs = self.export_prefs;
+        let prefs = self.settings.export;
         let dlg = self.export_dialog.as_ref();
         let selection = dlg.is_some_and(|d| d.selection);
         let picked = self.doc().map_or(0, |d| d.selection.len());

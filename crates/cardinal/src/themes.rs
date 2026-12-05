@@ -109,24 +109,12 @@ const fn def(id: &'static str, name: &'static str, light: Accent, dark: Accent) 
     }
 }
 
-const CARDINAL: [AccentDef; 7] = [
+const CARDINAL: [AccentDef; 12] = [
     def(
         "cardinal",
         "Cardinal",
         acc(0xC41E3A, 0xFFFFFF, 0xFBE8EB, 0xC41E3A, 0xC41E3A),
         acc(0xFF5C72, 0x2A0A0D, 0x3A1A21, 0xFF5C72, 0xFF5C72),
-    ),
-    def(
-        "violet",
-        "Violet",
-        acc(0x4D41D2, 0xFFFFFF, 0xECEAFB, 0x4D41D2, 0x4D41D2),
-        acc(0x8C82FF, 0x12103A, 0x26224F, 0x8C82FF, 0x8C82FF),
-    ),
-    def(
-        "orange",
-        "Orange",
-        acc(0xF25C05, 0x1A0A00, 0xFDEDE4, 0xB23C0B, 0xF25C05),
-        acc(0xFF7B2E, 0x2E1203, 0x45281A, 0xFF7B2E, 0xFF7B2E),
     ),
     def(
         "blue",
@@ -141,6 +129,12 @@ const CARDINAL: [AccentDef; 7] = [
         acc(0x818CF8, 0x12103A, 0x27264F, 0xA5B4FC, 0x8F98F9),
     ),
     def(
+        "violet",
+        "Violet",
+        acc(0x4D41D2, 0xFFFFFF, 0xECEAFB, 0x4D41D2, 0x4D41D2),
+        acc(0x8C82FF, 0x12103A, 0x26224F, 0x8C82FF, 0x8C82FF),
+    ),
+    def(
         "teal",
         "Teal",
         acc(0x0F766E, 0xFFFFFF, 0xE0F2F0, 0x0D6B64, 0x0F766E),
@@ -151,6 +145,42 @@ const CARDINAL: [AccentDef; 7] = [
         "Graphite",
         acc(0x171717, 0xFFFFFF, 0xEFEFEF, 0x171717, 0x2448D8),
         acc(0xEDEDED, 0x0A0A0A, 0x2A2A2A, 0xEDEDED, 0x6F8CFF),
+    ),
+    def(
+        "orange",
+        "Orange",
+        acc(0xF25C05, 0x1A0A00, 0xFDEDE4, 0xB23C0B, 0xF25C05),
+        acc(0xFF7B2E, 0x2E1203, 0x45281A, 0xFF7B2E, 0xFF7B2E),
+    ),
+    def(
+        "cyan",
+        "Cyan",
+        acc(0x2AA198, 0x002B36, 0xDFEAD8, 0x1B7272, 0x2AA198),
+        acc(0x2AA198, 0x002B36, 0x0A484E, 0x66BBB5, 0x2AA198),
+    ),
+    def(
+        "green",
+        "Green",
+        acc(0x859900, 0x002B36, 0xECE9C3, 0x53711A, 0x859900),
+        acc(0x859900, 0x002B36, 0x214628, 0xA2B13D, 0x859900),
+    ),
+    def(
+        "yellow",
+        "Yellow",
+        acc(0xB58900, 0x002B36, 0xF3E7C3, 0x736919, 0xB58900),
+        acc(0xB58900, 0x002B36, 0x2D4228, 0xC5A338, 0xB58900),
+    ),
+    def(
+        "red",
+        "Red",
+        acc(0xD33230, 0xFDF6E3, 0xF8DBCA, 0xB63332, 0xDC322F),
+        acc(0xD33230, 0xFDF6E3, 0x372D34, 0xE87876, 0xDC322F),
+    ),
+    def(
+        "magenta",
+        "Magenta",
+        acc(0xC7367E, 0xFDF6E3, 0xF7DBD5, 0xAA3675, 0xD33682),
+        acc(0xC7367E, 0xFDF6E3, 0x352E49, 0xE176AA, 0xD33682),
     ),
 ];
 

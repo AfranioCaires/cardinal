@@ -344,6 +344,8 @@ pub struct Panes {
     pub author_input: gpui::Entity<gpui_component::input::InputState>,
     /// Search box of the language list in the settings dialog and the first-run setup.
     pub lang_search: gpui::Entity<gpui_component::input::InputState>,
+    /// Search box of the shortcuts page in the settings dialog.
+    pub shortcut_search: gpui::Entity<gpui_component::input::InputState>,
     /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
     pub lang_scroll: gpui::ScrollHandle,
     pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
@@ -410,6 +412,27 @@ impl Panes {
                 cx.notify();
             }
         });
+        let shortcut_search = cx.new(|cx| {
+            gpui_component::input::InputState::new(window, cx)
+                .placeholder(tr!("settings.keys.search"))
+        });
+        let shortcut_sub = cx.subscribe(&shortcut_search, |_, _, ev: &InputEvent, cx| {
+            if let InputEvent::Change = ev {
+                cx.notify();
+            }
+        });
+        let author_sub = cx.subscribe(
+            &author_input,
+            |ws: &mut Workspace, input, ev: &InputEvent, cx| {
+                if let InputEvent::Change = ev {
+                    let name = input.read(cx).value().trim().to_string();
+                    if ws.settings.author != name {
+                        ws.settings.author = name;
+                        ws.settings.save();
+                    }
+                }
+            },
+        );
         let dsl_sub = cx.subscribe(&dsl_input, |ws: &mut Workspace, _, ev: &InputEvent, cx| {
             if let InputEvent::Change = ev {
                 ws.on_dsl_change(cx);
@@ -451,7 +474,16 @@ impl Panes {
             )
         });
         let outline = crate::shell::sidebar::OutlineState::new(window, cx);
-        let subs = vec![pin_sub, lang_sub, dsl_sub, cursor_sub, icon_sub, text_sub];
+        let subs = vec![
+            pin_sub,
+            lang_sub,
+            shortcut_sub,
+            author_sub,
+            dsl_sub,
+            cursor_sub,
+            icon_sub,
+            text_sub,
+        ];
         Self {
             dsl_input,
             dsl_highlight: None,
@@ -469,6 +501,7 @@ impl Panes {
             comment_input,
             author_input,
             lang_search,
+            shortcut_search,
             lang_scroll: gpui::ScrollHandle::new(),
             layers,
             outline,

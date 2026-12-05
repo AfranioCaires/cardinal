@@ -109,7 +109,7 @@ impl Workspace {
                 true,
             ),
             Modal::About => (None, 480.0, false),
-            Modal::Settings => (None, 820.0, false),
+            Modal::Settings => (None, 880.0, false),
             Modal::Export => (Some(tr!("canvas.export_title").into()), 552.0, true),
             Modal::Connect => (Some(tr!("connect.title").into()), 460.0, true),
             Modal::Gallery => (Some(tr!("start.gallery_title").into()), 900.0, true),
