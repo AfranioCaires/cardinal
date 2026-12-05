@@ -6,13 +6,16 @@
 use std::time::Duration;
 use web_time::Instant;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     anchored, deferred, point, px, Anchor, Context, DismissEvent, Entity, IntoElement, MouseButton,
     ParentElement, Pixels, Styled, Subscription, WeakEntity, Window,
 };
 use gpui_component::kbd::Kbd;
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_component::ActiveTheme as _;
 use gpui_component::Side;
+use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
 use crate::tools::Tool;
@@ -28,6 +31,8 @@ enum Entry {
     Item {
         label: String,
         cmd: Cmd,
+        /// Whether the row is the current choice of its group, such as the workspace the window is in.
+        checked: bool,
     },
     Sub {
         label: &'static str,
@@ -38,9 +43,14 @@ enum Entry {
 
 impl Entry {
     fn item(label: &str, cmd: Cmd) -> Entry {
+        Entry::choice(label, cmd, false)
+    }
+
+    fn choice(label: &str, cmd: Cmd, checked: bool) -> Entry {
         Entry::Item {
             label: label.to_string(),
             cmd,
+            checked,
         }
     }
 }
@@ -53,6 +63,8 @@ pub enum Which {
     Canvas,
     /// Actions on one recent file of the start screen, named by `Workspace::recent_menu`.
     Recent,
+    /// The workspaces, with the actions that add, rename and remove one.
+    Space,
 }
 
 /// The menu that is open, and where.
@@ -74,8 +86,9 @@ fn shortcut(cmd: &Cmd) -> Option<Kbd> {
 }
 
 /// A menu row that runs `cmd` once the menu has closed.
-fn row(label: String, cmd: Cmd, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
-    let checked = matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
+fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
+    let checked =
+        chosen || matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
     let run = {
         let cmd = cmd.clone();
         move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
@@ -91,14 +104,29 @@ fn row(label: String, cmd: Cmd, workspace: WeakEntity<Workspace>) -> PopupMenuIt
         Some(kbd) => {
             let text = gpui::SharedString::from(label);
             let shown = text.clone();
-            PopupMenuItem::element(move |_, _| {
+            PopupMenuItem::element(move |_, cx| {
                 gpui::div()
                     .flex()
                     .flex_1()
                     .items_center()
                     .justify_between()
                     .gap(px(16.0))
-                    .child(shown.clone())
+                    .child(
+                        gpui::div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .when(checked, |row| {
+                                row.child(
+                                    gpui::svg()
+                                        .path(IconName::Check.path())
+                                        .size(px(13.0))
+                                        .flex_none()
+                                        .text_color(cx.theme().foreground),
+                                )
+                            })
+                            .child(shown.clone()),
+                    )
                     .child(kbd.clone())
             })
             .accessibility_label(text)
@@ -120,9 +148,11 @@ fn fill(
     for entry in entries {
         menu = match entry {
             Entry::Rule => menu.separator(),
-            Entry::Item { label, cmd } => {
-                menu.item(row(label.clone(), cmd.clone(), workspace.clone()))
-            }
+            Entry::Item {
+                label,
+                cmd,
+                checked,
+            } => menu.item(row(label.clone(), cmd.clone(), *checked, workspace.clone())),
             Entry::Sub { label, items } => {
                 let items = items.clone();
                 let workspace = workspace.clone();
@@ -131,7 +161,7 @@ fn fill(
                         items
                             .iter()
                             .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
-                                menu.item(row(label.clone(), cmd.clone(), workspace.clone()))
+                                menu.item(row(label.clone(), cmd.clone(), false, workspace.clone()))
                             });
                     submenu.scrollable(true)
                 })

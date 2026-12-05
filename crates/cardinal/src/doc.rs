@@ -174,6 +174,16 @@ impl Document {
         &self.project
     }
 
+    /// Gives a project setting that is not set yet a starting value, without marking the document changed.
+    pub fn seed_setting(&mut self, key: &str, value: &str) {
+        for project in [&mut self.project, &mut self.base] {
+            project
+                .settings
+                .entry(key.to_string())
+                .or_insert_with(|| value.into());
+        }
+    }
+
     /// Applies `change` to the project itself (for example renaming or reordering models) and marks the document changed. Does not record undo history.
     pub fn edit_project(&mut self, change: impl FnOnce(&mut Project)) {
         if self.read_only {

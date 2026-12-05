@@ -25,6 +25,7 @@ mod merge;
 /// Reloading a tab when its file is rewritten by another program.
 #[cfg(not(target_family = "wasm"))]
 mod reload;
+mod spaces;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
 mod window_move;
@@ -236,6 +237,10 @@ pub struct Workspace {
     pub onboarding: Option<crate::shell::onboarding::Step>,
     /// Recent file whose actions menu is open on the start screen.
     pub recent_menu: Option<PathBuf>,
+    /// The dialog that names a workspace, while it is open.
+    pub space_dialog: Option<spaces::SpaceDialog>,
+    /// The workspace search, while it is open.
+    pub space_search: Option<spaces::SpaceSearch>,
     /// Where the update flow stands; shown in the about dialog.
     pub update: crate::update::State,
     /// Page shown in the settings dialog.
@@ -406,7 +411,10 @@ impl Workspace {
     /// Builds the workspace for a new window.
     /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
-        let settings = Settings::load();
+        let mut settings = Settings::load();
+        let library = crate::library::load(settings.space_dir());
+        let my_templates = crate::templates::mine::load(settings.space_dir());
+        let space_error = settings.open_space(cardinal_i18n::tr!("workspace.space_default_name"));
         let first_run =
             show_onboarding(&settings).then_some(crate::shell::onboarding::Step::Welcome);
         cardinal_i18n::set_language(
@@ -449,14 +457,14 @@ impl Workspace {
             palette: None,
             find: None,
             layer_rename: None,
-            library: crate::library::load(),
+            library,
             library_rename: None,
             format_pop: None,
             export_prefs: Default::default(),
             export_dialog: None,
             connect: None,
             drawer: None,
-            my_templates: crate::templates::mine::load(),
+            my_templates,
             gallery_open: false,
             home_tab: false,
             minimap_drag: false,
@@ -474,6 +482,8 @@ impl Workspace {
             settings_open: false,
             onboarding: first_run,
             recent_menu: None,
+            space_dialog: None,
+            space_search: None,
             update: Default::default(),
             settings_page: Default::default(),
             app_menu: None,
@@ -563,6 +573,9 @@ impl Workspace {
         });
         tabs::register(window, cx.entity().downgrade(), cx);
         ws.focus.focus(window, cx);
+        if let Some(error) = space_error {
+            ws.say(error.to_string(), Tone::Error);
+        }
         ws
     }
 

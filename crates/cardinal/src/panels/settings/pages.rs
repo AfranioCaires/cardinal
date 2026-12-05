@@ -557,6 +557,39 @@ impl Workspace {
                 });
             }
         });
+        let dialects: Vec<&str> = cardinal_sql::Dialect::ALL
+            .iter()
+            .map(|d| d.label())
+            .collect();
+        let dialect_at = self
+            .settings
+            .sql_dialect
+            .as_deref()
+            .and_then(|name| {
+                cardinal_sql::Dialect::ALL
+                    .iter()
+                    .position(|d| d.name() == name)
+            })
+            .unwrap_or(0);
+        let ws = cx.entity().downgrade();
+        let dialect = ui::segmented(
+            tokens,
+            "settings-dialect",
+            &dialects,
+            dialect_at,
+            move |i, _, cx| {
+                let Some(chosen) = cardinal_sql::Dialect::ALL.get(i) else {
+                    return;
+                };
+                if let Some(ws) = ws.upgrade() {
+                    ws.update(cx, |w, cx| {
+                        w.settings.sql_dialect = Some(chosen.name().to_string());
+                        w.settings.save();
+                        cx.notify();
+                    });
+                }
+            },
+        );
         let recent = self.settings.recent.len();
         div()
             .flex()
@@ -564,6 +597,7 @@ impl Workspace {
             .gap(px(18.0))
             .child(switches(tr!("settings.saving"), vec![write_back]))
             .child(switches(tr!("settings.recovery"), vec![toggle]))
+            .child(field(tokens, tr!("settings.sql_dialect"), None, dialect))
             .when(on, |d| {
                 d.child(field(
                     tokens,

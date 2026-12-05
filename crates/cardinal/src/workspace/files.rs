@@ -24,6 +24,13 @@ impl Workspace {
         self.activate(Some(self.docs.len() - 1), cx);
     }
 
+    /// Gives a new document the workspace's preferences for projects: the SQL dialect.
+    pub(crate) fn seed_defaults(&self, doc: &mut Document) {
+        if let Some(dialect) = &self.settings.sql_dialect {
+            doc.seed_setting(crate::panels::sql::DIALECT_KEY, dialect);
+        }
+    }
+
     /// A document id no open document has.
     pub fn new_doc_id(&mut self) -> u64 {
         self.next_id += 1;
@@ -70,7 +77,8 @@ impl Workspace {
     /// Opens a blank diagram of `kind` with no message, so the empty canvas is the whole arrival.
     pub fn open_blank(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
         let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
-        let doc = Document::blank(self.new_doc_id(), kind, number);
+        let mut doc = Document::blank(self.new_doc_id(), kind, number);
+        self.seed_defaults(&mut doc);
         self.add_doc(doc, cx);
     }
 
@@ -81,7 +89,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let id = self.new_doc_id();
-        let doc = Document::new(id, template.build());
+        let mut doc = Document::new(id, template.build());
+        self.seed_defaults(&mut doc);
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_from_template", name = template.label()),

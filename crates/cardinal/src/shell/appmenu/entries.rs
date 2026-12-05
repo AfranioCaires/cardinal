@@ -10,10 +10,35 @@ use crate::tools::Tool;
 use crate::workspace::Workspace;
 
 impl Workspace {
+    /// The workspaces, then the actions that add, rename and remove one. The web build has the one virtual
+    /// workspace, which can be renamed but not searched, removed or joined by others.
+    pub(super) fn space_entries(&self) -> Vec<Entry> {
+        let current = self.space_index();
+        let mut entries: Vec<Entry> = self
+            .space_labels()
+            .iter()
+            .enumerate()
+            .map(|(i, label)| Entry::choice(label, Cmd::Space(i), current == Some(i)))
+            .collect();
+        entries.push(Entry::Rule);
+        if cfg!(not(target_family = "wasm")) {
+            entries.push(Entry::item(tr!("menu.space_new"), Cmd::NewSpace));
+            entries.push(Entry::item(tr!("menu.space_open"), Cmd::OpenSpaceFolder));
+        }
+        entries.push(Entry::item(tr!("menu.space_rename"), Cmd::RenameSpace));
+        if cfg!(not(target_family = "wasm")) {
+            entries.push(Entry::item(tr!("menu.space_remove"), Cmd::RemoveSpace));
+            entries.push(Entry::Rule);
+            entries.push(Entry::item(tr!("menu.space_search"), Cmd::SearchSpace));
+        }
+        entries
+    }
+
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
         match which {
             Which::Canvas => return self.canvas_entries(),
             Which::Recent => return self.recent_entries(),
+            Which::Space => return self.space_entries(),
             Which::App => {}
         }
         let has_doc = self.doc().is_some();
@@ -121,13 +146,40 @@ impl Workspace {
         let Some(path) = self.recent_menu.clone() else {
             return Vec::new();
         };
-        vec![
+        let current = self.space_index();
+        let others: Vec<(usize, String)> = self
+            .space_labels()
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| current != Some(*i))
+            .collect();
+        let send = |copy: bool| -> Vec<(String, Cmd)> {
+            others
+                .iter()
+                .map(|(i, label)| (label.clone(), Cmd::SendToSpace(path.clone(), *i, copy)))
+                .collect()
+        };
+        let mut entries = vec![
             Entry::item(tr!("menu.recent_open"), Cmd::OpenRecent(path.clone())),
             Entry::item(tr!("menu.recent_reveal"), Cmd::RevealFile(path.clone())),
             Entry::item(tr!("menu.recent_copy_path"), Cmd::CopyPath(path.clone())),
-            Entry::Rule,
-            Entry::item(tr!("menu.recent_forget"), Cmd::ForgetRecent(path)),
-        ]
+        ];
+        if cfg!(not(target_family = "wasm")) && !others.is_empty() {
+            entries.push(Entry::Sub {
+                label: tr!("menu.space_copy_to"),
+                items: send(true),
+            });
+            entries.push(Entry::Sub {
+                label: tr!("menu.space_move_to"),
+                items: send(false),
+            });
+        }
+        entries.push(Entry::Rule);
+        entries.push(Entry::item(
+            tr!("menu.recent_forget"),
+            Cmd::ForgetRecent(path.clone()),
+        ));
+        entries
     }
 
     pub(super) fn canvas_entries(&self) -> Vec<Entry> {

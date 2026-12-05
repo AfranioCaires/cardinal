@@ -89,7 +89,11 @@ const MIN_TAB: f32 = 64.0;
 
 /// Title bar width taken by everything but the tabs and the actions: side padding, brand button, gaps, the new-tab
 /// button and the three window buttons of gpui-component's `TitleBar` (34 px each).
-const FIXED_W: f32 = 12.0 + 26.0 + 20.0 + 28.0 + 3.0 * 34.0 + 12.0;
+const FIXED_W: f32 = 12.0 + 26.0 + 20.0 + 28.0 + 3.0 * 34.0 + 12.0 + SPACE_W + 10.0;
+
+/// Widest the workspace name button gets: its name is cut past [`SPACE_NAME_W`], and the chevron and padding follow.
+const SPACE_W: f32 = SPACE_NAME_W + 30.0;
+const SPACE_NAME_W: f32 = 130.0;
 
 impl Workspace {
     /// Renders the title bar for the current tabs.
@@ -338,6 +342,7 @@ impl Workspace {
                             )
                             .child(brand_mark(tokens)),
                     )
+                    .child(self.render_space_button(tokens, cx))
                     .child(tabs)
                     .child(
                         ui::icon_button(tokens, "new-tab", IconName::Plus, false)
@@ -434,5 +439,40 @@ impl Workspace {
                         )
                     }),
             )
+    }
+
+    /// The workspace name with a chevron; it opens the menu that switches workspaces.
+    fn render_space_button(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let open = self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.which == crate::shell::appmenu::Which::Space);
+        ui::plain_button("space-button")
+            .h(px(26.0))
+            .pl(px(8.0))
+            .pr(px(4.0))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .rounded(px(5.0))
+            .occlude()
+            .when(self.app_menu.is_none(), |d| {
+                d.tooltip(tr!("shell.space_tip"))
+            })
+            .when(open, |d| d.bg(tokens.hover))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.toggle_menu(crate::shell::appmenu::Which::Space, 44.0, window, cx)
+            }))
+            .child(
+                div()
+                    .max_w(px(SPACE_NAME_W))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(SharedString::from(self.settings.space_name.clone())),
+            )
+            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
     }
 }

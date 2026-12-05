@@ -97,6 +97,16 @@ keymap! {
     EnterSel => Cmd::Enter, [("enter", "Canvas")];
     TabSel => Cmd::Branch, [("tab", "Canvas")];
     ToggleSql => Cmd::ToggleSide(Side::Sql), [("ctrl-shift-q", "Workspace")];
+    Space1 => Cmd::Space(0), [("ctrl-alt-1", "Workspace")];
+    Space2 => Cmd::Space(1), [("ctrl-alt-2", "Workspace")];
+    Space3 => Cmd::Space(2), [("ctrl-alt-3", "Workspace")];
+    Space4 => Cmd::Space(3), [("ctrl-alt-4", "Workspace")];
+    Space5 => Cmd::Space(4), [("ctrl-alt-5", "Workspace")];
+    Space6 => Cmd::Space(5), [("ctrl-alt-6", "Workspace")];
+    Space7 => Cmd::Space(6), [("ctrl-alt-7", "Workspace")];
+    Space8 => Cmd::Space(7), [("ctrl-alt-8", "Workspace")];
+    Space9 => Cmd::Space(8), [("ctrl-alt-9", "Workspace")];
+    SearchSpace => Cmd::SearchSpace, [("ctrl-shift-f", "Workspace")];
     Quit => Cmd::Quit, [("alt-f4", "Workspace")];
     FormatBold => Cmd::Format(Flag::Bold), [("ctrl-b", "Canvas"), ("ctrl-b", "Inspector")];
     FormatItalic => Cmd::Format(Flag::Italic), [("ctrl-i", "Canvas"), ("ctrl-i", "Inspector")];

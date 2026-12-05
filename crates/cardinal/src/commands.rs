@@ -140,6 +140,20 @@ pub enum Cmd {
     /// Shows a side panel, or hides it when it is already showing.
     ToggleSide(Side),
     Quit,
+    /// Switches to the workspace at this position of the title bar menu.
+    Space(usize),
+    /// Asks for a name and creates a workspace.
+    NewSpace,
+    /// Asks for a new name for the current workspace.
+    RenameSpace,
+    /// Takes the current workspace off the list, after asking.
+    RemoveSpace,
+    /// Asks for a folder and opens it as a workspace.
+    OpenSpaceFolder,
+    /// Searches the elements of every project in the workspace.
+    SearchSpace,
+    /// Moves (or, when `copy`, copies) a project to the workspace at this position of the title bar menu.
+    SendToSpace(std::path::PathBuf, usize, bool),
 }
 
 impl Workspace {
@@ -157,6 +171,18 @@ impl Workspace {
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
             Cmd::OpenRecent(path) => self.open_path(&path, cx),
+            Cmd::Space(index) => self.switch_space(index, window, cx),
+            Cmd::NewSpace => self.open_space_name(false, window, cx),
+            Cmd::RenameSpace => self.open_space_name(true, window, cx),
+            Cmd::SearchSpace => self.open_space_search(window, cx),
+            #[cfg(not(target_family = "wasm"))]
+            Cmd::RemoveSpace => self.ask_remove_space(window, cx),
+            #[cfg(not(target_family = "wasm"))]
+            Cmd::OpenSpaceFolder => self.open_space_folder(window, cx),
+            #[cfg(not(target_family = "wasm"))]
+            Cmd::SendToSpace(path, index, copy) => self.send_to_space(&path, index, copy, cx),
+            #[cfg(target_family = "wasm")]
+            Cmd::RemoveSpace | Cmd::OpenSpaceFolder | Cmd::SendToSpace(..) => {}
             Cmd::OpenFormat(name) => self.open_format_dialog(&name, cx),
             Cmd::Save => {
                 self.save(false, cx);

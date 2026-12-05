@@ -26,6 +26,8 @@ pub enum Modal {
     Connect,
     Gallery,
     Palette,
+    SpaceName,
+    SpaceSearch,
 }
 
 /// How a modal sits in its kit dialog.
@@ -74,6 +76,8 @@ impl Workspace {
             Modal::Connect => self.connect.is_some(),
             Modal::Gallery => self.gallery_open,
             Modal::Palette => self.palette.is_some(),
+            Modal::SpaceName => self.space_dialog.is_some(),
+            Modal::SpaceSearch => self.space_search.is_some(),
         }
     }
 
@@ -87,6 +91,8 @@ impl Workspace {
             Modal::Connect,
             Modal::Gallery,
             Modal::Palette,
+            Modal::SpaceName,
+            Modal::SpaceSearch,
         ]
         .into_iter()
         .any(|modal| self.modal_open(modal))
@@ -108,6 +114,23 @@ impl Workspace {
             Modal::Connect => (Some(tr!("connect.title").into()), 460.0, true),
             Modal::Gallery => (Some(tr!("start.gallery_title").into()), 900.0, true),
             Modal::Palette => (None, 560.0, false),
+            Modal::SpaceName => (
+                Some(
+                    if self
+                        .space_dialog
+                        .as_ref()
+                        .is_some_and(|dialog| dialog.is_rename())
+                    {
+                        tr!("workspace.space_rename_title")
+                    } else {
+                        tr!("workspace.space_new_title")
+                    }
+                    .into(),
+                ),
+                400.0,
+                true,
+            ),
+            Modal::SpaceSearch => (None, 560.0, false),
         };
         Frame {
             title,
@@ -131,6 +154,8 @@ impl Workspace {
             Modal::Connect => self.connect_body(tokens, cx).into_any_element(),
             Modal::Gallery => self.gallery_body(tokens, window, cx),
             Modal::Palette => self.palette_body(tokens, cx).into_any_element(),
+            Modal::SpaceName => self.space_name_body(tokens, cx).into_any_element(),
+            Modal::SpaceSearch => self.space_search_body(tokens, cx).into_any_element(),
         }
     }
 
@@ -201,6 +226,8 @@ impl Workspace {
             Modal::Connect => self.connect = None,
             Modal::Gallery => self.gallery_open = false,
             Modal::Palette => self.palette = None,
+            Modal::SpaceName => self.space_dialog = None,
+            Modal::SpaceSearch => self.space_search = None,
         }
         self.shut(modal, window, cx);
         cx.notify();
@@ -227,7 +254,8 @@ fn enter(
             Modal::About => this.dismiss_modal(Modal::About, window, cx),
             Modal::Export => this.save_export(window, cx),
             Modal::Connect => this.run_connect(cx),
-            Modal::Settings | Modal::Gallery | Modal::Palette => {}
+            Modal::SpaceName => this.confirm_space_name(window, cx),
+            Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => {}
         });
     }
     false
@@ -266,6 +294,11 @@ pub(crate) mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         HELD.with(|held| *held.borrow_mut() = Some(guard));
+        if !crate::store::in_test_dir() {
+            crate::store::use_test_dir(
+                std::env::temp_dir().join(format!("cardinal-ui-test-{}", std::process::id())),
+            );
+        }
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::workspace::actions::bind_keys(cx);
