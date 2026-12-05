@@ -42,6 +42,28 @@ enum Entry {
 }
 
 impl Entry {
+    /// The row as text: its label, its shortcut and a mark for the checked one; `-` for a separator.
+    #[cfg(test)]
+    fn describe(&self) -> String {
+        match self {
+            Entry::Rule => "-".to_string(),
+            Entry::Sub { label, .. } => label.to_string(),
+            Entry::Item {
+                label,
+                cmd,
+                checked,
+            } => {
+                let hint = crate::workspace::actions::hint(cmd);
+                let hint = if hint.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {hint}")
+                };
+                format!("{label}{hint}{}", if *checked { " checked" } else { "" })
+            }
+        }
+    }
+
     fn item(label: &str, cmd: Cmd) -> Entry {
         Entry::choice(label, cmd, false)
     }
@@ -63,8 +85,10 @@ pub enum Which {
     Canvas,
     /// Actions on one recent file of the start screen, named by `Workspace::recent_menu`.
     Recent,
-    /// The workspaces, with the actions that add, rename and remove one.
+    /// The workspaces, with the actions that add one.
     Space,
+    /// Rename, remove and search of the current workspace.
+    SpaceActions,
 }
 
 /// The menu that is open, and where.
@@ -104,7 +128,35 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
         Some(kbd) => {
             let text = gpui::SharedString::from(label);
             let shown = text.clone();
+            let workspace_row = matches!(cmd, Cmd::Space(_));
+            let initial: gpui::SharedString = text
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase().collect::<String>())
+                .unwrap_or_default()
+                .into();
             PopupMenuItem::element(move |_, cx| {
+                let theme = cx.theme();
+                let foreground = theme.foreground;
+                let check = move || {
+                    gpui::svg()
+                        .path(IconName::Check.path())
+                        .size(px(13.0))
+                        .flex_none()
+                        .text_color(foreground)
+                };
+                let badge = gpui::div()
+                    .size(px(20.0))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(5.0))
+                    .border_1()
+                    .border_color(theme.border)
+                    .text_size(px(11.0))
+                    .text_color(theme.muted_foreground)
+                    .child(initial.clone());
                 gpui::div()
                     .flex()
                     .flex_1()
@@ -116,18 +168,26 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .when(checked, |row| {
-                                row.child(
-                                    gpui::svg()
-                                        .path(IconName::Check.path())
-                                        .size(px(13.0))
-                                        .flex_none()
-                                        .text_color(cx.theme().foreground),
-                                )
-                            })
+                            .when(workspace_row, |row| row.child(badge))
+                            .when(checked && !workspace_row, |row| row.child(check()))
                             .child(shown.clone()),
                     )
-                    .child(kbd.clone())
+                    .child(
+                        gpui::div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(kbd.clone())
+                            .when(workspace_row, |row| {
+                                row.child(
+                                    gpui::div()
+                                        .w(px(16.0))
+                                        .flex()
+                                        .justify_center()
+                                        .children(checked.then(check)),
+                                )
+                            }),
+                    )
             })
             .accessibility_label(text)
             .on_click(run)
@@ -292,6 +352,21 @@ impl Workspace {
         );
     }
 
+    /// Opens the actions menu of the current workspace at window position `at`.
+    pub(crate) fn open_space_actions_menu(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_menu(
+            Which::SpaceActions,
+            point(at.x + px(2.0), at.y + px(2.0)),
+            window,
+            cx,
+        );
+    }
+
     /// Opens or closes the application menu.
     pub(crate) fn toggle_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_menu(Which::App, 6.0, window, cx);
@@ -342,6 +417,39 @@ impl Workspace {
 mod tests {
     use crate::shell::modal::tests::{settle, window};
     use gpui::TestAppContext;
+
+    #[cfg(not(target_family = "wasm"))]
+    #[gpui::test]
+    fn the_workspace_menu_has_the_rows_of_the_editor_board(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let base = std::env::temp_dir().join(format!("cardinal-menu-rows-{}", std::process::id()));
+        workspace.update(cx, |this, _| {
+            this.settings.spaces.clear();
+            assert!(this.settings.enter_space(&base.join("a"), "Alfa").is_ok());
+            assert!(this.settings.enter_space(&base.join("b"), "Beta").is_ok());
+            assert!(this.settings.enter_space(&base.join("a"), "Alfa").is_ok());
+        });
+        let describe = |entries: Vec<super::Entry>| -> Vec<String> {
+            entries.iter().map(super::Entry::describe).collect()
+        };
+        let rows = workspace.read_with(cx, |this, _| describe(this.space_entries()));
+        assert_eq!(
+            rows,
+            [
+                "Alfa Ctrl Alt 1 checked".to_string(),
+                "Beta Ctrl Alt 2".to_string(),
+                "-".to_string(),
+                cardinal_i18n::tr!("menu.space_new").to_string(),
+                cardinal_i18n::tr!("menu.space_open").to_string(),
+            ]
+        );
+        let actions = workspace.read_with(cx, |this, _| describe(this.space_actions_entries()));
+        assert_eq!(actions[0], cardinal_i18n::tr!("menu.space_rename"));
+        assert!(actions
+            .iter()
+            .any(|row| row == cardinal_i18n::tr!("menu.space_remove")));
+        std::fs::remove_dir_all(base).ok();
+    }
 
     #[gpui::test]
     fn arrows_walk_the_app_menu_and_enter_runs_the_row(cx: &mut TestAppContext) {

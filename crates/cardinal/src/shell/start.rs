@@ -9,7 +9,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::{Tokens, DISPLAY_FONT};
+use crate::theme::{Tokens, DISPLAY_FONT, MONO_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
 
@@ -800,6 +800,16 @@ impl Workspace {
             .child(self.render_start_footer(tokens, cx))
     }
 
+    /// The name of the current workspace and, when it has a folder, the folder's path.
+    pub(crate) fn space_caption(&self) -> (String, Option<String>) {
+        let path = self
+            .settings
+            .space
+            .as_ref()
+            .map(|root| root.display().to_string());
+        (self.settings.space_name.clone(), path)
+    }
+
     fn render_start_header(
         &self,
         tokens: &Tokens,
@@ -813,10 +823,33 @@ impl Workspace {
             StartTab::Mine => tr!("start.mine"),
         };
         let narrow = self.narrow.get();
-        div()
+        let (space_name, space_path) = self.space_caption();
+        let caption = div()
             .flex_none()
             .px(px(padding))
-            .pt(px(28.0))
+            .pt(px(20.0))
+            .flex()
+            .items_baseline()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SharedString::from(space_name)),
+            )
+            .children(space_path.map(|path| {
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .font_family(MONO_FONT)
+                    .text_size(px(11.0))
+                    .text_color(tokens.text_muted)
+                    .child(SharedString::from(path))
+            }));
+        let header = div()
+            .flex_none()
+            .px(px(padding))
+            .pt(px(12.0))
             .pb(px(16.0))
             .flex()
             .items_center()
@@ -846,7 +879,8 @@ impl Workspace {
                 ui::button(tokens, "start-import", tr!("start.import"), ui::Kind::Quiet)
                     .icon(Icon::new(IconName::Upload))
                     .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
-            )
+            );
+        div().flex_none().child(caption).child(header)
     }
 
     /// The banner offering to restore documents autosaved by a previous session, if any.

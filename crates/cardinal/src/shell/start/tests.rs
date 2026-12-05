@@ -154,3 +154,17 @@ fn the_documents_section_draws_one_card_per_template_on_a_single_row(cx: &mut Te
     assert_eq!(first.origin.y, second.origin.y);
     assert_eq!(first.size.width, second.size.width);
 }
+
+#[gpui::test]
+fn the_start_screen_names_the_workspace_and_its_folder(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let root = std::env::temp_dir().join(format!("cardinal-caption-{}", std::process::id()));
+    workspace.update(cx, |this, _| {
+        this.settings.space_name = "Faculdade".to_string();
+        this.settings.space = Some(root.clone());
+    });
+    settle(cx);
+    let (name, path) = workspace.read_with(cx, |this, _| this.space_caption());
+    assert_eq!(name, "Faculdade");
+    assert_eq!(path, Some(root.display().to_string()));
+}

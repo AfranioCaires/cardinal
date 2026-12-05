@@ -10,8 +10,8 @@ use crate::tools::Tool;
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// The workspaces, then the actions that add, rename and remove one. The web build has the one virtual
-    /// workspace, which can be renamed but not searched, removed or joined by others.
+    /// The workspaces, then the actions that add one, as the editor board draws the menu. The web build has the one
+    /// virtual workspace and no folders to add.
     pub(super) fn space_entries(&self) -> Vec<Entry> {
         let current = self.space_index();
         let mut entries: Vec<Entry> = self
@@ -20,12 +20,17 @@ impl Workspace {
             .enumerate()
             .map(|(i, label)| Entry::choice(label, Cmd::Space(i), current == Some(i)))
             .collect();
-        entries.push(Entry::Rule);
         if cfg!(not(target_family = "wasm")) {
+            entries.push(Entry::Rule);
             entries.push(Entry::item(tr!("menu.space_new"), Cmd::NewSpace));
             entries.push(Entry::item(tr!("menu.space_open"), Cmd::OpenSpaceFolder));
         }
-        entries.push(Entry::item(tr!("menu.space_rename"), Cmd::RenameSpace));
+        entries
+    }
+
+    /// The actions on the current workspace, opened by right-clicking its row. Searching it also has Ctrl+Shift+F.
+    pub(super) fn space_actions_entries(&self) -> Vec<Entry> {
+        let mut entries = vec![Entry::item(tr!("menu.space_rename"), Cmd::RenameSpace)];
         if cfg!(not(target_family = "wasm")) {
             entries.push(Entry::item(tr!("menu.space_remove"), Cmd::RemoveSpace));
             entries.push(Entry::Rule);
@@ -39,6 +44,7 @@ impl Workspace {
             Which::Canvas => return self.canvas_entries(),
             Which::Recent => return self.recent_entries(),
             Which::Space => return self.space_entries(),
+            Which::SpaceActions => return self.space_actions_entries(),
             Which::App => {}
         }
         let has_doc = self.doc().is_some();

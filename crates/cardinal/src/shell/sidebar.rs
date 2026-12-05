@@ -553,6 +553,12 @@ impl Workspace {
                         d.tooltip(tr!("shell.space_tip"))
                     })
                     .when(open, |d| d.bg(tokens.selected))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                            this.open_space_actions_menu(event.position, window, cx);
+                        }),
+                    )
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_menu_at(
                             crate::shell::appmenu::Which::Space,

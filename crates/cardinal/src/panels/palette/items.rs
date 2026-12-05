@@ -85,6 +85,10 @@ impl Workspace {
             );
         }
         add!(tr!("palette.open"), Cmd::Open);
+        add!(tr!("menu.space_rename"), Cmd::RenameSpace);
+        if cfg!(not(target_family = "wasm")) {
+            add!(tr!("menu.space_search"), Cmd::SearchSpace);
+        }
         for (label, cmd) in crate::workspace::imports::import_commands() {
             add!(&label, cmd);
         }
