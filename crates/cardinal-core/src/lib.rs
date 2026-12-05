@@ -63,6 +63,8 @@ pub mod route;
 /// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.
 pub mod save_sync;
 pub mod shapes;
+/// Workspaces: a folder with a manifest that keeps its name, recent files and preferences, and search across it.
+pub mod space;
 /// Event Storming sticky notes: their kinds and colors.
 pub mod storm;
 pub mod sync;

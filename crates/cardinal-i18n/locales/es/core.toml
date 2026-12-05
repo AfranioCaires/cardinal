@@ -114,3 +114,8 @@ level_components = "Componentes"
 gane_sarson = "Gane & Sarson"
 yourdon = "Yourdon"
 level = "Nivel {number}"
+
+[space]
+unreadable = "No se puede leer el archivo del workspace {path}. Corrígelo o bórralo e inténtalo de nuevo."
+not_writable = "No se puede escribir en la carpeta del workspace {path}. Comprueba que existe y que puedes guardar allí."
+transfer_failed = "No se pudo llevar {path} al otro workspace. No se cambió nada."
