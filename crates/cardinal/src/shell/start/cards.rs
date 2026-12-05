@@ -195,7 +195,8 @@ impl Workspace {
             .into_iter()
             .filter_map(Result::ok)
             .filter(|t| super::catalog::matches(query, &[&t.title, &t.description]))
-            .map(|template| {
+            .enumerate()
+            .map(|(index, template)| {
                 let cover = self
                     .paper
                     .covers
@@ -255,11 +256,16 @@ impl Workspace {
                     })
                     .child(body);
                 let has_preview = cover_exists(self, &language, &slug);
-                if has_preview {
+                let card = if has_preview {
                     self.peekable(&id, PeekKey::Paper(slug), card, cx)
                 } else {
-                    div().w(px(PAPER_W)).child(card).into_any_element()
-                }
+                    card.into_any_element()
+                };
+                div()
+                    .w(px(PAPER_W))
+                    .debug_selector(|| format!("paper-card-{index}"))
+                    .child(card)
+                    .into_any_element()
             })
             .collect()
     }

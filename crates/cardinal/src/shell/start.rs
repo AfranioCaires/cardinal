@@ -854,22 +854,29 @@ impl Workspace {
         let recovered = self.recovered;
         (recovered > 0).then(|| {
             div()
-                .p(px(12.0))
-                .rounded(px(6.0))
-                .bg(tokens.accent_wash)
+                .py(px(10.0))
+                .pl(px(14.0))
+                .pr(px(12.0))
+                .rounded(px(10.0))
+                .bg(tokens.panel)
+                .border_1()
+                .border_color(tokens.hairline_strong)
                 .flex()
                 .items_center()
-                .justify_between()
                 .gap(px(12.0))
+                .child(ui::icon(IconName::Clock, tokens.text, 20.0))
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .child(SharedString::from(tr_n!("shell.unsaved", recovered))),
                 )
                 .child(
                     div()
                         .flex()
-                        .gap(px(6.0))
+                        .gap(px(4.0))
                         .child(
                             ui::button(tokens, "discard", tr!("shell.discard"), ui::Kind::Quiet)
                                 .on_click(cx.listener(|this, _, window, cx| {
