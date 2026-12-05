@@ -260,6 +260,7 @@ impl Workspace {
     ) -> AnyElement {
         let me = cx.entity().downgrade();
         let control = ui::segmented(tokens, id, options, selected, move |i, _, cx| {
+            // The workspace is gone when the update fails, and with it the control that was clicked.
             me.update(cx, |this, cx| this.restyle_each(cx, move |e| apply(e, i)))
                 .ok();
         });

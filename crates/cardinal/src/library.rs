@@ -70,16 +70,17 @@ pub fn suggest_name(diagram: &Diagram, ids: &[ElementId]) -> Option<String> {
 
 /// The saved items, oldest first; empty when none were saved or the file cannot be read.
 pub fn load() -> Vec<Item> {
-    crate::store::read(KEY)
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    crate::store::read_json(KEY)
 }
 
 /// Replaces the saved items with `items`.
-pub fn save(items: &[Item]) {
-    if let Ok(text) = serde_json::to_string(items) {
-        crate::store::write(KEY, &text);
-    }
+///
+/// # Errors
+///
+/// Returns the serialization error, when the items cannot be written as JSON.
+pub fn save(items: &[Item]) -> serde_json::Result<()> {
+    crate::store::write(KEY, &serde_json::to_string(items)?);
+    Ok(())
 }
 
 #[cfg(test)]

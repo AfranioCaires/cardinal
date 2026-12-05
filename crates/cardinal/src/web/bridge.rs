@@ -84,6 +84,8 @@ pub fn install() {
     let Some(window) = web_sys::window() else {
         return;
     };
+    // A browser that refuses a listener leaves the embedded editor without that input; the page has no
+    // other channel to tell the user.
     let on_message = Closure::<dyn FnMut(MessageEvent)>::new(on_message);
     window
         .add_event_listener_with_callback("message", on_message.as_ref().unchecked_ref())

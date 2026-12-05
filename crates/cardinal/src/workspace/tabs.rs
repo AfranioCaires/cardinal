@@ -330,6 +330,7 @@ impl Workspace {
     ) {
         let mut pictures = Vec::new();
         for path in paths.paths() {
+            // A picture that cannot be read falls through to `open_path`, which reports the failure.
             let bytes = crate::workspace::editing::is_picture_path(path)
                 .then(|| std::fs::read(path).ok())
                 .flatten()

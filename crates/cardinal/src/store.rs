@@ -145,3 +145,35 @@ mod imp {
 }
 
 pub use imp::*;
+
+/// Reads the JSON stored under `name`, or the default when it is missing.
+///
+/// Text that does not parse reads as the default too, but a copy is kept under `<name>.bad`: the next save would
+/// otherwise overwrite what the user could still repair by hand.
+pub fn read_json<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
+    let Some(text) = read(name) else {
+        return T::default();
+    };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        write(&format!("{name}.bad"), &text);
+        T::default()
+    })
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_json_file_that_does_not_parse_is_kept_aside_instead_of_overwritten() {
+        let dir = std::env::temp_dir().join(format!("cardinal-store-{}", std::process::id()));
+        use_test_dir(dir.clone());
+        write("library.json", "{ not json");
+        let items: Vec<String> = read_json("library.json");
+        assert!(items.is_empty());
+        assert_eq!(read("library.json.bad").as_deref(), Some("{ not json"));
+        write("library.json", "[\"a\"]");
+        assert_eq!(read_json::<Vec<String>>("library.json"), ["a"]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+}

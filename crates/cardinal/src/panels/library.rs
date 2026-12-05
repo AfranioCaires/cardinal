@@ -63,7 +63,7 @@ impl Workspace {
         };
         let msg = tr!("side.library_saved", name = item.name);
         self.library.push(item);
-        library::save(&self.library);
+        self.persist_library();
         self.say(msg, Tone::Info);
         cx.notify();
     }
@@ -119,12 +119,19 @@ impl Workspace {
             move |this, choice, _, cx| {
                 if choice == 0 && index < this.library.len() {
                     this.library.remove(index);
-                    library::save(&this.library);
+                    this.persist_library();
                     cx.notify();
                 }
             },
         );
         self.ask(confirm, window, cx);
+    }
+
+    /// Writes the library to disk, telling the user when that fails.
+    fn persist_library(&mut self) {
+        if let Err(error) = library::save(&self.library) {
+            self.say(tr!("side.library_save_failed", error = error), Tone::Error);
+        }
     }
 
     /// Starts editing the name of library item `index` in place.
@@ -163,7 +170,7 @@ impl Workspace {
             .filter(|_| !name.is_empty())
         {
             item.name = name;
-            library::save(&self.library);
+            self.persist_library();
         }
         cx.notify();
     }
@@ -211,7 +218,7 @@ impl Workspace {
                 added += 1;
             }
         }
-        library::save(&self.library);
+        self.persist_library();
         self.say(
             cardinal_i18n::tr_n!("side.library_imported_n", added),
             Tone::Info,

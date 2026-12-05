@@ -31,7 +31,7 @@ impl Workspace {
             name: name.clone(),
             diagram,
         });
-        mine::save(&self.my_templates);
+        self.persist_templates();
         self.say(tr!("start.template_saved", name = name), Tone::Info);
         cx.notify();
     }
@@ -51,6 +51,16 @@ impl Workspace {
         );
     }
 
+    /// Writes the user's templates to disk, telling the user when that fails.
+    fn persist_templates(&mut self) {
+        if let Err(error) = mine::save(&self.my_templates) {
+            self.say(
+                tr!("start.template_save_failed", error = error),
+                Tone::Error,
+            );
+        }
+    }
+
     /// Asks before removing the user's template `i`.
     pub fn ask_remove_mine(&mut self, i: usize, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(name) = self.my_templates.get(i).map(|m| m.name.clone()) else {
@@ -67,7 +77,7 @@ impl Workspace {
             move |this, choice, _, cx| {
                 if choice == 0 && i < this.my_templates.len() {
                     this.my_templates.remove(i);
-                    mine::save(&this.my_templates);
+                    this.persist_templates();
                     cx.notify();
                 }
             },

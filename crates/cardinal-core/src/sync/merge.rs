@@ -17,7 +17,9 @@ pub(super) fn merge_table(
     let Some(oe) = result.get(element_id).cloned() else {
         return;
     };
-    let Some(ot) = oe.table() else { return };
+    if oe.table().is_none() {
+        return;
+    }
     let tt = element.table().cloned().unwrap_or_default();
     let bt = baseline
         .and_then(|b| b.table())
@@ -222,5 +224,4 @@ pub(super) fn merge_table(
             });
         }
     }
-    let _ = ot;
 }

@@ -139,6 +139,7 @@ impl Workspace {
             &sets,
             self.panes.icon_set,
             move |i, _, cx| {
+                // The workspace is gone when the update fails, and with it the control that was clicked.
                 me.update(cx, |this, cx| {
                     this.panes.icon_set = i;
                     cx.notify();

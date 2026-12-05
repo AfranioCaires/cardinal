@@ -13,16 +13,17 @@ pub struct Mine {
 
 /// The saved templates, oldest first; empty when none were saved or the file cannot be read.
 pub fn load() -> Vec<Mine> {
-    crate::store::read(KEY)
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    crate::store::read_json(KEY)
 }
 
 /// Replaces the saved templates with `all`.
-pub fn save(all: &[Mine]) {
-    if let Ok(text) = serde_json::to_string(all) {
-        crate::store::write(KEY, &text);
-    }
+///
+/// # Errors
+///
+/// Returns the serialization error, when the templates cannot be written as JSON.
+pub fn save(all: &[Mine]) -> serde_json::Result<()> {
+    crate::store::write(KEY, &serde_json::to_string(all)?);
+    Ok(())
 }
 
 #[cfg(test)]

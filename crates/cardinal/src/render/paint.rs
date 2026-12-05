@@ -236,6 +236,7 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
             } => {
                 if let Some(image) = crate::render::picture::render_image(pic) {
                     let corners = Corners::all(px(radius * view.zoom));
+                    // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
                     window
                         .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
                         .ok();
@@ -302,6 +303,7 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
                     Align::Right => bounds.origin.x + bounds.size.width - w,
                 };
                 let y = bounds.origin.y + (bounds.size.height - line_h) / 2.0;
+                // A text run that fails to paint is redrawn on the next frame; there is nothing to report.
                 shaped
                     .paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx)
                     .ok();
@@ -360,6 +362,7 @@ fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
         ((edge * view.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
     if let Some(image) = icon_picture(id, side) {
         let bounds = view.rect(square);
+        // A frame that fails to paint is redrawn on the next one; there is nothing to report.
         window
             .paint_image(bounds, bounds, Corners::default(), image, 0, false)
             .ok();
