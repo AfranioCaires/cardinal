@@ -195,36 +195,6 @@ fn restore(attr: &mut Attr) {
     attr.comment = notes.join("; ");
 }
 
-/// Mermaid diagram types other than `erDiagram` and flowcharts, named in the error instead of being read as ER lines.
-const UNSUPPORTED: &[&str] = &[
-    "classDiagram",
-    "classDiagram-v2",
-    "sequenceDiagram",
-    "stateDiagram",
-    "stateDiagram-v2",
-    "gantt",
-    "pie",
-    "journey",
-    "gitGraph",
-    "mindmap",
-    "timeline",
-    "quadrantChart",
-    "requirementDiagram",
-    "C4Context",
-    "C4Container",
-    "C4Component",
-    "C4Dynamic",
-    "C4Deployment",
-    "sankey-beta",
-    "xychart-beta",
-    "block-beta",
-    "packet-beta",
-    "architecture-beta",
-    "kanban",
-    "radar-beta",
-    "zenuml",
-];
-
 /// Parses a whole `erDiagram` document, collecting every error before failing.
 ///
 /// Skips `%%` comments, the title in the YAML front matter and `direction` lines. Fails with a "no entity"
@@ -255,7 +225,7 @@ pub(super) fn read(text: &str) -> Result<Model, Vec<ParseError>> {
         if !seen_statement {
             seen_statement = true;
             let word = line.split(char::is_whitespace).next().unwrap_or_default();
-            if UNSUPPORTED.contains(&word) {
+            if word != "erDiagram" && crate::MERMAID_HEADERS.contains(&word) {
                 return Err(vec![err(
                     line_number,
                     tr!("interop.mermaid.unsupported_type", kind = word),

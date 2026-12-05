@@ -14,6 +14,8 @@ mod lex;
 mod place;
 /// Parser for `flowchart` / `graph` text.
 mod read;
+/// `style`, `classDef` and `linkStyle` properties and the model fields and extras they map to.
+mod style;
 #[cfg(test)]
 mod tests;
 /// The `flowchart` writer.

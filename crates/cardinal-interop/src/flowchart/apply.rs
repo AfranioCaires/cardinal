@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use cardinal_core::{edit, Diagram, ElementId, ElementKind, Line, LineEnd, Marker, Point};
+use cardinal_core::extra::set_or_remove;
+use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Line, LineEnd, Marker, Point};
 
-use super::read::{self, Flow, Node};
+use super::read::{self, Click, Flow, Node};
+use super::style::{self, keys, Look, Props};
 use super::{
     container_shape, default_shape, edges, form_of, holder_of, holders, is_holder, mermaid_ids,
     place, Edge,
@@ -12,8 +14,10 @@ use crate::util::plain_quote;
 
 /// Merges Mermaid flowchart text into a copy of `existing`, keeping what the text cannot say.
 ///
-/// Nodes are matched to elements by [`super::mermaid_ids`]. A matched element keeps its bounds,
-/// style and links and takes the node's label, and its shape when the bracket form changed. New
+/// Nodes are matched to elements by [`super::mermaid_ids`]. A matched element keeps its bounds and
+/// takes the node's label, and its shape when the bracket form changed. What the writer can say about
+/// a node or a line (colors, outline width and dash, link, Mermaid classes and the properties the model
+/// cannot hold) follows the text; other style, such as fonts and gradients, is kept. New
 /// nodes become shapes of the diagram's kind, laid out below the current drawing; new subgraphs
 /// become containers sized around their members. Shapes and text whose node is gone are deleted
 /// with their lines. Edges are matched to lines by their two ends, in order: matched lines take
@@ -34,6 +38,7 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
     {
         diagram.name = text.clone();
     }
+    settings(&mut diagram, &flow);
     let old: HashMap<ElementId, String> = mermaid_ids(existing).into_iter().collect();
     let by_name: HashMap<&str, ElementId> = old.iter().map(|(e, s)| (s.as_str(), *e)).collect();
     let origin = place::origin(existing);
@@ -51,6 +56,9 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
                 id
             }
         };
+        if let Some(element) = diagram.get_mut(id) {
+            dress(element, node, &flow.class_defs);
+        }
         el.insert(node.id.clone(), id);
     }
     membership(&mut diagram, &flow, &el, &fresh);
@@ -62,8 +70,88 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
         .map(|(e, _)| *e)
         .collect();
     edit::delete(&mut diagram, &gone);
+    // The layered layout puts sources first, so turning every pair around lays RL and BT out backwards.
+    let pairs: Vec<(ElementId, ElementId)> = match flow.direction.as_str() {
+        "RL" | "BT" => pairs.into_iter().map(|(from, to)| (to, from)).collect(),
+        _ => pairs,
+    };
     place::arrange(&mut diagram, &fresh, &pairs, flow.vertical, origin);
     Ok(diagram)
+}
+
+/// Keeps what the text says about the whole flowchart and the model cannot: an RL or BT direction, the class
+/// definitions and the default link style.
+fn settings(diagram: &mut Diagram, flow: &Flow) {
+    let direction = match flow.direction.as_str() {
+        reversed @ ("RL" | "BT") => reversed.to_string(),
+        _ => String::new(),
+    };
+    set_or_remove(&mut diagram.extra, keys::DIRECTION, direction);
+    let defs: Vec<String> = flow
+        .class_defs
+        .iter()
+        .map(|(name, props)| format!("{name} {}", style::text(props)))
+        .collect();
+    set_or_remove(&mut diagram.extra, keys::CLASS_DEFS, defs.join("\n"));
+    set_or_remove(
+        &mut diagram.extra,
+        keys::LINK_DEFAULT,
+        style::text(&flow.link_default),
+    );
+}
+
+/// The properties `classes` get from `defs`, those of the `default` class first.
+pub(super) fn class_props(defs: &[(String, Props)], classes: &[String]) -> Props {
+    let mut props = Props::new();
+    let names = classes
+        .iter()
+        .map(String::as_str)
+        .filter(|c| *c != "default");
+    for name in std::iter::once("default").chain(names) {
+        for (_, def) in defs.iter().filter(|(n, _)| n == name) {
+            props.extend(def.iter().cloned());
+        }
+    }
+    props
+}
+
+/// Gives a node's element the look of its classes and `style` statements, its classes and its `click`.
+fn dress(element: &mut Element, node: &Node, defs: &[(String, Props)]) {
+    let mut props = class_props(defs, &node.classes);
+    props.extend(node.style.iter().cloned());
+    Look::of(&props, false).store_node(element);
+    set_or_remove(&mut element.extra, keys::CLASS, node.classes.join(" "));
+    let (link, tooltip, target, callback) = match &node.click {
+        Some(Click::Link {
+            url,
+            tooltip,
+            target,
+        }) => (url.clone(), tooltip.clone(), target.clone(), String::new()),
+        Some(Click::Callback(raw)) => (String::new(), String::new(), String::new(), raw.clone()),
+        None => Default::default(),
+    };
+    element.link = link;
+    set_or_remove(&mut element.extra, keys::TOOLTIP, tooltip);
+    set_or_remove(&mut element.extra, keys::TARGET, target);
+    set_or_remove(&mut element.extra, keys::CALLBACK, callback);
+}
+
+/// Gives a line the look of its link: `linkStyle` properties, thickness and circle or cross ends.
+///
+/// `reversed` is whether the line's end `b` is the link's start node.
+fn dress_line(element: &mut Element, edge: &read::Edge, reversed: bool) {
+    Look::of(&edge.style, true).store_link(element, edge.thick);
+    let mark = |head: bool, c: char| match c {
+        'o' | 'x' if head => c.to_string(),
+        _ => String::new(),
+    };
+    let (start, end) = (
+        mark(edge.tail, edge.tail_mark),
+        mark(edge.head, edge.head_mark),
+    );
+    let (a, b) = if reversed { (end, start) } else { (start, end) };
+    set_or_remove(&mut element.extra, keys::END_A, a);
+    set_or_remove(&mut element.extra, keys::END_B, b);
 }
 
 /// Gives a matched element the node's label and, when its bracket form changed, a shape of that form.
@@ -199,6 +287,7 @@ fn restyle(diagram: &mut Diagram, matched: &Edge, edge: &read::Edge) {
     };
     set_head(from, matched.tail, edge.tail);
     set_head(to, matched.head, edge.head);
+    dress_line(element, edge, matched.reversed);
 }
 
 /// Adds or removes the head at `end` when the written state `was` differs from `now`.
@@ -227,4 +316,5 @@ fn draw(diagram: &mut Diagram, from: ElementId, to: ElementId, edge: &read::Edge
         line.line_end.arrow = edge.head;
         line.open_arrow = !(edge.head || edge.tail);
     }
+    dress_line(element, edge, false);
 }

@@ -62,7 +62,9 @@ pub use dbml::dbml;
 pub use dictionary::{dictionary_html, dictionary_markdown};
 pub use flowchart::{flowchart, mermaid_ids};
 pub use mermaid::mermaid;
-pub use mermaid_read::{apply_mermaid, parse_mermaid};
+pub use mermaid_read::{
+    apply_mermaid, mermaid_blocks, mermaid_header, parse_mermaid, MERMAID_HEADERS,
+};
 pub use plantuml::plantuml;
 pub use prisma::{prisma, prisma_for, PrismaProvider, PrismaVersion};
 pub use tikz::{tikz, tikz_standalone};

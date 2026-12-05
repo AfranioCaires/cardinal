@@ -46,6 +46,123 @@ pub(crate) fn mermaid_to_dsl(
     Ok(out)
 }
 
+/// Every diagram keyword Mermaid knows, as the first word of a diagram (mermaid.js.org 12).
+pub const MERMAID_HEADERS: &[&str] = &[
+    "flowchart",
+    "flowchart-elk",
+    "graph",
+    "sequenceDiagram",
+    "classDiagram",
+    "classDiagram-v2",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "erDiagram",
+    "journey",
+    "gantt",
+    "pie",
+    "quadrantChart",
+    "requirementDiagram",
+    "gitGraph",
+    "C4Context",
+    "C4Container",
+    "C4Component",
+    "C4Dynamic",
+    "C4Deployment",
+    "mindmap",
+    "timeline",
+    "zenuml",
+    "sankey",
+    "sankey-beta",
+    "xychart",
+    "xychart-beta",
+    "block",
+    "block-beta",
+    "packet",
+    "packet-beta",
+    "kanban",
+    "architecture-beta",
+    "radar-beta",
+    "treemap-beta",
+    "treeView-beta",
+    "usecase-beta",
+    "swimlane-beta",
+];
+
+/// The diagram keyword of Mermaid text, past a byte-order mark, front matter, `%%` comments and blank lines; `None`
+/// when the first statement is not a Mermaid header.
+pub fn mermaid_header(text: &str) -> Option<&'static str> {
+    let mut front = false;
+    for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let line = line.trim();
+        if line == "---" && (i == 0 || front) {
+            front = !front;
+            continue;
+        }
+        if front || line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        let word = line
+            .split(|c: char| c.is_whitespace() || c == ';' || c == ':')
+            .next()
+            .unwrap_or("");
+        return MERMAID_HEADERS.iter().find(|h| **h == word).copied();
+    }
+    None
+}
+
+/// A fenced code block being read: its fence character and length, whether it is Mermaid, and its lines.
+struct Fence<'a> {
+    mark: char,
+    len: usize,
+    mermaid: bool,
+    body: Vec<&'a str>,
+}
+
+/// The sources of the fenced ```` ```mermaid ```` (or `~~~mermaid`) blocks of a Markdown document, in order.
+///
+/// Fences follow CommonMark: up to three spaces of indent, three or more backticks or tildes, and a closing
+/// fence of the same character at least as long. An unclosed block runs to the end of the document.
+pub fn mermaid_blocks(markdown: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut open: Option<Fence> = None;
+    for line in markdown.trim_start_matches('\u{feff}').lines() {
+        let text = line.trim_start_matches(' ');
+        let indent = line.len() - text.len();
+        let fence = text
+            .chars()
+            .next()
+            .filter(|c| indent <= 3 && matches!(c, '`' | '~'))
+            .map(|c| (c, text.chars().take_while(|x| *x == c).count()))
+            .filter(|(_, n)| *n >= 3);
+        let Some(block) = open.as_mut() else {
+            if let Some((mark, len)) = fence {
+                let language = text[len..].split_whitespace().next().unwrap_or("");
+                open = Some(Fence {
+                    mark,
+                    len,
+                    mermaid: language.eq_ignore_ascii_case("mermaid"),
+                    body: Vec::new(),
+                });
+            }
+            continue;
+        };
+        let closes = fence.is_some_and(|(mark, len)| {
+            mark == block.mark && len >= block.len && text[len..].trim().is_empty()
+        });
+        if !closes {
+            block.body.push(line);
+            continue;
+        }
+        if let Some(done) = open.take().filter(|b| b.mermaid) {
+            blocks.push(done.body.join("\n") + "\n");
+        }
+    }
+    if let Some(done) = open.filter(|b| b.mermaid) {
+        blocks.push(done.body.join("\n") + "\n");
+    }
+    blocks
+}
+
 /// Builds a new diagram from Mermaid text. Logical results are laid out automatically.
 ///
 /// `flowchart` / `graph` text makes a flowchart diagram through `apply_flowchart`; anything

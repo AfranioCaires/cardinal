@@ -131,20 +131,12 @@ const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
     (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
 ];
 
-/// Guesses the schema language of pasted text: Mermaid by a leading `erDiagram`, SQL by `CREATE TABLE`, Prisma by `model` with `@id`; `None` for anything else.
+/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, Prisma by `model` with `@id`; `None` for anything else.
 pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     let up = text.to_uppercase();
-    let first = text
-        .lines()
-        .map(str::trim)
-        .find(|l| {
-            !l.is_empty()
-                && !l.starts_with("%%")
-                && !l.starts_with("---")
-                && !l.starts_with("title:")
-        })
-        .unwrap_or("");
-    if first.starts_with("erDiagram") {
+    if cardinal_interop::mermaid_header(text).is_some()
+        || !cardinal_interop::mermaid_blocks(text).is_empty()
+    {
         return Some(ImportKind::Mermaid);
     }
     if up.contains("CREATE TABLE") {
@@ -167,24 +159,42 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
 /// Visual Studio models).
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn is_mermaid(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
-    let first = head
-        .trim_start_matches('\u{feff}')
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty() && !l.starts_with("%%"))
-        .unwrap_or("");
-    [
-        "classDiagram",
-        "sequenceDiagram",
-        "erDiagram",
-        "stateDiagram",
-        "flowchart",
-        "graph ",
-        "mindmap",
-    ]
-    .iter()
-    .any(|k| first.starts_with(k))
+    cardinal_interop::mermaid_header(&String::from_utf8_lossy(bytes)).is_some()
+}
+
+/// Reads one Mermaid diagram: class, sequence and state diagrams through the UML reader, ER and flowcharts here.
+fn mermaid_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError> {
+    if cardinal_uml::mermaid::kind(text).is_some() {
+        let unsupported =
+            |e: cardinal_uml::Error| cardinal_reverse::ReverseError::Unsupported(e.to_string());
+        return cardinal_uml::mermaid::read(text)
+            .and_then(|imp| {
+                let page = imp
+                    .pages
+                    .into_iter()
+                    .next()
+                    .ok_or(cardinal_uml::Error::Empty)?;
+                Ok(Imported {
+                    diagram: page.diagram,
+                    warnings: imp.warnings,
+                })
+            })
+            .map_err(unsupported);
+    }
+    cardinal_interop::parse_mermaid(text)
+        .map(|diagram| Imported {
+            diagram,
+            warnings: Vec::new(),
+        })
+        .map_err(|errs| {
+            cardinal_reverse::ReverseError::Unsupported(
+                errs.iter()
+                    .take(3)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        })
 }
 
 /// `imp` with its diagram laid out; importers leave that to the caller.
@@ -318,7 +328,7 @@ impl Workspace {
         bytes: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
-        let text = match String::from_utf8(bytes) {
+        let mut text = match String::from_utf8(bytes) {
             Ok(text) => text,
             Err(error) => {
                 self.say(
@@ -333,6 +343,16 @@ impl Workspace {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
+        if kind == ImportKind::Mermaid {
+            let blocks = cardinal_interop::mermaid_blocks(&text);
+            if blocks.len() > 1 {
+                self.import_mermaid_blocks(&blocks, &stem, cx);
+                return;
+            }
+            if let Some(block) = blocks.into_iter().next() {
+                text = block;
+            }
+        }
         let res = match kind {
             ImportKind::Bpmn => cardinal_drawio::bpmn::read_bpmn(&text, &stem)
                 .map(|diagram| Imported {
@@ -364,39 +384,7 @@ impl Workspace {
                 cardinal_reverse::import_sql(&text, sniff_dialect(&text)).map(arranged)
             }
             ImportKind::Prisma => cardinal_reverse::import_prisma(&text).map(arranged),
-            // Class, sequence and state diagrams go through the UML reader; ER and flowcharts stay here.
-            ImportKind::Mermaid if cardinal_uml::mermaid::kind(&text).is_some() => {
-                let unsupported = |e: cardinal_uml::Error| {
-                    cardinal_reverse::ReverseError::Unsupported(e.to_string())
-                };
-                cardinal_uml::mermaid::read(&text)
-                    .and_then(|imp| {
-                        let page = imp
-                            .pages
-                            .into_iter()
-                            .next()
-                            .ok_or(cardinal_uml::Error::Empty)?;
-                        Ok(Imported {
-                            diagram: page.diagram,
-                            warnings: imp.warnings,
-                        })
-                    })
-                    .map_err(unsupported)
-            }
-            ImportKind::Mermaid => cardinal_interop::parse_mermaid(&text)
-                .map(|diagram| Imported {
-                    diagram,
-                    warnings: Vec::new(),
-                })
-                .map_err(|errs| {
-                    cardinal_reverse::ReverseError::Unsupported(
-                        errs.iter()
-                            .take(3)
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("; "),
-                    )
-                }),
+            ImportKind::Mermaid => mermaid_import(&text),
         };
         match res {
             Ok(imp) => self.open_imported(imp, &stem, cx),
@@ -405,6 +393,45 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// Opens the Mermaid blocks of one Markdown document as one new document with a model per block.
+    fn import_mermaid_blocks(&mut self, blocks: &[String], name: &str, cx: &mut Context<Self>) {
+        let mut opened = false;
+        for (i, block) in blocks.iter().enumerate() {
+            let imp = match mermaid_import(block) {
+                Ok(imp) => imp,
+                Err(error) => {
+                    self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                    continue;
+                }
+            };
+            if !opened {
+                self.open_imported(imp, name, cx);
+                opened = true;
+                continue;
+            }
+            let Imported {
+                mut diagram,
+                warnings,
+            } = imp;
+            if diagram.name.is_empty() {
+                diagram.name = format!("{name} {}", i + 1);
+            }
+            if !warnings.is_empty() {
+                diagram.notes = tr!(
+                    "workspace.import_warnings_note",
+                    list = warnings.join("\n- ")
+                );
+            }
+            if let Some(doc) = self.doc_mut() {
+                doc.add_model(diagram);
+            }
+        }
+        if opened {
+            self.after_switch(cx);
+        }
+        cx.notify();
     }
 
     /// Opens an import result as a new tab, putting any warnings in the diagram notes and a count in the status bar.
@@ -500,5 +527,29 @@ erDiagram
             Some(ImportKind::Prisma)
         );
         assert_eq!(sniff_schema("just some plain text"), None);
+    }
+
+    #[test]
+    fn pasted_text_with_any_mermaid_header_or_a_mermaid_block_is_mermaid() {
+        let sequence = "sequenceDiagram
+    Alice->>John: Hello John, how are you?
+";
+        assert_eq!(sniff_schema(sequence), Some(ImportKind::Mermaid));
+        assert_eq!(
+            sniff_schema(
+                "gantt
+    title A Gantt Diagram
+"
+            ),
+            Some(ImportKind::Mermaid)
+        );
+        let markdown = "# Notes
+
+```mermaid
+flowchart LR
+    A --> B
+```
+";
+        assert_eq!(sniff_schema(markdown), Some(ImportKind::Mermaid));
     }
 }

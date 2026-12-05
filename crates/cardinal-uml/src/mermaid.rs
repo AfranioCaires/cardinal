@@ -1,12 +1,17 @@
 //! Mermaid `classDiagram`, `sequenceDiagram` and `stateDiagram` text.
 //!
-//! The three are close to their PlantUML counterparts, so each line is rewritten in PlantUML form and read by
-//! [`crate::plantuml`]: Mermaid's type-first members (`+String name`, `+area() double`), `~T~` generics,
-//! `class A["Label"]`, `participant A as Label` (id first) and its message arrows (`->>` call, `-->>` reply,
-//! `-)` async) differ; relations and state syntax are the same.
+//! Class and state diagrams are close to their PlantUML counterparts, so each line is rewritten in PlantUML form
+//! and read by [`crate::plantuml`]: Mermaid's type-first members (`+String name`, `+area() double`), `~T~`
+//! generics and `class A["Label"]` differ; relations and state syntax are the same. Sequence diagrams are read
+//! by their own module, which keeps fragments, notes, boxes, activations and `autonumber`.
+
+use cardinal_i18n::tr;
 
 use crate::plantuml::{self, Kind};
-use crate::{Error, Import};
+use crate::{Error, Import, Page};
+
+/// `sequenceDiagram` statements read straight into a diagram, with fragments, notes, boxes and activations.
+mod sequence;
 
 /// The Mermaid diagram type of `text`, when it is one this module reads.
 pub fn kind(text: &str) -> Option<&'static str> {
@@ -53,7 +58,7 @@ pub fn read(text: &str) -> Result<Import, Error> {
             Some(position) => line[..position].trim(),
             None => line,
         };
-        if text.is_empty() || is_style(text) {
+        if text.is_empty() || (kind != "sequenceDiagram" && is_style(text)) {
             continue;
         }
         if let Some(value) = text.strip_prefix("title ") {
@@ -62,14 +67,22 @@ pub fn read(text: &str) -> Result<Import, Error> {
         }
         body.push(text.to_string());
     }
+    if kind == "sequenceDiagram" {
+        let name = title.unwrap_or_default();
+        let (diagram, skipped) = sequence::read(&name, &body);
+        let warnings = (skipped > 0)
+            .then(|| tr!("uml.warn.unparsed_definitions", count = skipped))
+            .into_iter()
+            .collect();
+        let page = Page { name, diagram };
+        return Import::of(vec![page], warnings);
+    }
     let lines: Vec<String> = match kind {
         "classDiagram" => class_lines(&body),
-        "sequenceDiagram" => body.iter().filter_map(|l| sequence_line(l)).collect(),
         _ => body.iter().map(|l| state_line(l)).collect(),
     };
     let plantuml_kind = match kind {
         "classDiagram" => Kind::Class,
-        "sequenceDiagram" => Kind::Sequence,
         _ => Kind::State,
     };
     let name = title.unwrap_or_default();
@@ -94,9 +107,6 @@ fn is_style(line: &str) -> bool {
             | "accTitle"
             | "accDescr"
             | "linkStyle"
-            | "autonumber"
-            | "activate"
-            | "deactivate"
     ) || line.starts_with("accTitle")
         || line.starts_with("accDescr")
 }
@@ -259,63 +269,6 @@ fn class_lines(body: &[String]) -> Vec<String> {
         fixed.push(line);
     }
     fixed
-}
-
-/// A sequence line in PlantUML form; `None` for blocks and notes, which draw nothing here.
-fn sequence_line(line: &str) -> Option<String> {
-    let word = line.split_whitespace().next().unwrap_or("");
-    if matches!(word, "participant" | "actor") {
-        let rest = line[word.len()..].trim();
-        return Some(match rest.split_once(" as ") {
-            Some((id, label)) => format!("{word} \"{}\" as {}", label.trim(), id.trim()),
-            None => format!("{word} {rest}"),
-        });
-    }
-    if matches!(
-        word,
-        "loop"
-            | "alt"
-            | "else"
-            | "opt"
-            | "par"
-            | "and"
-            | "critical"
-            | "option"
-            | "break"
-            | "rect"
-            | "end"
-            | "box"
-            | "Note"
-            | "note"
-            | "create"
-            | "destroy"
-    ) {
-        return None;
-    }
-    // Arrows, longest first.
-    const ARROWS: &[(&str, &str)] = &[
-        ("<<-->>", "<-->"),
-        ("<<->>", "<->"),
-        ("-->>", "-->"),
-        ("->>", "->"),
-        ("--)", "-->"),
-        ("-)", "->>"),
-        ("--x", "-->"),
-        ("-x", "->"),
-        ("-->", "-->"),
-        ("->", "->"),
-    ];
-    let (start, (arrow, replacement)) = ARROWS
-        .iter()
-        .filter_map(|a| line.find(a.0).map(|i| (i, *a)))
-        .min_by_key(|(i, a)| (*i, std::cmp::Reverse(a.0.len())))?;
-    let from = line[..start].trim();
-    let rest = line[start + arrow.len()..].trim_start_matches(['+', '-']);
-    let (to, text) = match rest.split_once(':') {
-        Some((target, label)) => (target.trim(), format!(" : {}", label.trim())),
-        None => (rest.trim(), String::new()),
-    };
-    Some(format!("{from} {replacement} {to}{text}"))
 }
 
 fn state_line(text: &str) -> String {

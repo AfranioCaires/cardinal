@@ -224,3 +224,14 @@ fn edge_ids_and_their_properties_are_read() {
     assert_eq!(count(&diagram, |e| e.line().is_none()), 3);
     assert_eq!(by_text(&diagram, "go").line().map(|l| l.dashed), Some(true));
 }
+
+#[test]
+fn link_style_numbers_count_invisible_links() {
+    let flow = read::read("flowchart LR\n    A ~~~ B\n    B --> C\n    linkStyle 1 stroke:#ff3\n")
+        .unwrap();
+    assert_eq!(flow.edges.len(), 1);
+    assert_eq!(
+        flow.edges[0].style,
+        [("stroke".to_string(), "#ff3".to_string())]
+    );
+}

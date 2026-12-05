@@ -7,6 +7,12 @@ pub(super) struct Op {
     pub(super) tail: bool,
     /// A head at the end node.
     pub(super) head: bool,
+    /// How the start end is drawn when it has a head: `<` an arrowhead, `o` a circle, `x` a cross.
+    pub(super) tail_mark: char,
+    /// How the end node's head is drawn: `>`, `o` or `x`.
+    pub(super) head_mark: char,
+    /// `==`: a thick link.
+    pub(super) thick: bool,
     pub(super) label: String,
     /// `~~~`: a layout-only link Mermaid does not draw.
     pub(super) invisible: bool,
@@ -147,6 +153,9 @@ pub(super) fn op(input: &str) -> Option<(Op, &str)> {
             dashed: false,
             tail: false,
             head: false,
+            tail_mark: '<',
+            head_mark: '>',
+            thick: false,
             label: String::new(),
             invisible: true,
         };
@@ -158,6 +167,10 @@ pub(super) fn op(input: &str) -> Option<(Op, &str)> {
         matches!(chars.next(), Some('o' | 'x')) && chars.next().is_some_and(is_body)
     };
     let tail = remaining.starts_with('<') || marked(remaining);
+    let tail_mark = match remaining.chars().next() {
+        Some(mark @ ('o' | 'x')) if tail => mark,
+        _ => '<',
+    };
     if tail {
         remaining = &remaining[1..];
     }
@@ -169,7 +182,7 @@ pub(super) fn op(input: &str) -> Option<(Op, &str)> {
         return None;
     }
     remaining = &remaining[body_len..];
-    let (mut head, rest) = end_head(remaining);
+    let (mut head, mut head_mark, rest) = end_head(remaining);
     remaining = rest;
     let mut label = String::new();
     let closer = match body {
@@ -183,7 +196,7 @@ pub(super) fn op(input: &str) -> Option<(Op, &str)> {
         label = decode(remaining[..at].trim(), false);
         let after = &remaining[at..];
         let body_end = after.find(|c: char| !is_body(c)).unwrap_or(after.len());
-        (head, remaining) = end_head(&after[body_end..]);
+        (head, head_mark, remaining) = end_head(&after[body_end..]);
     }
     let text = remaining.trim_start();
     if let Some(after_bar) = text.strip_prefix('|') {
@@ -195,24 +208,28 @@ pub(super) fn op(input: &str) -> Option<(Op, &str)> {
         dashed: body.contains('.'),
         tail,
         head,
+        tail_mark,
+        head_mark,
+        thick: body.contains('='),
         label,
         invisible: false,
     };
     Some((op, remaining))
 }
 
-/// Reads the head closing an edge body: `>`, or `o` / `x` when no id character follows.
-fn end_head(text: &str) -> (bool, &str) {
+/// Reads the head closing an edge body: `>`, or `o` / `x` when no id character follows. Returns whether there is
+/// one, its character (`>` when there is none) and the rest.
+fn end_head(text: &str) -> (bool, char, &str) {
     if let Some(rest) = text.strip_prefix('>') {
-        return (true, rest);
+        return (true, '>', rest);
     }
     let mut chars = text.chars();
-    let mark = matches!(chars.next(), Some('o' | 'x'));
+    let mark = chars.next().filter(|c| matches!(c, 'o' | 'x'));
     let alone = chars.next().is_none_or(|n| n.is_whitespace() || n == '|');
-    if mark && alone {
-        return (true, &text[1..]);
+    match mark {
+        Some(mark) if alone => (true, mark, &text[1..]),
+        _ => (false, '>', text),
     }
-    (false, text)
 }
 
 /// Turns label text back into plain text: quotes, Markdown backticks, `<br>` and `#code;` entities.
