@@ -122,10 +122,24 @@ impl Writer<'_> {
                 ),
             ),
             ("doc-numbered", paper.props.numbering.to_string()),
+            ("doc-logo", self.logo(paper)),
         ];
         for (name, value) in lets {
             self.out.push_str(&format!("#let {name} = {value}\n"));
         }
+    }
+
+    /// The cover's logo as a Typst image, or `none`.
+    fn logo(&mut self, paper: &Paper) -> String {
+        let Some(picture) = &paper.props.logo else {
+            return "none".into();
+        };
+        let Some(bytes) = picture.bytes() else {
+            return "none".into();
+        };
+        let path = format!("/logo.{}", extension(picture.mime()));
+        self.files.push((path.clone(), bytes));
+        format!("image({}, height: 20pt)", string(&path))
     }
 
     fn block(&mut self, block: &Block) {
@@ -193,15 +207,7 @@ impl Writer<'_> {
         let Some(bytes) = picture.bytes() else {
             return format!("#placeholder({})", string(caption));
         };
-        let extension = match picture.mime() {
-            "image/jpeg" => "jpg",
-            "image/gif" => "gif",
-            "image/webp" => "webp",
-            "image/svg+xml" => "svg",
-            "image/bmp" => "bmp",
-            _ => "png",
-        };
-        let path = format!("/images/{}.{extension}", block.id.0);
+        let path = format!("/images/{}.{}", block.id.0, extension(picture.mime()));
         self.files.push((path.clone(), bytes));
         figure(&path, 1.0, caption)
     }
@@ -224,6 +230,18 @@ impl Writer<'_> {
             self.labels.diagram, self.diagrams, found.diagram.name
         );
         figure(&path, width, &caption)
+    }
+}
+
+/// The file extension Typst reads an image of type `mime` by.
+fn extension(mime: &str) -> &'static str {
+    match mime {
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "image/bmp" => "bmp",
+        _ => "png",
     }
 }
 

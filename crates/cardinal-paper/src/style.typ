@@ -1,6 +1,6 @@
 
 // Shared document style. Expects the aesthetic's bindings (fonts, sizes, colours) and the document's
-// (doc-title, doc-kind, doc-author, doc-tags, doc-numbered) to be bound before it.
+// (doc-title, doc-kind, doc-author, doc-tags, doc-numbered, doc-logo) to be bound before it.
 
 #let pad2(n) = if n < 10 { "0" + str(n) } else { str(n) }
 
@@ -93,6 +93,9 @@
   let guide = if dark { dark-rule } else { rule }
   page(fill: ground, header: none, footer: none, {
     set text(fill: color)
+    if doc-logo != none {
+      place(top + left, doc-logo)
+    }
     if show-tags {
       place(top + right, stack(dir: ttb, spacing: 5pt, ..doc-tags.map(t => align(right, tag(t, guide)))))
     }

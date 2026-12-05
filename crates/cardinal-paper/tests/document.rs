@@ -197,6 +197,27 @@ fn every_block_reports_where_it_starts_in_reading_order() {
 }
 
 #[test]
+fn a_logo_goes_on_the_cover() {
+    let mut paper = Paper::new(ModelId("m1".into()), "Com logo");
+    let logo = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#0a0a0a"/></svg>"##;
+    paper.props.logo = Some(cardinal_core::model::Picture::from_bytes(
+        "image/svg+xml",
+        logo.as_bytes(),
+    ));
+    let markup = markup(&paper, &Project::new("p"));
+    assert!(markup.files.iter().any(|(path, _)| path == "/logo.svg"));
+    assert!(compile(&markup, TODAY).is_ok());
+    let plain = to_typst(
+        &Paper::new(ModelId("m1".into()), "x"),
+        &Project::new("p"),
+        &especime(),
+        &labels(),
+        &svg_for,
+    );
+    assert!(plain.source.contains("#let doc-logo = none"));
+}
+
+#[test]
 fn reports_a_typst_error() {
     let markup = Markup {
         source: "#nope(".into(),
