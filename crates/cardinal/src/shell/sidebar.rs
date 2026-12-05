@@ -12,8 +12,8 @@ use cardinal_core::outline::{self, OutlineKind, OutlineNode};
 use cardinal_core::project::ModelId;
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
-    ParentElement, Pixels, SharedString, Styled, Subscription, Window,
+    div, prelude::*, px, AnyElement, App, ClickEvent, Context, Entity, FontWeight, IntoElement,
+    KeyDownEvent, ParentElement, Pixels, SharedString, Styled, Subscription, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::list::ListItem;
@@ -486,6 +486,18 @@ impl Workspace {
                 .into_any_element(),
         };
         let click_key = key.clone();
+        let on_row_click = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let Some(workspace) = workspace.upgrade() else {
+                return;
+            };
+            workspace.update(cx, |this, cx| {
+                if event.click_count() >= 2 {
+                    this.outline_rename(&click_key, window, cx);
+                } else {
+                    this.outline_open(&click_key, cx);
+                }
+            });
+        };
         ListItem::new(ix)
             .h(px(ROW_H))
             .pl(px(4.0 + entry.depth() as f32 * INDENT))
@@ -503,20 +515,7 @@ impl Workspace {
                     .child(mark)
                     .child(name),
             )
-            .when(!folder, |item| {
-                item.on_click(move |event, window, cx| {
-                    let Some(workspace) = workspace.upgrade() else {
-                        return;
-                    };
-                    workspace.update(cx, |this, cx| {
-                        if event.click_count() >= 2 {
-                            this.outline_rename(&click_key, window, cx);
-                        } else {
-                            this.outline_open(&click_key, cx);
-                        }
-                    });
-                })
-            })
+            .when(!folder, |item| item.on_click(on_row_click))
     }
 
     /// The workspace row: its initial and name open the menu that switches workspaces; settings sit on its right.
