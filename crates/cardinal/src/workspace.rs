@@ -234,6 +234,10 @@ pub struct Workspace {
     pub settings_open: bool,
     /// Screen of the first-run setup being shown, if it is open.
     pub onboarding: Option<crate::shell::onboarding::Step>,
+    /// What the first-run setup has chosen so far.
+    pub onboarding_setup: crate::shell::onboarding::Setup,
+    /// The document the setup just opened, while its empty state still offers the way back.
+    pub arrival: Option<u64>,
     /// Recent file whose actions menu is open on the start screen.
     pub recent_menu: Option<PathBuf>,
     /// The dialog that names a workspace, while it is open.
@@ -280,8 +284,6 @@ impl Focusable for Workspace {
 
 /// Window width below which the rail stays on icons and the side area floats over the canvas.
 pub const NARROW_W: f32 = 720.0;
-/// Window height below which the setup drops its decoration and the dialogs scroll.
-pub const SHORT_H: f32 = 480.0;
 
 /// Prefix that marks clipboard text as serialized Cardinal elements.
 pub const CLIP_MARK: &str = "cardinal-elements:";
@@ -506,6 +508,8 @@ impl Workspace {
             about: false,
             settings_open: false,
             onboarding: first_run,
+            onboarding_setup: Default::default(),
+            arrival: None,
             recent_menu: None,
             space_dialog: None,
             space_search: None,

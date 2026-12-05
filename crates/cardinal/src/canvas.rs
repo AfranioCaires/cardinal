@@ -163,7 +163,7 @@ impl Workspace {
                 )
                 .size_full(),
             )
-            .child(self.render_canvas_empty_state(tokens))
+            .child(self.render_canvas_empty_state(tokens, cx))
             .child(self.render_minimap(tokens, cx))
             .children(self.render_lint_badge(tokens, cx))
             .children(self.render_pins(tokens, cx))

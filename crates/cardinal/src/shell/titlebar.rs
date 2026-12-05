@@ -115,7 +115,14 @@ impl Workspace {
                         .px(px(4.0))
                         .flex()
                         .items_center()
-                        .child(brand_mark(tokens)),
+                        .gap(px(8.0))
+                        .child(brand_mark(tokens))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(tokens.text_muted)
+                                .child(tr!("onboarding.window")),
+                        ),
                 );
         }
         let room = f32::from(window.viewport_size().width) - FIXED_W - self.actions_w.get();

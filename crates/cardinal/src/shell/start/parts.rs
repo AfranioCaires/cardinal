@@ -30,7 +30,7 @@ impl Illustration {
     }
 }
 
-fn hex(color: Rgba) -> String {
+pub(crate) fn hex(color: Rgba) -> String {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!(
         "#{:02X}{:02X}{:02X}",
@@ -42,7 +42,7 @@ fn hex(color: Rgba) -> String {
 
 /// `svg`, drawn in the book's light colors, repainted with the greys of `tokens` and its accent. Only the six digit,
 /// upper case hexes are the book's; the lower case `#fff` of the masks stays.
-fn recolor(svg: &str, tokens: &Tokens) -> String {
+pub(crate) fn recolor(svg: &str, tokens: &Tokens) -> String {
     let accent = hex(tokens.accent);
     let light = |from: &'static str, to: String| (from, to);
     let pairs: Vec<(&str, String)> = if tokens.dark {

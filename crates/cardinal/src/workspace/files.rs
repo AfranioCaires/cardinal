@@ -89,14 +89,23 @@ impl Workspace {
         template: crate::templates::Template,
         cx: &mut Context<Self>,
     ) {
-        let id = self.new_doc_id();
-        let mut doc = Document::new(id, template.build());
-        self.seed_defaults(&mut doc);
-        self.add_doc(doc, cx);
+        self.open_template(template, cx);
         self.say(
             tr!("workspace.new_from_template", name = template.label()),
             Tone::Info,
         );
+    }
+
+    /// Opens a new document holding a copy of `template`, without a message.
+    pub(crate) fn open_template(
+        &mut self,
+        template: crate::templates::Template,
+        cx: &mut Context<Self>,
+    ) {
+        let id = self.new_doc_id();
+        let mut doc = Document::new(id, template.build());
+        self.seed_defaults(&mut doc);
+        self.add_doc(doc, cx);
     }
 
     #[cfg(not(target_family = "wasm"))]

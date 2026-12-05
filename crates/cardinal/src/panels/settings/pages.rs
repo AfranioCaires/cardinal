@@ -269,32 +269,16 @@ fn swatch(family: &Family, dark: bool) -> Div {
 }
 
 impl Workspace {
-    pub(super) fn settings_appearance(
+    /// One round button per accent of the theme family, the chosen one checked; `prefix` names their ids.
+    pub(crate) fn accent_swatches(
         &self,
         tokens: &Tokens,
-        run: &Runner,
+        prefix: &'static str,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Vec<AnyElement> {
         let look = self.theme.appearance.clone();
-        let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
-        let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
-        let run_mode = run.clone();
-        let mode = choice(
-            tokens,
-            "settings-mode",
-            250.0,
-            &modes,
-            mode_at,
-            move |i, w, cx| {
-                if let Some(mode) = Mode::ALL.get(i) {
-                    run_mode(Cmd::Mode(*mode), w, cx);
-                }
-            },
-        );
-
         let current = look.accent_def().id;
-        let accents: Vec<_> = look
-            .family()
+        look.family()
             .accents
             .iter()
             .map(|a| {
@@ -306,7 +290,7 @@ impl Workspace {
                 });
                 let on = id == current;
                 let name = a.label();
-                ui::plain_button(SharedString::from(format!("settings-accent-{id}")))
+                ui::plain_button(SharedString::from(format!("{prefix}-{id}")))
                     .w(px(28.0))
                     .min_w(px(28.0))
                     .h(px(28.0))
@@ -338,8 +322,35 @@ impl Workspace {
                                 d.child(ui::icon(IconName::Check, tokens.on_accent, 14.0))
                             }),
                     )
+                    .into_any_element()
             })
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn settings_appearance(
+        &self,
+        tokens: &Tokens,
+        run: &Runner,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let look = self.theme.appearance.clone();
+        let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
+        let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
+        let run_mode = run.clone();
+        let mode = choice(
+            tokens,
+            "settings-mode",
+            250.0,
+            &modes,
+            mode_at,
+            move |i, w, cx| {
+                if let Some(mode) = Mode::ALL.get(i) {
+                    run_mode(Cmd::Mode(*mode), w, cx);
+                }
+            },
+        );
+
+        let accents = self.accent_swatches(tokens, "settings-accent", cx);
         let chosen = look.accent_def();
         let chosen_color = gpui::rgb(if tokens.dark {
             chosen.dark.accent
