@@ -187,3 +187,48 @@ impl Workspace {
         bar.child(self.render_views(tokens, cx)).into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::shell::modal::tests::{settle, window};
+    use gpui::TestAppContext;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// Ends the whole test process if `done` is not signalled in time, so a redraw loop fails the suite instead of hanging it.
+    fn watchdog(name: &'static str) -> mpsc::Sender<()> {
+        let (done, wait) = mpsc::channel();
+        std::thread::spawn(move || {
+            if let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(Duration::from_secs(60))
+            {
+                eprintln!("{name} did not finish in 60 s: the window keeps redrawing");
+                std::process::exit(1);
+            }
+        });
+        done
+    }
+
+    #[gpui::test]
+    fn a_project_with_a_new_empty_model_settles_after_drawing_its_model_bar(
+        cx: &mut TestAppContext,
+    ) {
+        let done = watchdog("a_project_with_a_new_empty_model_settles_after_drawing_its_model_bar");
+        let (cx, workspace) = window(cx);
+        workspace.update(cx, |this, cx| {
+            this.open_blank(cardinal_core::DiagramKind::Logical, cx);
+            this.add_model(cardinal_core::DiagramKind::Flowchart, cx);
+        });
+        settle(cx);
+        let mut pending = usize::MAX;
+        for _ in 0..8 {
+            pending = cx.update(|window, cx| window.simulate_next_frame(cx));
+            settle(cx);
+            if pending == 0 {
+                break;
+            }
+        }
+        assert_eq!(pending, 0, "the window still asks for frames");
+        assert!(!workspace.read_with(cx, |this, _| this.doc().unwrap().needs_fit));
+        done.send(()).ok();
+    }
+}

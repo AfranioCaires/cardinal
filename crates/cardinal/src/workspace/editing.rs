@@ -42,6 +42,7 @@ pub fn fit(doc: &mut Document, w: f32, h: f32) {
 /// Fits `ext` into a `w` by `h` pixel viewport with a 48 px margin, zoom clamped to 0.15..=1.25.
 /// With no extent the view resets to zoom 1 and offset 40,40.
 pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h: f32) {
+    doc.needs_fit = false;
     let Some(rect) = ext else {
         doc.zoom = 1.0;
         doc.ox = 40.0;
@@ -55,7 +56,6 @@ pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h:
     doc.zoom = zoom;
     doc.ox = (w - rect.w * zoom) / 2.0 - rect.x * zoom;
     doc.oy = (h - rect.h * zoom) / 2.0 - rect.y * zoom;
-    doc.needs_fit = false;
 }
 
 impl Workspace {
