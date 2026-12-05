@@ -70,13 +70,12 @@ pub fn layout_anchored(
     let mut comp_of_root: Vec<Option<usize>> = vec![None; count];
     for v in 0..count {
         let root = find(&mut parent, v);
-        match comp_of_root[root] {
-            Some(slot) => comps[slot].push(v),
-            None => {
-                comp_of_root[root] = Some(comps.len());
-                comps.push(vec![v]);
-            }
+        if let Some(slot) = comp_of_root[root] {
+            comps[slot].push(v);
+            continue;
         }
+        comp_of_root[root] = Some(comps.len());
+        comps.push(vec![v]);
     }
     comps.sort_by(|a, b| b.len().cmp(&a.len()).then(a[0].cmp(&b[0])));
 

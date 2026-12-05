@@ -21,25 +21,25 @@ pub(super) fn acyclic(count: usize, edges: &[(usize, usize)]) -> Vec<(usize, usi
         let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
         state[root] = 1;
         while let Some(&mut (node, ref mut i)) = stack.last_mut() {
-            if *i < adj[node].len() {
-                let next = adj[node][*i];
-                *i += 1;
-                match state[next] {
-                    0 => {
-                        out.insert((node, next));
-                        state[next] = 1;
-                        stack.push((next, 0));
-                    }
-                    1 => {
-                        out.insert((next, node));
-                    }
-                    _ => {
-                        out.insert((node, next));
-                    }
-                }
-            } else {
+            if *i >= adj[node].len() {
                 state[node] = 2;
                 stack.pop();
+                continue;
+            }
+            let next = adj[node][*i];
+            *i += 1;
+            match state[next] {
+                0 => {
+                    out.insert((node, next));
+                    state[next] = 1;
+                    stack.push((next, 0));
+                }
+                1 => {
+                    out.insert((next, node));
+                }
+                _ => {
+                    out.insert((node, next));
+                }
             }
         }
     }
