@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::convert::DecisionKey;
 use crate::geom::Rect;
 use crate::model::{Diagram, ElementId};
+use crate::paper::{BlockId, Paper};
 
 /// Identifier of a model inside a project, generated as `m1`, `m2`, ...
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -75,6 +76,9 @@ pub struct Comment {
     pub model: ModelId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub element: Option<ElementId>,
+    /// The block it is pinned to when `model` names a paper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<BlockId>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
     pub text: String,
@@ -111,6 +115,9 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
     pub models: Vec<Model>,
+    /// Documents, sharing the model id space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub papers: Vec<Paper>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<ModelLink>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -129,6 +136,7 @@ impl Project {
             author: String::new(),
             notes: String::new(),
             models: Vec::new(),
+            papers: Vec::new(),
             links: Vec::new(),
             comments: Vec::new(),
             snapshots: Vec::new(),
@@ -144,12 +152,14 @@ impl Project {
         project
     }
 
-    /// Next free `m<N>` id, one above the highest in use.
+    /// Next free `m<N>` id, one above the highest in use by a model or a paper.
     pub fn next_model_id(&self) -> ModelId {
         let highest = self
             .models
             .iter()
-            .filter_map(|m| m.id.0.strip_prefix('m')?.parse::<u32>().ok())
+            .map(|m| &m.id)
+            .chain(self.papers.iter().map(|p| &p.id))
+            .filter_map(|id| id.0.strip_prefix('m')?.parse::<u32>().ok())
             .max()
             .unwrap_or(0);
         ModelId(format!("m{}", highest + 1))
@@ -166,6 +176,26 @@ impl Project {
         id
     }
 
+    /// Appends an empty paper and returns its new id.
+    pub fn add_paper(&mut self, name: impl Into<String>) -> ModelId {
+        let id = self.next_model_id();
+        self.papers.push(Paper::new(id.clone(), name));
+        id
+    }
+
+    pub fn paper(&self, id: &ModelId) -> Option<&Paper> {
+        self.papers.iter().find(|p| &p.id == id)
+    }
+    pub fn paper_mut(&mut self, id: &ModelId) -> Option<&mut Paper> {
+        self.papers.iter_mut().find(|p| &p.id == id)
+    }
+
+    /// Removes a paper together with its comments. Diagram blocks elsewhere are untouched.
+    pub fn remove_paper(&mut self, id: &ModelId) {
+        self.papers.retain(|p| &p.id != id);
+        self.comments.retain(|c| &c.model != id);
+    }
+
     pub fn model(&self, id: &ModelId) -> Option<&Model> {
         self.models.iter().find(|m| &m.id == id)
     }
@@ -173,7 +203,8 @@ impl Project {
         self.models.iter_mut().find(|m| &m.id == id)
     }
 
-    /// Removes a model together with the links, comments and snapshots that mention it.
+    /// Removes a model together with the links, comments and snapshots that mention it. Diagram blocks of papers
+    /// keep linking to it and show a placeholder ([`crate::paper::linked`]).
     pub fn remove_model(&mut self, id: &ModelId) {
         self.models.retain(|m| &m.id != id);
         self.links.retain(|l| &l.from != id && &l.to != id);

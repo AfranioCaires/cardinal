@@ -1,0 +1,172 @@
+#![allow(clippy::unwrap_used)] // Helpers outside #[test] build fixtures and should fail loudly.
+
+use std::time::{Duration, Instant};
+
+use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
+use cardinal_core::paper::{edit, BlockKind, Paper};
+use cardinal_core::project::{ModelId, Project};
+use cardinal_paper::{builtin_templates, compile, to_typst, Aesthetic, Date, Labels, Markup};
+
+const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+<rect x="10" y="30" width="80" height="60" fill="#f4f4f4" stroke="#0a0a0a"/>
+<rect x="150" y="30" width="80" height="60" fill="#f4f4f4" stroke="#0a0a0a"/>
+<line x1="90" y1="60" x2="150" y2="60" stroke="#0a0a0a"/>
+</svg>"##;
+
+const TODAY: Date = Date {
+    year: 2026,
+    month: 12,
+    day: 4,
+};
+
+fn labels() -> Labels {
+    Labels {
+        diagram: "Diagrama".into(),
+        missing_diagram: "Diagrama removido".into(),
+        empty_diagram: "Insira um diagrama".into(),
+        contents: "Sumário".into(),
+        kind: "Documento de arquitetura".into(),
+        date_pattern: "[day]/[month]/[year]".into(),
+    }
+}
+
+fn especime() -> Aesthetic {
+    Aesthetic::builtin("especime").unwrap().unwrap()
+}
+
+fn svg_for(_: &ModelId) -> Option<Vec<u8>> {
+    Some(DIAGRAM.as_bytes().to_vec())
+}
+
+fn markup(paper: &Paper, project: &Project) -> Markup {
+    to_typst(paper, project, &especime(), &labels(), &svg_for)
+}
+
+/// A project with two diagrams and the architecture template, its diagram slots linked to them.
+fn architecture() -> (Project, ModelId) {
+    let mut project = Project::new("Faturamento ERP");
+    project.author = "Equipe de Plataforma".into();
+    let context = project.add_model(Diagram::new(DiagramKind::C4, "Contexto do Faturamento"));
+    let containers = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
+    let template = builtin_templates("pt-BR")
+        .into_iter()
+        .map(Result::unwrap)
+        .find(|t| t.slug == "documento-de-arquitetura")
+        .unwrap();
+    let id = project.next_model_id();
+    let mut paper = template.paper(id.clone(), "Faturamento ERP");
+    let mut models = [context, containers].into_iter();
+    for block in &mut paper.blocks {
+        if let BlockKind::Diagram { model, .. } = &mut block.kind {
+            *model = models.next().unwrap();
+        }
+    }
+    project.papers.push(paper);
+    (project, id)
+}
+
+#[test]
+fn every_template_compiles_to_a_pdf_in_under_a_second() {
+    let project = Project::new("p");
+    for template in builtin_templates("pt-BR") {
+        let template = template.unwrap();
+        let paper = template.paper(ModelId("m1".into()), &template.title);
+        let start = Instant::now();
+        let pages = compile(&markup(&paper, &project), TODAY).unwrap();
+        let bytes = pages.pdf().unwrap();
+        let elapsed = start.elapsed();
+        assert!(bytes.starts_with(b"%PDF"), "{}", template.slug);
+        assert!(!pages.is_empty(), "{}", template.slug);
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "{} took {elapsed:?}",
+            template.slug
+        );
+    }
+}
+
+#[test]
+fn the_architecture_template_numbers_its_linked_diagrams() {
+    let (project, id) = architecture();
+    let paper = project.paper(&id).unwrap();
+    let markup = markup(paper, &project);
+    assert!(markup
+        .source
+        .contains("Diagrama 1 — Contexto do Faturamento"));
+    assert!(markup.source.contains("Diagrama 2 — Containers"));
+    assert_eq!(
+        markup
+            .files
+            .iter()
+            .filter(|(path, _)| path.ends_with(".svg"))
+            .count(),
+        2
+    );
+    let pages = compile(&markup, TODAY).unwrap();
+    assert!(pages.len() >= 3, "got {} pages", pages.len());
+    let text = pages.text();
+    assert!(text.contains("Diagrama 2 — Containers"));
+    assert!(text.contains("04/12/2026"), "the cover shows today's date");
+
+    if let Ok(path) = std::env::var("CARDINAL_PAPER_PDF") {
+        std::fs::write(path, pages.pdf().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn a_removed_diagram_shows_a_placeholder_and_takes_no_number() {
+    let (mut project, id) = architecture();
+    let first = project
+        .paper(&id)
+        .unwrap()
+        .linked_models()
+        .next()
+        .unwrap()
+        .clone();
+    project.remove_model(&first);
+    let paper = project.paper(&id).unwrap();
+    let markup = markup(paper, &project);
+    assert!(markup
+        .source
+        .contains("#placeholder(\"Diagrama removido\")"));
+    assert!(markup.source.contains("Diagrama 1 — Containers"));
+    assert!(compile(&markup, TODAY).is_ok());
+}
+
+#[test]
+fn user_text_with_typst_syntax_stays_text() {
+    let tricky =
+        r#"# * _ $x$ @ref <label> \ [link] "quote" // not a comment /* nor this */ `raw` = - + ~"#;
+    let mut paper = Paper::new(ModelId("m1".into()), tricky);
+    let heading = paper.push(BlockKind::heading(1, tricky));
+    edit::mark(&mut paper, heading, 2..5, Mark::Set(Flag::Bold, true));
+    paper.push(BlockKind::paragraph(tricky));
+    paper.push(BlockKind::ListItem {
+        ordered: true,
+        level: 0,
+        text: cardinal_core::model::RichText::new(tricky),
+    });
+    paper.push(BlockKind::Code {
+        lang: "rust\"".into(),
+        text: tricky.into(),
+    });
+    let pages = compile(&markup(&paper, &Project::new("p")), TODAY).unwrap();
+    let text: String = pages.text().split_whitespace().collect();
+    let expected: String = tricky.split_whitespace().collect();
+    assert!(
+        text.matches(&expected).count() >= 3,
+        "the text came out as {text}"
+    );
+}
+
+#[test]
+fn reports_a_typst_error() {
+    let markup = Markup {
+        source: "#nope(".into(),
+        files: Vec::new(),
+    };
+    assert!(matches!(
+        compile(&markup, TODAY),
+        Err(cardinal_paper::PaperError::Compile(_))
+    ));
+}

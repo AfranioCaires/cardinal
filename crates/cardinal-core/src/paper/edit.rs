@@ -1,0 +1,369 @@
+//! Edits of a paper's blocks. Text offsets are bytes and must fall on character boundaries; an edit that names a
+//! missing block or a bad offset changes nothing and says so by its return value.
+
+use std::ops::Range;
+
+use crate::model::{Mark, RichText, Span};
+
+use super::{Block, BlockId, BlockKind, Paper};
+
+/// Inserts `text` at byte `at` of block `block`; the typed text takes the look of the character before it.
+pub fn insert_text(paper: &mut Paper, block: BlockId, at: usize, text: &str) -> bool {
+    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+        return false;
+    };
+    let Some(old) = kind.text() else {
+        return false;
+    };
+    if !old.is_char_boundary(at) {
+        return false;
+    }
+    let new = format!("{}{text}{}", &old[..at], &old[at..]);
+    kind.set_text(&new);
+    true
+}
+
+/// Deletes the bytes `range` of block `block`.
+pub fn delete_text(paper: &mut Paper, block: BlockId, range: Range<usize>) -> bool {
+    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+        return false;
+    };
+    let Some(old) = kind.text() else {
+        return false;
+    };
+    if range.start > range.end
+        || !old.is_char_boundary(range.start)
+        || !old.is_char_boundary(range.end)
+    {
+        return false;
+    }
+    let new = format!("{}{}", &old[..range.start], &old[range.end..]);
+    kind.set_text(&new);
+    true
+}
+
+/// Applies `mark` to the bytes `range` of a text block.
+pub fn mark(paper: &mut Paper, block: BlockId, range: Range<usize>, mark: Mark) -> bool {
+    let Some(rich) = paper.block_mut(block).and_then(|b| b.kind.rich_mut()) else {
+        return false;
+    };
+    rich.mark(range, mark);
+    true
+}
+
+/// Splits a text block at byte `at`, the way Enter does, and returns the new block that holds the rest.
+///
+/// The rest of a heading becomes a paragraph; list items and quotes continue as themselves. Code blocks do not
+/// split: Enter types a line break in them.
+pub fn split(paper: &mut Paper, block: BlockId, at: usize) -> Option<BlockId> {
+    let index = paper.index_of(block)?;
+    let current = paper.blocks.get(index)?;
+    let rich = current.kind.rich()?;
+    if !rich.text.is_char_boundary(at) {
+        return None;
+    }
+    let (head, tail) = split_rich(rich, at);
+    let next_kind = match &current.kind {
+        BlockKind::Heading { .. } => BlockKind::Paragraph { text: tail },
+        other => other.clone().with_rich(tail),
+    };
+    let align = current.align;
+    let id = paper.next_block_id();
+    if let Some(slot) = paper.blocks.get_mut(index).and_then(|b| b.kind.rich_mut()) {
+        *slot = head;
+    }
+    paper.blocks.insert(
+        index + 1,
+        Block {
+            id,
+            kind: next_kind,
+            align,
+        },
+    );
+    Some(id)
+}
+
+/// Joins block `block` onto the end of the text block before it, the way Backspace at its start does, and returns
+/// that block with the caret offset where the two meet.
+pub fn merge_with_previous(paper: &mut Paper, block: BlockId) -> Option<(BlockId, usize)> {
+    let index = paper.index_of(block)?;
+    let previous_index = index.checked_sub(1)?;
+    let tail = paper.blocks.get(index)?.kind.take_rich()?;
+    let previous = paper.blocks.get_mut(previous_index)?;
+    if !previous.kind.is_text() {
+        return None;
+    }
+    let caret = previous.kind.text().map_or(0, str::len);
+    let joined = join_rich(previous.kind.take_rich()?, tail);
+    previous.kind = previous.kind.clone().with_rich(joined);
+    let previous_id = previous.id;
+    paper.blocks.remove(index);
+    Some((previous_id, caret))
+}
+
+/// Turns block `block` into `kind`, keeping its text when both are text kinds.
+pub fn set_kind(paper: &mut Paper, block: BlockId, kind: BlockKind) -> bool {
+    let Some(target) = paper.block_mut(block) else {
+        return false;
+    };
+    target.kind = match target.kind.take_rich() {
+        Some(rich) if kind.is_text() => kind.with_rich(rich),
+        _ => kind,
+    };
+    true
+}
+
+/// Turns a paragraph that starts with a Markdown marker into what the marker means: `# ` to `###### ` make a
+/// heading, `- ` and `* ` a bulleted item, `1. ` a numbered one. The marker is removed. Returns whether it changed.
+pub fn autoformat(paper: &mut Paper, block: BlockId) -> bool {
+    let Some(target) = paper.block_mut(block) else {
+        return false;
+    };
+    let BlockKind::Paragraph { text } = &target.kind else {
+        return false;
+    };
+    let Some((marker, kind)) = markdown_marker(&text.text) else {
+        return false;
+    };
+    let mut rest = text.clone();
+    let remaining = rest.text.get(marker..).unwrap_or_default().to_string();
+    rest.rebase(&remaining);
+    target.kind = kind.with_rich(rest);
+    true
+}
+
+fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
+    let empty = RichText::new("");
+    let hashes = text.bytes().take_while(|b| *b == b'#').count();
+    if (1..=6).contains(&hashes) && text.get(hashes..)?.starts_with(' ') {
+        let level = u8::try_from(hashes).ok()?;
+        return Some((hashes + 1, BlockKind::Heading { level, text: empty }));
+    }
+    if text.starts_with("- ") || text.starts_with("* ") {
+        let kind = BlockKind::ListItem {
+            ordered: false,
+            level: 0,
+            text: empty,
+        };
+        return Some((2, kind));
+    }
+    if text.starts_with("1. ") {
+        let kind = BlockKind::ListItem {
+            ordered: true,
+            level: 0,
+            text: empty,
+        };
+        return Some((3, kind));
+    }
+    None
+}
+
+/// Inserts a block of `kind` after `after` (at the start when `None` or missing) and returns its id.
+pub fn insert_block(paper: &mut Paper, after: Option<BlockId>, kind: BlockKind) -> BlockId {
+    let id = paper.next_block_id();
+    let index = after.and_then(|a| paper.index_of(a)).map_or(0, |i| i + 1);
+    paper.blocks.insert(index, Block::new(id, kind));
+    id
+}
+
+/// Removes block `block`; returns whether it was there.
+pub fn remove_block(paper: &mut Paper, block: BlockId) -> bool {
+    let before = paper.blocks.len();
+    paper.blocks.retain(|b| b.id != block);
+    paper.blocks.len() != before
+}
+
+fn split_rich(rich: &RichText, at: usize) -> (RichText, RichText) {
+    let head_spans = rich
+        .spans
+        .iter()
+        .filter(|s| s.start < at)
+        .map(|s| Span {
+            end: s.end.min(at),
+            ..s.clone()
+        })
+        .collect();
+    let tail_spans = rich
+        .spans
+        .iter()
+        .filter(|s| s.end > at)
+        .map(|s| Span {
+            start: s.start.max(at) - at,
+            end: s.end - at,
+            ..s.clone()
+        })
+        .collect();
+    let (head, tail) = rich.text.split_at(at);
+    (
+        RichText {
+            text: head.to_string(),
+            spans: head_spans,
+        },
+        RichText {
+            text: tail.to_string(),
+            spans: tail_spans,
+        },
+    )
+}
+
+fn join_rich(mut head: RichText, tail: RichText) -> RichText {
+    let offset = head.text.len();
+    head.text.push_str(&tail.text);
+    head.spans.extend(tail.spans.into_iter().map(|s| Span {
+        start: s.start + offset,
+        end: s.end + offset,
+        ..s
+    }));
+    head
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Flag;
+    use crate::project::ModelId;
+
+    fn paper_with(kind: BlockKind) -> (Paper, BlockId) {
+        let mut paper = Paper::new(ModelId("m1".into()), "doc");
+        let id = paper.push(kind);
+        (paper, id)
+    }
+
+    fn text_of(paper: &Paper, id: BlockId) -> &str {
+        paper.block(id).unwrap().kind.text().unwrap()
+    }
+
+    #[test]
+    fn typed_text_extends_the_bold_before_it() {
+        let (mut paper, id) = paper_with(BlockKind::paragraph("ab cd"));
+        assert!(mark(&mut paper, id, 0..2, Mark::Set(Flag::Bold, true)));
+        assert!(insert_text(&mut paper, id, 2, "X"));
+        let rich = paper.block(id).unwrap().kind.rich().unwrap();
+        assert_eq!(rich.text, "abX cd");
+        assert!(rich.has(0..3, Flag::Bold, false));
+        assert!(!rich.has(3..6, Flag::Bold, false));
+    }
+
+    #[test]
+    fn text_edits_refuse_offsets_inside_a_character() {
+        let (mut paper, id) = paper_with(BlockKind::paragraph("é"));
+        assert!(!insert_text(&mut paper, id, 1, "x"));
+        assert!(!delete_text(&mut paper, id, 0..1));
+        assert!(delete_text(&mut paper, id, 0..2));
+        assert_eq!(text_of(&paper, id), "");
+    }
+
+    #[test]
+    fn deleting_text_moves_the_spans_after_it() {
+        let (mut paper, id) = paper_with(BlockKind::paragraph("one two"));
+        mark(&mut paper, id, 4..7, Mark::Set(Flag::Italic, true));
+        assert!(delete_text(&mut paper, id, 0..4));
+        let rich = paper.block(id).unwrap().kind.rich().unwrap();
+        assert_eq!(rich.text, "two");
+        assert!(rich.has(0..3, Flag::Italic, false));
+    }
+
+    #[test]
+    fn splitting_a_heading_continues_with_a_paragraph_and_keeps_styles() {
+        let (mut paper, id) = paper_with(BlockKind::heading(1, "Title rest"));
+        mark(&mut paper, id, 3..8, Mark::Set(Flag::Bold, true));
+        let next = split(&mut paper, id, 6).unwrap();
+        assert_eq!(text_of(&paper, id), "Title ");
+        let BlockKind::Paragraph { text } = &paper.blocks[1].kind else {
+            panic!("expected a paragraph");
+        };
+        assert_eq!(paper.blocks[1].id, next);
+        assert_eq!(text.text, "rest");
+        assert_eq!((text.spans[0].start, text.spans[0].end), (0, 2));
+        let head = paper.block(id).unwrap().kind.rich().unwrap();
+        assert_eq!((head.spans[0].start, head.spans[0].end), (3, 6));
+    }
+
+    #[test]
+    fn splitting_a_list_item_makes_another_item() {
+        let (mut paper, id) = paper_with(BlockKind::ListItem {
+            ordered: true,
+            level: 1,
+            text: RichText::new("ab"),
+        });
+        split(&mut paper, id, 1).unwrap();
+        assert!(matches!(
+            &paper.blocks[1].kind,
+            BlockKind::ListItem { ordered: true, level: 1, text } if text.text == "b"
+        ));
+    }
+
+    #[test]
+    fn merging_joins_text_and_returns_the_caret() {
+        let (mut paper, first) = paper_with(BlockKind::heading(2, "Head"));
+        let second = paper.push(BlockKind::paragraph("tail"));
+        mark(&mut paper, second, 0..4, Mark::Set(Flag::Underline, true));
+        assert_eq!(merge_with_previous(&mut paper, second), Some((first, 4)));
+        assert_eq!(paper.blocks.len(), 1);
+        let rich = paper.block(first).unwrap().kind.rich().unwrap();
+        assert_eq!(rich.text, "Headtail");
+        assert!(rich.has(4..8, Flag::Underline, false));
+        assert!(matches!(
+            paper.blocks[0].kind,
+            BlockKind::Heading { level: 2, .. }
+        ));
+    }
+
+    #[test]
+    fn merging_into_a_divider_does_nothing() {
+        let (mut paper, _) = paper_with(BlockKind::Divider);
+        let second = paper.push(BlockKind::paragraph("x"));
+        assert_eq!(merge_with_previous(&mut paper, second), None);
+        assert_eq!(paper.blocks.len(), 2);
+    }
+
+    #[test]
+    fn markdown_markers_become_headings_and_lists() {
+        for (typed, rest) in [
+            ("## Scope", "Scope"),
+            ("- item", "item"),
+            ("1. first", "first"),
+        ] {
+            let (mut paper, id) = paper_with(BlockKind::paragraph(typed));
+            assert!(autoformat(&mut paper, id), "{typed}");
+            assert_eq!(text_of(&paper, id), rest);
+        }
+        let (mut paper, id) = paper_with(BlockKind::paragraph("## Scope"));
+        autoformat(&mut paper, id);
+        assert!(matches!(
+            paper.blocks[0].kind,
+            BlockKind::Heading { level: 2, .. }
+        ));
+        let (mut paper, id) = paper_with(BlockKind::paragraph("#hashtag"));
+        assert!(!autoformat(&mut paper, id));
+    }
+
+    #[test]
+    fn setting_the_kind_keeps_the_text() {
+        let (mut paper, id) = paper_with(BlockKind::paragraph("quoted"));
+        assert!(set_kind(
+            &mut paper,
+            id,
+            BlockKind::Quote {
+                text: RichText::new("")
+            }
+        ));
+        assert!(
+            matches!(&paper.blocks[0].kind, BlockKind::Quote { text } if text.text == "quoted")
+        );
+        set_kind(&mut paper, id, BlockKind::Divider);
+        assert_eq!(paper.blocks[0].kind, BlockKind::Divider);
+    }
+
+    #[test]
+    fn blocks_insert_after_the_given_one() {
+        let (mut paper, first) = paper_with(BlockKind::paragraph("a"));
+        paper.push(BlockKind::paragraph("c"));
+        let middle = insert_block(&mut paper, Some(first), BlockKind::PageBreak);
+        assert_eq!(paper.index_of(middle), Some(1));
+        let top = insert_block(&mut paper, None, BlockKind::Toc);
+        assert_eq!(paper.index_of(top), Some(0));
+        assert!(remove_block(&mut paper, middle));
+        assert!(!remove_block(&mut paper, middle));
+    }
+}

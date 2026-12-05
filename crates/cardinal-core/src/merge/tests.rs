@@ -295,6 +295,7 @@ fn a_model_removed_on_disk_takes_its_comments_along() {
         id: 1,
         model: second.clone(),
         element: None,
+        block: None,
         author: String::new(),
         text: "hi".into(),
         created: String::new(),
@@ -345,4 +346,90 @@ fn an_id_reused_for_another_kind_is_a_conflict_of_the_whole_element() {
         (kept.kind.clone(), kept.text.as_str()),
         (ElementKind::Entity, "Renamed")
     );
+}
+
+fn paper_project() -> (Project, ModelId) {
+    use crate::paper::BlockKind;
+    let mut project = base_project();
+    let id = project.add_paper("doc");
+    let paper = project.paper_mut(&id).unwrap();
+    paper.push(BlockKind::heading(1, "Title"));
+    paper.push(BlockKind::paragraph("Body"));
+    (project, id)
+}
+
+#[test]
+fn papers_merge_block_by_block() {
+    use crate::paper::{edit, BlockId, BlockKind, Cover};
+    let (base, id) = paper_project();
+    let mut mine = base.clone();
+    let paper = mine.paper_mut(&id).unwrap();
+    assert!(edit::insert_text(paper, BlockId(1), 5, "!"));
+    let mut theirs = base.clone();
+    let paper = theirs.paper_mut(&id).unwrap();
+    assert!(edit::insert_text(paper, BlockId(2), 0, "New "));
+    paper.push(BlockKind::Divider);
+    paper.props.cover = Cover::Dark;
+
+    let outcome = merge3(&base, &mine, &theirs);
+    assert!(outcome.conflicts.is_empty(), "{:?}", outcome.conflicts);
+    let merged = outcome.merged.paper(&id).unwrap();
+    let texts: Vec<_> = merged.blocks.iter().filter_map(|b| b.kind.text()).collect();
+    assert_eq!(texts, vec!["Title!", "New Body"]);
+    assert_eq!(merged.blocks.len(), 3);
+    assert_eq!(merged.props.cover, Cover::Dark);
+}
+
+#[test]
+fn the_same_block_edited_on_both_sides_is_a_conflict_in_its_paper() {
+    use crate::paper::{edit, BlockId};
+    let (base, id) = paper_project();
+    let mut mine = base.clone();
+    assert!(edit::insert_text(
+        mine.paper_mut(&id).unwrap(),
+        BlockId(2),
+        4,
+        " mine"
+    ));
+    let mut theirs = base.clone();
+    assert!(edit::insert_text(
+        theirs.paper_mut(&id).unwrap(),
+        BlockId(2),
+        4,
+        " theirs"
+    ));
+
+    let outcome = merge3(&base, &mine, &theirs);
+    assert_eq!(outcome.conflicts.len(), 1);
+    assert_eq!(outcome.conflicts[0].model, Some(id.clone()));
+    assert_eq!(outcome.conflicts[0].place, Place::Item("blocks"));
+    assert_eq!(
+        outcome.merged.paper(&id).unwrap().blocks[1].kind.text(),
+        Some("Body mine")
+    );
+}
+
+#[test]
+fn comments_on_a_paper_survive_the_merge() {
+    use crate::paper::BlockId;
+    let (mut base, id) = paper_project();
+    base.comments.push(crate::project::Comment {
+        id: 1,
+        model: id.clone(),
+        element: None,
+        block: Some(BlockId(1)),
+        author: String::new(),
+        text: "check".into(),
+        created: String::new(),
+        resolved: false,
+        reply_to: None,
+        at: None,
+    });
+    let mut mine = base.clone();
+    element(&mut mine, 1).text = "A2".into();
+    let mut theirs = base.clone();
+    theirs.paper_mut(&id).unwrap().name = "renamed".into();
+    let outcome = merge3(&base, &mine, &theirs);
+    assert_eq!(outcome.merged.comments.len(), 1);
+    assert_eq!(outcome.merged.paper(&id).unwrap().name, "renamed");
 }

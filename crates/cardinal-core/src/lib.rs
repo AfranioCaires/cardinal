@@ -58,6 +58,8 @@ pub mod model;
 pub mod network;
 /// Colour-vision safe palettes, the colours that carry status, and contrast arithmetic.
 pub mod palette;
+/// Documents: blocks of text, images, tables and linked diagrams, and the edits on them.
+pub mod paper;
 pub mod project;
 pub mod route;
 /// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.

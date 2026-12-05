@@ -21,7 +21,7 @@ pub const EXTENSION: &str = "cardinal";
 /// Value of the envelope's `format` field.
 pub const FORMAT_MARKER: &str = "cardinal";
 /// Envelope version this build writes and the newest it reads.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Why a file could not be read or written. Messages are localized.
 #[derive(Debug, Error)]
@@ -87,7 +87,7 @@ pub fn read(text: &str) -> Result<Project, FormatError> {
         return Err(FormatError::NotDiagram);
     }
     match header.version.unwrap_or(0) {
-        2 => {
+        2 | 3 => {
             let mut value: Value = serde_json::from_str(text)?;
             let mut project = value
                 .get_mut("project")
@@ -263,6 +263,7 @@ mod tests {
             id: 1,
             model: lid,
             element: None,
+            block: None,
             author: "prof".into(),
             text: "ok".into(),
             created: String::new(),
@@ -288,6 +289,52 @@ mod tests {
         assert!(text.contains("\"format\": \"cardinal\""));
         assert!(looks_native(text.as_bytes()));
         assert_eq!(from_str(&text).unwrap(), sample());
+    }
+
+    #[test]
+    fn papers_round_trip_with_their_blocks_and_comments() {
+        use crate::model::{Flag, Mark, Picture};
+        use crate::paper::{edit, BlockKind, Cover};
+        let mut project = Project::single(sample());
+        let model = project.models[0].id.clone();
+        let paper_id = project.add_paper("Arquitetura");
+        let paper = project.paper_mut(&paper_id).unwrap();
+        paper.props.aesthetic = "especime".into();
+        paper.props.cover = Cover::Dark;
+        let heading = paper.push(BlockKind::heading(1, "Visão geral"));
+        edit::mark(paper, heading, 0..5, Mark::Set(Flag::Bold, true));
+        paper.push(BlockKind::Diagram { model, width: 0.8 });
+        paper.push(BlockKind::Image {
+            picture: Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\n"),
+            caption: "Logo".into(),
+        });
+        paper.push(BlockKind::Toc);
+        project.comments.push(Comment {
+            id: 1,
+            model: paper_id,
+            element: None,
+            block: Some(heading),
+            author: String::new(),
+            text: "revisar".into(),
+            created: String::new(),
+            resolved: false,
+            reply_to: None,
+            at: None,
+        });
+        let text = write(&project).unwrap();
+        assert!(text.contains("\"version\": 3"));
+        assert!(text.contains("\"type\": \"diagram\""));
+        assert_eq!(read(&text).unwrap(), project);
+    }
+
+    #[test]
+    fn version_2_files_still_open() {
+        let text = write(&Project::single(sample()))
+            .unwrap()
+            .replace("\"version\": 3", "\"version\": 2");
+        let project = read(&text).unwrap();
+        assert!(project.papers.is_empty());
+        assert_eq!(project.models[0].diagram, sample());
     }
 
     #[test]

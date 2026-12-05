@@ -1,0 +1,225 @@
+//! Documents laid out by Typst: [`to_typst`] turns a [`Paper`](cardinal_core::paper::Paper) and an [`Aesthetic`]
+//! into Typst markup, and [`compile`] lays it out into pages for the screen ([`Pages::svg`]) and the PDF
+//! ([`Pages::pdf`]), so both show the same pages.
+//!
+//! The Typst world is fully in memory (the bundled fonts, the markup and its images), so it works on wasm. It has
+//! no clock: the caller passes today's date.
+
+mod aesthetic;
+mod markup;
+mod template;
+
+pub use aesthetic::Aesthetic;
+pub use markup::{to_typst, Labels, Markup};
+pub use template::{builtin_templates, Template};
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use typst::diag::{FileError, FileResult, SourceDiagnostic};
+use typst::foundations::{Bytes, Datetime, Duration};
+use typst::layout::{Frame, FrameItem};
+use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
+use typst::text::{Font, FontBook};
+use typst::utils::LazyHash;
+use typst::{Library, LibraryExt, World};
+use typst_layout::PagedDocument;
+use typst_pdf::PdfOptions;
+use typst_svg::SvgOptions;
+
+const MAIN_PATH: &str = "/main.typ";
+
+/// The fonts every document can use, by the family names the aesthetics give.
+const FONTS: &[&[u8]] = &[
+    include_bytes!("../../cardinal/assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../cardinal/assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../../cardinal/assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../fonts/Geist-Light.ttf"),
+    include_bytes!("../fonts/Geist-Regular.ttf"),
+    include_bytes!("../fonts/Geist-SemiBold.ttf"),
+    include_bytes!("../fonts/FragmentMono-Regular.ttf"),
+    include_bytes!("../fonts/SourceSerif4-Regular.ttf"),
+    include_bytes!("../fonts/SourceSerif4-It.ttf"),
+    include_bytes!("../fonts/SourceSerif4-Semibold.ttf"),
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum PaperError {
+    #[error("invalid file name: {0}")]
+    InvalidPath(String),
+    #[error("typst: {}", .0.join("; "))]
+    Compile(Vec<String>),
+    #[error("invalid aesthetic: {0}")]
+    Aesthetic(String),
+    #[error("invalid template: {0}")]
+    Template(String),
+}
+
+/// A calendar day, what Typst's `datetime.today()` returns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Date {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+}
+
+struct Shared {
+    library: LazyHash<Library>,
+    book: LazyHash<FontBook>,
+    fonts: Vec<Font>,
+}
+
+/// The library and the parsed fonts, built once: parsing the fonts is most of a small document's compile time.
+fn shared() -> &'static Shared {
+    static SHARED: OnceLock<Shared> = OnceLock::new();
+    SHARED.get_or_init(|| {
+        let fonts: Vec<Font> = FONTS
+            .iter()
+            .flat_map(|data| Font::iter(Bytes::new(*data)))
+            .collect();
+        Shared {
+            library: LazyHash::new(Library::default()),
+            book: LazyHash::new(FontBook::from_fonts(&fonts)),
+            fonts,
+        }
+    })
+}
+
+struct MemoryWorld {
+    shared: &'static Shared,
+    main: FileId,
+    source: Source,
+    files: HashMap<FileId, Bytes>,
+    today: Option<Datetime>,
+}
+
+impl MemoryWorld {
+    fn new(markup: &Markup, today: Date) -> Result<Self, PaperError> {
+        let main = file_id(MAIN_PATH)?;
+        let mut files = HashMap::new();
+        for (name, data) in &markup.files {
+            files.insert(file_id(name)?, Bytes::new(data.clone()));
+        }
+        Ok(Self {
+            shared: shared(),
+            main,
+            source: Source::new(main, markup.source.clone()),
+            files,
+            today: Datetime::from_ymd(today.year, today.month, today.day),
+        })
+    }
+}
+
+fn file_id(path: &str) -> Result<FileId, PaperError> {
+    let path = format!("/{}", path.trim_start_matches('/'));
+    let virtual_path =
+        VirtualPath::new(&path).map_err(|_| PaperError::InvalidPath(path.clone()))?;
+    Ok(RootedPath::new(VirtualRoot::Project, virtual_path).intern())
+}
+
+impl World for MemoryWorld {
+    fn library(&self) -> &LazyHash<Library> {
+        &self.shared.library
+    }
+
+    fn book(&self) -> &LazyHash<FontBook> {
+        &self.shared.book
+    }
+
+    fn main(&self) -> FileId {
+        self.main
+    }
+
+    fn source(&self, id: FileId) -> FileResult<Source> {
+        if id == self.main {
+            return Ok(self.source.clone());
+        }
+        Err(FileError::NotFound(id.vpath().get_with_slash().into()))
+    }
+
+    fn file(&self, id: FileId) -> FileResult<Bytes> {
+        self.files
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| FileError::NotFound(id.vpath().get_with_slash().into()))
+    }
+
+    fn font(&self, index: usize) -> Option<Font> {
+        self.shared.fonts.get(index).cloned()
+    }
+
+    fn today(&self, _offset: Option<Duration>) -> Option<Datetime> {
+        self.today
+    }
+}
+
+fn messages(errors: impl IntoIterator<Item = SourceDiagnostic>) -> PaperError {
+    PaperError::Compile(errors.into_iter().map(|e| e.message.to_string()).collect())
+}
+
+/// A laid-out document.
+pub struct Pages {
+    document: PagedDocument,
+}
+
+impl Pages {
+    pub fn len(&self) -> usize {
+        self.document.pages().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The whole document as PDF bytes.
+    pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {
+        typst_pdf::pdf(&self.document, &PdfOptions::default()).map_err(messages)
+    }
+
+    /// The text of every page in drawing order, one space between runs, for searching the laid-out document.
+    pub fn text(&self) -> String {
+        fn walk(frame: &Frame, out: &mut String) {
+            for (_, item) in frame.items() {
+                match item {
+                    FrameItem::Text(text) => {
+                        out.push_str(&text.text);
+                        out.push(' ');
+                    }
+                    FrameItem::Group(group) => walk(&group.frame, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = String::new();
+        for page in self.document.pages() {
+            walk(&page.frame, &mut out);
+        }
+        out
+    }
+
+    /// Page `index` as an SVG document.
+    pub fn svg(&self, index: usize) -> Option<String> {
+        let page = self.document.pages().get(index)?;
+        Some(typst_svg::svg(page, &SvgOptions::default()))
+    }
+}
+
+/// Lays out `markup`, with `today` as the date Typst sees.
+pub fn compile(markup: &Markup, today: Date) -> Result<Pages, PaperError> {
+    let world = MemoryWorld::new(markup, today)?;
+    let document = typst::compile::<PagedDocument>(&world)
+        .output
+        .map_err(messages)?;
+    Ok(Pages { document })
+}
+
+/// Compiles `markup` to PDF bytes.
+pub fn pdf(markup: &Markup, today: Date) -> Result<Vec<u8>, PaperError> {
+    compile(markup, today)?.pdf()
+}
+
+/// Compiles `markup` and returns one SVG document per page.
+pub fn pages(markup: &Markup, today: Date) -> Result<Vec<String>, PaperError> {
+    let pages = compile(markup, today)?;
+    Ok((0..pages.len()).filter_map(|i| pages.svg(i)).collect())
+}

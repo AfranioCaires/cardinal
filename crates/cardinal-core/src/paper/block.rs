@@ -1,0 +1,185 @@
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Picture, RichText};
+use crate::project::ModelId;
+
+/// Identifier of a block, unique within one paper. Serialized as a bare number.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct BlockId(pub u32);
+
+/// Horizontal alignment of a block's content.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+    Justify,
+}
+
+impl Align {
+    fn is_start(&self) -> bool {
+        *self == Align::Start
+    }
+}
+
+/// One block of a paper.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Block {
+    pub id: BlockId,
+    pub kind: BlockKind,
+    #[serde(default, skip_serializing_if = "Align::is_start")]
+    pub align: Align,
+}
+
+impl Block {
+    pub fn new(id: BlockId, kind: BlockKind) -> Self {
+        Self {
+            id,
+            kind,
+            align: Align::Start,
+        }
+    }
+}
+
+/// What a block is and holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BlockKind {
+    /// A heading of `level` 1 (chapter) to 6.
+    Heading {
+        level: u8,
+        text: RichText,
+    },
+    Paragraph {
+        text: RichText,
+    },
+    /// An item of a bulleted or numbered list, nested `level` steps deep (0 is the outermost).
+    ListItem {
+        ordered: bool,
+        #[serde(default)]
+        level: u8,
+        text: RichText,
+    },
+    Quote {
+        text: RichText,
+    },
+    /// Preformatted code in language `lang` (empty when unknown).
+    Code {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        lang: String,
+        text: String,
+    },
+    Divider,
+    PageBreak,
+    /// The table of contents, built from the headings.
+    Toc,
+    Image {
+        picture: Picture,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        caption: String,
+    },
+    /// A diagram of the same project, drawn as it is now. Its caption is numbered when the paper is laid out.
+    Diagram {
+        model: ModelId,
+        /// Fraction of the text width, from 0 to 1.
+        #[serde(default = "full_width")]
+        width: f32,
+    },
+    /// Rows of cells; the first row is the header.
+    Table {
+        rows: Vec<Vec<RichText>>,
+    },
+}
+
+fn full_width() -> f32 {
+    1.0
+}
+
+impl BlockKind {
+    /// A paragraph of plain `text`.
+    pub fn paragraph(text: &str) -> Self {
+        BlockKind::Paragraph {
+            text: RichText::new(text),
+        }
+    }
+
+    /// A heading of plain `text`.
+    pub fn heading(level: u8, text: &str) -> Self {
+        BlockKind::Heading {
+            level,
+            text: RichText::new(text),
+        }
+    }
+
+    /// The styled text of a heading, paragraph, list item or quote.
+    pub fn rich(&self) -> Option<&RichText> {
+        match self {
+            BlockKind::Heading { text, .. }
+            | BlockKind::Paragraph { text }
+            | BlockKind::ListItem { text, .. }
+            | BlockKind::Quote { text } => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn rich_mut(&mut self) -> Option<&mut RichText> {
+        match self {
+            BlockKind::Heading { text, .. }
+            | BlockKind::Paragraph { text }
+            | BlockKind::ListItem { text, .. }
+            | BlockKind::Quote { text } => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The text the caret moves through: the rich text of a text block or the source of a code block.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            BlockKind::Code { text, .. } => Some(text),
+            other => other.rich().map(|rich| rich.text.as_str()),
+        }
+    }
+
+    /// Whether the block holds editable text.
+    pub fn is_text(&self) -> bool {
+        self.text().is_some()
+    }
+
+    /// Replaces the text, carrying styled stretches over the unchanged parts.
+    pub(crate) fn set_text(&mut self, new: &str) {
+        match self {
+            BlockKind::Code { text, .. } => *text = new.to_string(),
+            other => {
+                if let Some(rich) = other.rich_mut() {
+                    rich.rebase(new);
+                }
+            }
+        }
+    }
+
+    /// The text as rich text; code comes back unstyled.
+    pub(crate) fn take_rich(&self) -> Option<RichText> {
+        match self {
+            BlockKind::Code { text, .. } => Some(RichText::new(text)),
+            other => other.rich().cloned(),
+        }
+    }
+
+    /// Puts `text` into this kind, which must be a text kind; others stay as they are.
+    pub(crate) fn with_rich(mut self, rich: RichText) -> Self {
+        match &mut self {
+            BlockKind::Code { text, .. } => *text = rich.text,
+            other => {
+                if let Some(slot) = other.rich_mut() {
+                    *slot = rich;
+                }
+            }
+        }
+        self
+    }
+}

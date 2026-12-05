@@ -7,8 +7,8 @@
 //! The merge works on the serialized form (`serde_json::Value`), so a new field of the model is merged without
 //! touching this module. The rules:
 //!
-//! - **Identity.** Models match by [`ModelId`], elements by [`ElementId`], layers, views, comments and snapshots by
-//!   their `id`, links by the pair (`from`, `to`).
+//! - **Identity.** Models and papers match by [`ModelId`], elements by [`ElementId`], layers, views, blocks, comments
+//!   and snapshots by their `id`, links by the pair (`from`, `to`).
 //! - **One side changed** a value: that side wins. **Both changed it to the same value:** no conflict.
 //! - **Both changed the same field to different values:** a conflict; the provisional value is mine.
 //! - **Fields.** An element is merged field by field on its top-level keys (`bounds`, `text`, the points of a line
@@ -71,7 +71,8 @@ pub enum Place {
     /// Name, notes, kind or settings of a diagram.
     Diagram,
     Element(ElementId),
-    /// An item of a list that is not elements: `layers`, `views`, `links`, `comments` or `snapshots`.
+    /// An item of a list that is not elements: `layers`, `views`, `papers`, `blocks`, `links`, `comments` or
+    /// `snapshots`.
     Item(&'static str),
 }
 
@@ -218,7 +219,7 @@ fn array(value: Option<&Value>) -> &[Value] {
 }
 
 fn merge_project(ctx: &mut Ctx, base: &Value, mine: &Value, theirs: &Value) -> Value {
-    let lists = ["models", "links", "comments", "snapshots"];
+    let lists = ["models", "papers", "links", "comments", "snapshots"];
     let mut fields = Vec::new();
     let mut out = merge_objects(
         ctx.prefer,
@@ -246,7 +247,26 @@ fn merge_project(ctx: &mut Ctx, base: &Value, mine: &Value, theirs: &Value) -> V
         None,
         &mut merge_model,
     );
-    let model_ids: HashSet<String> = models.iter().map(|m| text_key(m, "id")).collect();
+    let papers = merge_list(
+        ctx,
+        &|_| Place::Item("papers"),
+        (
+            array(base.get("papers")),
+            array(mine.get("papers")),
+            array(theirs.get("papers")),
+        ),
+        &|v| text_key(v, "id"),
+        None,
+        &mut merge_paper,
+    );
+    let model_ids: HashSet<String> = models
+        .iter()
+        .chain(&papers)
+        .map(|m| text_key(m, "id"))
+        .collect();
+    if !papers.is_empty() {
+        out.insert("papers".to_string(), Value::Array(papers));
+    }
 
     for (name, key) in [
         ("links", &link_key as &dyn Fn(&Value) -> String),
@@ -277,6 +297,46 @@ fn merge_project(ctx: &mut Ctx, base: &Value, mine: &Value, theirs: &Value) -> V
         }
     }
     out.insert("models".to_string(), Value::Array(models));
+    Value::Object(out)
+}
+
+/// Merges a paper's properties field by field and its blocks by id.
+fn merge_paper(
+    ctx: &mut Ctx,
+    key: &str,
+    base: Option<&Value>,
+    mine: &Value,
+    theirs: &Value,
+) -> Value {
+    let outer = ctx.model.replace(ModelId(key.to_string()));
+    let mut fields = Vec::new();
+    let mut out = merge_objects(
+        ctx.prefer,
+        base.map(object),
+        object(mine),
+        object(theirs),
+        &["blocks"],
+        &["props"],
+        "",
+        &mut fields,
+    );
+    if !fields.is_empty() {
+        ctx.record(Place::Item("papers"), ConflictKind::BothChanged, fields);
+    }
+    let blocks = merge_list(
+        ctx,
+        &|_| Place::Item("blocks"),
+        (
+            array(base.and_then(|b| b.get("blocks"))),
+            array(mine.get("blocks")),
+            array(theirs.get("blocks")),
+        ),
+        &|v| text_key(v, "id"),
+        None,
+        &mut |ctx, _, b, m, t| merge_plain(ctx, Place::Item("blocks"), b, m, t),
+    );
+    out.insert("blocks".to_string(), Value::Array(blocks));
+    ctx.model = outer;
     Value::Object(out)
 }
 
