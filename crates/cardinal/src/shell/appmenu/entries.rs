@@ -117,9 +117,12 @@ impl Workspace {
             v.push(Entry::item(tr!("menu.insert_picture"), Cmd::InsertPicture));
             v.push(Entry::Sub {
                 label: tr!("menu.add_model"),
-                items: DiagramKind::ALL
-                    .into_iter()
-                    .map(|k| (k.label().to_string(), Cmd::AddModel(k)))
+                items: std::iter::once((tr!("paper.kind").to_string(), Cmd::AddPaper))
+                    .chain(
+                        DiagramKind::ALL
+                            .into_iter()
+                            .map(|k| (k.label().to_string(), Cmd::AddModel(k))),
+                    )
                     .collect(),
             });
         }

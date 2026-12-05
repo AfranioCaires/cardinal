@@ -57,6 +57,8 @@ mod kinds;
 /// Pieces of diagram the user saved to reuse in any document.
 mod library;
 mod panels;
+/// The editor of papers: pages laid out by Typst, the block being written and the paper's properties.
+mod paper;
 mod render;
 mod shell;
 mod store;

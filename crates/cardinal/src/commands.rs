@@ -104,6 +104,8 @@ pub enum Cmd {
     Delete,
     Recover,
     AddModel(DiagramKind),
+    /// Adds a blank paper to the project and opens it.
+    AddPaper,
     SwitchModel(cardinal_core::project::ModelId),
     RemoveModel,
     Organize,
@@ -168,6 +170,7 @@ impl Workspace {
             Cmd::InsertPicture => self.pick_pictures(cx),
             Cmd::Open => self.open_dialog(cx),
             Cmd::AddModel(k) => self.add_model(k, cx),
+            Cmd::AddPaper => self.add_paper(cx),
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
             Cmd::OpenRecent(path) => self.open_path(&path, cx),
@@ -216,6 +219,9 @@ impl Workspace {
             Cmd::NewView => self.add_view_from_selection(cx),
             Cmd::View(id) => self.set_view(id, cx),
             Cmd::RemoveView => self.remove_active_view(window, cx),
+            Cmd::ExportPng | Cmd::ExportSvg | Cmd::ExportPdf if self.paper_is_open() => {
+                self.export_paper_pdf(cx)
+            }
             Cmd::ExportPng => self.open_export(true, window, cx),
             Cmd::ExportSvg => self.open_export(false, window, cx),
             Cmd::ExportPdf => self.export_pdf(cx),

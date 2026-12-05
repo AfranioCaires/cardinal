@@ -84,12 +84,20 @@ impl Workspace {
             .unwrap_or(DEFAULT_W)
     }
 
-    /// The panel actually shown: the selected [`Side`] if it fits the active diagram kind, else the inspector.
+    /// The panels the rail offers for what the editor shows: a paper's, or those of the active diagram's kind.
+    fn side_panels(&self) -> Vec<Side> {
+        if self.paper_is_open() {
+            return Side::PAPER.to_vec();
+        }
+        self.doc()
+            .map_or(DiagramKind::Conceptual, |d| d.diagram.kind)
+            .side_panels()
+            .collect()
+    }
+
+    /// The panel actually shown: the selected [`Side`] if it fits what the editor shows, else the inspector.
     pub fn shown_side(&self) -> Side {
-        let kind = self
-            .doc()
-            .map_or(DiagramKind::Conceptual, |d| d.diagram.kind);
-        if kind.side_panels().any(|panel| panel == self.side) {
+        if self.side_panels().contains(&self.side) {
             self.side
         } else {
             Side::Inspector
@@ -216,9 +224,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let kind = self
-            .doc()
-            .map_or(DiagramKind::Conceptual, |d| d.diagram.kind);
+        let panels = self.side_panels();
+        let paper = self.paper_is_open();
         let shown = self.shown_side();
         let header = div()
             .h(px(36.0))
@@ -254,7 +261,7 @@ impl Workspace {
             .py(px(4.0))
             .border_l_1()
             .border_color(tokens.hairline)
-            .children(kind.side_panels().map(|side| {
+            .children(panels.into_iter().map(|side| {
                 Button::new(SharedString::from(format!("side-{side:?}")))
                     .ghost()
                     .with_size(Size::Size(px(20.0)))
@@ -273,6 +280,8 @@ impl Workspace {
                     }))
             }));
         let body = match shown {
+            Side::Inspector if paper => self.render_paper_props(tokens, window, cx),
+            Side::Text if paper => self.render_paper_markup(tokens, window, cx),
             Side::Inspector => self.render_inspector(tokens, window, cx).into_any_element(),
             Side::Check => self.render_check(tokens, cx).into_any_element(),
             Side::Sql => self.render_sql(tokens, cx).into_any_element(),

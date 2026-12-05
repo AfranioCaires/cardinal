@@ -330,7 +330,7 @@ pub(crate) fn svg_in(
 
 /// The machine's fonts, scanned once per run.
 // Scanning opens every font file on the machine, and the export preview renders again on every option change.
-fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
+pub(crate) fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
     static FONTS: std::sync::OnceLock<std::sync::Arc<resvg::usvg::fontdb::Database>> =
         std::sync::OnceLock::new();
     FONTS

@@ -17,8 +17,17 @@ use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
 impl Workspace {
-    /// Makes `id` the active model; does nothing if it is already active or unknown.
+    /// Makes `id` the active model, or opens it when it names a paper; does nothing if it is already shown or
+    /// unknown.
     pub fn switch_model(&mut self, id: &ModelId, cx: &mut Context<Self>) {
+        if self
+            .doc()
+            .is_some_and(|d| d.project_ref().paper(id).is_some())
+        {
+            self.open_paper(id, cx);
+            return;
+        }
+        self.paper_commit(cx);
         if let Some(doc) = self.doc_mut() {
             if doc.switch_model(id) {
                 self.after_switch(cx);
@@ -41,6 +50,10 @@ impl Workspace {
     /// Asks for confirmation, then removes the active model.
     /// Refuses to remove the last model; the dialog warns when other models were derived from this one.
     pub fn remove_active_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            self.remove_open_paper(window, cx);
+            return;
+        }
         let Some(doc) = self.doc() else { return };
         if doc.models().len() < 2 {
             self.say(tr!("shell.model_last"), Tone::Info);
@@ -86,13 +99,23 @@ impl Workspace {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
-        let models = doc.models();
+        let mut models: Vec<(ModelId, &'static str, String)> = doc
+            .models()
+            .into_iter()
+            .map(|(id, kind, name)| (id, (crate::kinds::ui(kind).chip)(), name))
+            .collect();
+        models.extend(
+            doc.papers()
+                .into_iter()
+                .map(|(id, name)| (id, tr!("shell.chip.paper"), name)),
+        );
         let several = models.len() > 1;
-        if !several && self.views().is_empty() {
+        let paper_open = doc.active_paper.is_some();
+        if !several && (paper_open || self.views().is_empty()) {
             return div().into_any_element();
         }
         let models = if several { models } else { Vec::new() };
-        let active = doc.active_model.clone();
+        let active = doc.open_item().clone();
         let linked: Vec<ModelId> = doc
             .project_ref()
             .links
@@ -111,7 +134,7 @@ impl Workspace {
                     this.switch_model(&id.clone(), cx);
                 }
             }))
-            .children(models.into_iter().map(|(id, kind, name)| {
+            .children(models.into_iter().map(|(id, chip, name)| {
                 let is_active = id == active;
                 let is_linked = linked.contains(&id);
                 Tab::new().aria_label(name.clone()).child(
@@ -128,7 +151,7 @@ impl Workspace {
                                 } else {
                                     tokens.text_faint
                                 })
-                                .child((crate::kinds::ui(kind).chip)()),
+                                .child(chip),
                         )
                         .child(
                             div()
@@ -184,6 +207,9 @@ impl Workspace {
                     })),
             )
         });
+        if paper_open {
+            return bar.into_any_element();
+        }
         bar.child(self.render_views(tokens, cx)).into_any_element()
     }
 }

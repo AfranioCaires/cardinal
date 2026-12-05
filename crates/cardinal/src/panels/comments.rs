@@ -52,18 +52,25 @@ impl Workspace {
         let author = self.sign_comment(cx);
         let reply_to = self.panes.reply_to.take();
         let Some(doc) = self.doc_mut() else { return };
+        let on_paper = doc.active_paper.is_some();
         let element = match reply_to {
             Some(_) => None,
+            None if on_paper => None,
             None => (doc.selection.len() == 1).then(|| doc.selection[0]),
         };
-        let model = doc.active_model.clone();
+        let model = doc.open_item().clone();
+        let block = self
+            .paper
+            .selected
+            .filter(|_| on_paper && reply_to.is_none());
+        let Some(doc) = self.doc_mut() else { return };
         doc.edit_project(|project| {
             let id = project.next_comment_id();
             project.comments.push(Comment {
                 id,
                 model,
                 element,
-                block: None,
+                block,
                 author,
                 text,
                 created: rfc3339(now_secs()),
@@ -150,12 +157,13 @@ impl Workspace {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
-        let focus = (doc.selection.len() == 1).then(|| doc.selection[0]);
+        let focus =
+            (doc.selection.len() == 1 && doc.active_paper.is_none()).then(|| doc.selection[0]);
         let all: Vec<&Comment> = doc
             .project_ref()
             .comments
             .iter()
-            .filter(|c| c.model == doc.active_model)
+            .filter(|c| &c.model == doc.open_item())
             .collect();
         let threads: Vec<&Comment> = all
             .iter()

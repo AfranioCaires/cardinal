@@ -91,6 +91,7 @@ impl Workspace {
 
     /// Renders the start screen: template categories on the left, templates and recent files on the right.
     pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        self.paper_covers(cx);
         div()
             .flex_1()
             .min_h(px(0.0))

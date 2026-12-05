@@ -179,10 +179,19 @@ impl Workspace {
         }
         if let Some(doc) = doc {
             for (id, kind, name) in doc.models() {
-                if id != doc.active_model {
+                if id != doc.active_model || doc.active_paper.is_some() {
                     add_noted(
                         &tr!("palette.go_to_model", name = name),
                         (crate::kinds::ui(kind).chip)(),
+                        Cmd::SwitchModel(id),
+                    );
+                }
+            }
+            for (id, name) in doc.papers() {
+                if Some(&id) != doc.active_paper.as_ref() {
+                    add_noted(
+                        &tr!("palette.go_to_model", name = name),
+                        tr!("shell.chip.paper"),
                         Cmd::SwitchModel(id),
                     );
                 }
@@ -208,7 +217,16 @@ impl Workspace {
                     Cmd::AddModel(diagram_kind),
                 );
             }
-            if doc.models().len() > 1 {
+            add!(
+                &tr!(
+                    "palette.add_kind_to_project",
+                    kind = in_sentence(tr!("paper.kind"))
+                ),
+                Cmd::AddPaper,
+            );
+            if doc.active_paper.is_some() {
+                add!(tr!("palette.remove_paper"), Cmd::RemoveModel);
+            } else if doc.models().len() > 1 {
                 add!(tr!("palette.remove_model"), Cmd::RemoveModel);
             }
         }

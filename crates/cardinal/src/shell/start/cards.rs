@@ -18,6 +18,10 @@ const TILE_H: f32 = 44.0;
 /// Height of a template card's cover.
 const COVER_H: f32 = 116.0;
 
+/// Width of a document card; its cover keeps the A4 proportion.
+const PAPER_W: f32 = 160.0;
+const PAPER_H: f32 = PAPER_W * 297.0 / 210.0;
+
 /// A titled block of the start screen.
 fn block(title: &'static str, body: impl IntoElement) -> AnyElement {
     div()
@@ -143,10 +147,84 @@ impl Workspace {
         if !cards.is_empty() {
             out.push(block(tr!("start.templates"), grid(cards)));
         }
+        if filter.is_none() {
+            out.push(block(
+                tr!("start.documents"),
+                grid(self.paper_cards(tokens, cx)),
+            ));
+        }
         if filter.is_none() && !self.my_templates.is_empty() {
             out.push(self.mine_block(tokens, cx));
         }
         out
+    }
+
+    /// One card per bundled document template in the content language, each opening a new document made from it.
+    fn paper_cards(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let language = cardinal_i18n::language().to_string();
+        cardinal_paper::builtin_templates(&language)
+            .into_iter()
+            .filter_map(Result::ok)
+            .map(|template| {
+                let cover = self
+                    .paper
+                    .covers
+                    .images
+                    .get(&(language.clone(), template.slug.clone()))
+                    .cloned();
+                let slug = template.slug.clone();
+                ui::plain_button(SharedString::from(format!("paper-template-{slug}")))
+                    .w(px(PAPER_W))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(8.0))
+                    .tooltip(template.description.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx)))
+                    .child(
+                        div()
+                            .w(px(PAPER_W))
+                            .h(px(PAPER_H))
+                            .rounded(px(6.0))
+                            .overflow_hidden()
+                            .bg(gpui::white())
+                            .border_1()
+                            .border_color(tokens.hairline)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(match cover {
+                                Some(image) => gpui::img(gpui::ImageSource::Render(image))
+                                    .size_full()
+                                    .object_fit(gpui::ObjectFit::Cover)
+                                    .into_any_element(),
+                                None => ui::icon(
+                                    gpui_kit_assets::IconName::Plus,
+                                    tokens.text_muted,
+                                    20.0,
+                                )
+                                .into_any_element(),
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .child(SharedString::from(template.title.clone())),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(px(11.5))
+                            .text_color(tokens.text_muted)
+                            .truncate()
+                            .child(SharedString::from(template.description)),
+                    )
+                    .into_any_element()
+            })
+            .collect()
     }
 
     /// The user's templates, each card opening its template; a right click asks to remove it.

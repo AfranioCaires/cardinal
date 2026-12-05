@@ -1,0 +1,332 @@
+//! Laying out the open paper with Typst and rasterizing its pages, off the main thread, a short while after the
+//! last change. A page whose SVG did not change keeps its picture.
+
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+use std::time::Duration;
+
+use cardinal_core::paper::BlockId;
+use cardinal_core::project::ModelId;
+use cardinal_paper::{BlockMark, Date, Markup};
+use gpui::{Context, RenderImage, Task, Window};
+
+use crate::workspace::Workspace;
+
+/// How long typing must pause before the pages are laid out again.
+const SETTLE: Duration = Duration::from_millis(250);
+/// Most device pixels per point a page is drawn at; finer adds memory and no sharpness on screen.
+const MAX_SCALE: f32 = 2.5;
+/// Pixels per point the template covers on the start screen are drawn at.
+const COVER_SCALE: f32 = 0.5;
+
+/// One laid-out page: its size in points and its picture.
+pub(crate) struct Page {
+    pub w: f32,
+    pub h: f32,
+    hash: u64,
+    pub image: Option<Arc<RenderImage>>,
+}
+
+/// The pages of one revision of one paper.
+pub(crate) struct Layout {
+    pub doc: u64,
+    pub paper: ModelId,
+    pub rev: u64,
+    /// Device pixels per point the pictures were drawn at.
+    scale: f32,
+    pub pages: Vec<Page>,
+    marks: Vec<BlockMark>,
+    /// Right and bottom margins, in points.
+    margins: (f32, f32),
+    /// Why the paper could not be laid out, when it could not.
+    pub error: Option<String>,
+}
+
+/// Where a block sits on its page, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BlockRect {
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Layout {
+    /// The block starting closest above `y` on page `page`, or the last one started on an earlier page.
+    pub fn block_at(&self, page: usize, y: f32) -> Option<BlockId> {
+        self.marks
+            .iter()
+            .rev()
+            .find(|m| m.page < page || (m.page == page && m.y <= y + 2.0))
+            .or_else(|| self.marks.iter().find(|m| m.page == page))
+            .map(|m| m.block)
+    }
+
+    /// The area of block `block`: from its marker to the next block's, or to the bottom margin of its page.
+    pub fn block_rect(&self, block: BlockId) -> Option<BlockRect> {
+        let at = self.marks.iter().position(|m| m.block == block)?;
+        let mark = self.marks.get(at)?;
+        let page = self.pages.get(mark.page)?;
+        let (right, bottom) = self.margins;
+        let bottom = page.h - bottom;
+        let end = self
+            .marks
+            .get(at + 1)
+            .filter(|next| next.page == mark.page)
+            .map_or(bottom, |next| next.y);
+        Some(BlockRect {
+            page: mark.page,
+            x: mark.x,
+            y: mark.y,
+            w: (page.w - right - mark.x).max(24.0),
+            h: (end - mark.y).max(12.0),
+        })
+    }
+
+    /// The page block `block` starts on.
+    pub fn page_of(&self, block: BlockId) -> Option<usize> {
+        self.marks.iter().find(|m| m.block == block).map(|m| m.page)
+    }
+}
+
+/// The layout being made, and which revision it is for.
+#[derive(Default)]
+pub(crate) struct Pending {
+    key: Option<(u64, ModelId, u64, u32)>,
+    _task: Option<Task<()>>,
+}
+
+/// What the background work hands back.
+struct Laid {
+    pages: Vec<Page>,
+    marks: Vec<BlockMark>,
+    error: Option<String>,
+}
+
+fn hash_of(text: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Draws SVG `text` at `scale` pixels per unit.
+pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
+    let options = resvg::usvg::Options {
+        fontdb: crate::render::export::system_fonts(),
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_str(text, &options).ok()?;
+    let size = tree.size();
+    let (w, h) = (
+        (size.width() * scale).ceil() as u32,
+        (size.height() * scale).ceil() as u32,
+    );
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    let mut data = Vec::with_capacity(pixmap.data().len());
+    for pixel in pixmap.pixels() {
+        let color = pixel.demultiply();
+        data.extend([color.red(), color.green(), color.blue(), color.alpha()]);
+    }
+    let buffer = image::RgbaImage::from_raw(pixmap.width(), pixmap.height(), data)?;
+    Some(crate::render::picture::gpui_image(buffer))
+}
+
+/// Compiles `markup` and draws its pages at `scale`, reusing the pictures in `reuse` by the hash of their SVG.
+fn lay_out(markup: Markup, today: Date, scale: f32, reuse: HashMap<u64, Arc<RenderImage>>) -> Laid {
+    let pages = match cardinal_paper::compile(&markup, today) {
+        Ok(pages) => pages,
+        Err(error) => {
+            return Laid {
+                pages: Vec::new(),
+                marks: Vec::new(),
+                error: Some(error.to_string()),
+            }
+        }
+    };
+    let drawn = (0..pages.len())
+        .filter_map(|i| {
+            let svg = pages.svg(i)?;
+            let (w, h) = pages.page_size(i)?;
+            let hash = hash_of(&svg);
+            let image = reuse.get(&hash).cloned().or_else(|| rasterize(&svg, scale));
+            Some(Page { w, h, hash, image })
+        })
+        .collect();
+    Laid {
+        pages: drawn,
+        marks: pages.block_marks(),
+        error: None,
+    }
+}
+
+/// The covers of the bundled templates for the start screen, by language and slug.
+#[derive(Default)]
+pub(crate) struct Covers {
+    pub images: HashMap<(String, String), Arc<RenderImage>>,
+    started: Option<String>,
+    _task: Option<Task<()>>,
+}
+
+impl Workspace {
+    /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. The
+    /// first layout of a paper starts at once; later ones wait for typing to settle.
+    pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.active_paper.clone() else {
+            return;
+        };
+        let key = (doc.id, paper.clone(), doc.rev, (scale * 100.0) as u32);
+        if self.paper.pending.key.as_ref() == Some(&key) {
+            return;
+        }
+        let current = self.paper.layout.as_ref().is_some_and(|l| {
+            l.doc == key.0 && l.paper == key.1 && l.rev == key.2 && l.scale == scale
+        });
+        if current {
+            return;
+        }
+        let fresh = !self
+            .paper
+            .layout
+            .as_ref()
+            .is_some_and(|l| l.doc == key.0 && l.paper == key.1);
+        let doc_id = doc.id;
+        let task = cx.spawn(async move |this, cx| {
+            if !fresh {
+                cx.background_executor().timer(SETTLE).await;
+            }
+            let Some(entity) = this.upgrade() else { return };
+            let job = entity.update(cx, |this, _| {
+                let doc = this.docs.iter().find(|d| d.id == doc_id)?;
+                let project = doc.project();
+                let markup = super::markup(project.paper(&paper)?, &project)?;
+                let reuse: HashMap<u64, Arc<RenderImage>> = this
+                    .paper
+                    .layout
+                    .as_ref()
+                    .filter(|l| l.scale == scale)
+                    .map(|l| {
+                        l.pages
+                            .iter()
+                            .filter_map(|p| Some((p.hash, p.image.clone()?)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Some((markup, reuse, doc.rev))
+            });
+            let Some((markup, reuse, rev)) = job else {
+                return;
+            };
+            let today = super::today();
+            let laid = cx
+                .background_executor()
+                .spawn(async move { lay_out(markup, today, scale, reuse) })
+                .await;
+            entity.update(cx, |this, cx| {
+                let layout = Layout {
+                    doc: doc_id,
+                    paper,
+                    rev,
+                    scale,
+                    pages: laid.pages,
+                    marks: laid.marks,
+                    margins: (0.0, 0.0),
+                    error: laid.error,
+                };
+                this.paper_laid_out(layout, cx);
+            });
+        });
+        self.paper.pending = Pending {
+            key: Some(key),
+            _task: Some(task),
+        };
+    }
+
+    /// Takes a new layout, freeing the pictures of pages that changed.
+    fn paper_laid_out(&mut self, mut layout: Layout, cx: &mut Context<Self>) {
+        if let Some(aesthetic) = self
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(super::aesthetic_of)
+        {
+            const POINTS_PER_MM: f32 = 72.0 / 25.4;
+            layout.margins = (
+                aesthetic.page.margin_right * POINTS_PER_MM,
+                aesthetic.page.margin_bottom * POINTS_PER_MM,
+            );
+        }
+        if layout.error.is_some() {
+            if let Some(old) = self.paper.layout.as_mut() {
+                old.error = layout.error;
+                cx.notify();
+                return;
+            }
+        }
+        let kept: Vec<_> = layout
+            .pages
+            .iter()
+            .filter_map(|p| p.image.as_ref().map(|i| i.id))
+            .collect();
+        if let Some(old) = self.paper.layout.take() {
+            for image in old.pages.into_iter().filter_map(|p| p.image) {
+                if !kept.contains(&image.id) {
+                    cx.drop_image(image, None);
+                }
+            }
+        }
+        self.paper.layout = Some(layout);
+        cx.notify();
+    }
+
+    /// Draws the cover of every bundled template in the content language once, for the start screen.
+    pub(crate) fn paper_covers(&mut self, cx: &mut Context<Self>) {
+        let language = cardinal_i18n::language().to_string();
+        if self.paper.covers.started.as_deref() == Some(language.as_str()) {
+            return;
+        }
+        self.paper.covers.started = Some(language.clone());
+        let jobs: Vec<(String, Markup)> = cardinal_paper::builtin_templates(&language)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|t| t.slug != super::BLANK_TEMPLATE)
+            .filter_map(|t| {
+                let project = cardinal_core::project::Project::new(t.title.clone());
+                let paper = t.paper(ModelId("m1".into()), t.title.clone());
+                Some((t.slug, super::markup(&paper, &project)?))
+            })
+            .collect();
+        let task = cx.spawn(async move |this, cx| {
+            let today = super::today();
+            let drawn = cx
+                .background_executor()
+                .spawn(async move {
+                    jobs.into_iter()
+                        .filter_map(|(slug, markup)| {
+                            let pages = cardinal_paper::compile(&markup, today).ok()?;
+                            Some((slug, rasterize(&pages.svg(0)?, COVER_SCALE)?))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                for (slug, image) in drawn {
+                    this.paper
+                        .covers
+                        .images
+                        .insert((language.clone(), slug), image);
+                }
+                cx.notify();
+            });
+        });
+        self.paper.covers._task = Some(task);
+    }
+}

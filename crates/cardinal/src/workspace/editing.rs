@@ -31,7 +31,7 @@ mod pictures;
 mod rotate;
 /// Copying one element's look onto others.
 pub(crate) mod style_clip;
-pub(crate) use pictures::is_picture_path;
+pub(crate) use pictures::{is_picture_path, picture_extensions};
 
 /// Fits the whole diagram into a `w` by `h` pixel viewport by setting the document's zoom and offset.
 pub fn fit(doc: &mut Document, w: f32, h: f32) {
@@ -88,6 +88,7 @@ impl Workspace {
 
     /// Undoes (or, with `redo`, redoes) one step and reports its label in the status bar.
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        self.paper_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
         let undone = if redo { doc.redo() } else { doc.undo() };
         match undone {

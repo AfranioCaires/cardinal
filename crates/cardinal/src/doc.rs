@@ -6,8 +6,12 @@
 //! outgoing model's history, selection and viewport so each model keeps its own
 //! undo stack.
 //!
-//! Every mutation must go through [`Document::edit`], [`Document::edit_coalesced`]
-//! or [`Document::edit_project`] so that history is recorded and `rev` advances;
+//! A project may also hold papers (documents). Opening one sets [`Document::active_paper`]; the active model stays
+//! where it was underneath, so closing the paper returns to it. A project of papers only has a placeholder diagram
+//! that is not in the project.
+//!
+//! Every mutation must go through [`Document::edit`], [`Document::edit_coalesced`],
+//! [`Document::edit_paper`] or [`Document::edit_project`] so that history is recorded and `rev` advances;
 //! the autosave and the dirty marker depend on that counter.
 
 use std::collections::HashMap;
@@ -19,6 +23,7 @@ use cardinal_core::history::History;
 #[cfg(any(test, target_family = "wasm"))]
 use cardinal_core::merge::Conflict;
 use cardinal_core::merge::{merge3, merge3_preferring, MergeError, Prefer};
+use cardinal_core::paper::Paper;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
 
@@ -106,6 +111,10 @@ pub struct Document {
     /// Conflicts of the last merge with the file, until the user chooses a side or saves.
     pub conflicts: Option<DiskConflicts>,
     parked: HashMap<ModelId, Parked>,
+    /// The paper open in the editor in place of the active model, if any.
+    pub active_paper: Option<ModelId>,
+    /// Undo history of each paper edited since the document opened.
+    paper_histories: HashMap<ModelId, History<Paper>>,
 }
 
 impl Document {
@@ -114,15 +123,22 @@ impl Document {
         Self::from_project(id, Project::single(diagram))
     }
 
-    /// Creates a document from a project, activating its first model.
+    /// Creates a document from a project, activating its first model, or its first paper when it has no model.
     ///
-    /// An empty project gets a blank conceptual model so there is always an active diagram.
+    /// An empty project gets a blank conceptual model so there is always something open.
     pub fn from_project(id: u64, mut project: Project) -> Self {
-        if project.models.is_empty() {
+        if project.models.is_empty() && project.papers.is_empty() {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
         }
-        let first = &project.models[0];
-        let (active_model, diagram) = (first.id.clone(), first.diagram.clone());
+        let (active_model, diagram) = match project.models.first() {
+            Some(first) => (first.id.clone(), first.diagram.clone()),
+            None => (ModelId::default(), placeholder(&project)),
+        };
+        let active_paper = project
+            .models
+            .is_empty()
+            .then(|| project.papers.first().map(|p| p.id.clone()))
+            .flatten();
         Self {
             id,
             base: project.clone(),
@@ -150,6 +166,8 @@ impl Document {
             write_back: WriteBack::default(),
             conflicts: None,
             parked: HashMap::new(),
+            active_paper,
+            paper_histories: HashMap::new(),
         }
     }
 
@@ -219,13 +237,18 @@ impl Document {
     }
 
     /// Makes `id` the active model, parking the current model's state and restoring the target's if it was parked.
+    /// An open paper is closed.
     ///
-    /// Returns `false` and does nothing when `id` is already active or unknown. A model
+    /// Returns `false` and does nothing when `id` is already active and no paper is open, or unknown. A model
     /// never shown before starts with an empty selection and requests a fit.
     pub fn switch_model(&mut self, id: &ModelId) -> bool {
-        if *id == self.active_model || self.project.model(id).is_none() {
+        if self.project.model(id).is_none() {
             return false;
         }
+        if *id == self.active_model {
+            return self.active_paper.take().is_some();
+        }
+        self.active_paper = None;
         let cur = self.active_model.clone();
         if let Some(model) = self.project.model_mut(&cur) {
             model.diagram =
@@ -273,6 +296,126 @@ impl Document {
         self.switch_model(&id);
         self.touch();
         id
+    }
+
+    /// The papers of the project as (id, name), in project order.
+    pub fn papers(&self) -> Vec<(ModelId, String)> {
+        self.project
+            .papers
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect()
+    }
+
+    /// The paper open in the editor, if any.
+    pub fn paper(&self) -> Option<&Paper> {
+        self.project.paper(self.active_paper.as_ref()?)
+    }
+
+    /// The model or paper the editor shows: comments and the side panels follow it.
+    pub fn open_item(&self) -> &ModelId {
+        self.active_paper.as_ref().unwrap_or(&self.active_model)
+    }
+
+    /// Opens paper `id` in the editor. Returns `false` when it is unknown or already open.
+    pub fn open_paper(&mut self, id: &ModelId) -> bool {
+        if self.project.paper(id).is_none() || self.active_paper.as_ref() == Some(id) {
+            return false;
+        }
+        self.active_paper = Some(id.clone());
+        self.last_edit = None;
+        true
+    }
+
+    /// Adds `paper` to the project under a fresh id, opens it and returns the id.
+    pub fn add_paper(&mut self, mut paper: Paper) -> ModelId {
+        let id = self.project.next_model_id();
+        paper.id = id.clone();
+        self.project.papers.push(paper);
+        self.active_paper = Some(id.clone());
+        self.touch();
+        id
+    }
+
+    /// Removes paper `id` with its comments and history. Refuses, returning `false`, when it is the last thing in the
+    /// project. When it was open, the editor goes back to the active model, or to another paper in a project of
+    /// papers only.
+    pub fn remove_paper(&mut self, id: &ModelId) -> bool {
+        if self.project.paper(id).is_none()
+            || self.project.models.len() + self.project.papers.len() < 2
+        {
+            return false;
+        }
+        self.project.remove_paper(id);
+        self.paper_histories.remove(id);
+        if self.active_paper.as_ref() == Some(id) {
+            self.active_paper = self
+                .project
+                .models
+                .is_empty()
+                .then(|| self.project.papers.first().map(|p| p.id.clone()))
+                .flatten();
+        }
+        self.touch();
+        true
+    }
+
+    /// Records `label` as an undo step of the open paper, applies `change` to it and marks the document changed.
+    /// Returns what `change` returned, or `None` when no paper is open or the document is read-only.
+    pub fn edit_paper<R>(
+        &mut self,
+        label: &str,
+        change: impl FnOnce(&mut Paper) -> R,
+    ) -> Option<R> {
+        let before = self.paper()?.clone();
+        let result = self.paper_live(change)?;
+        self.record_paper(label, before);
+        Some(result)
+    }
+
+    /// Applies `change` to the open paper without an undo step, for typing whose step [`Document::record_paper`]
+    /// takes once the block is left.
+    pub fn paper_live<R>(&mut self, change: impl FnOnce(&mut Paper) -> R) -> Option<R> {
+        if self.read_only {
+            return None;
+        }
+        let id = self.active_paper.clone()?;
+        let result = change(self.project.paper_mut(&id)?);
+        self.touch();
+        self.last_edit = None;
+        Some(result)
+    }
+
+    /// Records `before`, the open paper as it was before edits made with [`Document::paper_live`], as one undo
+    /// step named `label`. Does nothing when the paper did not change.
+    pub fn record_paper(&mut self, label: &str, before: Paper) {
+        let Some(id) = self.active_paper.clone() else {
+            return;
+        };
+        if self.project.paper(&id) == Some(&before) {
+            return;
+        }
+        self.paper_histories
+            .entry(id)
+            .or_insert_with(|| History::new(UNDO_DEPTH))
+            .record_owned(label, before);
+    }
+
+    /// Undoes (or, with `redo`, redoes) one step of the open paper and returns its label.
+    fn paper_history(&mut self, redo: bool) -> Option<String> {
+        let id = self.active_paper.clone()?;
+        let history = self.paper_histories.get_mut(&id)?;
+        let paper = self.project.paper_mut(&id)?;
+        let label = if redo {
+            history.redo(paper)
+        } else {
+            history.undo(paper)
+        };
+        if label.is_some() {
+            self.touch();
+            self.last_edit = None;
+        }
+        label
     }
 
     /// Replaces the diagram of model `id`, recording one undo step named `label` in that model's own history.
@@ -385,8 +528,19 @@ impl Document {
     }
 
     fn replace_content(&mut self, label: &str, mut project: Project, dirty: bool) {
-        if project.models.is_empty() {
+        if project.models.is_empty() && project.papers.is_empty() {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
+        }
+        self.paper_histories.clear();
+        if self
+            .active_paper
+            .as_ref()
+            .is_some_and(|id| project.paper(id).is_none())
+        {
+            self.active_paper = None;
+        }
+        if project.models.is_empty() && self.active_paper.is_none() {
+            self.active_paper = project.papers.first().map(|p| p.id.clone());
         }
         self.parked.retain(|id, _| project.model(id).is_some());
         for parked in self.parked.values_mut() {
@@ -401,9 +555,15 @@ impl Document {
                 self.selection.retain(|id| diagram.get(*id).is_some());
             }
             None => {
-                if let Some(first) = project.models.first() {
-                    self.active_model = first.id.clone();
-                    self.diagram = first.diagram.clone();
+                match project.models.first() {
+                    Some(first) => {
+                        self.active_model = first.id.clone();
+                        self.diagram = first.diagram.clone();
+                    }
+                    None => {
+                        self.active_model = ModelId::default();
+                        self.diagram = placeholder(&project);
+                    }
                 }
                 self.history = History::new(UNDO_DEPTH);
                 self.selection.clear();
@@ -452,12 +612,14 @@ impl Document {
             .or(self.source.as_ref())
             .and_then(|p| p.file_stem())
             .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| {
-                if self.project.models.len() > 1 {
-                    self.project.name.clone()
-                } else {
-                    self.diagram.name.clone()
-                }
+            .unwrap_or_else(|| match self.project.models.len() {
+                0 => self
+                    .project
+                    .papers
+                    .first()
+                    .map_or_else(|| self.project.name.clone(), |p| p.name.clone()),
+                1 if self.project.papers.is_empty() => self.diagram.name.clone(),
+                _ => self.project.name.clone(),
             })
     }
 
@@ -515,10 +677,14 @@ impl Document {
         self.rev += 1;
     }
 
-    /// Reverts the last step and returns its label, or `None` when there is nothing to undo.
+    /// Reverts the last step of the open paper or the active diagram and returns its label, or `None` when there is
+    /// nothing to undo.
     ///
     /// Selection entries and the selected field that no longer exist afterwards are dropped.
     pub fn undo(&mut self) -> Option<String> {
+        if self.active_paper.is_some() {
+            return self.paper_history(false);
+        }
         let label = self.history.undo(&mut self.diagram);
         if label.is_some() {
             self.after_history();
@@ -528,6 +694,9 @@ impl Document {
 
     /// Reapplies the last undone step and returns its label, or `None` when there is nothing to redo.
     pub fn redo(&mut self) -> Option<String> {
+        if self.active_paper.is_some() {
+            return self.paper_history(true);
+        }
         let label = self.history.redo(&mut self.diagram);
         if label.is_some() {
             self.after_history();
@@ -556,6 +725,11 @@ impl Document {
         self.field = None;
         self.last_edit = None;
     }
+}
+
+/// The diagram a project of papers only keeps active: blank, named after the project, and not part of it.
+fn placeholder(project: &Project) -> Diagram {
+    Diagram::new(DiagramKind::Conceptual, project.name.clone())
 }
 
 #[cfg(test)]

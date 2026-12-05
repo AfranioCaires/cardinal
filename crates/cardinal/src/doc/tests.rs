@@ -190,3 +190,72 @@ fn the_user_can_still_take_the_agent_side_after_the_notice() {
     assert_eq!(text_of(&doc, 3), Some("C-agent"));
     assert!(!doc.dirty);
 }
+
+fn paper_project() -> Project {
+    let mut project = Project::new("Notas");
+    let id = project.add_paper("Notas");
+    if let Some(paper) = project.paper_mut(&id) {
+        paper.push(cardinal_core::paper::BlockKind::paragraph("um"));
+    }
+    project
+}
+
+#[test]
+fn a_project_of_papers_only_opens_its_first_paper_without_adding_a_model() {
+    let doc = Document::from_project(1, paper_project());
+    assert!(doc.project().models.is_empty());
+    assert_eq!(doc.paper().map(|p| p.name.as_str()), Some("Notas"));
+    assert_eq!(doc.title(), "Notas");
+}
+
+#[test]
+fn undo_steps_back_through_the_open_paper_and_not_the_diagram() {
+    let mut doc = opened();
+    doc.edit("rename", |d| d.elements[0].text = "A2".into());
+    doc.add_paper(Paper::new(ModelId::default(), "doc"));
+    doc.edit_paper("add", |paper| {
+        paper.push(cardinal_core::paper::BlockKind::paragraph("x"))
+    });
+    assert_eq!(doc.paper().map(|p| p.blocks.len()), Some(1));
+
+    assert_eq!(doc.undo().as_deref(), Some("add"));
+    assert_eq!(doc.paper().map(|p| p.blocks.len()), Some(0));
+    assert_eq!(doc.diagram.elements[0].text, "A2");
+    assert_eq!(doc.undo(), None);
+    assert_eq!(doc.redo().as_deref(), Some("add"));
+    assert_eq!(doc.paper().map(|p| p.blocks.len()), Some(1));
+}
+
+#[test]
+fn typing_in_a_paper_becomes_one_step_when_recorded() {
+    let mut doc = Document::from_project(1, paper_project());
+    let before = doc.paper().unwrap().clone();
+    let block = before.blocks[0].id;
+    for text in ["um ", "um d", "um dois"] {
+        doc.paper_live(|paper| cardinal_core::paper::edit::set_text(paper, block, text));
+    }
+    doc.record_paper("type", before);
+    assert_eq!(doc.undo().as_deref(), Some("type"));
+    assert_eq!(doc.paper().unwrap().blocks[0].kind.text(), Some("um"));
+}
+
+#[test]
+fn switching_to_the_active_model_closes_the_open_paper() {
+    let mut doc = opened();
+    let model = doc.active_model.clone();
+    let paper = doc.add_paper(Paper::new(ModelId::default(), "doc"));
+    assert_eq!(doc.active_paper.as_ref(), Some(&paper));
+    assert!(doc.switch_model(&model));
+    assert!(doc.active_paper.is_none());
+    assert!(!doc.switch_model(&model));
+}
+
+#[test]
+fn the_last_item_of_a_project_cannot_be_removed() {
+    let mut doc = Document::from_project(1, paper_project());
+    let only = doc.active_paper.clone().unwrap();
+    assert!(!doc.remove_paper(&only));
+    let second = doc.add_paper(Paper::new(ModelId::default(), "two"));
+    assert!(doc.remove_paper(&second));
+    assert_eq!(doc.active_paper.as_ref(), Some(&only));
+}

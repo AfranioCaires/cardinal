@@ -81,7 +81,7 @@ pub(crate) fn count_summary(diagram: &Diagram) -> Vec<(String, usize)> {
 }
 
 /// A labelled form row: small caption above the control, in the kit's form field.
-pub(super) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElement {
+pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElement {
     let caption = SharedString::from(label.to_string());
     let color = tokens.text_muted;
     field()

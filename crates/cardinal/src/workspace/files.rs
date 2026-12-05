@@ -49,6 +49,7 @@ impl Workspace {
         self.home_tab = false;
         self.gallery_open = false;
         self.commit_text(cx);
+        self.paper_commit(cx);
         self.sprout_menu = None;
         self.format_pop = None;
         self.export_dialog = None;

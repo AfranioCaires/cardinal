@@ -57,8 +57,8 @@ keymap! {
     Save => Cmd::Save, [("ctrl-s", "Workspace")];
     SaveAs => Cmd::SaveAs, [("ctrl-shift-s", "Workspace")];
     CloseTab => Cmd::Close, [("ctrl-w", "Workspace")];
-    Undo => Cmd::Undo, [("ctrl-z", "Canvas")];
-    Redo => Cmd::Redo, [("ctrl-y", "Canvas"), ("ctrl-shift-z", "Canvas")];
+    Undo => Cmd::Undo, [("ctrl-z", "Canvas"), ("ctrl-z", "Paper")];
+    Redo => Cmd::Redo, [("ctrl-y", "Canvas"), ("ctrl-shift-z", "Canvas"), ("ctrl-y", "Paper"), ("ctrl-shift-z", "Paper")];
     CopySel => Cmd::Copy, [("ctrl-c", "Canvas")];
     CutSel => Cmd::Cut, [("ctrl-x", "Canvas")];
     // Workspace-wide so a schema can be pasted on the start screen; text fields keep their own Ctrl+V (deeper contexts win).

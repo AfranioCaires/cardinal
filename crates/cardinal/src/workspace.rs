@@ -254,6 +254,8 @@ pub struct Workspace {
     pub menu_locked: Option<cardinal_core::ElementId>,
     pub theme: Theme,
     pub panes: crate::panels::side::Panes,
+    /// The paper editor's text box, layout and menus.
+    pub paper: crate::paper::PaperState,
     /// Number of autosaved documents found at startup and not yet recovered.
     pub recovered: usize,
     /// What the start screen lists: every kind, the recent files or one category.
@@ -299,7 +301,11 @@ impl Render for Workspace {
             && !self.docs.is_empty()
         {
             self.focus_canvas_pending = false;
-            self.canvas_focus.focus(window, cx);
+            if self.paper_is_open() {
+                self.paper.focus.focus(window, cx);
+            } else {
+                self.canvas_focus.focus(window, cx);
+            }
         }
         self.inspector
             .sync(self.active.and_then(|i| self.docs.get(i)), window, cx);
@@ -308,6 +314,19 @@ impl Render for Workspace {
             Screen::Compare => self.render_compare(&tokens, window, cx).into_any_element(),
             Screen::Start => self.render_start(&tokens, cx).into_any_element(),
             Screen::Editor => {
+                let paper = self.paper_is_open();
+                let main = if paper {
+                    self.render_paper(&tokens, window, cx)
+                } else {
+                    div()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .relative()
+                        .flex()
+                        .child(self.render_canvas(&tokens, window, cx))
+                        .children(self.render_find(&tokens, cx))
+                        .into_any_element()
+                };
                 let canvas = div()
                     .flex_1()
                     .min_w(px(0.0))
@@ -315,23 +334,17 @@ impl Render for Workspace {
                     .flex()
                     .flex_col()
                     .child(self.render_model_bar(&tokens, cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h(px(0.0))
-                            .relative()
-                            .flex()
-                            .child(self.render_canvas(&tokens, window, cx))
-                            .children(self.render_find(&tokens, cx)),
-                    )
+                    .child(main)
                     .into_any_element();
                 div()
                     .relative()
                     .flex()
                     .flex_1()
                     .min_h(px(0.0))
-                    .child(self.render_rail(&tokens, cx))
-                    .children(self.render_drawer(&tokens, cx))
+                    .when(!paper, |area| {
+                        area.child(self.render_rail(&tokens, cx))
+                            .children(self.render_drawer(&tokens, cx))
+                    })
                     .children(self.render_side(canvas, &tokens, window, cx))
                     .into_any_element()
             }
@@ -429,6 +442,7 @@ impl Workspace {
         let theme = Theme { appearance, tokens };
         let inspector = Inspector::new(window, cx);
         let panes = crate::panels::side::Panes::new(window, cx);
+        let paper = crate::paper::PaperState::new(window, cx);
         let mut ws = Self {
             docs: Vec::new(),
             active: None,
@@ -497,6 +511,7 @@ impl Workspace {
             sql_migration: false,
             sql_problems_open: None,
             panes,
+            paper,
             recovered: io::recoverable().len(),
             start_tab: Default::default(),
             last_autosave: None,

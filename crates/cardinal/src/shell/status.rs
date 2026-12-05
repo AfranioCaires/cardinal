@@ -19,6 +19,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let doc = self.doc();
+        let paper = doc.and_then(|d| d.paper());
         let mut left = div()
             .flex()
             .items_center()
@@ -31,7 +32,10 @@ impl Workspace {
                     .flex_none()
                     .whitespace_nowrap()
                     .text_color(tokens.text_muted)
-                    .child(SharedString::from(doc.diagram.kind.label().to_string())),
+                    .child(SharedString::from(match paper {
+                        Some(_) => tr!("paper.kind").to_string(),
+                        None => doc.diagram.kind.label().to_string(),
+                    })),
             );
             if let Some(import_origin) = &doc.imported {
                 left = left.child(
@@ -75,7 +79,7 @@ impl Workspace {
                 None if count > 1 => Some(tr!("shell.selected_n", n = count)),
                 None => None,
             };
-            if let Some(label) = label {
+            if let Some(label) = label.filter(|_| paper.is_none()) {
                 left = left.child(
                     div()
                         .min_w(px(0.0))
@@ -137,7 +141,32 @@ impl Workspace {
                 );
         }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
-        if let Some(doc) = doc {
+        if let Some(paper) = paper {
+            let layout = self.current_layout();
+            let pages = layout.map_or(0, |l| l.pages.len());
+            let page = self
+                .paper
+                .selected
+                .zip(layout)
+                .and_then(|(block, layout)| layout.page_of(block))
+                .map_or(1, |page| page + 1)
+                .min(pages.max(1));
+            right = right
+                .when(pages > 0, |row| {
+                    row.child(SharedString::from(tr!(
+                        "paper.page_of",
+                        page = page,
+                        pages = pages
+                    )))
+                })
+                .child(SharedString::from(tr_n!("paper.words", paper.word_count())))
+                .child(
+                    div()
+                        .font_family(theme::MONO_FONT)
+                        .text_color(tokens.text)
+                        .child(format!("{:.0}%", crate::paper::ZOOM_PERCENT)),
+                );
+        } else if let Some(doc) = doc {
             if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {
                 let secs = at.elapsed().as_secs();
                 right = right.child(
