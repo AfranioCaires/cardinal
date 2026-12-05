@@ -11,8 +11,38 @@ use markdown::ParseOptions;
 
 use crate::PaperError;
 
-/// Bundled templates: language, slug and Markdown source.
+/// Bundled templates: language, slug and Markdown source. Every language has the same slugs.
 const BUILTIN: &[(&str, &str, &str)] = &[
+    (
+        "en",
+        "em-branco",
+        include_str!("../templates/kinds/en/em-branco.md"),
+    ),
+    (
+        "en",
+        "documento-de-arquitetura",
+        include_str!("../templates/kinds/en/documento-de-arquitetura.md"),
+    ),
+    (
+        "es",
+        "em-branco",
+        include_str!("../templates/kinds/es/em-branco.md"),
+    ),
+    (
+        "es",
+        "documento-de-arquitetura",
+        include_str!("../templates/kinds/es/documento-de-arquitetura.md"),
+    ),
+    (
+        "it",
+        "em-branco",
+        include_str!("../templates/kinds/it/em-branco.md"),
+    ),
+    (
+        "it",
+        "documento-de-arquitetura",
+        include_str!("../templates/kinds/it/documento-de-arquitetura.md"),
+    ),
     (
         "pt-BR",
         "em-branco",
@@ -25,6 +55,9 @@ const BUILTIN: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The language whose templates stand in for a language that has none.
+const FALLBACK: &str = "en";
+
 /// A document skeleton: what the gallery shows and the blocks a new paper starts with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Template {
@@ -36,8 +69,13 @@ pub struct Template {
     pub blocks: Vec<BlockKind>,
 }
 
-/// The bundled templates for `language`, in gallery order.
+/// The bundled templates for `language`, or English ones when it has none, in gallery order.
 pub fn builtin_templates(language: &str) -> Vec<Result<Template, PaperError>> {
+    let language = if BUILTIN.iter().any(|(lang, _, _)| *lang == language) {
+        language
+    } else {
+        FALLBACK
+    };
     BUILTIN
         .iter()
         .filter(|(lang, _, _)| *lang == language)
@@ -289,6 +327,28 @@ mod tests {
         assert!(matches!(&template.blocks[7], BlockKind::Quote { .. }));
         assert_eq!(template.blocks[8], BlockKind::Divider);
         assert!(matches!(&template.blocks[9], BlockKind::Table { rows } if rows.len() == 2));
+    }
+
+    #[test]
+    fn every_language_offers_the_same_templates_and_others_fall_back_to_english() {
+        let slugs = |language: &str| -> Vec<String> {
+            builtin_templates(language)
+                .into_iter()
+                .map(|t| t.unwrap().slug)
+                .collect()
+        };
+        for language in ["es", "it", "pt-BR"] {
+            assert_eq!(slugs(language), slugs("en"), "{language}");
+        }
+        let english: Vec<_> = builtin_templates("en")
+            .into_iter()
+            .map(Result::unwrap)
+            .collect();
+        let unknown: Vec<_> = builtin_templates("xx")
+            .into_iter()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(unknown, english);
     }
 
     #[test]

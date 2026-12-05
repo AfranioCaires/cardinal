@@ -68,7 +68,10 @@ fn architecture() -> (Project, ModelId) {
 #[test]
 fn every_template_compiles_to_a_pdf_in_under_a_second() {
     let project = Project::new("p");
-    for template in builtin_templates("pt-BR") {
+    let every = ["en", "es", "it", "pt-BR"]
+        .into_iter()
+        .flat_map(builtin_templates);
+    for template in every {
         let template = template.unwrap();
         let paper = template.paper(ModelId("m1".into()), &template.title);
         let start = Instant::now();
@@ -156,6 +159,40 @@ fn user_text_with_typst_syntax_stays_text() {
     assert!(
         text.matches(&expected).count() >= 3,
         "the text came out as {text}"
+    );
+}
+
+#[test]
+fn every_block_reports_where_it_starts_in_reading_order() {
+    let (project, id) = architecture();
+    let paper = project.paper(&id).unwrap();
+    let pages = compile(&markup(paper, &project), TODAY).unwrap();
+    let marks = pages.block_marks();
+    let order: Vec<_> = marks.iter().map(|m| m.block).collect();
+    let expected: Vec<_> = paper.blocks.iter().map(|b| b.id).collect();
+    assert_eq!(order, expected);
+    assert!(
+        marks.iter().all(|m| m.page >= 1),
+        "nothing starts on the cover"
+    );
+    let (width, height) = pages.page_size(1).unwrap();
+    assert!((width - 595.3).abs() < 1.0 && (height - 841.9).abs() < 1.0);
+    for mark in &marks {
+        assert!(
+            mark.x > 0.0 && mark.x < width && mark.y > 0.0 && mark.y < height,
+            "{mark:?}"
+        );
+    }
+    let introduction = paper
+        .blocks
+        .iter()
+        .position(
+            |b| matches!(&b.kind, BlockKind::Heading { text, .. } if text.text == "Introdução"),
+        )
+        .unwrap();
+    assert!(
+        marks[introduction].page > marks[0].page,
+        "the page break moves the introduction on"
     );
 }
 

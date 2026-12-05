@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::model::{Mark, RichText, Span};
 
-use super::{Block, BlockId, BlockKind, Paper};
+use super::{Align, Block, BlockId, BlockKind, Paper};
 
 /// Inserts `text` at byte `at` of block `block`; the typed text takes the look of the character before it.
 pub fn insert_text(paper: &mut Paper, block: BlockId, at: usize, text: &str) -> bool {
@@ -20,6 +20,27 @@ pub fn insert_text(paper: &mut Paper, block: BlockId, at: usize, text: &str) -> 
     }
     let new = format!("{}{text}{}", &old[..at], &old[at..]);
     kind.set_text(&new);
+    true
+}
+
+/// Replaces the whole text of block `block` with `text`, keeping the styles of the parts that did not change.
+pub fn set_text(paper: &mut Paper, block: BlockId, text: &str) -> bool {
+    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+        return false;
+    };
+    if !kind.is_text() {
+        return false;
+    }
+    kind.set_text(text);
+    true
+}
+
+/// Aligns the content of block `block`.
+pub fn set_align(paper: &mut Paper, block: BlockId, align: Align) -> bool {
+    let Some(target) = paper.block_mut(block) else {
+        return false;
+    };
+    target.align = align;
     true
 }
 
@@ -353,6 +374,28 @@ mod tests {
         );
         set_kind(&mut paper, id, BlockKind::Divider);
         assert_eq!(paper.blocks[0].kind, BlockKind::Divider);
+    }
+
+    #[test]
+    fn setting_the_text_keeps_the_styles_of_the_unchanged_start() {
+        let (mut paper, id) = paper_with(BlockKind::paragraph("bold rest"));
+        mark(&mut paper, id, 0..4, Mark::Set(Flag::Bold, true));
+        assert!(set_text(&mut paper, id, "bold rest, longer"));
+        let rich = paper.block(id).unwrap().kind.rich().unwrap();
+        assert_eq!(rich.text, "bold rest, longer");
+        assert!(rich.has(0..4, Flag::Bold, false));
+        let (mut paper, divider) = paper_with(BlockKind::Divider);
+        assert!(!set_text(&mut paper, divider, "x"));
+    }
+
+    #[test]
+    fn aligning_changes_only_the_named_block() {
+        let (mut paper, first) = paper_with(BlockKind::paragraph("a"));
+        let second = paper.push(BlockKind::paragraph("b"));
+        assert!(set_align(&mut paper, second, Align::Center));
+        assert_eq!(paper.block(first).unwrap().align, Align::Start);
+        assert_eq!(paper.block(second).unwrap().align, Align::Center);
+        assert!(!set_align(&mut paper, BlockId(99), Align::End));
     }
 
     #[test]

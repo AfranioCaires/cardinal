@@ -16,18 +16,33 @@ pub use template::{builtin_templates, Template};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use cardinal_core::paper::BlockId;
 use typst::diag::{FileError, FileResult, SourceDiagnostic};
-use typst::foundations::{Bytes, Datetime, Duration};
+use typst::foundations::{Bytes, Datetime, Duration, Label, Selector, Value};
+use typst::introspection::{Introspector, MetadataElem};
 use typst::layout::{Frame, FrameItem};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
-use typst::utils::LazyHash;
+use typst::utils::{LazyHash, PicoStr};
 use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 use typst_svg::SvgOptions;
 
 const MAIN_PATH: &str = "/main.typ";
+
+/// The label of the markers [`to_typst`] puts at the start of every block.
+pub(crate) const BLOCK_LABEL: &str = "cardinal-block";
+
+/// Where a block starts on the laid-out pages, in points from the page's top left corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockMark {
+    pub block: BlockId,
+    /// The page, counted from 0.
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+}
 
 /// The fonts every document can use, by the family names the aesthetics give.
 const FONTS: &[&[u8]] = &[
@@ -195,6 +210,39 @@ impl Pages {
             walk(&page.frame, &mut out);
         }
         out
+    }
+
+    /// Width and height of page `index`, in points.
+    pub fn page_size(&self, index: usize) -> Option<(f32, f32)> {
+        let size = self.document.pages().get(index)?.frame.size();
+        Some((size.x.to_pt() as f32, size.y.to_pt() as f32))
+    }
+
+    /// Where each block starts, in reading order. A block that lays out nothing, such as an empty table, may be
+    /// missing.
+    pub fn block_marks(&self) -> Vec<BlockMark> {
+        let Some(label) = Label::new(PicoStr::intern(BLOCK_LABEL)) else {
+            return Vec::new();
+        };
+        let introspector = self.document.introspector();
+        let mut marks: Vec<BlockMark> = introspector
+            .query(&Selector::Label(label))
+            .iter()
+            .filter_map(|content| {
+                let Value::Int(id) = content.to_packed::<MetadataElem>()?.value else {
+                    return None;
+                };
+                let position = introspector.position(content.location()?)?;
+                Some(BlockMark {
+                    block: BlockId(u32::try_from(id).ok()?),
+                    page: position.page.get() - 1,
+                    x: position.point.x.to_pt() as f32,
+                    y: position.point.y.to_pt() as f32,
+                })
+            })
+            .collect();
+        marks.sort_by(|a, b| a.page.cmp(&b.page).then(a.y.total_cmp(&b.y)));
+        marks
     }
 
     /// Page `index` as an SVG document.

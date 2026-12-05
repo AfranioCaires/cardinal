@@ -104,6 +104,44 @@ impl Paper {
         self.blocks.iter().position(|b| b.id == id)
     }
 
+    /// Words a reader sees in the text of headings, paragraphs, list items, quotes and table cells; code is left out.
+    /// A word is a run without white space that holds a letter or a digit, so a lone dash is not one.
+    pub fn word_count(&self) -> usize {
+        fn words(text: &str) -> usize {
+            text.split_whitespace()
+                .filter(|word| word.chars().any(char::is_alphanumeric))
+                .count()
+        }
+        self.blocks
+            .iter()
+            .map(|block| match &block.kind {
+                BlockKind::Table { rows } => {
+                    rows.iter().flatten().map(|cell| words(&cell.text)).sum()
+                }
+                kind => kind.rich().map_or(0, |rich| words(&rich.text)),
+            })
+            .sum()
+    }
+
+    /// The number block `block` takes in its caption, "Diagrama N": diagram blocks are counted in reading order,
+    /// skipping those that link to nothing or to a removed model, which show a placeholder instead.
+    pub fn diagram_number(&self, project: &Project, block: BlockId) -> Option<usize> {
+        let mut number = 0;
+        for current in &self.blocks {
+            let BlockKind::Diagram { model, .. } = &current.kind else {
+                continue;
+            };
+            let shown = !model.0.is_empty() && matches!(linked(project, model), Linked::Found(_));
+            if shown {
+                number += 1;
+            }
+            if current.id == block {
+                return shown.then_some(number);
+            }
+        }
+        None
+    }
+
     /// The models the diagram blocks link to, in reading order, repeated when linked twice.
     pub fn linked_models(&self) -> impl Iterator<Item = &ModelId> {
         self.blocks.iter().filter_map(|b| match &b.kind {
@@ -129,7 +167,7 @@ pub fn linked<'a>(project: &'a Project, model: &ModelId) -> Linked<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Diagram, DiagramKind};
+    use crate::model::{Diagram, DiagramKind, RichText};
 
     #[test]
     fn papers_and_models_share_one_id_space() {
@@ -160,6 +198,49 @@ mod tests {
         let paper = project.paper(&paper_id).unwrap();
         assert_eq!(paper.linked_models().collect::<Vec<_>>(), vec![&model]);
         assert_eq!(linked(&project, &model), Linked::Missing);
+    }
+
+    #[test]
+    fn diagrams_are_numbered_in_reading_order_skipping_empty_and_removed_links() {
+        let mut project = Project::new("p");
+        let kept = project.add_model(Diagram::new(DiagramKind::C4, "Contexto"));
+        let gone = project.add_model(Diagram::new(DiagramKind::C4, "Antigo"));
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        let diagram = |model: &ModelId| BlockKind::Diagram {
+            model: model.clone(),
+            width: 1.0,
+        };
+        let empty = paper.push(diagram(&ModelId::default()));
+        let removed = paper.push(diagram(&gone));
+        let first = paper.push(diagram(&kept));
+        let text = paper.push(BlockKind::paragraph("x"));
+        let second = paper.push(diagram(&kept));
+        project.remove_model(&gone);
+
+        assert_eq!(paper.diagram_number(&project, empty), None);
+        assert_eq!(paper.diagram_number(&project, removed), None);
+        assert_eq!(paper.diagram_number(&project, first), Some(1));
+        assert_eq!(paper.diagram_number(&project, text), None);
+        assert_eq!(paper.diagram_number(&project, second), Some(2));
+    }
+
+    #[test]
+    fn word_count_reads_text_and_table_cells_but_not_code_or_lone_marks() {
+        let mut paper = Paper::new(ModelId("m1".into()), "doc");
+        paper.push(BlockKind::heading(1, "Visão geral"));
+        paper.push(BlockKind::paragraph("Um texto — com três palavras e mais"));
+        paper.push(BlockKind::Code {
+            lang: String::new(),
+            text: "let x = 1;".into(),
+        });
+        paper.push(BlockKind::Table {
+            rows: vec![vec![
+                RichText::new("Papel"),
+                RichText::new("Dono do produto"),
+            ]],
+        });
+        paper.push(BlockKind::Divider);
+        assert_eq!(paper.word_count(), 2 + 7 + 4);
     }
 
     #[test]

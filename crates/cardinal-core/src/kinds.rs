@@ -335,6 +335,9 @@ impl SidePanel {
         SidePanel::Text,
     ];
 
+    /// The panels a paper offers, in rail order: its properties, comments and markup.
+    pub const PAPER: [SidePanel; 3] = [SidePanel::Inspector, SidePanel::Comments, SidePanel::Text];
+
     /// Whether the panel only applies to conceptual and logical models.
     fn is_analysis(self) -> bool {
         matches!(self, SidePanel::Sql | SidePanel::Check)
@@ -363,6 +366,15 @@ mod tests {
     fn check_is_shown_for_a_logical_model_and_the_rail_order_is_fixed() {
         let panels: Vec<_> = DiagramKind::Logical.side_panels().collect();
         assert_eq!(panels, SidePanel::ALL);
+    }
+
+    #[test]
+    fn a_paper_offers_properties_comments_and_text_only() {
+        assert_eq!(
+            SidePanel::PAPER,
+            [SidePanel::Inspector, SidePanel::Comments, SidePanel::Text]
+        );
+        assert!(!SidePanel::PAPER.iter().any(|panel| panel.is_analysis()));
     }
 
     #[test]

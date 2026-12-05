@@ -161,7 +161,7 @@ impl Writer<'_> {
             Align::End => format!("#align(end)[{body}]"),
             Align::Justify => format!("#[#set par(justify: true)\n{body}]"),
         };
-        self.line(&body);
+        self.line(&format!("{}{body}", mark(block)));
     }
 
     fn list(&mut self, items: &[&Block]) {
@@ -182,6 +182,7 @@ impl Writer<'_> {
             } else {
                 rich(rich_text)
             };
+            let content = format!("{}{content}", mark(item));
             text.push_str(&format!("{indent}{marker} {content}\n"));
         }
         self.out.push_str(&text);
@@ -224,6 +225,11 @@ impl Writer<'_> {
         );
         figure(&path, width, &caption)
     }
+}
+
+/// A marker that records where `block` starts, read back by [`crate::Pages::block_marks`].
+fn mark(block: &Block) -> String {
+    format!("#metadata({})<{}>", block.id.0, crate::BLOCK_LABEL)
 }
 
 fn figure(path: &str, width: f32, caption: &str) -> String {
