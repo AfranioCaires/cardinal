@@ -27,6 +27,7 @@ pub trait Format: Send + Sync {
     /// `project` in this format, or `None` when the format is only opened. `active` is the model on screen, for
     /// formats that hold a single diagram.
     fn write(&self, project: &Project, active: &Diagram) -> Option<Result<Vec<u8>, String>> {
+        // Formats that are only opened have nothing to write.
         let _ = (project, active);
         None
     }

@@ -159,20 +159,20 @@ impl Workspace {
                 width: 1.25 / zoom,
                 dash: None,
             });
-            if split {
-                over.push(Prim::Ellipse {
+            over.push(if split {
+                Prim::Ellipse {
                     r: rect,
                     fill: Some(tokens.sheet),
                     stroke,
-                });
+                }
             } else {
-                over.push(Prim::Rect {
+                Prim::Rect {
                     r: rect,
                     fill: Some(tokens.selection),
                     stroke,
                     radius: 1.0 / zoom,
-                });
-            }
+                }
+            });
         }
         for (start, point) in &self.guides {
             over.push(Prim::Path {

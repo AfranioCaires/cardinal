@@ -165,77 +165,75 @@ impl Workspace {
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
-                match hit {
-                    Some(target) => {
-                        let id = doc.diagram.pick_target(target.id(), &[]);
-                        // A press inside a group that is already selected keeps it, so the group can be dragged;
-                        // releasing without moving then selects the next level in.
-                        let inside = doc
-                            .diagram
-                            .owner_path(target.id())
-                            .iter()
-                            .skip(1)
-                            .any(|p| doc.selection.contains(p));
-                        let mut then_pick = None;
-                        if shift || ctrl {
-                            if doc.selection.contains(&id) {
-                                doc.selection.retain(|x| *x != id);
-                            } else {
-                                doc.selection.push(id);
-                            }
-                            doc.field = None;
-                        } else if inside {
-                            then_pick = Some(doc.diagram.pick_target(target.id(), &doc.selection));
-                        } else {
-                            if !doc.selection.contains(&id) {
-                                doc.select(vec![id]);
-                            }
-                            doc.field = match target {
-                                Hit::Field(table, i) if table == id => Some((table, i)),
-                                _ => None,
-                            };
-                        }
+                let Some(target) = hit else {
+                    if ev.click_count >= 2 && doc.diagram.kind.spec().free_lines {
+                        self.write_text_at(point, window, cx);
+                        return;
+                    }
+                    if !(shift || ctrl) {
+                        doc.select(Vec::new());
                         self.inspector.invalidate();
-                        if ev.click_count >= 2 && self.drill_down(id, cx) {
-                            cx.notify();
-                            return;
-                        }
-                        let on_field = self.doc().is_some_and(|d| d.field.is_some());
-                        if ev.click_count >= 2 && !on_field && self.edit_text_of(id, window, cx) {
-                            return;
-                        }
-                        if ev.click_count >= 2 && self.start_crop(id, cx) {
-                            return;
-                        }
-                        if ev.click_count >= 2 {
-                            self.reveal_properties(cx);
-                            self.inspector.focus_name_next(window, cx);
-                            cx.notify();
-                            return;
-                        }
-                        self.drag = Drag::Move {
-                            start: point,
-                            moved: Point::new(0.0, 0.0),
-                            recorded: false,
-                            then_pick,
-                        };
                     }
-                    None => {
-                        if ev.click_count >= 2 && doc.diagram.kind.spec().free_lines {
-                            self.write_text_at(point, window, cx);
-                            return;
-                        }
-                        if !(shift || ctrl) {
-                            doc.select(Vec::new());
-                            self.inspector.invalidate();
-                        }
-                        self.drag = Drag::Band {
-                            start: point,
-                            cur: point,
-                            add: shift || ctrl,
-                        };
+                    self.drag = Drag::Band {
+                        start: point,
+                        cur: point,
+                        add: shift || ctrl,
+                    };
+                    cx.notify();
+                    return;
+                };
+                let id = doc.diagram.pick_target(target.id(), &[]);
+                // A press inside a group that is already selected keeps it, so the group can be dragged;
+                // releasing without moving then selects the next level in.
+                let inside = doc
+                    .diagram
+                    .owner_path(target.id())
+                    .iter()
+                    .skip(1)
+                    .any(|p| doc.selection.contains(p));
+                let mut then_pick = None;
+                if shift || ctrl {
+                    if doc.selection.contains(&id) {
+                        doc.selection.retain(|x| *x != id);
+                    } else {
+                        doc.selection.push(id);
                     }
+                    doc.field = None;
+                } else if inside {
+                    then_pick = Some(doc.diagram.pick_target(target.id(), &doc.selection));
+                } else {
+                    if !doc.selection.contains(&id) {
+                        doc.select(vec![id]);
+                    }
+                    doc.field = match target {
+                        Hit::Field(table, i) if table == id => Some((table, i)),
+                        _ => None,
+                    };
                 }
+                self.inspector.invalidate();
+                if ev.click_count >= 2 && self.drill_down(id, cx) {
+                    cx.notify();
+                    return;
+                }
+                let on_field = self.doc().is_some_and(|d| d.field.is_some());
+                if ev.click_count >= 2 && !on_field && self.edit_text_of(id, window, cx) {
+                    return;
+                }
+                if ev.click_count >= 2 && self.start_crop(id, cx) {
+                    return;
+                }
+                if ev.click_count >= 2 {
+                    self.reveal_properties(cx);
+                    self.inspector.focus_name_next(window, cx);
+                    cx.notify();
+                    return;
+                }
+                self.drag = Drag::Move {
+                    start: point,
+                    moved: Point::new(0.0, 0.0),
+                    recorded: false,
+                    then_pick,
+                };
             }
             Tool::Comment => {
                 self.place_pin(point, window, cx);

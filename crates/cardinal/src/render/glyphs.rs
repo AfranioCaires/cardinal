@@ -741,6 +741,7 @@ mod tests {
                 Rect::new(0.0, 0.0, shape.size.0, shape.size.1),
             ] {
                 assert!(!parts(shape.glyph, bounds).is_empty(), "{}", shape.id);
+                // Only checks that it does not panic.
                 let _ = label_rect(shape.glyph, bounds);
             }
         }

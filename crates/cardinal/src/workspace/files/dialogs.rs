@@ -19,6 +19,7 @@ impl Workspace {
     ) {
         #[cfg(target_family = "wasm")]
         {
+            // A browser download has no dialog to title or filter.
             let _ = (title, filter, exts);
             let name = suggested
                 .file_name()

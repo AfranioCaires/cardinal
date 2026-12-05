@@ -22,21 +22,12 @@ pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rg
     let base = Point::new(tip.x - ux * length, tip.y - uy * length);
     let left = Point::new(base.x - uy * w, base.y + ux * w);
     let right = Point::new(base.x + uy * w, base.y - ux * w);
-    if open {
-        cx.out.push(Prim::Path {
-            pts: vec![left, tip, right],
-            closed: false,
-            fill: None,
-            stroke: cx.stroke(color),
-        });
-    } else {
-        cx.out.push(Prim::Path {
-            pts: vec![left, tip, right],
-            closed: true,
-            fill: Some(color),
-            stroke: cx.stroke(color),
-        });
-    }
+    cx.out.push(Prim::Path {
+        pts: vec![left, tip, right],
+        closed: !open,
+        fill: (!open).then_some(color),
+        stroke: cx.stroke(color),
+    });
 }
 
 /// Appends the polyline of a link and its arrowheads. Lines with fewer than two route points are skipped.

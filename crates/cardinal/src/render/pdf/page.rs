@@ -38,13 +38,14 @@ impl Page {
     /// Draws `source` in `rect`: a service icon in the largest square centered in it, an image stretched over it.
     pub(super) fn image(&mut self, rect: &Rect, source: images::Source) {
         let square = matches!(source, images::Source::Icon(_));
-        let index = match self.images.iter().position(|i| *i == source) {
-            Some(index) => index,
-            None => {
+        let index = self
+            .images
+            .iter()
+            .position(|i| *i == source)
+            .unwrap_or_else(|| {
                 self.images.push(source);
                 self.images.len() - 1
-            }
-        };
+            });
         let side = rect.w.min(rect.h);
         let (w, h) = [(rect.w, rect.h), (side, side)][square as usize];
         let (x, y) = (rect.x + (rect.w - w) / 2.0, rect.y + (rect.h - h) / 2.0);

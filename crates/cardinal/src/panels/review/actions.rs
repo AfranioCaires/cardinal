@@ -64,41 +64,38 @@ impl Workspace {
         };
         self.active = Some(i);
         let doc = &mut self.docs[i];
-        match review.sync {
-            Some(st) => {
-                let count = st.plan.changes.len();
-                let conflicts = st.plan.conflicts();
-                let mut link = st.plan.link.clone();
-                link.choices = review.opts.choices.iter().map(|(k, v)| (*k, *v)).collect();
-                doc.replace_model(&st.target, tr!("review.edit_sync"), st.plan.result);
-                doc.edit_project(|project| {
-                    if let Some(model_link) = project.link_to_mut(&st.target) {
-                        *model_link = link;
-                    }
-                });
-                doc.switch_model(&st.target);
-                let msg = match (count, conflicts) {
-                    (0, _) => tr!("review.sync_up_to_date").to_string(),
-                    (count, 0) => tr!("review.synced", n = count),
-                    (count, c) => tr!("review.synced_conflicts", n = count, conflicts = c),
-                };
-                self.say(msg, Tone::Ok);
-            }
-            None => {
-                let tables = review
-                    .conv
-                    .logical
-                    .elements
-                    .iter()
-                    .filter(|e| e.table().is_some())
-                    .count();
-                let mut logical = review.conv.logical.clone();
-                logical.name = tr!("review.logical_name", name = review.source.name);
-                let to = doc.add_model(logical);
-                let link = sync::link_new(review.model.clone(), to, &review.conv, &review.opts);
-                doc.edit_project(|p| p.links.push(link));
-                self.say(tr!("review.created", tables = tables), Tone::Ok);
-            }
+        if let Some(st) = review.sync {
+            let count = st.plan.changes.len();
+            let conflicts = st.plan.conflicts();
+            let mut link = st.plan.link.clone();
+            link.choices = review.opts.choices.iter().map(|(k, v)| (*k, *v)).collect();
+            doc.replace_model(&st.target, tr!("review.edit_sync"), st.plan.result);
+            doc.edit_project(|project| {
+                if let Some(model_link) = project.link_to_mut(&st.target) {
+                    *model_link = link;
+                }
+            });
+            doc.switch_model(&st.target);
+            let msg = match (count, conflicts) {
+                (0, _) => tr!("review.sync_up_to_date").to_string(),
+                (count, 0) => tr!("review.synced", n = count),
+                (count, c) => tr!("review.synced_conflicts", n = count, conflicts = c),
+            };
+            self.say(msg, Tone::Ok);
+        } else {
+            let tables = review
+                .conv
+                .logical
+                .elements
+                .iter()
+                .filter(|e| e.table().is_some())
+                .count();
+            let mut logical = review.conv.logical.clone();
+            logical.name = tr!("review.logical_name", name = review.source.name);
+            let to = doc.add_model(logical);
+            let link = sync::link_new(review.model.clone(), to, &review.conv, &review.opts);
+            doc.edit_project(|p| p.links.push(link));
+            self.say(tr!("review.created", tables = tables), Tone::Ok);
         }
         self.after_switch(cx);
     }

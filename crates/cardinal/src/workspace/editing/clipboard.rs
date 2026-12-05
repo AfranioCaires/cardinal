@@ -65,13 +65,12 @@ impl Workspace {
                         this.insert_pictures(vec![image], None, cx);
                         return;
                     }
-                    match text.or_else(|| this.clipboard_cache.clone()) {
-                        Some(text) => this.paste_text(text, offset, cx),
-                        None => {
-                            this.say(tr!("workspace.clipboard_empty"), Tone::Info);
-                            cx.notify();
-                        }
-                    }
+                    let Some(text) = text.or_else(|| this.clipboard_cache.clone()) else {
+                        this.say(tr!("workspace.clipboard_empty"), Tone::Info);
+                        cx.notify();
+                        return;
+                    };
+                    this.paste_text(text, offset, cx);
                 });
             }
         })
@@ -108,21 +107,18 @@ impl Workspace {
                 );
                 return;
             }
-            match super::imports::sniff_schema(&text) {
-                Some(kind) => {
-                    self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx)
-                }
-                None => {
-                    self.say(tr!("workspace.clipboard_nothing"), Tone::Info);
-                    cx.notify();
-                }
-            }
+            let Some(kind) = super::imports::sniff_schema(&text) else {
+                self.say(tr!("workspace.clipboard_nothing"), Tone::Info);
+                cx.notify();
+                return;
+            };
+            self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx);
             return;
         };
-        let Ok(els) = serde_json::from_str::<Vec<cardinal_core::Element>>(json) else {
+        let Ok(elements) = serde_json::from_str::<Vec<cardinal_core::Element>>(json) else {
             return;
         };
-        self.paste_elements(els, offset, cx);
+        self.paste_elements(elements, offset, cx);
     }
 
     /// Adds draw.io clipboard content: into the open diagram as elements, or as a new document when none is open.

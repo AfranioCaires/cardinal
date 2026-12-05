@@ -82,16 +82,13 @@ fn percent_decode(text: &str) -> String {
             .then(|| text.get(i + 1..i + 3))
             .flatten()
             .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match hex {
-            Some(byte) => {
-                out.push(byte);
-                i += 3;
-            }
-            None => {
-                out.push(bytes[i]);
-                i += 1;
-            }
+        if let Some(byte) = hex {
+            out.push(byte);
+            i += 3;
+            continue;
         }
+        out.push(bytes[i]);
+        i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
 }
@@ -207,16 +204,13 @@ fn xml_unescape(escaped: &str) -> String {
             };
             char::from_u32(code)
         };
-        match named.or_else(numeric) {
-            Some(character) => {
-                out.push(character);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
+        let Some(character) = named.or_else(numeric) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        out.push(character);
+        rest = &rest[end + 1..];
     }
     out.push_str(rest);
     out

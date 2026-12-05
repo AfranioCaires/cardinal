@@ -133,32 +133,29 @@ impl Workspace {
         };
         let mut probe = doc.diagram.clone();
         let def = shape.and_then(|i| cardinal_core::shapes::SHAPES.get(i as usize));
-        let id = match def {
-            Some(def) => {
-                let id = edit::create_shape(&mut probe, def, src.bounds.center());
-                let size = probe.get(id).map_or(def.size, |e| (e.bounds.w, e.bounds.h));
-                let spot = free_spot(&probe, from, src.bounds, size, side);
-                if let Some(element) = probe.get_mut(id) {
-                    element.bounds = spot;
-                    element.layer = src.layer;
-                }
-                if probe.kind == DiagramKind::Document {
-                    edit::add_field(&mut probe, id, true, false);
-                }
-                id
+        let id = if let Some(def) = def {
+            let id = edit::create_shape(&mut probe, def, src.bounds.center());
+            let size = probe.get(id).map_or(def.size, |e| (e.bounds.w, e.bounds.h));
+            let spot = free_spot(&probe, from, src.bounds, size, side);
+            if let Some(element) = probe.get_mut(id) {
+                element.bounds = spot;
+                element.layer = src.layer;
             }
-            None => {
-                let spot = free_spot(&probe, from, src.bounds, (src.bounds.w, src.bounds.h), side);
-                let Some(id) = edit::blank_copy(&mut probe, from, spot) else {
-                    return;
-                };
-                // A shape drawn in draw.io keeps its look, which lives in the cell's style.
-                let style = cardinal_drawio::keys::STYLE;
-                if let (Some(text), Some(element)) = (src.extra.get(style), probe.get_mut(id)) {
-                    element.extra.insert(style.into(), text.clone());
-                }
-                id
+            if probe.kind == DiagramKind::Document {
+                edit::add_field(&mut probe, id, true, false);
             }
+            id
+        } else {
+            let spot = free_spot(&probe, from, src.bounds, (src.bounds.w, src.bounds.h), side);
+            let Some(id) = edit::blank_copy(&mut probe, from, spot) else {
+                return;
+            };
+            // A shape drawn in draw.io keeps its look, which lives in the cell's style.
+            let style = cardinal_drawio::keys::STYLE;
+            if let (Some(text), Some(element)) = (src.extra.get(style), probe.get_mut(id)) {
+                element.extra.insert(style.into(), text.clone());
+            }
+            id
         };
         let linked = edit::connect(&mut probe, from, id);
         if let Err(msg) = &linked {

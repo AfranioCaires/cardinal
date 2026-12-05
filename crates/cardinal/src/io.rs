@@ -781,6 +781,7 @@ pub fn reveal(path: &Path) {
     if let Some(dir) = path.parent() {
         std::process::Command::new("xdg-open").arg(dir).spawn().ok();
     }
+    // The browser has no folder to reveal.
     #[cfg(target_family = "wasm")]
     let _ = path;
 }

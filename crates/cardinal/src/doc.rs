@@ -273,20 +273,17 @@ impl Document {
         self.field = None;
         self.layer = None;
         self.last_edit = None;
-        match self.parked.remove(id) {
-            Some(parked) => {
-                self.history = parked.history;
-                self.selection = parked.selection;
-                self.ox = parked.ox;
-                self.oy = parked.oy;
-                self.zoom = parked.zoom;
-                self.needs_fit = parked.needs_fit;
-            }
-            None => {
-                self.selection.clear();
-                self.needs_fit = true;
-            }
-        }
+        let Some(parked) = self.parked.remove(id) else {
+            self.selection.clear();
+            self.needs_fit = true;
+            return true;
+        };
+        self.history = parked.history;
+        self.selection = parked.selection;
+        self.ox = parked.ox;
+        self.oy = parked.oy;
+        self.zoom = parked.zoom;
+        self.needs_fit = parked.needs_fit;
         true
     }
 
@@ -588,29 +585,20 @@ impl Document {
             parked.history = History::new(UNDO_DEPTH);
             parked.selection.clear();
         }
-        match project.model(&self.active_model).map(|m| m.diagram.clone()) {
-            Some(next) => {
-                let before = std::mem::replace(&mut self.diagram, next);
-                self.history.record_owned(label, before);
-                let diagram = &self.diagram;
-                self.selection.retain(|id| diagram.get(*id).is_some());
-            }
-            None => {
-                match project.models.first() {
-                    Some(first) => {
-                        self.active_model = first.id.clone();
-                        self.diagram = first.diagram.clone();
-                    }
-                    None => {
-                        self.active_model = ModelId::default();
-                        self.diagram = placeholder(&project);
-                    }
-                }
-                self.history = History::new(UNDO_DEPTH);
-                self.selection.clear();
-                self.needs_fit = true;
-                self.parked.clear();
-            }
+        if let Some(next) = project.model(&self.active_model).map(|m| m.diagram.clone()) {
+            let before = std::mem::replace(&mut self.diagram, next);
+            self.history.record_owned(label, before);
+            let diagram = &self.diagram;
+            self.selection.retain(|id| diagram.get(*id).is_some());
+        } else {
+            (self.active_model, self.diagram) = project.models.first().map_or_else(
+                || (ModelId::default(), placeholder(&project)),
+                |first| (first.id.clone(), first.diagram.clone()),
+            );
+            self.history = History::new(UNDO_DEPTH);
+            self.selection.clear();
+            self.needs_fit = true;
+            self.parked.clear();
         }
         self.project = project;
         self.field = None;
