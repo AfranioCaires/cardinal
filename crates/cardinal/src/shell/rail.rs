@@ -1,6 +1,6 @@
-//! The vertical tool rail, with the settings and rail mode buttons at its bottom.
+//! The floating tool bar at the bottom centre of the canvas.
 //!
-//! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own rail.
+//! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own bar.
 use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -8,23 +8,11 @@ use cardinal_i18n::tr;
 use cardinal_core::DiagramKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
-use crate::io::RailMode;
 use crate::panels::drawer::Drawer;
-use crate::theme::{Tokens, RAIL_W};
+use crate::theme::Tokens;
 use crate::tools::Tool;
 
-/// Width of the rail when it shows names.
-const WIDE_W: f32 = 212.0;
-/// How a rail entry is drawn.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Look {
-    /// A square icon button with a tooltip.
-    Icon,
-    /// Icon, name and shortcut on one line.
-    Row,
-}
-
-/// What a rail entry does when clicked.
+/// What a tool bar entry does when clicked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
     Tool(Tool),
@@ -62,41 +50,12 @@ impl Entry {
     }
 }
 
-/// A small heading over a group of entries in the open rail.
-fn group_heading(tokens: &Tokens, text: &'static str, first: bool) -> gpui::Div {
-    div()
-        .px(px(8.0))
-        .pt(px(if first { 2.0 } else { 10.0 }))
-        .pb(px(4.0))
-        .text_size(px(10.5))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(tokens.text_faint)
-        .child(text)
-}
-
 impl Workspace {
-    /// The rail mode in use: the saved one, except that a narrow window always shows icons.
-    pub(crate) fn rail_mode(&self) -> RailMode {
-        if self.narrow.get() {
-            RailMode::Compact
-        } else {
-            self.settings.tool_rail
-        }
-    }
-
-    /// Width the rail takes in the layout.
-    pub(crate) fn rail_width(&self) -> f32 {
-        match self.rail_mode() {
-            RailMode::Wide => WIDE_W,
-            RailMode::Compact => RAIL_W,
-        }
-    }
-
-    /// Switches the rail mode, saves it, and pans every open document by the change in width so diagrams stay put on screen.
-    pub(crate) fn set_rail_mode(&mut self, mode: RailMode, cx: &mut Context<Self>) {
-        let before = self.rail_width();
-        self.settings.tool_rail = mode;
-        let shift = self.rail_width() - before;
+    /// Opens or closes the left bar and keeps the diagrams where they are on screen.
+    pub(crate) fn toggle_left_bar(&mut self, cx: &mut Context<Self>) {
+        let before = self.left_bar_width();
+        self.settings.left_hidden = !self.settings.left_hidden;
+        let shift = self.left_bar_width() - before;
         for doc in &mut self.docs {
             doc.ox -= shift;
         }
@@ -104,22 +63,12 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens a closed rail with names, or closes an open one to icons.
-    pub(crate) fn toggle_tool_names(&mut self, cx: &mut Context<Self>) {
-        let next = match self.settings.tool_rail {
-            RailMode::Compact => RailMode::Wide,
-            RailMode::Wide => RailMode::Compact,
-        };
-        self.set_rail_mode(next, cx);
-    }
-
-    /// One clickable entry of the rail, drawn as `look`.
+    /// One clickable entry of the bar: a square icon button with a tooltip.
     fn rail_entry(
         &self,
         tokens: &Tokens,
         entry: Entry,
         i: usize,
-        look: Look,
         cx: &mut Context<Self>,
     ) -> gpui_component::button::Button {
         let active = match entry {
@@ -128,7 +77,7 @@ impl Workspace {
             Entry::Drawer(drawer) => self.shown_drawer() == Some(drawer),
         };
         let color = if active {
-            tokens.accent_text
+            tokens.text
         } else {
             tokens.text_muted
         };
@@ -161,12 +110,14 @@ impl Workspace {
             "" => entry.label().to_string(),
             key => format!("{}  {key}", entry.label()),
         };
-        let base = ui::plain_button(entry.id(i))
+        ui::plain_button(entry.id(i))
+            .size(px(32.0))
             .flex()
             .flex_none()
             .items_center()
-            .rounded(px(6.0))
-            .when(active, |d| d.bg(tokens.accent_wash))
+            .justify_center()
+            .rounded(px(8.0))
+            .when(active, |d| d.bg(tokens.selected))
             .on_click(cx.listener(move |this, _, window, cx| {
                 match entry {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
@@ -175,55 +126,14 @@ impl Workspace {
                     Entry::Picture => this.pick_pictures(cx),
                 }
                 this.canvas_focus.focus(window, cx);
-            }));
-        match look {
-            Look::Icon => base
-                .size(px(32.0))
-                .justify_center()
-                .child(glyph)
-                .tooltip(tip),
-            Look::Row => base
-                .h(px(30.0))
-                .px(px(7.0))
-                .gap(px(10.0))
-                .child(glyph)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .text_size(px(12.5))
-                        .text_color(if active {
-                            tokens.accent_text
-                        } else {
-                            tokens.text
-                        })
-                        .child(entry.label()),
-                )
-                .when(!entry.key().is_empty(), |d| {
-                    d.child(
-                        div()
-                            .h(px(18.0))
-                            .px(px(5.0))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(tokens.hairline)
-                            .text_size(px(10.5))
-                            .text_color(tokens.text_faint)
-                            .child(entry.key()),
-                    )
-                }),
-        }
+            }))
+            .child(glyph)
+            .tooltip(tip)
     }
 
-    /// Renders the tools of the active diagram kind in the current rail mode, with the settings and mode buttons at
-    /// the bottom.
-    ///
-    /// Compact shows icons; Wide adds names, shortcuts and group headings.
-    pub(crate) fn render_rail(
+    /// Renders the tools of the active diagram kind as a floating bar, grouped by rules: navigate, elements,
+    /// connect, organize, then the drawers and pictures.
+    pub(crate) fn render_toolbar(
         &mut self,
         tokens: &Tokens,
         cx: &mut Context<Self>,
@@ -254,106 +164,53 @@ impl Workspace {
             .map(Entry::Drawer)
             .chain([Entry::Picture])
             .collect();
-        let mode = self.rail_mode();
         let mut count = 0;
-        let mut entries = |list: &[Entry], look: Look, this: &Self, cx: &mut Context<Self>| {
+        let mut entries = |list: &[Entry], this: &Self, cx: &mut Context<Self>| {
             list.iter()
                 .map(|e| {
                     count += 1;
-                    this.rail_entry(tokens, *e, count, look, cx)
+                    this.rail_entry(tokens, *e, count, cx)
                 })
                 .collect::<Vec<_>>()
         };
         let rule = || {
             div()
-                .w(px(20.0))
-                .h(px(1.0))
-                .my(px(4.0))
+                .w(px(1.0))
+                .h(px(20.0))
+                .mx(px(4.0))
                 .flex_none()
                 .bg(tokens.hairline)
         };
-        let body = div()
-            .id("rail-tools")
-            .flex_1()
-            .min_h(px(0.0))
-            .overflow_y_scroll()
+        let groups = [nav, elements, connect, diagram.to_vec(), add];
+        let mut bar = div()
+            .id("toolbar")
             .flex()
-            .flex_col()
-            .gap(px(2.0));
-        let body = match mode {
-            RailMode::Compact => body
-                .items_center()
-                .children(entries(&nav, Look::Icon, self, cx))
-                .child(rule())
-                .children(entries(&elements, Look::Icon, self, cx))
-                .child(rule())
-                .children(entries(&connect, Look::Icon, self, cx))
-                .when(!diagram.is_empty(), |d| d.child(rule()))
-                .children(entries(diagram, Look::Icon, self, cx))
-                .child(rule())
-                .children(entries(&add, Look::Icon, self, cx)),
-            RailMode::Wide => body
-                .w_full()
-                .px(px(8.0))
-                .child(group_heading(tokens, tr!("shell.tools_navigate"), true))
-                .children(entries(&nav, Look::Row, self, cx))
-                .child(group_heading(tokens, tr!("shell.tools_elements"), false))
-                .children(entries(&elements, Look::Row, self, cx))
-                .child(group_heading(tokens, tr!("shell.tools_connect"), false))
-                .children(entries(&connect, Look::Row, self, cx))
-                .when(!diagram.is_empty(), |d| {
-                    d.child(group_heading(tokens, tr!("shell.tools_diagram"), false))
-                })
-                .children(entries(diagram, Look::Row, self, cx))
-                .child(group_heading(tokens, tr!("shell.tools_add"), false))
-                .children(entries(&add, Look::Row, self, cx)),
-        };
-        let (icon, tip) = match mode {
-            RailMode::Compact => (
-                gpui_kit_assets::IconName::PanelLeftOpen,
-                tr!("shell.tools_expand"),
-            ),
-            RailMode::Wide => (
-                gpui_kit_assets::IconName::PanelLeftClose,
-                tr!("shell.tools_collapse"),
-            ),
-        };
-        let names = crate::ui::icon_button(tokens, "rail-names", icon, false)
-            .tooltip(tip)
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
-        let settings = crate::ui::icon_button(
-            tokens,
-            "rail-settings",
-            gpui_kit_assets::IconName::Settings,
-            false,
-        )
-        .tooltip(tr!("shell.settings_tip"))
-        .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
-        let compact = mode == RailMode::Compact;
-        let footer = div()
-            .pb(px(10.0))
-            .pt(px(6.0))
-            .flex()
-            .flex_none()
+            .items_center()
             .gap(px(2.0))
-            .when(!compact, |d| d.w_full().px(px(8.0)).items_center())
-            .when(compact, |d| d.flex_col())
-            .child(settings)
-            .when(!compact, |d| d.child(div().flex_1()))
-            .when(!self.narrow.get(), |d| d.child(names));
-        div()
-            .id("rail")
-            .w(px(self.rail_width()))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .when(compact, |d| d.items_center())
-            .pt(px(8.0))
-            .bg(tokens.chrome)
-            .border_r_1()
+            .p(px(4.0))
+            .min_w(px(0.0))
+            .rounded(px(12.0))
+            .bg(tokens.raised)
+            .border_1()
             .border_color(tokens.hairline)
-            .child(body)
-            .child(footer)
+            .shadow_sm()
+            .occlude()
+            .overflow_x_scroll();
+        let mut first = true;
+        for group in groups.iter().filter(|g| !g.is_empty()) {
+            if !first {
+                bar = bar.child(rule());
+            }
+            first = false;
+            bar = bar.children(entries(group, self, cx));
+        }
+        div()
+            .absolute()
+            .left(px(16.0))
+            .right(px(16.0))
+            .bottom(px(16.0))
+            .flex()
+            .justify_center()
+            .child(bar)
     }
 }

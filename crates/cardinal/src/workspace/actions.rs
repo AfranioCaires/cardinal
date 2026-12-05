@@ -83,7 +83,7 @@ keymap! {
     Find => Cmd::Find(false), [("ctrl-f", "Workspace")];
     Replace => Cmd::Find(true), [("ctrl-h", "Workspace")];
     ToggleSidePanel => Cmd::SidePanel, [("ctrl-\\", "Workspace")];
-    ToggleToolNames => Cmd::ToolNames, [("ctrl-shift-b", "Workspace")];
+    ToggleLeftBar => Cmd::LeftBar, [("ctrl-shift-b", "Workspace")];
     PrimaryAction => Cmd::Primary, [("ctrl-enter", "Workspace")];
     ExportPng => Cmd::ExportPng, [("ctrl-e", "Workspace")];
     CopyImage => Cmd::CopyImage, [("ctrl-alt-c", "Canvas")];

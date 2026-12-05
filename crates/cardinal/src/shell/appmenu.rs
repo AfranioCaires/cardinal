@@ -305,13 +305,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.toggle_menu_at(which, point(px(left), px(38.0)), window, cx);
+    }
+
+    /// Like [`Workspace::toggle_menu`], with the menu's top left corner at `at`.
+    pub(crate) fn toggle_menu_at(
+        &mut self,
+        which: Which,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let was = self.app_menu.take().map(|open| open.which);
         let just_closed = self
             .menu_closed
             .take()
             .is_some_and(|(shut, at)| shut == which && at.elapsed() < REOPEN_GUARD);
         if was != Some(which) && !just_closed {
-            self.show_menu(which, point(px(left), px(38.0)), window, cx);
+            self.show_menu(which, at, window, cx);
         } else {
             self.canvas_focus.focus(window, cx);
             cx.notify();

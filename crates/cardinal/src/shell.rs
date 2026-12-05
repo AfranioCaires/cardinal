@@ -9,8 +9,8 @@ pub mod models;
 /// First-run setup: language, look and canvas, one question per screen.
 pub mod onboarding;
 pub mod rail;
-/// The rail mode cards of the settings dialog and the first-run setup, each with a miniature of the rail.
-pub mod railmode;
+/// The left bar: workspace, search, project tree and layers.
+pub mod sidebar;
 /// The start screen shown when no document is open: templates by category and recent files.
 pub mod start;
 pub mod status;

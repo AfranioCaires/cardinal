@@ -379,12 +379,7 @@ impl Workspace {
             .items_center()
             .justify_center()
             .bg(tokens.panel)
-            .child(preview::live(
-                tokens,
-                self.settings.tool_rail,
-                self.settings.background(),
-                reduce_motion,
-            ));
+            .child(preview::live(tokens, self.settings.background()));
         div()
             .flex_1()
             .min_h(px(0.0))

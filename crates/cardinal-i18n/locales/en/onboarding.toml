@@ -22,10 +22,8 @@ accent = "Accent"
 
 [canvas]
 title = "And the drawing area?"
-subtitle = "The background behind diagrams and how much the tool rail shows."
+subtitle = "The background behind diagrams."
 background = "Background"
-rail = "Tool rail"
-rail_hint = "Switch any time with Ctrl+Shift+B."
 
 [preview]
 tab = "Online store"
@@ -35,6 +33,3 @@ order = "Order"
 places = "Places"
 name = "Name"
 saved = "Saved"
-navigate = "Navigate"
-elements = "Elements"
-connect = "Connect"

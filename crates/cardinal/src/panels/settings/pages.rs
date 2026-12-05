@@ -457,12 +457,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    pub(super) fn settings_editing(
-        &self,
-        tokens: &Tokens,
-        run: &Runner,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn settings_editing(&self, tokens: &Tokens, run: &Runner) -> AnyElement {
         let switch = |id: &'static str, label: &'static str, on: bool, cmd: Cmd| {
             let run_toggle = run.clone();
             ui::toggle(tokens, id, label, on, true, move |_, w, cx| {
@@ -495,12 +490,6 @@ impl Workspace {
                         Cmd::Pins,
                     ),
                 ],
-            ))
-            .child(field(
-                tokens,
-                tr!("settings.rail"),
-                Some(tr!("settings.rail_hint")),
-                self.rail_mode_picker(tokens, "settings-rail", cx),
             ))
             .into_any_element()
     }

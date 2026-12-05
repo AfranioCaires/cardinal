@@ -22,10 +22,8 @@ accent = "Acento"
 
 [canvas]
 title = "¿Y el área de dibujo?"
-subtitle = "El fondo detrás de los diagramas y cuánto muestra la barra de herramientas."
+subtitle = "El fondo detrás de los diagramas."
 background = "Fondo"
-rail = "Barra de herramientas"
-rail_hint = "Cámbiala cuando quieras con Ctrl+Shift+B."
 
 [preview]
 tab = "Tienda en línea"
@@ -35,6 +33,3 @@ order = "Pedido"
 places = "Realiza"
 name = "Nombre"
 saved = "Guardado"
-navigate = "Navegar"
-elements = "Elementos"
-connect = "Conectar"

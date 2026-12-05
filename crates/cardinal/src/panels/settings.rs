@@ -127,7 +127,7 @@ impl Workspace {
         let body = match current {
             Page::Appearance => self.settings_appearance(tokens, &run, cx),
             Page::Accessibility => self.settings_accessibility(tokens, cx),
-            Page::Editing => self.settings_editing(tokens, &run, cx),
+            Page::Editing => self.settings_editing(tokens, &run),
             Page::Files => self.settings_files(tokens, cx),
             Page::General => self.settings_general(tokens, cx),
             Page::About => self.settings_about(tokens, cx),

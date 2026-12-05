@@ -291,6 +291,7 @@ impl Render for Workspace {
         if narrow && !self.narrow_folded {
             self.narrow_folded = true;
             self.settings.side_hidden = true;
+            self.settings.left_hidden = true;
         }
         if self.focus_canvas_pending
             && self.app_menu.is_none()
@@ -324,6 +325,7 @@ impl Render for Workspace {
                         .relative()
                         .flex()
                         .child(self.render_canvas(&tokens, window, cx))
+                        .child(self.render_toolbar(&tokens, cx))
                         .children(self.render_find(&tokens, cx))
                         .into_any_element()
                 };
@@ -336,16 +338,23 @@ impl Render for Workspace {
                     .child(self.render_model_bar(&tokens, cx))
                     .child(main)
                     .into_any_element();
+                let editor = div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .when(!paper, |area| {
+                        area.children(self.render_drawer(&tokens, cx))
+                    })
+                    .children(self.render_side(canvas, &tokens, window, cx))
+                    .into_any_element();
                 div()
                     .relative()
                     .flex()
                     .flex_1()
                     .min_h(px(0.0))
-                    .when(!paper, |area| {
-                        area.child(self.render_rail(&tokens, cx))
-                            .children(self.render_drawer(&tokens, cx))
-                    })
-                    .children(self.render_side(canvas, &tokens, window, cx))
+                    .child(self.render_left(editor, &tokens, window, cx))
                     .into_any_element()
             }
         };

@@ -72,30 +72,6 @@ impl Background {
     }
 }
 
-/// How the tool rail on the left shows the tools.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RailMode {
-    /// Icons only.
-    #[default]
-    Compact,
-    /// Icons with names and shortcuts, under group headings.
-    Wide,
-}
-
-impl RailMode {
-    /// Every mode, in the order they are offered.
-    pub const ALL: [RailMode; 2] = [RailMode::Compact, RailMode::Wide];
-
-    /// Localized name of the mode.
-    pub fn label(self) -> &'static str {
-        match self {
-            RailMode::Compact => tr!("files.rail.compact"),
-            RailMode::Wide => tr!("files.rail.wide"),
-        }
-    }
-}
-
 /// When the interface may animate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -258,6 +234,9 @@ pub struct Settings {
     pub author: String,
     #[serde(default)]
     pub side_hidden: bool,
+    /// True when the left bar is collapsed.
+    #[serde(default)]
+    pub left_hidden: bool,
     #[serde(default)]
     pub hide_minimap: bool,
     #[serde(default)]
@@ -265,9 +244,6 @@ pub struct Settings {
     /// False until the first-run setup is finished or skipped.
     #[serde(default)]
     pub onboarded: bool,
-    /// How the tool rail shows the tools.
-    #[serde(default)]
-    pub tool_rail: RailMode,
     #[serde(default)]
     pub snap_off: bool,
     /// Width in pixels of each resizable side panel, keyed by panel name.

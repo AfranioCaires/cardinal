@@ -93,12 +93,10 @@ pub enum Cmd {
     /// Compares the active model with an older version.
     Compare,
     Pins,
-    /// Shows or hides the names in the tool rail.
-    ToolNames,
+    /// Shows or hides the left bar.
+    LeftBar,
     /// Runs the first-run setup again.
     Onboarding,
-    /// Switches how the tool rail shows the tools.
-    Rail(crate::io::RailMode),
     Tool(Tool),
     SelectAll,
     Delete,
@@ -304,9 +302,8 @@ impl Workspace {
                 let on = self.doc().is_some_and(|d| d.diagram.sketched());
                 self.set_sketch((!on).then_some(1), cx);
             }
-            Cmd::ToolNames => self.toggle_tool_names(cx),
+            Cmd::LeftBar => self.toggle_left_bar(cx),
             Cmd::Onboarding => self.open_onboarding(window, cx),
-            Cmd::Rail(mode) => self.set_rail_mode(mode, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;
                 self.settings.save();

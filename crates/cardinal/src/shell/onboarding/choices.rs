@@ -7,7 +7,7 @@ use gpui::{
 
 use super::preview;
 use crate::commands::Cmd;
-use crate::io::{Background, RailMode};
+use crate::io::Background;
 use crate::theme::Tokens;
 use crate::themes::Mode;
 use crate::workspace::Workspace;
@@ -171,39 +171,6 @@ impl Workspace {
                 cx.notify();
             }))
         });
-        let rail = self.settings.tool_rail;
-        let modes = RailMode::ALL.iter().map(|m| {
-            let rail_mode = *m;
-            let on = rail_mode == rail;
-            ui::plain_button(SharedString::from(format!("onboarding-rail-{rail_mode:?}")))
-                .flex_1()
-                .h(px(30.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.0))
-                .text_size(px(12.5))
-                .font_weight(FontWeight::MEDIUM)
-                .when(on, |d| {
-                    d.bg(tokens.raised).text_color(tokens.text).shadow_sm()
-                })
-                .when(!on, |d| d.text_color(tokens.text_muted))
-                .on_click(cx.listener(move |this, _, _, cx| this.set_rail_mode(rail_mode, cx)))
-                .child(rail_mode.label())
-        });
-        let switch = div()
-            .flex()
-            .p(px(2.0))
-            .gap(px(2.0))
-            .rounded(px(6.0))
-            .bg(tokens.panel)
-            .border_1()
-            .border_color(tokens.hairline)
-            .children(modes);
-        let hint = div()
-            .text_size(px(11.5))
-            .text_color(tokens.text_faint)
-            .child(tr!("onboarding.canvas.rail_hint"));
         div()
             .flex()
             .flex_col()
@@ -213,17 +180,6 @@ impl Workspace {
                 tr!("onboarding.canvas.background"),
                 None,
                 div().flex().gap(px(8.0)).children(patterns),
-            ))
-            .child(field(
-                tokens,
-                tr!("onboarding.canvas.rail"),
-                None,
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(switch)
-                    .child(hint),
             ))
             .into_any_element()
     }

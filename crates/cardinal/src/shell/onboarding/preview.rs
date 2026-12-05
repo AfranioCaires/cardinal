@@ -1,10 +1,10 @@
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, point, prelude::*, px, quad, rgb, AnimationExt, Bounds, Div, FontWeight,
-    IntoElement, PathBuilder, Pixels, Point, Rgba, SpringAnimation, SpringConfig, Styled, Window,
+    canvas, div, point, prelude::*, px, quad, rgb, Bounds, Div, FontWeight, IntoElement,
+    PathBuilder, Pixels, Point, Rgba, SpringConfig, Styled, Window,
 };
 
-use crate::io::{Background, RailMode};
+use crate::io::Background;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::tools::Tool;
 
@@ -15,9 +15,6 @@ pub(super) const H: f32 = 104.0;
 /// Size of the live window on the right of the setup.
 const LIVE_W: f32 = 560.0;
 const LIVE_H: f32 = 400.0;
-
-/// Width of the live window's tool rail, compact and with names.
-const RAIL: [f32; 2] = [40.0, 140.0];
 
 /// The spring every moving part of the setup follows: critically damped, settled in about 300 ms.
 pub(super) const SPRING: SpringConfig = SpringConfig::new(400.0, 40.0, 1.0);
@@ -244,14 +241,8 @@ fn chip(tokens: &Tokens) -> Div {
 }
 
 /// A Cardinal window drawn from the live tokens `tokens`, so it follows every choice of the setup as it is made: the
-/// language of its words, the mode and accent of its colors, the `background` of its sheet and the `rail` mode,
-/// whose width springs between compact and named.
-pub(super) fn live(
-    tokens: &Tokens,
-    rail: RailMode,
-    background: Background,
-    reduce_motion: bool,
-) -> impl IntoElement {
+/// language of its words, the mode and accent of its colors, and the `background` of its sheet.
+pub(super) fn live(tokens: &Tokens, background: Background) -> impl IntoElement {
     let bar = div()
         .h(px(32.0))
         .flex_none()
@@ -376,31 +367,15 @@ pub(super) fn live(
                 .flex_1()
                 .min_h(px(0.0))
                 .flex()
-                .child(tool_rail(tokens, rail, reduce_motion))
+                .child(tool_rail(tokens))
                 .child(sheet)
                 .child(inspector),
         )
         .child(status)
 }
 
-/// A group heading of the live rail: its name when the rail is `wide`, a thin divider otherwise.
-fn rail_heading(tokens: &Tokens, wide: bool, text: &'static str) -> Div {
-    if wide {
-        return div()
-            .h(px(18.0))
-            .px(px(4.0))
-            .pt(px(6.0))
-            .text_size(px(9.5))
-            .text_color(tokens.text_faint)
-            .whitespace_nowrap()
-            .child(text);
-    }
-    div().h(px(1.0)).mx(px(6.0)).my(px(4.0)).bg(tokens.hairline)
-}
-
-/// The rail of the live window: tool glyphs in groups, with their names and keys when `rail` is wide.
-fn tool_rail(tokens: &Tokens, rail: RailMode, reduce_motion: bool) -> impl IntoElement {
-    let wide = rail == RailMode::Wide;
+/// The rail of the live window: tool glyphs in groups.
+fn tool_rail(tokens: &Tokens) -> impl IntoElement {
     let tool = |tool: Tool| {
         let on = tool == Tool::Entity;
         let color = [tokens.text_muted, tokens.accent_text][on as usize];
@@ -409,12 +384,8 @@ fn tool_rail(tokens: &Tokens, rail: RailMode, reduce_motion: bool) -> impl IntoE
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(8.0))
             .px(px(5.0))
             .rounded(px(5.0))
-            .text_size(px(11.5))
-            .text_color(color)
-            .whitespace_nowrap()
             .when(on, |d| d.bg(tokens.accent_wash))
             .child(
                 canvas(
@@ -424,17 +395,11 @@ fn tool_rail(tokens: &Tokens, rail: RailMode, reduce_motion: bool) -> impl IntoE
                 .size(px(16.0))
                 .flex_none(),
             )
-            .when(wide, |d| {
-                d.child(div().flex_1().child(tool.label())).child(
-                    div()
-                        .text_size(px(10.0))
-                        .text_color(tokens.text_faint)
-                        .child(tool.key()),
-                )
-            })
     };
+    let rule = || div().h(px(1.0)).mx(px(6.0)).my(px(4.0)).bg(tokens.hairline);
     div()
         .h_full()
+        .w(px(40.0))
         .flex_none()
         .flex()
         .flex_col()
@@ -444,37 +409,13 @@ fn tool_rail(tokens: &Tokens, rail: RailMode, reduce_motion: bool) -> impl IntoE
         .overflow_hidden()
         .border_r_1()
         .border_color(tokens.hairline)
-        .child(rail_heading(
-            tokens,
-            wide,
-            tr!("onboarding.preview.navigate"),
-        ))
         .child(tool(Tool::Select))
-        .child(rail_heading(
-            tokens,
-            wide,
-            tr!("onboarding.preview.elements"),
-        ))
+        .child(rule())
         .child(tool(Tool::Entity))
         .child(tool(Tool::Relationship))
         .child(tool(Tool::Attribute))
-        .child(rail_heading(
-            tokens,
-            wide,
-            tr!("onboarding.preview.connect"),
-        ))
+        .child(rule())
         .child(tool(Tool::Link))
-        .with_spring(
-            "onboarding-rail",
-            SpringAnimation::new(SPRING).to(RAIL[wide as usize]),
-            move |d, w| {
-                d.w(px(if reduce_motion {
-                    RAIL[wide as usize]
-                } else {
-                    w
-                }))
-            },
-        )
 }
 
 /// A small conceptual model on the live sheet: a customer places orders, the customer selected, with its key.
