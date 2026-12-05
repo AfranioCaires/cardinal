@@ -103,18 +103,16 @@ impl Ctx<'_> {
         table: &Table,
         constraint: &Constraint,
     ) -> String {
-        match constraint.kind {
-            ConstraintKind::PrimaryKey => format!("PK_{tname}"),
-            _ => {
-                let cols: Vec<&str> = constraint
-                    .fields
-                    .iter()
-                    .filter_map(|&i| table.fields.get(i))
-                    .map(|f| f.name.as_str())
-                    .collect();
-                format!("UQ_{tname}_{}", cols.join("_"))
-            }
+        if constraint.kind == ConstraintKind::PrimaryKey {
+            return format!("PK_{tname}");
         }
+        let cols: Vec<&str> = constraint
+            .fields
+            .iter()
+            .filter_map(|&i| table.fields.get(i))
+            .map(|f| f.name.as_str())
+            .collect();
+        format!("UQ_{tname}_{}", cols.join("_"))
     }
 
     /// Explicit name to emit for a primary or unique key, or `None` to let the database choose.

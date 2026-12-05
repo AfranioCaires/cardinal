@@ -38,13 +38,10 @@ pub(crate) fn table_order(diagram: &Diagram) -> (Vec<&Element>, bool) {
                     .iter()
                     .all(|r| tables.iter().zip(&done).any(|(t, &dn)| t.id == *r && dn))
         });
-        let i = match ready {
-            Some(i) => i,
-            None => {
-                cyclic = true;
-                (0..tables.len()).find(|&i| !done[i]).unwrap_or(0)
-            }
-        };
+        let i = ready.unwrap_or_else(|| {
+            cyclic = true;
+            (0..tables.len()).find(|&i| !done[i]).unwrap_or(0)
+        });
         done[i] = true;
         order.push(tables[i]);
     }

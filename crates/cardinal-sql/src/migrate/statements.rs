@@ -85,49 +85,45 @@ pub(super) fn drop_key(
     problems: &mut Vec<Problem>,
 ) -> String {
     let tref = ctx.table(&element.text);
-    match ctx.dialect {
-        Dialect::MySql => match constraint.kind {
-            ConstraintKind::PrimaryKey => format!("ALTER TABLE {tref} DROP PRIMARY KEY"),
-            _ => {
-                let name = if constraint.name.is_empty() {
-                    ctx.col(
-                        constraint
-                            .fields
-                            .first()
-                            .and_then(|&i| table.fields.get(i))
-                            .map(|f| f.name.as_str())
-                            .unwrap_or(""),
-                    )
-                } else {
-                    ctx.cname(&constraint.name)
-                };
-                format!("ALTER TABLE {tref} DROP INDEX {name}")
-            }
-        },
-        _ => {
-            let name = match ctx.key_name(&element.text, table, constraint) {
-                Some(name) => name,
-                None if ctx.dialect == Dialect::PostgreSql => {
-                    pg_default_key_name(ctx, &element.text, table, constraint)
-                }
-                None => {
-                    let text = ctx.cname(&ctx.generated_key_name(&element.text, table, constraint));
-                    problem(
-                        problems,
-                        element.id,
-                        Severity::Info,
-                        tr!(
-                            "sql.problem.unnamed_constraint",
-                            table = element.text,
-                            name = text
-                        ),
-                    );
-                    text
-                }
-            };
-            format!("ALTER TABLE {tref} DROP CONSTRAINT {name}")
+    if ctx.dialect == Dialect::MySql {
+        if constraint.kind == ConstraintKind::PrimaryKey {
+            return format!("ALTER TABLE {tref} DROP PRIMARY KEY");
         }
+        let name = if constraint.name.is_empty() {
+            ctx.col(
+                constraint
+                    .fields
+                    .first()
+                    .and_then(|&i| table.fields.get(i))
+                    .map(|f| f.name.as_str())
+                    .unwrap_or(""),
+            )
+        } else {
+            ctx.cname(&constraint.name)
+        };
+        return format!("ALTER TABLE {tref} DROP INDEX {name}");
     }
+    let name = match ctx.key_name(&element.text, table, constraint) {
+        Some(name) => name,
+        None if ctx.dialect == Dialect::PostgreSql => {
+            pg_default_key_name(ctx, &element.text, table, constraint)
+        }
+        None => {
+            let text = ctx.cname(&ctx.generated_key_name(&element.text, table, constraint));
+            problem(
+                problems,
+                element.id,
+                Severity::Info,
+                tr!(
+                    "sql.problem.unnamed_constraint",
+                    table = element.text,
+                    name = text
+                ),
+            );
+            text
+        }
+    };
+    format!("ALTER TABLE {tref} DROP CONSTRAINT {name}")
 }
 
 /// Statement that adds primary or unique constraint `constraint`, named when [`Ctx::key_name`] yields a name.
