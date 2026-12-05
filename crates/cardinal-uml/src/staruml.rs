@@ -305,16 +305,15 @@ fn node_for(kind: DiagramKind, view: &Value, model: Option<&Value>) -> Node {
 
 /// The visibility symbol of a feature, which StarUML leaves out when public.
 fn feature_visibility(value: &Value, shown: bool) -> &'static str {
-    if shown {
-        visibility(
-            value
-                .get("visibility")
-                .and_then(Value::as_str)
-                .unwrap_or("public"),
-        )
-    } else {
-        ""
+    if !shown {
+        return "";
     }
+    visibility(
+        value
+            .get("visibility")
+            .and_then(Value::as_str)
+            .unwrap_or("public"),
+    )
 }
 
 fn attribute(doc: &Doc, value: &Value, show_visibility: bool) -> String {

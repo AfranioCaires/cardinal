@@ -177,12 +177,11 @@ impl P<'_> {
         self.ws();
         let id = self.until(b":{");
         self.eat(b':');
-        let name = match self.peek()? {
-            b'"' => Some(self.string()),
-            _ => {
-                let text = self.until(b":");
-                (text != "NULL").then_some(text)
-            }
+        let name = if self.peek()? == b'"' {
+            Some(self.string())
+        } else {
+            let text = self.until(b":");
+            (text != "NULL").then_some(text)
         };
         self.eat(b':');
         let ty = self.until(b"{").trim().to_string();

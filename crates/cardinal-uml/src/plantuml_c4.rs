@@ -40,27 +40,20 @@ fn kind_of(name: &str) -> Option<(C4, bool)> {
     }
     let ext = name.contains("_Ext");
     let db = name.contains("Db");
-    let kind = if name.ends_with("Boundary")
-        || name.starts_with("Deployment_Node")
-        || name.starts_with("Node")
+    if name.ends_with("Boundary") || name.starts_with("Deployment_Node") || name.starts_with("Node")
     {
         return Some((C4::Boundary, name.starts_with("Container")));
-    } else if name.starts_with("Person") {
-        C4::Person
-    } else if name.starts_with("System") {
-        if db {
-            C4::Database
-        } else if ext {
-            C4::External
-        } else {
-            C4::System
-        }
-    } else if name.starts_with("Container") {
-        [C4::Container, C4::Database][db as usize]
-    } else if name.starts_with("Component") {
-        [C4::Component, C4::Database][db as usize]
-    } else {
-        return None;
+    }
+    let prefix = ["Person", "System", "Container", "Component"]
+        .into_iter()
+        .find(|prefix| name.starts_with(prefix))?;
+    let kind = match (prefix, db, ext) {
+        ("Person", ..) => C4::Person,
+        (_, true, _) => C4::Database,
+        ("System", _, true) => C4::External,
+        ("System", ..) => C4::System,
+        ("Container", ..) => C4::Container,
+        _ => C4::Component,
     };
     Some((kind, false))
 }
@@ -160,9 +153,10 @@ struct RelCall {
 /// Reads a `Rel`, `BiRel`, `Rel_U`... or `RelIndex` call.
 fn rel_call(call: &str, line: &str) -> Option<RelCall> {
     let mut raw = raw_args(line);
-    let index = match call == "RelIndex" && !raw.is_empty() {
-        true => value(&raw.remove(0)),
-        false => String::new(),
+    let index = if call == "RelIndex" && !raw.is_empty() {
+        value(&raw.remove(0))
+    } else {
+        String::new()
     };
     let (held, rest) = split_args(&raw, 4);
     let (source, target) = (held.first()?.clone(), held.get(1)?.clone());

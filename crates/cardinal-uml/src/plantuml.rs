@@ -34,11 +34,15 @@ pub fn read(bytes: &[u8]) -> Result<Import, Error> {
         if let Some(rest) = text.strip_prefix("@start") {
             let (what, name) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
             block = Some((what.to_string(), name.trim().to_string(), Vec::new()));
-        } else if text.starts_with("@end") {
+            continue;
+        }
+        if text.starts_with("@end") {
             if let Some((what, name, lines)) = block.take() {
                 read_block(&what, &name, &lines, &mut pages, &mut warnings);
             }
-        } else if let Some((_, _, lines)) = block.as_mut() {
+            continue;
+        }
+        if let Some((_, _, lines)) = block.as_mut() {
             lines.push(raw.to_string());
         }
     }
@@ -138,12 +142,11 @@ fn clean(raw: &[String]) -> (Option<String>, Vec<String>) {
     for raw in raw {
         let mut line = raw.trim().to_string();
         if in_comment {
-            if let Some(i) = line.find("'/") {
-                in_comment = false;
-                line = line[i + 2..].trim().to_string();
-            } else {
+            let Some(i) = line.find("'/") else {
                 continue;
-            }
+            };
+            in_comment = false;
+            line = line[i + 2..].trim().to_string();
         }
         if let Some(i) = line.find("/'") {
             if let Some(j) = line[i..].find("'/") {
@@ -482,25 +485,21 @@ fn take_arrow(input: &str) -> Option<(String, &str)> {
                 continue;
             }
         }
-        if "<>|*o#x+^-.=}{\\/".contains(character) {
-            // A letter `o` or `x` right before a name belongs to the name.
-            if matches!(character, 'o' | 'x')
-                && rest[1..].starts_with(|n: char| n.is_alphanumeric() || n == '_')
-                && out.ends_with(['-', '.'])
-            {
-                break;
-            }
-            if matches!(character, 'o' | 'x')
-                && out.is_empty()
-                && !rest[1..].starts_with(['-', '.'])
-            {
-                break;
-            }
-            out.push(character);
-            rest = &rest[character.len_utf8()..];
-        } else {
+        if !"<>|*o#x+^-.=}{\\/".contains(character) {
             break;
         }
+        // A letter `o` or `x` right before a name belongs to the name.
+        if matches!(character, 'o' | 'x')
+            && rest[1..].starts_with(|n: char| n.is_alphanumeric() || n == '_')
+            && out.ends_with(['-', '.'])
+        {
+            break;
+        }
+        if matches!(character, 'o' | 'x') && out.is_empty() && !rest[1..].starts_with(['-', '.']) {
+            break;
+        }
+        out.push(character);
+        rest = &rest[character.len_utf8()..];
     }
     let line = out.contains('-') || out.contains('.');
     (line && out.len() >= 2 || out == "->" || out == "-" || out == "..").then_some((out, rest))
@@ -954,20 +953,26 @@ fn structure(lines: &[String], kind: Kind) -> Model {
                     if body_line.ends_with('{') {
                         depth += 1;
                     }
-                    if decl.kind == "Enumeration" {
-                        let lit = body_line.trim_end_matches([',', ';']).trim();
-                        if !lit.is_empty() && !lit.starts_with("--") {
-                            builder.el(&id).literals.push(lit.to_string());
+                    match decl.kind {
+                        "Enumeration" => {
+                            let lit = body_line.trim_end_matches([',', ';']).trim();
+                            if !lit.is_empty() && !lit.starts_with("--") {
+                                builder.el(&id).literals.push(lit.to_string());
+                            }
                         }
-                    } else if decl.kind == "InstanceSpecification" {
-                        let slot = body_line.replace("=>", "=");
-                        builder.el(&id).slots.push(slot.trim().to_string());
-                    } else if let Some((op, feature)) = member(body_line) {
-                        let element = builder.el(&id);
-                        if op {
-                            element.operations.push(feature);
-                        } else {
-                            element.attributes.push(feature);
+                        "InstanceSpecification" => {
+                            let slot = body_line.replace("=>", "=");
+                            builder.el(&id).slots.push(slot.trim().to_string());
+                        }
+                        _ => {
+                            if let Some((op, feature)) = member(body_line) {
+                                let element = builder.el(&id);
+                                if op {
+                                    element.operations.push(feature);
+                                } else {
+                                    element.attributes.push(feature);
+                                }
+                            }
                         }
                     }
                 }
@@ -1688,7 +1693,6 @@ fn activity(lines: &[String]) -> Model {
                     .unwrap_or_default();
                 flow.tails = vec![(dec, no)];
             }
-            continue;
         }
     }
     flow.builder.model

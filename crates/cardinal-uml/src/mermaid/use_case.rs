@@ -384,24 +384,23 @@ pub(super) fn read(name: &str, lines: &[&str]) -> (Diagram, usize) {
         let Some(def) = shapes::def(shape) else {
             continue;
         };
-        let center = match boundary.and_then(|b| boundary_ids.get(b).map(|f| (b, f.1))) {
-            Some((b, frame)) => {
-                let row = inside.get(b).copied().unwrap_or(0);
-                if let Some(count) = inside.get_mut(b) {
-                    *count += 1;
-                }
-                Point::new(
-                    frame.center().x,
-                    frame.y + INSET + 20.0 + (row as f32 + 0.5) * ROW,
-                )
+        let center = if let Some((b, frame)) =
+            boundary.and_then(|b| boundary_ids.get(b).map(|f| (b, f.1)))
+        {
+            let row = inside.get(b).copied().unwrap_or(0);
+            if let Some(count) = inside.get_mut(b) {
+                *count += 1;
             }
-            None => {
-                let column = !*actor as usize;
-                let x = LEFT + def.size.0 / 2.0 + column as f32 * COLUMN * 2.0;
-                let y = TOP + (rows[column] as f32 + 0.5) * ROW;
-                rows[column] += 1;
-                Point::new(x, y)
-            }
+            Point::new(
+                frame.center().x,
+                frame.y + INSET + 20.0 + (row as f32 + 0.5) * ROW,
+            )
+        } else {
+            let column = !*actor as usize;
+            let x = LEFT + def.size.0 / 2.0 + column as f32 * COLUMN * 2.0;
+            let y = TOP + (rows[column] as f32 + 0.5) * ROW;
+            rows[column] += 1;
+            Point::new(x, y)
         };
         let id = create_shape(&mut diagram, def, center);
         if let Some(element) = diagram.get_mut(id) {
@@ -488,10 +487,10 @@ fn store(extra: &mut std::collections::BTreeMap<String, String>, found: &Decl) {
     let pairs = [
         (
             keys::ID,
-            if found.id != label {
-                found.id.as_str()
-            } else {
+            if found.id == label {
                 ""
+            } else {
+                found.id.as_str()
             },
         ),
         (keys::TYPE, found.meta.as_str()),

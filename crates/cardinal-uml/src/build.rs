@@ -301,23 +301,23 @@ pub fn crow(text: &str) -> Marker {
 pub fn kind_from_name(name: &str) -> Option<DiagramKind> {
     let text = name.to_ascii_lowercase().replace([' ', '_', '-'], "");
     let has = |s: &str| text.contains(s);
-    Some(if has("usecase") {
-        DiagramKind::UseCase
-    } else if has("sequence") {
-        DiagramKind::Sequence
-    } else if has("state") {
-        DiagramKind::State
-    } else if has("activity") {
-        DiagramKind::Activity
-    } else if has("flowchart") {
-        DiagramKind::Flowchart
-    } else if has("mindmap") {
-        DiagramKind::MindMap
-    } else if has("dataflow") || has("dfd") {
-        DiagramKind::Dfd
-    } else if text == "erdiagram" || text.starts_with("er") && has("diagram") {
-        DiagramKind::Logical
-    } else if [
+    let by_word = [
+        ("usecase", DiagramKind::UseCase),
+        ("sequence", DiagramKind::Sequence),
+        ("state", DiagramKind::State),
+        ("activity", DiagramKind::Activity),
+        ("flowchart", DiagramKind::Flowchart),
+        ("mindmap", DiagramKind::MindMap),
+        ("dataflow", DiagramKind::Dfd),
+        ("dfd", DiagramKind::Dfd),
+    ];
+    if let Some((_, kind)) = by_word.iter().find(|(word, _)| has(word)) {
+        return Some(*kind);
+    }
+    if text == "erdiagram" || text.starts_with("er") && has("diagram") {
+        return Some(DiagramKind::Logical);
+    }
+    let class_words = [
         "class",
         "object",
         "component",
@@ -328,14 +328,11 @@ pub fn kind_from_name(name: &str) -> Option<DiagramKind> {
         "package",
         "profile",
         "requirementdiagram",
-    ]
-    .iter()
-    .any(|k| has(k))
-    {
-        DiagramKind::Class
-    } else {
-        return None;
-    })
+    ];
+    class_words
+        .iter()
+        .any(|word| has(word))
+        .then_some(DiagramKind::Class)
 }
 
 /// Whether `shape` is a class box, whose text is compartments.
