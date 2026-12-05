@@ -90,10 +90,10 @@ pub(crate) fn style_for(element: &Element, routed: bool) -> StyleMap {
     } else {
         style_map.remove("locked");
     }
-    if element.rotation != 0.0 {
-        style_map.set("rotation", format!("{}", element.rotation));
-    } else {
+    if element.rotation == 0.0 {
         style_map.remove("rotation");
+    } else {
+        style_map.set("rotation", format!("{}", element.rotation));
     }
     if element
         .rich
@@ -183,16 +183,13 @@ fn apply_style(style_map: &mut StyleMap, cur: &Style, dec: &Style, rounded: bool
         style_map.set("fontStyle", codec::font_style(old, &font).to_string());
     }
     if rounded && cur.corner_radius != dec.corner_radius {
-        match cur.corner_radius {
-            Some(radius) => {
-                style_map.set("rounded", "1");
-                style_map.set("absoluteArcSize", "1");
-                style_map.set("arcSize", num(radius * 2.0));
-            }
-            None => {
-                style_map.remove("absoluteArcSize");
-                style_map.remove("arcSize");
-            }
+        if let Some(radius) = cur.corner_radius {
+            style_map.set("rounded", "1");
+            style_map.set("absoluteArcSize", "1");
+            style_map.set("arcSize", num(radius * 2.0));
+        } else {
+            style_map.remove("absoluteArcSize");
+            style_map.remove("arcSize");
         }
     }
 }

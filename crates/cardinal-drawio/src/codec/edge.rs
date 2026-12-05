@@ -165,9 +165,10 @@ pub(crate) fn decor(style_map: &StyleMap) -> (Decor, Vec<String>) {
         read_end(name, fill).unwrap_or_else(|| {
             unknown.push(name.to_string());
             // Unknown crow's feet are dropped; any other unknown arrow is still an arrowhead.
-            match name.starts_with("ER") {
-                true => mark(Marker::None),
-                false => arrow(!fill),
+            if name.starts_with("ER") {
+                mark(Marker::None)
+            } else {
+                arrow(!fill)
             }
         })
     };

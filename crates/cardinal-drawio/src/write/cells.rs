@@ -120,21 +120,18 @@ fn vertex(ctx: &Ctx<'_>, element: &Element, id: &str, parent: &str, style: &Styl
     let relative_frame = ctx
         .frame_bounds(parent)
         .filter(|f| node.attr("relative") == Some("1") && f.w > 0.0 && f.h > 0.0);
-    let (x, y) = match relative_frame {
-        Some(frame) => {
-            let off = offset(element);
-            node.children
-                .push(point(Some("offset"), off, Point::default()));
-            (
-                (rect.x - frame.x - off.x) / frame.w,
-                (rect.y - frame.y - off.y) / frame.h,
-            )
-        }
-        None => {
-            node.unset("relative");
-            let origin = ctx.origin(parent);
-            (rect.x - origin.x, rect.y - origin.y)
-        }
+    let (x, y) = if let Some(frame) = relative_frame {
+        let off = offset(element);
+        node.children
+            .push(point(Some("offset"), off, Point::default()));
+        (
+            (rect.x - frame.x - off.x) / frame.w,
+            (rect.y - frame.y - off.y) / frame.h,
+        )
+    } else {
+        node.unset("relative");
+        let origin = ctx.origin(parent);
+        (rect.x - origin.x, rect.y - origin.y)
     };
     let mut bounds = vec![("x", num(x)), ("y", num(y))];
     bounds.extend([("width", num(rect.w)), ("height", num(rect.h))]);
