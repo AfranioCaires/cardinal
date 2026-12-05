@@ -11,48 +11,38 @@ use markdown::ParseOptions;
 
 use crate::PaperError;
 
+/// Every bundled template's entries, one per language, in gallery order.
+macro_rules! builtin {
+    ($($slug:literal),* $(,)?) => {
+        &[$(
+            ("en", $slug, include_str!(concat!("../templates/kinds/en/", $slug, ".md"))),
+            ("es", $slug, include_str!(concat!("../templates/kinds/es/", $slug, ".md"))),
+            ("it", $slug, include_str!(concat!("../templates/kinds/it/", $slug, ".md"))),
+            ("pt-BR", $slug, include_str!(concat!("../templates/kinds/pt-BR/", $slug, ".md"))),
+        )*]
+    };
+}
+
 /// Bundled templates: language, slug and Markdown source. Every language has the same slugs.
-const BUILTIN: &[(&str, &str, &str)] = &[
-    (
-        "en",
-        "em-branco",
-        include_str!("../templates/kinds/en/em-branco.md"),
-    ),
-    (
-        "en",
-        "documento-de-arquitetura",
-        include_str!("../templates/kinds/en/documento-de-arquitetura.md"),
-    ),
-    (
-        "es",
-        "em-branco",
-        include_str!("../templates/kinds/es/em-branco.md"),
-    ),
-    (
-        "es",
-        "documento-de-arquitetura",
-        include_str!("../templates/kinds/es/documento-de-arquitetura.md"),
-    ),
-    (
-        "it",
-        "em-branco",
-        include_str!("../templates/kinds/it/em-branco.md"),
-    ),
-    (
-        "it",
-        "documento-de-arquitetura",
-        include_str!("../templates/kinds/it/documento-de-arquitetura.md"),
-    ),
-    (
-        "pt-BR",
-        "em-branco",
-        include_str!("../templates/kinds/pt-BR/em-branco.md"),
-    ),
-    (
-        "pt-BR",
-        "documento-de-arquitetura",
-        include_str!("../templates/kinds/pt-BR/documento-de-arquitetura.md"),
-    ),
+const BUILTIN: &[(&str, &str, &str)] = builtin![
+    "em-branco",
+    "documento-de-arquitetura",
+    "especificacao-de-banco",
+    "dicionario-de-dados",
+    "registro-de-decisao",
+    "proposta-tecnica",
+    "plano-de-migracao",
+    "relatorio-de-incidente",
+    "manual-de-operacao",
+    "requisitos",
+    "uma-pagina",
+    "perguntas-e-respostas",
+    "checklist",
+    "diario-de-bordo",
+    "matriz-comparativa",
+    "memorando",
+    "fichas",
+    "apresentacao",
 ];
 
 /// The language whose templates stand in for a language that has none.
@@ -68,6 +58,15 @@ pub struct Template {
     pub aesthetic: String,
     /// The subject the gallery files it under, such as `architecture`. Empty for none.
     pub category: String,
+    /// What kind of document it makes, printed on the cover and in the running header. The title when not given.
+    pub kind: String,
+    /// The name a new paper from it starts with. The title when not given.
+    pub name: String,
+    /// The cover's code and version a new paper starts with, such as `ADR-011` and `0.1`.
+    pub code: String,
+    pub version: String,
+    /// Whether a new paper numbers its headings.
+    pub numbering: bool,
     pub blocks: Vec<BlockKind>,
 }
 
@@ -98,6 +97,11 @@ impl Template {
             description: String::new(),
             aesthetic: String::new(),
             category: String::new(),
+            kind: String::new(),
+            name: String::new(),
+            code: String::new(),
+            version: String::new(),
+            numbering: true,
             blocks: Vec::new(),
         };
         for node in root.children().map(Vec::as_slice).unwrap_or_default() {
@@ -109,6 +113,12 @@ impl Template {
         }
         if template.title.is_empty() {
             return Err(PaperError::Template(format!("{slug}: no title")));
+        }
+        if template.kind.is_empty() {
+            template.kind = template.title.clone();
+        }
+        if template.name.is_empty() {
+            template.name = template.title.clone();
         }
         Ok(template)
     }
@@ -124,16 +134,24 @@ impl Template {
                 "description" => self.description = value,
                 "aesthetic" => self.aesthetic = value,
                 "category" => self.category = value,
+                "kind" => self.kind = value,
+                "name" => self.name = value,
+                "code" => self.code = value,
+                "version" => self.version = value,
+                "numbering" => self.numbering = value != "false",
                 _ => {}
             }
         }
     }
 
-    /// A new paper `id` called `name` with this template's blocks and aesthetic.
+    /// A new paper `id` called `name` with this template's blocks, aesthetic, cover labels and numbering.
     pub fn paper(&self, id: ModelId, name: impl Into<String>) -> Paper {
         let mut paper = Paper::new(id, name);
         paper.props.template = self.slug.clone();
         paper.props.aesthetic = self.aesthetic.clone();
+        paper.props.code = self.code.clone();
+        paper.props.version = self.version.clone();
+        paper.props.numbering = self.numbering;
         for kind in &self.blocks {
             paper.push(kind.clone());
         }
@@ -366,6 +384,44 @@ mod tests {
                 .unwrap();
             assert_eq!(blank.blocks, vec![BlockKind::heading(1, "")], "{language}");
         }
+    }
+
+    #[test]
+    fn the_frontmatter_sets_the_new_paper_s_cover_labels_and_numbering() {
+        let source = "---
+title: Registro de decisão (ADR)
+kind: Registro de decisão
+name: Particionar eventos
+code: ADR-011
+version: 0.1
+numbering: false
+---
+
+# Contexto
+";
+        let template = Template::parse("adr", source).unwrap();
+        assert_eq!(template.kind, "Registro de decisão");
+        assert_eq!(template.name, "Particionar eventos");
+        let paper = template.paper(ModelId("m1".into()), &template.name);
+        assert_eq!(paper.name, "Particionar eventos");
+        assert_eq!(paper.props.code, "ADR-011");
+        assert_eq!(paper.props.version, "0.1");
+        assert!(!paper.props.numbering);
+    }
+
+    #[test]
+    fn kind_and_name_default_to_the_title() {
+        let template = Template::parse(
+            "x",
+            "---
+title: Requisitos
+---
+",
+        )
+        .unwrap();
+        assert_eq!(template.kind, "Requisitos");
+        assert_eq!(template.name, "Requisitos");
+        assert!(template.numbering);
     }
 
     #[test]

@@ -149,7 +149,7 @@ fn the_documents_section_draws_one_card_per_template_on_a_single_row(cx: &mut Te
     let (cx, _workspace) = window(cx);
     settle(cx);
     let templates = cardinal_paper::builtin_templates(cardinal_i18n::language()).len();
-    assert_eq!(templates, 2);
+    assert!(templates > 2);
     let first = cx.debug_bounds("paper-card-0").expect("first card drawn");
     let second = cx.debug_bounds("paper-card-1").expect("second card drawn");
     assert_eq!(first.origin.y, second.origin.y);

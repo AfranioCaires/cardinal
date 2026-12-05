@@ -251,3 +251,59 @@ fn sections_list_the_top_headings_with_the_page_they_start_on() {
     );
     assert!(found.windows(2).all(|w| w[0].1 <= w[1].1));
 }
+
+#[test]
+fn every_template_in_every_language_lays_out_its_sections_after_the_cover() {
+    let project = Project::new("p");
+    for language in ["en", "es", "it", "pt-BR"] {
+        let templates = builtin_templates(language);
+        assert_eq!(templates.len(), 18, "{language}");
+        for template in templates {
+            let template = template.unwrap();
+            let id = format!("{language}/{}", template.slug);
+            let paper = template.paper(ModelId("m1".into()), &template.name);
+            let labels = Labels {
+                kind: template.kind.clone(),
+                ..labels()
+            };
+            let markup = to_typst(&paper, &project, &especime(), &labels, &svg_for);
+            let pages = compile(&markup, TODAY).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let headings = paper
+                .blocks
+                .iter()
+                .filter(|b| {
+                    matches!(&b.kind, BlockKind::Heading { level: 1, text } if !text.text.trim().is_empty())
+                })
+                .count();
+            let found = sections(&paper, &pages.block_marks());
+            assert_eq!(found.len(), headings, "{id}: {found:?}");
+            assert!(
+                found
+                    .iter()
+                    .all(|(_, page)| *page >= 2 && *page <= pages.len()),
+                "{id}: {found:?}"
+            );
+            assert!(found.windows(2).all(|w| w[0].1 <= w[1].1), "{id}");
+            if template.slug == "em-branco" {
+                assert!(pages.len() <= 2, "{id}: {} pages", pages.len());
+            } else {
+                assert!(
+                    (2..=14).contains(&pages.len()),
+                    "{id}: {} pages",
+                    pages.len()
+                );
+                assert!(!template.category.is_empty(), "{id} has no category");
+                assert!(!template.code.is_empty(), "{id} has no code");
+            }
+
+            if let Ok(dir) = std::env::var("CARDINAL_PAPER_TEMPLATE_SVG") {
+                let dir = std::path::Path::new(&dir).join(language);
+                std::fs::create_dir_all(&dir).unwrap();
+                for index in 0..pages.len().min(3) {
+                    let name = format!("{}-{index}.svg", template.slug);
+                    std::fs::write(dir.join(name), pages.svg(index).unwrap()).unwrap();
+                }
+            }
+        }
+    }
+}

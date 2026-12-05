@@ -203,12 +203,13 @@ pub(crate) fn aesthetic_of(paper: &Paper) -> Option<Aesthetic> {
         .or_else(|| Aesthetic::builtin(DEFAULT_AESTHETIC).and_then(Result::ok))
 }
 
-/// The title of template `slug` in the content language, or nothing for the blank one and unknown ones.
-pub(crate) fn template_title(slug: &str) -> String {
+/// The kind of document template `slug` makes, in the content language, or nothing for the blank one and unknown
+/// ones.
+pub(crate) fn template_kind(slug: &str) -> String {
     if slug.is_empty() || slug == BLANK_TEMPLATE {
         return String::new();
     }
-    find_template(slug).map(|t| t.title).unwrap_or_default()
+    find_template(slug).map(|t| t.kind).unwrap_or_default()
 }
 
 /// A paper's status in words.
@@ -227,7 +228,7 @@ pub(crate) fn labels(paper: &Paper) -> Labels {
         missing_diagram: tr!("paper.missing_diagram").into(),
         empty_diagram: tr!("paper.empty_diagram").into(),
         contents: tr!("paper.contents").into(),
-        kind: template_title(&paper.props.template),
+        kind: template_kind(&paper.props.template),
         date_pattern: tr!("paper.date_pattern").into(),
         version: tr!("paper.version").into(),
         status: status_label(paper.props.status).into(),
@@ -317,7 +318,7 @@ impl Workspace {
         let name = if slug == BLANK_TEMPLATE {
             tr!("paper.untitled").to_string()
         } else {
-            template.title.clone()
+            template.name.clone()
         };
         let mut project = Project::new(name.clone());
         project

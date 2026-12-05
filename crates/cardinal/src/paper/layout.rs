@@ -311,8 +311,8 @@ impl Workspace {
                 .filter_map(Result::ok)
                 .filter(|t| t.slug != super::BLANK_TEMPLATE)
                 .filter_map(|t| {
-                    let project = cardinal_core::project::Project::new(t.title.clone());
-                    let paper = t.paper(ModelId("m1".into()), t.title.clone());
+                    let project = cardinal_core::project::Project::new(t.name.clone());
+                    let paper = t.paper(ModelId("m1".into()), t.name.clone());
                     let markup = super::markup(&paper, &project)?;
                     Some((t.slug, paper, markup))
                 })
