@@ -14,8 +14,9 @@
 //! Mermaid also writes flowcharts for every other kind drawn with the shape catalogue
 //! ([`flowchart()`]).
 //!
-//! Mermaid is the only format that also reads, both `erDiagram` and `flowchart` / `graph` text.
-//! [`parse_mermaid`] builds a new diagram from either kind of text, going through DSL source for an
+//! Mermaid is the only format that also reads: `erDiagram`, `flowchart` / `graph` and `mindmap` text, with the
+//! front matter configuration and `%%{init}%%` directives kept in the diagram's extra.
+//! [`parse_mermaid`] builds a new diagram from any of them, going through DSL source for an
 //! `erDiagram`, and [`apply_mermaid`] merges it into an existing one; flowchart nodes are matched to
 //! elements by [`mermaid_ids`], keeping their positions. The [`dsl`] module is the editable text form of a
 //! diagram, with its own parser, printer and builder; its grammar is in
@@ -41,6 +42,8 @@ mod flowchart;
 mod graph;
 mod mermaid;
 mod mermaid_read;
+/// Mermaid mind maps, both ways: the indentation tree, node brackets, icons and classes.
+mod mindmap;
 /// Document (NoSQL) models: collections inferred from sample JSON, JSON Schema and MongoDB validators.
 pub mod nosql;
 /// Org charts from pasted people lists.

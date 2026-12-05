@@ -6,6 +6,7 @@
 //! DSL keeps one construction path for every textual input.
 
 use cardinal_core::{Diagram, DiagramKind};
+use cardinal_i18n::tr;
 
 use crate::dsl::{self, ParseError};
 
@@ -92,7 +93,8 @@ pub const MERMAID_HEADERS: &[&str] = &[
 /// when the first statement is not a Mermaid header.
 pub fn mermaid_header(text: &str) -> Option<&'static str> {
     let mut front = false;
-    for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+    let text = cardinal_core::extra::mermaid::without_directives(text);
+    for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line == "---" && (i == 0 || front) {
             front = !front;
@@ -171,14 +173,22 @@ pub fn mermaid_blocks(markdown: &str) -> Vec<String> {
 /// # Errors
 ///
 /// Returns the Mermaid read errors, or the DSL errors if the generated source does not parse.
-pub fn parse_mermaid(text: &str) -> Result<Diagram, Vec<ParseError>> {
-    if crate::flowchart::is_flowchart(text) {
-        return crate::flowchart::apply_flowchart(text, &Diagram::new(DiagramKind::Flowchart, ""));
-    }
-    let mut diagram = dsl::parse(&mermaid_to_dsl(text, None)?)?.diagram;
-    if diagram.kind == DiagramKind::Logical {
-        cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
-    }
+pub fn parse_mermaid(source: &str) -> Result<Diagram, Vec<ParseError>> {
+    let body = cardinal_core::extra::mermaid::without_directives(source);
+    let text = body.as_str();
+    let mut diagram = if crate::flowchart::is_flowchart(text) {
+        crate::flowchart::apply_flowchart(text, &Diagram::new(DiagramKind::Flowchart, ""))?
+    } else if mermaid_header(text) == Some("mindmap") {
+        crate::mindmap::read(text)
+            .ok_or_else(|| vec![ParseError::new(1, 1, tr!("uml.error.empty"))])?
+    } else {
+        let mut diagram = dsl::parse(&mermaid_to_dsl(text, None)?)?.diagram;
+        if diagram.kind == DiagramKind::Logical {
+            cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+        }
+        diagram
+    };
+    cardinal_core::extra::mermaid::read_preamble(source, &mut diagram.extra);
     Ok(diagram)
 }
 
@@ -186,9 +196,14 @@ pub fn parse_mermaid(text: &str) -> Result<Diagram, Vec<ParseError>> {
 ///
 /// Returns the updated diagram, or the errors from reading or applying the text. Flowchart text goes
 /// to `apply_flowchart`; for an `erDiagram` the matching rules are those of [`crate::dsl::apply`].
-pub fn apply_mermaid(text: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
-    if crate::flowchart::is_flowchart(text) {
-        return crate::flowchart::apply_flowchart(text, existing);
-    }
-    dsl::apply(&mermaid_to_dsl(text, Some(existing.kind))?, existing)
+pub fn apply_mermaid(source: &str, existing: &Diagram) -> Result<Diagram, Vec<ParseError>> {
+    let body = cardinal_core::extra::mermaid::without_directives(source);
+    let text = body.as_str();
+    let mut diagram = if crate::flowchart::is_flowchart(text) {
+        crate::flowchart::apply_flowchart(text, existing)?
+    } else {
+        dsl::apply(&mermaid_to_dsl(text, Some(existing.kind))?, existing)?
+    };
+    cardinal_core::extra::mermaid::read_preamble(source, &mut diagram.extra);
+    Ok(diagram)
 }

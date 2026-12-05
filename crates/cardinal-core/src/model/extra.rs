@@ -414,25 +414,6 @@ pub fn set_container_boundary(extra: &mut Extra, container: bool) {
 /// Element extra: the brModelo 3 class name an imported element had (`Entidade`, `Ligacao`...).
 pub const BRMODELO_CLASS: &str = "brmodelo_class";
 
-/// Extras that keep what a Mermaid `sequenceDiagram` says and the model cannot draw, shared by the reader and the
-/// writer so a round trip loses nothing.
-pub mod mermaid {
-    /// Lifeline extra: the participant's id in the text, when it differs from its label.
-    pub const ID: &str = "mermaid.id";
-    /// Lifeline extra: `actor` for a participant declared with that keyword.
-    pub const PARTICIPANT: &str = "mermaid.participant";
-    /// Lifeline extra: the `@{ ... }` properties of a participant, as written.
-    pub const TYPE: &str = "mermaid.type";
-    /// Lifeline extra: the text after `box` of the box holding the participant.
-    pub const BOX: &str = "mermaid.box";
-    /// Message extra: the arrow as written (`-x`, `--)`, `->`...), when the message relation cannot tell it.
-    pub const ARROW: &str = "mermaid.arrow";
-    /// Note extra: where the note sits, as written after `Note` (`right of A`, `over A,B`).
-    pub const NOTE: &str = "mermaid.note";
-    /// Fragment extra: the heights of its `else`, `and` or `option` dividers below its top, comma separated.
-    pub const SECTIONS: &str = "mermaid.sections";
-    /// Fragment extra: the color of a `rect` block, as written.
-    pub const COLOR: &str = "mermaid.color";
-    /// Diagram extra: the `autonumber` statement, as written.
-    pub const AUTONUMBER: &str = "mermaid.autonumber";
-}
+/// Extras that keep what Mermaid text says and the model cannot draw, shared by the readers and the writers so a
+/// round trip loses nothing.
+pub mod mermaid;

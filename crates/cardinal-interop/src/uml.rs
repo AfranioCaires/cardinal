@@ -15,12 +15,13 @@ mod state;
 /// Use case diagrams: actors, use cases grouped by system boundary, and their relationships.
 mod use_case;
 
-/// Mermaid source for a UML diagram, or `None` for non-UML kinds and for use case diagrams, which Mermaid cannot draw.
+/// Mermaid source for a UML diagram, or `None` for non-UML kinds.
 pub(crate) fn mermaid(diagram: &Diagram) -> Option<String> {
     match diagram.kind {
         DiagramKind::Class => Some(class::mermaid(diagram)),
         DiagramKind::Sequence => Some(sequence::mermaid(diagram)),
         DiagramKind::State => Some(state::write(diagram, Dialect::Mermaid)),
+        DiagramKind::UseCase => Some(use_case::mermaid(diagram)),
         _ => None,
     }
 }
@@ -49,7 +50,7 @@ impl Dialect {
     fn header(self, diagram: &Diagram, keyword: &str) -> String {
         let title = diagram.name.trim();
         match self {
-            Dialect::Mermaid => format!("{}{keyword}\n", mermaid_title(title)),
+            Dialect::Mermaid => format!("{}{keyword}\n", mermaid_title(diagram)),
             Dialect::PlantUml => format!("@startuml\n{}", plantuml_title(title)),
         }
     }

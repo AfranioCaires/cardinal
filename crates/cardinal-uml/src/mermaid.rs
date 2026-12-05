@@ -1,42 +1,74 @@
-//! Mermaid `classDiagram`, `sequenceDiagram` and `stateDiagram` text.
+//! Mermaid `classDiagram`, `sequenceDiagram`, `stateDiagram`, `usecase-beta` and C4 text.
 //!
 //! Class and state diagrams are close to their PlantUML counterparts, so each line is rewritten in PlantUML form
 //! and read by [`crate::plantuml`]: Mermaid's type-first members (`+String name`, `+area() double`), `~T~`
-//! generics and `class A["Label"]` differ; relations and state syntax are the same. Sequence diagrams are read
-//! by their own module, which keeps fragments, notes, boxes, activations and `autonumber`.
+//! generics and `class A["Label"]` differ; relations and state syntax are the same. C4 diagrams use the
+//! C4-PlantUML macros and are read by the same reader. Sequence and use case diagrams are read by their own
+//! modules. The front matter configuration and `%%{init}%%` directives of every kind go to the diagram's extra.
 
+use cardinal_core::extra::mermaid as keys;
 use cardinal_i18n::tr;
 
 use crate::plantuml::{self, Kind};
-use crate::{Error, Import, Page};
+use crate::{plantuml_c4, Error, Import, Page};
 
 /// `sequenceDiagram` statements read straight into a diagram, with fragments, notes, boxes and activations.
 mod sequence;
+/// `usecase-beta` statements: actors, use cases, system boundaries, notes and their relationships.
+mod use_case;
+
+/// The diagram keywords this module reads, as the start of the first statement.
+const KINDS: &[&str] = &[
+    "classDiagram",
+    "sequenceDiagram",
+    "stateDiagram",
+    "usecase-beta",
+    "C4Context",
+    "C4Container",
+    "C4Component",
+    "C4Dynamic",
+    "C4Deployment",
+];
 
 /// The Mermaid diagram type of `text`, when it is one this module reads.
 pub fn kind(text: &str) -> Option<&'static str> {
+    let mut front = false;
+    let text = keys::without_directives(text);
     let first = text
-        .trim_start_matches('\u{feff}')
         .lines()
         .map(str::trim)
-        .find(|l| {
-            !l.is_empty() && !l.starts_with("%%") && !l.starts_with("---") && !l.contains(": ")
-                || l.starts_with("classDiagram")
-        })?;
-    ["classDiagram", "sequenceDiagram", "stateDiagram"]
-        .into_iter()
-        .find(|k| first.starts_with(k))
+        .enumerate()
+        .find(|(i, l)| {
+            if *l == "---" && (*i == 0 || front) {
+                front = !front;
+                return false;
+            }
+            !front && !l.is_empty() && !l.starts_with("%%")
+        })?
+        .1;
+    KINDS.iter().find(|k| first.starts_with(**k)).copied()
 }
 
-/// Reads a Mermaid class, sequence or state diagram into one page.
+/// Reads a Mermaid class, sequence, state, use case or C4 diagram into one page.
 pub fn read(text: &str) -> Result<Import, Error> {
-    let kind = kind(text).ok_or(Error::Empty)?;
+    let mut import = read_body(text)?;
+    for page in &mut import.pages {
+        keys::read_preamble(text, &mut page.diagram.extra);
+    }
+    Ok(import)
+}
+
+fn read_body(source: &str) -> Result<Import, Error> {
+    let kind = kind(source).ok_or(Error::Empty)?;
+    let text = keys::without_directives(source);
+    let c4 = kind.starts_with("C4");
     // A front matter block (`---\ntitle: X\n---`) gives the title.
     let mut title = None;
     let mut body = Vec::new();
+    let mut raw_body = Vec::new();
     let mut front = false;
     let mut started = false;
-    for raw in text.trim_start_matches('\u{feff}').lines() {
+    for raw in text.lines() {
         let line = raw.trim();
         if !started && line == "---" {
             front = !front;
@@ -54,11 +86,12 @@ pub fn read(text: &str) -> Result<Import, Error> {
             }
             continue;
         }
+        raw_body.push(raw);
         let text = match line.find("%%") {
             Some(position) => line[..position].trim(),
             None => line,
         };
-        if text.is_empty() || (kind != "sequenceDiagram" && is_style(text)) {
+        if text.is_empty() || (kind != "sequenceDiagram" && !c4 && is_style(text)) {
             continue;
         }
         if let Some(value) = text.strip_prefix("title ") {
@@ -67,15 +100,28 @@ pub fn read(text: &str) -> Result<Import, Error> {
         }
         body.push(text.to_string());
     }
-    if kind == "sequenceDiagram" {
-        let name = title.unwrap_or_default();
-        let (diagram, skipped) = sequence::read(&name, &body);
-        let warnings = (skipped > 0)
+    let name = title.unwrap_or_default();
+    let warn = |skipped: usize| -> Vec<String> {
+        (skipped > 0)
             .then(|| tr!("uml.warn.unparsed_definitions", count = skipped))
             .into_iter()
-            .collect();
+            .collect()
+    };
+    if kind == "sequenceDiagram" {
+        let (diagram, skipped) = sequence::read(&name, &body);
         let page = Page { name, diagram };
-        return Import::of(vec![page], warnings);
+        return Import::of(vec![page], warn(skipped));
+    }
+    if kind == "usecase-beta" {
+        let (diagram, skipped) = use_case::read(&name, &raw_body);
+        let page = Page { name, diagram };
+        return Import::of(vec![page], warn(skipped));
+    }
+    if c4 {
+        let mut diagram = plantuml_c4::read(&body, &name).ok_or(Error::Empty)?;
+        diagram.extra.insert(keys::HEADER.into(), kind.into());
+        let page = Page { name, diagram };
+        return Import::of(vec![page], Vec::new());
     }
     let lines: Vec<String> = match kind {
         "classDiagram" => class_lines(&body),
@@ -85,7 +131,6 @@ pub fn read(text: &str) -> Result<Import, Error> {
         "classDiagram" => Kind::Class,
         _ => Kind::State,
     };
-    let name = title.unwrap_or_default();
     let mut pages = Vec::new();
     let mut warnings = Vec::new();
     plantuml::read_lines(plantuml_kind, &name, &lines, &mut pages, &mut warnings);

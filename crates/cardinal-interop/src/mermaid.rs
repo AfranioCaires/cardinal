@@ -14,8 +14,8 @@ use cardinal_core::*;
 use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports `diagram` as Mermaid: `classDiagram`, `sequenceDiagram` or `stateDiagram-v2` for the UML kinds that
-/// Mermaid draws, a [`crate::flowchart()`] for the other kinds drawn with the shape catalogue
+/// Exports `diagram` as Mermaid: `classDiagram`, `sequenceDiagram`, `stateDiagram-v2` or `usecase-beta` for the UML
+/// kinds, `mindmap` for mind maps, the C4 keywords for C4 diagrams, a [`crate::flowchart()`] for the other kinds drawn with the shape catalogue
 /// ([`DiagramKind::SHAPE_KINDS`]), an `erDiagram` otherwise.
 ///
 /// Logical diagrams list each table with `PK`/`FK`/`UK` markers and draw one line per foreign key
@@ -28,6 +28,8 @@ pub fn mermaid(diagram: &Diagram) -> String {
         return uml;
     }
     match diagram.kind {
+        DiagramKind::MindMap => crate::mindmap::write(diagram),
+        DiagramKind::C4 => crate::c4::mermaid_c4(diagram),
         kind if !kind.is_data() => crate::flowchart(diagram),
         DiagramKind::Logical => logical(diagram),
         _ => conceptual(diagram),
@@ -36,7 +38,7 @@ pub fn mermaid(diagram: &Diagram) -> String {
 
 /// Writes the optional YAML title front matter and the `erDiagram` keyword.
 fn header(diagram: &Diagram) -> String {
-    util::mermaid_title(&diagram.name) + "erDiagram\n"
+    util::mermaid_title(diagram) + "erDiagram\n"
 }
 
 /// Renders an entity declaration: the bare id, or `id["label"]` when the label differs.

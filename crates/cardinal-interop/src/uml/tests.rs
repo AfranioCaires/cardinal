@@ -81,7 +81,13 @@ fn use_cases_are_grouped_by_system_and_include_is_labelled() {
     );
     assert!(text.contains("Customer -- Buy\n"), "{text}");
     assert!(text.contains("Buy ..> Pay : <<include>>\n"), "{text}");
-    assert!(super::mermaid(&diagram).is_none());
+    let text = super::mermaid(&diagram).unwrap();
+    assert!(
+        text.starts_with("usecase-beta\nsystemBoundary Shop\n  Buy\n  Pay\nend\nactor Customer\n"),
+        "{text}"
+    );
+    assert!(text.contains("Customer -- Buy\n"), "{text}");
+    assert!(text.contains("Buy ..> : include Pay\n"), "{text}");
 }
 
 #[test]

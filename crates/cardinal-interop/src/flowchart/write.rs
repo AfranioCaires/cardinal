@@ -19,7 +19,7 @@ use crate::util::mermaid_title;
 pub fn flowchart(diagram: &Diagram) -> String {
     let ids: HashMap<ElementId, String> = mermaid_ids(diagram).into_iter().collect();
     let holders = holders(diagram);
-    let mut out = mermaid_title(&diagram.name);
+    let mut out = mermaid_title(diagram);
     let nodes: Vec<&Element> = diagram.elements.iter().filter(|e| emitted(e)).collect();
     let tall = nodes
         .iter()

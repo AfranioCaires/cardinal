@@ -4,8 +4,8 @@
 //! Positions are not in the text, so each boundary's content is laid out on its own and the boundary is sized
 //! around it; the boundaries are then laid out with their neighbors one level up.
 
-use cardinal_core::c4::{from_macro, shape_id};
-use cardinal_core::extra::{set_container_boundary, TECH};
+use cardinal_core::c4::{from_macro, macro_name as macro_name_of, macro_slots, shape_id};
+use cardinal_core::extra::{mermaid as keys, set_container_boundary, TECH};
 use cardinal_core::shapes::C4;
 use cardinal_core::{Diagram, DiagramKind, ElementId, ElementKind, Line, Rect};
 
@@ -32,67 +32,87 @@ fn macro_name(line: &str) -> &str {
 }
 
 /// The element kind a C4 macro draws, and for a boundary whether it frames a container. Besides the macros
-/// [`MACROS`](cardinal_core::c4::MACROS) lists, it reads their variants: `_Ext` and `Db` ones, deployment nodes.
+/// [`MACROS`](cardinal_core::c4::MACROS) lists, it reads their variants: `_Ext`, `Db` and `Queue` ones, the
+/// enterprise boundary and deployment nodes.
 fn kind_of(name: &str) -> Option<(C4, bool)> {
     if let Some(found) = from_macro(name) {
         return Some(found);
     }
     let ext = name.contains("_Ext");
     let db = name.contains("Db");
-    let kind =
-        if name.ends_with("Boundary") || name.starts_with("Deployment_Node") || name == "Node" {
-            return Some((C4::Boundary, name.starts_with("Container")));
-        } else if name.starts_with("Person") {
-            C4::Person
-        } else if name.starts_with("System") {
-            if db {
-                C4::Database
-            } else if ext {
-                C4::External
-            } else {
-                C4::System
-            }
-        } else if name.starts_with("Container") {
-            [C4::Container, C4::Database][db as usize]
-        } else if name.starts_with("Component") {
-            [C4::Component, C4::Database][db as usize]
+    let kind = if name.ends_with("Boundary")
+        || name.starts_with("Deployment_Node")
+        || name.starts_with("Node")
+    {
+        return Some((C4::Boundary, name.starts_with("Container")));
+    } else if name.starts_with("Person") {
+        C4::Person
+    } else if name.starts_with("System") {
+        if db {
+            C4::Database
+        } else if ext {
+            C4::External
         } else {
-            return None;
-        };
+            C4::System
+        }
+    } else if name.starts_with("Container") {
+        [C4::Container, C4::Database][db as usize]
+    } else if name.starts_with("Component") {
+        [C4::Component, C4::Database][db as usize]
+    } else {
+        return None;
+    };
     Some((kind, false))
 }
 
-/// The arguments of a macro call: split at top-level commas, unquoted, without the `$name=` ones.
-fn args(text: &str) -> Vec<String> {
+/// The arguments of a macro call as written, split at top-level commas and trimmed.
+fn raw_args(text: &str) -> Vec<String> {
     let Some(open) = text.find('(') else {
         return Vec::new();
     };
-    let close = text.rfind(')').unwrap_or(text.len());
-    let inner = &text[open + 1..close.max(open + 1)];
+    let close = text.rfind(')').unwrap_or(text.len()).max(open + 1);
+    let inner = text.get(open + 1..close).unwrap_or("");
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut quote, mut depth) = (false, 0);
     for character in inner.chars() {
         match character {
             '"' => quote = !quote,
-            '(' if !quote => {
-                depth += 1;
-                cur.push(character);
+            '(' if !quote => depth += 1,
+            ')' if !quote => depth -= 1,
+            ',' if !quote && depth == 0 => {
+                out.push(std::mem::take(&mut cur).trim().to_string());
+                continue;
             }
-            ')' if !quote => {
-                depth -= 1;
-                cur.push(character);
-            }
-            ',' if !quote && depth == 0 => out.push(std::mem::take(&mut cur)),
-            _ => cur.push(character),
+            _ => {}
         }
+        cur.push(character);
     }
-    out.push(cur);
-    out.into_iter()
-        .map(|a| a.trim().to_string())
-        .filter(|a| !a.starts_with('$'))
-        .map(|a| a.replace("\\n", "\n"))
-        .collect()
+    out.push(cur.trim().to_string());
+    out
+}
+
+/// A positional argument's value: quotes taken off, `\n` made a line break.
+fn value(raw: &str) -> String {
+    raw.replace('"', "").replace("\\n", "\n").trim().to_string()
+}
+
+/// The positional arguments of a call, unquoted, and the rest (from the first named `$` one or past `held`
+/// positional ones) as written, joined by commas.
+fn split_args(raw: &[String], held: usize) -> (Vec<String>, String) {
+    let named = raw
+        .iter()
+        .position(|a| a.starts_with('$'))
+        .unwrap_or(raw.len());
+    let cut = named.min(held);
+    let positional = raw
+        .get(..cut)
+        .unwrap_or(&[])
+        .iter()
+        .map(|a| value(a))
+        .collect();
+    let rest = raw.get(cut..).unwrap_or(&[]).join(", ");
+    (positional, rest)
 }
 
 struct Node {
@@ -100,8 +120,14 @@ struct Node {
     kind: C4,
     /// Whether a boundary frames a container rather than a system.
     container: bool,
+    /// The macro as written.
+    call: String,
     text: String,
     tech: String,
+    /// The arguments past those the model holds, as written.
+    rest: String,
+    /// The arguments of its `UpdateElementStyle`, after the alias.
+    update: String,
     parent: Option<usize>,
     /// Laid out position, relative to the parent's content, then absolute.
     rect: Rect,
@@ -112,6 +138,46 @@ struct RelLine {
     to: usize,
     text: String,
     both: bool,
+    call: String,
+    /// The source and target as written, before `_Back` turns them around.
+    written: (String, String),
+    index: String,
+    rest: String,
+    update: String,
+}
+
+/// A `Rel` call as written: source, target, label with the technology as a last `[...]` line, the macro, the
+/// index of a `RelIndex` and the arguments past the technology.
+struct RelCall {
+    source: String,
+    target: String,
+    text: String,
+    call: String,
+    index: String,
+    rest: String,
+}
+
+/// Reads a `Rel`, `BiRel`, `Rel_U`... or `RelIndex` call.
+fn rel_call(call: &str, line: &str) -> Option<RelCall> {
+    let mut raw = raw_args(line);
+    let index = match call == "RelIndex" && !raw.is_empty() {
+        true => value(&raw.remove(0)),
+        false => String::new(),
+    };
+    let (held, rest) = split_args(&raw, 4);
+    let (source, target) = (held.first()?.clone(), held.get(1)?.clone());
+    let mut text = held.get(2).cloned().unwrap_or_default();
+    if let Some(tech) = held.get(3).filter(|t| !t.is_empty()) {
+        text = format!("{text}\n[{tech}]");
+    }
+    Some(RelCall {
+        source,
+        target,
+        text,
+        call: call.to_string(),
+        index,
+        rest,
+    })
 }
 
 const PAD: f32 = 30.0;
@@ -121,7 +187,10 @@ const FOOT: f32 = 60.0;
 pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     let mut nodes: Vec<Node> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
-    let mut rels: Vec<(String, String, String, bool, bool)> = Vec::new();
+    let mut rels: Vec<RelCall> = Vec::new();
+    let mut element_styles: Vec<(String, String)> = Vec::new();
+    let mut rel_styles: Vec<(String, String, String)> = Vec::new();
+    let mut layout_config = String::new();
     for line in lines {
         let line = line.trim();
         if line.starts_with('}') {
@@ -129,44 +198,53 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             continue;
         }
         let call = macro_name(line);
-        if call.starts_with("Rel") || call.starts_with("BiRel") {
-            let arguments = args(line);
-            if arguments.len() >= 2 {
-                let mut label = arguments.get(2).cloned().unwrap_or_default();
-                if let Some(tech) = arguments.get(3).filter(|t| !t.is_empty()) {
-                    label = format!("{label}\n[{tech}]");
+        match call {
+            "UpdateElementStyle" => {
+                let mut raw = raw_args(line);
+                if !raw.is_empty() {
+                    let alias = value(&raw.remove(0));
+                    element_styles.push((alias, raw.join(", ")));
                 }
-                rels.push((
-                    arguments[0].clone(),
-                    arguments[1].clone(),
-                    label,
-                    call.contains("Back"),
-                    call.starts_with("BiRel"),
-                ));
+                continue;
             }
+            "UpdateRelStyle" => {
+                let raw = raw_args(line);
+                if let (Some(source), Some(target)) = (raw.first(), raw.get(1)) {
+                    let rest = raw.get(2..).unwrap_or(&[]).join(", ");
+                    rel_styles.push((value(source), value(target), rest));
+                }
+                continue;
+            }
+            "UpdateLayoutConfig" => {
+                layout_config = raw_args(line).join(", ");
+                continue;
+            }
+            _ => {}
+        }
+        if call.starts_with("Rel") || call.starts_with("BiRel") {
+            rels.extend(rel_call(call, line));
             continue;
         }
         let Some((kind, container)) = kind_of(call) else {
             continue;
         };
-        let arguments = args(line);
+        let (tech_at, desc_at) = macro_slots(call);
+        let held = 2 + tech_at.is_some() as usize + desc_at.is_some() as usize;
+        let (arguments, rest) = split_args(&raw_args(line), held);
         let Some(alias) = arguments.first().cloned() else {
             continue;
         };
-        let label = arguments.get(1).cloned().unwrap_or_else(|| alias.clone());
-        // Containers and components take a technology before the description.
-        let with_tech = matches!(kind, C4::Container | C4::Component | C4::Database)
-            && !call.starts_with("System");
-        let (tech, desc) = if with_tech {
-            (
-                arguments.get(2).cloned().unwrap_or_default(),
-                arguments.get(3).cloned().unwrap_or_default(),
-            )
-        } else if kind == C4::Boundary {
-            (String::new(), String::new())
-        } else {
-            (String::new(), arguments.get(2).cloned().unwrap_or_default())
+        let label = arguments
+            .get(1)
+            .cloned()
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| alias.clone());
+        let slot = |at: Option<usize>| {
+            at.and_then(|i| arguments.get(i))
+                .cloned()
+                .unwrap_or_default()
         };
+        let (tech, desc) = (slot(tech_at), slot(desc_at));
         let text = if desc.is_empty() {
             label
         } else {
@@ -176,8 +254,11 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             alias,
             kind,
             container,
+            call: call.to_string(),
             text,
             tech,
+            rest,
+            update: String::new(),
             parent: stack.last().copied(),
             rect: Rect::default(),
         });
@@ -188,12 +269,17 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     if nodes.is_empty() {
         return None;
     }
+    for (alias, update) in element_styles {
+        if let Some(node) = nodes.iter_mut().find(|n| n.alias == alias) {
+            node.update = update;
+        }
+    }
     let find = |a: &str| nodes.iter().position(|n| n.alias == a);
-    let lines: Vec<RelLine> = rels
-        .iter()
-        .filter_map(|(source, target, text, back, both)| {
-            let (source, target) = (find(source)?, find(target)?);
-            let (from, to) = if *back {
+    let mut lines: Vec<RelLine> = rels
+        .into_iter()
+        .filter_map(|rel| {
+            let (source, target) = (find(&rel.source)?, find(&rel.target)?);
+            let (from, to) = if rel.call.contains("Back") {
                 (target, source)
             } else {
                 (source, target)
@@ -201,11 +287,24 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             Some(RelLine {
                 from,
                 to,
-                text: text.clone(),
-                both: *both,
+                text: rel.text,
+                both: rel.call.starts_with("BiRel"),
+                call: rel.call,
+                written: (rel.source, rel.target),
+                index: rel.index,
+                rest: rel.rest,
+                update: String::new(),
             })
         })
         .collect();
+    for (source, target, update) in rel_styles {
+        if let Some(rel) = lines
+            .iter_mut()
+            .find(|r| r.written.0 == source && r.written.1 == target)
+        {
+            rel.update = update;
+        }
+    }
     for node in nodes.iter_mut() {
         let longest = node
             .text
@@ -226,6 +325,7 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
     place(&mut nodes, None, 40.0, 40.0);
 
     let mut diagram = Diagram::new(DiagramKind::C4, name);
+    keep(&mut diagram.extra, keys::LAYOUT_CONFIG, &layout_config);
     let mut ids: Vec<Option<ElementId>> = vec![None; nodes.len()];
     // Outer boundaries first so they sit behind what they hold.
     let depth = |i: usize| {
@@ -248,16 +348,22 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
             node.rect,
             node.text.clone(),
         );
+        let owner = node.parent.and_then(|p| ids[p]);
         let Some(element) = diagram.get_mut(id) else {
             continue;
         };
+        element.owner = owner;
         if node.kind == C4::Boundary {
             element.container = true;
             set_container_boundary(&mut element.extra, node.container);
         }
-        if !node.tech.is_empty() {
-            element.extra.insert(TECH.into(), node.tech.clone());
+        keep(&mut element.extra, TECH, &node.tech);
+        keep(&mut element.extra, keys::ID, &node.alias);
+        if macro_name_of(node.kind, node.container) != node.call {
+            keep(&mut element.extra, keys::MACRO, &node.call);
         }
+        keep(&mut element.extra, keys::ARGS, &node.rest);
+        keep(&mut element.extra, keys::UPDATE, &node.update);
         ids[i] = Some(id);
     }
     for rel in &lines {
@@ -268,9 +374,24 @@ pub(crate) fn read(lines: &[String], name: &str) -> Option<Diagram> {
         line.a.arrow = rel.both;
         line.smart = true;
         line.dashed = true;
-        diagram.add(ElementKind::Line(line), Rect::default(), rel.text.clone());
+        let id = diagram.add(ElementKind::Line(line), Rect::default(), rel.text.clone());
+        if let Some(element) = diagram.get_mut(id) {
+            if !["Rel", "BiRel"].contains(&rel.call.as_str()) {
+                keep(&mut element.extra, keys::MACRO, &rel.call);
+            }
+            keep(&mut element.extra, keys::INDEX, &rel.index);
+            keep(&mut element.extra, keys::ARGS, &rel.rest);
+            keep(&mut element.extra, keys::UPDATE, &rel.update);
+        }
     }
     Some(diagram)
+}
+
+/// Stores `text` under `key` unless it is empty.
+fn keep(extra: &mut std::collections::BTreeMap<String, String>, key: &str, text: &str) {
+    if !text.is_empty() {
+        extra.insert(key.into(), text.into());
+    }
 }
 
 /// The child of `parent` that holds node `i` (or `i` itself).

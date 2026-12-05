@@ -113,12 +113,10 @@ pub(crate) fn plain_quote(text: &str) -> String {
 
 pub(crate) use cardinal_core::codec::one_line;
 
-/// The YAML front matter Mermaid takes a diagram title in, or nothing when `title` is blank.
-pub(crate) fn mermaid_title(title: &str) -> String {
-    match title.trim() {
-        "" => String::new(),
-        _ => format!("---\ntitle: \"{}\"\n---\n", plain_quote(title)),
-    }
+/// The front matter and directives that open the Mermaid text of `diagram`: its title and the configuration kept
+/// from the text it was read from, with the sketch mode as `look: handDrawn`.
+pub(crate) fn mermaid_title(diagram: &cardinal_core::Diagram) -> String {
+    cardinal_core::extra::mermaid::write_preamble(&diagram.name, &diagram.extra)
 }
 
 /// The PlantUML `title` line, or nothing when `title` is blank.

@@ -182,7 +182,14 @@ fn every_shape_kind_mermaid_cannot_draw_natively_exports_as_a_flowchart() {
         let element_id = create_shape(&mut diagram, def, Point::new(0.0, 0.0));
         diagram.get_mut(element_id).unwrap().text = "Node".into();
         let out = crate::mermaid(&diagram);
-        let native = ["classDiagram", "sequenceDiagram", "stateDiagram-v2"];
+        let native = [
+            "classDiagram",
+            "sequenceDiagram",
+            "stateDiagram-v2",
+            "usecase-beta",
+            "mindmap",
+            "C4",
+        ];
         if native.iter().any(|k| out.starts_with(k)) {
             continue;
         }

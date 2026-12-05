@@ -55,6 +55,22 @@ pub fn from_macro(name: &str) -> Option<(C4, bool)> {
         .map(|&(k, m)| (k, m == "Container_Boundary"))
 }
 
+/// Where the technology and the description sit among the arguments of element macro `name`, after the alias
+/// (`0`) and the label (`1`). A boundary's or deployment node's `type` counts as its technology.
+pub fn macro_slots(name: &str) -> (Option<usize>, Option<usize>) {
+    match name {
+        "Boundary" => (Some(2), None),
+        _ if name.ends_with("Boundary") => (None, None),
+        _ if ["Container", "Component", "Deployment_Node", "Node"]
+            .iter()
+            .any(|p| name.starts_with(p)) =>
+        {
+            (Some(2), Some(3))
+        }
+        _ => (None, Some(2)),
+    }
+}
+
 /// The name of C4 element `element`: the first line of its text.
 pub fn name(element: &Element) -> &str {
     element.text.lines().next().unwrap_or("").trim()
@@ -190,6 +206,16 @@ mod tests {
             zoom_in(&diagram, user).is_none(),
             "a person has no level below"
         );
+    }
+
+    #[test]
+    fn technology_comes_before_the_description_only_in_containers_components_and_nodes() {
+        assert_eq!(macro_slots("Person_Ext"), (None, Some(2)));
+        assert_eq!(macro_slots("SystemQueue"), (None, Some(2)));
+        assert_eq!(macro_slots("ContainerDb_Ext"), (Some(2), Some(3)));
+        assert_eq!(macro_slots("Deployment_Node"), (Some(2), Some(3)));
+        assert_eq!(macro_slots("Boundary"), (Some(2), None));
+        assert_eq!(macro_slots("Enterprise_Boundary"), (None, None));
     }
 
     #[test]
