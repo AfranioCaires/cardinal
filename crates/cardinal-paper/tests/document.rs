@@ -25,7 +25,7 @@ fn labels() -> Labels {
     Labels {
         diagram: "Diagrama".into(),
         missing_diagram: "Diagrama removido".into(),
-        empty_diagram: "Insira um diagrama".into(),
+        empty_diagram: "Diagrama".into(),
         contents: "Sumário".into(),
         kind: "Documento de arquitetura".into(),
         date_pattern: "[day]/[month]/[year]".into(),
