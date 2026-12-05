@@ -178,24 +178,23 @@ pub(super) fn line_el(xml: &mut W, cx: &mut Ctx, element: &Element, line: &Line)
     if logical {
         // Positional: first = end A, second = end B; the loader needs both.
         for at_b in [false, true] {
-            match cards.iter().find(|(_, c)| c.at_b == at_b) {
-                Some((ce, label)) => card_el(xml, ce, label, true, ce.id.0),
-                None => {
-                    let id = cx.fresh();
-                    let ph = Element::new(
-                        ElementId(id),
-                        ElementKind::Cardinality(CardLabel::default()),
-                        Rect::new(0.0, 0.0, 35.0, 15.0),
-                        "",
-                    );
-                    let card_label = CardLabel {
-                        card: if at_b { Card::ZeroMany } else { Card::OneOne },
-                        at_b,
-                        ..Default::default()
-                    };
-                    card_el(xml, &ph, &card_label, true, id);
-                }
+            if let Some((ce, label)) = cards.iter().find(|(_, c)| c.at_b == at_b) {
+                card_el(xml, ce, label, true, ce.id.0);
+                continue;
             }
+            let id = cx.fresh();
+            let placeholder = Element::new(
+                ElementId(id),
+                ElementKind::Cardinality(CardLabel::default()),
+                Rect::new(0.0, 0.0, 35.0, 15.0),
+                "",
+            );
+            let card_label = CardLabel {
+                card: if at_b { Card::ZeroMany } else { Card::OneOne },
+                at_b,
+                ..Default::default()
+            };
+            card_el(xml, &placeholder, &card_label, true, id);
         }
     }
     if diagram.kind == DiagramKind::Conceptual {
