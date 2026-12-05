@@ -1,0 +1,6 @@
+architecture-beta
+    group groupOne
+    group groupTwo
+    service server[Server] in groupOne
+    service subnet[Subnet] in groupTwo
+    server{group}:B --> T:subnet{group}

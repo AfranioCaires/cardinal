@@ -25,8 +25,28 @@ pub const AUTONUMBER: &str = "mermaid.autonumber";
 pub const SHAPE: &str = "mermaid.shape";
 /// Element extra: `true` when its text was written as a Markdown string (`"`...`"`).
 pub const MARKDOWN: &str = "mermaid.markdown";
-/// Mind map topic extra: the classes inside `::icon(...)`.
+/// Element extra: its icon as written: the classes inside a mind map's `::icon(...)`, the name inside an
+/// architecture service's or group's `(...)`, or inside a tree view node's `icon(...)`.
 pub const ICON: &str = "mermaid.icon";
+/// Architecture edge extra: the sides its two ends leave their services from, as written (`L R`, `B T`).
+pub const SIDES: &str = "mermaid.sides";
+/// Architecture edge extra: the ends written with `{group}`, leaving their service's group: `from`, `to` or
+/// `from to`.
+pub const GROUP_ENDS: &str = "mermaid.group_ends";
+/// Block diagram extra, on the diagram or a composite block: its `columns` statement's value.
+pub const COLUMNS: &str = "mermaid.columns";
+/// Block extra: how many columns it spans, when more than one.
+pub const SPAN: &str = "mermaid.span";
+/// Block extra: how many empty columns (`space`) come before it.
+pub const SPACE: &str = "mermaid.space";
+/// Block diagram extra, on the diagram or a composite block: how many empty columns come after its last block.
+pub const SPACE_AFTER: &str = "mermaid.space_after";
+/// User journey task extra: its score, as written.
+pub const SCORE: &str = "mermaid.score";
+/// User journey task extra: the actors taking part, as written after the score.
+pub const ACTORS: &str = "mermaid.actors";
+/// Tree view node extra: the description written after `##`.
+pub const DESCRIPTION: &str = "mermaid.description";
 /// Element extra: the classes given by `:::`, separated by spaces.
 pub const CLASS: &str = "mermaid.class";
 /// Actor or use case extra: the text inside its `<<...>>` stereotype.

@@ -14,7 +14,9 @@ use cardinal_core::*;
 use crate::graph::{self, AttrNode};
 use crate::util::{self, crow_left, crow_right, plain_quote};
 
-/// Exports `diagram` as Mermaid: `classDiagram`, `sequenceDiagram`, `stateDiagram-v2` or `usecase-beta` for the UML
+/// Exports `diagram` as Mermaid: the keyword it was read from for the kinds of `crate::mermaid_kinds`
+/// (`architecture-beta`, `block`, `kanban`, `timeline`, `journey`, `requirementDiagram`, `treeView-beta`,
+/// `swimlane-beta`), `classDiagram`, `sequenceDiagram`, `stateDiagram-v2` or `usecase-beta` for the UML
 /// kinds, `mindmap` for mind maps, the C4 keywords for C4 diagrams, a [`crate::flowchart()`] for the other kinds drawn with the shape catalogue
 /// ([`DiagramKind::SHAPE_KINDS`]), an `erDiagram` otherwise.
 ///
@@ -24,6 +26,9 @@ use crate::util::{self, crow_left, crow_right, plain_quote};
 /// single labelled line, and n-ary or attributed relationships are reified as boxes.
 /// [`crate::parse_mermaid`] reads this output back.
 pub fn mermaid(diagram: &Diagram) -> String {
+    if let Some(text) = crate::mermaid_kinds::write(diagram) {
+        return text;
+    }
     if let Some(uml) = crate::uml::mermaid(diagram) {
         return uml;
     }

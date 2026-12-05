@@ -11,7 +11,7 @@ mod ids;
 /// Tokens of the flowchart grammar: node ids, bracket forms, edge operators and label text.
 mod lex;
 /// Placement of the elements that applying text creates.
-mod place;
+pub(crate) mod place;
 /// Parser for `flowchart` / `graph` text.
 mod read;
 /// `style`, `classDef` and `linkStyle` properties and the model fields and extras they map to.
@@ -24,11 +24,12 @@ mod write;
 pub(crate) use apply::apply_flowchart;
 pub use ids::mermaid_ids;
 pub use write::flowchart;
+pub(crate) use write::flowchart_as;
 
 /// One Mermaid node bracket form and the glyphs it stands for.
-pub(super) struct Form {
-    pub(super) open: &'static str,
-    pub(super) close: &'static str,
+pub(crate) struct Form {
+    pub(crate) open: &'static str,
+    pub(crate) close: &'static str,
     /// Glyphs written with this form; the first is the one a read node gets. Empty for forms that are only read.
     pub(super) glyphs: &'static [Glyph],
 }
@@ -45,7 +46,7 @@ const fn form(open: &'static str, close: &'static str, glyphs: &'static [Glyph])
 ///
 /// [`Glyph::Tile`] matches any icon. Index 0 is the plain rectangle, used for text elements,
 /// unknown glyphs and the read-only forms.
-pub(super) const FORMS: &[Form] = &[
+pub(crate) const FORMS: &[Form] = &[
     form(
         "[",
         "]",
@@ -94,7 +95,7 @@ pub(super) fn form_of_glyph(glyph: Glyph) -> usize {
 }
 
 /// Index into [`FORMS`] of the form that writes `element`.
-pub(super) fn form_of(element: &Element) -> usize {
+pub(crate) fn form_of(element: &Element) -> usize {
     match &element.kind {
         ElementKind::Shape { shape } => form_of_glyph(shapes::glyph(shape)),
         _ => 0,
@@ -105,7 +106,7 @@ pub(super) fn form_of(element: &Element) -> usize {
 ///
 /// The form's first glyph is looked up among the kind's shapes, then among the free shapes; failing
 /// both, the kind's first shape that is not a container is used.
-pub(super) fn default_shape(kind: DiagramKind, form: usize) -> &'static ShapeDef {
+pub(crate) fn default_shape(kind: DiagramKind, form: usize) -> &'static ShapeDef {
     let glyph = FORMS[form].glyphs.first().copied().unwrap_or(Glyph::Rect);
     let same = |d: &&ShapeDef| discriminant(&d.glyph) == discriminant(&glyph);
     shapes::for_kind(kind)
@@ -207,6 +208,62 @@ pub(super) fn edges(diagram: &Diagram, ids: &HashMap<ElementId, String>) -> Vec<
             })
         })
         .collect()
+}
+
+/// Splits a node off the start of `text`, for diagrams sharing the flowchart node syntax: its id, its label and
+/// [`FORMS`] index when bracketed, and the rest of `text`.
+pub(crate) fn node(text: &str) -> (&str, Option<(String, usize)>, &str) {
+    let (id, rest) = lex::id(text);
+    match lex::shape(rest) {
+        Some((label, form, tail)) => (id, Some((label, form)), tail),
+        None => (id, None, rest),
+    }
+}
+
+/// A node a flowchart statement names: its id, and its label and [`FORMS`] index when bracketed.
+pub(crate) type Named = (String, Option<(String, usize)>);
+
+/// A link of a flowchart statement, between node ids.
+pub(crate) struct Link {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) label: String,
+    pub(crate) dashed: bool,
+    /// A head at `from`.
+    pub(crate) tail: bool,
+    /// A head at `to`.
+    pub(crate) head: bool,
+}
+
+/// The nodes and links of one statement written in the flowchart link syntax (`a --> b`, `a-- "x" -->b(B)`), for
+/// diagrams that share it; `None` when the statement is not a link.
+pub(crate) fn links(statement: &str) -> Option<(Vec<Named>, Vec<Link>)> {
+    let flow = read::read(&format!("flowchart\n{statement}\n")).ok()?;
+    if flow.edges.is_empty() {
+        return None;
+    }
+    let nodes = flow
+        .nodes
+        .into_iter()
+        .map(|n| {
+            let declared = n.label != n.id || n.form != 0;
+            let shape = declared.then_some((n.label, n.form));
+            (n.id, shape)
+        })
+        .collect();
+    let links = flow
+        .edges
+        .into_iter()
+        .map(|e| Link {
+            from: e.from,
+            to: e.to,
+            label: e.label,
+            dashed: e.dashed,
+            tail: e.tail,
+            head: e.head,
+        })
+        .collect();
+    Some((nodes, links))
 }
 
 /// Whether the first statement of `text`, past front matter and comments, is `flowchart` or `graph`.

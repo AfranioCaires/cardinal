@@ -17,6 +17,11 @@ use crate::util::mermaid_title;
 /// Mermaid are written as `classDef`, `class`, `style`, `linkStyle` and `click` statements. Positions
 /// are not written; [`super::apply_flowchart`] keeps them when the text is read back.
 pub fn flowchart(diagram: &Diagram) -> String {
+    flowchart_as(diagram, "flowchart")
+}
+
+/// [`flowchart`] under another keyword that shares its syntax, such as `swimlane-beta`.
+pub(crate) fn flowchart_as(diagram: &Diagram, keyword: &str) -> String {
     let ids: HashMap<ElementId, String> = mermaid_ids(diagram).into_iter().collect();
     let holders = holders(diagram);
     let mut out = mermaid_title(diagram);
@@ -31,7 +36,7 @@ pub fn flowchart(diagram: &Diagram) -> String {
         _ if tall => "TD",
         _ => "LR",
     };
-    out.push_str(&format!("flowchart {direction}\n"));
+    out.push_str(&format!("{keyword} {direction}\n"));
     let parent: HashMap<ElementId, Option<ElementId>> = nodes
         .iter()
         .map(|e| (e.id, holder_of(diagram, e.id, &holders)))

@@ -19,7 +19,7 @@ const PARAMS: Params = Params {
 };
 
 /// Top-left corner for the new elements: below everything already in `diagram`.
-pub(super) fn origin(diagram: &Diagram) -> Point {
+pub(crate) fn origin(diagram: &Diagram) -> Point {
     diagram.extent().map_or(Point::new(40.0, 40.0), |r| {
         Point::new(r.x, r.bottom() + GAP)
     })
@@ -31,7 +31,7 @@ pub(super) fn origin(diagram: &Diagram) -> Point {
 /// a new container is then laid out as one block among its siblings. Blocks at the top level go
 /// at `origin`; blocks inside an existing container go below its content and the container grows
 /// to hold them. Lines of fresh elements are reset to straight segments for the router.
-pub(super) fn arrange(
+pub(crate) fn arrange(
     diagram: &mut Diagram,
     fresh: &HashSet<ElementId>,
     pairs: &[(ElementId, ElementId)],
@@ -69,13 +69,20 @@ pub(super) fn arrange(
             element.bounds = element.bounds.union(&inner);
         }
     }
+    straighten(diagram, |from, to| {
+        fresh.contains(&from) || fresh.contains(&to)
+    });
+}
+
+/// Resets the lines between elements whose ends pass `moved` to one straight segment, for the router.
+pub(crate) fn straighten(diagram: &mut Diagram, moved: impl Fn(ElementId, ElementId) -> bool) {
     let ends: Vec<(ElementId, Point, Point)> = diagram
         .elements
         .iter()
         .filter_map(|element| {
             let line = element.line()?;
             let (from, to) = (line.a.element?, line.line_end.element?);
-            if !fresh.contains(&from) && !fresh.contains(&to) {
+            if !moved(from, to) {
                 return None;
             }
             Some((

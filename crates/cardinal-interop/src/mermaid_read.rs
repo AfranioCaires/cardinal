@@ -167,8 +167,9 @@ pub fn mermaid_blocks(markdown: &str) -> Vec<String> {
 
 /// Builds a new diagram from Mermaid text. Logical results are laid out automatically.
 ///
-/// `flowchart` / `graph` text makes a flowchart diagram through `apply_flowchart`; anything
-/// else is read as an `erDiagram`.
+/// `flowchart` / `graph` text makes a flowchart diagram through `apply_flowchart`; `mindmap` a mind map;
+/// `architecture-beta`, `block`, `kanban`, `timeline`, `journey`, `requirementDiagram`, `treeView-beta` and
+/// `swimlane-beta` the kinds of `crate::mermaid_kinds`; anything else is read as an `erDiagram`.
 ///
 /// # Errors
 ///
@@ -181,6 +182,10 @@ pub fn parse_mermaid(source: &str) -> Result<Diagram, Vec<ParseError>> {
     } else if mermaid_header(text) == Some("mindmap") {
         crate::mindmap::read(text)
             .ok_or_else(|| vec![ParseError::new(1, 1, tr!("uml.error.empty"))])?
+    } else if let Some(read) =
+        mermaid_header(text).and_then(|h| crate::mermaid_kinds::read(h, text))
+    {
+        read?
     } else {
         let mut diagram = dsl::parse(&mermaid_to_dsl(text, None)?)?.diagram;
         if diagram.kind == DiagramKind::Logical {
@@ -201,6 +206,10 @@ pub fn apply_mermaid(source: &str, existing: &Diagram) -> Result<Diagram, Vec<Pa
     let text = body.as_str();
     let mut diagram = if crate::flowchart::is_flowchart(text) {
         crate::flowchart::apply_flowchart(text, existing)?
+    } else if let Some(applied) =
+        mermaid_header(text).and_then(|h| crate::mermaid_kinds::apply(h, text, existing))
+    {
+        applied?
     } else {
         dsl::apply(&mermaid_to_dsl(text, Some(existing.kind))?, existing)?
     };

@@ -215,10 +215,10 @@ fn statements(line: &str) -> Vec<(usize, &str)> {
     out
 }
 
-/// Reads the `flowchart` / `graph` keyword and its optional direction.
+/// Reads the `flowchart` / `graph` keyword, or `swimlane-beta` whose lanes are subgraphs, and its optional direction.
 fn heading(text: &str, flow: &mut Flow) -> Result<(), usize> {
     let mut words = text.split_whitespace();
-    if !matches!(words.next(), Some("flowchart" | "graph")) {
+    if !matches!(words.next(), Some("flowchart" | "graph" | "swimlane-beta")) {
         return Err(0);
     }
     let direction = match words.next() {

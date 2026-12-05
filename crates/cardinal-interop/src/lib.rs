@@ -14,7 +14,8 @@
 //! Mermaid also writes flowcharts for every other kind drawn with the shape catalogue
 //! ([`flowchart()`]).
 //!
-//! Mermaid is the only format that also reads: `erDiagram`, `flowchart` / `graph` and `mindmap` text, with the
+//! Mermaid is the only format that also reads: `erDiagram`, `flowchart` / `graph`, `mindmap`, `architecture-beta`,
+//! `block`, `kanban`, `timeline`, `journey`, `requirementDiagram`, `treeView-beta` and `swimlane-beta` text, with the
 //! front matter configuration and `%%{init}%%` directives kept in the diagram's extra.
 //! [`parse_mermaid`] builds a new diagram from any of them, going through DSL source for an
 //! `erDiagram`, and [`apply_mermaid`] merges it into an existing one; flowchart nodes are matched to
@@ -41,6 +42,11 @@ pub mod dsl;
 mod flowchart;
 mod graph;
 mod mermaid;
+/// Mermaid `architecture-beta`, `block`, `kanban`, `timeline`, `journey`, `requirementDiagram`, `treeView-beta` and
+/// `swimlane-beta`, both ways, onto the closest Cardinal kind: system design, the free canvas, UML classes, trees and
+/// flowcharts. What the model cannot hold is kept in `cardinal_core::extra::mermaid` keys, and the keyword in the
+/// diagram's extra picks the writer.
+mod mermaid_kinds;
 mod mermaid_read;
 /// Mermaid mind maps, both ways: the indentation tree, node brackets, icons and classes.
 mod mindmap;
