@@ -1,5 +1,5 @@
 use cardinal_i18n::tr;
-use gpui::{div, px, Context, IntoElement, ParentElement, Styled};
+use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, Styled};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -13,17 +13,24 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let narrow = self.narrow.get();
         ui::plain_button("start-settings")
-            .h(px(30.0))
-            .px(px(10.0))
-            .rounded(px(4.0))
-            .flex()
-            .items_center()
-            .gap(px(8.0))
+            .h(px(32.0))
+            .rounded(px(7.0))
+            .when(narrow, |d| d.w(px(36.0)).tooltip(tr!("start.settings")))
+            .when(!narrow, |d| d.w_full().px(px(10.0)))
             .text_size(px(13.0))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(tokens.text_muted)
             .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)))
-            .child(ui::icon(IconName::Settings, tokens.text_muted, 15.0))
-            .child(div().flex_1().child(tr!("start.settings")))
-            .child(ui::kbd(tokens, "Ctrl ,"))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(ui::icon(IconName::Settings, tokens.text_muted, 16.0))
+                    .when(!narrow, |d| d.child(tr!("start.settings"))),
+            )
     }
 }

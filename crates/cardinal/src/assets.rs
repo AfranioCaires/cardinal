@@ -67,6 +67,7 @@ gpui_kit_assets::icon_assets!(
         Eye,
         EyeOff,
         Files,
+        Folder,
         Info,
         Database,
         Grid3x3,
@@ -94,6 +95,8 @@ gpui_kit_assets::icon_assets!(
         Shapes,
         Sun,
         Trash,
+        TriangleAlert,
+        Upload,
         X,
     ]
 );

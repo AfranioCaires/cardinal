@@ -258,8 +258,8 @@ pub struct Workspace {
     pub paper: crate::paper::PaperState,
     /// Number of autosaved documents found at startup and not yet recovered.
     pub recovered: usize,
-    /// What the start screen lists: every kind, the recent files or one category.
-    pub start_tab: crate::shell::start::StartTab,
+    /// What the start screen shows: the destination, its filters, its search box and the open preview.
+    pub start: crate::shell::start::StartState,
     /// When the last autosave ran, for the status bar.
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
@@ -522,7 +522,7 @@ impl Workspace {
             panes,
             paper,
             recovered: io::recoverable().len(),
-            start_tab: Default::default(),
+            start: crate::shell::start::StartState::new(window, cx),
             last_autosave: None,
             clipboard_cache: None,
             #[cfg(target_family = "wasm")]

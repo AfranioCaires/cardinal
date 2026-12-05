@@ -103,7 +103,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(22.0))
-                    .children(self.create_blocks(tokens, None, cx)),
+                    .children(self.gallery_blocks(tokens, cx)),
             )
             .into_any_element()
     }

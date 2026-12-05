@@ -222,7 +222,13 @@ pub fn folder_name(name: &str) -> String {
     let cleaned: String = name
         .trim()
         .chars()
-        .map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned = cleaned.trim_end_matches(['.', ' ']);
     if cleaned.is_empty() {
@@ -257,6 +263,24 @@ pub fn unregister(spaces: &mut Vec<PathBuf>, root: &Path) -> bool {
     }
     spaces.retain(|known| known != root);
     true
+}
+
+/// The diagram kinds of `recent`, the most frequent first and, among equals, the one opened last first; at most
+/// `limit`. Entries with no known kind count for nothing.
+pub fn used_kinds(recent: &[Recent], limit: usize) -> Vec<DiagramKind> {
+    let mut counts: Vec<(DiagramKind, usize)> = Vec::new();
+    for kind in recent.iter().filter_map(|r| r.kind) {
+        match counts.iter_mut().find(|(known, _)| *known == kind) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((kind, 1)),
+        }
+    }
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    counts
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .take(limit)
+        .collect()
 }
 
 /// The workspaces the menu lists, in order.
@@ -385,6 +409,27 @@ mod tests {
             imported: false,
             kind: Some(DiagramKind::Logical),
         }
+    }
+
+    #[test]
+    fn used_kinds_come_most_frequent_first_then_most_recent() {
+        let of = |kind| Recent {
+            path: PathBuf::from("x.cardinal"),
+            imported: false,
+            kind,
+        };
+        let recent = [
+            of(Some(DiagramKind::Flowchart)),
+            of(Some(DiagramKind::Logical)),
+            of(None),
+            of(Some(DiagramKind::Logical)),
+            of(Some(DiagramKind::Tree)),
+        ];
+        assert_eq!(
+            used_kinds(&recent, 2),
+            [DiagramKind::Logical, DiagramKind::Flowchart]
+        );
+        assert!(used_kinds(&[], 6).is_empty());
     }
 
     #[test]
@@ -547,7 +592,10 @@ mod tests {
         assert_eq!(manifest.recent.len(), RECENT_LIMIT);
         assert_eq!(manifest.recent[0].path, Path::new("5.cardinal"));
         manifest.forget(Path::new("5.cardinal"));
-        assert!(manifest.recent.iter().all(|r| r.path != Path::new("5.cardinal")));
+        assert!(manifest
+            .recent
+            .iter()
+            .all(|r| r.path != Path::new("5.cardinal")));
     }
 
     #[test]
@@ -556,10 +604,16 @@ mod tests {
         let project = Path::new("home/erp.cardinal");
         files.write(project, "{}").unwrap();
         let copy = transfer(&files, project, Path::new("work"), Transfer::Copy).unwrap();
-        assert_eq!(copy, Path::new("work").join(PROJECTS_DIR).join("erp.cardinal"));
+        assert_eq!(
+            copy,
+            Path::new("work").join(PROJECTS_DIR).join("erp.cardinal")
+        );
         assert!(files.exists(project));
         let moved = transfer(&files, project, Path::new("work"), Transfer::Move).unwrap();
-        assert_eq!(moved, Path::new("work").join(PROJECTS_DIR).join("erp 2.cardinal"));
+        assert_eq!(
+            moved,
+            Path::new("work").join(PROJECTS_DIR).join("erp 2.cardinal")
+        );
         assert!(!files.exists(project));
         assert_eq!(files.read(&moved).unwrap(), "{}");
     }
@@ -568,7 +622,12 @@ mod tests {
     fn transferring_a_missing_file_reports_it() {
         let files = Memory::default();
         assert!(matches!(
-            transfer(&files, Path::new("nope.cardinal"), Path::new("w"), Transfer::Move),
+            transfer(
+                &files,
+                Path::new("nope.cardinal"),
+                Path::new("w"),
+                Transfer::Move
+            ),
             Err(SpaceError::Transfer(_))
         ));
     }

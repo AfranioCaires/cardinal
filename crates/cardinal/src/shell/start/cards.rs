@@ -1,170 +1,200 @@
-use crate::ui;
+use std::cell::Cell;
+use std::rc::Rc;
+
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+    div, prelude::*, px, AnyElement, Bounds, Context, FontWeight, IntoElement, KeyDownEvent,
+    Pixels, SharedString, Styled,
 };
+use gpui_component::button::Button;
 
-use super::catalog::{self, Category};
+use super::parts::{self, thumb};
+use super::peek::{anchor_for, PeekKey};
 use super::starters::{cover, picture};
+use super::thumb::thumbnail;
 use crate::templates::Template;
 use crate::theme::Tokens;
+use crate::ui;
 use crate::workspace::Workspace;
 
-/// Width of a blank tile and of a template card; the grids wrap as many as fit.
-const CARD_W: f32 = 196.0;
-/// Height of a blank tile.
-const TILE_H: f32 = 44.0;
-/// Height of a template card's cover.
-const COVER_H: f32 = 116.0;
+/// Kinds listed before "Show all".
+pub(super) const KINDS_SHOWN: usize = 18;
 
 /// Width of a document card; its cover keeps the A4 proportion.
 const PAPER_W: f32 = 160.0;
-const PAPER_H: f32 = PAPER_W * 297.0 / 210.0;
-
-/// A titled block of the start screen.
-fn block(title: &'static str, body: impl IntoElement) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(
-            div()
-                .text_size(px(13.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .child(body)
-        .into_any_element()
-}
-
-/// A wrapping grid of `items`.
-fn grid(items: Vec<AnyElement>) -> impl IntoElement {
-    div().flex().flex_wrap().gap(px(12.0)).children(items)
-}
 
 impl Workspace {
-    /// One tile per kind in `kinds`, each creating a blank diagram of its kind and nothing else.
-    fn blank_tiles(
+    /// `card` wrapped so that resting the pointer on it, or pressing Space on it, opens the preview of `key`, and Space
+    /// again closes it.
+    pub(super) fn peekable(
+        &self,
+        id: &str,
+        key: PeekKey,
+        card: Button,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+        let for_hover = (key.clone(), bounds.clone());
+        div()
+            .on_children_prepainted({
+                let bounds = bounds.clone();
+                move |all, _, _| {
+                    if let Some(first) = all.first() {
+                        bounds.set(*first);
+                    }
+                }
+            })
+            .id(SharedString::from(format!("peek-{id}")))
+            .w_full()
+            .min_w(px(0.0))
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                let (key, bounds) = &for_hover;
+                this.peek_card_hover(key.clone(), bounds.get(), *hovered, cx)
+            }))
+            .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key != "space" || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                if this.start.peek.is_some() {
+                    this.close_peek(cx);
+                } else {
+                    this.open_peek(key.clone(), anchor_for(bounds.get()), cx);
+                }
+                cx.stop_propagation();
+            }))
+            .child(card)
+            .into_any_element()
+    }
+
+    /// A compact row that creates a blank diagram of `kind`; `focused` marks the one Enter will pick.
+    pub(super) fn kind_row(
         &self,
         tokens: &Tokens,
-        kinds: impl Iterator<Item = DiagramKind>,
+        kind: DiagramKind,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        kinds
-            .map(|kind| {
-                ui::plain_button(SharedString::from(format!("blank-{kind:?}")))
-                    .w(px(CARD_W))
-                    .h(px(TILE_H))
-                    .px(px(10.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.0))
-                    .rounded(px(8.0))
+    ) -> AnyElement {
+        ui::plain_button(SharedString::from(format!("blank-{kind:?}")))
+            .w_full()
+            .h(px(42.0))
+            .px(px(8.0))
+            .rounded(px(7.0))
+            .flex()
+            .items_center()
+            .justify_start()
+            .gap(px(10.0))
+            .tooltip((crate::kinds::ui(kind).detail)())
+            .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
+            .child(
+                div()
+                    .w(px(46.0))
+                    .h(px(32.0))
+                    .p(px(4.0))
+                    .flex_none()
+                    .rounded(px(6.0))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
-                    .tooltip((crate::kinds::ui(kind).detail)())
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
-                    .child(div().w(px(34.0)).h(px(24.0)).flex_none().child(
-                        super::thumb::thumbnail(kind, tokens.text_muted, tokens.panel),
+                    .child(thumbnail(kind, tokens.text_muted, tokens.panel)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(kind.label()),
+            )
+            .into_any_element()
+    }
+
+    /// A large tile that creates a blank diagram of `kind`, for the kinds the user reaches for most.
+    pub(super) fn kind_tile(
+        &self,
+        tokens: &Tokens,
+        kind: DiagramKind,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        ui::plain_button(SharedString::from(format!("used-{kind:?}")))
+            .w_full()
+            .p_0()
+            .tooltip((crate::kinds::ui(kind).detail)())
+            .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
+            .child(
+                parts::stack(7.0)
+                    .child(thumb(
+                        tokens,
+                        1.75,
+                        10.0,
+                        thumbnail(kind, tokens.text_muted, tokens.panel).into_any_element(),
                     ))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .text_size(px(12.5))
+                            .w_full()
+                            .text_size(px(13.0))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(kind.label()),
-                    )
-                    .into_any_element()
-            })
-            .collect()
+                    ),
+            )
+            .into_any_element()
     }
 
-    /// One card per template in `templates`, each opening its template and nothing else.
-    fn template_cards(
+    /// A card that opens a copy of `template`, with a preview.
+    pub(super) fn example_card(
         &self,
         tokens: &Tokens,
-        templates: impl Iterator<Item = Template>,
+        template: Template,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        templates
-            .map(|s| {
-                ui::plain_button(SharedString::from(format!("template-{s:?}")))
-                    .w(px(CARD_W))
-                    .p(px(6.0))
+    ) -> AnyElement {
+        let id = format!("template-{template:?}");
+        let body = parts::stack(8.0)
+            .child(thumb(tokens, 1.6, 14.0, cover(template, tokens)))
+            .child(
+                div()
+                    .w_full()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(template.label()),
+            )
+            .child(
+                div()
+                    .w_full()
                     .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .rounded(px(8.0))
-                    .bg(tokens.panel)
-                    .border_1()
-                    .border_color(tokens.hairline)
-                    .tooltip(s.detail())
-                    .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(s, cx)))
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(parts::tag(tokens, (crate::kinds::ui(template.kind).chip)()))
                     .child(
                         div()
-                            .h(px(COVER_H))
-                            .rounded(px(5.0))
-                            .bg(tokens.sheet)
-                            .overflow_hidden()
-                            .child(cover(s, tokens)),
-                    )
-                    .child(
-                        div()
-                            .px(px(2.0))
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(s.label()),
-                    )
-                    .child(
-                        div()
-                            .px(px(2.0))
-                            .pb(px(2.0))
-                            .text_size(px(11.5))
+                            .min_w(px(0.0))
+                            .text_size(px(12.0))
                             .text_color(tokens.text_muted)
                             .truncate()
-                            .child(s.kind.label()),
-                    )
-                    .into_any_element()
-            })
-            .collect()
+                            .child(crate::kinds::ui(template.kind).category.label()),
+                    ),
+            );
+        let card = ui::plain_button(SharedString::from(id.clone()))
+            .w_full()
+            .p_0()
+            .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(template, cx)))
+            .child(body);
+        self.peekable(&id, PeekKey::Example(template), card, cx)
     }
 
-    /// The blank tiles and the template cards of `filter`, or of every category when it is `None`.
-    pub(super) fn create_blocks(
+    /// One card per bundled document template in the content language, each with a preview and opening a new document.
+    pub(super) fn paper_cards(
         &self,
         tokens: &Tokens,
-        filter: Option<Category>,
+        query: &str,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let tiles = self.blank_tiles(tokens, catalog::templates(filter), cx);
-        let cards = self.template_cards(tokens, catalog::examples(filter), cx);
-        let mut out = vec![block(tr!("start.new_blank"), grid(tiles))];
-        if !cards.is_empty() {
-            out.push(block(tr!("start.templates"), grid(cards)));
-        }
-        if filter.is_none() {
-            out.push(block(
-                tr!("start.documents"),
-                grid(self.paper_cards(tokens, cx)),
-            ));
-        }
-        if filter.is_none() && !self.my_templates.is_empty() {
-            out.push(self.mine_block(tokens, cx));
-        }
-        out
-    }
-
-    /// One card per bundled document template in the content language, each opening a new document made from it.
-    fn paper_cards(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let language = cardinal_i18n::language().to_string();
         cardinal_paper::builtin_templates(&language)
             .into_iter()
             .filter_map(Result::ok)
+            .filter(|t| super::catalog::matches(query, &[&t.title, &t.description]))
             .map(|template| {
                 let cover = self
                     .paper
@@ -173,18 +203,12 @@ impl Workspace {
                     .get(&(language.clone(), template.slug.clone()))
                     .cloned();
                 let slug = template.slug.clone();
-                ui::plain_button(SharedString::from(format!("paper-template-{slug}")))
-                    .w(px(PAPER_W))
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(8.0))
-                    .tooltip(template.description.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx)))
+                let id = format!("paper-template-{slug}");
+                let body = parts::stack(8.0)
                     .child(
                         div()
                             .w(px(PAPER_W))
-                            .h(px(PAPER_H))
+                            .aspect_ratio(210.0 / 297.0)
                             .rounded(px(6.0))
                             .overflow_hidden()
                             .bg(gpui::white())
@@ -209,7 +233,7 @@ impl Workspace {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(12.5))
+                            .text_size(px(13.0))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(SharedString::from(template.title.clone())),
@@ -217,42 +241,44 @@ impl Workspace {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(11.5))
+                            .text_size(px(12.0))
                             .text_color(tokens.text_muted)
                             .truncate()
                             .child(SharedString::from(template.description)),
-                    )
-                    .into_any_element()
+                    );
+                let card = ui::plain_button(SharedString::from(id.clone()))
+                    .w(px(PAPER_W))
+                    .p_0()
+                    .on_click({
+                        let slug = slug.clone();
+                        cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx))
+                    })
+                    .child(body);
+                let has_preview = cover_exists(self, &language, &slug);
+                if has_preview {
+                    self.peekable(&id, PeekKey::Paper(slug), card, cx)
+                } else {
+                    div().w(px(PAPER_W)).child(card).into_any_element()
+                }
             })
             .collect()
     }
 
     /// The user's templates, each card opening its template; a right click asks to remove it.
-    pub(super) fn mine_block(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        if self.my_templates.is_empty() {
-            return block(
-                tr!("start.mine"),
-                div()
-                    .text_size(px(13.0))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("start.mine_empty")),
-            );
-        }
-        let cards = self
-            .my_templates
+    pub(super) fn mine_cards(
+        &self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        self.my_templates
             .iter()
             .enumerate()
+            .filter(|(_, m)| super::catalog::matches(query, &[&m.name, m.diagram.kind.label()]))
             .map(|(i, m)| {
                 ui::plain_button(SharedString::from(format!("mine-{i}")))
-                    .w(px(CARD_W))
-                    .p(px(6.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .rounded(px(8.0))
-                    .bg(tokens.panel)
-                    .border_1()
-                    .border_color(tokens.hairline)
+                    .w_full()
+                    .p_0()
                     .tooltip(tr!("start.mine_tip"))
                     .on_click(cx.listener(move |this, _, _, cx| this.new_from_mine(i, cx)))
                     .on_mouse_down(
@@ -260,33 +286,36 @@ impl Workspace {
                         cx.listener(move |this, _, window, cx| this.ask_remove_mine(i, window, cx)),
                     )
                     .child(
-                        div()
-                            .h(px(COVER_H))
-                            .rounded(px(5.0))
-                            .bg(tokens.sheet)
-                            .overflow_hidden()
-                            .child(picture(&m.diagram, tokens)),
-                    )
-                    .child(
-                        div()
-                            .px(px(2.0))
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(SharedString::from(m.name.clone())),
-                    )
-                    .child(
-                        div()
-                            .px(px(2.0))
-                            .pb(px(2.0))
-                            .text_size(px(11.5))
-                            .text_color(tokens.text_muted)
-                            .truncate()
-                            .child(m.diagram.kind.label()),
+                        parts::stack(8.0)
+                            .child(thumb(tokens, 1.6, 14.0, picture(&m.diagram, tokens)))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
+                                    .child(SharedString::from(m.name.clone())),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(12.0))
+                                    .text_color(tokens.text_muted)
+                                    .truncate()
+                                    .child(m.diagram.kind.label()),
+                            ),
                     )
                     .into_any_element()
             })
-            .collect();
-        block(tr!("start.mine"), grid(cards))
+            .collect()
     }
+}
+
+/// Whether the cover of document template `slug` is drawn; its preview needs it.
+fn cover_exists(workspace: &Workspace, language: &str, slug: &str) -> bool {
+    workspace
+        .paper
+        .covers
+        .images
+        .contains_key(&(language.to_string(), slug.to_string()))
 }

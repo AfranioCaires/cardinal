@@ -1,21 +1,21 @@
-use cardinal_core::DiagramKind;
+use cardinal_core::{text::fold, DiagramKind};
 use cardinal_i18n::tr;
 
-/// What the main area of the start screen lists.
+/// What the main area of the start screen lists; one per destination of its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum StartTab {
-    /// Every diagram kind, grouped by category.
+    /// Diagram kinds, document templates and a few examples.
     #[default]
     All,
-    /// The files opened lately.
+    /// The examples, grouped by category.
+    Examples,
+    /// The files opened lately in the current workspace.
     Recent,
     /// The templates the user saved.
     Mine,
-    /// The kinds of one category.
-    Of(Category),
 }
 
-/// A group of diagram kinds in the start screen sidebar.
+/// A group of diagram kinds and examples.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Category {
     Data,
@@ -31,7 +31,7 @@ pub enum Category {
 }
 
 impl Category {
-    /// Every category, in sidebar order.
+    /// Every category, in the order the chips list them.
     pub const ALL: [Category; 8] = [
         Category::Data,
         Category::Uml,
@@ -42,21 +42,6 @@ impl Category {
         Category::Planning,
         Category::Free,
     ];
-
-    /// The icon beside the category in the start sidebar.
-    pub fn icon(self) -> gpui_kit_assets::IconName {
-        use gpui_kit_assets::IconName;
-        match self {
-            Category::Data => IconName::Database,
-            Category::Uml => IconName::Boxes,
-            Category::Architecture => IconName::Network,
-            Category::Screens => IconName::AppWindow,
-            Category::Structure => IconName::GitFork,
-            Category::Process => IconName::Workflow,
-            Category::Planning => IconName::Kanban,
-            Category::Free => IconName::Brush,
-        }
-    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -71,28 +56,49 @@ impl Category {
         }
     }
 
-    /// Number of blank kinds and templates in the category.
-    pub fn count(self) -> usize {
-        let kinds = DiagramKind::ALL
-            .iter()
-            .filter(|k| crate::kinds::ui(**k).category == self)
-            .count();
-        kinds + examples(Some(self)).count()
+    /// Number of blank kinds in the category.
+    pub fn kind_count(self) -> usize {
+        kinds(Some(self)).count()
+    }
+
+    /// Number of examples in the category.
+    pub fn example_count(self) -> usize {
+        examples(Some(self)).count()
     }
 }
 
 /// The diagram kinds shown for `filter`, in menu order; every kind when `filter` is `None`.
-pub fn templates(filter: Option<Category>) -> impl Iterator<Item = DiagramKind> {
+pub fn kinds(filter: Option<Category>) -> impl Iterator<Item = DiagramKind> {
     DiagramKind::ALL
         .into_iter()
         .filter(move |k| filter.is_none_or(|c| crate::kinds::ui(*k).category == c))
 }
 
-/// The templates shown for `filter`, in start screen order; every template when `filter` is `None`.
+/// The examples shown for `filter`, in start screen order; every example when `filter` is `None`.
 pub fn examples(filter: Option<Category>) -> impl Iterator<Item = crate::templates::Template> {
     crate::templates::Template::ALL
         .into_iter()
         .filter(move |s| filter.is_none_or(|c| crate::kinds::ui(s.kind).category == c))
+}
+
+/// Whether `query` appears in any of `haystacks`, ignoring case and accents. An empty query matches everything.
+pub fn matches(query: &str, haystacks: &[&str]) -> bool {
+    let query = fold(query.trim());
+    query.is_empty() || haystacks.iter().any(|h| fold(h).contains(&query))
+}
+
+/// The kinds whose name or description match `query`, in menu order.
+pub fn kinds_matching(query: &str) -> Vec<DiagramKind> {
+    kinds(None)
+        .filter(|k| matches(query, &[k.label(), (crate::kinds::ui(*k).detail)()]))
+        .collect()
+}
+
+/// The examples whose name, description or kind match `query`, in start screen order.
+pub fn examples_matching(query: &str) -> Vec<crate::templates::Template> {
+    examples(None)
+        .filter(|t| matches(query, &[t.label(), t.detail(), t.kind.label()]))
+        .collect()
 }
 
 #[cfg(test)]
@@ -100,11 +106,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_kind_is_in_exactly_one_category() {
-        let total: usize = Category::ALL.iter().map(|c| c.count()).sum();
+    fn every_kind_and_example_is_in_exactly_one_category() {
+        let kinds: usize = Category::ALL.iter().map(|c| c.kind_count()).sum();
+        let examples: usize = Category::ALL.iter().map(|c| c.example_count()).sum();
+        assert_eq!(kinds, DiagramKind::ALL.len());
+        assert_eq!(examples, crate::templates::Template::ALL.len());
+    }
+
+    #[test]
+    fn search_ignores_case_and_accents() {
+        assert!(matches("  ÇÃo ", &["Ligação"]));
+        assert!(matches("", &["anything"]));
+        assert!(!matches("kafka", &["Flowchart", "Steps and paths"]));
+    }
+
+    #[test]
+    fn searching_finds_kinds_and_examples_by_name() {
+        assert!(kinds_matching(DiagramKind::Flowchart.label()).contains(&DiagramKind::Flowchart));
+        assert!(kinds_matching("zzzz").is_empty());
         assert_eq!(
-            total,
-            DiagramKind::ALL.len() + crate::templates::Template::ALL.len()
+            examples_matching("").len(),
+            crate::templates::Template::ALL.len()
         );
     }
 }

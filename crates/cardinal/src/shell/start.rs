@@ -1,25 +1,31 @@
 use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
-    div, prelude::*, px, Context, ExternalPaths, FontWeight, IntoElement, ParentElement,
-    SharedString, Styled,
+    div, prelude::*, px, AnyElement, Context, Entity, ExternalPaths, FontWeight, IntoElement,
+    ParentElement, SharedString, Styled, Subscription, Window,
 };
+use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::Tokens;
+use crate::theme::{Tokens, DISPLAY_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// The tiles that create blank diagrams and the cards that open templates.
+/// The tiles and cards that create diagrams and open examples and templates.
 mod cards;
-/// Kind categories and what each kind is for.
+/// Kind categories, what each destination lists and how a search matches.
 pub mod catalog;
 /// The gallery dialog, saving diagrams as templates and removing them.
 mod gallery;
-/// The recent files table.
+/// Headings, grids, chips and empty states the destinations share.
+mod parts;
+/// The previews that open over a card.
+mod peek;
+/// The recent files, as cards or a list.
 mod recent;
-/// The covers of the templates, drawn small and monochrome.
+/// The covers of the examples, drawn small and monochrome.
 mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
@@ -27,10 +33,73 @@ mod status;
 mod thumb;
 
 pub use catalog::{Category, StartTab};
+pub use peek::{Peek, PeekPointer};
 pub use recent::RecentDelegate;
 
 /// Group name tying the drop overlay to the start screen area files are dragged over.
 const DROP_GROUP: &str = "start-drop";
+
+/// Examples shown per category before "See all".
+const EXAMPLES_PER_ROW: usize = 4;
+
+/// What the start screen remembers between renders.
+pub struct StartState {
+    pub tab: StartTab,
+    /// Category chosen among the chips of the kinds, or `None` for every kind.
+    pub kinds_filter: Option<Category>,
+    /// Whether every kind is listed instead of the first few.
+    pub kinds_all: bool,
+    /// Category chosen among the chips of the examples, or `None` for all of them.
+    pub examples_filter: Option<Category>,
+    /// Whether the recent files are a list instead of cards.
+    pub recent_list: bool,
+    /// The search box of the header.
+    pub search: Entity<InputState>,
+    /// The open preview.
+    pub peek: Option<Peek>,
+    pub pointer: PeekPointer,
+    _subs: Vec<Subscription>,
+}
+
+impl StartState {
+    pub fn new(window: &mut Window, cx: &mut Context<Workspace>) -> Self {
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(search_hint(StartTab::All)));
+        let sub = cx.subscribe_in(
+            &search,
+            window,
+            |this: &mut Workspace, _, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    this.close_peek(cx);
+                    cx.notify()
+                }
+                InputEvent::PressEnter { .. } => this.start_enter(window, cx),
+                _ => {}
+            },
+        );
+        Self {
+            tab: StartTab::default(),
+            kinds_filter: None,
+            kinds_all: false,
+            examples_filter: None,
+            recent_list: false,
+            search,
+            peek: None,
+            pointer: PeekPointer::default(),
+            _subs: vec![sub],
+        }
+    }
+}
+
+/// What the search box of `tab` says it searches.
+fn search_hint(tab: StartTab) -> &'static str {
+    match tab {
+        StartTab::All => tr!("start.search.all"),
+        StartTab::Examples => tr!("start.search.examples"),
+        StartTab::Recent => tr!("start.search.recent"),
+        StartTab::Mine => tr!("start.search.mine"),
+    }
+}
 
 /// A full-area hint that appears only while files are dragged over the start screen.
 fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
@@ -63,6 +132,58 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
 }
 
 impl Workspace {
+    /// Switches the start screen to `tab`, with a clean search.
+    pub(crate) fn set_start_tab(
+        &mut self,
+        tab: StartTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_peek(cx);
+        self.start.tab = tab;
+        self.start.kinds_all = false;
+        self.start.examples_filter = None;
+        self.start.search.update(cx, |state, cx| {
+            state.set_value("", window, cx);
+            state.set_placeholder(search_hint(tab), window, cx);
+        });
+        cx.notify();
+    }
+
+    /// What the search box holds, trimmed.
+    fn start_query(&self, cx: &Context<Self>) -> String {
+        self.start.search.read(cx).value().trim().to_string()
+    }
+
+    /// Enter in the search box: creates or opens the first result of the destination.
+    fn start_enter(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.start_query(cx);
+        if query.is_empty() {
+            return;
+        }
+        match self.start.tab {
+            StartTab::All => {
+                if let Some(kind) = catalog::kinds_matching(&query).first().copied() {
+                    self.open_blank(kind, cx);
+                } else if let Some(template) = catalog::examples_matching(&query).first().copied() {
+                    self.new_from_template(template, cx);
+                }
+            }
+            StartTab::Examples => {
+                if let Some(template) = catalog::examples_matching(&query).first().copied() {
+                    self.new_from_template(template, cx);
+                }
+            }
+            StartTab::Recent => {
+                if let Some(row) = self.recent_matching(&query).first() {
+                    let path = row.path.clone();
+                    self.open_path(&path, cx);
+                }
+            }
+            StartTab::Mine => {}
+        }
+    }
+
     /// Asks for confirmation, then deletes the autosaves left by the last session without opening them.
     pub(crate) fn discard_autosaves(
         &mut self,
@@ -89,7 +210,7 @@ impl Workspace {
         self.ask(confirm, window, cx);
     }
 
-    /// Renders the start screen: template categories on the left, templates and recent files on the right.
+    /// Renders the start screen: the destinations on the left, what the chosen one lists on the right.
     pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         self.paper_covers(cx);
         div()
@@ -107,185 +228,623 @@ impl Workspace {
                     // The overlay takes the pointer, so it only exists during a drag or the cards below lose their hover.
                     .when(cx.has_active_drag(), |d| d.child(drop_overlay(tokens))),
             )
+            .children(self.render_peek(tokens, cx))
     }
 
-    fn render_start_main(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_start_main(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let padding = if self.narrow.get() { 32.0 } else { 40.0 };
+        let content = self.render_start_tab(tokens, cx);
         div()
             .size_full()
+            .flex()
+            .flex_col()
             .bg(tokens.sheet)
-            .id("start")
-            .overflow_y_scrollbar()
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" && this.start.peek.is_some() {
+                    this.close_peek(cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(self.render_start_header(tokens, padding, cx))
+            .children(
+                self.render_recovery(tokens, cx)
+                    .map(|banner| div().px(px(padding)).pb(px(12.0)).child(banner)),
+            )
             .child(
                 div()
-                    .px(px(32.0))
-                    .pt(px(24.0))
-                    .pb(px(40.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(22.0))
-                    .child(self.render_start_header(tokens, cx))
-                    .children(self.render_recovery(tokens, cx))
-                    .children(self.render_start_tab(tokens, cx)),
+                    .id("start")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scrollbar()
+                    .child(
+                        div()
+                            .px(px(padding))
+                            .pt(px(4.0))
+                            .pb(px(48.0))
+                            .flex()
+                            .flex_col()
+                            .children(content),
+                    ),
             )
     }
 
-    /// What the chosen sidebar entry lists: every category's cards, one category's, or the recent files.
-    fn render_start_tab(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
-        match self.start_tab {
-            StartTab::All => self.create_blocks(tokens, None, cx),
-            StartTab::Of(category) => self.create_blocks(tokens, Some(category), cx),
-            StartTab::Mine => vec![self.mine_block(tokens, cx)],
-            StartTab::Recent => vec![match self.render_recent(tokens, cx) {
-                Some(table) => table.into_any_element(),
-                None => div()
-                    .text_size(px(13.0))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("start.no_recent"))
-                    .into_any_element(),
-            }],
+    /// What the chosen destination lists, narrowed by the search.
+    fn render_start_tab(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let query = self.start_query(cx);
+        match self.start.tab {
+            StartTab::All if query.is_empty() => self.all_blocks(tokens, cx),
+            StartTab::All => self.search_blocks(tokens, &query, cx),
+            StartTab::Examples => self.examples_blocks(tokens, &query, cx),
+            StartTab::Recent => self.render_recent(tokens, &query, cx),
+            StartTab::Mine => self.mine_blocks(tokens, &query, cx),
         }
     }
 
-    fn render_start_sidebar(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let current = self.start_tab;
-        let item =
-            |id: SharedString, icon: IconName, label: &'static str, count: usize, tab: StartTab| {
-                let on = current == tab;
-                let tint = if on {
-                    tokens.accent_text
-                } else {
-                    tokens.text_muted
-                };
-                ui::plain_button(id)
-                    .h(px(30.0))
-                    .px(px(10.0))
-                    .rounded(px(4.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .text_size(px(13.0))
-                    .when(on, |d| {
-                        d.bg(tokens.accent_wash).text_color(tokens.accent_text)
-                    })
+    /// Columns of the grids of large tiles.
+    fn start_columns(&self, wide: u16, narrow: u16) -> u16 {
+        if self.narrow.get() {
+            narrow
+        } else {
+            wide
+        }
+    }
+
+    /// The empty state of a search, with a button that clears it.
+    pub(super) fn no_results(
+        &self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        parts::no_result(
+            tokens,
+            query,
+            ui::button(
+                tokens,
+                "start-clear",
+                tr!("start.clear_search"),
+                ui::Kind::Quiet,
+            )
+            .icon(Icon::new(IconName::X))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.start
+                    .search
+                    .update(cx, |state, cx| state.set_value("", window, cx));
+            })),
+        )
+    }
+
+    /// A ghost button at the end of a heading that switches to another destination.
+    fn heading_link(
+        &self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        tab: StartTab,
+        category: Option<Category>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        parts::link(id, label)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.set_start_tab(tab, window, cx);
+                this.start.examples_filter = category;
+            }))
+            .into_any_element()
+    }
+
+    /// What the gallery dialog lists: every blank kind, the examples, the document templates and the user's own.
+    pub(super) fn gallery_blocks(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let rows = catalog::kinds(None)
+            .map(|k| self.kind_row(tokens, k, cx))
+            .collect();
+        let items = catalog::examples(None)
+            .map(|t| self.example_card(tokens, t, cx))
+            .collect();
+        let mut out = vec![
+            parts::section(
+                parts::heading(tokens, tr!("start.new_blank"), None, None),
+                div().mx(px(-8.0)).child(parts::grid(3, 12.0, 2.0, rows)),
+            ),
+            parts::section(
+                parts::heading(tokens, tr!("start.templates"), None, None),
+                parts::grid(4, 20.0, 22.0, items),
+            ),
+            self.documents_section(tokens, "", cx),
+        ];
+        let mine = self.mine_cards(tokens, "", cx);
+        if !mine.is_empty() {
+            out.push(parts::section(
+                parts::heading(tokens, tr!("start.mine"), None, None),
+                parts::grid(4, 20.0, 22.0, mine),
+            ));
+        }
+        out
+    }
+
+    /// Tudo without a search: the kinds used most, every kind, the document templates and a row of examples.
+    fn all_blocks(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let tiles = self.start_columns(6, 3);
+        let mut out = Vec::new();
+        let used = cardinal_core::space::used_kinds(&self.settings.recent, usize::from(tiles));
+        if !used.is_empty() {
+            let items = used
+                .into_iter()
+                .map(|k| self.kind_tile(tokens, k, cx))
+                .collect();
+            out.push(parts::section(
+                parts::heading(tokens, tr!("start.used"), None, None),
+                parts::grid(tiles, 16.0, 16.0, items),
+            ));
+        }
+        out.push(self.kinds_section(tokens, tiles, cx));
+        out.push(self.documents_section(tokens, "", cx));
+        let examples: Vec<_> = catalog::examples(None)
+            .take(usize::from(self.start_columns(4, 2)))
+            .collect();
+        let items = examples
+            .into_iter()
+            .map(|t| self.example_card(tokens, t, cx))
+            .collect();
+        out.push(parts::section(
+            parts::heading(
+                tokens,
+                tr!("start.examples"),
+                Some(crate::templates::Template::ALL.len().to_string()),
+                Some(self.heading_link(
+                    "examples-all",
+                    tr!("start.see_all"),
+                    StartTab::Examples,
+                    None,
+                    cx,
+                )),
+            ),
+            parts::grid(self.start_columns(4, 2), 20.0, 22.0, items),
+        ));
+        out
+    }
+
+    /// "All kinds": the category chips over compact rows, the first few unless all are asked for.
+    fn kinds_section(
+        &mut self,
+        tokens: &Tokens,
+        columns: u16,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let filter = self.start.kinds_filter;
+        let mut chips = vec![parts::chip(
+            tokens,
+            "kinds-all",
+            tr!("start.filter_all"),
+            DiagramKind::ALL.len(),
+            filter.is_none(),
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.start.kinds_filter = None;
+            cx.notify();
+        }))
+        .into_any_element()];
+        chips.extend(
+            Category::ALL
+                .into_iter()
+                .filter(|c| c.kind_count() > 0)
+                .map(|c| {
+                    parts::chip(
+                        tokens,
+                        SharedString::from(format!("kinds-{c:?}")),
+                        c.label(),
+                        c.kind_count(),
+                        filter == Some(c),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.start_tab = tab;
+                        this.start.kinds_filter = Some(c);
                         cx.notify();
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(9.0))
-                            .min_w(px(0.0))
-                            .child(ui::icon(icon, tint, 15.0))
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(count.to_string())),
-                    )
-            };
-        let all = item(
-            "start-all".into(),
-            IconName::LayoutGrid,
-            tr!("start.all_templates"),
-            DiagramKind::ALL.len() + crate::templates::Template::ALL.len(),
-            StartTab::All,
+                    .into_any_element()
+                }),
         );
-        let recent = item(
-            "start-recent".into(),
-            IconName::Clock,
-            tr!("start.recent"),
-            self.settings.recent.len(),
-            StartTab::Recent,
-        );
-        let mine = item(
-            "start-mine".into(),
-            IconName::Star,
-            tr!("start.mine"),
-            self.my_templates.len(),
-            StartTab::Mine,
-        );
-        let cats: Vec<_> = Category::ALL
-            .into_iter()
-            .map(|c| {
-                item(
-                    SharedString::from(format!("start-cat-{c:?}")),
-                    c.icon(),
-                    c.label(),
-                    c.count(),
-                    StartTab::Of(c),
-                )
+        let kinds: Vec<DiagramKind> = catalog::kinds(filter).collect();
+        let more = !self.start.kinds_all && kinds.len() > cards::KINDS_SHOWN;
+        let rows = kinds
+            .iter()
+            .take(if self.start.kinds_all {
+                usize::MAX
+            } else {
+                cards::KINDS_SHOWN
             })
+            .map(|k| self.kind_row(tokens, *k, cx))
             .collect();
+        parts::section(
+            parts::heading(
+                tokens,
+                tr!("start.all_kinds"),
+                Some(DiagramKind::ALL.len().to_string()),
+                None,
+            ),
+            div()
+                .child(
+                    div()
+                        .mb(px(12.0))
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.0))
+                        .children(chips),
+                )
+                .child(
+                    div()
+                        .mx(px(-8.0))
+                        .child(parts::grid(columns, 12.0, 2.0, rows)),
+                )
+                .when(more, |d| {
+                    d.child(
+                        div().flex().ml(px(-10.0)).mt(px(8.0)).child(
+                            parts::link("kinds-more", tr!("start.show_all_kinds", n = kinds.len()))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.start.kinds_all = true;
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                }),
+        )
+    }
+
+    /// The document templates, or none of them when `query` matches nothing.
+    fn documents_section(
+        &self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let cards = self.paper_cards(tokens, query, cx);
+        if cards.is_empty() {
+            return div().into_any_element();
+        }
+        parts::section(
+            parts::heading(
+                tokens,
+                tr!("start.documents"),
+                Some(SharedString::from(tr_n!("start.models", cards.len())).to_string()),
+                None,
+            ),
+            div().flex().flex_wrap().gap(px(20.0)).children(cards),
+        )
+    }
+
+    /// Tudo with a search: the kinds, examples, documents and recent files that match.
+    fn search_blocks(
+        &mut self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let kinds = catalog::kinds_matching(query);
+        let examples = catalog::examples_matching(query);
+        let recent = self.recent_matching(query);
+        let papers = self.paper_cards(tokens, query, cx);
+        if kinds.is_empty() && examples.is_empty() && recent.is_empty() && papers.is_empty() {
+            return vec![self.no_results(tokens, query, cx)];
+        }
+        let mut out = Vec::new();
+        if !kinds.is_empty() {
+            let columns = self.start_columns(3, 2);
+            let count = tr_n!("start.results", kinds.len());
+            let rows = kinds
+                .iter()
+                .map(|k| self.kind_row(tokens, *k, cx))
+                .collect();
+            out.push(parts::section(
+                parts::heading(tokens, tr!("start.kinds"), Some(count), None),
+                div()
+                    .mx(px(-8.0))
+                    .child(parts::grid(columns, 16.0, 4.0, rows)),
+            ));
+        }
+        if !examples.is_empty() {
+            let columns = self.start_columns(4, 2);
+            let total = examples.len();
+            let items = examples
+                .into_iter()
+                .take(usize::from(columns))
+                .map(|t| self.example_card(tokens, t, cx))
+                .collect();
+            let link = (total > usize::from(columns)).then(|| {
+                self.heading_link(
+                    "search-examples",
+                    tr!("start.see_n", n = total),
+                    StartTab::Examples,
+                    None,
+                    cx,
+                )
+            });
+            out.push(parts::section(
+                parts::heading(
+                    tokens,
+                    tr!("start.examples"),
+                    Some(tr_n!("start.results", total)),
+                    link,
+                ),
+                parts::grid(columns, 20.0, 22.0, items),
+            ));
+        }
+        if !papers.is_empty() {
+            out.push(self.documents_section(tokens, query, cx));
+        }
+        if !recent.is_empty() {
+            let columns = self.start_columns(4, 3);
+            let count = tr_n!("start.results", recent.len());
+            let cards = recent
+                .iter()
+                .enumerate()
+                .map(|(i, row)| self.recent_card(tokens, row, i, cx))
+                .collect();
+            out.push(parts::section(
+                parts::heading(tokens, tr!("start.recent"), Some(count), None),
+                parts::grid(columns, 20.0, 22.0, cards),
+            ));
+        }
+        out
+    }
+
+    /// The Examples destination: category chips, then a row per category, or every example of the chosen one.
+    fn examples_blocks(
+        &mut self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let filter = self.start.examples_filter;
+        let columns = self.start_columns(4, 2);
+        let mut chips = vec![parts::chip(
+            tokens,
+            "examples-all",
+            tr!("start.filter_all"),
+            crate::templates::Template::ALL.len(),
+            filter.is_none(),
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.start.examples_filter = None;
+            cx.notify();
+        }))
+        .into_any_element()];
+        chips.extend(
+            Category::ALL
+                .into_iter()
+                .filter(|c| c.example_count() > 0)
+                .map(|c| {
+                    parts::chip(
+                        tokens,
+                        SharedString::from(format!("examples-{c:?}")),
+                        c.label(),
+                        c.example_count(),
+                        filter == Some(c),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.start.examples_filter = Some(c);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                }),
+        );
+        let mut out = vec![div()
+            .mb(px(20.0))
+            .flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .children(chips)
+            .into_any_element()];
+        let found: Vec<_> = catalog::examples_matching(query)
+            .into_iter()
+            .filter(|t| filter.is_none_or(|c| crate::kinds::ui(t.kind).category == c))
+            .collect();
+        if found.is_empty() {
+            out.push(self.no_results(tokens, query, cx));
+            return out;
+        }
+        if filter.is_some() || !query.is_empty() {
+            let items = found
+                .into_iter()
+                .map(|t| self.example_card(tokens, t, cx))
+                .collect();
+            out.push(parts::grid(columns, 20.0, 22.0, items).into_any_element());
+            return out;
+        }
+        for category in Category::ALL {
+            let of: Vec<_> = found
+                .iter()
+                .copied()
+                .filter(|t| crate::kinds::ui(t.kind).category == category)
+                .collect();
+            if of.is_empty() {
+                continue;
+            }
+            let total = of.len();
+            let link = (total > usize::from(columns).min(EXAMPLES_PER_ROW)).then(|| {
+                parts::link(
+                    SharedString::from(format!("see-{category:?}")),
+                    tr!("start.see_n", n = total),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.start.examples_filter = Some(category);
+                    cx.notify();
+                }))
+                .into_any_element()
+            });
+            let items = of
+                .into_iter()
+                .take(usize::from(columns))
+                .map(|t| self.example_card(tokens, t, cx))
+                .collect();
+            out.push(parts::section(
+                parts::heading(tokens, category.label(), Some(total.to_string()), link),
+                parts::grid(columns, 20.0, 22.0, items),
+            ));
+        }
+        out
+    }
+
+    /// The user's own templates, or the drawing that says there are none.
+    fn mine_blocks(
+        &mut self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if self.my_templates.is_empty() {
+            return vec![parts::empty(
+                tokens,
+                parts::Illustration::Templates,
+                tr!("start.mine_none"),
+                None,
+            )];
+        }
+        let cards = self.mine_cards(tokens, query, cx);
+        if cards.is_empty() {
+            return vec![self.no_results(tokens, query, cx)];
+        }
+        vec![parts::grid(self.start_columns(4, 2), 20.0, 22.0, cards).into_any_element()]
+    }
+
+    fn render_start_sidebar(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = self.start.tab;
+        let narrow = self.narrow.get();
+        let item = |id: &'static str,
+                    icon: IconName,
+                    label: &'static str,
+                    count: Option<usize>,
+                    tab: StartTab| {
+            let on = current == tab;
+            let tint = if on { tokens.text } else { tokens.text_muted };
+            ui::plain_button(id)
+                .h(px(32.0))
+                .rounded(px(7.0))
+                .flex()
+                .items_center()
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tint)
+                .when(on, |d| d.bg(tokens.selected))
+                .when(narrow, |d| d.w(px(36.0)).tooltip(label))
+                .when(!narrow, |d| d.w_full().px(px(10.0)))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.set_start_tab(tab, window, cx)),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .min_w(px(0.0))
+                                .child(ui::icon(icon, tint, 16.0))
+                                .when(!narrow, |d| d.child(label)),
+                        )
+                        .when(!narrow, |d| {
+                            d.children(count.map(|count| {
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(tokens.text_muted)
+                                    .child(SharedString::from(count.to_string()))
+                            }))
+                        }),
+                )
+        };
         div()
-            .w(px(220.0))
+            .w(px(if narrow { 56.0 } else { 220.0 }))
             .flex_none()
             .px(px(10.0))
-            .py(px(16.0))
+            .py(px(12.0))
             .bg(tokens.panel)
             .border_r_1()
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .child(all)
-            .child(recent)
-            .child(mine)
-            .child(
-                div()
-                    .px(px(10.0))
-                    .pt(px(14.0))
-                    .pb(px(4.0))
-                    .text_size(px(11.0))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("start.categories")),
-            )
-            .children(cats)
+            .child(item(
+                "start-all",
+                IconName::LayoutGrid,
+                tr!("start.all_templates"),
+                None,
+                StartTab::All,
+            ))
+            .child(item(
+                "start-examples",
+                IconName::Image,
+                tr!("start.examples"),
+                Some(crate::templates::Template::ALL.len()),
+                StartTab::Examples,
+            ))
+            .child(item(
+                "start-recent",
+                IconName::Clock,
+                tr!("start.recent"),
+                Some(self.settings.recent.len()),
+                StartTab::Recent,
+            ))
+            .child(item(
+                "start-mine",
+                IconName::Star,
+                tr!("start.mine"),
+                Some(self.my_templates.len()),
+                StartTab::Mine,
+            ))
             .child(div().flex_1())
             .child(self.render_start_footer(tokens, cx))
     }
 
-    fn render_start_header(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_start_header(
+        &self,
+        tokens: &Tokens,
+        padding: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let title = match self.start.tab {
+            StartTab::All => tr!("start.title"),
+            StartTab::Examples => tr!("start.examples"),
+            StartTab::Recent => tr!("start.recent"),
+            StartTab::Mine => tr!("start.mine"),
+        };
+        let narrow = self.narrow.get();
         div()
+            .flex_none()
+            .px(px(padding))
+            .pt(px(28.0))
+            .pb(px(16.0))
             .flex()
             .items_center()
-            .gap(px(10.0))
+            .gap(px(16.0))
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(22.0))
+                    .min_w(px(0.0))
+                    .text_size(px(if narrow { 30.0 } else { 34.0 }))
+                    .font_family(DISPLAY_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr!("start.title")),
+                    .whitespace_nowrap()
+                    .child(title),
             )
             .child(
-                ui::plain_button("start-search")
-                    .w(px(320.0))
-                    .h(px(30.0))
-                    .px(px(10.0))
-                    .rounded(px(6.0))
-                    .bg(tokens.raised)
-                    .border_1()
-                    .border_color(tokens.hairline)
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
-                    .child(ui::icon(IconName::Search, tokens.text_muted, 14.0))
+                div()
+                    .w(px(if narrow { 260.0 } else { 380.0 }))
+                    .flex_none()
                     .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(13.0))
-                            .text_color(tokens.text_faint)
-                            .child(tr!("start.search")),
-                    )
-                    .child(ui::kbd(tokens, "Ctrl K")),
+                        Input::new(&self.start.search)
+                            .small()
+                            .cleanable(true)
+                            .prefix(ui::icon(IconName::Search, tokens.text_muted, 14.0)),
+                    ),
             )
             .child(
                 ui::button(tokens, "start-import", tr!("start.import"), ui::Kind::Quiet)
+                    .icon(Icon::new(IconName::Upload))
                     .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
             )
     }
@@ -325,3 +884,6 @@ impl Workspace {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

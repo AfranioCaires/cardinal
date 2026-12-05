@@ -1,21 +1,21 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{
-    div, prelude::*, px, App, Context, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, WeakEntity, Window,
+    div, prelude::*, px, AnyElement, App, Context, FontWeight, IntoElement, ParentElement,
+    SharedString, Styled, WeakEntity, Window,
 };
 use gpui_component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_component::IndexPath;
+use gpui_kit_assets::IconName;
 use std::path::PathBuf;
 
+use super::parts;
 use crate::io::Recent;
 use crate::theme::Tokens;
+use crate::ui;
 use crate::workspace::Workspace;
-
-/// Most recent files listed on the start screen.
-const LIMIT: usize = 8;
 
 /// Width of the tag column; longer kind names are cut with an ellipsis.
 const TAG_W: f32 = 132.0;
@@ -83,13 +83,27 @@ fn civil(days: i64) -> (i64, i64, i64) {
 }
 
 /// One recent file as the list draws it.
-struct RecentRow {
-    path: PathBuf,
-    name: String,
-    dir: String,
-    tag: String,
+pub(super) struct RecentRow {
+    pub(super) path: PathBuf,
+    pub(super) name: String,
+    pub(super) dir: String,
+    pub(super) tag: String,
     foreign: bool,
-    modified: String,
+    pub(super) modified: String,
+    kind: Option<cardinal_core::DiagramKind>,
+    pub(super) missing: bool,
+}
+
+impl RecentRow {
+    /// A sketch of the file's diagram kind, in the muted ink of `tokens`.
+    pub(super) fn picture(&self, tokens: &Tokens) -> gpui::AnyElement {
+        match self.kind {
+            Some(kind) => {
+                super::thumb::thumbnail(kind, tokens.text_muted, tokens.panel).into_any_element()
+            }
+            None => div().into_any_element(),
+        }
+    }
 }
 
 /// Feeds the kit's list with the recent files. The workspace refreshes `rows` on every render.
@@ -194,8 +208,16 @@ impl ListDelegate for RecentDelegate {
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .text_size(px(11.5))
-                        .text_color(tokens.text_muted)
-                        .child(SharedString::from(row.dir.clone())),
+                        .text_color(if row.missing {
+                            tokens.danger
+                        } else {
+                            tokens.text_muted
+                        })
+                        .child(if row.missing {
+                            SharedString::from(tr!("start.missing"))
+                        } else {
+                            SharedString::from(row.dir.clone())
+                        }),
                 )
                 .child(
                     div()
@@ -236,21 +258,12 @@ impl ListDelegate for RecentDelegate {
 }
 
 impl Workspace {
-    /// The recent files table, or `None` when there are none.
-    pub(super) fn render_recent(
-        &self,
-        tokens: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        if self.settings.recent.is_empty() {
-            return None;
-        }
+    /// The recent files of the current workspace, newest first.
+    pub(super) fn recent_rows(&self) -> Vec<RecentRow> {
         let now = SystemTime::now();
-        let rows: Vec<RecentRow> = self
-            .settings
+        self.settings
             .recent
             .iter()
-            .take(LIMIT)
             .map(|recent| RecentRow {
                 path: recent.path.clone(),
                 name: recent
@@ -267,8 +280,179 @@ impl Workspace {
                 foreign: recent.imported
                     || recent.path.extension().is_some_and(|e| e != "cardinal"),
                 modified: modified(&recent.path, now),
+                kind: recent.kind,
+                missing: !recent.path.exists(),
             })
-            .collect();
+            .collect()
+    }
+
+    /// The recent files whose name, folder or format match `query`.
+    pub(super) fn recent_matching(&self, query: &str) -> Vec<RecentRow> {
+        self.recent_rows()
+            .into_iter()
+            .filter(|r| super::catalog::matches(query, &[&r.name, &r.dir, &r.tag]))
+            .collect()
+    }
+
+    /// One recent file as a card: its sketch with the format on it, the name, and the folder with the age.
+    pub(super) fn recent_card(
+        &self,
+        tokens: &Tokens,
+        row: &RecentRow,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let path = row.path.clone();
+        if row.missing {
+            return self.missing_card(tokens, row, index, cx);
+        }
+        let menu = path.clone();
+        let id = format!("recent-card-{index}");
+        let art = div()
+            .relative()
+            .size_full()
+            .child(row.picture(tokens))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(-6.0))
+                    .left(px(-6.0))
+                    .child(parts::tag(tokens, row.tag.clone())),
+            );
+        let body = parts::stack(8.0)
+            .child(parts::thumb(tokens, 1.6, 14.0, art.into_any_element()))
+            .child(
+                div()
+                    .w_full()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(SharedString::from(parts::middle(&row.name, 34))),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .gap(px(8.0))
+                    .text_size(px(12.0))
+                    .text_color(tokens.text_muted)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(parts::middle(&row.dir, 30))),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(SharedString::from(row.modified.clone())),
+                    ),
+            );
+        let card = ui::plain_button(SharedString::from(id.clone()))
+            .w_full()
+            .p_0()
+            .on_click({
+                let path = path.clone();
+                cx.listener(move |this, _, _, cx| this.open_path(&path, cx))
+            })
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    this.open_recent_menu(menu.clone(), event.position, window, cx)
+                }),
+            )
+            .child(body);
+        self.peekable(&id, super::peek::PeekKey::Recent(path), card, cx)
+    }
+
+    /// The card of a recent file that is no longer there: the way to find it or to drop it.
+    fn missing_card(
+        &self,
+        tokens: &Tokens,
+        row: &RecentRow,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let path = row.path.clone();
+        div()
+            .w_full()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .w_full()
+                    .aspect_ratio(1.6)
+                    .rounded(px(8.0))
+                    .bg(tokens.panel)
+                    .border_1()
+                    .border_color(tokens.hairline)
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(6.0))
+                    .text_size(px(12.0))
+                    .text_color(tokens.danger)
+                    .child(ui::icon(IconName::TriangleAlert, tokens.danger, 20.0))
+                    .child(tr!("start.missing")),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(tokens.text_muted)
+                    .truncate()
+                    .child(SharedString::from(parts::middle(&row.name, 30))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(4.0))
+                    .ml(px(-8.0))
+                    .child(
+                        ui::face_button(
+                            tokens,
+                            SharedString::from(format!("recent-locate-{index}")),
+                            tr!("start.locate"),
+                            false,
+                        )
+                        .icon(gpui_component::Icon::new(IconName::Folder))
+                        .label(tr!("start.locate"))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
+                    )
+                    .child(
+                        ui::face_button(
+                            tokens,
+                            SharedString::from(format!("recent-forget-{index}")),
+                            tr!("start.forget"),
+                            false,
+                        )
+                        .label(tr!("start.forget"))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.run_cmd(
+                                    crate::commands::Cmd::ForgetRecent(path.clone()),
+                                    window,
+                                    cx,
+                                )
+                            },
+                        )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The recent files in the kit's list, one row each.
+    fn recent_list(
+        &self,
+        tokens: &Tokens,
+        rows: Vec<RecentRow>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let height = rows.len() as f32 * 34.0;
         let list = self.panes.recent.clone();
         list.update(cx, |state, cx| {
@@ -277,17 +461,85 @@ impl Workspace {
             delegate.rows = rows;
             cx.notify();
         });
-        Some(
-            div()
-                .id("recent-files")
-                .h(px(height + 2.0))
-                .rounded(px(6.0))
-                .border_1()
-                .border_color(tokens.hairline)
-                .overflow_hidden()
-                .on_key_down(crate::ui::list_keys(&list))
-                .child(List::new(&list).scrollbar_visible(false)),
-        )
+        div()
+            .id("recent-files")
+            .h(px(height + 2.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(tokens.hairline)
+            .overflow_hidden()
+            .on_key_down(crate::ui::list_keys(&list))
+            .child(List::new(&list).scrollbar_visible(false))
+            .into_any_element()
+    }
+
+    /// The Recent destination: the count and the grid or list switch over the files that match `query`, or an
+    /// illustration when there are none.
+    pub(super) fn render_recent(
+        &mut self,
+        tokens: &Tokens,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if self.settings.recent.is_empty() {
+            return vec![parts::empty(
+                tokens,
+                parts::Illustration::Recents,
+                tr!("start.no_recent"),
+                Some(
+                    ui::button(tokens, "recent-open", tr!("start.open"), ui::Kind::Primary)
+                        .icon(gpui_component::Icon::new(IconName::Folder))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx)))
+                        .into_any_element(),
+                ),
+            )];
+        }
+        let rows = self.recent_matching(query);
+        if rows.is_empty() {
+            return vec![self.no_results(tokens, query, cx)];
+        }
+        let list = self.start.recent_list;
+        let switch = div().w(px(150.0)).child(ui::segmented(
+            tokens,
+            "recent-view",
+            &[tr!("start.grid"), tr!("start.list")],
+            usize::from(list),
+            {
+                let workspace = cx.weak_entity();
+                move |index, _, cx| {
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| {
+                            this.start.recent_list = index == 1;
+                            cx.notify();
+                        });
+                    }
+                }
+            },
+        ));
+        let toolbar = div()
+            .mb(px(14.0))
+            .flex()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(12.0))
+                    .text_color(tokens.text_muted)
+                    .child(SharedString::from(tr_n!("start.files", rows.len()))),
+            )
+            .child(switch);
+        let body = if list {
+            self.recent_list(tokens, rows, cx)
+        } else {
+            let columns = if self.narrow.get() { 3 } else { 4 };
+            let cards = rows
+                .iter()
+                .enumerate()
+                .map(|(i, row)| self.recent_card(tokens, row, i, cx))
+                .collect();
+            parts::grid(columns, 20.0, 22.0, cards).into_any_element()
+        };
+        vec![toolbar.into_any_element(), body]
     }
 }
 

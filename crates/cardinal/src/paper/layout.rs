@@ -170,6 +170,8 @@ fn lay_out(markup: Markup, today: Date, scale: f32, reuse: HashMap<u64, Arc<Rend
 #[derive(Default)]
 pub(crate) struct Covers {
     pub images: HashMap<(String, String), Arc<RenderImage>>,
+    /// The second page of a template, and how many pages it has, for the large preview.
+    pub second: HashMap<(String, String), (Option<Arc<RenderImage>>, usize)>,
     started: Option<String>,
     _task: Option<Task<()>>,
 }
@@ -311,18 +313,26 @@ impl Workspace {
                     jobs.into_iter()
                         .filter_map(|(slug, markup)| {
                             let pages = cardinal_paper::compile(&markup, today).ok()?;
-                            Some((slug, rasterize(&pages.svg(0)?, COVER_SCALE)?))
+                            let second = pages.svg(1).and_then(|svg| rasterize(&svg, COVER_SCALE));
+                            Some((
+                                slug,
+                                rasterize(&pages.svg(0)?, COVER_SCALE)?,
+                                second,
+                                pages.len(),
+                            ))
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                for (slug, image) in drawn {
+                for (slug, image, second, count) in drawn {
+                    let key = (language.clone(), slug);
                     this.paper
                         .covers
-                        .images
-                        .insert((language.clone(), slug), image);
+                        .second
+                        .insert(key.clone(), (second, count));
+                    this.paper.covers.images.insert(key, image);
                 }
                 cx.notify();
             });

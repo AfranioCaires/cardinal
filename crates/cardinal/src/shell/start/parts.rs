@@ -1,0 +1,319 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use cardinal_i18n::tr;
+use gpui::{
+    div, img, prelude::*, px, AnyElement, Div, FontWeight, ImageSource, IntoElement, Rgba,
+    SharedString,
+};
+
+use crate::paper::layout::rasterize;
+use crate::theme::{Tokens, MONO_FONT};
+use crate::ui;
+
+/// The isometric drawings of the empty states.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) enum Illustration {
+    Recents,
+    Templates,
+    NoResult,
+}
+
+impl Illustration {
+    fn svg(self) -> &'static str {
+        match self {
+            Illustration::Recents => include_str!("../../../assets/empty/recents.svg"),
+            Illustration::Templates => include_str!("../../../assets/empty/templates.svg"),
+            Illustration::NoResult => include_str!("../../../assets/empty/no-result.svg"),
+        }
+    }
+}
+
+fn hex(color: Rgba) -> String {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        byte(color.r),
+        byte(color.g),
+        byte(color.b)
+    )
+}
+
+/// `svg`, drawn in the book's light colors, repainted with the greys of `tokens` and its accent. Only the six digit,
+/// upper case hexes are the book's; the lower case `#fff` of the masks stays.
+fn recolor(svg: &str, tokens: &Tokens) -> String {
+    let accent = hex(tokens.accent);
+    let light = |from: &'static str, to: String| (from, to);
+    let pairs: Vec<(&str, String)> = if tokens.dark {
+        vec![
+            ("#0A0A0A", hex(tokens.text)),
+            ("#FFFFFF", "#2B2B2B".into()),
+            ("#F6F6F6", "#252525".into()),
+            ("#ECECEC", "#1F1F1F".into()),
+            ("#F4F4F4", "#232323".into()),
+            ("#EAEAEA", "#1D1D1D".into()),
+            ("#DEDEDE", "#181818".into()),
+            ("#E6E6E6", hex(tokens.hairline)),
+            ("#D0D0D0", "#3A3A3A".into()),
+            ("#C8C8C8", "#444444".into()),
+            ("#B5B5B5", "#555555".into()),
+            ("#8F8F8F", "#777777".into()),
+            ("#666", hex(tokens.text_muted)),
+            ("#6E64E6", accent.clone()),
+            ("#3A2FB4", accent.clone()),
+            ("#4D41D2", accent),
+        ]
+    } else {
+        vec![
+            light("#6E64E6", hex(tokens.accent)),
+            light("#3A2FB4", hex(tokens.accent_hover)),
+            light("#4D41D2", accent),
+            light("#666", hex(tokens.text_muted)),
+        ]
+    };
+    pairs
+        .into_iter()
+        .fold(svg.to_string(), |text, (from, to)| text.replace(from, &to))
+}
+
+thread_local! {
+    static DRAWN: RefCell<HashMap<(Illustration, String, bool), Arc<gpui::RenderImage>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// The drawing of `illustration` in the colors of `tokens`, kept per accent and mode.
+fn drawing(illustration: Illustration, tokens: &Tokens) -> Option<Arc<gpui::RenderImage>> {
+    let key = (illustration, hex(tokens.accent), tokens.dark);
+    if let Some(image) = DRAWN.with(|drawn| drawn.borrow().get(&key).cloned()) {
+        return Some(image);
+    }
+    let image = rasterize(&recolor(illustration.svg(), tokens), 2.0)?;
+    DRAWN.with(|drawn| drawn.borrow_mut().insert(key, image.clone()));
+    Some(image)
+}
+
+/// A centered illustration, a title and an optional action, for a destination with nothing in it.
+pub(super) fn empty(
+    tokens: &Tokens,
+    illustration: Illustration,
+    title: impl Into<SharedString>,
+    action: Option<AnyElement>,
+) -> AnyElement {
+    div()
+        .w_full()
+        .py(px(48.0))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(6.0))
+        .children(drawing(illustration, tokens).map(|image| {
+            img(ImageSource::Render(image))
+                .w(px(240.0))
+                .h(px(180.0))
+                .flex_none()
+        }))
+        .child(
+            div()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tokens.text)
+                .child(title.into()),
+        )
+        .children(action.map(|action| div().mt(px(10.0)).child(action)))
+        .into_any_element()
+}
+
+/// The empty state of a search that found nothing, with a button that clears it.
+pub(super) fn no_result(
+    tokens: &Tokens,
+    query: &str,
+    clear: impl IntoElement + 'static,
+) -> AnyElement {
+    empty(
+        tokens,
+        Illustration::NoResult,
+        tr!("start.no_results", query = query),
+        Some(clear.into_any_element()),
+    )
+}
+
+/// A section heading: its title, how many it holds, and an optional action at the far end.
+pub(super) fn heading(
+    tokens: &Tokens,
+    title: impl Into<SharedString>,
+    count: Option<String>,
+    action: Option<AnyElement>,
+) -> AnyElement {
+    div()
+        .mb(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .h(px(28.0))
+        .child(
+            div()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.into()),
+        )
+        .children(count.map(|count| {
+            div()
+                .text_size(px(12.0))
+                .text_color(tokens.text_muted)
+                .child(SharedString::from(count))
+        }))
+        .child(div().flex_1())
+        .children(action)
+        .into_any_element()
+}
+
+/// A block of the start screen: `heading` over `body`, with room below.
+pub(super) fn section(heading: AnyElement, body: impl IntoElement) -> AnyElement {
+    div()
+        .w_full()
+        .mb(px(32.0))
+        .child(heading)
+        .child(body)
+        .into_any_element()
+}
+
+/// `items` in `columns` equal columns.
+pub(super) fn grid(columns: u16, gap_x: f32, gap_y: f32, items: Vec<AnyElement>) -> Div {
+    div()
+        .w_full()
+        .grid()
+        .grid_cols(columns)
+        .gap_x(px(gap_x))
+        .gap_y(px(gap_y))
+        .children(items)
+}
+
+/// The column a card button holds: the kit lays a button's children out in a row, so a card puts one of these inside.
+pub(super) fn stack(gap: f32) -> Div {
+    div()
+        .w_full()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(gap))
+}
+
+/// A text-only button for the end of a heading or a list: quiet until it is hovered.
+pub(super) fn link(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+) -> gpui_component::button::Button {
+    ui::plain_button(id)
+        .h(px(28.0))
+        .px(px(8.0))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::MEDIUM)
+        .label(label.into())
+}
+
+/// The short monospace tag of a file format or kind.
+pub(super) fn tag(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(20.0))
+        .px(px(6.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .rounded(px(4.0))
+        .bg(tokens.recessed)
+        .text_color(tokens.text_muted)
+        .font_family(MONO_FONT)
+        .text_size(px(11.0))
+        .whitespace_nowrap()
+        .child(text.into())
+}
+
+/// The picture box of a card: `art` on the panel color with a hairline, `aspect` wide per high.
+pub(super) fn thumb(tokens: &Tokens, aspect: f32, pad: f32, art: AnyElement) -> Div {
+    div()
+        .w_full()
+        .aspect_ratio(aspect)
+        .p(px(pad))
+        .rounded(px(8.0))
+        .bg(tokens.panel)
+        .border_1()
+        .border_color(tokens.hairline)
+        .overflow_hidden()
+        .child(art)
+}
+
+/// One filter chip; the active one is filled.
+pub(super) fn chip(
+    tokens: &Tokens,
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    count: usize,
+    on: bool,
+) -> gpui_component::button::Button {
+    ui::plain_button(id)
+        .h(px(28.0))
+        .px(px(10.0))
+        .rounded(px(8.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::MEDIUM)
+        .border_1()
+        .border_color(if on {
+            tokens.text
+        } else {
+            tokens.hairline_strong
+        })
+        .when(on, |b| b.bg(tokens.text).text_color(tokens.on_primary))
+        .child(label.into())
+        .child(
+            div()
+                .opacity(0.7)
+                .child(SharedString::from(count.to_string())),
+        )
+}
+
+/// `text` cut in the middle to at most `max` characters, so the start and the end of a path both stay readable.
+pub(super) fn middle(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max || max < 3 {
+        return text.to_string();
+    }
+    let keep = max - 1;
+    let head = (keep * 45).div_ceil(100);
+    let tail = keep - head;
+    let start: String = chars.iter().take(head).collect();
+    let end: String = chars.iter().skip(chars.len() - tail).collect();
+    format!("{start}…{end}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_text_is_cut_in_the_middle_and_short_text_is_kept() {
+        assert_eq!(middle("Contratos 2024", 30), "Contratos 2024");
+        let cut = middle("C:\\Users\\Ana Beatriz\\Documents\\Projetos\\Loja", 20);
+        assert_eq!(cut.chars().count(), 20);
+        assert!(cut.starts_with("C:\\Users") && cut.ends_with("Loja") && cut.contains('…'));
+    }
+
+    #[test]
+    fn the_drawings_take_the_greys_and_accent_of_the_theme() {
+        for tokens in [Tokens::light(), Tokens::dark()] {
+            for illustration in [
+                Illustration::Recents,
+                Illustration::Templates,
+                Illustration::NoResult,
+            ] {
+                let svg = recolor(illustration.svg(), &tokens);
+                assert!(!svg.contains("#4D41D2"));
+                assert_eq!(svg.contains("#0A0A0A"), !tokens.dark);
+            }
+        }
+    }
+}

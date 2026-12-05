@@ -1,0 +1,144 @@
+use cardinal_core::space::Recent;
+use cardinal_core::DiagramKind;
+use gpui::{point, px, Entity, TestAppContext, VisualTestContext};
+
+use super::peek::PeekKey;
+use super::StartTab;
+use crate::shell::modal::tests::{settle, window};
+use crate::templates::Template;
+use crate::workspace::Workspace;
+
+fn search(cx: &mut VisualTestContext, workspace: &Entity<Workspace>, text: &str) {
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.start
+                .search
+                .update(cx, |state, cx| state.set_value(text, window, cx))
+        })
+    });
+    settle(cx);
+}
+
+#[gpui::test]
+fn every_destination_draws(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    for tab in [
+        StartTab::All,
+        StartTab::Examples,
+        StartTab::Recent,
+        StartTab::Mine,
+    ] {
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.set_start_tab(tab, window, cx))
+        });
+        settle(cx);
+        search(cx, &workspace, "zzzz-nothing");
+        search(cx, &workspace, "");
+    }
+}
+
+#[gpui::test]
+fn a_template_preview_opens_over_the_examples_and_closes_again(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let template = Template::ALL[0];
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.set_start_tab(StartTab::Examples, window, cx);
+            this.open_peek(PeekKey::Example(template), point(px(300.0), px(200.0)), cx);
+        })
+    });
+    settle(cx);
+    let open = workspace.read_with(cx, |this, _| {
+        this.start
+            .peek
+            .as_ref()
+            .is_some_and(|p| p.key == PeekKey::Example(template))
+    });
+    assert!(open);
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.close_peek(cx)));
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+}
+
+#[gpui::test]
+fn using_a_document_template_from_its_preview_creates_the_document(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let slug = "documento-de-arquitetura";
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_peek(PeekKey::Paper(slug.into()), point(px(300.0), px(200.0)), cx);
+        })
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_some()));
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.close_peek(cx);
+            this.new_paper_doc(slug, cx);
+        })
+    });
+    settle(cx);
+    assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
+    assert!(workspace.read_with(cx, |this, _| this
+        .doc()
+        .is_some_and(|d| !d.project_ref().papers.is_empty())));
+}
+
+#[gpui::test]
+fn enter_in_the_search_creates_the_first_kind_that_matches(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let query = DiagramKind::Flowchart.label();
+    let first = super::catalog::kinds_matching(query).first().copied();
+    search(cx, &workspace, query);
+    cx.update(|window, cx| workspace.update(cx, |this, cx| this.start_enter(window, cx)));
+    settle(cx);
+    let kind = workspace.read_with(cx, |this, _| this.doc().map(|d| d.diagram.kind));
+    assert!(first.is_some());
+    assert_eq!(kind, first);
+}
+
+#[gpui::test]
+fn recent_files_are_filtered_by_name_and_the_missing_ones_are_marked(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, _| {
+            this.settings.recent = vec![
+                Recent {
+                    path: "C:/nowhere/Contratos 2024.cardinal".into(),
+                    imported: false,
+                    kind: Some(DiagramKind::Logical),
+                },
+                Recent {
+                    path: "C:/nowhere/Rede da filial.drawio".into(),
+                    imported: true,
+                    kind: Some(DiagramKind::Network),
+                },
+            ]
+        })
+    });
+    let (all, found, missing) = workspace.read_with(cx, |this, _| {
+        let found = this.recent_matching("contratos");
+        (
+            this.recent_matching("").len(),
+            found.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
+            found.iter().all(|r| r.missing),
+        )
+    });
+    assert_eq!(all, 2);
+    assert_eq!(found, ["Contratos 2024.cardinal"]);
+    assert!(missing);
+}
+
+#[gpui::test]
+fn switching_destination_clears_the_search(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    search(cx, &workspace, "flow");
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.set_start_tab(StartTab::Recent, window, cx)
+        })
+    });
+    settle(cx);
+    let query = workspace.read_with(cx, |this, cx| this.start.search.read(cx).value());
+    assert_eq!(query.as_ref(), "");
+}

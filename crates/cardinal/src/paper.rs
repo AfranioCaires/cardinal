@@ -9,7 +9,7 @@
 //! other change is one step of `Document::edit_paper`.
 
 mod editor;
-mod layout;
+pub(crate) mod layout;
 mod props;
 #[cfg(test)]
 mod tests;
