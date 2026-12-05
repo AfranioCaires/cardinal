@@ -207,7 +207,7 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
 /// A bare on/off switch that runs `handler` with the requested value, for rows that bring their own label.
 /// `name` is what a screen reader announces.
 pub fn switch(
-    _tokens: &Tokens,
+    tokens: &Tokens,
     id: impl Into<ElementId>,
     name: &str,
     on: bool,
@@ -215,6 +215,7 @@ pub fn switch(
 ) -> AnyElement {
     Switch::new(id)
         .small()
+        .color(tokens.text)
         .checked(on)
         .accessibility_label(SharedString::from(name.to_string()))
         .on_change(handler)
@@ -262,6 +263,7 @@ pub fn toggle(
         .child(
             Switch::new((id, "switch"))
                 .small()
+                .color(tokens.text)
                 .checked(on)
                 .disabled(!enabled)
                 .tab_stop(false),

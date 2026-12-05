@@ -466,8 +466,9 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.drop_target = slot(with_alpha(tokens.accent, 0.2));
 
     colors.switch = slot(tokens.hairline_strong);
+    // A checked switch is ink (`Switch::color`), so on dark the one thumb colour must be the dark `on_primary`.
     colors.switch_thumb = slot(if tokens.dark {
-        tokens.text
+        tokens.on_primary
     } else {
         tokens.raised
     });
@@ -777,6 +778,18 @@ mod tests {
             assert_eq!(
                 to_color(solid(theme.button_primary_foreground)),
                 to_color(tokens.on_primary),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn kit_switch_thumb_stays_visible_on_the_ink_track_in_every_theme() {
+        for (name, tokens) in every_variant() {
+            let theme = kit_theme(&tokens);
+            assert_ne!(
+                to_color(solid(*theme.tokens.switch_thumb)),
+                to_color(tokens.text),
                 "{name}"
             );
         }
