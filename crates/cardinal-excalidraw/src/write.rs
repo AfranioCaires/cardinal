@@ -228,9 +228,10 @@ impl<'a> Writer<'a> {
             .map(|a| json!({ "id": self.ids[a], "type": "arrow" }))
             .collect();
         list.extend(text.map(|t| json!({ "id": t, "type": "text" })));
-        match list.is_empty() {
-            true => Value::Null,
-            false => Value::Array(list),
+        if list.is_empty() {
+            Value::Null
+        } else {
+            Value::Array(list)
         }
     }
 
