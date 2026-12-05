@@ -20,7 +20,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
     let tokens = cx.paint.tokens;
     let (ink, tc) = cx.state(element.id);
     let fill = cx.fill_of(element);
-    let ink = cx.border_of(element, ink);
+    let ink = cx.node_border(cx.border_of(element, ink));
     let tc = cx.text_on(element, tc, fill);
     let bounds = layout::drawn_bounds(element);
     let style = Style {
@@ -35,8 +35,8 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             cx.out.push(Prim::Rect {
                 r: bounds,
                 fill: Some(fill),
-                stroke: cx.stroke(ink),
-                radius: 0.0,
+                stroke: cx.outline(ink),
+                radius: cx.node_radius(0.0),
             });
             cx.label(
                 element,
@@ -52,15 +52,15 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             cx.out.push(Prim::Rect {
                 r: bounds,
                 fill: Some(fill),
-                stroke: cx.stroke(ink),
-                radius: 0.0,
+                stroke: cx.outline(ink),
+                radius: cx.node_radius(0.0),
             });
             let inner = bounds.inflate(-6.0);
             cx.out.push(Prim::Path {
                 pts: inner.diamond().to_vec(),
                 closed: true,
                 fill: None,
-                stroke: cx.stroke(ink),
+                stroke: cx.outline(ink),
             });
             let rel = element
                 .extra
@@ -98,7 +98,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
                 pts: bounds.diamond().to_vec(),
                 closed: true,
                 fill: Some(fill),
-                stroke: cx.stroke(ink),
+                stroke: cx.outline(ink),
             });
             let room = Rect::new(
                 bounds.x + bounds.w * 0.15,
@@ -113,13 +113,15 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             let circle = layout::attribute_circle(element);
             let stroke = Some(Stroke {
                 color: ink,
-                width: 1.3,
+                width: if cx.paint.screen_style { 1.0 } else { 1.3 },
                 dash: attribute.optional.then_some(DASH),
             });
             cx.out.push(Prim::Ellipse {
                 r: circle,
                 fill: Some(if attribute.identifier {
-                    ink
+                    cx.solid(ink)
+                } else if cx.paint.screen_style {
+                    fill
                 } else {
                     tokens.sheet
                 }),
@@ -168,7 +170,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
                 pts: tri.to_vec(),
                 closed: true,
                 fill: Some(fill),
-                stroke: cx.stroke(ink),
+                stroke: cx.outline(ink),
             });
             let mark = match (&element.kind, specialization.total) {
                 (ElementKind::Union(_), _) => "u",

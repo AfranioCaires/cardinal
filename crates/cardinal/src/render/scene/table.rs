@@ -34,13 +34,13 @@ pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
         r: b,
         fill: Some(t.shape_fill),
         stroke: None,
-        radius: 3.0,
+        radius: cx.node_radius(3.0),
     });
     cx.out.push(Prim::Rect {
         r: header,
         fill: Some(t.header_fill),
         stroke: None,
-        radius: 3.0,
+        radius: cx.node_radius(3.0),
     });
     cx.out.push(Prim::Rect {
         r: Rect::new(
@@ -61,7 +61,11 @@ pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
         closed: false,
         fill: None,
         stroke: Some(Stroke {
-            color: mix(t.header_fill, ink, 0.3),
+            color: if cx.paint.screen_style {
+                t.hairline
+            } else {
+                mix(t.header_fill, ink, 0.3)
+            },
             width: 1.0,
             dash: None,
         }),
@@ -69,17 +73,21 @@ pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
         r: b,
         fill: None,
-        stroke: cx.stroke(ink),
-        radius: 3.0,
+        stroke: cx.outline(ink),
+        radius: cx.node_radius(3.0),
     });
     cx.label(
         element,
-        header.inflate(-6.0),
+        header.inflate(if cx.paint.screen_style { -10.0 } else { -6.0 }),
         &element.text,
         tc,
         12.5,
         true,
-        Align::Center,
+        if cx.paint.screen_style {
+            Align::Left
+        } else {
+            Align::Center
+        },
     );
 }
 

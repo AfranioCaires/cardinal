@@ -15,7 +15,7 @@ const ICON: f32 = 16.0;
 /// as folded pages, and pools and lanes with their name down a band on the left.
 pub(super) fn bpmn(cx: &mut Ctx, element: &Element, bpmn: Bpmn, style: &Style) {
     let bounds = style.bounds;
-    let stroke = cx.stroke(style.ink);
+    let stroke = cx.outline(style.ink);
     let thick = stroke.map(|st| Stroke { width: 3.0, ..st });
     match bpmn {
         Bpmn::Start | Bpmn::Intermediate | Bpmn::End => {
@@ -247,8 +247,8 @@ fn gateway_marker(
 
 /// The picture of trigger `trigger` filling `rect`, filled in for events that throw rather than catch.
 fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style: &Style) {
-    let stroke = cx.stroke(style.ink);
-    let fill = filled.then_some(style.ink);
+    let stroke = cx.outline(style.ink);
+    let fill = filled.then_some(cx.solid(style.ink));
     match trigger {
         Trigger::None => {}
         Trigger::Message => envelope(
@@ -284,12 +284,12 @@ fn trigger_icon(cx: &mut Ctx, trigger: Trigger, rect: Rect, filled: bool, style:
 
 /// An envelope filling `rect`, solid when `filled` holds.
 fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
-    let stroke = cx.stroke(style.ink);
+    let stroke = cx.outline(style.ink);
     path(
         cx,
         glyphs::rect(rect),
         true,
-        Some([style.fill, style.ink][filled as usize]),
+        Some([style.fill, cx.solid(style.ink)][filled as usize]),
         stroke,
     );
     let flap = vec![
@@ -298,7 +298,7 @@ fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
         Point::new(rect.right(), rect.y),
     ];
     let line = stroke.map(|st| Stroke {
-        color: [style.ink, style.fill][filled as usize],
+        color: [cx.solid(style.ink), style.fill][filled as usize],
         ..st
     });
     path(cx, flap, false, None, line);
@@ -306,7 +306,7 @@ fn envelope(cx: &mut Ctx, rect: Rect, filled: bool, style: &Style) {
 
 /// The icon of task type `task_type` filling `rect`.
 fn task_icon(cx: &mut Ctx, task_type: TaskType, rect: Rect, style: &Style) {
-    let stroke = cx.stroke(style.ink);
+    let stroke = cx.outline(style.ink);
     let at = |x: f32, y: f32| Point::new(rect.x + rect.w * x, rect.y + rect.h * y);
     match task_type {
         TaskType::None => {}

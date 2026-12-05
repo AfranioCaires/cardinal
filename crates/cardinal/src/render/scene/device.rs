@@ -33,7 +33,8 @@ pub(super) fn device(cx: &mut Ctx, element: &Element, device: Device, style: &St
         return;
     };
     let muted = super::table::muted(cx, element, style);
-    let color = [muted, gpui::rgb(BAD_ADDRESS)][address_problem(cx.diagram, element).is_some() as usize];
+    let color =
+        [muted, gpui::rgb(BAD_ADDRESS)][address_problem(cx.diagram, element).is_some() as usize];
     cx.text(
         Rect::new(rect.x, rect.y + 15.0, rect.w, 14.0),
         ip.trim().to_string(),
@@ -50,7 +51,7 @@ pub(super) fn zone(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
         r: style.bounds,
         fill: Some(style.fill),
-        stroke: cx.stroke(style.ink).map(|st| Stroke {
+        stroke: cx.outline(style.ink).map(|st| Stroke {
             dash: Some(DASH),
             ..st
         }),

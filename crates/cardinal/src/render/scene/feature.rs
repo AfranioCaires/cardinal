@@ -27,7 +27,7 @@ pub(super) fn feature(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(fill),
-        stroke: cx.stroke(ink),
+        stroke: cx.outline(ink),
         radius: glyphs::rounded_radius(b),
     });
     cx.out.push(Prim::Ellipse {

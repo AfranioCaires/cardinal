@@ -195,6 +195,9 @@ pub struct Paint<'a> {
     pub vision: cardinal_core::palette::ColorVision,
     /// Draws links that have no color of their own in `Tokens::edge`; only the live canvas does.
     pub edge_links: bool,
+    /// Draws elements in the design system node style (1px border-token outline, rounded corners); only the live
+    /// canvas does, so exports keep their look.
+    pub screen_style: bool,
 }
 
 /// Highlights nothing, shared by every [`Paint::plain`].
@@ -212,6 +215,7 @@ impl<'a> Paint<'a> {
             stroke_scale: 1.0,
             vision: cardinal_core::palette::ColorVision::Standard,
             edge_links: false,
+            screen_style: false,
         }
     }
 
@@ -220,6 +224,7 @@ impl<'a> Paint<'a> {
         self.stroke_scale = scale;
         self.vision = vision;
         self.edge_links = true;
+        self.screen_style = true;
         self
     }
 }
@@ -541,6 +546,48 @@ impl Ctx<'_> {
         }));
     }
 
+    /// The outline of a node: 1px on screen, 1.5px in exports; the accent of a selection keeps 1.5px.
+    fn outline(&self, color: Rgba) -> Option<Stroke> {
+        let width = match self.paint.screen_style {
+            true if color == self.paint.tokens.accent => STROKE,
+            true => 1.0,
+            false => STROKE,
+        };
+        Some(Stroke {
+            color,
+            width,
+            dash: None,
+        })
+    }
+
+    /// The corner radius of a node box: `radius` in exports, 8 on screen.
+    fn node_radius(&self, radius: f32) -> f32 {
+        if self.paint.screen_style {
+            8.0
+        } else {
+            radius
+        }
+    }
+
+    /// The color of a filled mark drawn in the outline color: on screen the outline is the pale border token, so
+    /// solid marks take the ink instead.
+    fn solid(&self, color: Rgba) -> Rgba {
+        let tokens = self.paint.tokens;
+        if self.paint.screen_style && color == tokens.hairline_strong {
+            return tokens.ink;
+        }
+        color
+    }
+
+    /// The outline color of an element with the default `ink`: the border token on screen.
+    fn node_border(&self, ink: Rgba) -> Rgba {
+        let tokens = self.paint.tokens;
+        if self.paint.screen_style && ink == tokens.ink {
+            return tokens.hairline_strong;
+        }
+        ink
+    }
+
     fn stroke(&self, color: Rgba) -> Option<Stroke> {
         Some(Stroke {
             color,
@@ -589,12 +636,12 @@ impl Ctx<'_> {
         stroked: bool,
     ) {
         for part in parts {
-            let stroke = self.stroke(ink).filter(|_| stroked).map(|st| Stroke {
+            let stroke = self.outline(ink).filter(|_| stroked).map(|st| Stroke {
                 dash: part.dashed.then_some(DASH),
                 ..st
             });
             self.out.push(Prim::Path {
-                fill: [fill.filter(|_| part.closed), Some(ink)][part.solid as usize],
+                fill: [fill.filter(|_| part.closed), Some(self.solid(ink))][part.solid as usize],
                 pts: part.pts,
                 closed: part.closed,
                 stroke,
@@ -998,13 +1045,63 @@ mod tests {
         let (plain_widths, thick_widths) = (widths(&plain), widths(&thick));
         assert!(!plain_widths.is_empty());
         for (normal, wide) in plain_widths.iter().zip(&thick_widths) {
-            assert_eq!(*wide, normal * 2.0);
+            assert_eq!(*normal, STROKE);
+            assert_eq!(*wide, 2.0);
         }
         let svg = crate::render::export::svg_in(&diagram, &tokens, None, "", "");
         assert!(svg.contains(&format!("stroke-width=\"{STROKE}\"")));
         assert!(!svg.contains(&format!("stroke-width=\"{}\"", STROKE * 2.0)));
     }
 
+    fn rects(prims: &[Prim]) -> Vec<(f32, Option<Stroke>)> {
+        prims
+            .iter()
+            .filter_map(|prim| match prim {
+                Prim::Rect { stroke, radius, .. } => Some((*radius, *stroke)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn screen_nodes_have_a_thin_border_token_outline_and_round_corners() {
+        let tokens = Tokens::light();
+        let diagram = two_entities();
+        let screen = rects(&build(
+            &diagram,
+            &Paint::plain(&tokens).for_screen(1.0, ColorVision::Standard),
+        ));
+        assert!(!screen.is_empty());
+        for (radius, stroke) in screen {
+            let stroke = stroke.unwrap();
+            assert_eq!(radius, 8.0);
+            assert_eq!(stroke.width, 1.0);
+            assert_eq!(stroke.color, tokens.hairline_strong);
+        }
+    }
+
+    #[test]
+    fn screen_node_outline_follows_the_stroke_scale() {
+        let tokens = Tokens::light();
+        let screen = rects(&build(
+            &two_entities(),
+            &Paint::plain(&tokens).for_screen(2.0, ColorVision::Standard),
+        ));
+        assert!(screen.iter().all(|(_, s)| s.as_ref().unwrap().width == 2.0));
+    }
+
+    #[test]
+    fn export_nodes_keep_the_ink_outline_and_square_corners() {
+        let tokens = Tokens::light();
+        let plain = rects(&build(&two_entities(), &Paint::plain(&tokens)));
+        assert!(!plain.is_empty());
+        for (radius, stroke) in plain {
+            let stroke = stroke.unwrap();
+            assert_eq!(radius, 0.0);
+            assert_eq!(stroke.width, STROKE);
+            assert_eq!(stroke.color, tokens.ink);
+        }
+    }
     #[test]
     fn colour_vision_remaps_the_screen_but_not_the_export() {
         let tokens = Tokens::light();

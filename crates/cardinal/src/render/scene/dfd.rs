@@ -18,7 +18,7 @@ const STORE_ID: f32 = 44.0;
 /// between two lines.
 pub(super) fn dfd(cx: &mut Ctx, element: &Element, dfd: Dfd, style: &Style) {
     let bounds = style.bounds;
-    let stroke = cx.stroke(style.ink);
+    let stroke = cx.outline(style.ink);
     let muted = super::table::muted(cx, element, style);
     let gane = !yourdon(cx.diagram);
     let text = number(element).to_string();
@@ -32,7 +32,7 @@ pub(super) fn dfd(cx: &mut Ctx, element: &Element, dfd: Dfd, style: &Style) {
                     true,
                     Some(Rgba {
                         a: 0.28,
-                        ..style.ink
+                        ..cx.solid(style.ink)
                     }),
                     None,
                 );

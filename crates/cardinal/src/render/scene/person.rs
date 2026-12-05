@@ -46,14 +46,14 @@ pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(fill),
-        stroke: cx.stroke(ink),
+        stroke: cx.outline(ink),
         radius: glyphs::card_radius(b),
     });
     let tint = [area_color(area), cx.paint.tokens.header_fill][area.trim().is_empty() as usize];
     cx.out.push(Prim::Ellipse {
         r: avatar,
         fill: Some(tint),
-        stroke: cx.stroke(ink),
+        stroke: cx.outline(ink),
     });
     let mut lines = element.text.lines();
     let name = lines.next().unwrap_or("");

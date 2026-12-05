@@ -103,7 +103,7 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
         }
         return;
     }
-    let stroke = cx.stroke(ink);
+    let stroke = cx.outline(ink);
     let whole = match glyph {
         Glyph::Ellipse => Some(Prim::Ellipse {
             r: b,
@@ -114,8 +114,10 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
             r: b,
             fill: Some(fill),
             stroke,
-            radius: [0.0, crate::render::glyphs::rounded_radius(b)]
-                [(glyph == Glyph::Rounded) as usize],
+            radius: [
+                cx.node_radius(0.0),
+                crate::render::glyphs::rounded_radius(b),
+            ][(glyph == Glyph::Rounded) as usize],
         }),
         _ => None,
     };
@@ -249,7 +251,7 @@ fn partial_rect(cx: &mut Ctx, bounds: Rect, sides: cardinal_core::Sides, ink: Rg
             pts: vec![from, to],
             closed: false,
             fill: None,
-            stroke: cx.stroke(ink),
+            stroke: cx.outline(ink),
         });
     }
 }
@@ -284,7 +286,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
                 cx.out.push(Prim::Rect {
                     r: bounds,
                     fill: None,
-                    stroke: cx.stroke(color),
+                    stroke: cx.outline(color),
                     radius,
                 });
             }
@@ -296,7 +298,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
         (None, None) => cx.out.push(Prim::Rect {
             r: bounds,
             fill: None,
-            stroke: cx.stroke(ink).map(|s| Stroke {
+            stroke: cx.outline(ink).map(|s| Stroke {
                 dash: Some(DASH),
                 ..s
             }),
@@ -351,7 +353,7 @@ fn class_box(cx: &mut Ctx, element: &Element, style: &Style) {
     cx.out.push(Prim::Rect {
         r: b,
         fill: Some(fill),
-        stroke: cx.stroke(ink),
+        stroke: cx.outline(ink),
         radius: 0.0,
     });
     let mut y = b.y;
@@ -364,7 +366,7 @@ fn class_box(cx: &mut Ctx, element: &Element, style: &Style) {
                 pts: vec![Point::new(b.x, y), Point::new(b.right(), y)],
                 closed: false,
                 fill: None,
-                stroke: cx.stroke(ink),
+                stroke: cx.outline(ink),
             });
         }
         for (j, line) in lines.iter().enumerate() {
@@ -410,20 +412,20 @@ pub(super) fn outline_shape(cx: &mut Ctx, element: &Element, style: &Style) {
         layout::Outline::Ellipse(r) => cx.out.push(Prim::Ellipse {
             r,
             fill: Some(fill),
-            stroke: cx.stroke(ink),
+            stroke: cx.outline(ink),
         }),
         layout::Outline::Diamond(r) => {
             cx.out.push(Prim::Path {
                 pts: r.diamond().to_vec(),
                 closed: true,
                 fill: Some(fill),
-                stroke: cx.stroke(ink),
+                stroke: cx.outline(ink),
             });
         }
         _ => cx.out.push(Prim::Rect {
             r: b,
             fill: Some(fill),
-            stroke: cx.stroke(ink),
+            stroke: cx.outline(ink),
             radius: 0.0,
         }),
     }
