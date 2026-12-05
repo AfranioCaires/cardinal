@@ -1,8 +1,8 @@
 use cardinal_core::Diagram;
 use serde::{Deserialize, Serialize};
 
-/// Store key of the user's templates, shared by every window.
-const KEY: &str = "templates.json";
+/// Name of the templates file inside the workspace folder, and the store key of the web build.
+const KEY: &str = cardinal_core::space::TEMPLATES_FILE;
 
 /// A diagram the user saved to start new ones from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -12,18 +12,17 @@ pub struct Mine {
 }
 
 /// The saved templates, oldest first; empty when none were saved or the file cannot be read.
-pub fn load() -> Vec<Mine> {
-    crate::store::read_json(KEY)
+pub fn load(dir: Option<&std::path::Path>) -> Vec<Mine> {
+    crate::store::read_json(dir, KEY)
 }
 
 /// Replaces the saved templates with `all`.
 ///
 /// # Errors
 ///
-/// Returns the serialization error, when the templates cannot be written as JSON.
-pub fn save(all: &[Mine]) -> serde_json::Result<()> {
-    crate::store::write(KEY, &serde_json::to_string(all)?);
-    Ok(())
+/// Returns the serialization or file error, when the templates cannot be written.
+pub fn save(dir: Option<&std::path::Path>, all: &[Mine]) -> anyhow::Result<()> {
+    crate::store::write_in(dir, KEY, &serde_json::to_string(all)?)
 }
 
 #[cfg(test)]

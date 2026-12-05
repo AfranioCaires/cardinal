@@ -1,8 +1,8 @@
 use cardinal_core::{layout, Diagram, DiagramKind, Element, ElementId};
 use serde::{Deserialize, Serialize};
 
-/// Store key of the library, shared by every window and document.
-const KEY: &str = "library.json";
+/// Name of the library file inside the workspace folder, and the store key of the web build.
+const KEY: &str = cardinal_core::space::LIBRARY_FILE;
 
 /// Longest name taken from a shape's text.
 const NAME_CHARS: usize = 40;
@@ -69,18 +69,17 @@ pub fn suggest_name(diagram: &Diagram, ids: &[ElementId]) -> Option<String> {
 }
 
 /// The saved items, oldest first; empty when none were saved or the file cannot be read.
-pub fn load() -> Vec<Item> {
-    crate::store::read_json(KEY)
+pub fn load(dir: Option<&std::path::Path>) -> Vec<Item> {
+    crate::store::read_json(dir, KEY)
 }
 
 /// Replaces the saved items with `items`.
 ///
 /// # Errors
 ///
-/// Returns the serialization error, when the items cannot be written as JSON.
-pub fn save(items: &[Item]) -> serde_json::Result<()> {
-    crate::store::write(KEY, &serde_json::to_string(items)?);
-    Ok(())
+/// Returns the serialization or file error, when the items cannot be written.
+pub fn save(dir: Option<&std::path::Path>, items: &[Item]) -> anyhow::Result<()> {
+    crate::store::write_in(dir, KEY, &serde_json::to_string(items)?)
 }
 
 #[cfg(test)]

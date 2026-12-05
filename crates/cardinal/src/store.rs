@@ -30,6 +30,12 @@ mod imp {
         TEST_DIR.with(|slot| *slot.borrow_mut() = Some(dir));
     }
 
+    /// Whether this thread's store already points at a test directory.
+    #[cfg(test)]
+    pub fn in_test_dir() -> bool {
+        TEST_DIR.with(|slot| slot.borrow().is_some())
+    }
+
     /// Returns the data directory, creating it if needed.
     pub fn data_dir() -> PathBuf {
         #[cfg(test)]
@@ -146,16 +152,51 @@ mod imp {
 
 pub use imp::*;
 
-/// Reads the JSON stored under `name`, or the default when it is missing.
+/// Reads `name` from the workspace folder `dir`, or from the store when `dir` is `None` (the web build).
+// The folder is unused on the web, where the store holds everything.
+#[cfg_attr(target_family = "wasm", allow(unused_variables))]
+pub fn read_in(dir: Option<&std::path::Path>, name: &str) -> Option<String> {
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(dir) = dir {
+        return std::fs::read_to_string(dir.join(name)).ok();
+    }
+    read(name)
+}
+
+/// Writes `text` as `name` into the workspace folder `dir`, or into the store when `dir` is `None`.
+///
+/// # Errors
+///
+/// Returns the file error, naming the file, when the folder cannot be written.
+// The folder is unused on the web, where the store holds everything.
+#[cfg_attr(target_family = "wasm", allow(unused_variables))]
+pub fn write_in(dir: Option<&std::path::Path>, name: &str, text: &str) -> anyhow::Result<()> {
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(dir) = dir {
+        let path = dir.join(name);
+        std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&path, text))
+            .map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
+        return Ok(());
+    }
+    write(name, text);
+    Ok(())
+}
+
+/// Reads the JSON stored under `name` in `dir` (see [`read_in`]), or the default when it is missing.
 ///
 /// Text that does not parse reads as the default too, but a copy is kept under `<name>.bad`: the next save would
 /// otherwise overwrite what the user could still repair by hand.
-pub fn read_json<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
-    let Some(text) = read(name) else {
+pub fn read_json<T: serde::de::DeserializeOwned + Default>(
+    dir: Option<&std::path::Path>,
+    name: &str,
+) -> T {
+    let Some(text) = read_in(dir, name) else {
         return T::default();
     };
     serde_json::from_str(&text).unwrap_or_else(|_| {
-        write(&format!("{name}.bad"), &text);
+        // The copy is a courtesy; when it cannot be written the default is still what the caller gets.
+        write_in(dir, &format!("{name}.bad"), &text).ok();
         T::default()
     })
 }
@@ -169,11 +210,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cardinal-store-{}", std::process::id()));
         use_test_dir(dir.clone());
         write("library.json", "{ not json");
-        let items: Vec<String> = read_json("library.json");
+        let items: Vec<String> = read_json(None, "library.json");
         assert!(items.is_empty());
         assert_eq!(read("library.json.bad").as_deref(), Some("{ not json"));
         write("library.json", "[\"a\"]");
-        assert_eq!(read_json::<Vec<String>>("library.json"), ["a"]);
+        assert_eq!(read_json::<Vec<String>>(None, "library.json"), ["a"]);
         std::fs::remove_dir_all(dir).ok();
     }
 }

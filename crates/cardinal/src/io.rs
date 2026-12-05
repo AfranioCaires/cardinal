@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use cardinal_core::format;
+use cardinal_core::space::{self, SpaceError, SpaceManifest, SpacePrefs};
+#[cfg(not(target_family = "wasm"))]
+use cardinal_core::space::{SpaceFiles, Transfer};
 use serde::{Deserialize, Serialize};
 
 use crate::doc::{Document, ImportOrigin};
@@ -40,25 +43,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     }
 }
 
-/// Entry of the recent-files list.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Recent {
-    pub path: PathBuf,
-    /// True when the file was imported from another tool, so the start screen can mark it.
-    #[serde(default)]
-    pub imported: bool,
-    /// Diagram kind shown beside the entry; a kind this build does not know reads as unknown instead of dropping the
-    /// settings.
-    #[serde(default, deserialize_with = "lenient_kind")]
-    pub kind: Option<cardinal_core::DiagramKind>,
-}
-
-fn lenient_kind<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<cardinal_core::DiagramKind>, D::Error> {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).ok())
-}
+pub use cardinal_core::space::Recent;
 
 /// Canvas background pattern.
 ///
@@ -242,8 +227,24 @@ pub struct Settings {
     /// Accent color id; `None` uses the theme's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
-    #[serde(default)]
+    /// Recent files of the current workspace. They live in the workspace manifest, not in `settings.json`.
+    #[serde(skip)]
     pub recent: Vec<Recent>,
+    /// Name of the SQL dialect new projects start with; `None` is the generic one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sql_dialect: Option<String>,
+    /// Folder of the current workspace; `None` on the web, where the one workspace is virtual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<PathBuf>,
+    /// Folders of the workspaces opened so far, in the order they were first opened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<PathBuf>,
+    /// Name of the current workspace, read from its manifest.
+    #[serde(skip)]
+    pub space_name: String,
+    /// True once a workspace manifest holds the recent files and the preferences.
+    #[serde(skip)]
+    pub space_ready: bool,
     /// Obsolete grid toggle. `Some(false)` is read as [`Background::Plain`]; use [`Settings::background`] instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_grid: Option<bool>,
@@ -313,11 +314,68 @@ impl Settings {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
     }
-    /// Writes `settings.json`. Failures are ignored: losing a preference must not interrupt work.
+    /// Writes `settings.json` and the workspace manifest. Failures are ignored: losing a preference must not
+    /// interrupt work.
     pub fn save(&self) {
         if let Ok(text) = serde_json::to_string_pretty(self) {
             store::write("settings.json", &text);
         }
+        if self.space_ready {
+            self.save_space();
+        }
+    }
+
+    /// The preferences the current workspace keeps for itself.
+    pub fn prefs(&self) -> SpacePrefs {
+        SpacePrefs {
+            dark: self.dark,
+            theme: self.theme.clone(),
+            family: self.family.clone(),
+            mode: self.mode.clone(),
+            accent: self.accent.clone(),
+            sql_dialect: self.sql_dialect.clone(),
+            language: self.language.clone(),
+        }
+    }
+
+    fn apply_prefs(&mut self, prefs: SpacePrefs) {
+        self.dark = prefs.dark;
+        self.theme = prefs.theme;
+        self.family = prefs.family;
+        self.mode = prefs.mode;
+        self.accent = prefs.accent;
+        self.sql_dialect = prefs.sql_dialect;
+        self.language = prefs.language;
+    }
+
+    fn manifest(&self) -> SpaceManifest {
+        SpaceManifest {
+            name: self.space_name.clone(),
+            recent: self.recent.clone(),
+            prefs: self.prefs(),
+        }
+    }
+
+    /// Makes `manifest` the current workspace in `root`. A workspace that was just created starts with the
+    /// preferences in use now; an existing one brings its own.
+    fn activate(&mut self, root: Option<PathBuf>, mut manifest: SpaceManifest, created: bool) {
+        if created {
+            manifest.prefs = self.prefs();
+        }
+        self.apply_prefs(manifest.prefs);
+        self.recent = manifest.recent;
+        self.space_name = manifest.name;
+        if let Some(root) = &root {
+            space::register(&mut self.spaces, root);
+        }
+        self.space = root;
+        self.space_ready = true;
+        self.save();
+    }
+
+    /// The folder that holds the current workspace's library and templates, or `None` where the store holds them.
+    pub fn space_dir(&self) -> Option<&Path> {
+        self.space.as_deref()
     }
     /// Moves `path` to the front of the recent list (at most 12 entries) and saves. Does nothing on the web, where there are no paths to reopen.
     pub fn push_recent(&mut self, path: &Path, imported: bool, kind: cardinal_core::DiagramKind) {
@@ -333,7 +391,7 @@ impl Settings {
                 kind: Some(kind),
             },
         );
-        self.recent.truncate(12);
+        self.recent.truncate(space::RECENT_LIMIT);
         self.save();
     }
 }
@@ -743,6 +801,226 @@ pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
 
 pub use crate::formats::{drawio_project, drawio_text, excalidraw_project};
 
+/// Workspace folders on the real file system.
+#[cfg(not(target_family = "wasm"))]
+struct DiskFiles;
+
+#[cfg(not(target_family = "wasm"))]
+impl SpaceFiles for DiskFiles {
+    fn read(&self, path: &Path) -> std::io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+    fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
+        std::fs::write(path, text)
+    }
+    fn create_dir_all(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(path)
+    }
+    fn exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+    fn copy(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::copy(from, to).map(|_| ())
+    }
+    fn remove(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)
+    }
+    fn entries(&self, dir: &Path) -> std::io::Result<Vec<(PathBuf, bool)>> {
+        Ok(std::fs::read_dir(dir)?
+            .flatten()
+            .map(|entry| {
+                let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+                (entry.path(), folder)
+            })
+            .collect())
+    }
+}
+
+/// Where the first workspace goes. Tests get a folder of their own so they never touch the user's Documents.
+#[cfg(not(target_family = "wasm"))]
+fn default_space_root() -> PathBuf {
+    #[cfg(test)]
+    return std::env::temp_dir().join(format!("cardinal-test-space-{}", std::process::id()));
+    #[cfg(not(test))]
+    space::default_root(dirs::document_dir(), &store::data_dir())
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Settings {
+    /// Opens the last workspace, or creates the first one named `default_name`. Returns what went wrong when the
+    /// last workspace could not be opened; the default workspace is then tried instead.
+    pub fn open_space(&mut self, default_name: &str) -> Option<SpaceError> {
+        let fallback = default_space_root();
+        let mut failure = None;
+        if let Some(root) = self.space.clone() {
+            match self.enter_space(&root, default_name) {
+                Ok(()) => return None,
+                Err(error) => failure = Some(error),
+            }
+        }
+        match self.enter_space(&fallback, default_name) {
+            Ok(()) => failure,
+            Err(error) => Some(failure.unwrap_or(error)),
+        }
+    }
+
+    /// Makes the workspace in `root` the current one. A folder with no manifest becomes a workspace named `name`.
+    pub fn enter_space(&mut self, root: &Path, name: &str) -> Result<(), SpaceError> {
+        let (manifest, created) = space::open_or_create(&DiskFiles, root, name)?;
+        if self.space_ready {
+            self.save();
+        }
+        self.activate(Some(root.to_path_buf()), manifest, created);
+        Ok(())
+    }
+
+    /// Creates a workspace called `name` in its own folder among the others and makes it the current one.
+    pub fn create_space(&mut self, name: &str) -> Result<(), SpaceError> {
+        let first = default_space_root();
+        let parent = first
+            .parent()
+            .map_or_else(store::data_dir, Path::to_path_buf)
+            .join(space::SPACES_FOLDER);
+        let folder = space::unique_folder_name(&space::folder_name(name), |candidate| {
+            parent.join(candidate).exists()
+        });
+        self.enter_space(&parent.join(folder), name.trim())
+    }
+
+    /// Renames the current workspace.
+    pub fn rename_space(&mut self, name: &str) -> Result<(), SpaceError> {
+        let name = name.trim();
+        if let Some(root) = self.space.clone() {
+            space::rename(&DiskFiles, &root, name)?;
+        }
+        self.space_name = name.to_string();
+        self.save();
+        Ok(())
+    }
+
+    /// Takes the workspace in `root` off the list; its folder and projects stay where they are. The one workspace
+    /// left cannot be removed. Removing the current workspace switches to the first of the others.
+    pub fn remove_space(&mut self, root: &Path, default_name: &str) -> Result<bool, SpaceError> {
+        if self.spaces.len() < 2 {
+            return Ok(false);
+        }
+        if self.space.as_deref() == Some(root) {
+            let next = self.spaces.iter().find(|known| *known != root).cloned();
+            if let Some(next) = next {
+                self.enter_space(&next, default_name)?;
+            }
+        }
+        Ok(space::unregister(&mut self.spaces, root))
+    }
+
+    /// Moves or copies the project file `project` into the workspace in `target`, which then lists it among its
+    /// recent files. Returns the new path.
+    pub fn transfer_project(
+        &mut self,
+        project: &Path,
+        target: &Path,
+        how: Transfer,
+    ) -> Result<PathBuf, SpaceError> {
+        let placed = space::transfer(&DiskFiles, project, target, how)?;
+        let kind = self
+            .recent
+            .iter()
+            .find(|recent| recent.path == project)
+            .and_then(|recent| recent.kind);
+        if how == Transfer::Move {
+            self.recent.retain(|recent| recent.path != project);
+        }
+        let label = self.space_label(target);
+        let (mut manifest, _) = space::open_or_create(&DiskFiles, target, &label)?;
+        manifest.remember(Recent {
+            path: placed.clone(),
+            imported: false,
+            kind,
+        });
+        space::save(&DiskFiles, target, &manifest)?;
+        self.save();
+        Ok(placed)
+    }
+
+    fn save_space(&self) {
+        let Some(root) = &self.space else { return };
+        // Best effort like the rest of the settings: a manifest that fails to save is not worth an interruption.
+        space::save(&DiskFiles, root, &self.manifest()).ok();
+    }
+
+    /// Name shown for the workspace in `root`, read from its manifest.
+    pub fn space_label(&self, root: &Path) -> String {
+        if self.space.as_deref() == Some(root) {
+            return self.space_name.clone();
+        }
+        DiskFiles
+            .read(&root.join(space::MANIFEST_FILE))
+            .ok()
+            .and_then(|text| SpaceManifest::parse(&text).ok())
+            .map(|manifest| manifest.name)
+            .filter(|name| !name.trim().is_empty())
+            .or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_default()
+    }
+
+    /// The workspace folders the title bar menu lists, as `(folder, name)`.
+    pub fn space_list(&self) -> Vec<(PathBuf, String)> {
+        space::menu_spaces(&self.spaces)
+            .iter()
+            .map(|root| (root.clone(), self.space_label(root)))
+            .collect()
+    }
+
+    /// The elements of every project in the current workspace, and in its recent files.
+    pub fn space_index(&self) -> impl FnOnce() -> Vec<space::Entry> + Send + 'static {
+        let root = self.space.clone();
+        let extra: Vec<PathBuf> = self.recent.iter().map(|r| r.path.clone()).collect();
+        move || {
+            root.map(|root| space::index(&DiskFiles, &root, &extra))
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// The key of the one virtual workspace of the web build.
+#[cfg(target_family = "wasm")]
+const WEB_SPACE_KEY: &str = "space.json";
+
+#[cfg(target_family = "wasm")]
+impl Settings {
+    /// Opens the virtual workspace of the web build, creating it named `default_name`.
+    pub fn open_space(&mut self, default_name: &str) -> Option<SpaceError> {
+        let stored = store::read(WEB_SPACE_KEY).and_then(|text| SpaceManifest::parse(&text).ok());
+        let created = stored.is_none();
+        let manifest = stored.unwrap_or_else(|| SpaceManifest::new(default_name));
+        self.activate(None, manifest, created);
+        None
+    }
+
+    /// Renames the one workspace.
+    pub fn rename_space(&mut self, name: &str) -> Result<(), SpaceError> {
+        self.space_name = name.trim().to_string();
+        self.save();
+        Ok(())
+    }
+
+    fn save_space(&self) {
+        if let Ok(text) = self.manifest().to_text() {
+            store::write(WEB_SPACE_KEY, &text);
+        }
+    }
+
+    /// The one workspace of the web build, as `(folder, name)`; it has no folder.
+    pub fn space_list(&self) -> Vec<(PathBuf, String)> {
+        vec![(PathBuf::new(), self.space_name.clone())]
+    }
+
+    /// The web build has no folders to read, so there is nothing to search.
+    pub fn space_index(&self) -> impl FnOnce() -> Vec<space::Entry> + Send + 'static {
+        Vec::new
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -898,5 +1176,156 @@ table t { id: INT pk; }
         std::fs::remove_file(&path).unwrap();
         assert!(written);
         assert!(known);
+    }
+
+    /// A settings store and a folder for workspaces that belong to one test.
+    #[cfg(not(target_family = "wasm"))]
+    fn space_sandbox(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("cardinal-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&base).ok();
+        store::use_test_dir(base.join("data"));
+        base
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn the_first_launch_creates_the_default_workspace_and_the_next_reopens_it() {
+        let base = space_sandbox("first-use");
+        std::fs::remove_dir_all(default_space_root()).ok();
+        let mut settings = Settings::load();
+        assert!(settings.open_space("Meu workspace").is_none());
+        assert_eq!(settings.space_name, "Meu workspace");
+        let root = settings.space.clone().unwrap();
+        assert!(root.join(space::MANIFEST_FILE).is_file());
+        let mut again = Settings::load();
+        assert!(again.open_space("Other").is_none());
+        assert_eq!(again.space.as_deref(), Some(root.as_path()));
+        assert_eq!(again.space_name, "Meu workspace");
+        std::fs::remove_dir_all(base).ok();
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn the_app_reopens_the_workspace_it_was_left_in() {
+        let base = space_sandbox("reopen");
+        let mut settings = Settings::load();
+        settings.enter_space(&base.join("a"), "A").unwrap();
+        settings.enter_space(&base.join("b"), "B").unwrap();
+        let mut next = Settings::load();
+        assert!(next.open_space("x").is_none());
+        assert_eq!(next.space_name, "B");
+        assert_eq!(next.spaces, [base.join("a"), base.join("b")]);
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn preferences_and_recents_follow_the_workspace() {
+        let base = space_sandbox("prefs");
+        let mut settings = Settings::default();
+        settings.enter_space(&base.join("work"), "Work").unwrap();
+        settings.sql_dialect = Some("postgresql".into());
+        settings.accent = Some("teal".into());
+        settings.push_recent(
+            &base.join("erp.cardinal"),
+            false,
+            cardinal_core::DiagramKind::Logical,
+        );
+        settings.enter_space(&base.join("home"), "Home").unwrap();
+        assert_eq!(
+            settings.sql_dialect.as_deref(),
+            Some("postgresql"),
+            "a new one starts from the current"
+        );
+        assert!(settings.recent.is_empty());
+        settings.sql_dialect = Some("sqlite".into());
+        settings.accent = None;
+        settings.save();
+        settings.enter_space(&base.join("work"), "x").unwrap();
+        assert_eq!(settings.sql_dialect.as_deref(), Some("postgresql"));
+        assert_eq!(settings.accent.as_deref(), Some("teal"));
+        assert_eq!(settings.recent.len(), 1);
+        settings.enter_space(&base.join("home"), "x").unwrap();
+        assert_eq!(settings.sql_dialect.as_deref(), Some("sqlite"));
+        assert_eq!(settings.accent, None);
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_project_moves_or_copies_to_another_workspace_with_its_recent_entry() {
+        let base = space_sandbox("transfer");
+        let mut settings = Settings::default();
+        settings.enter_space(&base.join("home"), "Home").unwrap();
+        settings.enter_space(&base.join("work"), "Work").unwrap();
+        settings.enter_space(&base.join("home"), "Home").unwrap();
+        let project = base.join("erp.cardinal");
+        std::fs::write(&project, "{}").unwrap();
+        settings.push_recent(&project, false, cardinal_core::DiagramKind::Logical);
+        let work = base.join("work");
+        let copy = settings
+            .transfer_project(&project, &work, space::Transfer::Copy)
+            .unwrap();
+        assert!(project.is_file() && copy.is_file());
+        assert_eq!(
+            settings.recent.len(),
+            1,
+            "the copy stays out of this workspace's list"
+        );
+        let moved = settings
+            .transfer_project(&project, &work, space::Transfer::Move)
+            .unwrap();
+        assert!(!project.exists() && moved.is_file());
+        assert!(settings.recent.is_empty());
+        settings.enter_space(&work, "Work").unwrap();
+        assert_eq!(settings.recent.len(), 2);
+        assert_eq!(settings.recent[0].path, moved);
+        assert_eq!(
+            settings.recent[0].kind,
+            Some(cardinal_core::DiagramKind::Logical)
+        );
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn removing_a_workspace_keeps_its_folder_and_never_the_last_one() {
+        let base = space_sandbox("remove");
+        let mut settings = Settings::default();
+        settings.enter_space(&base.join("a"), "A").unwrap();
+        settings.enter_space(&base.join("b"), "B").unwrap();
+        assert!(settings.remove_space(&base.join("b"), "x").unwrap());
+        assert_eq!(
+            settings.space_name, "A",
+            "removing the current one moves to another"
+        );
+        assert!(base.join("b").join(space::MANIFEST_FILE).is_file());
+        assert!(!settings.remove_space(&base.join("a"), "x").unwrap());
+        assert_eq!(settings.spaces, [base.join("a")]);
+        settings.rename_space("  Casa ").unwrap();
+        assert_eq!(settings.space_label(&base.join("a")), "Casa");
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn each_workspace_keeps_its_own_library_and_templates() {
+        let base = space_sandbox("library");
+        let mut settings = Settings::default();
+        settings.enter_space(&base.join("a"), "A").unwrap();
+        settings.enter_space(&base.join("b"), "B").unwrap();
+        crate::templates::mine::save(
+            settings.space_dir(),
+            &[crate::templates::mine::Mine {
+                name: "x".into(),
+                diagram: crate::templates::Template::ALL[0].build(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(crate::templates::mine::load(settings.space_dir()).len(), 1);
+        assert!(crate::templates::mine::load(Some(&base.join("a"))).is_empty());
+        assert!(base.join("b").join(space::TEMPLATES_FILE).is_file());
+        std::fs::remove_dir_all(base).ok();
     }
 }

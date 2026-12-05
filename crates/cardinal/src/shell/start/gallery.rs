@@ -43,7 +43,8 @@ impl Workspace {
         };
         self.gallery_open = false;
         let id = self.new_doc_id();
-        let doc = Document::new(id, mine.diagram);
+        let mut doc = Document::new(id, mine.diagram);
+        self.seed_defaults(&mut doc);
         self.add_doc(doc, cx);
         self.say(
             tr!("workspace.new_from_template", name = mine.name),
@@ -53,7 +54,7 @@ impl Workspace {
 
     /// Writes the user's templates to disk, telling the user when that fails.
     fn persist_templates(&mut self) {
-        if let Err(error) = mine::save(&self.my_templates) {
+        if let Err(error) = mine::save(self.settings.space_dir(), &self.my_templates) {
             self.say(
                 tr!("start.template_save_failed", error = error),
                 Tone::Error,

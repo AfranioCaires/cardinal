@@ -290,6 +290,12 @@ impl Workspace {
         };
         store::write(SETTINGS_KEY, &text);
         self.settings = Settings::load();
+        if let Some(error) = self
+            .settings
+            .open_space(cardinal_i18n::tr!("workspace.space_default_name"))
+        {
+            self.say(error.to_string(), crate::workspace::Tone::Error);
+        }
         cardinal_i18n::set_language(
             self.settings
                 .language

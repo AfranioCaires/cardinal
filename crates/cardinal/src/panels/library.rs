@@ -45,7 +45,7 @@ fn fit(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
 impl Workspace {
     /// Rereads the library, which another window may have changed.
     pub fn reload_library(&mut self) {
-        self.library = library::load();
+        self.library = library::load(self.settings.space_dir());
     }
 
     /// Saves the selection as a new library item, named after its first text.
@@ -129,7 +129,7 @@ impl Workspace {
 
     /// Writes the library to disk, telling the user when that fails.
     fn persist_library(&mut self) {
-        if let Err(error) = library::save(&self.library) {
+        if let Err(error) = library::save(self.settings.space_dir(), &self.library) {
             self.say(tr!("side.library_save_failed", error = error), Tone::Error);
         }
     }
