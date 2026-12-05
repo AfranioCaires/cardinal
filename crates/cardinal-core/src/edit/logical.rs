@@ -84,23 +84,19 @@ pub fn set_unique(diagram: &mut Diagram, table: ElementId, field: usize, on: boo
         return;
     };
     column.unique = on;
-    if on {
-        if !target
-            .constraints
-            .iter()
-            .any(|c| c.kind == ConstraintKind::Unique && c.fields == [field])
-        {
-            target.constraints.push(Constraint {
-                kind: ConstraintKind::Unique,
-                fields: vec![field],
-                ..Default::default()
-            });
-        }
-    } else {
-        target
-            .constraints
-            .retain(|c| !(c.kind == ConstraintKind::Unique && c.fields == [field]));
+    let is_own_unique = |c: &Constraint| c.kind == ConstraintKind::Unique && c.fields == [field];
+    if !on {
+        target.constraints.retain(|c| !is_own_unique(c));
+        return;
     }
+    if target.constraints.iter().any(is_own_unique) {
+        return;
+    }
+    target.constraints.push(Constraint {
+        kind: ConstraintKind::Unique,
+        fields: vec![field],
+        ..Default::default()
+    });
 }
 
 /// Removes a field, with the fields nested under it, and repairs everything that indexed them.

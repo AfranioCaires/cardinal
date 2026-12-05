@@ -139,14 +139,7 @@ pub(super) fn merge_table(
             .and_then(|e| e.table())
             .map(|t| t.fields[i].clone())
             .unwrap_or_default();
-        if field_eq(&cur, &field) {
-            edit::remove_field(result, element_id, i);
-            changes.push(SyncChange {
-                kind: ChangeKind::Removed,
-                table: Some(element_id),
-                message: tr!("sync.field_removed", table = tname, field = field.name),
-            });
-        } else {
+        if !field_eq(&cur, &field) {
             changes.push(SyncChange {
                 kind: ChangeKind::Conflict,
                 table: Some(element_id),
@@ -156,7 +149,14 @@ pub(super) fn merge_table(
                     field = field.name
                 ),
             });
+            continue;
         }
+        edit::remove_field(result, element_id, i);
+        changes.push(SyncChange {
+            kind: ChangeKind::Removed,
+            table: Some(element_id),
+            message: tr!("sync.field_removed", table = tname, field = field.name),
+        });
     }
 
     for (_, field) in added {

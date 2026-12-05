@@ -378,10 +378,10 @@ pub(super) fn rename_fks(cx: &mut Ctx) {
                         .map(|x| x.base.clone())
                         .unwrap_or_default();
                     let pf = if is_upper(&ot.name) { "FK_" } else { "fk_" };
-                    let base = if w_field.base != of {
-                        w_field.base.clone()
-                    } else {
+                    let base = if w_field.base == of {
                         of
+                    } else {
+                        w_field.base.clone()
                     };
                     cx.name(&format!("{pf}{}_{base}", ot.name))
                 }

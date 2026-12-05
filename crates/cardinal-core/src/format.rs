@@ -93,20 +93,18 @@ pub fn read(text: &str) -> Result<Project, FormatError> {
                 .get_mut("project")
                 .map(Value::take)
                 .ok_or_else(|| FormatError::Corrupt(tr!("core.format.missing_project").into()))?;
-            if let Some(models) = project.get_mut("models").and_then(Value::as_array_mut) {
-                for model in models {
-                    if let Some(diagram) = model.get_mut("diagram") {
-                        join_layout(diagram)?;
-                    }
-                }
+            let models = project.get_mut("models").and_then(Value::as_array_mut);
+            for diagram in models.into_iter().flatten().filter_map(|m| m.get_mut("diagram")) {
+                join_layout(diagram)?;
             }
             for key in ["links", "snapshots"] {
-                if let Some(items) = project.get_mut(key).and_then(Value::as_array_mut) {
-                    for it in items {
-                        for field in ["baseline", "diagram"] {
-                            if let Some(value) = it.get_mut(field).filter(|d| d.is_object()) {
-                                join_layout(value)?;
-                            }
+                let Some(items) = project.get_mut(key).and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                for item in items {
+                    for field in ["baseline", "diagram"] {
+                        if let Some(value) = item.get_mut(field).filter(|d| d.is_object()) {
+                            join_layout(value)?;
                         }
                     }
                 }

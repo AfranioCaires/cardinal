@@ -122,16 +122,15 @@ impl Complement {
                     complement.default = Some(toks[i + 1].clone());
                     i += 2;
                 }
-                _ => match auto_clause_len(&toks, i) {
-                    Some(len) => {
+                _ => {
+                    if let Some(len) = auto_clause_len(&toks, i) {
                         complement.auto_increment = true;
                         i += len;
+                        continue;
                     }
-                    None => {
-                        complement.rest.push(toks[i].clone());
-                        i += 1;
-                    }
-                },
+                    complement.rest.push(toks[i].clone());
+                    i += 1;
+                }
             }
         }
         complement
@@ -149,13 +148,12 @@ impl Complement {
         let mut out = Vec::new();
         let mut i = 0;
         while i < toks.len() {
-            match auto_clause_len(&toks, i) {
-                Some(len) => i += len,
-                None => {
-                    out.push(toks[i].clone());
-                    i += 1;
-                }
+            if let Some(len) = auto_clause_len(&toks, i) {
+                i += len;
+                continue;
             }
+            out.push(toks[i].clone());
+            i += 1;
         }
         out.join(" ")
     }

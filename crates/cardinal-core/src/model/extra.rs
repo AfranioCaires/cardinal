@@ -253,10 +253,7 @@ pub fn rounded(extra: &Extra) -> bool {
 }
 
 pub fn set_rounded(extra: &mut Extra, on: bool) {
-    match on {
-        true => extra.insert(EDGES.into(), "round".into()),
-        false => extra.remove(EDGES),
-    };
+    set_flag(extra, EDGES, "round", on);
 }
 
 /// Whether a line is a freehand pen stroke.
@@ -270,10 +267,7 @@ pub fn collapsed(extra: &Extra) -> bool {
 }
 
 pub fn set_collapsed(extra: &mut Extra, on: bool) {
-    match on {
-        true => extra.insert(COLLAPSED.into(), "1".into()),
-        false => extra.remove(COLLAPSED),
-    };
+    set_flag(extra, COLLAPSED, "1", on);
 }
 
 /// Whether a mind map element is hidden inside a folded branch.
@@ -287,10 +281,7 @@ pub fn manual_layout(extra: &Extra) -> bool {
 }
 
 pub fn set_manual_layout(extra: &mut Extra, on: bool) {
-    match on {
-        true => extra.insert(MANUAL_LAYOUT.into(), "true".into()),
-        false => extra.remove(MANUAL_LAYOUT),
-    };
+    set_flag(extra, MANUAL_LAYOUT, "true", on);
 }
 
 /// Text placed between generated SQL statements: the [`STATEMENT_SEPARATOR`] extra, `;` when it is missing.
@@ -311,6 +302,15 @@ pub fn schema_prefix(extra: &Extra) -> &str {
 /// Stores the SQL name prefix; an empty one removes the setting.
 pub fn set_schema_prefix(extra: &mut Extra, prefix: String) {
     set_or_remove(extra, SCHEMA_PREFIX, prefix);
+}
+
+/// Stores `value` under `key` when `on`, or removes the setting.
+fn set_flag(extra: &mut Extra, key: &str, value: &str, on: bool) {
+    if on {
+        extra.insert(key.into(), value.into());
+    } else {
+        extra.remove(key);
+    }
 }
 
 /// Stores `text` under `key`, or removes the setting when `text` is empty.
@@ -369,10 +369,7 @@ pub fn tree_down(extra: &Extra) -> bool {
 }
 
 pub fn set_tree_down(extra: &mut Extra, down: bool) {
-    match down {
-        true => extra.insert(TREE_DIRECTION.into(), "down".into()),
-        false => extra.remove(TREE_DIRECTION),
-    };
+    set_flag(extra, TREE_DIRECTION, "down", down);
 }
 
 /// Whether a mind map grows every branch to the right of its central topic.
@@ -381,10 +378,7 @@ pub fn mind_right(extra: &Extra) -> bool {
 }
 
 pub fn set_mind_right(extra: &mut Extra, right: bool) {
-    match right {
-        true => extra.insert(MIND_LAYOUT.into(), "right".into()),
-        false => extra.remove(MIND_LAYOUT),
-    };
+    set_flag(extra, MIND_LAYOUT, "right", right);
 }
 
 /// Whether generated SQL indexes every foreign key no key starts with.
@@ -393,10 +387,7 @@ pub fn indexes_foreign_keys(extra: &Extra) -> bool {
 }
 
 pub fn set_indexes_foreign_keys(extra: &mut Extra, on: bool) {
-    match on {
-        true => extra.insert(INDEX_FOREIGN_KEYS.into(), "true".into()),
-        false => extra.remove(INDEX_FOREIGN_KEYS),
-    };
+    set_flag(extra, INDEX_FOREIGN_KEYS, "true", on);
 }
 
 /// Whether a C4 boundary stands for a container rather than a software system.

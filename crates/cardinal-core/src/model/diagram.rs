@@ -226,16 +226,15 @@ impl Diagram {
     /// kinds or when no line is attached.
     pub fn triangle_general(&self, id: ElementId) -> Option<ElementId> {
         let element = self.get(id)?;
-        let sp = match &element.kind {
-            ElementKind::Specialization(specialization) | ElementKind::Union(specialization) => {
-                specialization
-            }
-            _ => return None,
+        let (ElementKind::Specialization(specialization) | ElementKind::Union(specialization)) =
+            &element.kind
+        else {
+            return None;
         };
-        if let Some(element_id) = sp.general.filter(|g| self.get(*g).is_some()) {
+        if let Some(element_id) = specialization.general.filter(|g| self.get(*g).is_some()) {
             return Some(element_id);
         }
-        let apex = Self::triangle_apex(element.bounds, sp.direction);
+        let apex = Self::triangle_apex(element.bounds, specialization.direction);
         self.lines_of(id)
             .filter_map(|le| {
                 let line = le.line()?;

@@ -144,16 +144,13 @@ fn percent_decode(text: &str) -> Vec<u8> {
             .flatten()
             .and_then(|h| std::str::from_utf8(h).ok())
             .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match hex {
-            Some(v) => {
-                out.push(v);
-                i += 3;
-            }
-            None => {
-                out.push(bytes[i]);
-                i += 1;
-            }
+        if let Some(v) = hex {
+            out.push(v);
+            i += 3;
+            continue;
         }
+        out.push(bytes[i]);
+        i += 1;
     }
     out
 }

@@ -510,19 +510,17 @@ fn pick3(
     mine: Option<&Value>,
     theirs: Option<&Value>,
 ) -> (Option<Value>, bool) {
-    if mine == theirs {
-        (mine.cloned(), false)
-    } else if mine == base {
-        (theirs.cloned(), false)
-    } else if theirs == base {
-        (mine.cloned(), false)
-    } else {
-        let chosen = match prefer {
-            Prefer::Mine => mine,
-            Prefer::Theirs => theirs,
-        };
-        (chosen.cloned(), true)
+    if mine == theirs || theirs == base {
+        return (mine.cloned(), false);
     }
+    if mine == base {
+        return (theirs.cloned(), false);
+    }
+    let chosen = match prefer {
+        Prefer::Mine => mine,
+        Prefer::Theirs => theirs,
+    };
+    (chosen.cloned(), true)
 }
 
 /// Merges the top-level keys of three objects. Keys in `nested` hold maps that are merged key by key; `skip` keys

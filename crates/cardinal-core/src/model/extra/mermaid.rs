@@ -140,10 +140,8 @@ pub fn read_preamble(text: &str, extra: &mut Extra) -> Option<String> {
                 continue;
             }
         }
-        match in_config {
-            true => config.push(line),
-            false => others.push(line),
-        }
+        let bucket = if in_config { &mut config } else { &mut others };
+        bucket.push(line);
     }
     let base = indent_of(&config);
     let mut hand_drawn = false;
@@ -216,9 +214,10 @@ pub fn write_preamble(title: &str, extra: &Extra) -> String {
         out.push_str("---\n");
     }
     if !init.is_empty() {
-        let init = match sketched {
-            true => init.to_string(),
-            false => init.replace(HAND_DRAWN, "classic"),
+        let init = if sketched {
+            init.to_string()
+        } else {
+            init.replace(HAND_DRAWN, "classic")
         };
         out.push_str(&init);
         out.push('\n');

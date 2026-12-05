@@ -171,23 +171,20 @@ pub fn smooth(pts: &[Point], bends: Bends) -> Vec<Point> {
     let mut out = vec![pts[0]];
     for i in 1..count - 1 {
         let (previous, corner, next) = (pts[i - 1], pts[i], pts[i + 1]);
-        let (from, to) = match bends {
-            Bends::Curved => {
-                let from = out.last().copied().unwrap_or(previous);
-                let to = [mid(corner, next), next][(i == count - 2) as usize];
-                (from, to)
+        let (from, to) = if bends == Bends::Curved {
+            let from = out.last().copied().unwrap_or(previous);
+            let to = [mid(corner, next), next][(i == count - 2) as usize];
+            (from, to)
+        } else {
+            let (la, lb) = (dist(previous, corner), dist(corner, next));
+            let radius = CORNER.min(la / 2.0).min(lb / 2.0);
+            if radius < 0.5 {
+                out.push(corner);
+                continue;
             }
-            _ => {
-                let (la, lb) = (dist(previous, corner), dist(corner, next));
-                let radius = CORNER.min(la / 2.0).min(lb / 2.0);
-                if radius < 0.5 {
-                    out.push(corner);
-                    continue;
-                }
-                let from = lerp(corner, previous, radius / la);
-                out.push(from);
-                (from, lerp(corner, next, radius / lb))
-            }
+            let from = lerp(corner, previous, radius / la);
+            out.push(from);
+            (from, lerp(corner, next, radius / lb))
         };
         out.extend((1..=STEPS).map(|k| quad(from, corner, to, k as f32 / STEPS as f32)));
     }
