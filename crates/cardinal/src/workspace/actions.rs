@@ -83,13 +83,14 @@ keymap! {
     Find => Cmd::Find(false), [("ctrl-f", "Workspace")];
     Replace => Cmd::Find(true), [("ctrl-h", "Workspace")];
     ToggleSidePanel => Cmd::SidePanel, [("ctrl-\\", "Workspace")];
-    ToggleLeftBar => Cmd::LeftBar, [("ctrl-shift-b", "Workspace")];
+    ToggleFloatingTools => Cmd::FloatingTools, [("ctrl-shift-b", "Workspace")];
     PrimaryAction => Cmd::Primary, [("ctrl-enter", "Workspace")];
     ExportPng => Cmd::ExportPng, [("ctrl-e", "Workspace")];
     CopyImage => Cmd::CopyImage, [("ctrl-alt-c", "Canvas")];
     RotateRight => Cmd::Rotate(Some(90)), [("ctrl-r", "Canvas")];
     RotateLeft => Cmd::Rotate(Some(-90)), [("ctrl-shift-r", "Canvas")];
-    Print => Cmd::Print, [("ctrl-p", "Workspace")];
+    ItemsMenu => Cmd::ItemsMenu, [("ctrl-p", "Workspace")];
+    ProjectPanel => Cmd::ProjectPanel, [("ctrl-shift-e", "Workspace")];
     NextTab => Cmd::NextTab(1), [("ctrl-tab", "Workspace")];
     PrevTab => Cmd::NextTab(-1), [("ctrl-shift-tab", "Workspace")];
     Cancel => Cmd::Cancel, [("escape", "Workspace")];

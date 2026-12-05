@@ -5,9 +5,8 @@ use cardinal_i18n::tr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{
-    div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, EntityId, ExternalPaths,
-    FontWeight, Global, IntoElement, MouseUpEvent, Pixels, Point, SharedString, Styled, WeakEntity,
-    Window,
+    div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, ExternalPaths, FontWeight, Global,
+    IntoElement, MouseUpEvent, Pixels, Point, SharedString, Styled, WeakEntity, Window,
 };
 
 use super::{Tone, Workspace};
@@ -47,9 +46,8 @@ pub(crate) fn register(window: &Window, ws: WeakEntity<Workspace>, cx: &mut App)
 }
 
 #[derive(Clone)]
-/// Payload of a tab drag: the source workspace and the document id.
+/// Payload of a project drag from the title bar: the document id.
 pub struct TabDrag {
-    pub from: EntityId,
     pub doc: u64,
 }
 
@@ -141,21 +139,6 @@ pub(crate) fn drag_watcher(ws: WeakEntity<Workspace>) -> impl IntoElement {
 }
 
 impl Workspace {
-    /// Moves the dragged document to index `at`; ignored when the drag came from another window.
-    pub(crate) fn tab_drop_on(&mut self, drag: &TabDrag, at: usize, cx: &mut Context<Self>) {
-        self.tab_drag = None;
-        if drag.from != cx.entity_id() {
-            return;
-        }
-        let Some(from) = self.docs.iter().position(|d| d.id == drag.doc) else {
-            return;
-        };
-        let doc = self.docs.remove(from);
-        let at = at.min(self.docs.len());
-        self.docs.insert(at, doc);
-        self.activate(Some(at), cx);
-    }
-
     /// Tears the dragged tab off as soon as the pointer leaves the tab strip, as browsers do.
     ///
     /// The tab becomes a new window under the pointer, and the system then moves that window until the button is

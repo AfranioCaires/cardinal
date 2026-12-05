@@ -38,6 +38,8 @@ enum Entry {
         label: &'static str,
         items: Vec<(String, Cmd)>,
     },
+    /// A heading over the rows of a group, not clickable.
+    Heading(&'static str),
     Rule,
 }
 
@@ -47,6 +49,7 @@ impl Entry {
     fn describe(&self) -> String {
         match self {
             Entry::Rule => "-".to_string(),
+            Entry::Heading(label) => format!("# {label}"),
             Entry::Sub { label, .. } => label.to_string(),
             Entry::Item {
                 label,
@@ -89,6 +92,14 @@ pub enum Which {
     Space,
     /// Rename, remove and search of the current workspace.
     SpaceActions,
+    /// The diagrams and documents of the active project and the views of the shown diagram.
+    Items,
+    /// The open projects, with closing the active one.
+    Projects,
+    /// Rename, duplicate and remove of the item named by `Workspace::item_menu_target`.
+    ItemActions,
+    /// The kinds of diagram and the document that can be added to the active project.
+    NewItem,
 }
 
 /// The menu that is open, and where.
@@ -208,6 +219,7 @@ fn fill(
     for entry in entries {
         menu = match entry {
             Entry::Rule => menu.separator(),
+            Entry::Heading(label) => menu.label(*label),
             Entry::Item {
                 label,
                 cmd,
@@ -367,6 +379,47 @@ impl Workspace {
         );
     }
 
+    /// Opens or closes the menu of the active project's items under the project name.
+    pub(crate) fn toggle_items_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.doc().is_none() {
+            return;
+        }
+        let left = if self.settings.project_panel == crate::io::ProjectPanel::Pinned {
+            self.project_x.get()
+        } else {
+            self.item_x.get()
+        };
+        self.toggle_menu(Which::Items, left, window, cx);
+    }
+
+    /// Opens the actions on item `id` of the active project at window position `at`.
+    pub(crate) fn open_item_actions_menu(
+        &mut self,
+        id: cardinal_core::project::ModelId,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.item_menu_target = Some(id);
+        self.show_menu(Which::ItemActions, at, window, cx);
+    }
+
+    /// Opens the menu that adds a diagram or document to the active project at window position `at`.
+    pub(crate) fn open_new_item_menu(
+        &mut self,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_menu(Which::NewItem, at, window, cx);
+    }
+
+    /// Opens or closes the menu of the open projects under the project name.
+    pub(crate) fn toggle_projects_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let left = self.project_x.get();
+        self.toggle_menu(Which::Projects, left, window, cx);
+    }
+
     /// Opens or closes the application menu.
     pub(crate) fn toggle_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_menu(Which::App, 6.0, window, cx);
@@ -457,7 +510,7 @@ mod tests {
         cx.update(|window, cx| workspace.update(cx, |this, cx| this.toggle_app_menu(window, cx)));
         settle(cx);
         assert!(workspace.read_with(cx, |this, _| this.app_menu.is_some()));
-        cx.simulate_keystrokes("down down enter");
+        cx.simulate_keystrokes("down down down enter");
         settle(cx);
         assert!(workspace.read_with(cx, |this, _| this.app_menu.is_none()));
         assert!(workspace.read_with(cx, |this, _| this.gallery_open));
@@ -468,7 +521,7 @@ mod tests {
         let (cx, workspace) = window(cx);
         cx.update(|window, cx| workspace.update(cx, |this, cx| this.toggle_app_menu(window, cx)));
         settle(cx);
-        cx.simulate_keystrokes("down right enter");
+        cx.simulate_keystrokes("down down right enter");
         settle(cx);
         assert!(workspace.read_with(cx, |this, _| this.app_menu.is_none()));
         assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);

@@ -208,10 +208,12 @@ pub struct Workspace {
     /// A drag that started on the minimap is moving the view. Drags that start on the canvas (a selection band,
     /// a move) and pass over the minimap leave the view alone.
     pub minimap_drag: bool,
-    /// Scroll position of the tab strip, and the tab it was last scrolled to, so a newly active tab is brought into view once.
-    pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
-    /// Width of the title bar actions in the last frame, so the tab strip can take exactly the space left.
-    pub actions_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// Window x of the project name in the title bar, measured each frame, where its menu opens.
+    pub project_x: std::rc::Rc<std::cell::Cell<f32>>,
+    /// Window x of the item name in the title bar, where the items menu opens.
+    pub item_x: std::rc::Rc<std::cell::Cell<f32>>,
+    /// The diagram or document the item actions menu was opened on.
+    pub item_menu_target: Option<cardinal_core::project::ModelId>,
     /// Whether the window was narrower than [`NARROW_W`] at the last render; read by handlers that have no window.
     pub narrow: std::cell::Cell<bool>,
     /// Whether the side area was already folded away for this session because the window is narrow.
@@ -296,7 +298,6 @@ impl Render for Workspace {
         if narrow && !self.narrow_folded {
             self.narrow_folded = true;
             self.settings.side_hidden = true;
-            self.settings.left_hidden = true;
         }
         if self.focus_canvas_pending
             && self.app_menu.is_none()
@@ -330,7 +331,9 @@ impl Render for Workspace {
                         .relative()
                         .flex()
                         .child(self.render_canvas(&tokens, window, cx))
-                        .child(self.render_toolbar(&tokens, cx))
+                        .when(self.settings.floating_tools, |d| {
+                            d.child(self.render_toolbar(&tokens, cx))
+                        })
                         .children(self.render_find(&tokens, cx))
                         .into_any_element()
                 };
@@ -340,26 +343,24 @@ impl Render for Workspace {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(self.render_model_bar(&tokens, cx))
                     .child(main)
-                    .into_any_element();
-                let editor = div()
-                    .relative()
-                    .flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .when(!paper, |area| {
-                        area.children(self.render_drawer(&tokens, cx))
-                    })
-                    .children(self.render_side(canvas, &tokens, window, cx))
                     .into_any_element();
                 div()
                     .relative()
                     .flex()
                     .flex_1()
                     .min_h(px(0.0))
-                    .child(self.render_left(editor, &tokens, window, cx))
+                    .when(!paper && !self.settings.floating_tools, |area| {
+                        area.child(self.render_rail(&tokens, cx))
+                    })
+                    .when(!paper, |area| {
+                        area.children(self.render_project_column(&tokens, cx))
+                            .children(self.render_drawer(&tokens, cx))
+                    })
+                    .children(self.render_side(canvas, &tokens, window, cx))
+                    .when(!paper, |area| {
+                        area.children(self.render_project_overlay(&tokens, cx))
+                    })
                     .into_any_element()
             }
         };
@@ -394,7 +395,7 @@ impl Render for Workspace {
             d.child(tabs::drag_watcher(cx.entity().downgrade()))
         });
         actions::wire(root, cx)
-            .child(self.render_titlebar(&tokens, window, cx))
+            .child(self.render_titlebar(&tokens, cx))
             .child(match self.onboarding {
                 Some(step) => self
                     .render_onboarding(step, &tokens, window, cx)
@@ -496,8 +497,9 @@ impl Workspace {
             home_tab: false,
             minimap_drag: false,
             merge_hint: false,
-            tab_scroll: (gpui::ScrollHandle::new(), None),
-            actions_w: std::rc::Rc::new(std::cell::Cell::new(320.0)),
+            project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
+            item_x: std::rc::Rc::new(std::cell::Cell::new(320.0)),
+            item_menu_target: None,
             narrow: std::cell::Cell::new(false),
             narrow_folded: false,
             pins: Default::default(),

@@ -56,8 +56,6 @@ pub mod mind;
 pub mod model;
 /// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
 pub mod network;
-/// The project tree of the left bar and its search filter.
-pub mod outline;
 /// Colour-vision safe palettes, the colours that carry status, and contrast arithmetic.
 pub mod palette;
 /// Documents: blocks of text, images, tables and linked diagrams, and the edits on them.

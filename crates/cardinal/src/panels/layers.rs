@@ -356,16 +356,6 @@ impl Workspace {
             .px(px(10.0))
             .pt(px(10.0))
             .pb(px(16.0));
-        if diagram.layers.is_empty() {
-            col = col.child(
-                div()
-                    .px(px(4.0))
-                    .pb(px(12.0))
-                    .text_size(px(12.0))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("side.layers_none")),
-            );
-        }
         let rows: Vec<LayerRow> = diagram
             .layers
             .iter()
@@ -399,10 +389,16 @@ impl Workspace {
                     .child(List::new(&list).max_h(px(LIST_MAX_H))),
             );
         }
-        let mut actions = div().pt(px(12.0)).flex().flex_wrap().gap(px(6.0)).child(
-            ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
-                .on_click(cx.listener(|this, _, _, cx| this.add_layer(cx))),
-        );
+        let listed = !diagram.layers.is_empty();
+        let mut actions = div()
+            .when(listed, |d| d.pt(px(12.0)))
+            .flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .child(
+                ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
+                    .on_click(cx.listener(|this, _, _, cx| this.add_layer(cx))),
+            );
         if let Some(id) = on.filter(|_| diagram.layers.len() > 1) {
             let at = diagram.layers.iter().position(|l| l.id == id).unwrap_or(0);
             let front = at + 1 == diagram.layers.len();

@@ -6,9 +6,8 @@ use std::collections::HashSet;
 
 use cardinal_core::project::View;
 use cardinal_core::{Diagram, ElementId, ElementKind};
-use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled, Window};
+use gpui::{Context, Window};
 
-use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
@@ -174,84 +173,6 @@ impl Workspace {
             },
         );
         self.ask(confirm, window, cx);
-    }
-
-    /// Renders the view chips, with a chip for the whole model.
-    pub fn render_views(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let views = self.views();
-        let active = self.doc().and_then(|d| d.view.clone());
-        let hov = tokens.hover;
-        let chip = |id: SharedString, label: String, on: bool| {
-            div()
-                .id(id)
-                .flex_none()
-                .max_w(px(180.0))
-                .h(px(22.0))
-                .px(px(8.0))
-                .flex()
-                .items_center()
-                .rounded(px(4.0))
-                .text_size(px(11.5))
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .when(on, |d| {
-                    d.bg(tokens.accent_wash).text_color(tokens.accent_text)
-                })
-                .when(!on, |d| {
-                    d.text_color(tokens.text_muted).hover(move |s| s.bg(hov))
-                })
-                .child(
-                    div()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .child(SharedString::from(label)),
-                )
-        };
-        let mut row = div()
-            .flex()
-            .items_center()
-            .gap(px(2.0))
-            .pl(px(8.0))
-            .ml(px(6.0))
-            .border_l_1()
-            .border_color(tokens.hairline);
-        if !views.is_empty() {
-            row = row.child(
-                chip("view-all".into(), tr!("shell.all").into(), active.is_none())
-                    .on_click(cx.listener(|this, _, _, cx| this.set_view(None, cx))),
-            );
-        }
-        for v in views {
-            let on = active.as_deref() == Some(v.id.as_str());
-            let id = v.id.clone();
-            row = row.child(
-                chip(SharedString::from(format!("view-{}", v.id)), v.name, on).on_click(
-                    cx.listener(move |this, _, _, cx| this.set_view(Some(id.clone()), cx)),
-                ),
-            );
-        }
-        row.child(
-            ui::icon_button(
-                tokens,
-                "view-add",
-                gpui_kit_assets::IconName::ScanEye,
-                false,
-            )
-            .tooltip(tr!("shell.view_add_tip"))
-            .on_click(cx.listener(|this, _, _, cx| this.add_view_from_selection(cx))),
-        )
-        .when(active.is_some(), |d| {
-            d.child(
-                ui::icon_button(
-                    tokens,
-                    "view-remove",
-                    gpui_kit_assets::IconName::Trash,
-                    false,
-                )
-                .tooltip(tr!("shell.view_remove_tip"))
-                .on_click(cx.listener(|this, _, window, cx| this.remove_active_view(window, cx))),
-            )
-        })
     }
 }
 

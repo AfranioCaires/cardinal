@@ -1,6 +1,7 @@
-//! The floating tool bar at the bottom centre of the canvas.
+//! The tools of the editor: the narrow rail on the left by default, or a floating bar at the bottom centre of the
+//! canvas when the view setting asks for it.
 //!
-//! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own bar.
+//! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own set.
 use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -9,7 +10,7 @@ use cardinal_core::DiagramKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
 use crate::panels::drawer::Drawer;
-use crate::theme::Tokens;
+use crate::theme::{Tokens, RAIL_W};
 use crate::tools::Tool;
 
 /// What a tool bar entry does when clicked.
@@ -51,11 +52,21 @@ impl Entry {
 }
 
 impl Workspace {
-    /// Opens or closes the left bar and keeps the diagrams where they are on screen.
-    pub(crate) fn toggle_left_bar(&mut self, cx: &mut Context<Self>) {
-        let before = self.left_bar_width();
-        self.settings.left_hidden = !self.settings.left_hidden;
-        let shift = self.left_bar_width() - before;
+    /// Width the tool rail takes in the layout: none while the tools float.
+    pub(crate) fn rail_width(&self) -> f32 {
+        if self.settings.floating_tools {
+            0.0
+        } else {
+            RAIL_W
+        }
+    }
+
+    /// Moves the tools between the rail and the floating bar, and pans every open document by the change in width
+    /// so diagrams stay put on screen.
+    pub(crate) fn toggle_floating_tools(&mut self, cx: &mut Context<Self>) {
+        let before = self.rail_width();
+        self.settings.floating_tools = !self.settings.floating_tools;
+        let shift = self.rail_width() - before;
         for doc in &mut self.docs {
             doc.ox -= shift;
         }
@@ -63,7 +74,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// One clickable entry of the bar: a square icon button with a tooltip.
+    /// One clickable entry of the rail or the bar: a square icon button with a tooltip.
     fn rail_entry(
         &self,
         tokens: &Tokens,
@@ -131,13 +142,9 @@ impl Workspace {
             .tooltip(tip)
     }
 
-    /// Renders the tools of the active diagram kind as a floating bar, grouped by rules: navigate, elements,
-    /// connect, organize, then the drawers and pictures.
-    pub(crate) fn render_toolbar(
-        &mut self,
-        tokens: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    /// The entries for the active diagram kind, in groups: navigate, elements, connect, organize, then the drawers
+    /// and pictures. Empty groups are left out.
+    fn tool_groups(&self) -> Vec<Vec<Entry>> {
         let kind = self
             .doc()
             .map(|d| d.diagram.kind)
@@ -148,31 +155,139 @@ impl Workspace {
             .position(|t| *t == Tool::Link)
             .unwrap_or(tools.len());
         let split = link_at.min(2);
-        let nav: Vec<Entry> = tools[..split].iter().map(|t| Entry::Tool(*t)).collect();
-        let diagram: &[Entry] = match kind.spec().layout {
-            cardinal_core::kinds::Layout::ByHand => &[],
-            _ => &[Entry::Organize],
+        let entries = |list: &[Tool]| list.iter().map(|t| Entry::Tool(*t)).collect::<Vec<_>>();
+        let diagram = match kind.spec().layout {
+            cardinal_core::kinds::Layout::ByHand => Vec::new(),
+            _ => vec![Entry::Organize],
         };
-        let elements: Vec<Entry> = tools[split..link_at]
-            .iter()
-            .map(|t| Entry::Tool(*t))
-            .collect();
-        let connect: Vec<Entry> = tools[link_at..].iter().map(|t| Entry::Tool(*t)).collect();
         let add: Vec<Entry> = Drawer::ALL
             .into_iter()
             .filter(|d| d.fits(kind))
             .map(Entry::Drawer)
             .chain([Entry::Picture])
             .collect();
+        [
+            entries(tools.get(..split).unwrap_or_default()),
+            entries(tools.get(split..link_at).unwrap_or_default()),
+            entries(tools.get(link_at..).unwrap_or_default()),
+            diagram,
+            add,
+        ]
+        .into_iter()
+        .filter(|group| !group.is_empty())
+        .collect()
+    }
+
+    /// The groups of entries as buttons, with `rule` between groups.
+    fn tool_buttons<E: IntoElement>(
+        &self,
+        tokens: &Tokens,
+        rule: impl Fn() -> E,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let mut out = Vec::new();
         let mut count = 0;
-        let mut entries = |list: &[Entry], this: &Self, cx: &mut Context<Self>| {
-            list.iter()
-                .map(|e| {
-                    count += 1;
-                    this.rail_entry(tokens, *e, count, cx)
-                })
-                .collect::<Vec<_>>()
+        for (i, group) in self.tool_groups().iter().enumerate() {
+            if i > 0 {
+                out.push(rule().into_any_element());
+            }
+            for entry in group {
+                count += 1;
+                out.push(
+                    self.rail_entry(tokens, *entry, count, cx)
+                        .into_any_element(),
+                );
+            }
+        }
+        out
+    }
+
+    /// The button that opens the project panel, pressed while the panel shows.
+    fn project_button(
+        &self,
+        tokens: &Tokens,
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui_component::button::Button {
+        ui::icon_button(
+            tokens,
+            "rail-project",
+            gpui_kit_assets::IconName::Folder,
+            open,
+        )
+        .tooltip(tr!("shell.project.tip"))
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_project_panel(cx)))
+    }
+
+    /// Renders the tools of the active diagram kind as the narrow rail on the left, with the settings button at
+    /// its foot.
+    pub(crate) fn render_rail(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let rule = || {
+            div()
+                .w(px(20.0))
+                .h(px(1.0))
+                .my(px(4.0))
+                .flex_none()
+                .bg(tokens.hairline)
         };
+        let body = div()
+            .id("rail-tools")
+            .flex_1()
+            .min_h(px(0.0))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(2.0))
+            .children(self.tool_buttons(tokens, rule, cx));
+        let open = self.settings.project_panel != crate::io::ProjectPanel::Closed;
+        let project = div()
+            .w_full()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .items_center()
+            .pb(px(6.0))
+            .mb(px(6.0))
+            .border_b_1()
+            .border_color(tokens.hairline)
+            .child(self.project_button(tokens, open, cx));
+        let settings = ui::icon_button(
+            tokens,
+            "rail-settings",
+            gpui_kit_assets::IconName::Settings,
+            false,
+        )
+        .tooltip(tr!("shell.settings_tip"))
+        .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
+        div()
+            .id("rail")
+            .w(px(RAIL_W))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(8.0))
+            .pb(px(10.0))
+            .bg(tokens.chrome)
+            .border_r_1()
+            .border_color(tokens.hairline)
+            .when(self.doc().is_some(), |d| d.child(project))
+            .child(body)
+            .child(settings)
+    }
+
+    /// Renders the tools of the active diagram kind as a floating bar at the bottom of the canvas.
+    pub(crate) fn render_toolbar(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let rule = || {
             div()
                 .w(px(1.0))
@@ -181,8 +296,7 @@ impl Workspace {
                 .flex_none()
                 .bg(tokens.hairline)
         };
-        let groups = [nav, elements, connect, diagram.to_vec(), add];
-        let mut bar = div()
+        let bar = div()
             .id("toolbar")
             .flex()
             .items_center()
@@ -195,15 +309,14 @@ impl Workspace {
             .border_color(tokens.hairline)
             .shadow_sm()
             .occlude()
-            .overflow_x_scroll();
-        let mut first = true;
-        for group in groups.iter().filter(|g| !g.is_empty()) {
-            if !first {
-                bar = bar.child(rule());
-            }
-            first = false;
-            bar = bar.children(entries(group, self, cx));
-        }
+            .overflow_x_scroll()
+            .child(self.project_button(
+                tokens,
+                self.settings.project_panel != crate::io::ProjectPanel::Closed,
+                cx,
+            ))
+            .child(rule())
+            .children(self.tool_buttons(tokens, rule, cx));
         div()
             .absolute()
             .left(px(16.0))

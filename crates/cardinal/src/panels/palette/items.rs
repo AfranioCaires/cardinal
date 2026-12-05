@@ -320,6 +320,14 @@ impl Workspace {
             },
             Cmd::Pins,
         );
+        add!(
+            if self.settings.floating_tools {
+                tr!("palette.tool_rail")
+            } else {
+                tr!("palette.floating_tools")
+            },
+            Cmd::FloatingTools,
+        );
         add!(tr!("palette.onboarding"), Cmd::Onboarding);
         if self.recovered > 0 {
             add!(tr!("palette.recover"), Cmd::Recover);

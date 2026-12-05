@@ -39,12 +39,14 @@ fn label(side: Side) -> &'static str {
         Side::Sql => tr!("side.sql"),
         Side::Text => tr!("side.text"),
         Side::Comments => tr!("side.comments"),
+        Side::Layers => tr!("side.layers"),
     }
 }
 
 fn icon(side: Side) -> IconName {
     match side {
         Side::Inspector => IconName::SlidersHorizontal,
+        Side::Layers => IconName::Layers,
         Side::Comments => IconName::MessageSquare,
         Side::Sql => IconName::Database,
         Side::Check => IconName::ShieldCheck,
@@ -132,7 +134,7 @@ impl Workspace {
         let width = self.side_width();
         let viewport = f32::from(window.viewport_size().width);
         if self.narrow.get() {
-            let width = width.min(viewport - self.left_bar_width() - FLOAT_MARGIN);
+            let width = width.min(viewport - self.rail_width() - FLOAT_MARGIN);
             let handle =
                 resize_handle::<NarrowResize, NarrowResize>("side-resize", Axis::Horizontal)
                     .inside(HandleEdge::Leading)
@@ -285,6 +287,7 @@ impl Workspace {
             Side::Sql => self.render_sql(tokens, cx).into_any_element(),
             Side::Text => self.render_text(tokens, window, cx).into_any_element(),
             Side::Comments => self.render_comments(tokens, window, cx).into_any_element(),
+            Side::Layers => self.render_layers(tokens, window, cx).into_any_element(),
         };
         div()
             .size_full()
@@ -349,8 +352,8 @@ pub struct Panes {
     /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
     pub lang_scroll: gpui::ScrollHandle,
     pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
-    /// The left bar: project tree, its search box and the item being renamed.
-    pub outline: crate::shell::sidebar::OutlineState,
+    /// The project panel's tree and the item being renamed in it.
+    pub project: crate::shell::project_panel::ProjectTree,
     pub recent: gpui::Entity<gpui_component::list::ListState<crate::shell::start::RecentDelegate>>,
     /// Id of the comment being answered, or `None` for a new thread.
     pub reply_to: Option<u32>,
@@ -473,7 +476,6 @@ impl Panes {
                 cx,
             )
         });
-        let outline = crate::shell::sidebar::OutlineState::new(window, cx);
         let subs = vec![
             pin_sub,
             lang_sub,
@@ -504,7 +506,7 @@ impl Panes {
             shortcut_search,
             lang_scroll: gpui::ScrollHandle::new(),
             layers,
-            outline,
+            project: crate::shell::project_panel::ProjectTree::new(cx),
             recent,
             reply_to: None,
             show_resolved: false,

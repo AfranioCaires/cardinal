@@ -312,6 +312,47 @@ impl Document {
         self.project.paper(self.active_paper.as_ref()?)
     }
 
+    /// Whether item `id` differs from the version last saved.
+    pub fn item_changed(&self, id: &ModelId) -> bool {
+        if !self.dirty {
+            return false;
+        }
+        if let Some(paper) = self.project.paper(id) {
+            return self.base.paper(id) != Some(paper);
+        }
+        let Some(saved) = self.base.model(id) else {
+            return true;
+        };
+        let Some(model) = self.project.model(id) else {
+            return false;
+        };
+        if *id == self.active_model {
+            return saved.diagram != self.diagram || saved.views != model.views;
+        }
+        model != saved
+    }
+
+    /// Adds a copy of item `id` named `name` after the others and opens it. Returns `false` when `id` is unknown.
+    pub fn duplicate_item(&mut self, id: &ModelId, name: String) -> bool {
+        if let Some(paper) = self.project.paper(id) {
+            let mut copy = paper.clone();
+            copy.name = name;
+            self.add_paper(copy);
+            return true;
+        }
+        let diagram = if *id == self.active_model {
+            Some(self.diagram.clone())
+        } else {
+            self.project.model(id).map(|model| model.diagram.clone())
+        };
+        let Some(mut diagram) = diagram else {
+            return false;
+        };
+        diagram.name = name;
+        self.add_model(diagram);
+        true
+    }
+
     /// The model or paper the editor shows: comments and the side panels follow it.
     pub fn open_item(&self) -> &ModelId {
         self.active_paper.as_ref().unwrap_or(&self.active_model)

@@ -72,6 +72,16 @@ impl Background {
     }
 }
 
+/// How the project panel shows: hidden, open over the canvas, or pinned as a column beside the tool rail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectPanel {
+    #[default]
+    Closed,
+    Open,
+    Pinned,
+}
+
 /// When the interface may animate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -234,9 +244,12 @@ pub struct Settings {
     pub author: String,
     #[serde(default)]
     pub side_hidden: bool,
-    /// True when the left bar is collapsed.
+    /// True when the tools float in a bar at the bottom of the canvas instead of the rail on the left.
     #[serde(default)]
-    pub left_hidden: bool,
+    pub floating_tools: bool,
+    /// Whether the project panel is hidden, open over the canvas or pinned beside the rail.
+    #[serde(default)]
+    pub project_panel: ProjectPanel,
     #[serde(default)]
     pub hide_minimap: bool,
     #[serde(default)]

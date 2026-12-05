@@ -639,6 +639,12 @@ impl Workspace {
                         !self.settings.hide_pins,
                         Cmd::Pins,
                     ),
+                    switch(
+                        "settings-floating-tools",
+                        tr!("settings.floating_tools"),
+                        self.settings.floating_tools,
+                        Cmd::FloatingTools,
+                    ),
                 ],
             ),
             group(

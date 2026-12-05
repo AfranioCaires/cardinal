@@ -84,25 +84,20 @@ pub(crate) fn brand_mark(tokens: &Tokens) -> impl IntoElement {
         .child(brand_mark_sized(tokens, 13.0))
 }
 
-/// Narrowest a tab gets when many are open: its kind tag and close button stay visible, the title is cut.
-const MIN_TAB: f32 = 64.0;
-
-/// Title bar width taken by everything but the tabs and the actions: side padding, brand button, gaps, the new-tab
-/// button, the left bar button and the three window buttons of gpui-component's `TitleBar` (34 px each).
-const FIXED_W: f32 = 12.0 + 26.0 + 20.0 + 28.0 + 3.0 * 34.0 + 12.0 + 28.0 + 10.0;
+/// Widest each name of the path gets before it is cut.
+const NAME_W: f32 = 180.0;
+const SPACE_NAME_W: f32 = 130.0;
 
 impl Workspace {
-    /// Renders the title bar for the current tabs.
+    /// Renders the title bar: the brand mark, the path of workspace, project and shown item, each with its menu, and
+    /// the actions.
     ///
-    /// Tabs shrink to share the width, as in browsers, down to [`MIN_TAB`]; past that the strip scrolls sideways.
-    ///
-    /// gpui-component's `TitleBar` never shrinks its content, so the strip is given the width left by the other
-    /// parts explicitly, using the actions width measured in the previous frame. During the first-run setup only the
-    /// brand mark and the window buttons are shown, so nothing leads out of the setup.
+    /// The project name can be dragged out to move the project to another window. While a window is dragged over
+    /// this one the path lights up as the place it would join. During the first-run setup only the brand mark and
+    /// the window buttons are shown, so nothing leads out of the setup.
     pub(crate) fn render_titlebar(
         &mut self,
         tokens: &Tokens,
-        window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.onboarding.is_some() {
@@ -125,195 +120,40 @@ impl Workspace {
                         ),
                 );
         }
-        let room = f32::from(window.viewport_size().width) - FIXED_W - self.actions_w.get();
         let hint = self.merge_hint;
-        let mut tabs = div()
-            .id("tab-strip")
+        let project = self
+            .active
+            .and_then(|i| self.docs.get(i))
+            .filter(|_| !self.home_tab);
+        let pinned = self.settings.project_panel == crate::io::ProjectPanel::Pinned;
+        let project_button = project.map(|doc| self.render_project_button(doc, tokens, cx));
+        let item_button = project
+            .filter(|_| !pinned)
+            .map(|doc| self.render_item_button(doc, tokens, cx));
+        let slash = || {
+            div()
+                .flex_none()
+                .text_size(px(12.5))
+                .text_color(tokens.text_faint)
+                .child("/")
+        };
+        let path = div()
+            .id("title-path")
             .flex()
+            .flex_none()
             .items_center()
+            .gap(px(2.0))
             .h(px(30.0))
             .px(px(2.0))
-            .gap(px(2.0))
-            .min_w(px(0.0))
-            .max_w(px(room.max(MIN_TAB)))
-            .flex_shrink(1.0)
             .rounded(px(7.0))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(hint, |d| {
                 d.bg(tokens.accent_wash).border_color(tokens.accent)
             })
-            .track_scroll(&self.tab_scroll.0)
-            .overflow_x_scroll();
-        if self.tab_scroll.1 != self.active {
-            self.tab_scroll.1 = self.active;
-            if let Some(i) = self.active {
-                self.tab_scroll.0.scroll_to_item(i);
-            }
-        }
-        let ws = cx.entity().downgrade();
-        let me = cx.entity_id();
-        for (i, document) in self.docs.iter().enumerate() {
-            let active = self.active == Some(i) && !self.home_tab;
-            let hov = tokens.hover;
-            let kind = document.diagram.kind;
-            let tag = (crate::kinds::ui(kind).chip)();
-            let (ws, title, tokens, accent) =
-                (ws.clone(), document.title(), *tokens, tokens.accent);
-            tabs = tabs.child(
-                div()
-                    .id(SharedString::from(format!("tab-{}", document.id)))
-                    .group("tab")
-                    .h(px(26.0))
-                    .pl(px(10.0))
-                    .pr(px(4.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .rounded(px(5.0))
-                    .max_w(px(220.0))
-                    .min_w(px(MIN_TAB))
-                    .flex_shrink(1.0)
-                    .overflow_hidden()
-                    .cursor_pointer()
-                    .occlude()
-                    .when(active, |s| {
-                        s.bg(tokens.panel).border_1().border_color(tokens.hairline)
-                    })
-                    .when(!active, |s| s.hover(move |s| s.bg(hov)))
-                    .tooltip({
-                        let title = document.title();
-                        move |w, cx| {
-                            gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
-                        }
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.activate(Some(i), cx);
-                    }))
-                    .on_drag(
-                        crate::workspace::tabs::TabDrag {
-                            from: me,
-                            doc: document.id,
-                        },
-                        move |drag, _, _, cx| {
-                            let doc = drag.doc;
-                            if let Some(ws) = ws.upgrade() {
-                                ws.update(cx, |w, _| w.tab_drag = Some(doc));
-                            }
-                            crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
-                        },
-                    )
-                    .drag_over::<crate::workspace::tabs::TabDrag>(move |s, _, _, _| {
-                        s.border_l_2().border_color(accent)
-                    })
-                    .on_drop(cx.listener(
-                        move |this, drag: &crate::workspace::tabs::TabDrag, _, cx| {
-                            this.tab_drop_on(drag, i, cx)
-                        },
-                    ))
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if active {
-                                tokens.accent_text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .flex_none()
-                            .child(tag),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(if active {
-                                tokens.text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .child(SharedString::from(document.title())),
-                    )
-                    .child(
-                        ui::plain_button(SharedString::from(format!("close-{}", document.id)))
-                            .size(px(18.0))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.0))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close_tab(i, window, cx);
-                            }))
-                            .child(if document.dirty {
-                                div()
-                                    .size(px(7.0))
-                                    .rounded(px(4.0))
-                                    .bg(tokens.text_muted)
-                                    .into_any_element()
-                            } else {
-                                ui::icon(IconName::X, tokens.text_muted, 12.0).into_any_element()
-                            }),
-                    ),
-            );
-        }
-        if self.home_tab && !self.docs.is_empty() {
-            tabs = tabs.child(
-                div()
-                    .id("tab-home")
-                    .h(px(26.0))
-                    .pl(px(10.0))
-                    .pr(px(4.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .rounded(px(5.0))
-                    .min_w(px(MIN_TAB))
-                    .flex_none()
-                    .occlude()
-                    .bg(tokens.panel)
-                    .border_1()
-                    .border_color(tokens.hairline)
-                    .child(ui::icon(IconName::House, tokens.accent_text, 13.0))
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(tokens.text)
-                            .whitespace_nowrap()
-                            .child(tr!("shell.home_tab")),
-                    )
-                    .child(
-                        ui::plain_button("close-home")
-                            .size(px(18.0))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.0))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.home_tab = false;
-                                cx.notify();
-                            }))
-                            .child(ui::icon(IconName::X, tokens.text_muted, 12.0)),
-                    ),
-            );
-        }
-        let tabs = tabs.when(hint, |d| {
-            d.child(
-                div()
-                    .w(px(2.0))
-                    .h(px(20.0))
-                    .flex_none()
-                    .rounded(px(1.0))
-                    .bg(tokens.accent),
-            )
-        });
+            .child(self.render_space_button(tokens, project_button.is_none(), cx))
+            .when_some(project_button, |d, button| d.child(slash()).child(button))
+            .when_some(item_button, |d, button| d.child(slash()).child(button));
         let primary = self.primary_label();
         TitleBar::new()
             .bg(tokens.chrome)
@@ -345,23 +185,7 @@ impl Workspace {
                             )
                             .child(brand_mark(tokens)),
                     )
-                    .child(self.render_left_bar_button(tokens, cx))
-                    .child(tabs)
-                    .child(
-                        ui::icon_button(tokens, "new-tab", IconName::Plus, false)
-                            .flex_none()
-                            .occlude()
-                            .when(self.app_menu.is_none(), |b| {
-                                b.tooltip(tr!("shell.new_tab_tip"))
-                            })
-                            // Like a browser's new tab: the start screen, where every kind and template is.
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.app_menu = None;
-                                this.gallery_open = false;
-                                this.home_tab = true;
-                                cx.notify();
-                            })),
-                    ),
+                    .child(path),
             )
             .child(
                 div()
@@ -370,23 +194,6 @@ impl Workspace {
                     .relative()
                     .flex_none()
                     .flex()
-                    .child({
-                        let cell = self.actions_w.clone();
-                        gpui::canvas(
-                            |_, _, _| {},
-                            move |bounds, _, window, _| {
-                                let w = f32::from(bounds.size.width);
-                                if (cell.get() - w).abs() > 0.5 {
-                                    cell.set(w);
-                                    window.refresh();
-                                }
-                            },
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full()
-                    })
                     .items_center()
                     .gap(px(6.0))
                     .pr(px(8.0))
@@ -444,17 +251,188 @@ impl Workspace {
             )
     }
 
-    /// The button that shows or hides the left bar.
-    fn render_left_bar_button(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let shown = !self.settings.left_hidden;
-        ui::icon_button(tokens, "left-bar-toggle", IconName::PanelLeft, shown)
+    /// The project name with a chevron, and a dot while it has unsaved changes; it opens the menu of the open
+    /// projects, and dragging it out moves the project to another window.
+    fn render_project_button(
+        &self,
+        doc: &crate::doc::Document,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let open = self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.which == crate::shell::appmenu::Which::Projects);
+        let cell = self.project_x.clone();
+        let ws = cx.entity().downgrade();
+        let (title, ghost_tokens) = (doc.title(), *tokens);
+        let tag = (crate::kinds::ui(doc.diagram.kind).chip)();
+        let hov = tokens.hover;
+        div()
+            .id("project-button")
+            .relative()
+            .cursor_pointer()
+            .when(!open, |d| d.hover(move |s| s.bg(hov)))
+            .h(px(26.0))
+            .px(px(6.0))
+            .flex()
             .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .rounded(px(5.0))
             .occlude()
-            .tooltip(if shown {
-                tr!("shell.sidebar.hide")
-            } else {
-                tr!("shell.sidebar.show")
+            .when(self.app_menu.is_none(), |d| {
+                d.tooltip(|window, cx| {
+                    gpui_component::tooltip::Tooltip::new(tr!("shell.project.menu_tip"))
+                        .build(window, cx)
+                })
             })
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_left_bar(cx)))
+            .when(open, |d| d.bg(tokens.hover))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_projects_menu(window, cx)))
+            .on_drag(
+                crate::workspace::tabs::TabDrag { doc: doc.id },
+                move |drag, _, _, cx| {
+                    let doc = drag.doc;
+                    if let Some(ws) = ws.upgrade() {
+                        ws.update(cx, |w, _| w.tab_drag = Some(doc));
+                    }
+                    crate::workspace::tabs::ghost(tag, title.clone(), ghost_tokens, cx)
+                },
+            )
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, _, _| cell.set(f32::from(bounds.origin.x)),
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .child(
+                div()
+                    .max_w(px(NAME_W))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(SharedString::from(doc.title())),
+            )
+            .when(doc.dirty, |d| {
+                d.child(
+                    div()
+                        .size(px(6.0))
+                        .flex_none()
+                        .rounded(px(3.0))
+                        .bg(tokens.text_muted),
+                )
+            })
+            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
+            .into_any_element()
+    }
+
+    /// The name of the shown diagram or document with a chevron; it opens the menu of the project's items.
+    fn render_item_button(
+        &self,
+        doc: &crate::doc::Document,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let open = self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.which == crate::shell::appmenu::Which::Items);
+        let cell = self.item_x.clone();
+        let name = doc
+            .paper()
+            .map_or_else(|| doc.diagram.name.clone(), |paper| paper.name.clone());
+        ui::plain_button("item-button")
+            .relative()
+            .h(px(26.0))
+            .px(px(6.0))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .rounded(px(5.0))
+            .occlude()
+            .when(self.app_menu.is_none(), |d| {
+                d.tooltip(tr!("shell.items.tip"))
+            })
+            .when(open, |d| d.bg(tokens.hover))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_items_menu(window, cx)))
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, _, _| cell.set(f32::from(bounds.origin.x)),
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .child(
+                div()
+                    .max_w(px(NAME_W))
+                    .text_size(px(12.5))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(SharedString::from(name)),
+            )
+            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
+            .into_any_element()
+    }
+
+    /// The workspace name with a chevron; it opens the menu that switches workspaces, and a right click opens the
+    /// actions on the current one. Next to a project name it is the muted first part of the path.
+    fn render_space_button(
+        &self,
+        tokens: &Tokens,
+        alone: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let open = self.app_menu.as_ref().is_some_and(|menu| {
+            matches!(
+                menu.which,
+                crate::shell::appmenu::Which::Space | crate::shell::appmenu::Which::SpaceActions
+            )
+        });
+        ui::plain_button("space-button")
+            .h(px(26.0))
+            .pl(px(8.0))
+            .pr(px(4.0))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .rounded(px(5.0))
+            .occlude()
+            .when(self.app_menu.is_none(), |d| {
+                d.tooltip(tr!("shell.space_tip"))
+            })
+            .when(open, |d| d.bg(tokens.hover))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    this.open_space_actions_menu(event.position, window, cx);
+                }),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.toggle_menu(crate::shell::appmenu::Which::Space, 44.0, window, cx)
+            }))
+            .child(
+                div()
+                    .max_w(px(SPACE_NAME_W))
+                    .text_size(px(12.5))
+                    .when(alone, |d| d.font_weight(FontWeight::MEDIUM))
+                    .when(!alone, |d| d.text_color(tokens.text_muted))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(SharedString::from(self.settings.space_name.clone())),
+            )
+            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
     }
 }

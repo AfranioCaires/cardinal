@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Source files that may keep a click on a bare `div()`: the tab strip, whose tabs tear off into other windows.
-const ALLOWED: [(&str, &str); 1] = [("shell/titlebar.rs", "\"tab-")];
+/// Source files that may keep a click on a bare `div()`: the project name of the title bar, which tears off into
+/// other windows.
+const ALLOWED: [(&str, &str); 1] = [("shell/titlebar.rs", "\"project-button\"")];
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {

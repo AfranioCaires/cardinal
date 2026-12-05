@@ -160,13 +160,10 @@ impl Workspace {
         ));
         if let Some(import_origin) = &doc.imported {
             out.push(ui::section_label(tokens, tr!("inspector.origin")).into_any_element());
-            out.push(
-                muted(
-                    tokens,
-                    tr!("inspector.imported_from", label = import_origin.label),
-                )
-                .into_any_element(),
-            );
+            out.push(muted(tokens, import_origin.label.clone()).into_any_element());
+            if let Some(name) = doc.source.as_ref().and_then(|path| path.file_name()) {
+                out.push(muted(tokens, name.to_string_lossy().to_string()).into_any_element());
+            }
             for w in import_origin.warnings.iter().take(8) {
                 out.push(
                     div()

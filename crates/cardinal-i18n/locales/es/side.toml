@@ -9,7 +9,6 @@ fd_example = "Pedido(numero, fecha, dni, nombre)\nnumero -> fecha, dni\ndni -> n
 comment_placeholder = "Escribe un comentario"
 author_placeholder = "Tu nombre"
 layers = "Capas"
-layers_none = "Todo está en una sola capa. Agrega una capa para ocultar o bloquear partes del diagrama a la vez."
 layer_base = "Base"
 layer_n = "Capa {n}"
 add_layer = "+ Capa"

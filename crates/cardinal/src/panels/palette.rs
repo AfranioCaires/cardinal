@@ -27,18 +27,6 @@ pub struct PaletteState {
 }
 
 impl Workspace {
-    /// Opens the palette with `query` already typed.
-    pub fn open_palette_with(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.palette = None;
-        self.open_palette(window, cx);
-        if let Some(palette_state) = &self.palette {
-            let text = query.to_string();
-            palette_state
-                .command
-                .update(cx, |state, cx| state.set_query(text, window, cx));
-        }
-    }
-
     /// Opens the command palette, or closes it when it is already open.
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.is_some() {
@@ -129,7 +117,14 @@ mod tests {
                 .expect("the palette lists the gallery")
         });
         cx.update(|window, cx| {
-            workspace.update(cx, |this, cx| this.open_palette_with(&label, window, cx))
+            workspace.update(cx, |this, cx| {
+                this.open_palette(window, cx);
+                if let Some(palette) = &this.palette {
+                    palette
+                        .command
+                        .update(cx, |state, cx| state.set_query(label.clone(), window, cx));
+                }
+            })
         });
         settle(cx);
         cx.simulate_keystrokes("enter");

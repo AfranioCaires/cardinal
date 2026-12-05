@@ -317,6 +317,7 @@ impl DiagramKind {
 pub enum SidePanel {
     #[default]
     Inspector,
+    Layers,
     Comments,
     Sql,
     Check,
@@ -325,8 +326,9 @@ pub enum SidePanel {
 
 impl SidePanel {
     /// Every panel, in the order the rail lists them.
-    pub const ALL: [SidePanel; 5] = [
+    pub const ALL: [SidePanel; 6] = [
         SidePanel::Inspector,
+        SidePanel::Layers,
         SidePanel::Comments,
         SidePanel::Sql,
         SidePanel::Check,
@@ -351,7 +353,12 @@ mod tests {
         let panels: Vec<_> = DiagramKind::Flowchart.side_panels().collect();
         assert_eq!(
             panels,
-            [SidePanel::Inspector, SidePanel::Comments, SidePanel::Text]
+            [
+                SidePanel::Inspector,
+                SidePanel::Layers,
+                SidePanel::Comments,
+                SidePanel::Text
+            ]
         );
     }
 

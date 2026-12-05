@@ -93,8 +93,8 @@ pub enum Cmd {
     /// Compares the active model with an older version.
     Compare,
     Pins,
-    /// Shows or hides the left bar.
-    LeftBar,
+    /// Switches the tools between the rail on the left and the floating bar at the bottom.
+    FloatingTools,
     /// Runs the first-run setup again.
     Onboarding,
     Tool(Tool),
@@ -129,6 +129,20 @@ pub enum Cmd {
     ZoomReset,
     /// Moves this many tabs to the right, or left when negative.
     NextTab(i8),
+    /// Opens the menu of the active project's diagrams and documents.
+    ItemsMenu,
+    /// Opens the project panel over the canvas, or closes it.
+    ProjectPanel,
+    /// Shows the start screen.
+    Home,
+    /// Starts renaming a diagram or document of the active project in the project panel.
+    RenameItem(cardinal_core::project::ModelId),
+    /// Adds a copy of a diagram or document of the active project.
+    DuplicateItem(cardinal_core::project::ModelId),
+    /// Asks to remove a diagram or document of the active project.
+    RemoveItem(cardinal_core::project::ModelId),
+    /// Makes the open project with this document id the active one.
+    ShowProject(u64),
     /// Closes whatever is open on top, or clears the selection.
     Cancel,
     /// Adds a sibling mind map topic, or renames the selection elsewhere.
@@ -302,7 +316,7 @@ impl Workspace {
                 let on = self.doc().is_some_and(|d| d.diagram.sketched());
                 self.set_sketch((!on).then_some(1), cx);
             }
-            Cmd::LeftBar => self.toggle_left_bar(cx),
+            Cmd::FloatingTools => self.toggle_floating_tools(cx),
             Cmd::Onboarding => self.open_onboarding(window, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;
@@ -321,6 +335,17 @@ impl Workspace {
                 self.zoom_by(factor, None, cx)
             }
             Cmd::NextTab(by) => self.switch_tab(by.into(), cx),
+            Cmd::ItemsMenu => self.toggle_items_menu(window, cx),
+            Cmd::ProjectPanel => self.toggle_project_panel(cx),
+            Cmd::Home => {
+                self.gallery_open = false;
+                self.home_tab = true;
+                cx.notify();
+            }
+            Cmd::RenameItem(id) => self.rename_item(&id, window, cx),
+            Cmd::DuplicateItem(id) => self.duplicate_item(&id, cx),
+            Cmd::RemoveItem(id) => self.remove_item(&id, window, cx),
+            Cmd::ShowProject(doc) => self.show_project(doc, cx),
             Cmd::Cancel => self.cancel(window, cx),
             Cmd::Enter => {
                 if !self.add_mind_topic(true, window, cx) {

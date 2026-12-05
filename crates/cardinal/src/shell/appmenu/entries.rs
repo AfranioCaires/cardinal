@@ -39,16 +39,119 @@ impl Workspace {
         entries
     }
 
+    /// The diagrams and documents of the active project, then the views of the shown diagram.
+    pub(super) fn items_entries(&self) -> Vec<Entry> {
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
+        let shown = doc.open_item().clone();
+        let mut entries = vec![Entry::Heading(tr!("shell.items.diagrams"))];
+        for (id, _, name) in doc.models() {
+            let on = id == shown;
+            entries.push(Entry::choice(&name, Cmd::SwitchModel(id), on));
+        }
+        entries.push(Entry::Sub {
+            label: tr!("shell.items.new_diagram"),
+            items: DiagramKind::ALL
+                .into_iter()
+                .map(|k| (k.label().to_string(), Cmd::AddModel(k)))
+                .collect(),
+        });
+        entries.push(Entry::Rule);
+        entries.push(Entry::Heading(tr!("shell.items.documents")));
+        for (id, name) in doc.papers() {
+            let on = id == shown;
+            entries.push(Entry::choice(&name, Cmd::SwitchModel(id), on));
+        }
+        entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
+        if doc.active_paper.is_none() {
+            let active = doc.view.clone();
+            entries.push(Entry::Rule);
+            entries.push(Entry::Heading(tr!("shell.items.views")));
+            let views = self.views();
+            if !views.is_empty() {
+                entries.push(Entry::choice(
+                    tr!("shell.all"),
+                    Cmd::View(None),
+                    active.is_none(),
+                ));
+            }
+            for view in views {
+                let on = active.as_deref() == Some(view.id.as_str());
+                entries.push(Entry::choice(&view.name, Cmd::View(Some(view.id)), on));
+            }
+            entries.push(Entry::item(tr!("palette.new_view"), Cmd::NewView));
+            if active.is_some() {
+                entries.push(Entry::item(tr!("palette.remove_view"), Cmd::RemoveView));
+            }
+        }
+        entries
+    }
+
+    /// The open projects, the active one checked, then closing it.
+    pub(super) fn projects_entries(&self) -> Vec<Entry> {
+        let active = self.doc().map(|doc| doc.id);
+        let mut entries: Vec<Entry> = self
+            .docs
+            .iter()
+            .map(|doc| {
+                Entry::choice(
+                    &doc.title(),
+                    Cmd::ShowProject(doc.id),
+                    Some(doc.id) == active,
+                )
+            })
+            .collect();
+        entries.push(Entry::Rule);
+        entries.push(Entry::item(tr!("shell.project.close"), Cmd::Close));
+        entries
+    }
+
+    /// Rename, duplicate and remove of the item the menu was opened on.
+    pub(super) fn item_actions_entries(&self) -> Vec<Entry> {
+        let Some(id) = self.item_menu_target.clone() else {
+            return Vec::new();
+        };
+        vec![
+            Entry::item(tr!("shell.project.rename"), Cmd::RenameItem(id.clone())),
+            Entry::item(
+                tr!("shell.project.duplicate"),
+                Cmd::DuplicateItem(id.clone()),
+            ),
+            Entry::Rule,
+            Entry::item(tr!("shell.remove"), Cmd::RemoveItem(id)),
+        ]
+    }
+
+    /// Every kind of diagram, then a document, to add to the active project.
+    pub(super) fn new_item_entries(&self) -> Vec<Entry> {
+        let mut entries = vec![Entry::Heading(tr!("shell.items.new_diagram"))];
+        entries.extend(
+            DiagramKind::ALL
+                .into_iter()
+                .map(|k| Entry::item(k.label(), Cmd::AddModel(k))),
+        );
+        entries.push(Entry::Rule);
+        entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
+        entries
+    }
+
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
         match which {
             Which::Canvas => return self.canvas_entries(),
             Which::Recent => return self.recent_entries(),
             Which::Space => return self.space_entries(),
             Which::SpaceActions => return self.space_actions_entries(),
+            Which::Items => return self.items_entries(),
+            Which::Projects => return self.projects_entries(),
+            Which::ItemActions => return self.item_actions_entries(),
+            Which::NewItem => return self.new_item_entries(),
             Which::App => {}
         }
         let has_doc = self.doc().is_some();
         let mut v = vec![
+            Entry::item(tr!("shell.home_tab"), Cmd::Home),
+            Entry::Rule,
             Entry::Sub {
                 label: tr!("menu.new"),
                 items: DiagramKind::ALL

@@ -347,6 +347,10 @@ impl Workspace {
             self.canvas_focus.focus(window, cx);
             return;
         }
+        if self.close_project_overlay(cx) {
+            self.canvas_focus.focus(window, cx);
+            return;
+        }
         if self.review.take().is_some() || self.compare.take().is_some() {
             return;
         }
@@ -388,7 +392,7 @@ impl Workspace {
         }
     }
 
-    /// Activates the tab `delta` places away, wrapping around.
+    /// Activates the open project `delta` places away, wrapping around.
     pub(crate) fn switch_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.docs.is_empty() {
             return;
