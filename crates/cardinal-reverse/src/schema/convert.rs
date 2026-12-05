@@ -38,18 +38,16 @@ pub fn schema_to_imported(schema: &Schema) -> Imported {
      -> Option<Vec<usize>> {
         let mut out = Vec::new();
         for column in cols {
-            match table.column(column) {
-                Some(i) => out.push(i),
-                None => {
-                    warnings.push(tr!(
-                        "reverse.schema.missing_column",
-                        table = table.name,
-                        what = what,
-                        column = column
-                    ));
-                    return None;
-                }
-            }
+            let Some(i) = table.column(column) else {
+                warnings.push(tr!(
+                    "reverse.schema.missing_column",
+                    table = table.name,
+                    what = what,
+                    column = column
+                ));
+                return None;
+            };
+            out.push(i);
         }
         (!out.is_empty()).then_some(out)
     };

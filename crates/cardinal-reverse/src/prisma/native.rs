@@ -60,14 +60,13 @@ pub(super) fn native_type(attr: &Attr) -> String {
         other => other.to_uppercase(),
     };
     if attr.args.is_empty() {
-        up
+        return up;
+    }
+    let args: Vec<String> = attr.args.iter().map(|x| x.value.clone()).collect();
+    if let Some(rest) = up.strip_suffix(" UNSIGNED") {
+        format!("{rest}({}) UNSIGNED", args.join(","))
     } else {
-        let args: Vec<String> = attr.args.iter().map(|x| x.value.clone()).collect();
-        if let Some(rest) = up.strip_suffix(" UNSIGNED") {
-            format!("{rest}({}) UNSIGNED", args.join(","))
-        } else {
-            format!("{up}({})", args.join(","))
-        }
+        format!("{up}({})", args.join(","))
     }
 }
 
