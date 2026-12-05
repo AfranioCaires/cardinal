@@ -21,6 +21,9 @@ use crate::workspace::Workspace;
 /// Kinds listed before "Show all".
 pub(super) const KINDS_SHOWN: usize = 18;
 
+/// Widest a "used by you" tile grows: the board draws them 177 px wide, so a wide window keeps them that size.
+const USED_TILE_MAX_W: f32 = 196.0;
+
 /// Width of a document card; its cover keeps the A4 proportion.
 const PAPER_W: f32 = 160.0;
 
@@ -118,6 +121,7 @@ impl Workspace {
     ) -> AnyElement {
         ui::plain_button(SharedString::from(format!("used-{kind:?}")))
             .w_full()
+            .max_w(px(USED_TILE_MAX_W))
             .p_0()
             .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
