@@ -544,6 +544,15 @@ impl Inspector {
                             self.set_area(Area::Notes, &field.notes, window, cx);
                         }
                     }
+                    ElementKind::Legend { items } => {
+                        if let Some(item) = doc
+                            .field
+                            .filter(|(id, _)| *id == element.id)
+                            .and_then(|(_, i)| items.get(i))
+                        {
+                            self.set(Key::FieldName, &item.text, window, cx);
+                        }
+                    }
                     ElementKind::Line(line) => {
                         self.set(Key::EndA, &line.a.label, window, cx);
                         self.set(Key::EndB, &line.line_end.label, window, cx);

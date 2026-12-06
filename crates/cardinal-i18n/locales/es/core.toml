@@ -121,6 +121,8 @@ not_writable = "No se puede escribir en la carpeta del workspace {path}. Comprue
 transfer_failed = "No se pudo llevar {path} al otro workspace. No se cambió nada."
 
 [legend]
+new_shape = "Forma"
+new_color = "Color"
 title = "Leyenda"
 line = "Línea"
 line_dashed = "Línea discontinua"

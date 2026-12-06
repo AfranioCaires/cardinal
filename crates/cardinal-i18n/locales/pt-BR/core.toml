@@ -121,6 +121,8 @@ not_writable = "Não foi possível gravar na pasta do workspace {path}. Confira 
 transfer_failed = "Não foi possível levar {path} para o outro workspace. Nada foi alterado."
 
 [legend]
+new_shape = "Forma"
+new_color = "Cor"
 title = "Legenda"
 line = "Linha"
 line_dashed = "Linha tracejada"

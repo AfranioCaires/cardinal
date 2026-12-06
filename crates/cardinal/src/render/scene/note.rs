@@ -113,6 +113,8 @@ pub(super) fn legend(
     for it in items {
         if let Some(sample) = it.sample {
             line_sample(cx, Point::new(x, y + 8.0), sample, ink);
+        } else if let Some(shape) = it.shape {
+            legend_shape(cx, Rect::new(x, y + 3.0, 10.0, 10.0), shape, it.color, ink);
         } else if let Some(swatch) = it.color {
             cx.out.push(Prim::Rect {
                 r: Rect::new(x, y + 3.0, 10.0, 10.0),
@@ -141,6 +143,42 @@ pub(super) fn legend(
             y += 18.0;
         }
     }
+}
+
+/// Draws `shape` in `r`, filled with `color` when there is one.
+fn legend_shape(
+    cx: &mut Ctx,
+    r: Rect,
+    shape: cardinal_core::LegendShape,
+    color: Option<cardinal_core::Color>,
+    ink: Rgba,
+) {
+    let fill = color.map(rgba);
+    let stroke = Some(Stroke {
+        color: ink,
+        width: 1.0,
+        dash: None,
+    });
+    cx.out.push(match shape {
+        cardinal_core::LegendShape::Rectangle => Prim::Rect {
+            r,
+            fill,
+            stroke,
+            radius: 1.0,
+        },
+        cardinal_core::LegendShape::Ellipse => Prim::Ellipse { r, fill, stroke },
+        cardinal_core::LegendShape::Diamond => Prim::Path {
+            pts: vec![
+                Point::new(r.x + r.w / 2.0, r.y),
+                Point::new(r.x + r.w, r.y + r.h / 2.0),
+                Point::new(r.x + r.w / 2.0, r.y + r.h),
+                Point::new(r.x, r.y + r.h / 2.0),
+            ],
+            closed: true,
+            fill,
+            stroke,
+        },
+    });
 }
 
 /// Draws a short sample of a connection at `from`: a line, dashed or solid, with an arrowhead at each end that has one.

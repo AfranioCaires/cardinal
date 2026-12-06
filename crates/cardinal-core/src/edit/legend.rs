@@ -1,6 +1,6 @@
 //! Legends: the block that explains the connections and group colours a diagram uses.
 use crate::extra::{legend_anchor, legend_row, Corner};
-use crate::model::{Diagram, ElementId, ElementKind, LegendItem, LineSample};
+use crate::model::{Diagram, ElementId, ElementKind, LegendItem, LegendShape, LineSample};
 use crate::{Color, Point, Rect};
 use cardinal_i18n::tr;
 
@@ -105,17 +105,151 @@ pub fn add_legend(diagram: &mut Diagram, at: Point) -> ElementId {
     )
 }
 
-/// Lists again what `diagram` uses in legend `id`, resizes it for its layout and puts it back in its corner.
+/// Lists again what `diagram` uses in legend `id`, resizes it for its layout and puts it back in its corner. Entries a
+/// person wrote or changed stay as they are, in their place; the others follow the diagram, and what the diagram
+/// uses that no entry covers yet is added at the end.
 pub fn refresh_legend(diagram: &mut Diagram, id: ElementId) {
-    let items = legend_items(diagram);
+    let mut automatic = legend_items(diagram);
     let Some(element) = diagram.get_mut(id) else {
         return;
     };
     let ElementKind::Legend { items: current } = &mut element.kind else {
         return;
     };
-    *current = items;
+    let mut merged: Vec<LegendItem> = Vec::new();
+    for item in std::mem::take(current) {
+        if item.edited {
+            merged.push(item);
+            continue;
+        }
+        if let Some(at) = automatic.iter().position(|a| same_source(a, &item)) {
+            merged.push(automatic.remove(at));
+        }
+    }
+    let covered = |automatic: &LegendItem, merged: &[LegendItem]| {
+        merged
+            .iter()
+            .any(|item| item.edited && same_source(item, automatic))
+    };
+    let fresh: Vec<LegendItem> = automatic
+        .into_iter()
+        .filter(|item| !covered(item, &merged))
+        .collect();
+    merged.extend(fresh);
+    *current = merged;
     arrange_legend(diagram, id);
+}
+
+/// Whether two entries show the same thing of the diagram: the same kind of connection or the same group colour.
+fn same_source(a: &LegendItem, b: &LegendItem) -> bool {
+    match (a.sample, b.sample) {
+        (Some(x), Some(y)) => x == y,
+        (None, None) => a.color.is_some() && a.color == b.color && a.shape == b.shape,
+        _ => false,
+    }
+}
+
+/// What a new legend entry shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LegendSwatch {
+    Connection,
+    Shape,
+    Color,
+}
+
+/// Appends an entry showing `swatch` to legend `id` and returns its index.
+pub fn add_legend_item(
+    diagram: &mut Diagram,
+    id: ElementId,
+    swatch: LegendSwatch,
+) -> Option<usize> {
+    let item = match swatch {
+        LegendSwatch::Connection => {
+            let sample = LineSample {
+                dashed: false,
+                start_arrow: false,
+                end_arrow: true,
+            };
+            LegendItem {
+                text: sample_name(sample).to_string(),
+                sample: Some(sample),
+                edited: true,
+                ..LegendItem::default()
+            }
+        }
+        LegendSwatch::Shape => LegendItem {
+            text: tr!("core.legend.new_shape").to_string(),
+            shape: Some(LegendShape::Rectangle),
+            edited: true,
+            ..LegendItem::default()
+        },
+        LegendSwatch::Color => LegendItem {
+            text: tr!("core.legend.new_color").to_string(),
+            color: Some(Color(120, 120, 120, 255)),
+            edited: true,
+            ..LegendItem::default()
+        },
+    };
+    let ElementKind::Legend { items } = &mut diagram.get_mut(id)?.kind else {
+        return None;
+    };
+    items.push(item);
+    let index = items.len() - 1;
+    arrange_legend(diagram, id);
+    Some(index)
+}
+
+/// Changes entry `index` of legend `id` with `change` and marks it as written by a person.
+pub fn update_legend_item(
+    diagram: &mut Diagram,
+    id: ElementId,
+    index: usize,
+    change: impl FnOnce(&mut LegendItem),
+) -> bool {
+    let Some(ElementKind::Legend { items }) = diagram.get_mut(id).map(|e| &mut e.kind) else {
+        return false;
+    };
+    let Some(item) = items.get_mut(index) else {
+        return false;
+    };
+    change(item);
+    item.edited = true;
+    arrange_legend(diagram, id);
+    true
+}
+
+/// Moves entry `from` of legend `id` to position `to` and returns where it landed. Reordering is a change a person
+/// made, so the entry is kept when the legend is refreshed.
+pub fn move_legend_item(
+    diagram: &mut Diagram,
+    id: ElementId,
+    from: usize,
+    to: usize,
+) -> Option<usize> {
+    let ElementKind::Legend { items } = &mut diagram.get_mut(id)?.kind else {
+        return None;
+    };
+    if from >= items.len() || to >= items.len() {
+        return None;
+    }
+    let mut item = items.remove(from);
+    item.edited = true;
+    items.insert(to, item);
+    arrange_legend(diagram, id);
+    Some(to)
+}
+
+/// Removes entry `index` of legend `id`.
+pub fn remove_legend_item(diagram: &mut Diagram, id: ElementId, index: usize) -> bool {
+    let Some(ElementKind::Legend { items }) = diagram.get_mut(id).map(|e| &mut e.kind) else {
+        return false;
+    };
+    if index >= items.len() {
+        return false;
+    }
+    items.remove(index);
+    arrange_legend(diagram, id);
+    true
 }
 
 /// Resizes legend `id` for its entries and layout and, when it is anchored, moves it to its corner of the rest of the
@@ -211,6 +345,70 @@ mod tests {
         let legend = diagram.get(id).unwrap().bounds;
         assert!(legend.y >= 40.0 + MARGIN - 1.0);
         assert_eq!(legend.x, 0.0);
+    }
+
+    fn legend_of(diagram: &mut Diagram) -> ElementId {
+        let id = add_legend(diagram, Point::new(0.0, 0.0));
+        refresh_legend(diagram, id);
+        id
+    }
+
+    fn items(diagram: &Diagram, id: ElementId) -> Vec<LegendItem> {
+        match &diagram.get(id).unwrap().kind {
+            ElementKind::Legend { items } => items.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn renaming_an_entry_keeps_it_through_a_refresh() {
+        let mut diagram = flow();
+        let id = legend_of(&mut diagram);
+        assert!(update_legend_item(&mut diagram, id, 0, |item| item.text = "Sync".into()));
+        refresh_legend(&mut diagram, id);
+        let after = items(&diagram, id);
+        assert_eq!(after.first().map(|i| i.text.as_str()), Some("Sync"));
+        assert_eq!(after.len(), 2, "the renamed entry is not listed twice");
+    }
+
+    #[test]
+    fn a_refresh_drops_untouched_entries_the_diagram_no_longer_uses_and_adds_new_ones() {
+        let mut diagram = flow();
+        let id = legend_of(&mut diagram);
+        for element in diagram.elements.iter_mut() {
+            if let ElementKind::Line(line) = &mut element.kind {
+                line.dashed = false;
+            }
+        }
+        refresh_legend(&mut diagram, id);
+        assert_eq!(items(&diagram, id).len(), 1);
+    }
+
+    #[test]
+    fn a_refresh_keeps_entries_added_by_hand() {
+        let mut diagram = flow();
+        let id = legend_of(&mut diagram);
+        let index = add_legend_item(&mut diagram, id, LegendSwatch::Color).unwrap();
+        refresh_legend(&mut diagram, id);
+        let after = items(&diagram, id);
+        assert!(after
+            .get(index)
+            .is_some_and(|item| item.color.is_some() && item.edited));
+    }
+
+    #[test]
+    fn entries_move_and_are_removed_and_the_legend_resizes() {
+        let mut diagram = flow();
+        let id = legend_of(&mut diagram);
+        let before = diagram.get(id).unwrap().bounds.h;
+        add_legend_item(&mut diagram, id, LegendSwatch::Shape).unwrap();
+        assert!(diagram.get(id).unwrap().bounds.h > before);
+        assert_eq!(move_legend_item(&mut diagram, id, 2, 0), Some(0));
+        assert_eq!(items(&diagram, id)[0].shape, Some(LegendShape::Rectangle));
+        assert_eq!(move_legend_item(&mut diagram, id, 0, 9), None);
+        assert!(remove_legend_item(&mut diagram, id, 0));
+        assert!(!remove_legend_item(&mut diagram, id, 9));
+        assert_eq!(diagram.get(id).unwrap().bounds.h, before);
     }
 
     #[test]

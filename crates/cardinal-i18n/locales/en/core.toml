@@ -121,6 +121,8 @@ not_writable = "Cannot write to the workspace folder {path}. Check that it exist
 transfer_failed = "Could not put {path} in the other workspace. Nothing was changed."
 
 [legend]
+new_shape = "Shape"
+new_color = "Color"
 title = "Legend"
 line = "Line"
 line_dashed = "Dashed line"

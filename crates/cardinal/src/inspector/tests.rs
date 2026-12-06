@@ -188,3 +188,91 @@ fn tab_walks_the_inspector_of_a_table_from_top_to_bottom(cx: &mut TestAppContext
     );
     assert!(constraints.is_some(), "Tab reaches every box of the field");
 }
+
+fn legend_diagram() -> (Diagram, ElementId) {
+    use cardinal_core::edit::{add_legend, add_line};
+    use cardinal_core::{ElementKind, Point};
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Flow");
+    let a = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 80.0, 40.0), "A");
+    let b = diagram.add(ElementKind::Entity, Rect::new(200.0, 0.0, 80.0, 40.0), "B");
+    add_line(&mut diagram, a, b, true);
+    let legend = add_legend(&mut diagram, Point::new(0.0, 200.0));
+    (diagram, legend)
+}
+
+fn legend_items(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    legend: ElementId,
+) -> Vec<cardinal_core::LegendItem> {
+    workspace.update(cx, |this, _| {
+        match this
+            .doc()
+            .and_then(|d| d.diagram.get(legend))
+            .map(|e| &e.kind)
+        {
+            Some(cardinal_core::ElementKind::Legend { items }) => items.clone(),
+            _ => Vec::new(),
+        }
+    })
+}
+
+#[gpui::test]
+fn renaming_a_legend_entry_in_the_inspector_survives_updating_from_the_diagram(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let (diagram, legend) = legend_diagram();
+    open(cx, &workspace, diagram);
+    workspace.update(cx, |this, _| {
+        let doc = this.doc_mut().expect("a document is open");
+        doc.select(vec![legend]);
+        doc.field = Some((legend, 0));
+    });
+    settle(cx);
+    focus(cx, &workspace, Editing::Key(Key::FieldName));
+    cx.simulate_input("Sync");
+    settle(cx);
+    let items = legend_items(cx, &workspace, legend);
+    assert_eq!(items.first().map(|i| i.text.as_str()), Some("Sync"));
+    assert!(items.first().is_some_and(|i| i.edited));
+    workspace.update(cx, |this, _| {
+        this.doc_mut()
+            .expect("a document is open")
+            .edit("refresh", |d| {
+                cardinal_core::edit::refresh_legend(d, legend)
+            });
+    });
+    settle(cx);
+    let items = legend_items(cx, &workspace, legend);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].text, "Sync");
+}
+
+#[gpui::test]
+fn legend_entries_are_added_reordered_and_deleted_as_undoable_steps(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (diagram, legend) = legend_diagram();
+    open(cx, &workspace, diagram);
+    workspace.update(cx, |this, _| {
+        this.doc_mut()
+            .expect("a document is open")
+            .select(vec![legend]);
+    });
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.add_legend_entry(legend, cardinal_core::edit::LegendSwatch::Color, window, cx);
+        })
+    });
+    settle(cx);
+    assert_eq!(legend_items(cx, &workspace, legend).len(), 2);
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.move_legend_entry(legend, 1, 0, cx)));
+    settle(cx);
+    assert!(legend_items(cx, &workspace, legend)[0].color.is_some());
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.remove_legend_entry(legend, 0, cx)));
+    settle(cx);
+    assert_eq!(legend_items(cx, &workspace, legend).len(), 1);
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    settle(cx);
+    assert_eq!(legend_items(cx, &workspace, legend).len(), 2);
+}

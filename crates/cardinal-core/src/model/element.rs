@@ -192,6 +192,22 @@ pub struct LegendItem {
     /// Draws the swatch as a sample of a connection instead of a colored square.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample: Option<LineSample>,
+    /// Draws the swatch as this shape, filled with `color` when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<LegendShape>,
+    /// Whether a person wrote or changed this entry, so that refreshing the legend from the diagram keeps it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+}
+
+/// The shapes a legend entry can show as its swatch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LegendShape {
+    #[default]
+    Rectangle,
+    Ellipse,
+    Diamond,
 }
 
 /// How a connection of a diagram is drawn: what a legend shows to explain it.

@@ -109,6 +109,16 @@ fn write_element_input(
                 }
             }
         }
+        (Key::FieldName, ElementKind::Legend { items }) => {
+            let selected = field
+                .filter(|(legend, _)| *legend == id)
+                .and_then(|(_, i)| items.get_mut(i));
+            if let Some(item) = selected {
+                item.text = text;
+                item.edited = true;
+            }
+            edit::arrange_legend(diagram, id);
+        }
         _ => {}
     }
 }

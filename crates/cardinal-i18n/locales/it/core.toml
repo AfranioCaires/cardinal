@@ -121,6 +121,8 @@ not_writable = "Impossibile scrivere nella cartella del workspace {path}. Contro
 transfer_failed = "Impossibile portare {path} nell'altro workspace. Non è cambiato nulla."
 
 [legend]
+new_shape = "Forma"
+new_color = "Colore"
 title = "Legenda"
 line = "Linea"
 line_dashed = "Linea tratteggiata"
