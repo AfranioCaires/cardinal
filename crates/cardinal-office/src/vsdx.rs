@@ -1,10 +1,14 @@
 //! Visio (`.vsdx`): one page with a shape per node and a one-dimensional connector glued to its two shapes.
 //!
+//! A line's label is a text box with the page's color behind it, laid over the connector, because Visio and
+//! LibreOffice draw the text of a connector without a background.
+//!
 //! Lengths are inches, 96 pixels to the inch, and the page's `y` axis points up.
 
 use cardinal_core::{Color, Diagram, Font, Point};
 
-use crate::scene::{Align, Arrow, Connector, Form, Node, Scene};
+use crate::pptx::label_node;
+use crate::scene::{corners, Align, Arrow, Connector, Form, Node, Scene};
 use crate::xml::{num, Xml};
 use crate::zip;
 
@@ -220,6 +224,20 @@ fn page(scene: &Scene) -> Vec<u8> {
     for connector in &scene.connectors {
         connect(&mut xml, connector, scene.height);
     }
+    let last = scene
+        .nodes
+        .iter()
+        .map(|n| n.id)
+        .chain(scene.connectors.iter().map(|c| c.id))
+        .max()
+        .unwrap_or(0);
+    let labelled = scene
+        .connectors
+        .iter()
+        .filter(|c| !c.label.trim().is_empty());
+    for (connector, id) in labelled.zip(last + 1..) {
+        shape(&mut xml, &label_node(connector, id), scene.height);
+    }
     xml.end();
     if scene
         .connectors
@@ -359,26 +377,9 @@ fn geometry(xml: &mut Xml, node: &Node, w: f32, h: f32) {
         Form::Ellipse => ellipse(xml, w, h),
         Form::Diamond => polygon(xml, &[(0.0, 0.5), (0.5, 1.0), (1.0, 0.5), (0.5, 0.0)], w, h),
         Form::Triangle => polygon(xml, &[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)], w, h),
-        Form::Parallelogram => polygon(
-            xml,
-            &[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0), (0.25, 1.0)],
-            w,
-            h,
-        ),
-        Form::Trapezoid => polygon(xml, &[(0.0, 0.0), (1.0, 0.0), (0.8, 1.0), (0.2, 1.0)], w, h),
-        Form::Hexagon => polygon(
-            xml,
-            &[
-                (0.0, 0.5),
-                (0.25, 0.0),
-                (0.75, 0.0),
-                (1.0, 0.5),
-                (0.75, 1.0),
-                (0.25, 1.0),
-            ],
-            w,
-            h,
-        ),
+        Form::Parallelogram | Form::Trapezoid | Form::Hexagon => {
+            polygon(xml, corners(node.form).unwrap_or_default(), w, h)
+        }
         Form::Star => polygon(xml, &star(), w, h),
     }
     xml.end();
@@ -526,6 +527,5 @@ fn connect(xml: &mut Xml, connector: &Connector, page_height: f32) {
         );
     }
     xml.end();
-    text(xml, &connector.label);
     xml.end();
 }

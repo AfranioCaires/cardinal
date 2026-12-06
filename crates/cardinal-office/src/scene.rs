@@ -136,9 +136,82 @@ fn build(diagram: &Diagram) -> Scene {
         for point in &mut connector.points {
             *point = point.offset(dx, dy);
         }
+        stop_at_outline(&mut connector, &scene.nodes);
         scene.connectors.push(connector);
     }
     scene
+}
+
+/// The corners of the slanted shapes inside the unit square, from the bottom left with `y` up.
+pub(crate) fn corners(form: Form) -> Option<&'static [(f32, f32)]> {
+    match form {
+        Form::Parallelogram => Some(&[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0), (0.25, 1.0)]),
+        Form::Trapezoid => Some(&[(0.0, 0.0), (1.0, 0.0), (0.8, 1.0), (0.2, 1.0)]),
+        Form::Hexagon => Some(&[
+            (0.0, 0.5),
+            (0.25, 0.0),
+            (0.75, 0.0),
+            (1.0, 0.5),
+            (0.75, 1.0),
+            (0.25, 1.0),
+        ]),
+        _ => None,
+    }
+}
+
+/// Moves each end of the route that is glued to a slanted shape from its bounding box onto the drawn outline, by
+/// following the last segment inward until it meets the outline.
+fn stop_at_outline(connector: &mut Connector, nodes: &[Node]) {
+    let count = connector.points.len();
+    let ends = [(connector.from, 0, 1), (connector.to, count - 1, count - 2)];
+    for (glued, end, inner) in ends {
+        let Some(node) = glued.and_then(|id| nodes.iter().find(|n| n.id == id)) else {
+            continue;
+        };
+        let Some(corners) = corners(node.form) else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (
+            connector.points.get(inner).copied(),
+            connector.points.get(end).copied(),
+        ) else {
+            continue;
+        };
+        let bounds = node.bounds;
+        let reach = (bounds.w + bounds.h) / to.distance(from).max(f32::EPSILON);
+        let inward = Point::new(
+            to.x + (to.x - from.x) * reach,
+            to.y + (to.y - from.y) * reach,
+        );
+        let outline: Vec<Point> = corners
+            .iter()
+            .map(|(x, y)| Point::new(bounds.x + x * bounds.w, bounds.y + (1.0 - y) * bounds.h))
+            .collect();
+        let hit = outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .filter_map(|(a, b)| crossing(to, inward, *a, *b))
+            .min_by(|a, b| to.distance(*a).total_cmp(&to.distance(*b)));
+        if let Some(point) = hit {
+            if let Some(slot) = connector.points.get_mut(end) {
+                *slot = point;
+            }
+        }
+    }
+}
+
+/// Where the segment `from`-`to` crosses the segment `a`-`b`, if it does.
+fn crossing(from: Point, to: Point, a: Point, b: Point) -> Option<Point> {
+    let (rx, ry) = (to.x - from.x, to.y - from.y);
+    let (sx, sy) = (b.x - a.x, b.y - a.y);
+    let denominator = rx * sy - ry * sx;
+    if denominator.abs() < f32::EPSILON {
+        return None;
+    }
+    let t = ((a.x - from.x) * sy - (a.y - from.y) * sx) / denominator;
+    let u = ((a.x - from.x) * ry - (a.y - from.y) * rx) / denominator;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u))
+        .then(|| Point::new(from.x + t * rx, from.y + t * ry))
 }
 
 fn node_of(diagram: &Diagram, element: &Element, id: u32) -> Option<Node> {

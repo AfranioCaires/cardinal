@@ -64,6 +64,7 @@ pub(super) fn content_types(images: &[(String, Image)]) -> Vec<u8> {
         ("/word/styles.xml", format!("{WORD_ML}.styles+xml")),
         ("/word/numbering.xml", format!("{WORD_ML}.numbering+xml")),
         ("/word/settings.xml", format!("{WORD_ML}.settings+xml")),
+        ("/word/fontTable.xml", format!("{WORD_ML}.fontTable+xml")),
         (
             "/docProps/core.xml",
             "application/vnd.openxmlformats-package.core-properties+xml".to_string(),
@@ -122,6 +123,7 @@ pub(super) fn document_relationships(images: &[(String, Image)]) -> Vec<u8> {
             .iter()
             .map(|(name, _)| ("image", format!("media/{name}"))),
     );
+    targets.push(("fontTable", "fontTable.xml".to_string()));
     for (i, (kind, target)) in targets.iter().enumerate() {
         xml.empty(
             "Relationship",
@@ -133,6 +135,55 @@ pub(super) fn document_relationships(images: &[(String, Image)]) -> Vec<u8> {
         );
     }
     xml.finish()
+}
+
+/// Declares every font of the theme with its family and pitch, so that a viewer without the font substitutes a
+/// sans-serif (or a fixed-pitch face for the mono font) rather than its default serif.
+pub(super) fn font_table(theme: &Theme) -> Vec<u8> {
+    let mut xml = Xml::new();
+    xml.start("w:fonts", &[("xmlns:w", NS_MAIN)]);
+    let mut declared: Vec<&str> = Vec::new();
+    let fonts = [
+        &theme.body_font,
+        &theme.heading_font,
+        &theme.display_font,
+        &theme.mono_font,
+    ];
+    for name in fonts {
+        if declared.contains(&name.as_str()) {
+            continue;
+        }
+        declared.push(name);
+        let mono = *name == theme.mono_font;
+        let (family, pitch, alternative) = match (mono, serif(name)) {
+            (true, _) => ("modern", "fixed", "Consolas"),
+            (false, true) => ("roman", "variable", "Georgia"),
+            (false, false) => ("swiss", "variable", "Arial"),
+        };
+        xml.start("w:font", &[("w:name", name)]);
+        xml.empty("w:altName", &[("w:val", alternative)]);
+        xml.empty("w:family", &[("w:val", family)]);
+        xml.empty("w:pitch", &[("w:val", pitch)]).end();
+    }
+    xml.finish()
+}
+
+/// Whether `name` is a serif face, going by the names of the common ones.
+fn serif(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let known = [
+        "georgia",
+        "times",
+        "garamond",
+        "palatino",
+        "cambria",
+        "fraunces",
+        "merriweather",
+        "playfair",
+        "lora",
+        "baskerville",
+    ];
+    (name.contains("serif") && !name.contains("sans")) || known.iter().any(|k| name.contains(k))
 }
 
 /// Word refreshes the table of contents and the figure numbers when it opens the file.

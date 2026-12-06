@@ -266,7 +266,7 @@ fn slide_part(scene: &Scene, emu: Emu) -> Vec<u8> {
     xml.empty("a:chExt", &[("cx", "0"), ("cy", "0")]);
     xml.end().end();
     for node in &scene.nodes {
-        shape(&mut xml, node, slide_id(node.id), emu);
+        shape(&mut xml, node, slide_id(node.id), emu, false);
     }
     let last = scene
         .nodes
@@ -284,7 +284,13 @@ fn slide_part(scene: &Scene, emu: Emu) -> Vec<u8> {
         else {
             continue;
         };
-        shape(&mut xml, &label_node(connector, id), slide_id(id), emu);
+        shape(
+            &mut xml,
+            &label_node(connector, id),
+            slide_id(id),
+            emu,
+            true,
+        );
     }
     xml.end().end();
     xml.start("p:clrMapOvr", &[])
@@ -313,7 +319,8 @@ fn solid_fill(xml: &mut Xml, color: Color) {
     xml.end();
 }
 
-fn shape(xml: &mut Xml, node: &Node, id: u32, emu: Emu) {
+/// `label` marks the text box of a connector, whose text stays on one line.
+fn shape(xml: &mut Xml, node: &Node, id: u32, emu: Emu, label: bool) {
     let is_text = node.form == Form::Text;
     xml.start("p:sp", &[]).start("p:nvSpPr", &[]);
     xml.empty(
@@ -342,7 +349,7 @@ fn shape(xml: &mut Xml, node: &Node, id: u32, emu: Emu) {
         }
     }
     xml.end();
-    text_body(xml, node, emu);
+    text_body(xml, node, emu, label);
     xml.end();
 }
 
@@ -395,17 +402,29 @@ fn geometry(xml: &mut Xml, node: &Node) {
     xml.end();
 }
 
-fn text_body(xml: &mut Xml, node: &Node, emu: Emu) {
-    let inset = emu.text(INSET);
+/// How far the text rectangle of a preset geometry is inside the bounding box, as fractions of the width and height.
+/// Text boxes are widened by this much so that text can use the whole box.
+fn text_margin(form: Form) -> (f32, f32) {
+    match form {
+        Form::Diamond => (0.25, 0.25),
+        Form::Ellipse => (0.1464, 0.1464),
+        _ => (0.0, 0.0),
+    }
+}
+
+fn text_body(xml: &mut Xml, node: &Node, emu: Emu, label: bool) {
+    let (across, down) = text_margin(node.form);
+    let horizontal = emu.text(INSET - across * node.bounds.w);
+    let vertical = emu.text(INSET - down * node.bounds.h);
     xml.start("p:txBody", &[]);
     xml.start(
         "a:bodyPr",
         &[
-            ("wrap", "square"),
-            ("lIns", &inset),
-            ("tIns", &inset),
-            ("rIns", &inset),
-            ("bIns", &inset),
+            ("wrap", if label { "none" } else { "square" }),
+            ("lIns", &horizontal),
+            ("tIns", &vertical),
+            ("rIns", &horizontal),
+            ("bIns", &vertical),
             ("rtlCol", "0"),
             ("anchor", "ctr"),
         ],
@@ -442,7 +461,7 @@ fn text_body(xml: &mut Xml, node: &Node, emu: Emu) {
 }
 
 /// A text box for the label of a connector, centered on the middle of its route.
-fn label_node(connector: &Connector, id: u32) -> Node {
+pub(crate) fn label_node(connector: &Connector, id: u32) -> Node {
     let middle = middle_of(&connector.points);
     let longest = connector
         .label
@@ -462,7 +481,7 @@ fn label_node(connector: &Connector, id: u32) -> Node {
             height,
         ),
         text: connector.label.clone(),
-        fill: None,
+        fill: Some(Color::WHITE),
         stroke: None,
         text_color: Color::BLACK,
         font: connector.font.clone(),
@@ -503,12 +522,13 @@ fn site(scene: &Scene, node: Option<u32>, at: Point) -> Option<(u32, usize)> {
             .distance(at)
             .total_cmp(&middles[*b].distance(at))
     })?;
-    // Connection sites are numbered by the preset: top, left, bottom, right.
+    // Connection sites are numbered by the preset: top, left, bottom, right. A parallelogram and a star have sites
+    // on their slanted edges and points that these four do not name, and a glued end would jump to the wrong one.
     let sites: [usize; 4] = match node.form {
         Form::Ellipse => [0, 2, 4, 6],
         Form::Hexagon => [4, 3, 2, 0],
         Form::Triangle => [0, 1, 3, 5],
-        Form::Parallelogram | Form::Star => [0; 4],
+        Form::Parallelogram | Form::Star => return None,
         _ => [0, 1, 2, 3],
     };
     Some((slide_id(node.id), *sites.get(nearest)?))

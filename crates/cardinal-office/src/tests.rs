@@ -5,7 +5,8 @@ use cardinal_readers::zip;
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
-use crate::{write_pptx, write_pptx_slides, write_vsdx, Scene};
+use crate::docx::{Document, Page, Theme};
+use crate::{write_docx, write_pptx, write_pptx_slides, write_vsdx, Scene};
 
 /// Every part of a package as `(name, text)`.
 fn parts(package: &[u8]) -> Vec<(String, String)> {
@@ -384,4 +385,103 @@ fn bytes_that_are_not_a_png_or_jpeg_are_no_image() {
     assert!(Image::from_bytes(b"<svg/>".to_vec()).is_none());
     assert!(Image::from_bytes(b"\x89PNG\r\n\x1a\n".to_vec()).is_none());
     assert!(Image::from_bytes(vec![0xFF, 0xD8, 0xFF]).is_none());
+}
+
+fn labelled() -> Diagram {
+    let mut diagram = two_boxes("A", "B");
+    if let Some(line) = diagram.elements.iter_mut().find(|e| e.kind.is_line()) {
+        line.text = "orders".into();
+    }
+    diagram
+}
+
+#[test]
+fn a_pptx_line_label_stays_on_one_line_over_a_white_fill() {
+    let slide = part(&write_pptx(&labelled()), "ppt/slides/slide1.xml");
+    let wraps: Vec<String> = elements(&slide, "a:bodyPr")
+        .iter()
+        .map(|b| b["wrap"].clone())
+        .collect();
+    assert_eq!(wraps, ["square", "square", "none"]);
+    let label = slide.rsplit("<p:sp>").next().expect("the label is last");
+    assert!(label.contains("<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>"));
+}
+
+#[test]
+fn a_vsdx_line_label_is_a_text_box_filled_with_the_page_color() {
+    let page = part(&write_vsdx(&labelled()), "visio/pages/page1.xml");
+    let fills: Vec<String> = elements(&page, "Cell")
+        .iter()
+        .filter(|c| c["N"] == "FillForegnd")
+        .map(|c| c["V"].clone())
+        .collect();
+    assert_eq!(fills.len(), 3);
+    assert_eq!(fills.last().map(String::as_str), Some("#FFFFFF"));
+    assert_eq!(texts(&page, "Text"), ["A", "B", "orders"]);
+}
+
+#[test]
+fn a_pptx_diamond_lets_its_text_use_the_whole_box() {
+    let diagram = flowchart();
+    let slide = part(&write_pptx(&diagram), "ppt/slides/slide1.xml");
+    assert!(elements(&slide, "a:bodyPr")
+        .iter()
+        .any(|b| b["lIns"].starts_with('-')));
+}
+
+#[test]
+fn a_connector_leaves_a_parallelogram_on_its_slanted_edge() {
+    let diagram = cardinal_interop::parse_mermaid(
+        "flowchart LR
+  A[/Ship/] --> B[Done]
+",
+    )
+    .expect("the flowchart parses");
+    let scene = Scene::of(&diagram);
+    let ship = &scene.nodes[0];
+    let start = scene.connectors[0].points[0];
+    let slant = ship.bounds.x + 0.875 * ship.bounds.w;
+    assert!((start.x - slant).abs() < 0.5, "{} vs {slant}", start.x);
+}
+
+#[test]
+fn the_font_table_gives_every_font_a_family_so_substitutes_are_not_serif() {
+    let ink = cardinal_core::Color(0, 0, 0, 255);
+    let theme = Theme {
+        body_font: "Inter".into(),
+        heading_font: "Fraunces".into(),
+        display_font: "Inter".into(),
+        mono_font: "JetBrains Mono".into(),
+        body_size: 11.0,
+        small_size: 9.0,
+        heading_sizes: [20.0, 16.0, 13.0],
+        title_size: 28.0,
+        leading: 0.4,
+        ink,
+        muted: ink,
+        rule: ink,
+        fill: ink,
+        hairline: 0.5,
+    };
+    let page = Page {
+        width: 210.0,
+        height: 297.0,
+        margin_top: 20.0,
+        margin_bottom: 20.0,
+        margin_left: 20.0,
+        margin_right: 20.0,
+    };
+    let bytes = write_docx(&Document {
+        title: String::new(),
+        theme,
+        page,
+        blocks: Vec::new(),
+    });
+    let table = part(&bytes, "word/fontTable.xml");
+    let families: Vec<String> = elements(&table, "w:family")
+        .iter()
+        .map(|f| f["w:val"].clone())
+        .collect();
+    assert_eq!(families, ["swiss", "roman", "modern"]);
+    assert_eq!(elements(&table, "w:pitch")[2]["w:val"], "fixed");
 }

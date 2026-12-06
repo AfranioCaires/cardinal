@@ -246,6 +246,7 @@ pub fn write(document: &Document) -> Vec<u8> {
         ("word/styles.xml", parts::styles(&document.theme)),
         ("word/numbering.xml", parts::numbering(body.ordered_lists)),
         ("word/settings.xml", parts::settings()),
+        ("word/fontTable.xml", parts::font_table(&document.theme)),
     ];
     let media: Vec<(String, &Image)> = body
         .images
