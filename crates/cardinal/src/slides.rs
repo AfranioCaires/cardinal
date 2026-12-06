@@ -452,7 +452,9 @@ impl Workspace {
             .id("slides-toolbar")
             .h(px(40.0))
             .flex_none()
-            .px(px(8.0))
+            .pl(px(8.0))
+            // A hidden side area leaves its reopen button over the right end of this row.
+            .pr(px(if self.settings.side_hidden { 40.0 } else { 8.0 }))
             .flex()
             .items_center()
             .gap(px(2.0))
