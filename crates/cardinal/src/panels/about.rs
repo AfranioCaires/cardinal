@@ -97,8 +97,8 @@ impl Workspace {
                                     .px(px(7.0))
                                     .py(px(1.0))
                                     .rounded(px(4.0))
-                                    .bg(tokens.accent_wash)
-                                    .text_color(tokens.accent_text)
+                                    .bg(tokens.recessed)
+                                    .text_color(tokens.text_muted)
                                     .text_size(px(11.5))
                                     .font_family(crate::theme::MONO_FONT)
                                     .child(SharedString::from(VERSION)),

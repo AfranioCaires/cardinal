@@ -62,8 +62,8 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
                     .px(px(7.0))
                     .py(px(1.0))
                     .rounded(px(4.0))
-                    .bg(tokens.accent_wash)
-                    .text_color(tokens.accent_text)
+                    .bg(tokens.recessed)
+                    .text_color(tokens.text_muted)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(12.0))
                     .child(SharedString::from(fd_report.form.label())),

@@ -198,7 +198,7 @@ impl Workspace {
                 .h(px(24.0))
                 .max_w_full()
                 .ml(px(-6.0))
-                .text_color(tokens.accent_text)
+                .text_color(tokens.text_muted)
                 .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft).size(px(13.0)))
                 .label(SharedString::from(name))
                 .tooltip(tr!("inspector.back_tip"))
