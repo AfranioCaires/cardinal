@@ -18,6 +18,7 @@ fn open(cx: &mut VisualTestContext, workspace: &Entity<Workspace>, diagram: Diag
         workspace.update(cx, |this, cx| {
             let id = this.new_doc_id();
             this.add_doc(Document::new(id, diagram), cx);
+            this.settings.side_hidden = false;
         })
     });
     settle(cx);
