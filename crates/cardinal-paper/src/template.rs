@@ -295,6 +295,12 @@ fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Fla
                 text.push('\n');
                 continue;
             }
+            Node::Link(link) if link.url.starts_with('#') || link.url.starts_with("doc:") => {
+                text.push('[');
+                collect(&link.children, text, marks);
+                text.push_str(&format!("]({})", link.url));
+                continue;
+            }
             Node::Strong(_) => Some(Flag::Bold),
             Node::Emphasis(_) => Some(Flag::Italic),
             Node::Delete(_) => Some(Flag::Strike),

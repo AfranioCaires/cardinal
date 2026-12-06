@@ -10,8 +10,13 @@ use cardinal_core::paper::{linked, Align, Block, BlockKind, Cover, Linked, Paper
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
 
+use crate::links::{self, Index, Resolved};
 use crate::live;
 use crate::Aesthetic;
+
+/// The labels of headings and figures, which links jump to.
+const SECTION_LABEL: &str = "sec-";
+const FIGURE_LABEL: &str = "fig-";
 
 /// Typst source plus the files it reads (images and diagrams), by path.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -60,6 +65,7 @@ pub fn to_typst(
         labels,
         paper,
         project,
+        index: Index::new(paper, project),
         diagram_svg,
     };
     writer.header(paper, project, labels);
@@ -96,6 +102,7 @@ struct Writer<'a> {
     labels: &'a Labels,
     paper: &'a Paper,
     project: &'a Project,
+    index: Index<'a>,
     diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
 }
 
@@ -167,14 +174,18 @@ impl Writer<'_> {
                 let body = if text.text.is_empty() {
                     "#sym.zws".to_string()
                 } else {
-                    rich(text)
+                    self.rich(text)
                 };
-                format!("#heading(level: {})[{body}]", (*level).clamp(1, 6))
+                format!(
+                    "#heading(level: {})[{body}]<{SECTION_LABEL}{}>",
+                    (*level).clamp(1, 6),
+                    block.id.0
+                )
             }
             BlockKind::Paragraph { text } if text.text.is_empty() => "#par[#sym.zws]".to_string(),
-            BlockKind::Paragraph { text } => rich(text),
+            BlockKind::Paragraph { text } => self.rich(text),
             BlockKind::ListItem { .. } => return self.list(&[block]),
-            BlockKind::Quote { text } => format!("#quote(block: true)[{}]", rich(text)),
+            BlockKind::Quote { text } => format!("#quote(block: true)[{}]", self.rich(text)),
             BlockKind::Code { lang, text } => {
                 let lang = if lang.is_empty() {
                     String::new()
@@ -190,13 +201,13 @@ impl Writer<'_> {
                 string(&self.labels.contents)
             ),
             BlockKind::Image { picture, caption } => self.image(block, picture, caption),
-            BlockKind::Diagram { model, width } => self.diagram(model, *width),
+            BlockKind::Diagram { model, width } => self.diagram(block, model, *width),
             BlockKind::Dictionary { .. }
             | BlockKind::Ddl { .. }
             | BlockKind::Check { .. }
             | BlockKind::Entities { .. }
             | BlockKind::Adr => self.live(&block.kind),
-            BlockKind::Table { rows } => table(rows),
+            BlockKind::Table { rows } => self.table(rows),
         };
         let body = match block.align {
             Align::Start => body,
@@ -223,7 +234,7 @@ impl Writer<'_> {
             let content = if rich_text.text.is_empty() {
                 "#sym.zws".to_string()
             } else {
-                rich(rich_text)
+                self.rich(rich_text)
             };
             let content = format!("{}{content}", mark(item));
             text.push_str(&format!("{indent}{marker} {content}\n"));
@@ -247,15 +258,36 @@ impl Writer<'_> {
             .unwrap_or_default()
     }
 
-    fn diagram(&mut self, model: &ModelId, width: f32) -> String {
+    fn rich(&self, text: &RichText) -> String {
+        rich(text, &self.index, self.labels)
+    }
+
+    fn table(&self, rows: &[Vec<RichText>]) -> String {
+        let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+        if columns == 0 {
+            return String::new();
+        }
+        let cells = |row: &Vec<RichText>| -> Vec<String> {
+            (0..columns)
+                .map(|i| row.get(i).map(|cell| self.rich(cell)).unwrap_or_default())
+                .collect()
+        };
+        typst_table(columns, rows.iter().map(cells).collect())
+    }
+
+    fn diagram(&mut self, block: &Block, model: &ModelId, width: f32) -> String {
         if model.0.is_empty() {
             return format!("#placeholder({})", string(&self.labels.empty_diagram));
         }
         let Linked::Found(found) = linked(self.project, model) else {
             return format!("#placeholder({})", string(&self.labels.missing_diagram));
         };
+        let label = format!("<{FIGURE_LABEL}{}>", block.id.0);
         let Some(svg) = (self.diagram_svg)(model) else {
-            return format!("#placeholder({})", string(&self.labels.missing_diagram));
+            return format!(
+                "#placeholder({}){label}",
+                string(&self.labels.missing_diagram)
+            );
         };
         self.diagrams += 1;
         let path = format!("/diagrams/{}.svg", self.diagrams);
@@ -264,7 +296,7 @@ impl Writer<'_> {
             "{} {} — {}",
             self.labels.diagram, self.diagrams, found.diagram.name
         );
-        figure(&path, width, &caption)
+        format!("{}{label}", figure(&path, width, &caption))
     }
 }
 
@@ -326,19 +358,6 @@ fn figure(path: &str, width: f32, caption: &str) -> String {
     )
 }
 
-fn table(rows: &[Vec<RichText>]) -> String {
-    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
-    if columns == 0 {
-        return String::new();
-    }
-    let cells = |row: &Vec<RichText>| -> Vec<String> {
-        (0..columns)
-            .map(|i| row.get(i).map(rich).unwrap_or_default())
-            .collect()
-    };
-    typst_table(columns, rows.iter().map(cells).collect())
-}
-
 /// A table of `columns` columns whose first row is the header; each cell is Typst markup.
 pub(crate) fn typst_table(columns: usize, rows: Vec<Vec<String>>) -> String {
     let mut parts = Vec::new();
@@ -377,17 +396,36 @@ pub(crate) fn string(text: &str) -> String {
     out
 }
 
-/// Markup for styled text: each run a string literal, wrapped in the calls its look needs.
-fn rich(text: &RichText) -> String {
+/// Markup for styled text: each run a string literal, wrapped in the calls its look needs. A link to a heading or
+/// a figure becomes an underlined Typst link; one to another document, or to nothing, is only its text, because a
+/// PDF cannot link to another PDF.
+fn rich(text: &RichText, index: &Index, labels: &Labels) -> String {
+    let found = links::find(&text.text);
     let mut out = String::new();
-    for (run, span) in runs(text) {
-        let mut piece = format!("#{}", string(run));
-        if let Some(span) = span {
-            piece = styled(piece, span);
+    for (start, run, span) in runs_at(text) {
+        for piece in links::pieces(start, run, &found) {
+            let Some((shown, resolved)) = index.display(piece, labels) else {
+                continue;
+            };
+            let mut markup = format!("#{}", string(&shown));
+            if let Some(span) = span {
+                markup = styled(markup, span);
+            }
+            match resolved.and_then(destination) {
+                Some(label) => out.push_str(&format!("#underline(link(<{label}>)[{markup}])")),
+                None => out.push_str(&markup),
+            }
         }
-        out.push_str(&piece);
     }
     out
+}
+
+fn destination(resolved: Resolved) -> Option<String> {
+    match resolved {
+        Resolved::Heading { block, .. } => Some(format!("{SECTION_LABEL}{}", block.0)),
+        Resolved::Figure { block, .. } => Some(format!("{FIGURE_LABEL}{}", block.0)),
+        Resolved::Document { .. } => None,
+    }
 }
 
 fn styled(piece: String, span: &Span) -> String {
@@ -428,6 +466,14 @@ fn rgb(color: Color) -> String {
 
 /// The text cut at span edges, each run with the span over it. Spans that overlap or fall off the text are ignored.
 pub(crate) fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
+    runs_at(text)
+        .into_iter()
+        .map(|(_, run, span)| (run, span))
+        .collect()
+}
+
+/// [`runs`] with the byte offset each run starts at.
+pub(crate) fn runs_at(text: &RichText) -> Vec<(usize, &str, Option<&Span>)> {
     let mut spans: Vec<&Span> = text
         .spans
         .iter()
@@ -441,15 +487,15 @@ pub(crate) fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
             continue;
         }
         if let Some(plain) = text.text.get(at..span.start).filter(|p| !p.is_empty()) {
-            out.push((plain, None));
+            out.push((at, plain, None));
         }
         if let Some(styled) = text.text.get(span.start..span.end) {
-            out.push((styled, Some(span)));
+            out.push((span.start, styled, Some(span)));
         }
         at = span.end;
     }
     if let Some(rest) = text.text.get(at..).filter(|r| !r.is_empty()) {
-        out.push((rest, None));
+        out.push((at, rest, None));
     }
     out
 }
@@ -504,8 +550,10 @@ mod tests {
         text.mark(0..1, Mark::Set(Flag::Underline, true));
         text.mark(0..1, Mark::Set(Flag::Italic, true));
         text.mark(0..1, Mark::Highlight(Some(Color(255, 240, 0, 255))));
+        let project = Project::new("p");
+        let paper = Paper::new(ModelId("m1".into()), "doc");
         assert_eq!(
-            rich(&text),
+            rich(&text, &Index::new(&paper, &project), &Labels::default()),
             "#highlight(fill: rgb(255, 240, 0, 255))[#underline[#text(style: \"italic\")[#\"x\"]]]"
         );
     }
