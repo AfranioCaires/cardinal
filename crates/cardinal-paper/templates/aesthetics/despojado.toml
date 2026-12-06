@@ -1,14 +1,16 @@
-# Despojado: stripped down: wide margins, no running header or footer.
+# Despojado: lowercase, warm cards and a conversational tone.
 
 name = "Despojado"
+look = "plain"
+accent = "#c2531b"
 
 [page]
 paper = "a4"
 # Millimetres.
-margin_top = 36.0
-margin_bottom = 32.0
-margin_left = 32.0
-margin_right = 32.0
+margin_top = 26.0
+margin_bottom = 24.0
+margin_left = 24.0
+margin_right = 24.0
 
 [fonts]
 body = "Geist"
@@ -20,19 +22,19 @@ mono = "Fragment Mono"
 # Points, except leading, which is in em.
 body = 10.0
 small = 7.5
-h1 = 24.0
-h2 = 14.0
-h3 = 11.0
-title = 40.0
+h1 = 13.0
+h2 = 11.0
+h3 = 10.0
+title = 38.0
 number = 52.0
-leading = 0.74
+leading = 0.7
 
 [colors]
-ink = "#171717"
-muted = "#666666"
-faint = "#b0b0b0"
-rule = "#e5e5e5"
-fill = "#f7f7f7"
+ink = "#0a0a0a"
+muted = "#6e6e6e"
+faint = "#a3a3a3"
+rule = "#dcd9d2"
+fill = "#efede8"
 paper = "#ffffff"
 dark_paper = "#0a0a0a"
 dark_ink = "#ededed"
@@ -40,7 +42,7 @@ dark_rule = "#3a3a3a"
 
 [rules]
 # Points.
-hairline = 0.25
+hairline = 0.5
 
 [cover]
 # Guide lines drawn above and below the title.
@@ -48,5 +50,5 @@ guides = 0
 tags = false
 
 [running]
-header = false
-footer = false
+header = true
+footer = true

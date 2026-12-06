@@ -32,6 +32,7 @@ fn labels() -> Labels {
         date_pattern: "[day]/[month]/[year]".into(),
         version: "versão".into(),
         status: "Rascunho".into(),
+        look: Default::default(),
         live: LiveLabels::default(),
     }
 }

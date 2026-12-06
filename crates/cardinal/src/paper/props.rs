@@ -30,6 +30,7 @@ pub(crate) enum Field {
     Code,
     Version,
     Date,
+    Highlight,
 }
 
 /// The width the diagram block's Width choices set, in their order.
@@ -199,6 +200,7 @@ impl Workspace {
             Field::Code => &self.paper.code_input,
             Field::Version => &self.paper.version_input,
             Field::Date => &self.paper.date_input,
+            Field::Highlight => &self.paper.highlight_input,
         };
         let value = input.read(cx).value().trim().to_string();
         let Some(paper) = self.doc().and_then(|d| d.paper()) else {
@@ -210,6 +212,7 @@ impl Workspace {
             Field::Code => props.code == value,
             Field::Version => props.version == value,
             Field::Date => props.date == value,
+            Field::Highlight => props.highlight == value,
         };
         if unchanged {
             return;
@@ -225,6 +228,7 @@ impl Workspace {
                 Field::Code => paper.props.code = value,
                 Field::Version => paper.props.version = value,
                 Field::Date => paper.props.date = value,
+                Field::Highlight => paper.props.highlight = value,
             });
         }
         cx.notify();
@@ -278,6 +282,10 @@ impl Workspace {
                 paper.props.version.clone(),
             ),
             (self.paper.date_input.clone(), paper.props.date.clone()),
+            (
+                self.paper.highlight_input.clone(),
+                paper.props.highlight.clone(),
+            ),
         ];
         for (input, value) in values {
             if input.read(cx).focus_handle(cx).is_focused(window) {
@@ -496,6 +504,11 @@ impl Workspace {
                 tokens,
                 tr!("paper.props.date"),
                 mono(&self.paper.date_input, tr!("paper.props.date")),
+            ))
+            .child(row(
+                tokens,
+                tr!("paper.props.highlight"),
+                mono(&self.paper.highlight_input, tr!("paper.props.highlight")),
             ))
             .child(row(tokens, tr!("paper.props.status"), statuses))
             .child(section(tokens, tr!("paper.props.contents")))

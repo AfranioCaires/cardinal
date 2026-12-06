@@ -308,16 +308,15 @@ impl Workspace {
             return;
         }
         self.paper.covers.aesthetics_started = true;
-        let name = self
+        let sample = self
             .doc()
             .and_then(|d| d.paper())
-            .map(|p| p.name.clone())
-            .unwrap_or_default();
+            .map(aesthetic_sample)
+            .unwrap_or_else(|| cardinal_core::paper::Paper::new(ModelId("m1".into()), ""));
         let jobs: Vec<(String, Markup)> = cardinal_paper::Aesthetic::builtin_slugs()
             .filter_map(|slug| {
-                let project = cardinal_core::project::Project::new(name.clone());
-                let mut paper =
-                    cardinal_core::paper::Paper::new(ModelId("m1".into()), name.clone());
+                let project = cardinal_core::project::Project::new(sample.name.clone());
+                let mut paper = sample.clone();
                 paper.props.aesthetic = slug.to_string();
                 Some((slug.to_string(), super::markup(&paper, &project)?))
             })
@@ -418,3 +417,27 @@ fn inner_page(
         .find(|page| *page >= 2);
     diagram.or((count > 2).then_some(2))
 }
+
+/// The start of `paper` as every aesthetic draws it in the properties: its cover labels and the first text blocks,
+/// without the blocks that read a model.
+pub(super) fn aesthetic_sample(paper: &cardinal_core::paper::Paper) -> cardinal_core::paper::Paper {
+    use cardinal_core::paper::BlockKind;
+    let mut sample = cardinal_core::paper::Paper::new(paper.id.clone(), paper.name.clone());
+    sample.props = paper.props.clone();
+    let text_blocks = paper.blocks.iter().filter(|block| {
+        matches!(
+            block.kind,
+            BlockKind::Heading { .. }
+                | BlockKind::Paragraph { .. }
+                | BlockKind::ListItem { .. }
+                | BlockKind::Table { .. }
+                | BlockKind::Quote { .. }
+        )
+    });
+    for block in text_blocks.take(SAMPLE_BLOCKS) {
+        sample.push(block.kind.clone());
+    }
+    sample
+}
+
+const SAMPLE_BLOCKS: usize = 12;

@@ -26,6 +26,7 @@ fn labels() -> Labels {
         contents: "Sumário".into(),
         missing_diagram: "Diagrama removido".into(),
         kind: "Documento de arquitetura".into(),
+        look: Default::default(),
         live: LiveLabels::default(),
         ..Labels::default()
     }

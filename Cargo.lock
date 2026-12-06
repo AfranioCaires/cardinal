@@ -1098,6 +1098,7 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml 0.8.23",
+ "ttf-parser",
  "typst",
  "typst-layout",
  "typst-pdf",

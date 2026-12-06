@@ -26,7 +26,7 @@ use cardinal_core::paper::{BlockId, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
-use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels, LiveLabels};
+use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels, LiveLabels, LookLabels};
 use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
@@ -96,6 +96,7 @@ pub struct PaperState {
     pub code_input: Entity<InputState>,
     pub version_input: Entity<InputState>,
     pub date_input: Entity<InputState>,
+    pub highlight_input: Entity<InputState>,
     pub(crate) props_of: Option<(u64, ModelId, u64)>,
     /// The Markdown shown in the Text panel and the revision it was written from.
     pub(crate) markdown: Option<((u64, u64), cardinal_paper::MarkdownText)>,
@@ -139,6 +140,7 @@ impl PaperState {
         let code_input = field(window, cx);
         let version_input = field(window, cx);
         let date_input = field(window, cx);
+        let highlight_input = field(window, cx);
         let file_input = field(window, cx);
         let link_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr!("paper.link.search")));
@@ -158,6 +160,7 @@ impl PaperState {
             (&code_input, props::Field::Code),
             (&version_input, props::Field::Version),
             (&date_input, props::Field::Date),
+            (&highlight_input, props::Field::Highlight),
         ] {
             subs.push(cx.subscribe(
                 input,
@@ -200,6 +203,7 @@ impl PaperState {
             code_input,
             version_input,
             date_input,
+            highlight_input,
             props_of: None,
             markdown: None,
             text_scroll: ScrollHandle::new(),
@@ -284,6 +288,20 @@ pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
         date_pattern: tr!("paper.date_pattern").into(),
         version: tr!("paper.version").into(),
         status: status_label(status).into(),
+        look: LookLabels {
+            from: tr!("paper.look.from").into(),
+            to: tr!("paper.look.to").into(),
+            subject: tr!("paper.look.subject").into(),
+            date: tr!("paper.look.date").into(),
+            code: tr!("paper.look.code").into(),
+            author: tr!("paper.look.author").into(),
+            control: tr!("paper.look.control").into(),
+            state: tr!("paper.look.state").into(),
+            summary: tr!("paper.look.summary").into(),
+            logo: tr!("paper.look.logo").into(),
+            page: tr!("paper.look.page").into(),
+            of: tr!("paper.look.of").into(),
+        },
         live: LiveLabels {
             dictionary: tr!("paper.live.dictionary").into(),
             ddl: tr!("paper.live.ddl").into(),

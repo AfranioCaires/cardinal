@@ -375,3 +375,48 @@ fn picking_an_aesthetic_changes_the_document_and_is_one_undo_step(cx: &mut TestA
     settle(cx);
     assert_eq!(aesthetic(cx, &workspace), "");
 }
+
+#[gpui::test]
+fn the_cover_figure_is_typed_in_the_properties_and_undone_in_one_step(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let figure = |cx: &mut VisualTestContext, workspace: &Entity<Workspace>| {
+        workspace.read_with(cx, |this, _| {
+            this.doc()
+                .and_then(|d| d.paper())
+                .map(|p| p.props.highlight.clone())
+                .unwrap_or_default()
+        })
+    };
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper
+                .highlight_input
+                .update(cx, |state, cx| state.set_value("47 min", window, cx));
+            this.paper_field_done(super::props::Field::Highlight, cx);
+        })
+    });
+    settle(cx);
+    assert_eq!(figure(cx, &workspace), "47 min");
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    settle(cx);
+    assert_eq!(figure(cx, &workspace), "");
+}
+
+#[test]
+fn the_look_thumbnails_draw_the_documents_own_labels_and_its_first_text_blocks() {
+    let mut paper = Paper::new(ModelId("m1".into()), "Incident");
+    paper.props.code = "INC-1".into();
+    paper.props.highlight = "47 min".into();
+    paper.push(BlockKind::heading(1, "Timeline"));
+    paper.push(BlockKind::Diagram {
+        model: ModelId("m2".into()),
+        width: 1.0,
+        crop: DiagramCrop::Whole,
+    });
+    paper.push(BlockKind::paragraph("Text"));
+    let sample = super::layout::aesthetic_sample(&paper);
+    assert_eq!(sample.props.highlight, "47 min");
+    assert_eq!(sample.props.code, "INC-1");
+    assert_eq!(sample.blocks.len(), 2, "the diagram is left out");
+}

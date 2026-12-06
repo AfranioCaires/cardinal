@@ -93,6 +93,9 @@ pub struct PaperProps {
     pub version: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub date: String,
+    /// The figure the cover leads with in the aesthetics that have one, such as `47 min`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub highlight: String,
     #[serde(default)]
     pub status: Status,
 }
@@ -113,6 +116,7 @@ impl Default for PaperProps {
             code: String::new(),
             version: String::new(),
             date: String::new(),
+            highlight: String::new(),
             status: Status::default(),
         }
     }

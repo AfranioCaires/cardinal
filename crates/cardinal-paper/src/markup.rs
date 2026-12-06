@@ -14,7 +14,7 @@ use cardinal_core::Color;
 use crate::links::{self, Index, Piece, Resolved};
 use crate::live;
 use crate::slides::DiagramArt;
-use crate::Aesthetic;
+use crate::{dither, Aesthetic, Look};
 
 /// The labels of headings and figures, which links jump to.
 const SECTION_LABEL: &str = "sec-";
@@ -47,8 +47,33 @@ pub struct Labels {
     pub version: String,
     /// The paper's status in words, such as "Em revisão".
     pub status: String,
+    /// The words of the look's own elements, by the Typst key they are bound to in `doc-labels`.
+    pub look: LookLabels,
     /// The words of the blocks that read the project's models.
     pub live: live::LiveLabels,
+}
+
+/// Words the aesthetics print on covers and running elements.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LookLabels {
+    /// Memorandum header: "De", "Para", "Assunto", "Data".
+    pub from: String,
+    pub to: String,
+    pub subject: String,
+    pub date: String,
+    /// "Código" and "Elaborado por" in the document control block, which is titled `control`.
+    pub code: String,
+    pub author: String,
+    pub control: String,
+    /// "Status" in the document control block.
+    pub state: String,
+    /// The heading of an abstract.
+    pub summary: String,
+    /// What the empty logo box says.
+    pub logo: String,
+    /// "Página" and "de" in "Página 2 de 4".
+    pub page: String,
+    pub of: String,
 }
 
 /// Turns `paper` into Typst markup styled by `aesthetic`. Diagram blocks are drawn from the SVG that `diagram_svg`
@@ -76,6 +101,10 @@ pub fn to_typst_with_cover(
     writer.header(paper, project, labels);
     writer.out.push_str(&aesthetic.preamble());
     writer.out.push('\n');
+    writer.abstract_next = aesthetic.look == Look::Academic;
+    if aesthetic.look == Look::Dither {
+        writer.dither(&highlight_of(paper));
+    }
     if cover {
         writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
     }
@@ -96,6 +125,8 @@ pub(crate) struct Writer<'a> {
     project: &'a Project,
     index: Index<'a>,
     diagram_svg: DiagramArt<'a>,
+    /// Whether the next paragraph, before any heading, is the abstract.
+    abstract_next: bool,
 }
 
 impl<'a> Writer<'a> {
@@ -114,6 +145,7 @@ impl<'a> Writer<'a> {
             project,
             index: Index::new(paper, project),
             diagram_svg,
+            abstract_next: false,
         }
     }
 
@@ -168,14 +200,13 @@ impl<'a> Writer<'a> {
         if !props.version.is_empty() {
             tags.push(string(&props.version));
         }
-        if !props.date.is_empty() {
-            tags.push(string(&props.date));
-        } else if !labels.date_pattern.is_empty() {
-            tags.push(format!(
-                "datetime.today().display({})",
-                string(&labels.date_pattern)
-            ));
-        }
+        let date = if props.date.is_empty() {
+            (!labels.date_pattern.is_empty())
+                .then(|| format!("datetime.today().display({})", string(&labels.date_pattern)))
+        } else {
+            Some(string(&props.date))
+        };
+        tags.extend(date.clone());
         if !labels.status.is_empty() {
             tags.push(string(&labels.status));
         }
@@ -192,11 +223,26 @@ impl<'a> Writer<'a> {
                 ),
             ),
             ("doc-numbered", props.numbering.to_string()),
+            ("doc-code", string(&props.code)),
+            ("doc-version", string(&props.version)),
+            ("doc-date", date.unwrap_or_else(|| string(""))),
+            ("doc-status", string(&labels.status)),
+            ("doc-highlight", string(&highlight_of(paper))),
+            ("doc-project", string(&project.author)),
+            ("doc-labels", look_labels(&labels.look, &labels.version)),
             ("doc-logo", self.logo(paper)),
         ];
         for (name, value) in lets {
             self.out.push_str(&format!("#let {name} = {value}\n"));
         }
+    }
+
+    /// Adds the Dither look's pictures: `text` as the cover figure and the strip that rules the headings.
+    fn dither(&mut self, text: &str) {
+        self.files
+            .push(("/dither/figure.png".into(), dither::figure_png(text)));
+        self.files
+            .push(("/dither/strip.png".into(), dither::strip_png()));
     }
 
     /// The cover's logo as a Typst image, or `none`.
@@ -215,6 +261,7 @@ impl<'a> Writer<'a> {
     fn block(&mut self, block: &Block) {
         let body = match &block.kind {
             BlockKind::Heading { level, text } => {
+                self.abstract_next = false;
                 let body = if text.text.is_empty() {
                     "#sym.zws".to_string()
                 } else {
@@ -227,6 +274,9 @@ impl<'a> Writer<'a> {
                 )
             }
             BlockKind::Paragraph { text } if text.text.is_empty() => "#par[#sym.zws]".to_string(),
+            BlockKind::Paragraph { text } if std::mem::take(&mut self.abstract_next) => {
+                format!("#abstract[{}]", self.rich(text))
+            }
             BlockKind::Paragraph { text } => self.rich(text),
             BlockKind::ListItem { .. } => return self.list(&[block]),
             BlockKind::Quote { text } => format!("#quote(block: true)[{}]", self.rich(text)),
@@ -348,6 +398,40 @@ impl<'a> Writer<'a> {
         );
         format!("{}{label}", figure(&path, width, &caption))
     }
+}
+
+/// The figure the cover leads with: the paper's own, else its code, else its name.
+fn highlight_of(paper: &Paper) -> String {
+    let props = &paper.props;
+    [&props.highlight, &props.code, &paper.name]
+        .into_iter()
+        .find(|text| !text.trim().is_empty())
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// The look's words as a Typst dictionary.
+fn look_labels(labels: &LookLabels, version: &str) -> String {
+    let words = [
+        ("version", &version.to_string()),
+        ("from", &labels.from),
+        ("to", &labels.to),
+        ("subject", &labels.subject),
+        ("date", &labels.date),
+        ("code", &labels.code),
+        ("author", &labels.author),
+        ("control", &labels.control),
+        ("state", &labels.state),
+        ("summary", &labels.summary),
+        ("logo", &labels.logo),
+        ("page", &labels.page),
+        ("of", &labels.of),
+    ];
+    let entries: Vec<String> = words
+        .iter()
+        .map(|(key, word)| format!("{key}: {}", string(word)))
+        .collect();
+    format!("({})", entries.join(", "))
 }
 
 /// What the footer of every page but the cover says: the code, version and status the paper gives, or the

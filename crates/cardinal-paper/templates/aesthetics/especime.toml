@@ -2,6 +2,8 @@
 # a large title over guide lines with its metadata in mono tags at the right edge.
 
 name = "Espécime"
+look = "specimen"
+accent = "#0a0a0a"
 
 [page]
 paper = "a4"

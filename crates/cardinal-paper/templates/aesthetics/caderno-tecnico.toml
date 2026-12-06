@@ -1,38 +1,40 @@
-# Caderno técnico: a notebook look: mono headings and a wide margin for notes.
+# Caderno técnico: a dotted grid, a margin column for entry data and square check boxes.
 
 name = "Caderno técnico"
+look = "notebook"
+accent = "#0a0a0a"
 
 [page]
 paper = "a4"
 # Millimetres.
-margin_top = 28.0
-margin_bottom = 24.0
-margin_left = 40.0
-margin_right = 20.0
+margin_top = 26.0
+margin_bottom = 22.0
+margin_left = 24.0
+margin_right = 24.0
 
 [fonts]
 body = "Inter"
-heading = "Fragment Mono"
-display = "Fragment Mono"
+heading = "Geist"
+display = "Geist"
 mono = "Fragment Mono"
 
 [scale]
 # Points, except leading, which is in em.
 body = 9.5
 small = 7.0
-h1 = 18.0
-h2 = 12.0
+h1 = 15.0
+h2 = 11.0
 h3 = 10.0
-title = 34.0
-number = 44.0
-leading = 0.74
+title = 28.0
+number = 52.0
+leading = 0.7
 
 [colors]
-ink = "#1e1b4b"
-muted = "#4b5563"
-faint = "#9ca3af"
-rule = "#c7d2fe"
-fill = "#eef2ff"
+ink = "#0a0a0a"
+muted = "#5c5c5c"
+faint = "#a8a8a8"
+rule = "#d9d9d9"
+fill = "#f4f4f4"
 paper = "#ffffff"
 dark_paper = "#0a0a0a"
 dark_ink = "#ededed"
@@ -44,8 +46,8 @@ hairline = 0.5
 
 [cover]
 # Guide lines drawn above and below the title.
-guides = 2
-tags = true
+guides = 0
+tags = false
 
 [running]
 header = true

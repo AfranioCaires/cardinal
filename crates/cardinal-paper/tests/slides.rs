@@ -115,6 +115,7 @@ fn labels() -> Labels {
         date_pattern: String::new(),
         version: String::new(),
         status: String::new(),
+        look: Default::default(),
         live: LiveLabels::default(),
     }
 }

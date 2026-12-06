@@ -1,12 +1,14 @@
-# Grade suíça: big grotesque numbers and titles on a strict grid.
+# Grade suíça: a big figure on black, black section bands and strict rules.
 
 name = "Grade suíça"
+look = "swiss"
+accent = "#3b6ff5"
 
 [page]
 paper = "a4"
 # Millimetres.
 margin_top = 26.0
-margin_bottom = 24.0
+margin_bottom = 22.0
 margin_left = 24.0
 margin_right = 24.0
 
@@ -20,19 +22,19 @@ mono = "Fragment Mono"
 # Points, except leading, which is in em.
 body = 10.0
 small = 7.5
-h1 = 30.0
-h2 = 15.0
+h1 = 22.0
+h2 = 13.0
 h3 = 11.0
 title = 56.0
-number = 64.0
-leading = 0.72
+number = 52.0
+leading = 0.7
 
 [colors]
 ink = "#0a0a0a"
-muted = "#525252"
+muted = "#5c5c5c"
 faint = "#a3a3a3"
 rule = "#e5e5e5"
-fill = "#f5f5f5"
+fill = "#f4f4f4"
 paper = "#ffffff"
 dark_paper = "#0a0a0a"
 dark_ink = "#ededed"
@@ -44,8 +46,8 @@ hairline = 0.75
 
 [cover]
 # Guide lines drawn above and below the title.
-guides = 4
-tags = true
+guides = 0
+tags = false
 
 [running]
 header = true

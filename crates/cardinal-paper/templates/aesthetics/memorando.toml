@@ -1,38 +1,40 @@
-# Memorando: a serif body under sans headings, for memos and letters.
+# Memorando: a serif body under a letterhead, with From and To lines in place of a cover.
 
 name = "Memorando"
+look = "memo"
+accent = "#0a0a0a"
 
 [page]
 paper = "a4"
 # Millimetres.
-margin_top = 25.0
-margin_bottom = 25.0
-margin_left = 25.0
-margin_right = 25.0
+margin_top = 22.0
+margin_bottom = 20.0
+margin_left = 24.0
+margin_right = 24.0
 
 [fonts]
 body = "Source Serif 4"
-heading = "Inter"
-display = "Inter"
-mono = "Fragment Mono"
+heading = "Source Serif 4"
+display = "Source Serif 4"
+mono = "Inter"
 
 [scale]
 # Points, except leading, which is in em.
-body = 10.5
-small = 8.0
-h1 = 18.0
-h2 = 12.0
-h3 = 10.5
-title = 28.0
-number = 40.0
-leading = 0.78
+body = 10.0
+small = 7.5
+h1 = 11.0
+h2 = 10.0
+h3 = 10.0
+title = 18.0
+number = 52.0
+leading = 0.7
 
 [colors]
-ink = "#1a1a1a"
-muted = "#4d4d4d"
-faint = "#999999"
-rule = "#d0d0d0"
-fill = "#f2f2f2"
+ink = "#0a0a0a"
+muted = "#5c5c5c"
+faint = "#a3a3a3"
+rule = "#cfcfcf"
+fill = "#f4f4f4"
 paper = "#ffffff"
 dark_paper = "#0a0a0a"
 dark_ink = "#ededed"
@@ -44,8 +46,8 @@ hairline = 0.5
 
 [cover]
 # Guide lines drawn above and below the title.
-guides = 1
-tags = true
+guides = 0
+tags = false
 
 [running]
 header = true

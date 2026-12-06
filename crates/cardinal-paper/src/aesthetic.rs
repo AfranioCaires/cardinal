@@ -45,10 +45,59 @@ const BUILTIN: &[(&str, &str)] = &[
     ),
 ];
 
+/// The page design an aesthetic draws: its cover, running elements, headings, tables and callouts. Each look has a
+/// Typst file in `looks/` that the shared style defers to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Look {
+    #[default]
+    Specimen,
+    Dither,
+    Academic,
+    Corporate,
+    Plain,
+    Memo,
+    Swiss,
+    Notebook,
+}
+
+impl Look {
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Specimen => "specimen",
+            Self::Dither => "dither",
+            Self::Academic => "academic",
+            Self::Corporate => "corporate",
+            Self::Plain => "plain",
+            Self::Memo => "memo",
+            Self::Swiss => "swiss",
+            Self::Notebook => "notebook",
+        }
+    }
+
+    fn source(self) -> &'static str {
+        match self {
+            Self::Specimen => include_str!("looks/specimen.typ"),
+            Self::Dither => include_str!("looks/dither.typ"),
+            Self::Academic => include_str!("looks/academic.typ"),
+            Self::Corporate => include_str!("looks/corporate.typ"),
+            Self::Plain => include_str!("looks/plain.typ"),
+            Self::Memo => include_str!("looks/memo.typ"),
+            Self::Swiss => include_str!("looks/swiss.typ"),
+            Self::Notebook => include_str!("looks/notebook.typ"),
+        }
+    }
+}
+
 /// Page, fonts, type scale, greys, rules, cover and running header and footer of a document.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Aesthetic {
     pub name: String,
+    #[serde(default)]
+    pub look: Look,
+    /// The accent colour of the look's small highlights, `#rrggbb`.
+    #[serde(default = "default_accent")]
+    pub accent: String,
     pub page: PageSetup,
     pub fonts: Fonts,
     pub scale: Scale,
@@ -56,6 +105,10 @@ pub struct Aesthetic {
     pub rules: Rules,
     pub cover: CoverSetup,
     pub running: Running,
+}
+
+fn default_accent() -> String {
+    "#0a0a0a".into()
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -164,7 +217,7 @@ impl Aesthetic {
         Ok(())
     }
 
-    fn color_list(&self) -> [(&'static str, &str); 9] {
+    fn color_list(&self) -> [(&'static str, &str); 10] {
         let colors = &self.colors;
         [
             ("ink", &colors.ink),
@@ -176,6 +229,7 @@ impl Aesthetic {
             ("dark-paper", &colors.dark_paper),
             ("dark-ink", &colors.dark_ink),
             ("dark-rule", &colors.dark_rule),
+            ("accent", &self.accent),
         ]
     }
 
@@ -225,7 +279,9 @@ impl Aesthetic {
         let _ = writeln!(out, "#let show-tags = {}", self.cover.tags);
         let _ = writeln!(out, "#let show-header = {}", self.running.header);
         let _ = writeln!(out, "#let show-footer = {}", self.running.footer);
+        let _ = writeln!(out, "#let look = {}", string(self.look.slug()));
         out.push_str(STYLE);
+        out.push_str(self.look.source());
         out
     }
 }
@@ -261,6 +317,30 @@ mod tests {
         let especime = Aesthetic::builtin("especime").unwrap().unwrap();
         assert_eq!(especime.page.paper, "a4");
         assert_eq!(especime.fonts.mono, "Fragment Mono");
+    }
+
+    #[test]
+    fn each_builtin_aesthetic_draws_its_own_look() {
+        let mut looks: Vec<Look> = Aesthetic::builtin_slugs()
+            .filter_map(Aesthetic::builtin)
+            .filter_map(Result::ok)
+            .map(|aesthetic| aesthetic.look)
+            .collect();
+        let count = looks.len();
+        looks.sort_by_key(|look| look.slug());
+        looks.dedup();
+        assert_eq!(count, 8);
+        assert_eq!(looks.len(), count);
+    }
+
+    #[test]
+    fn the_preamble_names_the_look_and_carries_its_rules() {
+        let preamble = Aesthetic::builtin("grade-suica")
+            .unwrap()
+            .unwrap()
+            .preamble();
+        assert!(preamble.contains("#let look = \"swiss\""));
+        assert!(preamble.contains("black section bands") || preamble.contains("#let cover"));
     }
 
     #[test]
