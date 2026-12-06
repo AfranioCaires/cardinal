@@ -256,7 +256,13 @@ pub(super) fn read(text: &str) -> Result<Diagram, Vec<ParseError>> {
         .into_iter()
         .map(|(_, from, to)| (from, to))
         .collect();
-    crate::flowchart::place::arrange(&mut diagram, &fresh, &pairs, false, Point::new(40.0, 40.0));
+    crate::flowchart::place::arrange(
+        &mut diagram,
+        &fresh,
+        &pairs,
+        cardinal_core::extra::FlowDirection::Right,
+        Point::new(40.0, 40.0),
+    );
     Ok(diagram)
 }
 

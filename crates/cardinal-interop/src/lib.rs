@@ -34,6 +34,8 @@
 
 /// C4 models as Mermaid C4 and Structurizr DSL.
 pub mod c4;
+/// Keeping what the user placed by hand when text that is read anew is applied again.
+mod carry;
 mod dbml;
 mod dictionary;
 pub mod dsl;
@@ -75,7 +77,8 @@ mod util;
 pub use dbml::dbml;
 pub use dictionary::{dictionary_html, dictionary_markdown};
 pub use eraser::{
-    eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as, EraserKind, EraserRead,
+    apply_eraser, eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as,
+    EraserKind, EraserRead,
 };
 pub use flowchart::{flowchart, mermaid_ids};
 pub use mermaid::mermaid;

@@ -57,14 +57,21 @@ pub(crate) fn read(header: &str, text: &str) -> Option<Result<Diagram, Vec<Parse
 }
 
 /// Merges Mermaid `text` whose keyword is `header` into `existing`, for the kinds read here; `None` for other keywords.
-/// Swimlanes keep the positions of the nodes that survive, as flowcharts do; the other kinds are read anew.
+/// Swimlanes merge as flowcharts do; the other kinds are read anew, and the elements that survive keep the places
+/// they had in `existing`, unless it lays itself out.
 pub(crate) fn apply(
     header: &str,
     text: &str,
     existing: &Diagram,
 ) -> Option<Result<Diagram, Vec<ParseError>>> {
     if header != "swimlane-beta" {
-        return read(header, text);
+        let read = read(header, text)?.map(|mut diagram| {
+            if !cardinal_layout::arranges_itself(existing) {
+                crate::carry::keep_positions(&mut diagram, existing);
+            }
+            diagram
+        });
+        return Some(read);
     }
     let applied = crate::flowchart::apply_flowchart(text, existing).map(|mut diagram| {
         diagram.extra.insert(keys::HEADER.into(), header.into());

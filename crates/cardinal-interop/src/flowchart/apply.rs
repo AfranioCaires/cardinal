@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use cardinal_core::extra::set_or_remove;
+use cardinal_core::extra::{set_or_remove, FlowDirection};
 use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Line, LineEnd, Marker, Point};
 
 use super::read::{self, Click, Flow, Node};
@@ -67,12 +67,13 @@ pub(crate) fn apply_flowchart(text: &str, existing: &Diagram) -> Result<Diagram,
         .map(|(e, _)| *e)
         .collect();
     edit::delete(&mut diagram, &gone);
-    // The layered layout puts sources first, so turning every pair around lays RL and BT out backwards.
-    let pairs: Vec<(ElementId, ElementId)> = match flow.direction.as_str() {
-        "RL" | "BT" => pairs.into_iter().map(|(from, to)| (to, from)).collect(),
-        _ => pairs,
-    };
-    place::arrange(&mut diagram, &fresh, &pairs, flow.vertical, origin);
+    place::arrange(
+        &mut diagram,
+        &fresh,
+        &pairs,
+        place::mermaid_direction(&flow.direction).unwrap_or(FlowDirection::Right),
+        origin,
+    );
     Ok(diagram)
 }
 

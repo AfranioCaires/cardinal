@@ -60,8 +60,6 @@ pub(super) struct Edge {
 #[derive(Debug, Default)]
 pub(super) struct Flow {
     pub(super) title: Option<String>,
-    /// `TD`, `TB` or `BT` rather than `LR` or `RL`.
-    pub(super) vertical: bool,
     /// The direction as written: `TB`, `BT`, `LR` or `RL`; empty when the header gives none.
     pub(super) direction: String,
     /// `classDef` statements by class name, in order.
@@ -229,7 +227,6 @@ fn heading(text: &str, flow: &mut Flow) -> Result<(), usize> {
         Some("BT" | "^") => "BT",
         Some(_) => return Err(text.find(char::is_whitespace).unwrap_or(0) + 1),
     };
-    flow.vertical = matches!(direction, "TB" | "BT");
     flow.direction = direction.to_string();
     Ok(())
 }

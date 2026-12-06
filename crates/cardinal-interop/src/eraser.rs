@@ -8,7 +8,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use cardinal_core::extra::{eraser as keys, set_or_remove};
+use cardinal_core::extra::{
+    eraser as keys, flow_direction, set_flow_direction, set_or_remove, FlowDirection,
+};
 use cardinal_core::{Color, Diagram, DiagramKind, Element, ElementId, Line};
 use cardinal_i18n::tr;
 
@@ -111,6 +113,21 @@ pub fn parse_eraser_as(text: &str, kind: EraserKind) -> Result<EraserRead, Vec<P
         EraserKind::Bpmn => bpmn::read(&mut context, &nodes),
     }
     Ok(context.finish())
+}
+
+/// Reads Eraser text anew and gives the elements that survive the places they had in `existing`, so re-applying the
+/// text keeps what the user moved; new elements are laid out below the drawing. Sequence diagrams are laid out by
+/// their order alone and are taken as read, as is text of another kind than `existing`.
+///
+/// # Errors
+///
+/// Fails only when the text holds no statement.
+pub fn apply_eraser(text: &str, existing: &Diagram) -> Result<EraserRead, Vec<ParseError>> {
+    let mut read = parse_eraser(text)?;
+    if read.diagram.kind == existing.kind && read.diagram.kind != DiagramKind::Sequence {
+        crate::carry::keep_positions(&mut read.diagram, existing);
+    }
+    Ok(read)
 }
 
 /// The kind of Eraser text: the one its first line names as `// <diagramType>`, else the one its statements point
@@ -399,11 +416,10 @@ impl Context {
         }
         match word.as_str() {
             "title" => self.diagram.name = lex::unquote(rest),
-            "direction" => {
-                self.diagram
-                    .extra
-                    .insert(keys::DIRECTION.into(), rest.to_string());
-            }
+            "direction" => match FlowDirection::parse(rest) {
+                Some(direction) => set_flow_direction(&mut self.diagram.extra, Some(direction)),
+                None => self.kept.push(node.text.clone()),
+            },
             _ if STYLES.iter().any(|(key, _)| *key == word) => {
                 self.kept.push(node.text.clone());
             }
@@ -636,8 +652,8 @@ fn preamble(diagram: &Diagram, kind: EraserKind) -> String {
     if !diagram.name.trim().is_empty() {
         out.push_str(&format!("title {}\n", diagram.name.replace('\n', " ")));
     }
-    if let Some(direction) = diagram.extra.get(keys::DIRECTION) {
-        out.push_str(&format!("direction {direction}\n"));
+    if let Some(direction) = flow_direction(&diagram.extra) {
+        out.push_str(&format!("direction {}\n", direction.word()));
     }
     for statement in diagram
         .extra

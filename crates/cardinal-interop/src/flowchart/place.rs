@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use cardinal_core::extra::FlowDirection;
 use cardinal_core::{layout, Diagram, ElementId, Point, Rect};
 use cardinal_layout::sugiyama::{self, Params};
 
@@ -10,13 +11,29 @@ const TITLE: f32 = 24.0;
 /// Gap between the existing drawing and the block of new elements.
 const GAP: f32 = 80.0;
 
-const PARAMS: Params = Params {
-    h_gap: 40.0,
-    v_gap: 60.0,
-    comp_gap: 60.0,
-    align_top: false,
-    horizontal: false,
-};
+/// The layered layout's parameters for a flow running in `direction`. The layout runs top to bottom and
+/// [`Placer::block`] turns it sideways itself, so only the reversal is passed on.
+fn params(direction: FlowDirection) -> Params {
+    Params {
+        h_gap: 40.0,
+        v_gap: 60.0,
+        comp_gap: 60.0,
+        align_top: false,
+        horizontal: false,
+        reversed: direction.is_reversed(),
+    }
+}
+
+/// The direction a Mermaid direction word names: `TB` (or `TD`), `BT`, `LR` or `RL`.
+pub(crate) fn mermaid_direction(word: &str) -> Option<FlowDirection> {
+    match word.trim() {
+        "TB" | "TD" => Some(FlowDirection::Down),
+        "BT" => Some(FlowDirection::Up),
+        "LR" => Some(FlowDirection::Right),
+        "RL" => Some(FlowDirection::Left),
+        _ => None,
+    }
+}
 
 /// Top-left corner for the new elements: below everything already in `diagram`.
 pub(crate) fn origin(diagram: &Diagram) -> Point {
@@ -25,17 +42,18 @@ pub(crate) fn origin(diagram: &Diagram) -> Point {
     })
 }
 
-/// Positions the `fresh` elements with the layered layout, following the text's direction.
+/// Positions the `fresh` elements with the layered layout, each edge running in `direction`.
 ///
 /// Fresh members of one container are laid out together and the container is sized around them;
-/// a new container is then laid out as one block among its siblings. Blocks at the top level go
-/// at `origin`; blocks inside an existing container go below its content and the container grows
-/// to hold them. Lines of fresh elements are reset to straight segments for the router.
+/// a new container is then laid out as one block among its siblings, an edge into or out of it
+/// counting as the container's own, so groups never overlap and their members stay inside. Blocks
+/// at the top level go at `origin`; blocks inside an existing container go below its content and
+/// the container grows to hold them. Lines of fresh elements are reset to straight segments for the router.
 pub(crate) fn arrange(
     diagram: &mut Diagram,
     fresh: &HashSet<ElementId>,
     pairs: &[(ElementId, ElementId)],
-    vertical: bool,
+    direction: FlowDirection,
     origin: Point,
 ) {
     if fresh.is_empty() {
@@ -48,7 +66,7 @@ pub(crate) fn arrange(
     let placer = Placer {
         kids: &kids,
         pairs,
-        vertical,
+        direction,
     };
     let mut roots: Vec<Option<ElementId>> = kids
         .keys()
@@ -103,7 +121,7 @@ pub(crate) fn straighten(diagram: &mut Diagram, moved: impl Fn(ElementId, Elemen
 struct Placer<'a> {
     kids: &'a HashMap<Option<ElementId>, Vec<ElementId>>,
     pairs: &'a [(ElementId, ElementId)],
-    vertical: bool,
+    direction: FlowDirection,
 }
 
 impl Placer<'_> {
@@ -131,7 +149,7 @@ impl Placer<'_> {
             .filter(|(a, b)| a != b)
             .map(|(a, b)| (index[&a], index[&b]))
             .collect();
-        let flip = |(w, h): (f32, f32)| [(h, w), (w, h)][self.vertical as usize];
+        let flip = |(w, h): (f32, f32)| [(h, w), (w, h)][self.direction.is_vertical() as usize];
         let sizes: Vec<(f32, f32)> = items
             .iter()
             .map(|id| {
@@ -140,7 +158,7 @@ impl Placer<'_> {
                     .map_or((0.0, 0.0), |e| flip((e.bounds.w, e.bounds.h)))
             })
             .collect();
-        let at = sugiyama::layout(&sizes, &edges, &PARAMS);
+        let at = sugiyama::layout(&sizes, &edges, &params(self.direction));
         let (mut w, mut h) = (0.0f32, 0.0f32);
         for (i, id) in items.iter().enumerate() {
             let (x, y) = flip((at[i].x, at[i].y));

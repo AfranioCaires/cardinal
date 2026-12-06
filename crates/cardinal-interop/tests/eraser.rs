@@ -12,7 +12,7 @@
 use cardinal_core::extra::{self, eraser as keys};
 use cardinal_core::{ConstraintKind, Diagram, DiagramKind, Element, ElementKind};
 use cardinal_interop::{
-    eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as, EraserKind,
+    apply_eraser, eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as, EraserKind,
 };
 
 fn fixture(name: &str) -> String {
@@ -308,8 +308,8 @@ fn a_cloud_architecture_diagram_round_trips() {
     let diagram = read.diagram;
     assert_eq!(diagram.name, "Checkout service");
     assert_eq!(
-        diagram.extra.get(keys::DIRECTION).map(String::as_str),
-        Some("down")
+        extra::flow_direction(&diagram.extra),
+        Some(extra::FlowDirection::Down)
     );
     assert_eq!(
         diagram.extra.get(keys::STATEMENTS).map(String::as_str),
@@ -773,4 +773,183 @@ fn a_block_left_open_is_closed_with_a_warning() {
 #[test]
 fn empty_text_is_an_error() {
     assert!(parse_eraser("// only a comment\n\n").is_err());
+}
+
+/// Reads `name` as `kind` with its `direction right` statement turned to `direction`.
+fn read_towards(name: &str, kind: EraserKind, direction: &str) -> Diagram {
+    let text = fixture(name).replace("direction right", &format!("direction {direction}"));
+    let read = parse_eraser_as(&text, kind).unwrap();
+    assert!(read.warnings.is_empty(), "{:?}", read.warnings);
+    read.diagram
+}
+
+#[test]
+fn direction_right_puts_the_source_left_of_its_target() {
+    let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
+    let (start, triage) = (named(&diagram, "Start"), named(&diagram, "Triage"));
+    assert!(
+        start.bounds.right() <= triage.bounds.x,
+        "{start:?} {triage:?}"
+    );
+}
+
+#[test]
+fn direction_left_puts_the_source_right_of_its_target() {
+    let diagram = read_towards("flowchart-triage.eraser", EraserKind::Flowchart, "left");
+    let (start, triage) = (named(&diagram, "Start"), named(&diagram, "Triage"));
+    assert!(
+        triage.bounds.right() <= start.bounds.x,
+        "{start:?} {triage:?}"
+    );
+}
+
+#[test]
+fn direction_down_puts_the_source_above_its_target() {
+    let diagram = read_towards("flowchart-triage.eraser", EraserKind::Flowchart, "down");
+    let (start, triage) = (named(&diagram, "Start"), named(&diagram, "Triage"));
+    assert!(
+        start.bounds.bottom() <= triage.bounds.y,
+        "{start:?} {triage:?}"
+    );
+}
+
+#[test]
+fn direction_up_puts_the_source_below_its_target() {
+    let diagram = read_towards("flowchart-triage.eraser", EraserKind::Flowchart, "up");
+    let (start, triage) = (named(&diagram, "Start"), named(&diagram, "Triage"));
+    assert!(
+        triage.bounds.bottom() <= start.bounds.y,
+        "{start:?} {triage:?}"
+    );
+    assert!(eraser(&diagram).contains("\ndirection up\n"));
+}
+
+#[test]
+fn a_direction_eraser_does_not_know_is_kept_as_written() {
+    let diagram = read_towards("flowchart-triage.eraser", EraserKind::Flowchart, "sideways");
+    assert_eq!(extra::flow_direction(&diagram.extra), None);
+    assert!(eraser(&diagram).contains("\ndirection sideways\n"));
+}
+
+#[test]
+fn a_groups_members_stay_inside_its_bounds() {
+    for direction in ["down", "right", "up", "left"] {
+        let text = fixture("cloud-checkout.eraser")
+            .replace("direction down", &format!("direction {direction}"));
+        let diagram = parse_eraser(&text).unwrap().diagram;
+        for element in diagram.elements.iter().filter(|e| e.line().is_none()) {
+            let Some(group) = element.owner.and_then(|o| diagram.get(o)) else {
+                continue;
+            };
+            assert_eq!(
+                group.bounds.union(&element.bounds),
+                group.bounds,
+                "{direction}: {} outside {}",
+                element.text,
+                group.text
+            );
+        }
+    }
+}
+
+#[test]
+fn groups_and_nodes_side_by_side_do_not_overlap() {
+    for direction in ["down", "right", "up", "left"] {
+        let text = fixture("cloud-checkout.eraser")
+            .replace("direction down", &format!("direction {direction}"));
+        let diagram = parse_eraser(&text).unwrap().diagram;
+        let shapes: Vec<&Element> = diagram
+            .elements
+            .iter()
+            .filter(|e| e.line().is_none())
+            .collect();
+        for (i, first) in shapes.iter().enumerate() {
+            for second in shapes.iter().skip(i + 1).filter(|s| s.owner == first.owner) {
+                assert!(
+                    !first.bounds.intersects(&second.bounds),
+                    "{direction}: {} overlaps {}",
+                    first.text,
+                    second.text
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn connections_between_groups_are_drawn_with_elbows() {
+    let diagram = read("cloud-checkout.eraser", EraserKind::CloudArchitecture);
+    let lines: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.line().is_some())
+        .collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert_eq!(
+            line.line().unwrap().path,
+            cardinal_core::LinePath::Orthogonal
+        );
+    }
+}
+
+#[test]
+fn bpmn_direction_left_runs_the_flow_right_to_left() {
+    let diagram = read_towards("bpmn-expense.eraser", EraserKind::Bpmn, "left");
+    let (start, fill) = (named(&diagram, "Start"), named(&diagram, "Fill report"));
+    assert!(fill.bounds.right() <= start.bounds.x, "{start:?} {fill:?}");
+}
+
+#[test]
+fn bpmn_direction_down_is_kept_with_lanes_laid_across() {
+    let diagram = read_towards("bpmn-expense.eraser", EraserKind::Bpmn, "down");
+    let (start, fill) = (named(&diagram, "Start"), named(&diagram, "Fill report"));
+    assert!(start.bounds.right() <= fill.bounds.x, "{start:?} {fill:?}");
+    assert!(eraser(&diagram).contains("\ndirection down\n"));
+}
+
+#[test]
+fn re_applying_text_keeps_a_moved_element_where_it_was() {
+    let text = fixture("cloud-checkout.eraser");
+    let mut diagram = parse_eraser(&text).unwrap().diagram;
+    let stripe = named(&diagram, "Stripe").id;
+    let moved = diagram.get(stripe).unwrap().bounds.translate(500.0, 300.0);
+    diagram.get_mut(stripe).unwrap().bounds = moved;
+    let applied = apply_eraser(&text, &diagram).unwrap().diagram;
+    assert_eq!(named(&applied, "Stripe").bounds, moved);
+    assert_eq!(
+        named(&applied, "Checkout").bounds,
+        named(&diagram, "Checkout").bounds
+    );
+}
+
+#[test]
+fn re_applying_text_places_a_new_element_below_the_drawing() {
+    let text = fixture("cloud-checkout.eraser");
+    let diagram = parse_eraser(&text).unwrap().diagram;
+    let drawing = diagram.extent().unwrap();
+    let applied = apply_eraser(&format!("{text}\nAudit log\n"), &diagram)
+        .unwrap()
+        .diagram;
+    assert!(named(&applied, "Audit log").bounds.y >= drawing.bottom());
+    assert_eq!(
+        named(&applied, "Stripe").bounds,
+        named(&diagram, "Stripe").bounds
+    );
+}
+
+#[test]
+fn a_new_member_of_a_moved_group_moves_with_it() {
+    let text = fixture("cloud-checkout.eraser");
+    let mut diagram = parse_eraser(&text).unwrap().diagram;
+    let subnet = named(&diagram, "Public Subnet").id;
+    cardinal_core::layout::move_elements(&mut diagram, &[subnet], 0.0, 400.0);
+    let grown = text.replace(
+        "    API Gateway [icon: aws-api-gateway]\n",
+        "    API Gateway [icon: aws-api-gateway]\n    WAF\n",
+    );
+    let applied = apply_eraser(&grown, &diagram).unwrap().diagram;
+    let (group, waf) = (named(&applied, "Public Subnet"), named(&applied, "WAF"));
+    assert_eq!(owner_text(&applied, waf), "Public Subnet");
+    assert_eq!(group.bounds.union(&waf.bounds), group.bounds);
 }

@@ -17,8 +17,6 @@ pub const SECTION_PROPS: &str = "eraser.section_props";
 pub const REVERSED: &str = "eraser.reversed";
 /// Relationship line extra without a foreign key: the two columns it joins, as `from to`.
 pub const COLUMNS: &str = "eraser.columns";
-/// Diagram extra: the `direction` statement's value.
-pub const DIRECTION: &str = "eraser.direction";
 /// Diagram extra: statements kept as written because the model has nothing to hold them, one per line.
 pub const STATEMENTS: &str = "eraser.statements";
 /// Diagram extra: the `legend` block, as written.

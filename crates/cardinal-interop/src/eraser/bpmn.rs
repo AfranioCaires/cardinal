@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use cardinal_core::extra::eraser as keys;
+use cardinal_core::extra::{eraser as keys, flow_direction, FlowDirection};
 use cardinal_core::{shapes, Diagram, DiagramKind, Element, ElementId, Rect};
 
 use super::lex::{self, Named, Node, Statement};
@@ -278,7 +278,7 @@ fn pool(
 
 /// Builds a BPMN diagram from the statements of an Eraser BPMN diagram: top-level blocks become pools, the blocks in
 /// them lanes, flow objects tasks, gateways and events (start, end or intermediate as the flow says), laid out in
-/// columns along the flow.
+/// columns along the flow, right to left when the text's direction is `left`.
 pub(super) fn read(context: &mut Context, nodes: &[Node]) {
     context.diagram.kind = DiagramKind::Bpmn;
     let mut top = Area {
@@ -318,8 +318,15 @@ pub(super) fn read(context: &mut Context, nodes: &[Node]) {
             };
         }
     }
-    let column = columns(&objects, &pairs);
+    let mut column = columns(&objects, &pairs);
     let count = column.values().copied().max().unwrap_or(0) + 1;
+    // Lanes are drawn across with their title band on the left, so only a flow along them can be shown: `down` and
+    // `up` stay in the diagram's extra and are laid out left to right.
+    if flow_direction(&diagram.extra) == Some(FlowDirection::Left) {
+        for at in column.values_mut() {
+            *at = count - 1 - *at;
+        }
+    }
     let width = 3.0 * BAND + count as f32 * COLUMN;
     let mut y = TOP;
     for area in &top.lanes {

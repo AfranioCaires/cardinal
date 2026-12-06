@@ -9,7 +9,7 @@
 
 use cardinal_core::extra::{self, mermaid as keys};
 use cardinal_core::{Diagram, DiagramKind, Element, ElementKind};
-use cardinal_interop::{mermaid, mermaid_header, parse_mermaid};
+use cardinal_interop::{apply_mermaid, mermaid, mermaid_header, parse_mermaid};
 
 fn fixture(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -595,4 +595,63 @@ fn swimlanes_are_written_back_as_swimlanes() {
 #[test]
 fn swimlane_fixtures_survive_a_round_trip() {
     SWIMLANE.iter().for_each(|name| round_trip(name));
+}
+
+/// The shape whose text has a line reading `line`.
+fn shape_with_line<'a>(diagram: &'a Diagram, line: &str) -> &'a Element {
+    diagram
+        .elements
+        .iter()
+        .find(|e| !e.kind.is_connector() && e.text.lines().any(|l| l == line))
+        .unwrap_or_else(|| panic!("no shape with {line:?}"))
+}
+
+#[test]
+fn requirement_direction_left_to_right_puts_the_source_left_of_its_target() {
+    let diagram = read("requirement-direction.mmd");
+    let (entity, requirement) = (
+        shape_with_line(&diagram, "test_entity"),
+        shape_with_line(&diagram, "test_req"),
+    );
+    assert!(entity.bounds.right() <= requirement.bounds.x);
+}
+
+#[test]
+fn requirement_direction_bottom_to_top_puts_the_source_below_its_target() {
+    let text = fixture("requirement-direction.mmd").replace("direction LR", "direction BT");
+    let diagram = parse_mermaid(&text).unwrap();
+    let (entity, requirement) = (
+        shape_with_line(&diagram, "test_entity"),
+        shape_with_line(&diagram, "test_req"),
+    );
+    assert!(requirement.bounds.bottom() <= entity.bounds.y);
+}
+
+#[test]
+fn re_applying_kanban_text_keeps_a_moved_card_where_it_was() {
+    let text = fixture("kanban.mmd");
+    let mut diagram = read("kanban.mmd");
+    let card = shape(&diagram, "Design grammar").id;
+    let moved = diagram.get(card).unwrap().bounds.translate(700.0, 40.0);
+    diagram.get_mut(card).unwrap().bounds = moved;
+    let applied = apply_mermaid(&text, &diagram).unwrap();
+    assert_eq!(shape(&applied, "Design grammar").bounds, moved);
+    assert_eq!(
+        shape(&applied, "define getData").bounds,
+        shape(&diagram, "define getData").bounds
+    );
+}
+
+#[test]
+fn re_applying_architecture_text_keeps_a_moved_service_and_places_a_new_one_below() {
+    let text = fixture("architecture.mmd");
+    let mut diagram = read("architecture.mmd");
+    let server = shape(&diagram, "Server").id;
+    cardinal_core::layout::move_elements(&mut diagram, &[server], 60.0, 90.0);
+    let moved = diagram.get(server).unwrap().bounds;
+    let drawing = diagram.extent().unwrap();
+    let grown = format!("{text}    service cache(database)[Cache]\n");
+    let applied = apply_mermaid(&grown, &diagram).unwrap();
+    assert_eq!(shape(&applied, "Server").bounds, moved);
+    assert!(shape(&applied, "Cache").bounds.y >= drawing.bottom());
 }

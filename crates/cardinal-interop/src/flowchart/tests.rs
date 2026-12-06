@@ -68,7 +68,7 @@ fn ids_are_slugged_and_unique() {
 fn reads_every_form_and_edge() {
     let text = "%% demo\ngraph TD;\n  a[Rect] --> b(Round)\n  b --- c([Stadium]) -.-> d[[Sub]]\n  d ==> e[(Db)] & f((Circle))\n  f <--> g(((Final)))\n  g -- go --> h{Choice}\n  h -. maybe .-> i{{Hex}}\n  i --o j>Flag]\n  j -->|\"say #quot;hi#quot;\"| k[/Trap\\]\n  subgraph s1 [Group one]\n    k --x l[\"two<br>lines\"]\n  end\n  classDef hot fill:#f00\n  class a hot\n  style b fill:#0f0\n";
     let flow = read::read(text).unwrap();
-    assert!(flow.vertical);
+    assert_eq!(flow.direction, "TB");
     let form = |id: &str| flow.nodes.iter().find(|n| n.id == id).unwrap();
     let glyph = |id: &str| FORMS[form(id).form].glyphs.first().copied();
     assert_eq!(glyph("a"), Some(Glyph::Rect));

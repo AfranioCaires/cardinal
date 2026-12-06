@@ -1,12 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use cardinal_core::extra::{mermaid as keys, set_or_remove};
+use cardinal_core::extra::{mermaid as keys, set_or_remove, FlowDirection};
 use cardinal_core::uml::{class_size, compartments, is_stereotype};
 use cardinal_core::{Diagram, DiagramKind, Element, ElementId, Point};
 use cardinal_i18n::tr;
 
 use super::{add, body, connect, is_word, lines, shape_of, unknown, Statement};
 use crate::dsl::ParseError;
+use crate::flowchart::place;
 use crate::util::mermaid_title;
 
 /// The keywords that open a requirement or an element block.
@@ -169,7 +170,18 @@ pub(super) fn read(text: &str) -> Result<Diagram, Vec<ParseError>> {
         .into_iter()
         .map(|(_, from, to)| (from, to))
         .collect();
-    crate::flowchart::place::arrange(&mut diagram, &fresh, &pairs, true, Point::new(40.0, 40.0));
+    let direction = diagram
+        .extra
+        .get(keys::DIRECTION)
+        .and_then(|word| place::mermaid_direction(word))
+        .unwrap_or(FlowDirection::Down);
+    place::arrange(
+        &mut diagram,
+        &fresh,
+        &pairs,
+        direction,
+        Point::new(40.0, 40.0),
+    );
     Ok(diagram)
 }
 

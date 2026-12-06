@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use cardinal_core::extra::{self, eraser as keys};
-use cardinal_core::{shapes, Diagram, DiagramKind, Element, ElementId, ElementKind, Point};
+use cardinal_core::extra::{self, eraser as keys, FlowDirection};
+use cardinal_core::{
+    shapes, Diagram, DiagramKind, Element, ElementId, ElementKind, LinePath, Point,
+};
 
 use super::lex::{self, Named, Node, Statement};
 use super::{
@@ -195,6 +197,10 @@ impl Reader<'_> {
                         element.text = connection.label.clone();
                         look.dress(element);
                     }
+                    if let Some(line) = self.context.diagram.get_mut(id).and_then(Element::line_mut)
+                    {
+                        line.path = LinePath::Orthogonal;
+                    }
                     self.pairs.push((from, to));
                 }
             }
@@ -232,17 +238,12 @@ pub(super) fn read(context: &mut Context, nodes: &[Node], kind: EraserKind) {
     reader.block(nodes, None);
     let pairs = reader.pairs;
     let diagram = &mut context.diagram;
-    let direction = diagram
-        .extra
-        .get(keys::DIRECTION)
-        .map(|d| d.to_ascii_lowercase());
-    let vertical = match direction.as_deref() {
-        Some("down" | "up") => true,
-        Some(_) => false,
-        None => kind == EraserKind::Flowchart,
-    };
+    let direction = extra::flow_direction(&diagram.extra).unwrap_or(match kind {
+        EraserKind::Flowchart => FlowDirection::Down,
+        _ => FlowDirection::Right,
+    });
     let fresh: HashSet<ElementId> = diagram.elements.iter().map(|e| e.id).collect();
-    crate::flowchart::place::arrange(diagram, &fresh, &pairs, vertical, Point::new(40.0, 40.0));
+    crate::flowchart::place::arrange(diagram, &fresh, &pairs, direction, Point::new(40.0, 40.0));
 }
 
 /// The Eraser shape of a flow chart node: the one kept from Eraser, else the one its shape draws.
