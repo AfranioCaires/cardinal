@@ -321,7 +321,13 @@ pub struct Settings {
     pub export: crate::panels::export::ExportPrefs,
     #[serde(default)]
     pub presenter: PresenterPrefs,
+    /// Ids of the icons placed last, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_icons: Vec<String>,
 }
+
+/// How many recent icons the icon browser keeps.
+pub const RECENT_ICONS: usize = 8;
 
 /// Autosave interval used until the user picks another.
 pub const DEFAULT_AUTOSAVE_SECS: u32 = 20;
@@ -411,6 +417,14 @@ impl Settings {
     pub fn space_dir(&self) -> Option<&Path> {
         self.space.as_deref()
     }
+    /// Moves the icon `id` to the front of the recent icons and saves.
+    pub fn push_recent_icon(&mut self, id: &str) {
+        self.recent_icons.retain(|recent| recent != id);
+        self.recent_icons.insert(0, id.to_string());
+        self.recent_icons.truncate(RECENT_ICONS);
+        self.save();
+    }
+
     /// Moves `path` to the front of the recent list (at most 12 entries) and saves. Does nothing on the web, where there are no paths to reopen.
     pub fn push_recent(&mut self, path: &Path, imported: bool, kind: cardinal_core::DiagramKind) {
         if cfg!(target_family = "wasm") {

@@ -1,84 +1,235 @@
-use cardinal_core::{edit, extra, shapes};
+use std::sync::Arc;
+
+use cardinal_core::{edit, extra, shapes, IconQuery, Point};
 use cardinal_i18n::tr;
 use gpui::{
-    div, img, prelude::*, px, App, Context, ImageSource, IntoElement, ObjectFit, SharedString,
-    Styled,
+    div, img, prelude::*, px, App, Context, Entity, ImageSource, IntoElement, ObjectFit, Render,
+    RenderImage, SharedString, Styled, WeakEntity, Window,
 };
 use gpui_component::input::Input;
-use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Sizable as _;
+use gpui_component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_component::{IndexPath, Selectable as _, Sizable as _};
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
-use crate::render::services::{ServiceIcon, ICONS};
+use crate::render::services::{self, ServiceIcon, ICONS};
+use crate::shell::start::parts::{empty, Illustration};
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// The sets the filter offers, after "all".
-const SETS: [&str; 4] = ["aws", "azure", "gcp", "brands"];
+/// The sets the filter offers after "all", as they are named in the manifest.
+pub const SETS: [&str; 6] = ["general", "aws", "azure", "gcp", "k8s", "brands"];
 /// Side of an icon's cell in the grid.
 const CELL: f32 = 46.0;
+/// Cells in a row of the grid.
+const COLUMNS: usize = 5;
 /// Side of the picture in a cell, drawn at twice its size for sharp high-density screens.
 const PICTURE: f32 = 30.0;
+/// Side of the picture that follows the pointer while an icon is dragged.
+const GHOST: f32 = 44.0;
 
-/// Whether `icon` matches the lowercase search `text`, by product name, category or id.
-fn matches(icon: &ServiceIcon, text: &str) -> bool {
-    text.is_empty()
-        || icon.label.to_lowercase().contains(text)
-        || icon.category.contains(text)
-        || icon.id.contains(text)
+/// The icon being dragged from the panel to the canvas.
+#[derive(Clone, Copy)]
+pub struct IconDrag(pub &'static ServiceIcon);
+
+/// What follows the pointer while an icon is dragged.
+struct IconGhost {
+    picture: Option<Arc<RenderImage>>,
+}
+
+impl Render for IconGhost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size(px(GHOST))
+            .children(self.picture.clone().map(|picture| {
+                img(ImageSource::Render(picture))
+                    .size(px(GHOST))
+                    .object_fit(ObjectFit::Contain)
+            }))
+    }
+}
+
+/// How many bundled icons answer `query`, per set of [`SETS`].
+pub fn set_counts(query: &IconQuery) -> [usize; SETS.len()] {
+    let mut counts = [0; SETS.len()];
+    for icon in ICONS
+        .iter()
+        .filter(|i| query.matches(i.label, i.category, i.id))
+    {
+        if let Some(i) = SETS.iter().position(|set| *set == icon.set) {
+            counts[i] += 1;
+        }
+    }
+    counts
+}
+
+/// The bundled icons that answer `query` in `set` (an index of [`SETS`] plus one; 0 for every set), in manifest order.
+pub fn found(query: &IconQuery, set: usize) -> Vec<&'static ServiceIcon> {
+    let set = set.checked_sub(1).and_then(|i| SETS.get(i));
+    ICONS
+        .iter()
+        .filter(|i| set.is_none_or(|s| i.set == *s))
+        .filter(|i| query.matches(i.label, i.category, i.id))
+        .collect()
+}
+
+/// Feeds the kit's list with the icons in rows. The workspace refreshes `rows` on every render.
+pub struct IconsDelegate {
+    workspace: WeakEntity<Workspace>,
+    rows: Vec<Vec<&'static ServiceIcon>>,
+}
+
+impl IconsDelegate {
+    pub fn new(workspace: WeakEntity<Workspace>) -> Self {
+        Self {
+            workspace,
+            rows: Vec::new(),
+        }
+    }
+}
+
+/// One cell of the grid: the icon's picture, which a click inserts and a drag carries to the canvas.
+fn cell(
+    icon: &'static ServiceIcon,
+    prefix: &str,
+    workspace: &WeakEntity<Workspace>,
+) -> impl IntoElement {
+    let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
+    let workspace = workspace.clone();
+    let id = SharedString::from(format!("{prefix}-{}", icon.id));
+    div()
+        .id(SharedString::from(format!("{id}-drag")))
+        .on_drag(IconDrag(icon), |drag, _, _, cx| {
+            let picture = icon_picture(drag.0.id, (GHOST * 2.0) as u32);
+            cx.new(|_| IconGhost { picture })
+        })
+        .child(
+            ui::plain_button(id)
+                .size(px(CELL))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .tooltip(icon.label)
+                .on_click(move |_, window, cx| {
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| this.insert_icon(icon, window, cx));
+                    }
+                })
+                .children(picture.map(|p| {
+                    img(ImageSource::Render(p))
+                        .size(px(PICTURE))
+                        .object_fit(ObjectFit::Contain)
+                })),
+        )
+}
+
+impl ListDelegate for IconsDelegate {
+    type Item = ListItem;
+
+    fn items_count(&self, _: usize, _: &App) -> usize {
+        self.rows.len()
+    }
+
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) -> Option<ListItem> {
+        let row = self.rows.get(ix.row)?;
+        Some(
+            ListItem::new(SharedString::from(format!("icon-row-{}", ix.row)))
+                .h(px(CELL + 2.0))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(2.0))
+                        .children(row.iter().map(|icon| cell(icon, "icon", &self.workspace))),
+                ),
+        )
+    }
+
+    fn set_selected_index(
+        &mut self,
+        _: Option<IndexPath>,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) {
+    }
 }
 
 impl Workspace {
-    /// The icons matching the search box and the chosen set, in manifest order.
-    fn shown_icons(&self, cx: &App) -> Vec<&'static ServiceIcon> {
-        let text = self
-            .panes
-            .icon_search
-            .read(cx)
-            .value()
-            .trim()
-            .to_lowercase();
-        let set = self.panes.icon_set.checked_sub(1).map(|i| SETS[i]);
-        ICONS
-            .iter()
-            .filter(|i| set.is_none_or(|s| i.set == s))
-            .filter(|i| matches(i, &text))
-            .collect()
+    /// The search of the icons panel.
+    fn icon_query(&self, cx: &App) -> IconQuery {
+        IconQuery::new(&self.panes.icon_search.read(cx).value())
     }
 
-    /// Adds `icon` to the middle of the canvas on the current layer, labelled with its product name, and selects it.
+    /// Adds `icon` to the canvas centered on `at` on the current layer, labelled with its product name, inside the
+    /// container that lies there, and opens its label for editing.
     ///
     /// In system design the service comes as the shape that plays its part, such as a bucket for S3, bound to it;
-    /// elsewhere as its bare icon. While the panel picks a service for a shape, the click binds that shape instead.
-    pub fn insert_icon(&mut self, icon: &'static ServiceIcon, cx: &mut Context<Self>) {
-        if let Some(id) = self.panes.icon_target.take() {
-            self.bind_service(id, icon, cx);
-            return;
-        }
+    /// elsewhere as its bare icon.
+    pub fn place_icon(
+        &mut self,
+        icon: &'static ServiceIcon,
+        at: Point,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let system = self.doc().is_some_and(|d| {
             crate::kinds::ui(d.diagram.kind).services == crate::kinds::Services::Shapes
         });
         let Some(def) = shapes::def(icon.shape(system)) else {
             return;
         };
-        let mid = self.to_diagram(self.canvas_bounds.get().center());
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer;
         let mut made = None;
         doc.edit(tr!("side.edit.insert_icon"), |diagram| {
-            let id = edit::create_shape(diagram, def, mid);
+            let id = edit::create_shape(diagram, def, at);
             if let Some(element) = diagram.get_mut(id) {
                 element.text = icon.label.to_string();
                 element.extra.insert(extra::ICON.into(), icon.id.into());
                 element.layer = layer;
             }
+            diagram.adopt(&[id]);
             made = Some(id);
         });
         doc.select(made.into_iter().collect());
+        self.settings.push_recent_icon(icon.id);
         self.inspector.invalidate();
+        if let Some(id) = made {
+            self.edit_text_of(id, window, cx);
+        }
         cx.notify();
+    }
+
+    /// Adds `icon` to the middle of the canvas; while the panel picks a service for a shape, binds that shape instead.
+    pub fn insert_icon(
+        &mut self,
+        icon: &'static ServiceIcon,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(id) = self.panes.icon_target.take() {
+            self.bind_service(id, icon, cx);
+            return;
+        }
+        let middle = self.to_diagram(self.canvas_bounds.get().center());
+        self.place_icon(icon, middle, window, cx);
+    }
+
+    /// Drops a dragged icon where the pointer is.
+    pub fn drop_icon(
+        &mut self,
+        icon: &'static ServiceIcon,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.to_diagram(window.mouse_position());
+        self.place_icon(icon, at, window, cx);
     }
 
     /// The note on top of the grid while the panel picks the service of a shape, naming it, with a way out.
@@ -122,83 +273,111 @@ impl Workspace {
         )
     }
 
-    /// The icons panel: a search box, the set filter and a grid of the matching icons; a click inserts one.
-    pub fn render_icons(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let shown = self.shown_icons(cx);
-        let me = cx.entity().downgrade();
-        let sets = [
-            tr!("side.icons_all"),
+    /// The chips that filter by set, each with how many icons it holds for the search.
+    fn icon_chips(&self, query: &IconQuery, cx: &mut Context<Self>) -> impl IntoElement {
+        let counts = set_counts(query);
+        let names = [
+            tr!("side.icons_general"),
             "AWS",
             "Azure",
             "GCP",
+            "Kubernetes",
             tr!("side.icons_brands"),
         ];
-        let filter = ui::segmented(
-            tokens,
-            "icon-set",
-            &sets,
-            self.panes.icon_set,
-            move |i, _, cx| {
-                // The workspace is gone when the update fails, and with it the control that was clicked.
-                me.update(cx, |this, cx| {
-                    this.panes.icon_set = i;
-                    cx.notify();
-                })
-                .ok();
-            },
-        );
-        let cells = shown.iter().map(|icon| {
-            let icon: &'static ServiceIcon = icon;
-            let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
-            ui::plain_button(SharedString::from(format!("icon-{}", icon.id)))
-                .size(px(CELL))
+        let all = (tr!("side.icons_all"), counts.iter().sum::<usize>());
+        let chips = std::iter::once(all)
+            .chain(names.into_iter().zip(counts))
+            .enumerate()
+            .map(|(i, (name, count))| {
+                let on = self.panes.icon_set == i;
+                ui::plain_button(SharedString::from(format!("icon-set-{i}")))
+                    .px(px(8.0))
+                    .py(px(3.0))
+                    .rounded(px(12.0))
+                    .text_size(px(11.5))
+                    .selected(on)
+                    .toggled(on)
+                    .child(SharedString::from(format!("{name} {count}")))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.panes.icon_set = i;
+                        cx.notify();
+                    }))
+            });
+        div().flex().flex_wrap().gap(px(4.0)).children(chips)
+    }
+
+    /// The icons placed last, as a row of cells.
+    fn recent_icons(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let icons: Vec<&'static ServiceIcon> = self
+            .settings
+            .recent_icons
+            .iter()
+            .filter_map(|id| services::find(id))
+            .collect();
+        if icons.is_empty() {
+            return None;
+        }
+        let workspace = cx.weak_entity();
+        Some(
+            div()
                 .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.0))
-                .tooltip(icon.label)
-                .on_click(cx.listener(move |this, _, _, cx| this.insert_icon(icon, cx)))
-                .children(picture.map(|p| {
-                    img(ImageSource::Render(p))
-                        .size(px(PICTURE))
-                        .object_fit(ObjectFit::Contain)
-                }))
+                .flex_col()
+                .child(ui::section_label(tokens, tr!("side.icons_recent")))
+                .child(
+                    div().flex().flex_wrap().gap(px(2.0)).children(
+                        icons
+                            .into_iter()
+                            .map(|icon| cell(icon, "recent", &workspace)),
+                    ),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The icons panel: a search box, the set filter, the recent icons and a grid of the matching icons; a click
+    /// inserts one and a drag carries it to the canvas.
+    pub fn render_icons(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let query = self.icon_query(cx);
+        let shown = found(&query, self.panes.icon_set);
+        let none = shown.is_empty();
+        let rows: Vec<Vec<&'static ServiceIcon>> =
+            shown.chunks(COLUMNS).map(<[_]>::to_vec).collect();
+        let list: Entity<ListState<IconsDelegate>> = self.panes.icon_list.clone();
+        list.update(cx, |state, cx| {
+            let delegate = state.delegate_mut();
+            delegate.rows = rows;
+            cx.notify();
         });
-        let grid = div().flex().flex_wrap().gap(px(2.0)).children(cells);
-        let empty = shown.is_empty();
+        let browsing = query.is_empty() && self.panes.icon_set == 0;
         div()
             .id("icons")
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(10.0))
+            .gap(px(8.0))
             .px(px(10.0))
             .pt(px(10.0))
-            .pb(px(16.0))
-            .overflow_y_scrollbar()
+            .pb(px(10.0))
             .child(Input::new(&self.panes.icon_search).small().prefix(ui::icon(
                 IconName::Search,
                 tokens.text_muted,
                 13.0,
             )))
-            .child(filter)
+            .child(self.icon_chips(&query, cx))
             .children(self.picking_banner(tokens, cx))
-            .child(grid)
-            .when(empty, |d| {
-                d.child(
-                    div()
-                        .px(px(4.0))
-                        .text_size(px(12.0))
-                        .text_color(tokens.text_muted)
-                        .child(tr!("side.icons_none")),
-                )
-            })
-            .child(
+            .children(browsing.then(|| self.recent_icons(tokens, cx)).flatten())
+            .child(if none {
+                empty(tokens, Illustration::NoResult, tr!("side.icons_none"), None)
+            } else {
                 div()
-                    .px(px(4.0))
-                    .text_size(px(11.5))
-                    .text_color(tokens.text_faint)
-                    .child(tr!("side.icons_hint")),
-            )
+                    .id("icons-grid")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .child(List::new(&list))
+                    .into_any_element()
+            })
     }
 }
+
+#[cfg(test)]
+mod tests;

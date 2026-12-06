@@ -111,6 +111,11 @@ impl Workspace {
             .overflow_hidden()
             .bg(sheet)
             .on_key_down(cx.listener(Self::key_down))
+            .on_drop(
+                cx.listener(|this, drag: &crate::panels::icons::IconDrag, window, cx| {
+                    this.drop_icon(drag.0, window, cx)
+                }),
+            )
             .on_action(cx.listener(
                 |this, _: &gpui_component::menu::ShowContextMenu, window, cx| {
                     let bounds = this.canvas_bounds.get();

@@ -396,7 +396,7 @@ impl Workspace {
         if let Some(header) = unsupported_mermaid(&text).filter(|_| kind == ImportKind::Mermaid) {
             self.report_unsupported(
                 Unsupported {
-                    kind: tr!("workspace.unsupported_mermaid", name = header).into(),
+                    kind: tr!("workspace.unsupported_mermaid", name = header),
                     name: stem,
                     text,
                 },
@@ -467,7 +467,7 @@ impl Workspace {
             .unwrap_or_default();
         self.report_unsupported(
             Unsupported {
-                kind: tr!("workspace.unsupported_file", name = name).into(),
+                kind: tr!("workspace.unsupported_file", name = name),
                 name: stem,
                 text: String::from_utf8_lossy(&bytes()).into_owned(),
             },

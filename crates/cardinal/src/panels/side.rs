@@ -389,8 +389,10 @@ pub struct Panes {
     pub text_draft: Option<crate::canvas::text_edit::TextDraft>,
     /// Search box of the icons panel.
     pub icon_search: gpui::Entity<gpui_component::input::InputState>,
-    /// The set the icons panel shows: 0 for all, then AWS, Azure, Google Cloud and brands.
+    /// The set the icons panel shows: 0 for all, then the sets of `panels::icons::SETS`.
     pub icon_set: usize,
+    /// The grid of icons, in rows.
+    pub icon_list: gpui::Entity<gpui_component::list::ListState<super::icons::IconsDelegate>>,
     /// The shape the icons panel picks a service for, instead of inserting a new one.
     pub icon_target: Option<cardinal_core::ElementId>,
     _subs: Vec<gpui::Subscription>,
@@ -492,6 +494,13 @@ impl Panes {
                 )
             })
         };
+        let icon_list = cx.new(|cx| {
+            gpui_component::list::ListState::new(
+                super::icons::IconsDelegate::new(workspace.clone()),
+                window,
+                cx,
+            )
+        });
         let recent = cx.new(|cx| {
             gpui_component::list::ListState::new(
                 crate::shell::start::RecentDelegate::new(workspace, Tokens::light()),
@@ -538,6 +547,7 @@ impl Panes {
             text_input,
             text_draft: None,
             icon_set: 0,
+            icon_list,
             icon_target: None,
             _subs: subs,
         }

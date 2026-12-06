@@ -46,12 +46,14 @@ pub mod edit;
 pub mod format;
 pub mod geom;
 pub mod history;
+/// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
+/// Searching service icons by meaning, in the interface's languages.
+pub mod icon_search;
 /// What each diagram kind means: its family, line presets, routing and how its trees branch.
 pub mod kinds;
 pub mod layout;
 /// Three-way merge of two versions of a project that share a base.
 pub mod merge;
-/// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 pub mod mind;
 pub mod model;
 /// Network diagrams: IPv4 addresses and blocks, and checking devices against the subnet of their zone.
@@ -84,4 +86,5 @@ pub mod uml;
 pub mod zoom;
 
 pub use geom::{Color, Point, Rect};
+pub use icon_search::IconQuery;
 pub use model::*;
