@@ -349,6 +349,10 @@ impl Workspace {
     /// Handles Escape by undoing the innermost open state: palette, review, gesture, pins, field focus, owner selection, tool, then selection.
     pub fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        if self.start.peek.is_some() {
+            self.close_peek(cx);
+            return;
+        }
         if self.palette.take().is_some() {
             self.canvas_focus.focus(window, cx);
             return;

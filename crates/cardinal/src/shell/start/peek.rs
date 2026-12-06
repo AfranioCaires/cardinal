@@ -140,6 +140,8 @@ impl Workspace {
             .border_1()
             .border_color(tokens.hairline)
             .shadow_md()
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
             .on_hover(
                 cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
             )
@@ -196,11 +198,20 @@ impl Workspace {
     }
 
     /// The key cap that names how the preview closes, drawn over a picture.
+    /// The button in the corner of a preview that closes it.
+    fn peek_close(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        div().absolute().top(px(4.0)).right(px(4.0)).child(
+            ui::icon_button(tokens, "peek-close", gpui_kit_assets::IconName::X, false)
+                .tooltip(tr!("start.preview.close"))
+                .on_click(cx.listener(|this, _, _, cx| this.close_peek(cx))),
+        )
+    }
+
     fn peek_key_cap(&self, tokens: &Tokens) -> impl IntoElement {
         div()
             .absolute()
             .top(px(8.0))
-            .right(px(8.0))
+            .right(px(40.0))
             .px(px(6.0))
             .h(px(20.0))
             .flex()
@@ -235,7 +246,8 @@ impl Workspace {
                     .border_color(tokens.hairline)
                     .overflow_hidden()
                     .child(cover(template, tokens))
-                    .child(self.peek_key_cap(tokens)),
+                    .child(self.peek_key_cap(tokens))
+                    .child(self.peek_close(tokens, cx)),
             )
             .child(self.peek_title(template.label()))
             .child(
@@ -293,7 +305,8 @@ impl Workspace {
                     .border_color(tokens.hairline)
                     .overflow_hidden()
                     .child(row.picture(tokens))
-                    .child(self.peek_key_cap(tokens)),
+                    .child(self.peek_key_cap(tokens))
+                    .child(self.peek_close(tokens, cx)),
             )
             .child(self.peek_title(row.name.clone()))
             .child(

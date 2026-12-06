@@ -62,6 +62,25 @@ fn a_template_preview_opens_over_the_examples_and_closes_again(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn escape_closes_a_preview(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.set_start_tab(StartTab::Examples, window, cx);
+            this.open_peek(
+                PeekKey::Example(Template::ALL[0]),
+                point(px(300.0), px(200.0)),
+                cx,
+            );
+        })
+    });
+    settle(cx);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+}
+
+#[gpui::test]
 fn using_a_document_template_from_its_preview_creates_the_document(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
     let slug = "documento-de-arquitetura";
