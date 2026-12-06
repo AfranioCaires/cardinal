@@ -325,7 +325,7 @@ impl Workspace {
                     ui::button(tokens, "primary", label, Kind::Primary)
                         .child(ui::kbd(
                             &Tokens {
-                                text_muted: tokens.on_accent,
+                                text_muted: tokens.on_primary,
                                 ..*tokens
                             },
                             "Ctrl ↵",
