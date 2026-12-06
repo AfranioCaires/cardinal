@@ -224,6 +224,8 @@ pub struct Workspace {
     /// The menu open on a link port, offering what can grow there.
     pub(crate) sprout_menu: Option<crate::canvas::sprout::SproutMenu>,
     pub confirm: Option<crate::panels::confirm::Confirm>,
+    /// Whether the appearance popover of the tool bar is open.
+    pub appearance_open: bool,
     /// The content no editor reads, while the dialog that says so is open.
     pub unsupported: Option<crate::panels::unsupported::Unsupported>,
     /// Focus anchor of the first-run setup, which takes over the window body.
@@ -517,6 +519,7 @@ impl Workspace {
             pins: Default::default(),
             sprout_menu: None,
             confirm: None,
+            appearance_open: false,
             unsupported: None,
             onboarding_focus: cx.focus_handle(),
             modals: Vec::new(),

@@ -3,6 +3,7 @@
 //!
 //! Everything here is a `render_*` method on [`crate::workspace::Workspace`] plus the small amount of state it needs (`app_menu`).
 //! The shell reads the workspace but performs actions by running a [`crate::commands::Cmd`], so menus, shortcuts and the palette share one code path.
+pub mod appearance;
 pub mod appmenu;
 /// Hosts the workspace's modal dialogs on the kit's dialog.
 pub mod modal;

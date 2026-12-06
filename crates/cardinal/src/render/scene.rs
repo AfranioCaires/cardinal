@@ -261,6 +261,7 @@ const DEFAULT_FAMILIES: [&str; 3] = ["Arial", "Dialog", "Helvetica"];
 /// Default line width of element outlines, in diagram units.
 pub const STROKE: f32 = 1.5;
 
+mod appearance;
 mod element;
 mod link;
 mod note;
@@ -716,9 +717,13 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
     let sketchy = diagram.sketched();
     let excalidraw = diagram.kind.spec().whiteboard;
     let rough = cardinal_core::extra::sketch_level(&diagram.extra).unwrap_or(1) as f32;
+    let preset = extra::style_preset(&diagram.extra);
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
         pen(&mut cx[from..], element, excalidraw);
+        if !element.kind.is_line() {
+            appearance::apply(cx, from, preset, paint.tokens);
+        }
         let frame = cardinal_core::shapes::is_frame(element);
         if sketchy && !frame && !extra::freehand(&element.extra) {
             sketch::roughen(cx, from, sketch::Look::of(element, rough));

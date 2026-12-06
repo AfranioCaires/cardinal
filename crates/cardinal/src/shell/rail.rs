@@ -199,6 +199,10 @@ impl Workspace {
                 );
             }
         }
+        if self.doc().is_some() {
+            out.push(rule().into_any_element());
+            out.push(self.appearance_picker(tokens, cx));
+        }
         out
     }
 

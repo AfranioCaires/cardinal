@@ -22,6 +22,61 @@ pub fn set_sketch_level(extra: &mut BTreeMap<String, String>, level: Option<u8>)
     };
 }
 
+/// Diagram extra: the [`StylePreset`] preset the whole diagram is drawn in.
+pub const STYLE_PRESET: &str = "style_preset";
+
+/// A preset that restyles how every shape of a diagram is drawn, without touching the colours the elements carry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StylePreset {
+    #[default]
+    Standard,
+    Pastel,
+    Bold,
+    Outline,
+    Shadow,
+    Watercolor,
+}
+
+impl StylePreset {
+    pub const ALL: [StylePreset; 6] = [
+        StylePreset::Standard,
+        StylePreset::Pastel,
+        StylePreset::Bold,
+        StylePreset::Outline,
+        StylePreset::Shadow,
+        StylePreset::Watercolor,
+    ];
+
+    /// The name the preset is stored under.
+    pub fn id(self) -> &'static str {
+        match self {
+            StylePreset::Standard => "standard",
+            StylePreset::Pastel => "pastel",
+            StylePreset::Bold => "bold",
+            StylePreset::Outline => "outline",
+            StylePreset::Shadow => "shadow",
+            StylePreset::Watercolor => "watercolor",
+        }
+    }
+}
+
+/// The preset a diagram is drawn in, from its [`STYLE_PRESET`] extra.
+pub fn style_preset(extra: &BTreeMap<String, String>) -> StylePreset {
+    let id = extra.get(STYLE_PRESET).map(String::as_str);
+    StylePreset::ALL
+        .into_iter()
+        .find(|preset| Some(preset.id()) == id)
+        .unwrap_or_default()
+}
+
+/// Draws the diagram in `preset`; the standard one removes the extra.
+pub fn set_style_preset(extra: &mut BTreeMap<String, String>, preset: StylePreset) {
+    match preset {
+        StylePreset::Standard => extra.remove(STYLE_PRESET),
+        other => extra.insert(STYLE_PRESET.into(), other.id().into()),
+    };
+}
+
 /// Diagram extra: the id of the page the diagram is, as draw.io names it; what links to the diagram point at.
 pub const PAGE_ID: &str = "drawio.page_id";
 
@@ -472,3 +527,27 @@ pub mod mermaid;
 
 /// Extras that keep what Eraser's diagram-as-code text says and the model cannot draw.
 pub mod eraser;
+
+#[cfg(test)]
+mod style_preset_tests {
+    use super::*;
+
+    #[test]
+    fn the_standard_preset_is_stored_as_no_extra() {
+        let mut extra = BTreeMap::new();
+        set_style_preset(&mut extra, StylePreset::Pastel);
+        assert_eq!(style_preset(&extra), StylePreset::Pastel);
+        set_style_preset(&mut extra, StylePreset::Standard);
+        assert!(extra.is_empty());
+        assert_eq!(style_preset(&extra), StylePreset::Standard);
+    }
+
+    #[test]
+    fn every_preset_survives_its_own_id() {
+        for preset in StylePreset::ALL {
+            let mut extra = BTreeMap::new();
+            set_style_preset(&mut extra, preset);
+            assert_eq!(style_preset(&extra), preset);
+        }
+    }
+}
