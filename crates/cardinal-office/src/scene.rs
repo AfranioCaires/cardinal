@@ -101,6 +101,103 @@ impl Scene {
     }
 }
 
+impl Scene {
+    /// [`Scene::of`] cut to `area`, a rectangle in diagram coordinates that becomes the page. Shapes that do not
+    /// overlap it are left out, with the connectors glued to them.
+    pub fn of_area(diagram: &Diagram, area: Rect) -> Scene {
+        let extent = layout::extent(diagram).unwrap_or_default();
+        let window = area.translate(MARGIN - extent.x, MARGIN - extent.y);
+        let full = Scene::of(diagram);
+        let nodes: Vec<Node> = full
+            .nodes
+            .into_iter()
+            .filter(|node| node.bounds.intersects(&window))
+            .collect();
+        let kept = |end: Option<u32>| end.is_none_or(|id| nodes.iter().any(|n| n.id == id));
+        let connectors: Vec<Connector> = full
+            .connectors
+            .into_iter()
+            .filter(|c| kept(c.from) && kept(c.to))
+            .filter(|c| Rect::around(&c.points).is_some_and(|r| r.intersects(&window)))
+            .collect();
+        Scene {
+            width: window.w,
+            height: window.h,
+            nodes,
+            connectors,
+        }
+        .transformed(-window.x, -window.y, 1.0)
+    }
+
+    /// The scene scaled to fit centred in `slot`, its shapes, text and lines scaled alike.
+    pub fn fitted(&self, slot: Rect) -> Scene {
+        let page = Rect::new(0.0, 0.0, self.width, self.height);
+        let target = cardinal_core::presentation::place::fit(page, slot);
+        let scale = if self.width > 0.0 {
+            target.w / self.width
+        } else {
+            1.0
+        };
+        let mut scene = self.transformed(target.x, target.y, scale);
+        scene.width = slot.right();
+        scene.height = slot.bottom();
+        scene
+    }
+
+    /// Every id raised by `offset`, so the scene can share a slide with other shapes numbered below it.
+    pub fn renumbered(&self, offset: u32) -> Scene {
+        let mut scene = self.clone();
+        for node in &mut scene.nodes {
+            node.id += offset;
+        }
+        for connector in &mut scene.connectors {
+            connector.id += offset;
+            connector.from = connector.from.map(|id| id + offset);
+            connector.to = connector.to.map(|id| id + offset);
+        }
+        scene
+    }
+
+    /// The highest id in use, 0 for an empty scene.
+    pub fn last_id(&self) -> u32 {
+        self.nodes
+            .iter()
+            .map(|n| n.id)
+            .chain(self.connectors.iter().map(|c| c.id))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Scaled by `scale` around the origin, then moved by `dx`, `dy`.
+    fn transformed(&self, dx: f32, dy: f32, scale: f32) -> Scene {
+        let point = |p: Point| Point::new(p.x * scale + dx, p.y * scale + dy);
+        let mut scene = self.clone();
+        scene.width *= scale;
+        scene.height *= scale;
+        for node in &mut scene.nodes {
+            let bounds = node.bounds;
+            node.bounds = Rect::new(
+                bounds.x * scale + dx,
+                bounds.y * scale + dy,
+                bounds.w * scale,
+                bounds.h * scale,
+            );
+            node.font.size *= scale;
+            if let Form::Rounded(radius) = node.form {
+                node.form = Form::Rounded(radius * scale);
+            }
+        }
+        for connector in &mut scene.connectors {
+            for at in &mut connector.points {
+                *at = point(*at);
+            }
+            connector.width *= scale;
+            connector.font.size *= scale;
+        }
+        scene
+    }
+}
+
 fn build(diagram: &Diagram) -> Scene {
     let extent = layout::extent(diagram).unwrap_or_default();
     let (dx, dy) = (MARGIN - extent.x, MARGIN - extent.y);

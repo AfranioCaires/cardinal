@@ -23,7 +23,9 @@ mod zip;
 mod tests;
 
 pub use docx::write as write_docx;
-pub use pptx::{write as write_pptx, write_slides as write_pptx_slides};
+pub use pptx::{
+    write as write_pptx, write_deck as write_pptx_deck, write_slides as write_pptx_slides,
+};
 pub use scene::Scene;
 pub use vsdx::{write as write_vsdx, write_page as write_vsdx_page};
 

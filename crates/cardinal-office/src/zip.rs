@@ -24,13 +24,13 @@ struct Written {
 /// Packs `entries` (name and content) into a ZIP archive, in order.
 ///
 /// OOXML wants `[Content_Types].xml` first, so callers list it first.
-pub fn pack(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub fn pack<Name: AsRef<str>>(entries: &[(Name, Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut written = Vec::with_capacity(entries.len());
     for (name, data) in entries {
         let deflated = compress_to_vec(data, LEVEL);
         let entry = Written {
-            name: (*name).to_string(),
+            name: name.as_ref().to_string(),
             crc: crc32(data),
             compressed: deflated.len() as u32,
             size: data.len() as u32,

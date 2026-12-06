@@ -1,4 +1,9 @@
-//! PowerPoint (`.pptx`): one slide per scene, with preset shapes and connectors glued to them.
+//! PowerPoint (`.pptx`): one slide per scene, with preset shapes and connectors glued to them, or a [`Deck`] of
+//! laid-out slides with text, pictures, notes and transitions.
+
+mod deck;
+
+pub use deck::{write_deck, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, TextBox, Transition};
 
 use cardinal_core::{Color, Diagram, Point, Rect};
 
@@ -256,6 +261,16 @@ fn slide_part(scene: &Scene, emu: Emu) -> Vec<u8> {
         ],
     );
     xml.start("p:cSld", &[]).start("p:spTree", &[]);
+    tree_group(&mut xml);
+    draw_scene(&mut xml, scene, emu);
+    xml.end().end();
+    xml.start("p:clrMapOvr", &[])
+        .empty("a:masterClrMapping", &[]);
+    xml.finish()
+}
+
+/// The properties of a slide's shape tree, which every `p:spTree` opens with.
+fn tree_group(xml: &mut Xml) {
     xml.start("p:nvGrpSpPr", &[]);
     xml.empty("p:cNvPr", &[("id", "1"), ("name", "")]);
     xml.empty("p:cNvGrpSpPr", &[]).empty("p:nvPr", &[]).end();
@@ -265,37 +280,25 @@ fn slide_part(scene: &Scene, emu: Emu) -> Vec<u8> {
     xml.empty("a:chOff", &[("x", "0"), ("y", "0")]);
     xml.empty("a:chExt", &[("cx", "0"), ("cy", "0")]);
     xml.end().end();
+}
+
+/// The shapes of `scene`, then its connectors with their labels, into an open `p:spTree`. Shape ids run from
+/// `slide_id(1)` to `slide_id(last_id(scene) + connectors)`.
+fn draw_scene(xml: &mut Xml, scene: &Scene, emu: Emu) {
     for node in &scene.nodes {
-        shape(&mut xml, node, slide_id(node.id), emu, false);
+        shape(xml, node, slide_id(node.id), emu, false);
     }
-    let last = scene
-        .nodes
-        .iter()
-        .map(|n| n.id)
-        .chain(scene.connectors.iter().map(|c| c.id))
-        .max()
-        .unwrap_or(0);
-    let mut label_ids = last + 1..;
+    let mut label_ids = scene.last_id() + 1..;
     for connector in &scene.connectors {
-        connection(&mut xml, scene, connector, emu);
+        connection(xml, scene, connector, emu);
         let Some(id) = label_ids
             .next()
             .filter(|_| !connector.label.trim().is_empty())
         else {
             continue;
         };
-        shape(
-            &mut xml,
-            &label_node(connector, id),
-            slide_id(id),
-            emu,
-            true,
-        );
+        shape(xml, &label_node(connector, id), slide_id(id), emu, true);
     }
-    xml.end().end();
-    xml.start("p:clrMapOvr", &[])
-        .empty("a:masterClrMapping", &[]);
-    xml.finish()
 }
 
 /// Scene ids start at 1 and the slide's own group takes id 1, so every shape moves up by one.
