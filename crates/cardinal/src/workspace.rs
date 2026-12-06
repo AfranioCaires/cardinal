@@ -157,6 +157,8 @@ pub struct Workspace {
     pub drag: Drag,
     pub(crate) guides: Vec<(cardinal_core::Point, cardinal_core::Point)>,
     pub focus_canvas_pending: bool,
+    /// Projects still to close after a close of several, each asked about in turn.
+    pub(crate) close_queue: Vec<u64>,
     /// Id of the document whose tab is being dragged, if any.
     pub tab_drag: Option<u64>,
     pub hover: Option<layout::Hit>,
@@ -315,6 +317,9 @@ impl Render for Workspace {
         if narrow && !self.narrow_folded {
             self.narrow_folded = true;
             self.settings.side_hidden = true;
+        }
+        if !self.close_queue.is_empty() {
+            self.close_queued(window, cx);
         }
         if self.focus_canvas_pending
             && self.app_menu.is_none()
@@ -505,6 +510,7 @@ impl Workspace {
             drag: Drag::None,
             guides: Vec::new(),
             focus_canvas_pending: true,
+            close_queue: Vec::new(),
             tab_drag: None,
             hover: None,
             hover_handle: None,
@@ -731,5 +737,53 @@ mod tests {
         assert!(show_onboarding(&settings));
         settings.onboarded = true;
         assert!(!show_onboarding(&settings));
+    }
+
+    #[gpui::test]
+    fn closing_the_others_keeps_the_active_project_and_closing_all_asks_about_unsaved_ones(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::commands::Cmd;
+        use crate::shell::modal::tests::{settle, window};
+        use cardinal_core::DiagramKind;
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                for _ in 0..3 {
+                    this.run_cmd(Cmd::New(DiagramKind::Flowchart), window, cx);
+                }
+            })
+        });
+        settle(cx);
+        let (count, active) = workspace.read_with(cx, |this, _| {
+            (this.docs.len(), this.doc().map(|doc| doc.id))
+        });
+        assert_eq!(count, 3);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.run_cmd(Cmd::CloseOthers, window, cx))
+        });
+        settle(cx);
+        let ids: Vec<u64> =
+            workspace.read_with(cx, |this, _| this.docs.iter().map(|d| d.id).collect());
+        assert_eq!(ids, active.into_iter().collect::<Vec<_>>());
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.run_cmd(Cmd::New(DiagramKind::Flowchart), window, cx);
+                for doc in &mut this.docs {
+                    doc.dirty = true;
+                }
+                this.run_cmd(Cmd::CloseAll, window, cx);
+            })
+        });
+        settle(cx);
+        let (count, asking) =
+            workspace.read_with(cx, |this, _| (this.docs.len(), this.any_modal_open()));
+        assert_eq!(count, 2);
+        assert!(asking);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.answer(Some(0), window, cx)));
+        settle(cx);
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.answer(Some(0), window, cx)));
+        settle(cx);
+        assert!(workspace.read_with(cx, |this, _| this.docs.is_empty()));
     }
 }

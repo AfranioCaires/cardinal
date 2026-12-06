@@ -33,6 +33,10 @@ pub enum Cmd {
     Save,
     SaveAs,
     Close,
+    /// Closes every project but the active one, asking about each with unsaved changes.
+    CloseOthers,
+    /// Closes every project, asking about each with unsaved changes.
+    CloseAll,
     Undo,
     Redo,
     Primary,
@@ -237,6 +241,11 @@ impl Workspace {
                     self.close_tab(i, window, cx)
                 }
             }
+            Cmd::CloseOthers => {
+                let keep = self.doc().map(|doc| doc.id);
+                self.close_tabs(|doc| Some(doc.id) != keep, window, cx)
+            }
+            Cmd::CloseAll => self.close_tabs(|_| true, window, cx),
             Cmd::Undo => self.undo(false, cx),
             Cmd::Redo => self.undo(true, cx),
             Cmd::Primary if self.review.is_some() => self.apply_review(cx),

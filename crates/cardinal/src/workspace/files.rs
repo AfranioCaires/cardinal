@@ -327,6 +327,7 @@ impl Workspace {
                     };
                     match choice {
                         0 => this.force_close(j, cx),
+                        1 => this.close_queue.clear(),
                         2 => {
                             this.active = Some(j);
                             this.save_then(false, cx, move |this, cx| {
@@ -343,6 +344,46 @@ impl Workspace {
             return;
         }
         self.force_close(i, cx);
+    }
+
+    /// Closes the projects `close` picks: those without unsaved changes at once, then the others one by one, each
+    /// asking first. Cancelling a question keeps the rest open.
+    pub fn close_tabs(
+        &mut self,
+        close: impl Fn(&crate::doc::Document) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let picked: Vec<(u64, bool)> = self
+            .docs
+            .iter()
+            .filter(|doc| close(doc))
+            .map(|doc| (doc.id, doc.dirty))
+            .collect();
+        for (id, _) in picked.iter().filter(|(_, dirty)| !dirty) {
+            if let Some(i) = self.docs.iter().position(|doc| doc.id == *id) {
+                self.force_close(i, cx);
+            }
+        }
+        self.close_queue = picked
+            .into_iter()
+            .filter(|(_, dirty)| *dirty)
+            .map(|(id, _)| id)
+            .rev()
+            .collect();
+        self.close_queued(window, cx);
+    }
+
+    /// Closes the next queued projects until one asks about its unsaved changes.
+    pub(crate) fn close_queued(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while !self.any_modal_open() {
+            let Some(id) = self.close_queue.pop() else {
+                return;
+            };
+            if let Some(i) = self.docs.iter().position(|doc| doc.id == id) {
+                self.close_tab(i, window, cx);
+            }
+        }
     }
 
     /// Closes tab `i` without asking and deletes its autosave.

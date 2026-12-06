@@ -114,6 +114,13 @@ impl Workspace {
             .collect();
         entries.push(Entry::Rule);
         entries.push(Entry::item(tr!("shell.project.close"), Cmd::Close));
+        if self.docs.len() > 1 {
+            entries.push(Entry::item(
+                tr!("shell.project.close_others"),
+                Cmd::CloseOthers,
+            ));
+        }
+        entries.push(Entry::item(tr!("shell.project.close_all"), Cmd::CloseAll));
         entries
     }
 
