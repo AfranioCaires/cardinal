@@ -22,15 +22,15 @@ use crate::markup::{runs_at, string, Writer};
 use crate::{live, Aesthetic, Labels, Markup};
 
 /// Points per pixel at 96 pixels to the inch.
-const POINTS: f32 = 0.75;
+pub const POINTS: f32 = 0.75;
 /// Type sizes on a slide, in points.
-const BODY: f32 = 20.0;
-const SMALL: f32 = 12.0;
-const HEADINGS: [f32; 3] = [32.0, 26.0, 22.0];
-const TITLE: f32 = 36.0;
-const LARGE_TITLE: f32 = 60.0;
+pub const BODY: f32 = 20.0;
+pub const SMALL: f32 = 12.0;
+pub const HEADINGS: [f32; 3] = [32.0, 26.0, 22.0];
+pub const TITLE: f32 = 36.0;
+pub const LARGE_TITLE: f32 = 60.0;
 /// Space between a large title and the guide line under it, in pixels.
-const RULE_GAP: f32 = 12.0;
+pub const RULE_GAP: f32 = 12.0;
 /// Block ids of slide `n` are moved up by `n × BLOCK_SPACE` so the blocks of every slide can share one paper.
 const BLOCK_SPACE: u32 = 10_000;
 

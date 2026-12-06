@@ -108,6 +108,16 @@ pub enum Cmd {
     AddModel(DiagramKind),
     /// Adds a blank paper to the project and opens it.
     AddPaper,
+    /// Adds a presentation with one title slide to the project and opens it.
+    AddPresentation,
+    /// Adds a slide of this layout after the one shown in the open presentation.
+    AddSlide(cardinal_core::presentation::SlideLayout),
+    /// Puts a copy of the slide shown right after it.
+    DuplicateSlide,
+    /// Removes the slide shown.
+    RemoveSlide,
+    /// Shows the open presentation from its first slide, or with `false` from the slide shown.
+    Present(bool),
     SwitchModel(cardinal_core::project::ModelId),
     RemoveModel,
     Organize,
@@ -187,6 +197,17 @@ impl Workspace {
             Cmd::Open => self.open_dialog(cx),
             Cmd::AddModel(k) => self.add_model(k, cx),
             Cmd::AddPaper => self.add_paper(cx),
+            Cmd::AddPresentation => self.add_presentation(cx),
+            Cmd::AddSlide(layout) => self.add_slide(layout, cx),
+            Cmd::DuplicateSlide => self.duplicate_slide(cx),
+            Cmd::RemoveSlide => self.remove_slide(cx),
+            Cmd::Present(from_start) => self.present(from_start, window, cx),
+            Cmd::ExportPdf if self.slides_open() => {
+                self.export_slides(crate::slides::SlidesFormat::Pdf, cx)
+            }
+            Cmd::ExportPowerPoint if self.slides_open() => {
+                self.export_slides(crate::slides::SlidesFormat::PowerPoint, cx)
+            }
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
             Cmd::OpenRecent(path) => self.open_path(&path, cx),
@@ -352,6 +373,7 @@ impl Workspace {
             Cmd::DuplicateItem(id) => self.duplicate_item(&id, cx),
             Cmd::RemoveItem(id) => self.remove_item(&id, window, cx),
             Cmd::ShowProject(doc) => self.show_project(doc, cx),
+            Cmd::Cancel if self.slides.show.is_some() => self.end_show(window, cx),
             Cmd::Cancel => self.cancel(window, cx),
             Cmd::Enter => {
                 if !self.add_mind_topic(true, window, cx) {

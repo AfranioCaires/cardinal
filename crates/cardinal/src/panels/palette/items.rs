@@ -183,7 +183,7 @@ impl Workspace {
         }
         if let Some(doc) = doc {
             for (id, kind, name) in doc.models() {
-                if id != doc.active_model || doc.active_paper.is_some() {
+                if &id != doc.open_item() {
                     add_noted(
                         &tr!("palette.go_to_model", name = name),
                         (crate::kinds::ui(kind).chip)(),
@@ -196,6 +196,15 @@ impl Workspace {
                     add_noted(
                         &tr!("palette.go_to_model", name = name),
                         tr!("shell.chip.paper"),
+                        Cmd::SwitchModel(id),
+                    );
+                }
+            }
+            for (id, name) in doc.presentations() {
+                if Some(&id) != doc.active_presentation.as_ref() {
+                    add_noted(
+                        &tr!("palette.go_to_model", name = name),
+                        tr!("shell.chip.presentation"),
                         Cmd::SwitchModel(id),
                     );
                 }
@@ -228,7 +237,18 @@ impl Workspace {
                 ),
                 Cmd::AddPaper,
             );
-            if doc.active_paper.is_some() {
+            add!(
+                &tr!(
+                    "palette.add_kind_to_project",
+                    kind = in_sentence(tr!("slides.kind"))
+                ),
+                Cmd::AddPresentation,
+            );
+            if doc.active_presentation.is_some() {
+                add!(tr!("slides.present.start"), Cmd::Present(true));
+                add!(tr!("slides.present.here"), Cmd::Present(false));
+                add!(tr!("slides.remove_presentation"), Cmd::RemoveModel);
+            } else if doc.active_paper.is_some() {
                 add!(tr!("palette.remove_paper"), Cmd::RemoveModel);
             } else if doc.models().len() > 1 {
                 add!(tr!("palette.remove_model"), Cmd::RemoveModel);

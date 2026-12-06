@@ -57,8 +57,8 @@ keymap! {
     Save => Cmd::Save, [("ctrl-s", "Workspace")];
     SaveAs => Cmd::SaveAs, [("ctrl-shift-s", "Workspace")];
     CloseTab => Cmd::Close, [("ctrl-w", "Workspace")];
-    Undo => Cmd::Undo, [("ctrl-z", "Canvas"), ("ctrl-z", "Paper")];
-    Redo => Cmd::Redo, [("ctrl-y", "Canvas"), ("ctrl-shift-z", "Canvas"), ("ctrl-y", "Paper"), ("ctrl-shift-z", "Paper")];
+    Undo => Cmd::Undo, [("ctrl-z", "Canvas"), ("ctrl-z", "Paper"), ("ctrl-z", "Slides")];
+    Redo => Cmd::Redo, [("ctrl-y", "Canvas"), ("ctrl-shift-z", "Canvas"), ("ctrl-y", "Paper"), ("ctrl-shift-z", "Paper"), ("ctrl-y", "Slides"), ("ctrl-shift-z", "Slides")];
     CopySel => Cmd::Copy, [("ctrl-c", "Canvas")];
     CutSel => Cmd::Cut, [("ctrl-x", "Canvas")];
     // Workspace-wide so a schema can be pasted on the start screen; text fields keep their own Ctrl+V (deeper contexts win).
@@ -85,6 +85,8 @@ keymap! {
     ToggleSidePanel => Cmd::SidePanel, [("ctrl-\\", "Workspace")];
     ToggleFloatingTools => Cmd::FloatingTools, [("ctrl-shift-b", "Workspace")];
     PrimaryAction => Cmd::Primary, [("ctrl-enter", "Workspace")];
+    PresentFromStart => Cmd::Present(true), [("f5", "Slides")];
+    PresentFromHere => Cmd::Present(false), [("shift-f5", "Slides")];
     ExportPng => Cmd::ExportPng, [("ctrl-e", "Workspace")];
     CopyImage => Cmd::CopyImage, [("ctrl-alt-c", "Canvas")];
     RotateRight => Cmd::Rotate(Some(90)), [("ctrl-r", "Canvas")];

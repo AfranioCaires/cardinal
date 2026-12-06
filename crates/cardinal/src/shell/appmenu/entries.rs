@@ -64,7 +64,17 @@ impl Workspace {
             entries.push(Entry::choice(&name, Cmd::SwitchModel(id), on));
         }
         entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
-        if doc.active_paper.is_none() {
+        entries.push(Entry::Rule);
+        entries.push(Entry::Heading(tr!("shell.items.presentations")));
+        for (id, name) in doc.presentations() {
+            let on = id == shown;
+            entries.push(Entry::choice(&name, Cmd::SwitchModel(id), on));
+        }
+        entries.push(Entry::item(
+            tr!("shell.items.new_presentation"),
+            Cmd::AddPresentation,
+        ));
+        if doc.open_item() == &doc.active_model {
             let active = doc.view.clone();
             entries.push(Entry::Rule);
             entries.push(Entry::Heading(tr!("shell.items.views")));
@@ -133,7 +143,39 @@ impl Workspace {
         );
         entries.push(Entry::Rule);
         entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
+        entries.push(Entry::item(
+            tr!("shell.items.new_presentation"),
+            Cmd::AddPresentation,
+        ));
         entries
+    }
+
+    /// The layouts a slide added from the filmstrip can take.
+    pub(super) fn slide_layout_entries(&self) -> Vec<Entry> {
+        let mut entries = vec![Entry::Heading(tr!("slides.new_layout"))];
+        entries.extend(
+            cardinal_core::presentation::SlideLayout::ALL
+                .into_iter()
+                .map(|layout| Entry::item(layout.label(), Cmd::AddSlide(layout))),
+        );
+        entries
+    }
+
+    /// What can be done to the slide shown from its thumbnail.
+    pub(super) fn slide_action_entries(&self) -> Vec<Entry> {
+        vec![
+            Entry::item(tr!("slides.duplicate"), Cmd::DuplicateSlide),
+            Entry::Rule,
+            Entry::item(tr!("slides.remove"), Cmd::RemoveSlide),
+        ]
+    }
+
+    /// Showing the open presentation.
+    pub(super) fn present_entries(&self) -> Vec<Entry> {
+        vec![
+            Entry::item(tr!("slides.present.start"), Cmd::Present(true)),
+            Entry::item(tr!("slides.present.here"), Cmd::Present(false)),
+        ]
     }
 
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
@@ -146,6 +188,9 @@ impl Workspace {
             Which::Projects => return self.projects_entries(),
             Which::ItemActions => return self.item_actions_entries(),
             Which::NewItem => return self.new_item_entries(),
+            Which::SlideLayouts => return self.slide_layout_entries(),
+            Which::SlideActions => return self.slide_action_entries(),
+            Which::Present => return self.present_entries(),
             Which::App => {}
         }
         let has_doc = self.doc().is_some();
@@ -231,13 +276,17 @@ impl Workspace {
             v.push(Entry::item(tr!("menu.insert_picture"), Cmd::InsertPicture));
             v.push(Entry::Sub {
                 label: tr!("menu.add_model"),
-                items: std::iter::once((tr!("paper.kind").to_string(), Cmd::AddPaper))
-                    .chain(
-                        DiagramKind::ALL
-                            .into_iter()
-                            .map(|k| (k.label().to_string(), Cmd::AddModel(k))),
-                    )
-                    .collect(),
+                items: [
+                    (tr!("paper.kind").to_string(), Cmd::AddPaper),
+                    (tr!("slides.kind").to_string(), Cmd::AddPresentation),
+                ]
+                .into_iter()
+                .chain(
+                    DiagramKind::ALL
+                        .into_iter()
+                        .map(|k| (k.label().to_string(), Cmd::AddModel(k))),
+                )
+                .collect(),
             });
         }
         v.push(Entry::Rule);

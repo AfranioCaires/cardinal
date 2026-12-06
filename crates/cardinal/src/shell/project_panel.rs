@@ -1,4 +1,4 @@
-//! The project panel: the diagrams of the open project with their views, then its documents.
+//! The project panel: the diagrams of the open project with their views, then its documents and presentations.
 //!
 //! It opens from the button at the top of the tool rail, over the canvas, and closes on a click outside or Escape.
 //! Pinned, it becomes a column beside the rail that pushes the canvas. The kit's tree owns the expansion state of
@@ -41,6 +41,7 @@ const REOPEN_GUARD_MS: u128 = 250;
 /// Keys of the two section labels, which sit in the tree as rows that do nothing.
 const DIAGRAMS_KEY: &str = "#diagrams";
 const DOCUMENTS_KEY: &str = "#documents";
+const PRESENTATIONS_KEY: &str = "#presentations";
 
 /// Key of the row of a view of model `model`.
 fn view_key(model: &ModelId, view: &str) -> String {
@@ -229,6 +230,24 @@ impl Workspace {
                 },
             );
         }
+        rows.insert(PRESENTATIONS_KEY.into(), Row::Section);
+        items.push(TreeItem::new(
+            PRESENTATIONS_KEY,
+            tr!("shell.items.presentations"),
+        ));
+        for (id, name) in doc.presentations() {
+            let changed = doc.item_changed(&id);
+            (&id.0, &name, changed).hash(&mut hasher);
+            items.push(TreeItem::new(id.0.clone(), name));
+            rows.insert(
+                id.0.clone(),
+                Row::Item {
+                    id,
+                    chip: tr!("shell.chip.presentation"),
+                    changed,
+                },
+            );
+        }
         open.0.hash(&mut hasher);
         doc.view.hash(&mut hasher);
         let mut keys: Vec<&String> = expanded.iter().collect();
@@ -251,12 +270,13 @@ impl Workspace {
             return rows;
         }
         self.panes.project.built = Some(built);
-        let selected = self
-            .doc()
-            .map(|doc| match (&doc.view, doc.active_paper.is_none()) {
-                (Some(view), true) => view_key(&doc.active_model, view),
-                _ => doc.open_item().0.clone(),
-            });
+        let selected =
+            self.doc().map(
+                |doc| match (&doc.view, doc.open_item() == &doc.active_model) {
+                    (Some(view), true) => view_key(&doc.active_model, view),
+                    _ => doc.open_item().0.clone(),
+                },
+            );
         self.panes.project.tree.update(cx, |state, cx| {
             state.set_items(items, cx);
             let at = selected.and_then(|key| state.index_of(&SharedString::from(key)));
@@ -297,7 +317,8 @@ impl Workspace {
             .or_else(|| {
                 doc.papers()
                     .into_iter()
-                    .find(|(paper, _)| paper == id)
+                    .chain(doc.presentations())
+                    .find(|(item, _)| item == id)
                     .map(|(_, name)| name)
             });
         let Some(name) = name else { return };
@@ -335,8 +356,20 @@ impl Workspace {
         }
         let item = rename.id;
         let Some(doc) = self.doc_mut() else { return };
-        let is_paper = doc.project_ref().paper(&item).is_some();
         let label = tr!("shell.project.rename");
+        if doc.project_ref().presentation(&item).is_some() {
+            if doc.open_item() == &item {
+                doc.edit_presentation(label, |presentation| presentation.name = name);
+                return;
+            }
+            doc.edit_project(|project| {
+                if let Some(presentation) = project.presentation_mut(&item) {
+                    presentation.name = name;
+                }
+            });
+            return;
+        }
+        let is_paper = doc.project_ref().paper(&item).is_some();
         match (is_paper, doc.open_item() == &item) {
             (true, true) => {
                 doc.edit_paper(label, |paper| paper.name = name);
@@ -359,12 +392,14 @@ impl Workspace {
     /// Adds a copy of item `id` and opens it.
     pub(crate) fn duplicate_item(&mut self, id: &ModelId, cx: &mut Context<Self>) {
         self.paper_commit(cx);
+        self.slides_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
         let name = doc
             .models()
             .into_iter()
             .map(|(model, _, name)| (model, name))
             .chain(doc.papers())
+            .chain(doc.presentations())
             .find(|(item, _)| item == id)
             .map(|(_, name)| name);
         let Some(name) = name else { return };

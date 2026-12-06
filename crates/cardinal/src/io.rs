@@ -82,6 +82,35 @@ pub enum ProjectPanel {
     Pinned,
 }
 
+/// Which screen the presenter view opens on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PresenterScreen {
+    /// The slides on the second screen, the presenter view on this one.
+    #[default]
+    Second,
+    Same,
+}
+
+/// How a presentation moves from one slide to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Camera {
+    /// The camera glides over 0.8 seconds.
+    #[default]
+    Smooth,
+    Cut,
+}
+
+/// How presentations are shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresenterPrefs {
+    #[serde(default)]
+    pub screen: PresenterScreen,
+    #[serde(default)]
+    pub camera: Camera,
+}
+
 /// When the interface may animate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -279,6 +308,8 @@ pub struct Settings {
     /// What the export dialog starts with.
     #[serde(default)]
     pub export: crate::panels::export::ExportPrefs,
+    #[serde(default)]
+    pub presenter: PresenterPrefs,
 }
 
 /// Autosave interval used until the user picks another.

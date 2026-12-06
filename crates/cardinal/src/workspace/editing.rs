@@ -89,6 +89,7 @@ impl Workspace {
     /// Undoes (or, with `redo`, redoes) one step and reports its label in the status bar.
     pub fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
         self.paper_commit(cx);
+        self.slides_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
         let undone = if redo { doc.redo() } else { doc.undo() };
         match undone {
@@ -273,6 +274,9 @@ impl Workspace {
             self.export_paper_pdf(cx);
             return;
         }
+        if self.slides_open() {
+            return;
+        }
         let Some(doc) = self.doc() else { return };
         match crate::kinds::ui(doc.diagram.kind).primary {
             Some(Primary::ToLogical) => self.open_review(cx),
@@ -283,7 +287,9 @@ impl Workspace {
 
     /// The name of the main action of the active diagram, as the title bar's button shows it.
     pub fn primary_label(&self) -> Option<&'static str> {
-        let doc = self.doc().filter(|_| !self.paper_is_open())?;
+        let doc = self
+            .doc()
+            .filter(|_| !self.paper_is_open() && !self.slides_open())?;
         Some(match crate::kinds::ui(doc.diagram.kind).primary? {
             Primary::ToLogical => tr!("shell.convert_logical"),
             Primary::Sql if self.shown_side() == crate::panels::side::Side::Sql => {

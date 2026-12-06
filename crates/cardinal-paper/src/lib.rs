@@ -12,7 +12,7 @@ mod links;
 mod live;
 mod markdown_out;
 mod markup;
-mod slides;
+pub mod slides;
 mod template;
 
 pub use aesthetic::Aesthetic;

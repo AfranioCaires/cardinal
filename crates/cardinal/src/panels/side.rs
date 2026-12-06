@@ -86,6 +86,9 @@ impl Workspace {
 
     /// The panels the rail offers for what the editor shows: a paper's, or those of the active diagram's kind.
     fn side_panels(&self) -> Vec<Side> {
+        if self.slides_open() {
+            return vec![Side::Inspector];
+        }
         if self.paper_is_open() {
             return Side::PAPER.to_vec();
         }
@@ -225,9 +228,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let panels = self.side_panels();
-        let paper = self.paper_is_open();
+        let slides = self.slides_open();
+        let paper = self.paper_is_open() || slides;
         let shown = self.shown_side();
-        let own_header = paper && shown != Side::Inspector;
+        let own_header = (paper && shown != Side::Inspector) || slides;
         let header = div()
             .h(px(if paper { 40.0 } else { 36.0 }))
             .flex_none()
@@ -297,6 +301,7 @@ impl Workspace {
                 )
             });
         let body = match shown {
+            Side::Inspector if slides => self.render_slides_inspector(tokens, window, cx),
             Side::Inspector if paper => self.render_paper_props(tokens, window, cx),
             Side::Text if paper => self.render_paper_markup(tokens, window, cx),
             Side::Comments if paper => self.render_paper_comments(tokens, window, cx),

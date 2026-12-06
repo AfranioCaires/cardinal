@@ -28,6 +28,7 @@ pub enum Page {
     Appearance,
     Accessibility,
     Editing,
+    Presentations,
     Files,
     Export,
     Shortcuts,
@@ -37,10 +38,11 @@ pub enum Page {
 }
 
 impl Page {
-    pub(crate) const ALL: [Page; 9] = [
+    pub(crate) const ALL: [Page; 10] = [
         Page::Appearance,
         Page::Accessibility,
         Page::Editing,
+        Page::Presentations,
         Page::Files,
         Page::Export,
         Page::Shortcuts,
@@ -54,6 +56,7 @@ impl Page {
             Page::Appearance => tr!("settings.page.appearance"),
             Page::Accessibility => tr!("settings.page.accessibility"),
             Page::Editing => tr!("settings.page.editing"),
+            Page::Presentations => tr!("settings.page.presentations"),
             Page::Files => tr!("settings.page.files"),
             Page::Export => tr!("settings.page.export"),
             Page::Shortcuts => tr!("settings.page.shortcuts"),
@@ -68,6 +71,7 @@ impl Page {
             Page::Appearance => IconName::Palette,
             Page::Accessibility => IconName::Accessibility,
             Page::Editing => IconName::SlidersHorizontal,
+            Page::Presentations => IconName::Presentation,
             Page::Files => IconName::Folder,
             Page::Export => IconName::Download,
             Page::Shortcuts => IconName::Keyboard,
@@ -179,6 +183,7 @@ impl Workspace {
             Page::Appearance => self.settings_appearance(tokens, &run, cx),
             Page::Accessibility => self.settings_accessibility(tokens, cx),
             Page::Editing => self.settings_editing(tokens, &run, cx),
+            Page::Presentations => self.settings_presentations(tokens, cx),
             Page::Files => self.settings_files(tokens, cx),
             Page::Export => self.settings_export(tokens, cx),
             Page::Shortcuts => self.settings_shortcuts(tokens, cx),

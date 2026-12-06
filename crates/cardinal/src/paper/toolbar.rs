@@ -114,7 +114,12 @@ fn rgba(color: Color) -> Rgba {
 }
 
 /// A square button of the toolbar showing `icon`; `on` washes it, with no border.
-fn tool(tokens: &Tokens, id: impl Into<gpui::ElementId>, icon: IconName, on: bool) -> Button {
+pub(crate) fn tool(
+    tokens: &Tokens,
+    id: impl Into<gpui::ElementId>,
+    icon: IconName,
+    on: bool,
+) -> Button {
     Button::new(id)
         .ghost()
         .small()
@@ -127,7 +132,12 @@ fn tool(tokens: &Tokens, id: impl Into<gpui::ElementId>, icon: IconName, on: boo
 }
 
 /// A menu button of the toolbar: `face` and a small chevron.
-fn dropdown(tokens: &Tokens, id: &'static str, name: &'static str, face: AnyElement) -> Button {
+pub(crate) fn dropdown(
+    tokens: &Tokens,
+    id: &'static str,
+    name: &'static str,
+    face: AnyElement,
+) -> Button {
     Button::new(id)
         .ghost()
         .small()
@@ -167,7 +177,7 @@ fn swatched(tokens: &Tokens, icon: IconName, color: Option<Rgba>) -> AnyElement 
 }
 
 /// A thin vertical rule between groups of the toolbar.
-fn divider(tokens: &Tokens) -> impl IntoElement {
+pub(crate) fn divider(tokens: &Tokens) -> impl IntoElement {
     div()
         .w(px(1.0))
         .h(px(16.0))

@@ -259,3 +259,44 @@ fn the_last_item_of_a_project_cannot_be_removed() {
     assert!(doc.remove_paper(&second));
     assert_eq!(doc.active_paper.as_ref(), Some(&only));
 }
+
+#[test]
+fn a_project_of_one_presentation_opens_it() {
+    let mut project = Project::new("Slides");
+    project.add_presentation("Proposta");
+    let doc = Document::from_project(1, project);
+    assert_eq!(
+        doc.presentation().map(|p| p.name.as_str()),
+        Some("Proposta")
+    );
+    assert!(doc.project_ref().models.is_empty());
+    assert_eq!(doc.title(), "Proposta");
+}
+
+#[test]
+fn presentation_edits_undo_in_their_own_history() {
+    use cardinal_core::presentation::{edit, SlideLayout};
+    let mut doc = opened();
+    let id = doc.add_presentation(Presentation::new(ModelId::default(), "p"));
+    assert_eq!(doc.open_item(), &id);
+    doc.edit_presentation("add", |p| edit::add_slide(p, 0, SlideLayout::Title));
+    assert!(doc.dirty);
+    assert!(doc.item_changed(&id));
+    assert_eq!(doc.undo().as_deref(), Some("add"));
+    assert_eq!(doc.presentation().map(|p| p.slides.len()), Some(0));
+    assert_eq!(doc.diagram.elements.len(), 2);
+}
+
+#[test]
+fn opening_a_paper_closes_the_presentation_and_back() {
+    let mut doc = opened();
+    let presentation = doc.add_presentation(Presentation::new(ModelId::default(), "p"));
+    let paper = doc.add_paper(Paper::new(ModelId::default(), "doc"));
+    assert!(doc.active_presentation.is_none());
+    assert!(doc.open_presentation(&presentation));
+    assert!(doc.active_paper.is_none());
+    assert!(doc.remove_presentation(&presentation));
+    assert!(doc.active_presentation.is_none());
+    assert_eq!(doc.open_item(), &doc.active_model.clone());
+    assert!(doc.project_ref().paper(&paper).is_some());
+}

@@ -100,6 +100,12 @@ pub enum Which {
     ItemActions,
     /// The kinds of diagram and the document that can be added to the active project.
     NewItem,
+    /// The layouts a new slide can take.
+    SlideLayouts,
+    /// Duplicate and remove of the slide shown.
+    SlideActions,
+    /// Showing the open presentation from the start or from the slide shown.
+    Present,
 }
 
 /// The menu that is open, and where.
@@ -245,7 +251,7 @@ fn fill(
 
 impl Workspace {
     /// Builds the menu `which` and shows it with its top left corner at `at`.
-    fn show_menu(
+    pub(crate) fn show_menu(
         &mut self,
         which: Which,
         at: gpui::Point<Pixels>,

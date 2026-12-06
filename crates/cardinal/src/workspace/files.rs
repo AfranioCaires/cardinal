@@ -50,6 +50,7 @@ impl Workspace {
         self.gallery_open = false;
         self.commit_text(cx);
         self.paper_commit(cx);
+        self.slides_commit(cx);
         self.sprout_menu = None;
         self.format_pop = None;
         self.export_dialog = None;

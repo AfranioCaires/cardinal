@@ -900,6 +900,72 @@ impl Workspace {
         ])
     }
 
+    pub(super) fn settings_presentations(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::io::{Camera, PresenterScreen};
+        let prefs = self.settings.presenter;
+        let workspace = cx.entity().downgrade();
+        let update = move |change: &dyn Fn(&mut crate::io::PresenterPrefs), cx: &mut App| {
+            if let Some(workspace) = workspace.upgrade() {
+                workspace.update(cx, |this, cx| {
+                    change(&mut this.settings.presenter);
+                    this.settings.save();
+                    cx.notify();
+                });
+            }
+        };
+        const SCREENS: [PresenterScreen; 2] = [PresenterScreen::Second, PresenterScreen::Same];
+        let screen_label = |screen: PresenterScreen| match screen {
+            PresenterScreen::Second => tr!("settings.presenter.second_screen"),
+            PresenterScreen::Same => tr!("settings.presenter.same_screen"),
+        };
+        let pick_screen = update.clone();
+        let screen = select(
+            tokens,
+            "settings-presenter-screen",
+            160.0,
+            screen_label(prefs.screen).into(),
+            SCREENS
+                .iter()
+                .map(|s| (SharedString::from(screen_label(*s)), *s == prefs.screen))
+                .collect(),
+            move |index, _, cx| {
+                if let Some(screen) = SCREENS.get(index).copied() {
+                    pick_screen(&|p| p.screen = screen, cx);
+                }
+            },
+        );
+        let camera = choice(
+            tokens,
+            "settings-presenter-camera",
+            170.0,
+            &[
+                tr!("settings.presenter.smooth"),
+                tr!("slides.transition.cut"),
+            ],
+            usize::from(prefs.camera == Camera::Cut),
+            move |index, _, cx| {
+                let camera = if index == 0 {
+                    Camera::Smooth
+                } else {
+                    Camera::Cut
+                };
+                update(&|p| p.camera = camera, cx);
+            },
+        );
+        page(vec![group(
+            tokens,
+            tr!("settings.presenter.title"),
+            vec![
+                row(tokens, tr!("settings.presenter.open_on"), None, screen),
+                row(tokens, tr!("settings.presenter.camera"), None, camera),
+            ],
+        )])
+    }
+
     pub(super) fn settings_language(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         page(vec![group(
             tokens,

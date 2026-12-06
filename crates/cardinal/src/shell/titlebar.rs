@@ -279,6 +279,63 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, _, cx| this.export_paper_pdf(cx))),
                         )
                     })
+                    .when(self.slides_open(), |d| {
+                        let workspace = cx.entity().downgrade();
+                        d.child(
+                            ui::button(
+                                tokens,
+                                "slides-export",
+                                tr!("paper.export.label"),
+                                Kind::Quiet,
+                            )
+                            .loading(self.slides_exporting())
+                            .dropdown_menu(move |menu, _, _| {
+                                [
+                                    (tr!("paper.export.pdf"), crate::slides::SlidesFormat::Pdf),
+                                    (
+                                        tr!("slides.export.powerpoint"),
+                                        crate::slides::SlidesFormat::PowerPoint,
+                                    ),
+                                ]
+                                .into_iter()
+                                .fold(
+                                    menu,
+                                    |menu, (label, format)| {
+                                        let workspace = workspace.clone();
+                                        menu.item(PopupMenuItem::new(label).on_click(
+                                            move |_, _, cx| {
+                                                if let Some(workspace) = workspace.upgrade() {
+                                                    workspace.update(cx, |this, cx| {
+                                                        this.export_slides(format, cx)
+                                                    });
+                                                }
+                                            },
+                                        ))
+                                    },
+                                )
+                            }),
+                        )
+                        .child(
+                            ui::button(
+                                tokens,
+                                "slides-present",
+                                tr!("slides.present.label"),
+                                Kind::Primary,
+                            )
+                            .icon(gpui_component::Icon::new(IconName::Play))
+                            .on_click(cx.listener(
+                                |this, event: &gpui::ClickEvent, window, cx| {
+                                    let at = gpui::point(event.position().x - px(160.0), px(38.0));
+                                    this.toggle_menu_at(
+                                        crate::shell::appmenu::Which::Present,
+                                        at,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                            )),
+                        )
+                    })
                     .when_some(primary, |d, label| {
                         d.child(
                             ui::button(tokens, "primary", label, Kind::Primary)
@@ -390,7 +447,9 @@ impl Workspace {
         let cell = self.item_x.clone();
         let name = doc
             .paper()
-            .map_or_else(|| doc.diagram.name.clone(), |paper| paper.name.clone());
+            .map(|paper| paper.name.clone())
+            .or_else(|| doc.presentation().map(|p| p.name.clone()))
+            .unwrap_or_else(|| doc.diagram.name.clone());
         ui::plain_button("item-button")
             .relative()
             .h(px(26.0))

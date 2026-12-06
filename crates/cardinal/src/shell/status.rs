@@ -21,6 +21,7 @@ impl Workspace {
     ) -> impl IntoElement {
         let doc = self.doc();
         let paper = doc.and_then(|d| d.paper());
+        let presentation = doc.and_then(|d| d.presentation());
         let mut left = div()
             .flex()
             .items_center()
@@ -33,9 +34,10 @@ impl Workspace {
                     .flex_none()
                     .whitespace_nowrap()
                     .text_color(tokens.text_muted)
-                    .child(SharedString::from(match paper {
-                        Some(_) => tr!("paper.kind").to_string(),
-                        None => doc.diagram.kind.label().to_string(),
+                    .child(SharedString::from(match (paper, presentation) {
+                        (Some(_), _) => tr!("paper.kind").to_string(),
+                        (_, Some(_)) => tr!("slides.kind").to_string(),
+                        _ => doc.diagram.kind.label().to_string(),
                     })),
             );
             if let Some(import_origin) = &doc.imported {
@@ -80,9 +82,12 @@ impl Workspace {
                 None if count > 1 => Some(tr!("shell.selected_n", n = count)),
                 None => None,
             };
-            let label = match paper {
-                Some(paper) => self.paper_selection_label(paper, cx),
-                None => label,
+            let label = match (paper, presentation) {
+                (Some(paper), _) => self.paper_selection_label(paper, cx),
+                (_, Some(_)) => self
+                    .slide_index()
+                    .map(|index| tr!("slides.slide_selected", n = index + 1)),
+                _ => label,
             };
             if let Some(label) = label {
                 left = left.child(
@@ -146,7 +151,33 @@ impl Workspace {
                 );
         }
         let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
-        if let Some(paper) = paper {
+        if let Some(presentation) = presentation {
+            let minutes =
+                cardinal_core::presentation::navigate::total_seconds(presentation).div_ceil(60);
+            right = right
+                .child(if doc.is_some_and(|d| d.dirty) {
+                    tr!("paper.unsaved")
+                } else {
+                    tr!("paper.saved")
+                })
+                .child(
+                    div()
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(format!(
+                            "{} · {}",
+                            tr_n!("slides.count", presentation.slides.len()),
+                            tr!("slides.minutes", n = minutes)
+                        ))),
+                )
+                .child(
+                    div()
+                        .font_family(theme::MONO_FONT)
+                        .child(SharedString::from(format!(
+                            "{:.0}%",
+                            self.stage_zoom() * 100.0
+                        ))),
+                );
+        } else if let Some(paper) = paper {
             let pages = self.current_layout().map_or(0, |l| l.pages.len());
             let page = (self.paper_current_page() + 1).min(pages.max(1));
             let zoom = self.paper.zoom;

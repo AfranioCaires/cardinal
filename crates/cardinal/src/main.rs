@@ -61,6 +61,8 @@ mod panels;
 mod paper;
 mod render;
 mod shell;
+/// The editor of presentations: the filmstrip, the slide written in place, its inspector and the show.
+mod slides;
 mod store;
 /// Ready-made diagrams to start from.
 mod templates;

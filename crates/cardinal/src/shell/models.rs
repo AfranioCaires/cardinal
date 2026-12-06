@@ -18,10 +18,19 @@ impl Workspace {
             .doc()
             .is_some_and(|d| d.project_ref().paper(id).is_some())
         {
+            self.slides_commit(cx);
             self.open_paper(id, cx);
             return;
         }
+        if self
+            .doc()
+            .is_some_and(|d| d.project_ref().presentation(id).is_some())
+        {
+            self.open_presentation(id, cx);
+            return;
+        }
         self.paper_commit(cx);
+        self.slides_commit(cx);
         if let Some(doc) = self.doc_mut() {
             if doc.switch_model(id) {
                 self.after_switch(cx);
@@ -46,6 +55,10 @@ impl Workspace {
     pub fn remove_active_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.paper_is_open() {
             self.remove_open_paper(window, cx);
+            return;
+        }
+        if self.slides_open() {
+            self.remove_open_presentation(window, cx);
             return;
         }
         let Some(doc) = self.doc() else { return };

@@ -6,12 +6,12 @@
 //! outgoing model's history, selection and viewport so each model keeps its own
 //! undo stack.
 //!
-//! A project may also hold papers (documents). Opening one sets [`Document::active_paper`]; the active model stays
-//! where it was underneath, so closing the paper returns to it. A project of papers only has a placeholder diagram
-//! that is not in the project.
+//! A project may also hold papers (documents) and presentations. Opening one sets [`Document::active_paper`] or
+//! [`Document::active_presentation`]; the active model stays where it was underneath, so closing it returns to the
+//! model. A project without models has a placeholder diagram that is not in the project.
 //!
 //! Every mutation must go through [`Document::edit`], [`Document::edit_coalesced`],
-//! [`Document::edit_paper`] or [`Document::edit_project`] so that history is recorded and `rev` advances;
+//! [`Document::edit_paper`], [`Document::edit_presentation`] or [`Document::edit_project`] so that history is recorded and `rev` advances;
 //! the autosave and the dirty marker depend on that counter.
 
 use std::collections::HashMap;
@@ -24,6 +24,7 @@ use cardinal_core::history::History;
 use cardinal_core::merge::Conflict;
 use cardinal_core::merge::{merge3, merge3_preferring, MergeError, Prefer};
 use cardinal_core::paper::Paper;
+use cardinal_core::presentation::Presentation;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
 
@@ -115,6 +116,10 @@ pub struct Document {
     pub active_paper: Option<ModelId>,
     /// Undo history of each paper edited since the document opened.
     paper_histories: HashMap<ModelId, History<Paper>>,
+    /// The presentation open in the editor in place of the active model, if any.
+    pub active_presentation: Option<ModelId>,
+    /// Undo history of each presentation edited since the document opened.
+    presentation_histories: HashMap<ModelId, History<Presentation>>,
 }
 
 impl Document {
@@ -123,22 +128,19 @@ impl Document {
         Self::from_project(id, Project::single(diagram))
     }
 
-    /// Creates a document from a project, activating its first model, or its first paper when it has no model.
+    /// Creates a document from a project, activating its first model, or its first paper or presentation when it
+    /// has no model.
     ///
     /// An empty project gets a blank conceptual model so there is always something open.
     pub fn from_project(id: u64, mut project: Project) -> Self {
-        if project.models.is_empty() && project.papers.is_empty() {
+        if item_count(&project) == 0 {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
         }
         let (active_model, diagram) = match project.models.first() {
             Some(first) => (first.id.clone(), first.diagram.clone()),
             None => (ModelId::default(), placeholder(&project)),
         };
-        let active_paper = project
-            .models
-            .is_empty()
-            .then(|| project.papers.first().map(|p| p.id.clone()))
-            .flatten();
+        let (active_paper, active_presentation) = fallback_item(&project);
         Self {
             id,
             base: project.clone(),
@@ -168,6 +170,8 @@ impl Document {
             parked: HashMap::new(),
             active_paper,
             paper_histories: HashMap::new(),
+            active_presentation,
+            presentation_histories: HashMap::new(),
         }
     }
 
@@ -246,9 +250,12 @@ impl Document {
             return false;
         }
         if *id == self.active_model {
-            return self.active_paper.take().is_some();
+            let paper = self.active_paper.take().is_some();
+            let presentation = self.active_presentation.take().is_some();
+            return paper || presentation;
         }
         self.active_paper = None;
+        self.active_presentation = None;
         let cur = self.active_model.clone();
         if let Some(model) = self.project.model_mut(&cur) {
             model.diagram =
@@ -317,6 +324,9 @@ impl Document {
         if let Some(paper) = self.project.paper(id) {
             return self.base.paper(id) != Some(paper);
         }
+        if let Some(presentation) = self.project.presentation(id) {
+            return self.base.presentation(id) != Some(presentation);
+        }
         let Some(saved) = self.base.model(id) else {
             return true;
         };
@@ -337,6 +347,12 @@ impl Document {
             self.add_paper(copy);
             return true;
         }
+        if let Some(presentation) = self.project.presentation(id) {
+            let mut copy = presentation.clone();
+            copy.name = name;
+            self.add_presentation(copy);
+            return true;
+        }
         let diagram = if *id == self.active_model {
             Some(self.diagram.clone())
         } else {
@@ -350,9 +366,12 @@ impl Document {
         true
     }
 
-    /// The model or paper the editor shows: comments and the side panels follow it.
+    /// The model, paper or presentation the editor shows: comments and the side panels follow it.
     pub fn open_item(&self) -> &ModelId {
-        self.active_paper.as_ref().unwrap_or(&self.active_model)
+        self.active_paper
+            .as_ref()
+            .or(self.active_presentation.as_ref())
+            .unwrap_or(&self.active_model)
     }
 
     /// Opens paper `id` in the editor. Returns `false` when it is unknown or already open.
@@ -361,6 +380,7 @@ impl Document {
             return false;
         }
         self.active_paper = Some(id.clone());
+        self.active_presentation = None;
         self.last_edit = None;
         true
     }
@@ -371,31 +391,140 @@ impl Document {
         paper.id = id.clone();
         self.project.papers.push(paper);
         self.active_paper = Some(id.clone());
+        self.active_presentation = None;
         self.touch();
         id
     }
 
     /// Removes paper `id` with its comments and history. Refuses, returning `false`, when it is the last thing in the
-    /// project. When it was open, the editor goes back to the active model, or to another paper in a project of
-    /// papers only.
+    /// project. When it was open, the editor goes back to the active model, or to another item in a project without
+    /// models.
     pub fn remove_paper(&mut self, id: &ModelId) -> bool {
-        if self.project.paper(id).is_none()
-            || self.project.models.len() + self.project.papers.len() < 2
-        {
+        if self.project.paper(id).is_none() || item_count(&self.project) < 2 {
             return false;
         }
         self.project.remove_paper(id);
         self.paper_histories.remove(id);
         if self.active_paper.as_ref() == Some(id) {
-            self.active_paper = self
-                .project
-                .models
-                .is_empty()
-                .then(|| self.project.papers.first().map(|p| p.id.clone()))
-                .flatten();
+            (self.active_paper, self.active_presentation) = fallback_item(&self.project);
         }
         self.touch();
         true
+    }
+
+    /// The presentations of the project as (id, name), in project order.
+    pub fn presentations(&self) -> Vec<(ModelId, String)> {
+        self.project
+            .presentations
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect()
+    }
+
+    /// The presentation open in the editor, if any.
+    pub fn presentation(&self) -> Option<&Presentation> {
+        self.project
+            .presentation(self.active_presentation.as_ref()?)
+    }
+
+    /// Opens presentation `id` in the editor. Returns `false` when it is unknown or already open.
+    pub fn open_presentation(&mut self, id: &ModelId) -> bool {
+        if self.project.presentation(id).is_none() || self.active_presentation.as_ref() == Some(id)
+        {
+            return false;
+        }
+        self.active_presentation = Some(id.clone());
+        self.active_paper = None;
+        self.last_edit = None;
+        true
+    }
+
+    /// Adds `presentation` to the project under a fresh id, opens it and returns the id.
+    pub fn add_presentation(&mut self, mut presentation: Presentation) -> ModelId {
+        let id = self.project.next_model_id();
+        presentation.id = id.clone();
+        self.project.presentations.push(presentation);
+        self.active_presentation = Some(id.clone());
+        self.active_paper = None;
+        self.touch();
+        id
+    }
+
+    /// Removes presentation `id` with its comments and history. Refuses, returning `false`, when it is the last
+    /// thing in the project. When it was open, the editor goes back to the active model, or to another item in a
+    /// project without models.
+    pub fn remove_presentation(&mut self, id: &ModelId) -> bool {
+        if self.project.presentation(id).is_none() || item_count(&self.project) < 2 {
+            return false;
+        }
+        self.project.remove_presentation(id);
+        self.presentation_histories.remove(id);
+        if self.active_presentation.as_ref() == Some(id) {
+            (self.active_paper, self.active_presentation) = fallback_item(&self.project);
+        }
+        self.touch();
+        true
+    }
+
+    /// Records `label` as an undo step of the open presentation, applies `change` to it and marks the document
+    /// changed. Returns what `change` returned, or `None` when no presentation is open or the document is read-only.
+    pub fn edit_presentation<R>(
+        &mut self,
+        label: &str,
+        change: impl FnOnce(&mut Presentation) -> R,
+    ) -> Option<R> {
+        let before = self.presentation()?.clone();
+        let result = self.presentation_live(change)?;
+        self.record_presentation(label, before);
+        Some(result)
+    }
+
+    /// Applies `change` to the open presentation without an undo step, for typing whose step
+    /// [`Document::record_presentation`] takes once the text is left.
+    pub fn presentation_live<R>(
+        &mut self,
+        change: impl FnOnce(&mut Presentation) -> R,
+    ) -> Option<R> {
+        if self.read_only {
+            return None;
+        }
+        let id = self.active_presentation.clone()?;
+        let result = change(self.project.presentation_mut(&id)?);
+        self.touch();
+        self.last_edit = None;
+        Some(result)
+    }
+
+    /// Records `before`, the open presentation as it was before edits made with [`Document::presentation_live`],
+    /// as one undo step named `label`. Does nothing when the presentation did not change.
+    pub fn record_presentation(&mut self, label: &str, before: Presentation) {
+        let Some(id) = self.active_presentation.clone() else {
+            return;
+        };
+        if self.project.presentation(&id) == Some(&before) {
+            return;
+        }
+        self.presentation_histories
+            .entry(id)
+            .or_insert_with(|| History::new(UNDO_DEPTH))
+            .record_owned(label, before);
+    }
+
+    /// Undoes (or, with `redo`, redoes) one step of the open presentation and returns its label.
+    fn presentation_history(&mut self, redo: bool) -> Option<String> {
+        let id = self.active_presentation.clone()?;
+        let history = self.presentation_histories.get_mut(&id)?;
+        let presentation = self.project.presentation_mut(&id)?;
+        let label = if redo {
+            history.redo(presentation)
+        } else {
+            history.undo(presentation)
+        };
+        if label.is_some() {
+            self.touch();
+            self.last_edit = None;
+        }
+        label
     }
 
     /// Records `label` as an undo step of the open paper, applies `change` to it and marks the document changed.
@@ -566,10 +695,11 @@ impl Document {
     }
 
     fn replace_content(&mut self, label: &str, mut project: Project, dirty: bool) {
-        if project.models.is_empty() && project.papers.is_empty() {
+        if item_count(&project) == 0 {
             project.add_model(Diagram::new(DiagramKind::Conceptual, project.name.clone()));
         }
         self.paper_histories.clear();
+        self.presentation_histories.clear();
         if self
             .active_paper
             .as_ref()
@@ -577,8 +707,18 @@ impl Document {
         {
             self.active_paper = None;
         }
-        if project.models.is_empty() && self.active_paper.is_none() {
-            self.active_paper = project.papers.first().map(|p| p.id.clone());
+        if self
+            .active_presentation
+            .as_ref()
+            .is_some_and(|id| project.presentation(id).is_none())
+        {
+            self.active_presentation = None;
+        }
+        if project.models.is_empty()
+            && self.active_paper.is_none()
+            && self.active_presentation.is_none()
+        {
+            (self.active_paper, self.active_presentation) = fallback_item(&project);
         }
         self.parked.retain(|id, _| project.model(id).is_some());
         for parked in self.parked.values_mut() {
@@ -646,8 +786,12 @@ impl Document {
                     .project
                     .papers
                     .first()
-                    .map_or_else(|| self.project.name.clone(), |p| p.name.clone()),
-                1 if self.project.papers.is_empty() => self.diagram.name.clone(),
+                    .map(|p| p.name.clone())
+                    .or_else(|| self.project.presentations.first().map(|p| p.name.clone()))
+                    .unwrap_or_else(|| self.project.name.clone()),
+                1 if self.project.papers.is_empty() && self.project.presentations.is_empty() => {
+                    self.diagram.name.clone()
+                }
                 _ => self.project.name.clone(),
             })
     }
@@ -714,6 +858,9 @@ impl Document {
         if self.active_paper.is_some() {
             return self.paper_history(false);
         }
+        if self.active_presentation.is_some() {
+            return self.presentation_history(false);
+        }
         let label = self.history.undo(&mut self.diagram);
         if label.is_some() {
             self.after_history();
@@ -725,6 +872,9 @@ impl Document {
     pub fn redo(&mut self) -> Option<String> {
         if self.active_paper.is_some() {
             return self.paper_history(true);
+        }
+        if self.active_presentation.is_some() {
+            return self.presentation_history(true);
         }
         let label = self.history.redo(&mut self.diagram);
         if label.is_some() {
@@ -756,7 +906,24 @@ impl Document {
     }
 }
 
-/// The diagram a project of papers only keeps active: blank, named after the project, and not part of it.
+/// How many models, papers and presentations `project` holds.
+fn item_count(project: &Project) -> usize {
+    project.models.len() + project.papers.len() + project.presentations.len()
+}
+
+/// The paper or presentation a project without models opens on: its first paper, else its first presentation.
+/// Nothing when it has a model, which the editor shows instead.
+fn fallback_item(project: &Project) -> (Option<ModelId>, Option<ModelId>) {
+    if !project.models.is_empty() {
+        return (None, None);
+    }
+    match project.papers.first() {
+        Some(paper) => (Some(paper.id.clone()), None),
+        None => (None, project.presentations.first().map(|p| p.id.clone())),
+    }
+}
+
+/// The diagram a project without models keeps active: blank, named after the project, and not part of it.
 fn placeholder(project: &Project) -> Diagram {
     Diagram::new(DiagramKind::Conceptual, project.name.clone())
 }

@@ -265,6 +265,8 @@ pub struct Workspace {
     pub panes: crate::panels::side::Panes,
     /// The paper editor's text box, layout and menus.
     pub paper: crate::paper::PaperState,
+    /// The slide editor's selection, text boxes and the show.
+    pub slides: crate::slides::SlidesState,
     /// Number of autosaved documents found at startup and not yet recovered.
     pub recovered: usize,
     /// What the start screen shows: the destination, its filters, its search box and the open preview.
@@ -310,6 +312,8 @@ impl Render for Workspace {
             self.focus_canvas_pending = false;
             if self.paper_is_open() {
                 self.paper.focus.focus(window, cx);
+            } else if self.slides_open() {
+                self.slides.focus.focus(window, cx);
             } else {
                 self.canvas_focus.focus(window, cx);
             }
@@ -321,8 +325,11 @@ impl Render for Workspace {
             Screen::Compare => self.render_compare(&tokens, window, cx).into_any_element(),
             Screen::Start => self.render_start(&tokens, cx).into_any_element(),
             Screen::Editor => {
-                let paper = self.paper_is_open();
-                let main = if paper {
+                let slides = self.slides_open();
+                let paper = self.paper_is_open() || slides;
+                let main = if slides {
+                    self.render_slides(&tokens, window, cx)
+                } else if paper {
                     self.render_paper(&tokens, window, cx)
                 } else {
                     div()
@@ -392,6 +399,9 @@ impl Render for Workspace {
         let root = root.when(self.tab_drag.is_some(), |d| {
             d.child(tabs::drag_watcher(cx.entity().downgrade()))
         });
+        if let Some(show) = self.render_show(&tokens, window, cx) {
+            return actions::wire(root, cx).child(show);
+        }
         actions::wire(root, cx)
             .child(self.render_titlebar(&tokens, cx))
             .child(match self.onboarding {
@@ -456,6 +466,7 @@ impl Workspace {
         let inspector = Inspector::new(window, cx);
         let panes = crate::panels::side::Panes::new(window, cx);
         let paper = crate::paper::PaperState::new(window, cx);
+        let slides = crate::slides::SlidesState::new(window, cx);
         let mut ws = Self {
             docs: Vec::new(),
             active: None,
@@ -529,6 +540,7 @@ impl Workspace {
             sql_problems_open: None,
             panes,
             paper,
+            slides,
             recovered: io::recoverable().len(),
             start: crate::shell::start::StartState::new(window, cx),
             last_autosave: None,

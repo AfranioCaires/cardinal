@@ -8,7 +8,7 @@
 use cardinal_i18n::tr;
 use std::fmt::Write as _;
 
-use cardinal_core::{layout, Diagram, ElementId};
+use cardinal_core::{layout, Diagram, ElementId, Rect};
 use gpui::Rgba;
 
 use crate::render::embed::{self, Payload};
@@ -109,6 +109,17 @@ fn svg_doc(diagram: &Diagram, transparent: bool, content: &str, metadata: &str) 
     )
 }
 
+/// The SVG of `area` of `diagram`, in diagram units, see-through: what a slide that crops the diagram shows. Parts
+/// outside the area are cut off. Without an area it is the whole diagram.
+pub fn svg_area(diagram: &Diagram, area: Option<Rect>) -> String {
+    svg_framed(diagram, &Tokens::light(), None, "", "", area)
+}
+
+/// [`svg_area`] rasterized at `scale` pixels per diagram unit, as PNG bytes.
+pub fn png_area(diagram: &Diagram, area: Option<Rect>, scale: f32) -> anyhow::Result<Vec<u8>> {
+    Ok(rasterize(&svg_area(diagram, area), scale)?.encode_png()?)
+}
+
 /// Like [`svg_doc`], drawn in the colors of `tokens` over the page color `paper`, or see-through without one.
 pub(crate) fn svg_in(
     diagram: &Diagram,
@@ -117,8 +128,20 @@ pub(crate) fn svg_in(
     content: &str,
     metadata: &str,
 ) -> String {
+    svg_framed(diagram, tokens, paper, content, metadata, None)
+}
+
+/// [`svg_in`] showing `frame` in diagram units, or the diagram's bounds with a margin when `frame` is `None`.
+fn svg_framed(
+    diagram: &Diagram,
+    tokens: &Tokens,
+    paper: Option<&str>,
+    content: &str,
+    metadata: &str,
+    frame: Option<Rect>,
+) -> String {
     let prims = scene::build(diagram, &Paint::plain(tokens));
-    let bounds = scene::bounds_of(diagram, &prims).inflate(24.0);
+    let bounds = frame.unwrap_or_else(|| scene::bounds_of(diagram, &prims).inflate(24.0));
     let (x, y, w, h) = (
         bounds.x.floor(),
         bounds.y.floor(),
@@ -371,12 +394,16 @@ pub fn pixmap_with(
     scale: f32,
 ) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
     let diagram = &part(whole, &image_options.only);
-    let text = svg_doc(diagram, image_options.transparent, "", "");
+    rasterize(&svg_doc(diagram, image_options.transparent, "", ""), scale)
+}
+
+/// Draws the SVG document `text` at `scale` times its own size.
+fn rasterize(text: &str, scale: f32) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
     let opt = resvg::usvg::Options {
         fontdb: system_fonts(),
         ..Default::default()
     };
-    let tree = resvg::usvg::Tree::from_str(&text, &opt)?;
+    let tree = resvg::usvg::Tree::from_str(text, &opt)?;
     let size = tree.size();
     let (w, h) = (
         (size.width() * scale).ceil() as u32,

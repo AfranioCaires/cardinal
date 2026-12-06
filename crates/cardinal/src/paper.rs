@@ -16,7 +16,7 @@ mod pdf;
 mod props;
 #[cfg(test)]
 mod tests;
-mod toolbar;
+pub(crate) mod toolbar;
 
 use std::rc::Rc;
 
@@ -196,7 +196,12 @@ pub(crate) fn today_label() -> String {
 
 /// The aesthetic `paper` is drawn in, or the default one when it names none or one that is not bundled.
 pub(crate) fn aesthetic_of(paper: &Paper) -> Option<Aesthetic> {
-    let named = Some(paper.props.aesthetic.as_str()).filter(|slug| !slug.is_empty());
+    aesthetic_named(&paper.props.aesthetic)
+}
+
+/// The bundled aesthetic `slug`, or the default one when `slug` is empty or names none that is bundled.
+pub(crate) fn aesthetic_named(slug: &str) -> Option<Aesthetic> {
+    let named = Some(slug).filter(|slug| !slug.is_empty());
     named
         .and_then(Aesthetic::builtin)
         .and_then(Result::ok)
@@ -223,15 +228,20 @@ pub(crate) fn status_label(status: Status) -> &'static str {
 
 /// The words the layout prints that are not in the paper, in the content language.
 pub(crate) fn labels(paper: &Paper) -> Labels {
+    labels_of_kind(template_kind(&paper.props.template), paper.props.status)
+}
+
+/// The words the layout prints that are not in the content, for a document of kind `kind` in status `status`.
+pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
     Labels {
         diagram: tr!("paper.diagram").into(),
         missing_diagram: tr!("paper.missing_diagram").into(),
         empty_diagram: tr!("paper.empty_diagram").into(),
         contents: tr!("paper.contents").into(),
-        kind: template_kind(&paper.props.template),
+        kind,
         date_pattern: tr!("paper.date_pattern").into(),
         version: tr!("paper.version").into(),
-        status: status_label(paper.props.status).into(),
+        status: status_label(status).into(),
         live: LiveLabels {
             dictionary: tr!("paper.live.dictionary").into(),
             ddl: tr!("paper.live.ddl").into(),
