@@ -1,0 +1,358 @@
+use std::collections::HashMap;
+
+use cardinal_core::{Diagram, DiagramKind, ElementId, ElementKind, Line, LineEnd, Rect};
+use cardinal_readers::zip;
+use quick_xml::events::Event;
+use quick_xml::{Reader, XmlVersion};
+
+use crate::{write_pptx, write_pptx_slides, write_vsdx, Scene};
+
+/// Every part of a package as `(name, text)`.
+fn parts(package: &[u8]) -> Vec<(String, String)> {
+    zip::entries(package)
+        .iter()
+        .map(|entry| {
+            let data = zip::extract(package, entry).expect("the entry inflates");
+            (
+                entry.name.clone(),
+                String::from_utf8(data).expect("parts are UTF-8"),
+            )
+        })
+        .collect()
+}
+
+fn part(package: &[u8], name: &str) -> String {
+    parts(package)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no part {name}"))
+        .1
+}
+
+/// The attributes of every element called `tag`.
+fn elements(xml: &str, tag: &str) -> Vec<HashMap<String, String>> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    loop {
+        match reader.read_event().expect("the part is well formed") {
+            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == tag => {
+                found.push(
+                    e.attributes()
+                        .map(|a| a.expect("attribute"))
+                        .map(|a| {
+                            (
+                                a.key.as_ref().to_string(),
+                                a.normalized_value(XmlVersion::Implicit1_0)
+                                    .expect("value")
+                                    .into_owned(),
+                            )
+                        })
+                        .collect(),
+                );
+            }
+            Event::Eof => return found,
+            _ => {}
+        }
+    }
+}
+
+/// The text content of every element called `tag`, with entity references resolved.
+fn texts(xml: &str, tag: &str) -> Vec<String> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    let mut current: Option<String> = None;
+    loop {
+        match reader.read_event().expect("the part is well formed") {
+            Event::Start(e) if e.name().as_ref() == tag => current = Some(String::new()),
+            Event::Text(t) => {
+                if let Some(text) = current.as_mut() {
+                    text.push_str(&t.xml_content(XmlVersion::Implicit1_0));
+                }
+            }
+            Event::GeneralRef(reference) => {
+                let name = reference.as_ref().to_string();
+                let resolved = quick_xml::escape::resolve_predefined_entity(&name);
+                if let (Some(text), Some(resolved)) = (current.as_mut(), resolved) {
+                    text.push_str(resolved);
+                }
+            }
+            Event::End(e) if e.name().as_ref() == tag => found.extend(current.take()),
+            Event::Eof => return found,
+            _ => {}
+        }
+    }
+}
+
+/// Two boxes with a line from the first to the second.
+fn two_boxes(first: &str, second: &str) -> Diagram {
+    let mut diagram = Diagram::new(DiagramKind::Conceptual, "test");
+    let a = diagram.add(
+        ElementKind::Entity,
+        Rect::new(100.0, 50.0, 192.0, 96.0),
+        first,
+    );
+    let b = diagram.add(
+        ElementKind::Entity,
+        Rect::new(400.0, 250.0, 192.0, 96.0),
+        second,
+    );
+    link(&mut diagram, a, b);
+    diagram
+}
+
+fn link(diagram: &mut Diagram, from: ElementId, to: ElementId) {
+    let line = Line {
+        a: LineEnd {
+            element: Some(from),
+            ..LineEnd::default()
+        },
+        line_end: LineEnd {
+            element: Some(to),
+            arrow: true,
+            ..LineEnd::default()
+        },
+        ..Line::default()
+    };
+    diagram.add(ElementKind::Line(line), Rect::default(), "");
+}
+
+fn flowchart() -> Diagram {
+    cardinal_interop::parse_mermaid(
+        "flowchart TD\n  A[Start] --> B(Rounded)\n  B --> C{Choice}\n  C --> D((Done))\n",
+    )
+    .expect("the flowchart parses")
+}
+
+#[test]
+fn a_pptx_package_has_every_required_part() {
+    let names: Vec<String> = parts(&write_pptx(&two_boxes("A", "B")))
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    for required in [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "ppt/presentation.xml",
+        "ppt/_rels/presentation.xml.rels",
+        "ppt/slides/slide1.xml",
+        "ppt/slides/_rels/slide1.xml.rels",
+        "ppt/slideLayouts/slideLayout1.xml",
+        "ppt/slideMasters/slideMaster1.xml",
+        "ppt/theme/theme1.xml",
+        "docProps/core.xml",
+    ] {
+        assert!(names.iter().any(|n| n == required), "missing {required}");
+    }
+    assert_eq!(
+        names.first().map(String::as_str),
+        Some("[Content_Types].xml")
+    );
+}
+
+#[test]
+fn a_vsdx_package_has_every_required_part() {
+    let names: Vec<String> = parts(&write_vsdx(&two_boxes("A", "B")))
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    for required in [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "docProps/core.xml",
+        "docProps/app.xml",
+        "visio/document.xml",
+        "visio/_rels/document.xml.rels",
+        "visio/pages/pages.xml",
+        "visio/pages/_rels/pages.xml.rels",
+        "visio/pages/page1.xml",
+    ] {
+        assert!(names.iter().any(|n| n == required), "missing {required}");
+    }
+}
+
+#[test]
+fn every_xml_part_of_both_packages_parses() {
+    let diagram = flowchart();
+    for package in [write_pptx(&diagram), write_vsdx(&diagram)] {
+        for (name, text) in parts(&package) {
+            let mut reader = Reader::from_str(&text);
+            loop {
+                match reader.read_event() {
+                    Ok(Event::Eof) => break,
+                    Ok(_) => {}
+                    Err(error) => panic!("{name}: {error}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_crc_of_an_entry_matches_the_zip_standard() {
+    assert_eq!(crate::zip::crc32(b"123456789"), 0xCBF4_3926);
+}
+
+#[test]
+fn a_pptx_shape_converts_its_pixel_position_to_emu() {
+    let slide = part(&write_pptx(&two_boxes("A", "B")), "ppt/slides/slide1.xml");
+    let offsets = elements(&slide, "a:off");
+    // The drawing starts one 24 pixel margin from the corner, and a pixel is 9525 EMU.
+    let second = offsets
+        .iter()
+        .find(|o| o["x"] == "3086100")
+        .expect("the second box is at 324 px");
+    assert_eq!(second["y"], "2133600");
+}
+
+#[test]
+fn a_pptx_slide_is_as_large_as_the_drawing() {
+    let presentation = part(&write_pptx(&two_boxes("A", "B")), "ppt/presentation.xml");
+    let size = &elements(&presentation, "p:sldSz")[0];
+    assert_eq!(size["cx"], (540 * 9525).to_string());
+    assert_eq!(size["cy"], (344 * 9525).to_string());
+}
+
+#[test]
+fn a_vsdx_shape_converts_its_position_to_inches_with_y_pointing_up() {
+    let page = part(&write_vsdx(&two_boxes("A", "B")), "visio/pages/page1.xml");
+    let shape = page.split("<Shape ").nth(2).expect("the second shape");
+    assert!(shape.contains(r#"<Cell N="PinX" V="4.375"/>"#), "{shape}");
+    assert!(shape.contains(r#"<Cell N="PinY" V="0.75"/>"#), "{shape}");
+    let pages = part(&write_vsdx(&two_boxes("A", "B")), "visio/pages/pages.xml");
+    assert!(
+        pages.contains(r#"<Cell N="PageHeight" V="3.583333"/>"#),
+        "{pages}"
+    );
+}
+
+#[test]
+fn a_pptx_connector_is_glued_to_both_shapes() {
+    let slide = part(&write_pptx(&two_boxes("A", "B")), "ppt/slides/slide1.xml");
+    let start = &elements(&slide, "a:stCxn")[0];
+    let end = &elements(&slide, "a:endCxn")[0];
+    let shapes = elements(&slide, "p:cNvPr");
+    let named =
+        |name: &str| shapes.iter().find(|s| s["name"] == name).expect("shape")["id"].clone();
+    assert_eq!(start["id"], named("Shape 2"));
+    assert_eq!(end["id"], named("Shape 3"));
+    assert_eq!(elements(&slide, "a:tailEnd").len(), 1);
+    assert!(elements(&slide, "a:headEnd").is_empty());
+}
+
+#[test]
+fn a_vsdx_connector_is_glued_to_both_shapes() {
+    let page = part(&write_vsdx(&two_boxes("A", "B")), "visio/pages/page1.xml");
+    let connects = elements(&page, "Connect");
+    assert_eq!(connects.len(), 2);
+    assert_eq!(connects[0]["FromSheet"], "3");
+    assert_eq!(connects[0]["FromCell"], "BeginX");
+    assert_eq!(connects[0]["ToSheet"], "1");
+    assert_eq!(connects[1]["FromCell"], "EndX");
+    assert_eq!(connects[1]["ToSheet"], "2");
+    assert!(page.contains(r#"<Cell N="EndArrow" V="1"/>"#));
+    assert!(!page.contains(r#"N="BeginArrow""#));
+}
+
+#[test]
+fn text_is_escaped_in_both_formats() {
+    let diagram = two_boxes("R&D <\"core\">", "B");
+    let slide = part(&write_pptx(&diagram), "ppt/slides/slide1.xml");
+    let page = part(&write_vsdx(&diagram), "visio/pages/page1.xml");
+    assert!(slide.contains("R&amp;D &lt;"));
+    assert!(page.contains("R&amp;D &lt;"));
+    assert_eq!(texts(&slide, "a:t")[0], "R&D <\"core\">");
+    assert_eq!(texts(&page, "Text")[0], "R&D <\"core\">");
+}
+
+#[test]
+fn characters_xml_forbids_are_dropped_from_text() {
+    let page = part(
+        &write_vsdx(&two_boxes("a\u{1}b", "B")),
+        "visio/pages/page1.xml",
+    );
+    assert_eq!(texts(&page, "Text")[0], "ab");
+}
+
+#[test]
+fn flowchart_shapes_map_to_the_closest_preset() {
+    let slide = part(&write_pptx(&flowchart()), "ppt/slides/slide1.xml");
+    let presets: Vec<String> = elements(&slide, "a:prstGeom")
+        .into_iter()
+        .map(|g| g["prst"].clone())
+        .collect();
+    for wanted in ["rect", "roundRect", "diamond", "ellipse"] {
+        assert!(
+            presets.iter().any(|p| p == wanted),
+            "{wanted} in {presets:?}"
+        );
+    }
+}
+
+#[test]
+fn a_container_is_written_behind_its_members() {
+    let mut diagram = Diagram::new(DiagramKind::Free, "test");
+    diagram.add(
+        ElementKind::Entity,
+        Rect::new(20.0, 20.0, 80.0, 40.0),
+        "member",
+    );
+    let frame = diagram.add(
+        ElementKind::Entity,
+        Rect::new(0.0, 0.0, 200.0, 200.0),
+        "frame",
+    );
+    if let Some(element) = diagram.get_mut(frame) {
+        element.container = true;
+    }
+    let scene = Scene::of(&diagram);
+    let order: Vec<&str> = scene.nodes.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(order, ["frame", "member"]);
+}
+
+#[test]
+fn a_label_on_a_line_becomes_a_text_box_in_pptx_and_the_text_of_the_connector_in_vsdx() {
+    let mut diagram = two_boxes("A", "B");
+    if let Some(line) = diagram.elements.iter_mut().find(|e| e.kind.is_line()) {
+        line.text = "orders".into();
+    }
+    let slide = part(&write_pptx(&diagram), "ppt/slides/slide1.xml");
+    let page = part(&write_vsdx(&diagram), "visio/pages/page1.xml");
+    assert_eq!(texts(&slide, "a:t"), ["A", "B", "orders"]);
+    assert_eq!(texts(&page, "Text"), ["A", "B", "orders"]);
+}
+
+#[test]
+fn a_route_with_bends_is_written_as_a_custom_geometry() {
+    let mut diagram = two_boxes("A", "B");
+    if let Some(line) = diagram.elements.iter_mut().find(|e| e.kind.is_line()) {
+        if let Some(line) = line.line_mut() {
+            line.path = cardinal_core::LinePath::Orthogonal;
+        }
+    }
+    let slide = part(&write_pptx(&diagram), "ppt/slides/slide1.xml");
+    assert_eq!(elements(&slide, "a:custGeom").len(), 1);
+}
+
+#[test]
+fn one_slide_is_written_for_every_scene() {
+    let scenes = [Scene::of(&flowchart()), Scene::of(&two_boxes("A", "B"))];
+    let package = write_pptx_slides(&scenes);
+    let names: Vec<String> = parts(&package).into_iter().map(|(n, _)| n).collect();
+    assert!(names.iter().any(|n| n == "ppt/slides/slide2.xml"));
+    let presentation = part(&package, "ppt/presentation.xml");
+    assert_eq!(elements(&presentation, "p:sldId").len(), 2);
+}
+
+#[test]
+fn a_huge_drawing_is_scaled_down_to_fit_the_largest_slide() {
+    let mut diagram = Diagram::new(DiagramKind::Free, "test");
+    diagram.add(
+        ElementKind::Entity,
+        Rect::new(0.0, 0.0, 20_000.0, 100.0),
+        "wide",
+    );
+    let presentation = part(&write_pptx(&diagram), "ppt/presentation.xml");
+    let size = &elements(&presentation, "p:sldSz")[0];
+    let width: i64 = size["cx"].parse().expect("a number");
+    assert!(width <= 51_206_400, "{width}");
+}

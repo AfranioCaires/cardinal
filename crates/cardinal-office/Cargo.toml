@@ -1,0 +1,19 @@
+[package]
+name = "cardinal-office"
+description = "Export of Cardinal diagrams as editable Visio (.vsdx) and PowerPoint (.pptx) files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+miniz_oxide = "=0.8.9"
+
+[dev-dependencies]
+cardinal-interop.workspace = true
+cardinal-readers.workspace = true
+quick-xml.workspace = true
+
+[lints]
+workspace = true

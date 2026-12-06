@@ -945,6 +945,7 @@ dependencies = [
  "cardinal-i18n",
  "cardinal-interop",
  "cardinal-layout",
+ "cardinal-office",
  "cardinal-paper",
  "cardinal-reverse",
  "cardinal-sql",
@@ -1069,6 +1070,17 @@ version = "0.1.0"
 dependencies = [
  "cardinal-brmodelo",
  "cardinal-core",
+]
+
+[[package]]
+name = "cardinal-office"
+version = "0.1.0"
+dependencies = [
+ "cardinal-core",
+ "cardinal-interop",
+ "cardinal-readers",
+ "miniz_oxide 0.8.9",
+ "quick-xml 0.42.0",
 ]
 
 [[package]]
