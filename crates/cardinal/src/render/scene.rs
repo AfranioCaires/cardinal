@@ -722,7 +722,8 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
     let drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
         pen(&mut cx[from..], element, excalidraw);
         if !element.kind.is_line() {
-            appearance::apply(cx, from, preset, paint.tokens);
+            let own = element.style.fill.is_some() || element.style.border.is_some();
+            appearance::apply(cx, from, preset, own, paint.tokens);
         }
         let frame = cardinal_core::shapes::is_frame(element);
         if sketchy && !frame && !extra::freehand(&element.extra) {

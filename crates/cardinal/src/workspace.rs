@@ -333,8 +333,12 @@ impl Render for Workspace {
                 self.canvas_focus.focus(window, cx);
             }
         }
-        self.inspector
-            .sync(self.active.and_then(|i| self.docs.get(i)), window, cx);
+        self.inspector.sync(
+            self.active.and_then(|i| self.docs.get(i)),
+            &tokens,
+            window,
+            cx,
+        );
         let body = match self.screen() {
             Screen::Review => self.render_review(&tokens, window, cx).into_any_element(),
             Screen::Compare => self.render_compare(&tokens, window, cx).into_any_element(),

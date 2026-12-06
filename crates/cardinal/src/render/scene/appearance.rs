@@ -66,9 +66,16 @@ fn silhouette(prim: &Prim, dx: f32, dy: f32, grow: f32, color: Rgba) -> Prim {
     copy
 }
 
-/// Restyles the primitives of `out` from `from`, which draw one shape, as `preset` says.
-pub(super) fn apply(out: &mut Vec<Prim>, from: usize, preset: StylePreset, tokens: &Tokens) {
-    if preset == StylePreset::Standard {
+/// Restyles the primitives of `out` from `from`, which draw one shape, as `preset` says. A shape with a fill or a
+/// border of its own (`own`) keeps its colors: only the shadow, which recolors nothing, reaches it.
+pub(super) fn apply(
+    out: &mut Vec<Prim>,
+    from: usize,
+    preset: StylePreset,
+    own: bool,
+    tokens: &Tokens,
+) {
+    if preset == StylePreset::Standard || (own && preset != StylePreset::Shadow) {
         return;
     }
     let behind: Vec<Prim> = out
@@ -156,16 +163,41 @@ fn fill_color(prim: &Prim) -> Option<Rgba> {
 #[cfg(test)]
 mod tests {
     use cardinal_core::extra::{set_style_preset, StylePreset};
-    use cardinal_core::{Diagram, DiagramKind, ElementKind, Rect};
+    use cardinal_core::{Color, Diagram, DiagramKind, ElementKind, Rect};
 
     use crate::render::scene::{build, Paint, Prim};
     use crate::theme::Tokens;
 
     fn drawn(preset: StylePreset) -> Vec<Prim> {
+        drawn_with(preset, None)
+    }
+
+    fn drawn_with(preset: StylePreset, fill: Option<Color>) -> Vec<Prim> {
         let mut diagram = Diagram::new(DiagramKind::Flowchart, "test");
-        diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "A");
+        let id = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "A");
+        if let Some(element) = diagram.get_mut(id) {
+            element.style.fill = fill;
+        }
         set_style_preset(&mut diagram.extra, preset);
         build(&diagram, &Paint::plain(&Tokens::light()))
+    }
+
+    #[test]
+    fn an_element_with_its_own_fill_keeps_it_under_every_preset() {
+        let own = Some(Color(200, 40, 40, 255));
+        let standard = format!("{:?}", drawn_with(StylePreset::Standard, own));
+        for preset in [
+            StylePreset::Pastel,
+            StylePreset::Bold,
+            StylePreset::Outline,
+            StylePreset::Watercolor,
+        ] {
+            assert_eq!(
+                format!("{:?}", drawn_with(preset, own)),
+                standard,
+                "{preset:?}"
+            );
+        }
     }
 
     fn fills(prims: &[Prim]) -> Vec<f32> {

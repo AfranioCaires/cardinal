@@ -70,6 +70,17 @@ impl Slot {
         }
     }
 
+    /// The color an element that leaves this slot unset is drawn with; `line` tells a line's stroke from an outline.
+    pub(crate) fn drawn(self, line: bool, tokens: &crate::theme::Tokens) -> Color {
+        let color = match self {
+            Slot::Fill => tokens.shape_fill,
+            Slot::Border if line => tokens.edge,
+            Slot::Border | Slot::Text => tokens.ink,
+        };
+        let channel = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        Color(channel(color.r), channel(color.g), channel(color.b), 255)
+    }
+
     /// The colors offered for this slot, after the theme default.
     pub(crate) fn palette(self) -> &'static [Color] {
         match self {

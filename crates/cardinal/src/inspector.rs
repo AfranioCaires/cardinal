@@ -98,6 +98,8 @@ struct Target {
     doc: u64,
     sel: Vec<ElementId>,
     field: Option<(ElementId, usize)>,
+    /// Whether the theme was dark, since the pickers show the theme's colors for the slots the element leaves unset.
+    dark: bool,
 }
 
 /// A text box of the inspector.
@@ -426,7 +428,13 @@ impl Inspector {
     /// With no selection, or with several, the diagram's own properties are loaded; with one element its text, notes, and the
     /// fields specific to its kind (for a table, the selected field's).
     /// Also performs the pending focus, redirecting a name request to the field box when a field is selected.
-    pub fn sync(&mut self, doc: Option<&Document>, window: &mut Window, cx: &mut App) {
+    pub fn sync(
+        &mut self,
+        doc: Option<&Document>,
+        tokens: &crate::theme::Tokens,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let Some(doc) = doc else {
             self.bound = None;
             return;
@@ -444,17 +452,23 @@ impl Inspector {
             doc: doc.id,
             sel: doc.selection.clone(),
             field: doc.field,
+            dark: tokens.dark,
         };
         if self.bound.as_ref() == Some(&target) {
             return;
         }
         let diagram = &doc.diagram;
         let first = doc.selection.first().and_then(|id| diagram.get(*id));
+        // An unset slot shows the color the element is drawn with. A picker without a value grows a row when a swatch
+        // is hovered, and a picker opened above its field then moves its swatches under the pointer, which flips the
+        // hover again on every frame: the window never settles and the swatches cannot be clicked.
         for (slot, picker) in &self.colors {
-            let color = first.and_then(|e| slot.get(&e.style));
-            picker.update(cx, |state, cx| match color {
-                Some(color) => state.set_value(colors::hsla(color), window, cx),
-                None => state.clear_value(window, cx),
+            let line = first.is_some_and(|e| e.line().is_some());
+            let color = first
+                .and_then(|e| slot.get(&e.style))
+                .unwrap_or_else(|| slot.drawn(line, tokens));
+            picker.update(cx, |state, cx| {
+                state.set_value(colors::hsla(color), window, cx)
             });
         }
         let angle = first.map_or(0.0, |e| e.rotation);

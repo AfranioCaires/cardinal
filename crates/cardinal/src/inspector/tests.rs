@@ -276,3 +276,21 @@ fn legend_entries_are_added_reordered_and_deleted_as_undoable_steps(cx: &mut Tes
     settle(cx);
     assert_eq!(legend_items(cx, &workspace, legend).len(), 2);
 }
+
+#[gpui::test]
+fn an_unset_color_shows_the_drawn_color_so_hovering_the_palette_keeps_its_size(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    open(cx, &workspace, table_diagram());
+    select(cx, &workspace, "Customer", None);
+    workspace.update(cx, |this, cx| {
+        let fill = &this.inspector.colors[&colors::Slot::Fill];
+        let state = fill.read(cx);
+        assert!(
+            state.preview().is_some(),
+            "a picker without a preview grows a row on hover"
+        );
+        assert_eq!(state.value(), state.preview());
+    });
+}
