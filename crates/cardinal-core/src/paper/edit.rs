@@ -1,15 +1,15 @@
-//! Edits of a paper's blocks. Text offsets are bytes and must fall on character boundaries; an edit that names a
+//! Edits of a list of blocks: a paper's, or a region of a slide. Text offsets are bytes and must fall on character boundaries; an edit that names a
 //! missing block or a bad offset changes nothing and says so by its return value.
 
 use std::ops::Range;
 
 use crate::model::{Mark, Picture, RichText, Span};
 
-use super::{Align, Block, BlockId, BlockKind, Paper};
+use super::{Align, Block, BlockId, BlockKind, BlockList};
 
 /// Inserts `text` at byte `at` of block `block`; the typed text takes the look of the character before it.
-pub fn insert_text(paper: &mut Paper, block: BlockId, at: usize, text: &str) -> bool {
-    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+pub fn insert_text(list: &mut impl BlockList, block: BlockId, at: usize, text: &str) -> bool {
+    let Some(kind) = list.block_mut(block).map(|b| &mut b.kind) else {
         return false;
     };
     let Some(old) = kind.text() else {
@@ -24,8 +24,8 @@ pub fn insert_text(paper: &mut Paper, block: BlockId, at: usize, text: &str) -> 
 }
 
 /// Replaces the whole text of block `block` with `text`, keeping the styles of the parts that did not change.
-pub fn set_text(paper: &mut Paper, block: BlockId, text: &str) -> bool {
-    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+pub fn set_text(list: &mut impl BlockList, block: BlockId, text: &str) -> bool {
+    let Some(kind) = list.block_mut(block).map(|b| &mut b.kind) else {
         return false;
     };
     if !kind.is_text() {
@@ -36,8 +36,8 @@ pub fn set_text(paper: &mut Paper, block: BlockId, text: &str) -> bool {
 }
 
 /// Aligns the content of block `block`.
-pub fn set_align(paper: &mut Paper, block: BlockId, align: Align) -> bool {
-    let Some(target) = paper.block_mut(block) else {
+pub fn set_align(list: &mut impl BlockList, block: BlockId, align: Align) -> bool {
+    let Some(target) = list.block_mut(block) else {
         return false;
     };
     target.align = align;
@@ -45,8 +45,8 @@ pub fn set_align(paper: &mut Paper, block: BlockId, align: Align) -> bool {
 }
 
 /// Sets the width of diagram block `block`, as a fraction of the text width clamped to 0.05–1.
-pub fn set_width(paper: &mut Paper, block: BlockId, width: f32) -> bool {
-    let Some(BlockKind::Diagram { width: slot, .. }) = paper.block_mut(block).map(|b| &mut b.kind)
+pub fn set_width(list: &mut impl BlockList, block: BlockId, width: f32) -> bool {
+    let Some(BlockKind::Diagram { width: slot, .. }) = list.block_mut(block).map(|b| &mut b.kind)
     else {
         return false;
     };
@@ -59,8 +59,13 @@ pub fn set_width(paper: &mut Paper, block: BlockId, width: f32) -> bool {
 
 /// Replaces diagram block `block` with a still `picture` of it captioned `caption`, which no longer follows the
 /// model. The block keeps its id and alignment.
-pub fn unlink_diagram(paper: &mut Paper, block: BlockId, picture: Picture, caption: &str) -> bool {
-    let Some(target) = paper.block_mut(block) else {
+pub fn unlink_diagram(
+    list: &mut impl BlockList,
+    block: BlockId,
+    picture: Picture,
+    caption: &str,
+) -> bool {
+    let Some(target) = list.block_mut(block) else {
         return false;
     };
     if !matches!(target.kind, BlockKind::Diagram { .. }) {
@@ -74,8 +79,8 @@ pub fn unlink_diagram(paper: &mut Paper, block: BlockId, picture: Picture, capti
 }
 
 /// Deletes the bytes `range` of block `block`.
-pub fn delete_text(paper: &mut Paper, block: BlockId, range: Range<usize>) -> bool {
-    let Some(kind) = paper.block_mut(block).map(|b| &mut b.kind) else {
+pub fn delete_text(list: &mut impl BlockList, block: BlockId, range: Range<usize>) -> bool {
+    let Some(kind) = list.block_mut(block).map(|b| &mut b.kind) else {
         return false;
     };
     let Some(old) = kind.text() else {
@@ -93,8 +98,8 @@ pub fn delete_text(paper: &mut Paper, block: BlockId, range: Range<usize>) -> bo
 }
 
 /// Applies `mark` to the bytes `range` of a text block.
-pub fn mark(paper: &mut Paper, block: BlockId, range: Range<usize>, mark: Mark) -> bool {
-    let Some(rich) = paper.block_mut(block).and_then(|b| b.kind.rich_mut()) else {
+pub fn mark(list: &mut impl BlockList, block: BlockId, range: Range<usize>, mark: Mark) -> bool {
+    let Some(rich) = list.block_mut(block).and_then(|b| b.kind.rich_mut()) else {
         return false;
     };
     rich.mark(range, mark);
@@ -105,9 +110,9 @@ pub fn mark(paper: &mut Paper, block: BlockId, range: Range<usize>, mark: Mark) 
 ///
 /// The rest of a heading becomes a paragraph; list items and quotes continue as themselves. Code blocks do not
 /// split: Enter types a line break in them.
-pub fn split(paper: &mut Paper, block: BlockId, at: usize) -> Option<BlockId> {
-    let index = paper.index_of(block)?;
-    let current = paper.blocks.get(index)?;
+pub fn split(list: &mut impl BlockList, block: BlockId, at: usize) -> Option<BlockId> {
+    let index = list.index_of(block)?;
+    let current = list.blocks().get(index)?;
     let rich = current.kind.rich()?;
     if !rich.text.is_char_boundary(at) {
         return None;
@@ -118,11 +123,15 @@ pub fn split(paper: &mut Paper, block: BlockId, at: usize) -> Option<BlockId> {
         other => other.clone().with_rich(tail),
     };
     let align = current.align;
-    let id = paper.next_block_id();
-    if let Some(slot) = paper.blocks.get_mut(index).and_then(|b| b.kind.rich_mut()) {
+    let id = list.next_block_id();
+    if let Some(slot) = list
+        .blocks_mut()
+        .get_mut(index)
+        .and_then(|b| b.kind.rich_mut())
+    {
         *slot = head;
     }
-    paper.blocks.insert(
+    list.blocks_mut().insert(
         index + 1,
         Block {
             id,
@@ -135,11 +144,11 @@ pub fn split(paper: &mut Paper, block: BlockId, at: usize) -> Option<BlockId> {
 
 /// Joins block `block` onto the end of the text block before it, the way Backspace at its start does, and returns
 /// that block with the caret offset where the two meet.
-pub fn merge_with_previous(paper: &mut Paper, block: BlockId) -> Option<(BlockId, usize)> {
-    let index = paper.index_of(block)?;
+pub fn merge_with_previous(list: &mut impl BlockList, block: BlockId) -> Option<(BlockId, usize)> {
+    let index = list.index_of(block)?;
     let previous_index = index.checked_sub(1)?;
-    let tail = paper.blocks.get(index)?.kind.take_rich()?;
-    let previous = paper.blocks.get_mut(previous_index)?;
+    let tail = list.blocks().get(index)?.kind.take_rich()?;
+    let previous = list.blocks_mut().get_mut(previous_index)?;
     if !previous.kind.is_text() {
         return None;
     }
@@ -147,13 +156,13 @@ pub fn merge_with_previous(paper: &mut Paper, block: BlockId) -> Option<(BlockId
     let joined = join_rich(previous.kind.take_rich()?, tail);
     previous.kind = previous.kind.clone().with_rich(joined);
     let previous_id = previous.id;
-    paper.blocks.remove(index);
+    list.blocks_mut().remove(index);
     Some((previous_id, caret))
 }
 
 /// Turns block `block` into `kind`, keeping its text when both are text kinds.
-pub fn set_kind(paper: &mut Paper, block: BlockId, kind: BlockKind) -> bool {
-    let Some(target) = paper.block_mut(block) else {
+pub fn set_kind(list: &mut impl BlockList, block: BlockId, kind: BlockKind) -> bool {
+    let Some(target) = list.block_mut(block) else {
         return false;
     };
     target.kind = match target.kind.take_rich() {
@@ -165,8 +174,8 @@ pub fn set_kind(paper: &mut Paper, block: BlockId, kind: BlockKind) -> bool {
 
 /// Turns a paragraph that starts with a Markdown marker into what the marker means: `# ` to `###### ` make a
 /// heading, `- ` and `* ` a bulleted item, `1. ` a numbered one. The marker is removed. Returns whether it changed.
-pub fn autoformat(paper: &mut Paper, block: BlockId) -> bool {
-    let Some(target) = paper.block_mut(block) else {
+pub fn autoformat(list: &mut impl BlockList, block: BlockId) -> bool {
+    let Some(target) = list.block_mut(block) else {
         return false;
     };
     let BlockKind::Paragraph { text } = &target.kind else {
@@ -209,18 +218,18 @@ fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
 }
 
 /// Inserts a block of `kind` after `after` (at the start when `None` or missing) and returns its id.
-pub fn insert_block(paper: &mut Paper, after: Option<BlockId>, kind: BlockKind) -> BlockId {
-    let id = paper.next_block_id();
-    let index = after.and_then(|a| paper.index_of(a)).map_or(0, |i| i + 1);
-    paper.blocks.insert(index, Block::new(id, kind));
+pub fn insert_block(list: &mut impl BlockList, after: Option<BlockId>, kind: BlockKind) -> BlockId {
+    let id = list.next_block_id();
+    let index = after.and_then(|a| list.index_of(a)).map_or(0, |i| i + 1);
+    list.blocks_mut().insert(index, Block::new(id, kind));
     id
 }
 
 /// Removes block `block`; returns whether it was there.
-pub fn remove_block(paper: &mut Paper, block: BlockId) -> bool {
-    let before = paper.blocks.len();
-    paper.blocks.retain(|b| b.id != block);
-    paper.blocks.len() != before
+pub fn remove_block(list: &mut impl BlockList, block: BlockId) -> bool {
+    let before = list.blocks().len();
+    list.blocks_mut().retain(|b| b.id != block);
+    list.blocks().len() != before
 }
 
 fn split_rich(rich: &RichText, at: usize) -> (RichText, RichText) {
@@ -271,6 +280,7 @@ fn join_rich(mut head: RichText, tail: RichText) -> RichText {
 mod tests {
     use super::*;
     use crate::model::Flag;
+    use crate::paper::Paper;
     use crate::project::ModelId;
 
     fn paper_with(kind: BlockKind) -> (Paper, BlockId) {

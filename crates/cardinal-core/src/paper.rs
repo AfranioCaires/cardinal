@@ -26,6 +26,46 @@ pub struct Paper {
     pub blocks: Vec<Block>,
 }
 
+/// A list of blocks that the edits in [`edit`] can change: a paper, or a plain `Vec<Block>` such as a slide's body.
+pub trait BlockList {
+    fn blocks(&self) -> &Vec<Block>;
+    fn blocks_mut(&mut self) -> &mut Vec<Block>;
+
+    /// One above the highest block id in use, starting at 1.
+    fn next_block_id(&self) -> BlockId {
+        BlockId(self.blocks().iter().map(|b| b.id.0).max().unwrap_or(0) + 1)
+    }
+
+    fn block_mut(&mut self, id: BlockId) -> Option<&mut Block> {
+        self.blocks_mut().iter_mut().find(|b| b.id == id)
+    }
+
+    /// Position of block `id` in reading order.
+    fn index_of(&self, id: BlockId) -> Option<usize> {
+        self.blocks().iter().position(|b| b.id == id)
+    }
+}
+
+impl BlockList for Vec<Block> {
+    fn blocks(&self) -> &Vec<Block> {
+        self
+    }
+
+    fn blocks_mut(&mut self) -> &mut Vec<Block> {
+        self
+    }
+}
+
+impl BlockList for Paper {
+    fn blocks(&self) -> &Vec<Block> {
+        &self.blocks
+    }
+
+    fn blocks_mut(&mut self) -> &mut Vec<Block> {
+        &mut self.blocks
+    }
+}
+
 /// How a paper is laid out: which template and aesthetic it follows and the choices those leave open.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PaperProps {

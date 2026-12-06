@@ -1,7 +1,19 @@
 //! Edits of a presentation's slides. An edit that names a missing slide changes nothing and says so by its return
 //! value.
 
+use std::ops::Range;
+
+use crate::model::Mark;
+use crate::paper::Block;
+
 use super::{Presentation, Slide, SlideDiagram, SlideId, SlideLayout};
+
+/// The lists of blocks a slide holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlideRegion {
+    Body,
+    Aside,
+}
 
 /// Inserts an empty slide of `layout` at position `at` (clamped to the end) and returns its new id.
 pub fn add_slide(presentation: &mut Presentation, at: usize, layout: SlideLayout) -> SlideId {
@@ -66,9 +78,51 @@ pub fn set_diagram(
     true
 }
 
+/// Runs `change` on the blocks of `region` of slide `slide`, so the edits of [`crate::paper::edit`] work on a slide
+/// as they do on a document. Returns what `change` returned, or `None` when the slide is missing.
+pub fn edit_blocks<R>(
+    presentation: &mut Presentation,
+    slide: SlideId,
+    region: SlideRegion,
+    change: impl FnOnce(&mut Vec<Block>) -> R,
+) -> Option<R> {
+    let target = presentation.slide_mut(slide)?;
+    let blocks = match region {
+        SlideRegion::Body => &mut target.body,
+        SlideRegion::Aside => &mut target.aside,
+    };
+    Some(change(blocks))
+}
+
+/// Replaces the title of slide `slide` with `text`, keeping the styles of the parts that did not change.
+pub fn set_title_text(presentation: &mut Presentation, slide: SlideId, text: &str) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.title.rebase(text);
+    true
+}
+
+/// Applies `mark` to the bytes `range` of the title of slide `slide`.
+pub fn mark_title(
+    presentation: &mut Presentation,
+    slide: SlideId,
+    range: Range<usize>,
+    mark: Mark,
+) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.title.mark(range, mark);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::History;
+    use crate::model::Flag;
+    use crate::paper::{edit as paper_edit, BlockKind};
     use crate::presentation::{DiagramCrop, RevealStep};
     use crate::project::ModelId;
 
@@ -140,5 +194,97 @@ mod tests {
             SlideLayout::Blank
         ));
         assert_eq!(presentation.slides[0].layout, SlideLayout::Blank);
+    }
+
+    #[test]
+    fn typing_in_a_slide_body_changes_only_that_slide() {
+        let mut presentation = deck(2);
+        let first = edit_blocks(&mut presentation, SlideId(1), SlideRegion::Body, |blocks| {
+            let after = None;
+            paper_edit::insert_block(blocks, after, BlockKind::paragraph("ab"))
+        })
+        .unwrap();
+        let untouched = presentation.slides[1].clone();
+        edit_blocks(&mut presentation, SlideId(1), SlideRegion::Body, |blocks| {
+            paper_edit::insert_text(blocks, first, 1, "X")
+        });
+        let text = presentation.slides[0].body[0].kind.text().unwrap();
+        assert_eq!(text, "aXb");
+        assert_eq!(presentation.slides[1], untouched);
+    }
+
+    #[test]
+    fn the_aside_is_edited_apart_from_the_body() {
+        let mut presentation = deck(1);
+        edit_blocks(
+            &mut presentation,
+            SlideId(1),
+            SlideRegion::Aside,
+            |blocks| paper_edit::insert_block(blocks, None, BlockKind::paragraph("side")),
+        );
+        assert!(presentation.slides[0].body.is_empty());
+        assert_eq!(presentation.slides[0].aside.len(), 1);
+    }
+
+    #[test]
+    fn editing_the_blocks_of_a_missing_slide_does_nothing() {
+        let mut presentation = deck(1);
+        let before = presentation.clone();
+        let result = edit_blocks(&mut presentation, SlideId(9), SlideRegion::Body, |blocks| {
+            paper_edit::insert_block(blocks, None, BlockKind::Divider)
+        });
+        assert_eq!(result, None);
+        assert_eq!(presentation, before);
+    }
+
+    #[test]
+    fn a_new_slide_block_takes_an_id_unique_in_its_region() {
+        let mut blocks = Vec::new();
+        let first = paper_edit::insert_block(&mut blocks, None, BlockKind::Divider);
+        let second = paper_edit::insert_block(&mut blocks, Some(first), BlockKind::Divider);
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn splitting_a_slide_paragraph_adds_a_block_to_that_region() {
+        let mut presentation = deck(1);
+        let id = edit_blocks(&mut presentation, SlideId(1), SlideRegion::Body, |blocks| {
+            paper_edit::insert_block(blocks, None, BlockKind::paragraph("abcd"))
+        })
+        .unwrap();
+        edit_blocks(&mut presentation, SlideId(1), SlideRegion::Body, |blocks| {
+            paper_edit::split(blocks, id, 2)
+        });
+        assert_eq!(presentation.slides[0].body.len(), 2);
+    }
+
+    #[test]
+    fn setting_the_title_keeps_the_styles_of_the_unchanged_start() {
+        let mut presentation = deck(1);
+        assert!(set_title_text(&mut presentation, SlideId(1), "Intro"));
+        assert!(mark_title(
+            &mut presentation,
+            SlideId(1),
+            0..5,
+            Mark::Set(Flag::Bold, true)
+        ));
+        assert!(set_title_text(&mut presentation, SlideId(1), "Intro two"));
+        let title = &presentation.slides[0].title;
+        assert_eq!(title.text, "Intro two");
+        assert!(title.has(0..5, Flag::Bold, false));
+        assert!(!set_title_text(&mut presentation, SlideId(9), "x"));
+    }
+
+    #[test]
+    fn undo_restores_the_previous_title_of_a_slide() {
+        let mut presentation = deck(1);
+        set_title_text(&mut presentation, SlideId(1), "Before");
+        let mut history: History<Presentation> = History::new(10);
+        history.record("title", &presentation);
+        set_title_text(&mut presentation, SlideId(1), "After");
+        assert_eq!(history.undo(&mut presentation).as_deref(), Some("title"));
+        assert_eq!(presentation.slides[0].title.text, "Before");
+        assert_eq!(history.redo(&mut presentation).as_deref(), Some("title"));
+        assert_eq!(presentation.slides[0].title.text, "After");
     }
 }
