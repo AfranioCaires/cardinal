@@ -1,5 +1,7 @@
-use cardinal_core::paper::{edit, BlockKind, Paper};
+use cardinal_core::paper::{edit, BlockId, BlockKind, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
+use cardinal_core::{Diagram, DiagramKind};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use crate::doc::Document;
@@ -12,6 +14,11 @@ fn open_paper(cx: &mut VisualTestContext, workspace: &Entity<Workspace>, text: &
     edit::insert_block(&mut paper, None, BlockKind::paragraph(text));
     let mut project = Project::new("Notes");
     project.papers.push(paper);
+    open_project(cx, workspace, project);
+}
+
+/// Opens a document of `project` on its paper "m1".
+fn open_project(cx: &mut VisualTestContext, workspace: &Entity<Workspace>, project: Project) {
     cx.update(|_, cx| {
         workspace.update(cx, |this, cx| {
             let doc = Document::from_project(this.new_doc_id(), project);
@@ -129,4 +136,242 @@ fn typing_is_one_undo_step_and_backspace_at_the_start_joins_blocks(cx: &mut Test
     cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
     settle(cx);
     assert_eq!(texts(cx, &workspace), ["One"]);
+}
+
+/// A project with a logical model and a paper "m1" whose blocks are `kinds`, the models' ids filled in by the caller.
+fn project_with(kinds: impl FnOnce(&ModelId) -> Vec<BlockKind>) -> (Project, ModelId) {
+    let mut project = Project::new("Notes");
+    let model = project.add_model(Diagram::new(DiagramKind::Logical, "Banco"));
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    for kind in kinds(&model) {
+        paper.push(kind);
+    }
+    project.papers.push(paper);
+    (project, model)
+}
+
+fn block_kinds(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> Vec<BlockKind> {
+    workspace.read_with(cx, |this, _| {
+        this.doc()
+            .and_then(|d| d.paper())
+            .map(|p| p.blocks.iter().map(|b| b.kind.clone()).collect())
+            .unwrap_or_default()
+    })
+}
+
+#[gpui::test]
+fn the_slash_menu_inserts_a_dictionary_block_reading_the_logical_model(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, model) = project_with(|_| vec![BlockKind::paragraph("")]);
+    open_project(cx, &workspace, project);
+    write_first(cx, &workspace, 0);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper
+                .input
+                .update(cx, |state, cx| state.set_value("/dicion", window, cx));
+            this.paper_text_changed(window, cx);
+        })
+    });
+    settle(cx);
+    let shown = workspace.read_with(cx, |this, _| this.slash_items());
+    assert_eq!(
+        shown,
+        [super::editor::SlashItem::Live(
+            super::editor::LiveBlock::Dictionary
+        )]
+    );
+    cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_enter(window, cx)));
+    settle(cx);
+    assert_eq!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Dictionary { model }
+    );
+}
+
+#[gpui::test]
+fn a_diagram_blocks_crop_is_stored_and_undone_in_one_step(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, _) = project_with(|model| {
+        vec![BlockKind::Diagram {
+            model: model.clone(),
+            width: 1.0,
+            crop: DiagramCrop::Whole,
+        }]
+    });
+    open_project(cx, &workspace, project);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper.selected = Some(BlockId(1));
+            this.pick_crop(BlockId(1), true, cx);
+        })
+    });
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Diagram {
+            crop: DiagramCrop::Area(_),
+            ..
+        }
+    ));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Diagram {
+            crop: DiagramCrop::Whole,
+            ..
+        }
+    ));
+}
+
+#[gpui::test]
+fn deleting_the_origin_diagram_leaves_a_placeholder_until_another_is_chosen(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let (mut project, model) = project_with(|model| {
+        vec![BlockKind::Diagram {
+            model: model.clone(),
+            width: 1.0,
+            crop: DiagramCrop::Whole,
+        }]
+    });
+    let other = project.add_model(Diagram::new(DiagramKind::C4, "Outro"));
+    open_project(cx, &workspace, project);
+    let placeholder = |cx: &mut VisualTestContext, workspace: &Entity<Workspace>| {
+        workspace.read_with(cx, |this, _| {
+            let doc = this.doc().unwrap();
+            let project = doc.project();
+            let paper = project.paper(&ModelId("m1".into())).unwrap();
+            let markup = super::markup(paper, &project).unwrap();
+            markup.source.contains("#placeholder(")
+        })
+    };
+    assert!(!placeholder(cx, &workspace));
+    workspace.update(cx, |this, _| this.doc_mut().unwrap().remove_model(&model));
+    settle(cx);
+    assert!(placeholder(cx, &workspace));
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_paper(&ModelId("m1".into()), cx);
+            this.set_block_model(BlockId(1), other, cx)
+        })
+    });
+    settle(cx);
+    assert!(!placeholder(cx, &workspace));
+}
+
+#[gpui::test]
+fn control_k_over_selected_words_makes_a_figure_link(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, _) = project_with(|model| {
+        vec![
+            BlockKind::paragraph("see the diagram now"),
+            BlockKind::Diagram {
+                model: model.clone(),
+                width: 1.0,
+                crop: DiagramCrop::Whole,
+            },
+        ]
+    });
+    open_project(cx, &workspace, project);
+    write_first(cx, &workspace, 0);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper
+                .input
+                .update(cx, |state, cx| state.set_selected_range(4..15, cx));
+            assert!(this.paper_link_wanted(cx));
+            this.open_paper_link(window, cx);
+        })
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.paper.link.is_some()));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.apply_paper_link("#fig:Banco", cx)));
+    settle(cx);
+    assert_eq!(
+        texts(cx, &workspace)[0],
+        "see [the diagram](#fig:Banco) now"
+    );
+}
+
+#[gpui::test]
+fn following_a_link_marks_its_target_and_remembers_the_way_back(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, _) = project_with(|model| {
+        vec![
+            BlockKind::paragraph("see [the diagram](#fig:Banco)"),
+            BlockKind::Diagram {
+                model: model.clone(),
+                width: 1.0,
+                crop: DiagramCrop::Whole,
+            },
+        ]
+    });
+    open_project(cx, &workspace, project);
+    let followed = cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| this.paper_follow_link(BlockId(1), None, cx))
+    });
+    assert!(followed);
+    workspace.read_with(cx, |this, _| {
+        assert_eq!(this.paper.flash.map(|(block, _)| block), Some(BlockId(2)));
+        assert_eq!(this.paper.back, Some(BlockId(1)));
+        assert_eq!(this.paper.selected, Some(BlockId(2)));
+    });
+}
+
+#[gpui::test]
+fn a_link_to_nothing_offers_a_fix_instead_of_jumping(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, _) = project_with(|_| vec![BlockKind::paragraph("see [it](#fig:Gone) now")]);
+    open_project(cx, &workspace, project);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| this.paper_follow_link(BlockId(1), None, cx))
+    });
+    assert!(workspace.read_with(cx, |this, _| this.paper.broken.is_some()));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.remove_broken_link(cx)));
+    settle(cx);
+    assert_eq!(texts(cx, &workspace)[0], "see it now");
+}
+
+#[gpui::test]
+fn the_export_menu_writes_html_and_word_files(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let (project, _) = project_with(|_| vec![BlockKind::heading(1, "Escopo")]);
+    open_project(cx, &workspace, project);
+    let folder = std::env::temp_dir().join(format!("cardinal-paper-export-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for format in [super::PaperFormat::Html, super::PaperFormat::Word] {
+        let path = folder.join(format!("notes.{}", format.extension()));
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| this.write_paper_file(format, &path, cx))
+        });
+        assert!(std::fs::metadata(&path).unwrap().len() > 0);
+    }
+    let html = std::fs::read_to_string(folder.join("notes.html")).unwrap();
+    assert!(html.contains("Escopo"));
+    let word = std::fs::read(folder.join("notes.docx")).unwrap();
+    assert_eq!(&word[..2], b"PK");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[gpui::test]
+fn picking_an_aesthetic_changes_the_document_and_is_one_undo_step(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let aesthetic = |cx: &mut VisualTestContext, workspace: &Entity<Workspace>| {
+        workspace.read_with(cx, |this, _| {
+            this.doc()
+                .and_then(|d| d.paper())
+                .map(|p| p.props.aesthetic.clone())
+                .unwrap_or_default()
+        })
+    };
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.set_paper_aesthetic("dither", cx)));
+    settle(cx);
+    assert_eq!(aesthetic(cx, &workspace), "dither");
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    settle(cx);
+    assert_eq!(aesthetic(cx, &workspace), "");
 }

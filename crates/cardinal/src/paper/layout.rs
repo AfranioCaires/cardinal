@@ -184,6 +184,10 @@ pub(crate) struct Covers {
     pub previews: HashMap<(String, String), Preview>,
     started: Option<String>,
     _task: Option<Task<()>>,
+    /// The cover of a sample document in each aesthetic, by slug, for the aesthetic picker.
+    pub aesthetics: HashMap<String, Arc<RenderImage>>,
+    aesthetics_started: bool,
+    _aesthetics_task: Option<Task<()>>,
 }
 
 impl Workspace {
@@ -296,6 +300,48 @@ impl Workspace {
         }
         self.paper.layout = Some(layout);
         cx.notify();
+    }
+
+    /// Draws a cover in each bundled aesthetic once, for the aesthetic picker.
+    pub(crate) fn paper_aesthetic_covers(&mut self, cx: &mut Context<Self>) {
+        if self.paper.covers.aesthetics_started {
+            return;
+        }
+        self.paper.covers.aesthetics_started = true;
+        let name = self
+            .doc()
+            .and_then(|d| d.paper())
+            .map(|p| p.name.clone())
+            .unwrap_or_default();
+        let jobs: Vec<(String, Markup)> = cardinal_paper::Aesthetic::builtin_slugs()
+            .filter_map(|slug| {
+                let project = cardinal_core::project::Project::new(name.clone());
+                let mut paper =
+                    cardinal_core::paper::Paper::new(ModelId("m1".into()), name.clone());
+                paper.props.aesthetic = slug.to_string();
+                Some((slug.to_string(), super::markup(&paper, &project)?))
+            })
+            .collect();
+        let task = cx.spawn(async move |this, cx| {
+            let today = super::today();
+            let drawn = cx
+                .background_executor()
+                .spawn(async move {
+                    jobs.into_iter()
+                        .filter_map(|(slug, markup)| {
+                            let pages = cardinal_paper::compile(&markup, today).ok()?;
+                            Some((slug, rasterize(&pages.svg(0)?, COVER_SCALE)?))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                this.paper.covers.aesthetics.extend(drawn);
+                cx.notify();
+            });
+        });
+        self.paper.covers._aesthetics_task = Some(task);
     }
 
     /// Draws the cover of every bundled template in the content language once, for the start screen.

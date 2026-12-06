@@ -238,7 +238,7 @@ impl Workspace {
             Cmd::Undo => self.undo(false, cx),
             Cmd::Redo => self.undo(true, cx),
             Cmd::Primary if self.review.is_some() => self.apply_review(cx),
-            Cmd::Primary => self.primary_action(cx),
+            Cmd::Primary => self.primary_action(window, cx),
             Cmd::Side(side) => {
                 self.side = side;
                 self.settings.side_hidden = false;
@@ -257,7 +257,7 @@ impl Workspace {
             Cmd::View(id) => self.set_view(id, cx),
             Cmd::RemoveView => self.remove_active_view(window, cx),
             Cmd::ExportPng | Cmd::ExportSvg | Cmd::ExportPdf if self.paper_is_open() => {
-                self.export_paper_pdf(cx)
+                self.export_paper_pdf(window, cx)
             }
             Cmd::ExportPng => self.open_export(true, window, cx),
             Cmd::ExportSvg => self.open_export(false, window, cx),
@@ -314,6 +314,7 @@ impl Workspace {
                 self.settings.save();
                 cx.notify();
             }
+            Cmd::Palette if self.paper_link_wanted(cx) => self.open_paper_link(window, cx),
             Cmd::Palette => self.open_palette(window, cx),
             Cmd::InsertAt(tool, x, y) => self.insert_at(tool, x, y, window, cx),
             Cmd::Rename => self.rename(window, cx),

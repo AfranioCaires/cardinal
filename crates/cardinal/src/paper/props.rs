@@ -1,12 +1,14 @@
 //! The side panel of a paper: its properties (or those of the selected diagram block), its comments and its text.
 
 use cardinal_core::paper::{edit, Align, BlockId, BlockKind, Cover, Linked, Paper, Status};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_i18n::tr;
 use cardinal_paper::Aesthetic;
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Div, ElementId, Focusable, FontWeight,
     SharedString, Styled, Window,
 };
+use gpui::{img, ObjectFit};
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::Input;
 use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -15,7 +17,8 @@ use gpui_component::tab::{Tab, TabBar};
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use super::insert::chip;
+mod live;
+
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
@@ -116,7 +119,7 @@ fn field(tokens: &Tokens) -> Div {
 }
 
 /// A menu field showing `label`, whose menu `menu` fills.
-fn select(
+pub(super) fn select(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -299,12 +302,25 @@ impl Workspace {
             return div().into_any_element();
         };
         self.sync_paper_fields(&paper, window, cx);
+        self.sync_crop_fields(window, cx);
+        self.paper_aesthetic_covers(cx);
         let selected = self.selected_block().cloned();
         let body = match selected.as_ref().map(|b| (&b.kind, b.id, b.align)) {
-            Some((BlockKind::Diagram { model, width }, block, align)) => {
-                self.diagram_block_props(&paper, model.clone(), *width, align, block, tokens, cx)
-            }
-            _ => self.document_props(&paper, tokens, cx),
+            Some((BlockKind::Diagram { model, width, crop }, block, align)) => self
+                .diagram_block_props(
+                    &paper,
+                    model.clone(),
+                    *width,
+                    *crop,
+                    align,
+                    block,
+                    tokens,
+                    cx,
+                ),
+            Some((kind, block, _)) => self
+                .live_block_props(kind, block, tokens, cx)
+                .unwrap_or_else(|| self.document_props(&paper, tokens, cx)),
+            None => self.document_props(&paper, tokens, cx),
         };
         div()
             .id("paper-props")
@@ -350,31 +366,7 @@ impl Workspace {
                 })
             })
         };
-        let current = paper.props.aesthetic.clone();
-        let aesthetic_name = super::aesthetic_of(paper)
-            .map(|a| a.name)
-            .unwrap_or_default();
-        let aesthetics = {
-            let set = set.clone();
-            select(tokens, "paper-aesthetic", aesthetic_name, move |menu| {
-                Aesthetic::builtin_slugs().fold(menu, |menu, slug| {
-                    let name = Aesthetic::builtin(slug)
-                        .and_then(Result::ok)
-                        .map_or_else(|| slug.to_string(), |a| a.name);
-                    let set = set.clone();
-                    let checked =
-                        current == slug || (current.is_empty() && slug == super::DEFAULT_AESTHETIC);
-                    menu.item(PopupMenuItem::new(name).checked(checked).on_click(
-                        move |_, _, cx| {
-                            set(
-                                Box::new(move |paper| paper.props.aesthetic = slug.to_string()),
-                                cx,
-                            )
-                        },
-                    ))
-                })
-            })
-        };
+        let aesthetics = self.aesthetic_cards(paper, tokens, cx);
         let cover = {
             let set = set.clone();
             ui::segmented(
@@ -485,9 +477,10 @@ impl Workspace {
                     .aria_label(tr!("paper.props.name")),
             ))
             .child(row(tokens, tr!("paper.props.template"), model))
-            .child(row(tokens, tr!("paper.props.aesthetic"), aesthetics))
             .child(row(tokens, tr!("paper.props.cover"), cover))
             .child(row(tokens, tr!("paper.props.logo"), logo))
+            .child(section(tokens, tr!("paper.props.aesthetic")))
+            .child(aesthetics)
             .child(section(tokens, tr!("paper.props.labels")))
             .child(row(
                 tokens,
@@ -519,6 +512,7 @@ impl Workspace {
         paper: &Paper,
         model: cardinal_core::project::ModelId,
         width: f32,
+        crop: DiagramCrop,
         align: Align,
         block: BlockId,
         tokens: &Tokens,
@@ -538,32 +532,7 @@ impl Workspace {
                 cardinal_core::paper::linked(project, &model),
                 Linked::Found(_)
             );
-        let source = doc
-            .models()
-            .into_iter()
-            .find(|(id, _, _)| *id == model)
-            .map(|(_, kind, name)| ((crate::kinds::ui(kind).chip)(), name));
-        let origin = match source {
-            Some((tag, name)) => field(tokens).child(chip(tokens, tag)).child(
-                div()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .child(SharedString::from(name)),
-            ),
-            None => field(tokens)
-                .text_color(tokens.text_muted)
-                .child(if model.0.is_empty() {
-                    tr!("paper.props.no_link")
-                } else {
-                    tr!("paper.missing_diagram")
-                }),
-        };
-        let view = select(
-            tokens,
-            "paper-diagram-view",
-            tr!("paper.props.whole"),
-            |menu| menu.item(PopupMenuItem::new(tr!("paper.props.whole")).checked(true)),
-        );
+        let origin = self.origin_field(&model, tokens);
         let link = div()
             .flex()
             .items_center()
@@ -611,6 +580,27 @@ impl Workspace {
                         false,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.unlink_diagram(block, cx))),
+                )
+            })
+            .when(!found, |row| {
+                row.child(div().w_full().child(self.model_menu(
+                    tokens,
+                    "paper-diagram-origin",
+                    tr!("paper.block.choose_diagram"),
+                    &[],
+                    block,
+                    cx,
+                )))
+                .child(
+                    action(
+                        "paper-remove-block",
+                        IconName::Trash,
+                        tr!("paper.block.remove"),
+                        false,
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.remove_paper_block(block, cx)),
+                    ),
                 )
             });
         let width_index = WIDTHS
@@ -668,7 +658,7 @@ impl Workspace {
             .flex_col()
             .child(title(tokens, heading))
             .child(row(tokens, tr!("paper.props.source"), origin))
-            .child(row(tokens, tr!("paper.props.view"), view))
+            .child(self.crop_props(crop, block, tokens, cx))
             .child(row(tokens, tr!("paper.props.link"), link))
             .child(buttons)
             .child(section(tokens, tr!("paper.props.size")))
@@ -692,10 +682,11 @@ impl Workspace {
         let Some(doc) = self.doc() else { return };
         let project = doc.project();
         let Some(paper) = doc.paper() else { return };
-        let Some(BlockKind::Diagram { model, .. }) = paper.block(block).map(|b| &b.kind) else {
+        let Some(BlockKind::Diagram { model, crop, .. }) = paper.block(block).map(|b| &b.kind)
+        else {
             return;
         };
-        let Some(svg) = super::diagram_svg(&project, model) else {
+        let Some(svg) = super::diagram_svg(&project, model, crop) else {
             return;
         };
         let caption = paper
@@ -821,5 +812,79 @@ impl Workspace {
                     .children(lines),
             )
             .into_any_element()
+    }
+}
+
+impl Workspace {
+    /// Makes `slug` the look of the open paper, as one undo step.
+    pub(crate) fn set_paper_aesthetic(&mut self, slug: &str, cx: &mut Context<Self>) {
+        let slug = slug.to_string();
+        self.set_paper_props(cx, |paper| paper.props.aesthetic = slug);
+    }
+
+    /// The bundled aesthetics as cards showing their cover, two to a row, with the paper's own marked.
+    fn aesthetic_cards(
+        &self,
+        paper: &Paper,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let current = Some(paper.props.aesthetic.as_str())
+            .filter(|slug| !slug.is_empty())
+            .unwrap_or(super::DEFAULT_AESTHETIC)
+            .to_string();
+        let mut grid = div()
+            .px(px(12.0))
+            .pb(px(4.0))
+            .flex()
+            .flex_wrap()
+            .gap(px(8.0));
+        for slug in Aesthetic::builtin_slugs() {
+            let Some(aesthetic) = Aesthetic::builtin(slug).and_then(Result::ok) else {
+                continue;
+            };
+            let chosen = current == slug;
+            let cover = self.paper.covers.aesthetics.get(slug).cloned();
+            let card = ui::plain_button(SharedString::from(format!("paper-aesthetic-{slug}")))
+                .w_full()
+                .h(px(158.0))
+                .rounded(px(6.0))
+                .accessibility_label(SharedString::from(aesthetic.name.clone()))
+                .bg(tokens.sheet)
+                .shadow(vec![super::ring(
+                    if chosen {
+                        tokens.accent
+                    } else {
+                        tokens.hairline
+                    },
+                    if chosen { 2.0 } else { 1.0 },
+                )])
+                .overflow_hidden()
+                .children(cover.map(|image| {
+                    img(gpui::ImageSource::Render(image))
+                        .size_full()
+                        .object_fit(ObjectFit::Fill)
+                }))
+                .on_click(cx.listener(move |this, _, _, cx| this.set_paper_aesthetic(slug, cx)));
+            let label = div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .text_size(px(12.0))
+                .child(SharedString::from(aesthetic.name))
+                .when(chosen, |label| {
+                    label.child(ui::icon(IconName::Check, tokens.text_muted, 12.0))
+                });
+            grid = grid.child(
+                div()
+                    .w(px(112.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(card)
+                    .child(label),
+            );
+        }
+        grid.into_any_element()
     }
 }

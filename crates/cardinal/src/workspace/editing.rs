@@ -269,9 +269,9 @@ impl Workspace {
     }
 
     /// Runs the main action of the active diagram's kind, the Ctrl+Enter one.
-    pub fn primary_action(&mut self, cx: &mut Context<Self>) {
+    pub fn primary_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.paper_is_open() {
-            self.export_paper_pdf(cx);
+            self.export_paper_pdf(window, cx);
             return;
         }
         if self.slides_open() {

@@ -12,7 +12,9 @@ mod comments;
 mod editor;
 mod insert;
 pub(crate) mod layout;
+mod links;
 mod pdf;
+pub(crate) use pdf::PaperFormat;
 mod props;
 #[cfg(test)]
 mod tests;
@@ -21,6 +23,7 @@ pub(crate) mod toolbar;
 use std::rc::Rc;
 
 use cardinal_core::paper::{BlockId, Paper, Status};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
 use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels, LiveLabels};
@@ -47,6 +50,8 @@ const ZOOM: f32 = 96.0 / 72.0;
 const PAGE_GAP: f32 = 20.0;
 /// The zoom levels the status bar offers, as fractions of 100%.
 pub(crate) const ZOOM_LEVELS: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+/// Space kept above a block the view scrolls to.
+const SCROLL_MARGIN: f32 = 80.0;
 /// At this zoom and below the pages are laid out in rows, as thumbnails.
 const GRID_ZOOM: f32 = 0.5;
 
@@ -85,6 +90,9 @@ pub struct PaperState {
     pub(crate) page_bounds: Rc<std::cell::RefCell<Vec<gpui::Bounds<gpui::Pixels>>>>,
     /// The boxes of the properties and the paper they were filled from.
     pub name_input: Entity<InputState>,
+    /// The boxes of the selected diagram's cropped area (x, y, width, height) and what they were filled from.
+    pub(crate) crop_inputs: [Entity<InputState>; 4],
+    pub(crate) crop_of: Option<(u64, BlockId, u64)>,
     pub code_input: Entity<InputState>,
     pub version_input: Entity<InputState>,
     pub date_input: Entity<InputState>,
@@ -95,7 +103,18 @@ pub struct PaperState {
     /// The block whose lines the Text panel last scrolled to.
     pub(crate) text_scrolled: Option<BlockId>,
     /// The PDF being written or the reason the last one failed.
+    /// The choice of a link's target, the card of a link that leads nowhere, and its search box.
+    pub(crate) link: Option<links::LinkPicker>,
+    pub(crate) broken: Option<links::BrokenCard>,
+    pub(crate) link_search: Entity<InputState>,
+    /// The block a followed link came from, the one it marked and since when, and the one to scroll to.
+    pub(crate) back: Option<BlockId>,
+    pub(crate) flash: Option<(BlockId, std::time::Instant)>,
+    pub(crate) scroll_block: Option<BlockId>,
     pub(crate) pdf: Option<pdf::PdfJob>,
+    /// The choices of the PDF dialog while it is open, and the box of its file name.
+    pub(crate) pdf_dialog: Option<pdf::PdfDialog>,
+    pub(crate) file_input: Entity<InputState>,
     /// Covers of the templates on the start screen, drawn once.
     pub(crate) covers: layout::Covers,
     _subs: Vec<gpui::Subscription>,
@@ -120,7 +139,20 @@ impl PaperState {
         let code_input = field(window, cx);
         let version_input = field(window, cx);
         let date_input = field(window, cx);
+        let file_input = field(window, cx);
+        let link_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("paper.link.search")));
+        let crop_inputs = [(); 4].map(|_| field(window, cx));
         let mut subs = vec![input_sub];
+        for input in &crop_inputs {
+            subs.push(
+                cx.subscribe(input, |this: &mut Workspace, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        this.paper_crop_done(cx);
+                    }
+                }),
+            );
+        }
         for (input, which) in [
             (&name_input, props::Field::Name),
             (&code_input, props::Field::Code),
@@ -163,6 +195,8 @@ impl PaperState {
             zoom: 1.0,
             page_bounds: Default::default(),
             name_input,
+            crop_inputs,
+            crop_of: None,
             code_input,
             version_input,
             date_input,
@@ -170,7 +204,15 @@ impl PaperState {
             markdown: None,
             text_scroll: ScrollHandle::new(),
             text_scrolled: None,
+            link: None,
+            broken: None,
+            link_search,
+            back: None,
+            flash: None,
+            scroll_block: None,
             pdf: None,
+            pdf_dialog: None,
+            file_input,
             covers: Default::default(),
             _subs: subs,
         }
@@ -273,7 +315,7 @@ pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
-    let svg = |model: &ModelId| diagram_svg(project, model);
+    let svg = |model: &ModelId, crop: &DiagramCrop| diagram_svg(project, model, crop);
     Some(cardinal_paper::to_typst(
         paper,
         project,
@@ -283,15 +325,32 @@ pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper:
     ))
 }
 
-/// The SVG of model `model` of `project` as a paper draws it.
-pub(crate) fn diagram_svg(project: &Project, model: &ModelId) -> Option<Vec<u8>> {
-    let options = crate::render::export::ImageOptions {
-        only: Vec::new(),
-        transparent: true,
-        embed: false,
-    };
+/// The SVG of the part `crop` of model `model` of `project` as a paper draws it.
+pub(crate) fn diagram_svg(
+    project: &Project,
+    model: &ModelId,
+    crop: &DiagramCrop,
+) -> Option<Vec<u8>> {
     let diagram = &project.model(model)?.diagram;
-    Some(crate::render::export::svg_with(diagram, &options).into_bytes())
+    let area = match crop {
+        DiagramCrop::Whole => None,
+        DiagramCrop::Area(area) => Some(*area),
+    };
+    Some(crate::render::export::svg_area(diagram, area).into_bytes())
+}
+
+/// The PNG of the part `crop` of model `model` of `project`, for formats that cannot embed SVG.
+pub(crate) fn diagram_png(
+    project: &Project,
+    model: &ModelId,
+    crop: &DiagramCrop,
+) -> Option<Vec<u8>> {
+    let diagram = &project.model(model)?.diagram;
+    let area = match crop {
+        DiagramCrop::Whole => None,
+        DiagramCrop::Area(area) => Some(*area),
+    };
+    crate::render::export::png_area(diagram, area, 2.0).ok()
 }
 
 impl Workspace {
@@ -439,6 +498,7 @@ impl Workspace {
         let pages = self.render_pages(tokens, cx);
         let toast = self.render_pdf_toast(tokens, cx);
         let menu = self.render_insert_menu(tokens, cx);
+        let links = self.render_link_layers(tokens, cx);
         div()
             .id("paper")
             .key_context("Paper")
@@ -456,6 +516,7 @@ impl Workspace {
             .child(pages)
             .children(toast)
             .children(menu)
+            .children(links)
             .into_any_element()
     }
 
@@ -477,8 +538,10 @@ impl Workspace {
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .overflow_y_scrollbar();
         let scroll_to = self.paper.scroll_to.take();
+        let scroll_block = self.paper.scroll_block.take();
         if self.current_layout().is_none() {
             self.paper.scroll_to = scroll_to;
+            self.paper.scroll_block = scroll_block;
         }
         let Some(layout) = self.current_layout() else {
             let message = match self.paper.layout.as_ref().and_then(|l| l.error.clone()) {
@@ -494,6 +557,18 @@ impl Workspace {
                 .into_any_element();
         };
         let scale = self.paper_scale();
+        if let Some(rect) = scroll_block.and_then(|block| layout.block_rect(block)) {
+            let above: f32 = layout
+                .pages
+                .iter()
+                .take(rect.page)
+                .map(|p| p.h * scale + PAGE_GAP)
+                .sum();
+            let top = above + rect.y * scale - SCROLL_MARGIN;
+            self.paper
+                .scroll
+                .set_offset(gpui::point(px(0.0), px(-top.max(0.0))));
+        }
         if let Some(page) = scroll_to {
             let top: f32 = layout
                 .pages
@@ -515,6 +590,7 @@ impl Workspace {
             .then(|| selected.and_then(|b| layout.page_of(b)))
             .flatten();
         let pins = self.paper_pins();
+        let flash = self.paper.flash;
         let diagram_selected = self
             .selected_block()
             .is_some_and(|b| matches!(b.kind, cardinal_core::paper::BlockKind::Diagram { .. }));
@@ -537,7 +613,8 @@ impl Workspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                        this.paper_click(index, event.position, window, cx)
+                        let follow = event.modifiers.secondary(cx);
+                        this.paper_click(index, event.position, follow, window, cx)
                     }),
                 )
                 .children(page.image.clone().map(|image| {
@@ -623,6 +700,24 @@ impl Workspace {
                             );
                         }
                     }
+                }
+            }
+            if let Some((block, _)) = flash {
+                if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
+                    sheet = sheet.child(
+                        div()
+                            .absolute()
+                            .left(px(rect.x * scale - 8.0))
+                            .top(px(rect.y * scale - 8.0))
+                            .w(px(rect.w * scale + 16.0))
+                            .h(px(rect.h * scale + 16.0))
+                            .rounded(px(4.0))
+                            .bg(gpui::Rgba {
+                                a: 0.12,
+                                ..tokens.danger
+                            })
+                            .shadow(vec![ring(tokens.danger, 1.5)]),
+                    );
                 }
             }
             if let Some(block) = editing {

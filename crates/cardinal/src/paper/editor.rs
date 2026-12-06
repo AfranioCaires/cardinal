@@ -1,6 +1,6 @@
 //! Writing a block: the text box over it, Enter and Backspace across blocks, Markdown markers and the "/" menu.
 
-use cardinal_core::model::RichText;
+use cardinal_core::model::{DiagramKind, RichText};
 use cardinal_core::paper::{edit, BlockId, BlockKind, Paper};
 use cardinal_core::project::ModelId;
 use cardinal_i18n::tr;
@@ -47,24 +47,80 @@ pub(crate) enum SlashItem {
     ProjectDiagram,
     /// A diagram of the project.
     Diagram(ModelId),
+    /// A block that reads a model of the project and follows it.
+    Live(LiveBlock),
+}
+
+/// The blocks that read the project's models.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LiveBlock {
+    Dictionary,
+    Ddl,
+    Check,
+    Entities,
+    Decisions,
+}
+
+impl LiveBlock {
+    /// The kinds of model the block reads; none for a block that reads the document itself.
+    pub fn reads(self) -> &'static [DiagramKind] {
+        match self {
+            LiveBlock::Dictionary | LiveBlock::Ddl => &[DiagramKind::Logical],
+            LiveBlock::Check | LiveBlock::Entities => {
+                &[DiagramKind::Conceptual, DiagramKind::Logical]
+            }
+            LiveBlock::Decisions => &[],
+        }
+    }
+
+    /// The block reading `model`.
+    pub fn block(self, model: ModelId) -> BlockKind {
+        match self {
+            LiveBlock::Dictionary => BlockKind::Dictionary { model },
+            LiveBlock::Ddl => BlockKind::Ddl {
+                model,
+                dialect: String::new(),
+            },
+            LiveBlock::Check => BlockKind::Check { model },
+            LiveBlock::Entities => BlockKind::Entities { model },
+            LiveBlock::Decisions => BlockKind::Adr,
+        }
+    }
 }
 
 impl SlashItem {
     /// What the Insert menu offers, in groups: text, page, and what comes from the project and files.
     pub const GROUPS: [&'static [SlashItem]; 3] = [
         &[
+            SlashItem::ProjectDiagram,
+            SlashItem::Live(LiveBlock::Dictionary),
+            SlashItem::Live(LiveBlock::Ddl),
+            SlashItem::Live(LiveBlock::Check),
+            SlashItem::Live(LiveBlock::Entities),
+            SlashItem::Live(LiveBlock::Decisions),
+        ],
+        &[
             SlashItem::Heading(1),
             SlashItem::Bullets,
             SlashItem::Quote,
             SlashItem::Code,
-        ],
-        &[SlashItem::Divider, SlashItem::PageBreak, SlashItem::Toc],
-        &[
-            SlashItem::Image,
-            SlashItem::ProjectDiagram,
             SlashItem::Table,
         ],
+        &[
+            SlashItem::Divider,
+            SlashItem::PageBreak,
+            SlashItem::Toc,
+            SlashItem::Image,
+        ],
     ];
+
+    /// The index in [`SlashItem::GROUPS`] of the group holding the item.
+    pub fn group(&self) -> usize {
+        Self::GROUPS
+            .iter()
+            .position(|group| group.contains(self))
+            .unwrap_or(0)
+    }
 
     /// Every item of the Insert menu, in its order.
     pub fn all() -> Vec<SlashItem> {
@@ -88,6 +144,11 @@ impl SlashItem {
             SlashItem::Table => tr!("paper.insert.table").into(),
             SlashItem::Image => tr!("paper.insert.image").into(),
             SlashItem::ProjectDiagram | SlashItem::Diagram(_) => tr!("paper.insert.diagram").into(),
+            SlashItem::Live(LiveBlock::Dictionary) => tr!("paper.insert.dictionary").into(),
+            SlashItem::Live(LiveBlock::Ddl) => tr!("paper.insert.ddl").into(),
+            SlashItem::Live(LiveBlock::Check) => tr!("paper.insert.check").into(),
+            SlashItem::Live(LiveBlock::Entities) => tr!("paper.insert.entities").into(),
+            SlashItem::Live(LiveBlock::Decisions) => tr!("paper.insert.decisions").into(),
         }
     }
 
@@ -104,6 +165,11 @@ impl SlashItem {
             SlashItem::Table => IconName::Table,
             SlashItem::Image => IconName::Image,
             SlashItem::ProjectDiagram | SlashItem::Diagram(_) => IconName::Network,
+            SlashItem::Live(LiveBlock::Dictionary) => IconName::BookOpen,
+            SlashItem::Live(LiveBlock::Ddl) => IconName::FileCode,
+            SlashItem::Live(LiveBlock::Check) => IconName::ShieldCheck,
+            SlashItem::Live(LiveBlock::Entities) => IconName::LayoutGrid,
+            SlashItem::Live(LiveBlock::Decisions) => IconName::Files,
         }
     }
 
@@ -132,10 +198,11 @@ impl SlashItem {
             SlashItem::Table => BlockKind::Table {
                 rows: vec![vec![RichText::new(""); 3]; 3],
             },
-            SlashItem::Image | SlashItem::ProjectDiagram => return None,
+            SlashItem::Image | SlashItem::ProjectDiagram | SlashItem::Live(_) => return None,
             SlashItem::Diagram(model) => BlockKind::Diagram {
                 model: model.clone(),
                 width: 1.0,
+                crop: Default::default(),
             },
         })
     }
@@ -369,11 +436,31 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match item.kind() {
-            Some(kind) => self.paper_put(kind, window, cx),
-            None if item == SlashItem::ProjectDiagram => self.open_diagram_picker(cx),
-            None => self.paper_pick_image(cx),
+        match (item.kind(), &item) {
+            (Some(kind), _) => self.paper_put(kind, window, cx),
+            (None, SlashItem::ProjectDiagram) => self.open_diagram_picker(cx),
+            (None, SlashItem::Live(live)) => {
+                let kind = live.block(self.model_for(*live));
+                self.paper_put(kind, window, cx)
+            }
+            (None, _) => self.paper_pick_image(cx),
         }
+    }
+
+    /// The model a new `live` block reads: the active one when it is of a kind the block reads, else the first
+    /// that is, else none.
+    fn model_for(&self, live: LiveBlock) -> ModelId {
+        let Some(doc) = self.doc() else {
+            return ModelId::default();
+        };
+        let models = doc.models();
+        let fits = |kind: &DiagramKind| live.reads().contains(kind);
+        models
+            .iter()
+            .find(|(id, kind, _)| *id == doc.active_model && fits(kind))
+            .or_else(|| models.iter().find(|(_, kind, _)| fits(kind)))
+            .map(|(id, _, _)| id.clone())
+            .unwrap_or_default()
     }
 
     /// Puts block `kind` in the paper; see [`Workspace::paper_insert`].
@@ -469,6 +556,7 @@ impl Workspace {
         &mut self,
         page: usize,
         at: Point<Pixels>,
+        follow: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -492,6 +580,9 @@ impl Workspace {
             .as_ref()
             .is_some_and(|e| e.block == block)
         {
+            return;
+        }
+        if follow && self.paper_follow_link(block, None, cx) {
             return;
         }
         self.paper_edit_block(block, None, window, cx);
@@ -608,20 +699,44 @@ impl Workspace {
         if items.is_empty() {
             return None;
         }
-        let rows = items.into_iter().enumerate().map(|(i, item)| {
+        let titles = [
+            tr!("paper.insert.group_project"),
+            tr!("paper.insert.group_text"),
+            tr!("paper.insert.group_page"),
+        ];
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut previous = None;
+        for (i, item) in items.into_iter().enumerate() {
             let on = i == index;
-            super::insert::menu_row(
-                tokens,
-                SharedString::from(format!("slash-{i}")),
-                item.icon(),
-                item.label(),
-                on,
-                on.then(|| super::insert::key_cap(tokens, "Enter").into_any_element()),
-            )
-            .on_click(
-                cx.listener(move |this, _, window, cx| this.paper_insert(item.clone(), window, cx)),
-            )
-        });
+            let group = item.group();
+            if previous != Some(group) {
+                previous = Some(group);
+                rows.push(
+                    div()
+                        .px(px(8.0))
+                        .pt(px(6.0))
+                        .pb(px(2.0))
+                        .text_size(px(11.0))
+                        .text_color(tokens.text_muted)
+                        .child(titles.get(group).copied().unwrap_or_default())
+                        .into_any_element(),
+                );
+            }
+            rows.push(
+                super::insert::menu_row(
+                    tokens,
+                    SharedString::from(format!("slash-{i}")),
+                    item.icon(),
+                    item.label(),
+                    on,
+                    on.then(|| super::insert::key_cap(tokens, "Enter").into_any_element()),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.paper_insert(item.clone(), window, cx)
+                }))
+                .into_any_element(),
+            );
+        }
         Some(
             super::insert::menu_panel(tokens, "paper-slash", 240.0)
                 .absolute()

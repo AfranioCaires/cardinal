@@ -11,6 +11,7 @@ use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::TitleBar;
 use gpui_kit_assets::IconName;
 
+use crate::paper::PaperFormat;
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 
@@ -246,26 +247,26 @@ impl Workspace {
                                 Kind::Quiet,
                             )
                             .dropdown_menu(move |menu, _, _| {
-                                let (pdf, markdown) = (workspace.clone(), workspace.clone());
-                                menu.item(PopupMenuItem::new(tr!("paper.export.pdf")).on_click(
-                                    move |_, _, cx| {
-                                        if let Some(workspace) = pdf.upgrade() {
-                                            workspace
-                                                .update(cx, |this, cx| this.export_paper_pdf(cx));
-                                        }
-                                    },
-                                ))
-                                .item(
-                                    PopupMenuItem::new(tr!("paper.export.markdown")).on_click(
-                                        move |_, _, cx| {
-                                            if let Some(workspace) = markdown.upgrade() {
-                                                workspace.update(cx, |this, cx| {
-                                                    this.export_paper_markdown(cx)
-                                                });
-                                            }
+                                let formats = [
+                                    (tr!("paper.export.pdf"), None),
+                                    (tr!("paper.export.word"), Some(PaperFormat::Word)),
+                                    (tr!("paper.export.html"), Some(PaperFormat::Html)),
+                                    (tr!("paper.export.markdown"), Some(PaperFormat::Markdown)),
+                                ];
+                                formats.into_iter().fold(menu, |menu, (label, format)| {
+                                    let workspace = workspace.clone();
+                                    menu.item(PopupMenuItem::new(label).on_click(
+                                        move |_, window, cx| {
+                                            let Some(workspace) = workspace.upgrade() else {
+                                                return;
+                                            };
+                                            workspace.update(cx, |this, cx| match format {
+                                                Some(format) => this.export_paper(format, cx),
+                                                None => this.export_paper_pdf(window, cx),
+                                            });
                                         },
-                                    ),
-                                )
+                                    ))
+                                })
                             }),
                         )
                         .child(
@@ -276,7 +277,11 @@ impl Workspace {
                                 Kind::Primary,
                             )
                             .loading(self.paper_pdf_running())
-                            .on_click(cx.listener(|this, _, _, cx| this.export_paper_pdf(cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    this.export_paper_pdf(window, cx)
+                                }),
+                            ),
                         )
                     })
                     .when(self.slides_open(), |d| {
@@ -346,7 +351,9 @@ impl Workspace {
                                     },
                                     "Ctrl ↵",
                                 ))
-                                .on_click(cx.listener(|this, _, _, cx| this.primary_action(cx))),
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.primary_action(window, cx)
+                                })),
                         )
                     }),
             )

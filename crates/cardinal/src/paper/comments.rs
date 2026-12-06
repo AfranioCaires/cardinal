@@ -77,10 +77,13 @@ impl Workspace {
         if self.paper.editing.is_some() {
             return None;
         }
-        let block = self.paper.selected?;
         let project = self.doc()?.project_ref();
-        let (_, name) = block_label(paper, project, block);
-        (!name.is_empty()).then_some(name)
+        let broken = cardinal_paper::broken_links(paper, project).len();
+        let named = self.paper.selected.and_then(|block| {
+            let (_, name) = block_label(paper, project, block);
+            (!name.is_empty()).then_some(name)
+        });
+        named.or_else(|| (broken > 0).then(|| cardinal_i18n::tr_n!("paper.link.broken", broken)))
     }
 
     /// The Comments panel of the open paper.

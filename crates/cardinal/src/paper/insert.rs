@@ -206,7 +206,11 @@ impl Workspace {
             self.paper_insert(SlashItem::Diagram(model), window, cx);
             return;
         };
-        let kind = BlockKind::Diagram { model, width: 1.0 };
+        let kind = BlockKind::Diagram {
+            model,
+            width: 1.0,
+            crop: Default::default(),
+        };
         let next = self.paper_step(tr!("paper.edit.insert"), |paper| {
             edit::set_kind(paper, block, kind);
             edit::insert_block(paper, Some(block), BlockKind::paragraph(""))
@@ -229,11 +233,11 @@ impl Workspace {
             row = row.child(self.render_insert_items(tokens, menu.picker, cx));
         }
         if menu.picker {
-            row = row.child(
-                div()
-                    .when(menu.items, |picker| picker.mt(px(232.0)))
-                    .child(self.render_diagram_picker(tokens, menu.hovered.as_ref(), cx)),
-            );
+            row = row.child(div().child(self.render_diagram_picker(
+                tokens,
+                menu.hovered.as_ref(),
+                cx,
+            )));
         }
         Some(
             deferred(
@@ -262,9 +266,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let groups = [
+            tr!("paper.insert.group_project"),
             tr!("paper.insert.group_text"),
             tr!("paper.insert.group_page"),
-            tr!("paper.insert.group_project"),
         ];
         let mut panel = menu_panel(tokens, "paper-insert-menu", 224.0);
         for (index, (title, items)) in groups.into_iter().zip(SlashItem::GROUPS).enumerate() {

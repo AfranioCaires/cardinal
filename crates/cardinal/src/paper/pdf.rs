@@ -1,23 +1,34 @@
-//! Writing the open paper as PDF off the main thread, with a notice over the pages while it runs and when it fails.
+//! Exporting the open paper: the PDF dialog and the PDF written off the main thread, with a notice over the pages
+//! while it runs, when it fails and when it is ready; and the Word, HTML and Markdown files.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use cardinal_core::project::ModelId;
-use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Styled, Task};
+use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_core::project::{ModelId, Project};
+use cardinal_i18n::{tr, tr_n};
+use gpui::{
+    div, img, prelude::*, px, AnyElement, Context, FontWeight, ObjectFit, SharedString, Styled,
+    Task, Window,
+};
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::checkbox::Checkbox;
+use gpui_component::input::Input;
 use gpui_component::spinner::Spinner;
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::Tokens;
+use super::props::select;
+use crate::shell::modal::Modal;
+use crate::theme::{Tokens, MONO_FONT};
+use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
 
-/// A PDF being written, or one that could not be.
+/// A PDF being written, one that could not be, or one that is ready.
 pub(crate) struct PdfJob {
     pub doc: u64,
     pub paper: ModelId,
     pub path: PathBuf,
+    pub markup: cardinal_paper::Markup,
     pub state: PdfState,
 }
 
@@ -27,6 +38,116 @@ pub(crate) enum PdfState {
         _task: Task<()>,
     },
     Failed(String),
+    Done {
+        pages: usize,
+        bytes: usize,
+    },
+}
+
+/// The page sizes the PDF dialog offers, in its order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PageSize {
+    A4,
+    Letter,
+    A3,
+}
+
+impl PageSize {
+    const ALL: [PageSize; 3] = [PageSize::A4, PageSize::Letter, PageSize::A3];
+
+    /// The Typst name of the paper.
+    fn typst(self) -> &'static str {
+        match self {
+            PageSize::A4 => "a4",
+            PageSize::Letter => "us-letter",
+            PageSize::A3 => "a3",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            PageSize::A4 => "A4",
+            PageSize::Letter => tr!("paper.pdf.letter"),
+            PageSize::A3 => "A3",
+        }
+    }
+}
+
+/// The choices of the open PDF dialog.
+pub(crate) struct PdfDialog {
+    pub page: PageSize,
+    pub aesthetic: String,
+    pub cover: bool,
+    pub contents: bool,
+    pub page_numbers: bool,
+    pub folder: PathBuf,
+}
+
+/// The files a paper is exported to besides PDF.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PaperFormat {
+    Word,
+    Html,
+    Markdown,
+}
+
+impl PaperFormat {
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            PaperFormat::Word => "docx",
+            PaperFormat::Html => "html",
+            PaperFormat::Markdown => "md",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            PaperFormat::Word => tr!("paper.export.word_title"),
+            PaperFormat::Html => tr!("paper.export.html_title"),
+            PaperFormat::Markdown => tr!("paper.export.markdown_title"),
+        }
+    }
+
+    fn filter(self) -> &'static str {
+        match self {
+            PaperFormat::Word => tr!("paper.export.word_filter"),
+            PaperFormat::Html => tr!("paper.export.html_filter"),
+            PaperFormat::Markdown => tr!("paper.export.markdown_filter"),
+        }
+    }
+}
+
+/// The bytes of `paper` of `project` written as `format`.
+pub(crate) fn paper_bytes(
+    project: &Project,
+    paper: &Paper,
+    format: PaperFormat,
+) -> Option<Vec<u8>> {
+    let labels = super::labels(paper);
+    if format == PaperFormat::Markdown {
+        let text = cardinal_paper::to_markdown(paper, project, &labels);
+        return Some((text.lines.join("\n") + "\n").into_bytes());
+    }
+    let aesthetic = super::aesthetic_of(paper)?;
+    if format == PaperFormat::Word {
+        let png = |model: &ModelId, crop: &_| super::diagram_png(project, model, crop);
+        return Some(cardinal_paper::to_docx(
+            paper, project, &aesthetic, &labels, &png,
+        ));
+    }
+    let svg = |model: &ModelId, crop: &_| super::diagram_svg(project, model, crop);
+    Some(cardinal_paper::to_html(paper, project, &aesthetic, &labels, &svg).into_bytes())
+}
+
+/// "1.4 MB" or "230 KB".
+fn size_label(bytes: usize) -> String {
+    const KB: f64 = 1024.0;
+    let bytes = bytes as f64;
+    if bytes >= KB * KB {
+        format!("{:.1} MB", bytes / (KB * KB))
+    } else {
+        format!("{:.0} KB", (bytes / KB).max(1.0))
+    }
 }
 
 impl Workspace {
@@ -38,111 +159,155 @@ impl Workspace {
             .is_some_and(|job| matches!(job.state, PdfState::Running { .. }))
     }
 
-    /// Asks where to save, then writes the open paper as PDF.
-    pub(crate) fn export_paper_pdf(&mut self, cx: &mut Context<Self>) {
+    /// Opens the PDF dialog on the open paper's own choices.
+    pub(crate) fn export_paper_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.paper_commit(cx);
         if self.paper_pdf_running() {
             return;
         }
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.paper() else { return };
-        let id = doc.id;
-        let paper_id = paper.id.clone();
-        let suggested = crate::io::suggested_path(doc)
-            .with_file_name(&paper.name)
-            .with_extension("pdf");
-        self.ask_save_path(
-            tr!("workspace.export_pdf"),
-            tr!("workspace.pdf_document"),
-            &["pdf"],
-            suggested,
-            cx,
-            move |this, path, cx| this.write_paper_pdf(id, paper_id, path, cx),
-        );
+        let suggested = crate::io::suggested_path(doc);
+        let folder = suggested
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let file = format!("{}.pdf", paper.name);
+        let aesthetic = Some(paper.props.aesthetic.clone())
+            .filter(|slug| !slug.is_empty())
+            .unwrap_or_else(|| super::DEFAULT_AESTHETIC.to_string());
+        self.paper.pdf_dialog = Some(PdfDialog {
+            page: PageSize::A4,
+            aesthetic,
+            cover: true,
+            contents: true,
+            page_numbers: true,
+            folder,
+        });
+        self.paper
+            .file_input
+            .update(cx, |state, cx| state.set_value(file, window, cx));
+        self.open_modal(Modal::PaperPdf, window, cx);
+        cx.notify();
     }
 
-    /// Asks where to save, then writes the open paper as Markdown, its images left out.
-    pub(crate) fn export_paper_markdown(&mut self, cx: &mut Context<Self>) {
-        self.paper_commit(cx);
-        let Some(doc) = self.doc() else { return };
-        let Some(paper) = doc.paper() else { return };
-        let text = cardinal_paper::to_markdown(paper, &doc.project(), &crate::paper::labels(paper))
-            .lines
-            .join(
-                "
-",
-            )
-            + "
-";
-        let suggested = crate::io::suggested_path(doc)
-            .with_file_name(&paper.name)
-            .with_extension("md");
-        self.ask_save_path(
-            tr!("paper.export.markdown_title"),
-            tr!("paper.export.markdown_filter"),
-            &["md"],
-            suggested,
-            cx,
-            move |this, path, cx| {
-                match crate::io::write_file(&path, text.as_bytes()) {
-                    Ok(()) => this.say(
-                        tr!("paper.export.markdown_done", path = path.display()),
-                        Tone::Ok,
-                    ),
-                    Err(error) => this.say(format!("{error:#}"), Tone::Error),
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    /// Lays out paper `paper` of document `doc` and writes it to `path`, off the main thread.
-    fn write_paper_pdf(&mut self, doc: u64, paper: ModelId, path: PathBuf, cx: &mut Context<Self>) {
-        let Some(document) = self.docs.iter().find(|d| d.id == doc) else {
+    /// Writes the PDF with the dialog's choices to its folder and file, and closes the dialog.
+    pub(crate) fn save_paper_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dialog) = self.paper.pdf_dialog.as_ref() else {
             return;
         };
-        let project = document.project();
-        let Some(markup) = project
-            .paper(&paper)
-            .and_then(|p| super::markup(p, &project))
-        else {
-            self.paper.pdf = Some(PdfJob {
-                doc,
-                paper,
-                path,
-                state: PdfState::Failed(tr!("paper.no_aesthetic").to_string()),
-            });
+        let name = self.paper.file_input.read(cx).value().trim().to_string();
+        let name = if name.to_lowercase().ends_with(".pdf") {
+            name
+        } else {
+            format!("{name}.pdf")
+        };
+        let path = dialog.folder.join(name);
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.paper() else { return };
+        let project = doc.project();
+        let (doc_id, paper_id) = (doc.id, paper.id.clone());
+        let Some(markup) = self.pdf_markup(paper, &project) else {
+            self.say(tr!("paper.no_aesthetic"), Tone::Error);
             cx.notify();
             return;
         };
+        self.dismiss_modal(Modal::PaperPdf, window, cx);
+        self.write_paper_pdf(doc_id, paper_id, path, markup, cx);
+    }
+
+    /// The Typst markup of `paper` with the dialog's choices applied to a copy of it.
+    fn pdf_markup(&self, paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
+        let dialog = self.paper.pdf_dialog.as_ref()?;
+        let mut paper = paper.clone();
+        paper.props.aesthetic = dialog.aesthetic.clone();
+        if !dialog.contents {
+            paper.blocks.retain(|block| block.kind != BlockKind::Toc);
+        }
+        let mut aesthetic = super::aesthetic_of(&paper)?;
+        aesthetic.page.paper = dialog.page.typst().to_string();
+        aesthetic.running.footer &= dialog.page_numbers;
+        let svg = |model: &ModelId, crop: &_| super::diagram_svg(project, model, crop);
+        Some(cardinal_paper::to_typst_with_cover(
+            &paper,
+            project,
+            &aesthetic,
+            &super::labels(&paper),
+            &svg,
+            dialog.cover,
+        ))
+    }
+
+    /// Asks where to save, then writes the open paper as `format`.
+    pub(crate) fn export_paper(&mut self, format: PaperFormat, cx: &mut Context<Self>) {
+        self.paper_commit(cx);
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.paper() else { return };
+        let suggested = crate::io::suggested_path(doc)
+            .with_file_name(&paper.name)
+            .with_extension(format.extension());
+        self.ask_save_path(
+            format.title(),
+            format.filter(),
+            &[format.extension()],
+            suggested,
+            cx,
+            move |this, path, cx| this.write_paper_file(format, &path, cx),
+        );
+    }
+
+    /// Writes the open paper to `path` as `format` and says where it went.
+    pub(crate) fn write_paper_file(
+        &mut self,
+        format: PaperFormat,
+        path: &Path,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.paper() else { return };
+        let Some(bytes) = paper_bytes(&doc.project(), paper, format) else {
+            self.say(tr!("paper.no_aesthetic"), Tone::Error);
+            cx.notify();
+            return;
+        };
+        match crate::io::write_file(path, &bytes) {
+            Ok(()) => self.say(tr!("paper.export.done", path = path.display()), Tone::Ok),
+            Err(error) => self.say(format!("{error:#}"), Tone::Error),
+        }
+        cx.notify();
+    }
+
+    /// Lays out `markup` and writes it to `path` as a PDF, off the main thread.
+    fn write_paper_pdf(
+        &mut self,
+        doc: u64,
+        paper: ModelId,
+        path: PathBuf,
+        markup: cardinal_paper::Markup,
+        cx: &mut Context<Self>,
+    ) {
         let target = path.clone();
+        let source = markup.clone();
         let task = cx.spawn(async move |this, cx| {
             let today = super::today();
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = cardinal_paper::pdf(&markup, today)?;
-                    crate::io::write_file(&target, &bytes)
+                    let pages = cardinal_paper::compile(&source, today)?;
+                    let bytes = pages.pdf()?;
+                    crate::io::write_file(&target, &bytes)?;
+                    anyhow::Ok((pages.len(), bytes.len()))
                 })
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                match result {
-                    Ok(()) => {
-                        let path = this.paper.pdf.take().map(|job| job.path);
-                        if let Some(path) = path {
-                            this.say(
-                                tr!("workspace.pdf_exported", path = path.display()),
-                                Tone::Ok,
-                            );
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(job) = this.paper.pdf.as_mut() {
-                            job.state = PdfState::Failed(format!("{error:#}"));
-                        }
-                    }
-                }
+                let Some(job) = this.paper.pdf.as_mut() else {
+                    return;
+                };
+                job.state = match result {
+                    Ok((pages, bytes)) => PdfState::Done { pages, bytes },
+                    Err(error) => PdfState::Failed(format!("{error:#}")),
+                };
                 cx.notify();
             });
         });
@@ -150,6 +315,7 @@ impl Workspace {
             doc,
             paper,
             path,
+            markup,
             state: PdfState::Running { _task: task },
         });
         cx.notify();
@@ -160,10 +326,280 @@ impl Workspace {
         let Some(job) = self.paper.pdf.take() else {
             return;
         };
-        self.write_paper_pdf(job.doc, job.paper, job.path, cx);
+        self.write_paper_pdf(job.doc, job.paper, job.path, job.markup, cx);
     }
 
-    /// The notice of the PDF being written or failed, at the top right of the pages.
+    /// Asks for the folder the PDF goes to.
+    #[cfg(not(target_family = "wasm"))]
+    fn pick_pdf_folder(&mut self, cx: &mut Context<Self>) {
+        let dialog = rfd::AsyncFileDialog::new().set_title(tr!("paper.pdf.folder"));
+        cx.spawn(async move |this, cx| {
+            let Some(handle) = dialog.pick_folder().await else {
+                return;
+            };
+            let folder = handle.path().to_path_buf();
+            let Some(this) = this.upgrade() else { return };
+            this.update(cx, |this, cx| {
+                if let Some(dialog) = this.paper.pdf_dialog.as_mut() {
+                    dialog.folder = folder;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The body of the PDF dialog: the cover on the left, the choices on the right, the actions under them.
+    pub(crate) fn paper_pdf_body(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let Some(dialog) = self.paper.pdf_dialog.as_ref() else {
+            return div().into_any_element();
+        };
+        let cover = self
+            .current_layout()
+            .and_then(|layout| layout.pages.first())
+            .and_then(|page| page.image.clone());
+        let pages = self.current_layout().map_or(0, |layout| layout.pages.len());
+        let summary = format!(
+            "{} · {}",
+            tr_n!("paper.pdf.pages", pages),
+            dialog.page.label()
+        );
+        let workspace = cx.entity().downgrade();
+        let pick = |change: fn(&mut PdfDialog, usize)| {
+            let workspace = workspace.clone();
+            move |index: usize, _: &mut Window, cx: &mut gpui::App| {
+                if let Some(workspace) = workspace.upgrade() {
+                    workspace.update(cx, |this, cx| {
+                        if let Some(dialog) = this.paper.pdf_dialog.as_mut() {
+                            change(dialog, index);
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+        };
+        let sizes: Vec<&str> = PageSize::ALL.iter().map(|size| size.label()).collect();
+        let page = ui::segmented(
+            tokens,
+            "paper-pdf-page",
+            &sizes,
+            PageSize::ALL
+                .iter()
+                .position(|size| *size == dialog.page)
+                .unwrap_or(0),
+            pick(|dialog, index| {
+                dialog.page = PageSize::ALL.get(index).copied().unwrap_or(PageSize::A4)
+            }),
+        );
+        let current = dialog.aesthetic.clone();
+        let aesthetic_name = super::aesthetic_named(&current)
+            .map(|a| a.name)
+            .unwrap_or_default();
+        let aesthetics = {
+            let workspace = workspace.clone();
+            select(tokens, "paper-pdf-aesthetic", aesthetic_name, move |menu| {
+                cardinal_paper::Aesthetic::builtin_slugs().fold(menu, |menu, slug| {
+                    let name = cardinal_paper::Aesthetic::builtin(slug)
+                        .and_then(Result::ok)
+                        .map_or_else(|| slug.to_string(), |a| a.name);
+                    let workspace = workspace.clone();
+                    menu.item(
+                        gpui_component::menu::PopupMenuItem::new(name)
+                            .checked(current == slug)
+                            .on_click(move |_, _, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace.update(cx, |this, cx| {
+                                        if let Some(dialog) = this.paper.pdf_dialog.as_mut() {
+                                            dialog.aesthetic = slug.to_string();
+                                        }
+                                        cx.notify();
+                                    });
+                                }
+                            }),
+                    )
+                })
+            })
+        };
+        let check =
+            |id: &'static str, label: &'static str, on: bool, change: fn(&mut PdfDialog, bool)| {
+                let workspace = workspace.clone();
+                Checkbox::new(id)
+                    .label(label)
+                    .checked(on)
+                    .on_click(move |on, _, cx| {
+                        let on = *on;
+                        if let Some(workspace) = workspace.upgrade() {
+                            workspace.update(cx, |this, cx| {
+                                if let Some(dialog) = this.paper.pdf_dialog.as_mut() {
+                                    change(dialog, on);
+                                }
+                                cx.notify();
+                            });
+                        }
+                    })
+            };
+        let includes = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(check(
+                "paper-pdf-cover",
+                tr!("paper.pdf.cover"),
+                dialog.cover,
+                |dialog, on| dialog.cover = on,
+            ))
+            .child(check(
+                "paper-pdf-contents",
+                tr!("paper.pdf.contents"),
+                dialog.contents,
+                |dialog, on| dialog.contents = on,
+            ))
+            .child(check(
+                "paper-pdf-numbers",
+                tr!("paper.pdf.page_numbers"),
+                dialog.page_numbers,
+                |dialog, on| dialog.page_numbers = on,
+            ));
+        let folder = ui::icon(IconName::Folder, tokens.text_muted, 14.0);
+        let folder_field = div()
+            .h(px(28.0))
+            .px(px(8.0))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .rounded(px(8.0))
+            .bg(tokens.chrome)
+            .border_1()
+            .border_color(tokens.hairline_strong)
+            .font_family(MONO_FONT)
+            .text_size(px(12.0))
+            .overflow_hidden()
+            .child(folder)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .child(SharedString::from(dialog.folder.display().to_string())),
+            );
+        #[cfg(not(target_family = "wasm"))]
+        let folder_field = div()
+            .flex()
+            .gap(px(6.0))
+            .child(div().flex_1().min_w(px(0.0)).child(folder_field))
+            .child(
+                ui::button(
+                    tokens,
+                    "paper-pdf-folder",
+                    tr!("paper.props.logo_pick"),
+                    Kind::Quiet,
+                )
+                .h(px(28.0))
+                .px(px(10.0))
+                .on_click(cx.listener(|this, _, _, cx| this.pick_pdf_folder(cx))),
+            );
+        let label = |text: &'static str| {
+            div()
+                .w(px(72.0))
+                .flex_none()
+                .pt(px(6.0))
+                .text_size(px(12.5))
+                .text_color(tokens.text_muted)
+                .child(text)
+        };
+        let row = |name: &'static str, control: AnyElement| {
+            div()
+                .flex()
+                .items_start()
+                .gap(px(12.0))
+                .child(label(name))
+                .child(div().flex_1().min_w(px(0.0)).child(control))
+        };
+        let preview = div()
+            .w(px(140.0))
+            .h(px(198.0))
+            .flex_none()
+            .rounded(px(4.0))
+            .bg(tokens.sheet)
+            .border_1()
+            .border_color(tokens.hairline)
+            .overflow_hidden()
+            .children(cover.map(|image| {
+                img(gpui::ImageSource::Render(image))
+                    .size_full()
+                    .object_fit(ObjectFit::Fill)
+            }));
+        let choices = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(row(tr!("paper.pdf.page"), page))
+            .child(row(tr!("paper.props.aesthetic"), aesthetics))
+            .child(row(tr!("paper.pdf.include"), includes.into_any_element()))
+            .child(row(
+                tr!("paper.pdf.file"),
+                div()
+                    .font_family(MONO_FONT)
+                    .child(
+                        Input::new(&self.paper.file_input)
+                            .small()
+                            .h(px(28.0))
+                            .aria_label(tr!("paper.pdf.file")),
+                    )
+                    .into_any_element(),
+            ))
+            .child(row(
+                tr!("paper.pdf.folder"),
+                folder_field.into_any_element(),
+            ));
+        let footer = div()
+            .pt(px(18.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .font_family(MONO_FONT)
+                    .text_size(px(11.5))
+                    .text_color(tokens.text_muted)
+                    .child(SharedString::from(summary)),
+            )
+            .child(
+                ui::button(
+                    tokens,
+                    "paper-pdf-cancel",
+                    tr!("paper.pdf.cancel"),
+                    Kind::Quiet,
+                )
+                .h(px(30.0))
+                .px(px(12.0))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.dismiss_modal(Modal::PaperPdf, window, cx)
+                })),
+            )
+            .child(
+                ui::button(
+                    tokens,
+                    "paper-pdf-save",
+                    tr!("paper.pdf.export"),
+                    Kind::Primary,
+                )
+                .h(px(30.0))
+                .px(px(14.0))
+                .on_click(cx.listener(|this, _, window, cx| this.save_paper_pdf(window, cx))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .child(div().flex().gap(px(20.0)).child(preview).child(choices))
+            .child(footer)
+            .into_any_element()
+    }
+
+    /// The notice of the PDF being written, failed or ready, at the top right of the pages.
     pub(super) fn render_pdf_toast(
         &self,
         tokens: &Tokens,
@@ -182,6 +618,16 @@ impl Workspace {
                 .h(px(24.0))
                 .px(px(8.0))
                 .text_size(px(12.0))
+                .label(label)
+        };
+        let outline = |id: &'static str, icon: IconName, label: &'static str| {
+            Button::new(id)
+                .outline()
+                .small()
+                .h(px(24.0))
+                .px(px(8.0))
+                .text_size(px(12.0))
+                .icon(Icon::new(icon))
                 .label(label)
         };
         let (icon, title, detail, actions, closable): (AnyElement, _, _, Option<AnyElement>, _) =
@@ -221,6 +667,43 @@ impl Workspace {
                     ),
                     true,
                 ),
+                PdfState::Done { pages, bytes } => {
+                    let (folder, path) = (job.path.clone(), job.path.clone());
+                    (
+                        crate::ui::icon(IconName::CircleCheck, tokens.text, 16.0)
+                            .into_any_element(),
+                        tr!("paper.pdf.done"),
+                        format!(
+                            "{file} · {} · {}",
+                            tr_n!("paper.pdf.pages", *pages),
+                            size_label(*bytes)
+                        ),
+                        Some(
+                            div()
+                                .flex()
+                                .gap(px(6.0))
+                                .mt(px(10.0))
+                                .child(
+                                    outline(
+                                        "paper-pdf-folder-open",
+                                        IconName::FolderOpen,
+                                        tr!("paper.pdf.open_folder"),
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            cx.reveal_path(&folder);
+                                        },
+                                    ),
+                                )
+                                .child(
+                                    small("paper-pdf-file-open", tr!("paper.pdf.open_file"))
+                                        .on_click(move |_, _, cx| cx.open_with_system(&path)),
+                                )
+                                .into_any_element(),
+                        ),
+                        true,
+                    )
+                }
             };
         let end = if closable {
             Button::new("paper-pdf-close")
@@ -235,7 +718,7 @@ impl Workspace {
                 }))
                 .into_any_element()
         } else {
-            small("paper-pdf-cancel", tr!("paper.pdf.cancel"))
+            small("paper-pdf-cancel-run", tr!("paper.pdf.cancel"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.paper.pdf = None;
                     cx.notify();
@@ -250,7 +733,6 @@ impl Workspace {
                 .right(px(8.0))
                 .w(px(320.0))
                 .p(px(12.0))
-                .pl(px(14.0))
                 .rounded(px(12.0))
                 .bg(tokens.raised)
                 .border_1()
@@ -270,7 +752,7 @@ impl Workspace {
                         .flex_col()
                         .child(
                             div()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .child(SharedString::from(title)),
                         )
                         .child(

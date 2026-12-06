@@ -28,6 +28,7 @@ pub enum Modal {
     Palette,
     SpaceName,
     SpaceSearch,
+    PaperPdf,
 }
 
 /// How a modal sits in its kit dialog.
@@ -78,6 +79,7 @@ impl Workspace {
             Modal::Palette => self.palette.is_some(),
             Modal::SpaceName => self.space_dialog.is_some(),
             Modal::SpaceSearch => self.space_search.is_some(),
+            Modal::PaperPdf => self.paper.pdf_dialog.is_some(),
         }
     }
 
@@ -93,6 +95,7 @@ impl Workspace {
             Modal::Palette,
             Modal::SpaceName,
             Modal::SpaceSearch,
+            Modal::PaperPdf,
         ]
         .into_iter()
         .any(|modal| self.modal_open(modal))
@@ -131,6 +134,7 @@ impl Workspace {
                 true,
             ),
             Modal::SpaceSearch => (None, 560.0, false),
+            Modal::PaperPdf => (Some(tr!("paper.pdf.title").into()), 640.0, true),
         };
         Frame {
             title,
@@ -156,6 +160,7 @@ impl Workspace {
             Modal::Palette => self.palette_body(tokens, cx).into_any_element(),
             Modal::SpaceName => self.space_name_body(tokens, cx).into_any_element(),
             Modal::SpaceSearch => self.space_search_body(tokens, cx).into_any_element(),
+            Modal::PaperPdf => self.paper_pdf_body(tokens, cx),
         }
     }
 
@@ -228,6 +233,7 @@ impl Workspace {
             Modal::Palette => self.palette = None,
             Modal::SpaceName => self.space_dialog = None,
             Modal::SpaceSearch => self.space_search = None,
+            Modal::PaperPdf => self.paper.pdf_dialog = None,
         }
         self.shut(modal, window, cx);
         cx.notify();
@@ -255,6 +261,7 @@ fn enter(
             Modal::Export => this.save_export(window, cx),
             Modal::Connect => this.run_connect(cx),
             Modal::SpaceName => this.confirm_space_name(window, cx),
+            Modal::PaperPdf => this.save_paper_pdf(window, cx),
             Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => {}
         });
     }

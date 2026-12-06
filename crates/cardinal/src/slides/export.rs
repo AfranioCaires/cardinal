@@ -69,7 +69,8 @@ pub(crate) fn slides_markup(
         let diagram = &project.model(model)?.diagram;
         Some(crate::render::export::svg_area(diagram, area(crop)).into_bytes())
     };
-    let block = |model: &ModelId| crate::paper::diagram_svg(project, model);
+    let block =
+        |model: &ModelId, crop: &DiagramCrop| crate::paper::diagram_svg(project, model, crop);
     Ok(cardinal_paper::slides_typst(
         presentation,
         project,
