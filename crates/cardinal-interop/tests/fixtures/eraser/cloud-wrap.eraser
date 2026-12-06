@@ -1,0 +1,2 @@
+wrap off
+web-01 [icon: aws-ec2, label: "web-01\n10.0.12.34"]

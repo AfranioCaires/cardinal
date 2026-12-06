@@ -1,0 +1,5 @@
+products {
+  id int pk
+  format "enum(DVD, Blu-ray)"
+  price decimal(10,2)
+}

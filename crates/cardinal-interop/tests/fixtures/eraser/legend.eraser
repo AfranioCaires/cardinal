@@ -1,0 +1,6 @@
+ legend {                                        
+    [connection: -->, label: Async]            
+    [color: red, label: Error]
+    [icon: aws-lambda, label: Lambda]
+    [shape: diamond, label: Decision]
+  }

@@ -23,6 +23,8 @@
 //! diagram, with its own parser, printer and builder; its grammar is in
 //! `docs/text-format.md`.
 //!
+//! Eraser's diagram-as-code text is read and written for its five kinds ([`parse_eraser`], [`eraser`]).
+//!
 //! The crate sits above `cardinal-core` (the diagram model), `cardinal-i18n` and
 //! `cardinal-layout` (placement of elements the DSL creates). The app crates call it
 //! from the export and import dialogs; nothing here depends on the UI.
@@ -35,6 +37,9 @@ pub mod c4;
 mod dbml;
 mod dictionary;
 pub mod dsl;
+/// Eraser's diagram-as-code language, both ways: cloud architecture diagrams, flow charts, entity relationship
+/// diagrams, sequence diagrams and BPMN diagrams.
+mod eraser;
 /// Mermaid flowcharts for the shape diagram kinds: the writer, the reader and the position-keeping merge.
 ///
 /// One bracket-form table (`FORMS`) maps glyphs to Mermaid node shapes in both directions, so a
@@ -69,6 +74,9 @@ mod util;
 
 pub use dbml::dbml;
 pub use dictionary::{dictionary_html, dictionary_markdown};
+pub use eraser::{
+    eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as, EraserKind, EraserRead,
+};
 pub use flowchart::{flowchart, mermaid_ids};
 pub use mermaid::mermaid;
 pub use mermaid_read::{

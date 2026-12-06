@@ -1,0 +1,24 @@
+title Expense approval
+direction right
+layout sequential
+
+Employee [color: blue] {
+  Submitter {
+    Start [type: event]
+    Fill report [type: activity, icon: file]
+  }
+  Manager {
+    Approved? [type: gateway]
+    Revise [type: activity]
+  }
+}
+Finance {
+  Pay out [type: activity]
+  Paid [type: event]
+}
+
+Start > Fill report > Approved?
+Approved? > Pay out: yes
+Approved? > Revise: no [color: red]
+Revise --> Fill report
+Pay out > Paid

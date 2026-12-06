@@ -408,3 +408,6 @@ pub const BRMODELO_CLASS: &str = "brmodelo_class";
 /// Extras that keep what Mermaid text says and the model cannot draw, shared by the readers and the writers so a
 /// round trip loses nothing.
 pub mod mermaid;
+
+/// Extras that keep what Eraser's diagram-as-code text says and the model cannot draw.
+pub mod eraser;

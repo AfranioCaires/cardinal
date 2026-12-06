@@ -1,0 +1,3 @@
+// Names need to be distinct, but labels can overlap
+Server_A [label: server]
+Server_B [label: server]

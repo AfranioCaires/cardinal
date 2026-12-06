@@ -1,0 +1,6 @@
+alt [label: if complete] {
+ Server > Client: Success
+}
+else [label: if failed] {
+ Server > Client: Failure
+}

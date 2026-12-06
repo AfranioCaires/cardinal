@@ -1,0 +1,4 @@
+Customer {
+	Open website [type: activity]
+  "Place / cancel order" [type: activity]
+}

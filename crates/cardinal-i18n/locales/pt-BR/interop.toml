@@ -146,3 +146,9 @@ unsupported_type = "o tipo de Mermaid \"{kind}\" ainda não é suportado"
 [nosql]
 references = "Referencia a coleção {name}."
 validator_header = "Validadores do MongoDB gerados pelo Cardinal a partir de \"{name}\". Rode no mongosh."
+
+[eraser]
+empty = "o texto do Eraser não tem nada para ler"
+unknown_line = "linha não reconhecida: \"{line}\""
+unmatched_brace = "um \"}\" não fecha nenhum bloco"
+unclosed_block = "o bloco \"{line}\" nunca é fechado"

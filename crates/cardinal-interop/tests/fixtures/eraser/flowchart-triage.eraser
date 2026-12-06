@@ -1,0 +1,25 @@
+title Issue triage
+direction right
+
+Start [shape: oval, icon: flag]
+Triage [shape: diamond]
+Spec [shape: document]
+Queue [shape: cylinder]
+Sync [shape: circle]
+Hold [shape: parallelogram, color: yellow]
+Archive [shape: hexagon, wrap: off]
+
+Review {
+  Bug, Feature
+  Duplicate? [shape: diamond, label: "Duplicate, maybe?"]
+}
+
+Start > Triage
+Triage > Bug: is a bug
+Triage > Feature: wants something
+Bug > Duplicate? > Archive
+Feature -- Spec
+Spec <-- Queue
+Queue <> Sync
+Sync - Hold
+Hold <--> Archive: [color: blue]

@@ -1,0 +1,7 @@
+Online store {
+  Warehouse {
+		Place order[type: activity]
+		Shipped[type: event]
+		Approved?[type: gateway]
+	}
+}

@@ -1,0 +1,34 @@
+title Billing data model
+notation crows-foot
+
+users [icon: user, color: blue] {
+  id string pk
+  displayName string
+  email string unique not null
+  teamId string fk
+}
+
+teams [icon: users] {
+  id string pk
+  name string
+}
+
+invoices {
+  id int pk
+  ownerId string
+  total "decimal(10, 2)"
+}
+
+profiles {
+  userId string pk
+}
+
+tags {
+  id int pk
+}
+
+users.teamId > teams.id
+users.id < invoices.ownerId: [color: green]
+profiles.userId - users.id
+invoices.id <> tags.id
+teams > tags

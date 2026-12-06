@@ -1,0 +1,5 @@
+// diagram level application
+colorMode bold
+
+// node level application
+Server [color: green, colorMode: bold]

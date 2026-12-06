@@ -144,7 +144,7 @@ pub(super) fn unknown(statement: &Statement) -> ParseError {
 }
 
 /// Adds a shape of the catalogue's `shape` with `text`, held by `owner`. Containers hold what is put in them.
-pub(super) fn add(
+pub(crate) fn add(
     diagram: &mut Diagram,
     shape: &str,
     text: &str,
@@ -204,7 +204,7 @@ pub(super) fn members(diagram: &Diagram, owner: Option<ElementId>) -> Vec<&Eleme
 }
 
 /// The lines between two elements, as `(line, from, to)`, in element order.
-pub(super) fn lines(diagram: &Diagram) -> Vec<(&Element, ElementId, ElementId)> {
+pub(crate) fn lines(diagram: &Diagram) -> Vec<(&Element, ElementId, ElementId)> {
     diagram
         .elements
         .iter()
@@ -316,7 +316,7 @@ pub(super) fn straighten(diagram: &mut Diagram) {
 }
 
 /// The catalogue id of `element`'s shape, if it is a shape.
-pub(super) fn shape_of(element: &Element) -> Option<&str> {
+pub(crate) fn shape_of(element: &Element) -> Option<&str> {
     match &element.kind {
         cardinal_core::ElementKind::Shape { shape } => Some(shape),
         _ => None,

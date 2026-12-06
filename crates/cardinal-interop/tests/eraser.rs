@@ -1,0 +1,776 @@
+//! Eraser diagram-as-code text for its five kinds, read into Cardinal and written back without loss.
+//!
+//! The fixtures named after a kind and a feature (`cloud-nested-groups.eraser`, `erd-products.eraser`...) are
+//! examples copied verbatim from the syntax pages of docs.eraser.io, and `sequence-api.eraser` is the `code` of the
+//! example on its API reference page. `cloud-checkout.eraser`, `flowchart-triage.eraser`, `erd-billing.eraser`,
+//! `sequence-checkout.eraser` and `bpmn-expense.eraser` were written for these tests, to combine every feature of
+//! their kind in one diagram.
+
+// Test helpers may panic like the tests; clippy.toml only exempts `#[test]` fns.
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use cardinal_core::extra::{self, eraser as keys};
+use cardinal_core::{ConstraintKind, Diagram, DiagramKind, Element, ElementKind};
+use cardinal_interop::{
+    eraser, eraser_kind, looks_like_eraser, parse_eraser, parse_eraser_as, EraserKind,
+};
+
+fn fixture(name: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/eraser")
+        .join(name);
+    std::fs::read_to_string(&path).expect("fixture exists")
+}
+
+/// Reads fixture `name` as `kind`, which must go without a warning.
+fn read(name: &str, kind: EraserKind) -> Diagram {
+    let read = parse_eraser_as(&fixture(name), kind).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    assert!(read.warnings.is_empty(), "{name}: {:?}", read.warnings);
+    read.diagram
+}
+
+fn named<'a>(diagram: &'a Diagram, text: &str) -> &'a Element {
+    diagram
+        .elements
+        .iter()
+        .find(|e| e.text == text && e.line().is_none())
+        .unwrap_or_else(|| panic!("no element {text:?}"))
+}
+
+fn shape(element: &Element) -> &str {
+    match &element.kind {
+        ElementKind::Shape { shape } => shape,
+        _ => "",
+    }
+}
+
+fn owner_text(diagram: &Diagram, element: &Element) -> String {
+    element
+        .owner
+        .and_then(|o| diagram.get(o))
+        .map_or_else(String::new, |o| o.text.clone())
+}
+
+/// Every line as `from connector to: label`, the connector told by its arrowheads and dashes.
+fn connections(diagram: &Diagram) -> Vec<String> {
+    let text = |id: Option<cardinal_core::ElementId>| {
+        id.and_then(|i| diagram.get(i))
+            .map_or_else(String::new, |e| e.text.clone())
+    };
+    diagram
+        .elements
+        .iter()
+        .filter_map(|e| {
+            let line = e.line()?;
+            let connector = match (line.a.arrow, line.line_end.arrow, line.dashed) {
+                (false, true, false) => ">",
+                (true, false, false) => "<",
+                (true, true, false) => "<>",
+                (false, false, true) => "--",
+                (false, true, true) => "-->",
+                (true, false, true) => "<--",
+                (true, true, true) => "<-->",
+                (false, false, false) => "-",
+            };
+            Some(format!(
+                "{} {connector} {}: {}",
+                text(line.a.element),
+                text(line.line_end.element),
+                e.text
+            ))
+        })
+        .collect()
+}
+
+/// What a diagram says, without positions: every element with its shape, holder and extras, and the diagram's own.
+fn summary(diagram: &Diagram) -> Vec<String> {
+    let mut out: Vec<String> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.line().is_none())
+        .map(|e| {
+            format!(
+                "{} {:?} in {:?} {:?} {:?} {:?}",
+                shape(e),
+                e.text,
+                owner_text(diagram, e),
+                e.extra,
+                e.style.border,
+                e.table()
+            )
+        })
+        .collect();
+    out.sort();
+    let mut lines = connections(diagram);
+    lines.sort();
+    out.extend(lines);
+    out.push(format!(
+        "{:?} {:?} {:?}",
+        diagram.kind, diagram.name, diagram.extra
+    ));
+    out
+}
+
+/// Writes `diagram`, reads it back and checks that nothing was lost and that writing again gives the same text.
+fn round_trip(diagram: &Diagram) -> String {
+    let written = eraser(diagram);
+    let again = parse_eraser(&written).unwrap_or_else(|e| panic!("{written}\n{e:?}"));
+    assert!(again.warnings.is_empty(), "{written}\n{:?}", again.warnings);
+    assert_eq!(summary(&again.diagram), summary(diagram), "{written}");
+    assert_eq!(eraser(&again.diagram), written);
+    written
+}
+
+#[test]
+fn nested_groups_become_zones_holding_their_members() {
+    let diagram = read("cloud-nested-groups.eraser", EraserKind::CloudArchitecture);
+    assert_eq!(diagram.kind, DiagramKind::SystemDesign);
+    assert_eq!(shape(named(&diagram, "VPC Subnet")), "sys_zone");
+    let main = named(&diagram, "Main Server");
+    assert_eq!(shape(main), "sys_zone");
+    assert_eq!(owner_text(&diagram, main), "VPC Subnet");
+    let server = named(&diagram, "Server");
+    assert_eq!(owner_text(&diagram, server), "Main Server");
+    assert_eq!(shape(server), "sys_icon");
+    assert_eq!(
+        server.extra.get(extra::ICON).map(String::as_str),
+        Some("aws/ec2")
+    );
+    let data = named(&diagram, "Data");
+    assert_eq!(
+        data.extra.get(extra::ICON).map(String::as_str),
+        Some("aws/rds")
+    );
+    assert!(main.bounds.contains(server.bounds.center()));
+    round_trip(&diagram);
+}
+
+#[test]
+fn group_properties_stay_on_the_zone() {
+    let diagram = read("cloud-group-props.eraser", EraserKind::CloudArchitecture);
+    let group = named(&diagram, "Main Server");
+    assert_eq!(shape(group), "sys_zone");
+    assert_eq!(
+        group.extra.get(keys::ICON).map(String::as_str),
+        Some("aws-ec2")
+    );
+    assert_eq!(
+        group.extra.get(keys::COLOR).map(String::as_str),
+        Some("blue")
+    );
+    assert!(group.style.border.is_some());
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_fan_out_connects_the_node_to_every_listed_one() {
+    let diagram = read("cloud-fan-out.eraser", EraserKind::CloudArchitecture);
+    assert_eq!(
+        connections(&diagram),
+        [
+            "Server > Worker1: ",
+            "Server > Worker2: ",
+            "Server > Worker3: "
+        ]
+    );
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_connection_label_and_color_go_on_the_line() {
+    let diagram = read(
+        "cloud-connection-props.eraser",
+        EraserKind::CloudArchitecture,
+    );
+    assert_eq!(
+        connections(&diagram),
+        ["Storage > Server: Cache Hit", "Storage > Server: "]
+    );
+    let colored: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.line().is_some())
+        .collect();
+    assert!(colored
+        .iter()
+        .all(|e| e.extra.get(keys::COLOR).map(String::as_str) == Some("green")));
+    let written = round_trip(&diagram);
+    assert!(written.contains("Storage > Server: Cache Hit [color: green]\n"));
+    assert!(written.contains("Storage > Server: [color: green]\n"));
+}
+
+#[test]
+fn a_quoted_name_keeps_its_reserved_characters() {
+    let diagram = read("cloud-quoted-name.eraser", EraserKind::CloudArchitecture);
+    named(&diagram, "https://localhost:8080");
+    let written = round_trip(&diagram);
+    assert!(written.contains("User > \"https://localhost:8080\": GET\n"));
+}
+
+#[test]
+fn a_line_break_in_a_label_becomes_a_new_line() {
+    let diagram = read("cloud-wrap.eraser", EraserKind::CloudArchitecture);
+    let node = named(&diagram, "web-01\n10.0.12.34");
+    assert_eq!(
+        node.extra.get(keys::NAME).map(String::as_str),
+        Some("web-01")
+    );
+    assert_eq!(
+        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
+        Some("wrap off")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("web-01 [label: \"web-01\\n10.0.12.34\", icon: aws-ec2]\n"));
+}
+
+#[test]
+fn nodes_keep_distinct_names_when_their_labels_repeat() {
+    let diagram = read("cloud-labels.eraser", EraserKind::CloudArchitecture);
+    let labelled: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|e| e.text == "server")
+        .collect();
+    assert_eq!(labelled.len(), 2);
+    let written = round_trip(&diagram);
+    assert!(written.contains("Server_A [label: server]\n"));
+    assert!(written.contains("Server_B [label: server]\n"));
+}
+
+#[test]
+fn styling_statements_and_node_styles_are_kept_as_written() {
+    let diagram = read("styling-color-mode.eraser", EraserKind::Flowchart);
+    assert_eq!(
+        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
+        Some("colorMode bold")
+    );
+    let server = named(&diagram, "Server");
+    assert_eq!(
+        server.extra.get(keys::PROPS).map(String::as_str),
+        Some("colorMode: bold")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("Server [color: green, colorMode: bold]\n"));
+}
+
+#[test]
+fn a_connection_style_is_kept_on_its_line() {
+    let diagram = read("styling-connector.eraser", EraserKind::Flowchart);
+    let line = diagram
+        .elements
+        .iter()
+        .find(|e| e.line().is_some())
+        .unwrap();
+    assert_eq!(
+        line.extra.get(keys::PROPS).map(String::as_str),
+        Some("connectorStyle: arc")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("connectorStyle straight\n"));
+    assert!(written.contains("A > B: [connectorStyle: arc]\n"));
+}
+
+#[test]
+fn the_legend_is_kept_as_written() {
+    let diagram = read("legend.eraser", EraserKind::Flowchart);
+    assert_eq!(
+        diagram.extra.get(keys::LEGEND).map(String::as_str),
+        Some("legend {\n  [connection: -->, label: Async]\n  [color: red, label: Error]\n  [icon: aws-lambda, label: Lambda]\n  [shape: diamond, label: Decision]\n}")
+    );
+    round_trip(&diagram);
+}
+
+#[test]
+fn icons_pick_bundled_services_and_general_shapes_and_keep_their_names() {
+    let diagram = read("cloud-checkout.eraser", EraserKind::CloudArchitecture);
+    let browser = named(&diagram, "Browser");
+    assert_eq!(shape(browser), "sys_client");
+    let receipts = named(&diagram, "Receipts");
+    assert_eq!(
+        receipts.extra.get(extra::ICON).map(String::as_str),
+        Some("aws/s3")
+    );
+    let stripe = named(&diagram, "Stripe");
+    assert_eq!(shape(stripe), "sys_service");
+    assert_eq!(stripe.extra.get(extra::ICON), None);
+    assert_eq!(
+        stripe.extra.get(keys::ICON).map(String::as_str),
+        Some("stripe-payments")
+    );
+}
+
+#[test]
+fn a_cloud_architecture_diagram_round_trips() {
+    let text = fixture("cloud-checkout.eraser");
+    assert_eq!(eraser_kind(&text), EraserKind::CloudArchitecture);
+    let read = parse_eraser(&text).unwrap();
+    assert!(read.warnings.is_empty(), "{:?}", read.warnings);
+    let diagram = read.diagram;
+    assert_eq!(diagram.name, "Checkout service");
+    assert_eq!(
+        diagram.extra.get(keys::DIRECTION).map(String::as_str),
+        Some("down")
+    );
+    assert_eq!(
+        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
+        Some("colorMode pastel\ntypeface clean")
+    );
+    let mut lines = connections(&diagram);
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            "API Gateway > Checkout: ",
+            "Browser > Load Balancer: ",
+            "Checkout --> Receipts: Async upload",
+            "Checkout > Orders DB: ",
+            "Checkout > Payments: ",
+            "Load Balancer > API Gateway: ",
+            "Mobile App > Load Balancer: ",
+            "Orders DB - Receipts: ",
+            "Payments <--> Stripe: Charge card",
+        ]
+    );
+    let written = round_trip(&diagram);
+    assert!(written.starts_with("// cloud-architecture-diagram\ntitle Checkout service\n"));
+}
+
+#[test]
+fn a_group_lists_its_members_separated_by_commas() {
+    let diagram = read("flow-groups.eraser", EraserKind::Flowchart);
+    assert_eq!(diagram.kind, DiagramKind::Flowchart);
+    for issue in ["Issue1", "Issue2", "Issue3"] {
+        assert_eq!(owner_text(&diagram, named(&diagram, issue)), "Loop");
+    }
+    round_trip(&diagram);
+}
+
+#[test]
+fn groups_nest_inside_groups() {
+    let diagram = read("flow-nested-groups.eraser", EraserKind::Flowchart);
+    assert_eq!(
+        owner_text(&diagram, named(&diagram, "Inner Loop")),
+        "Outer Loop"
+    );
+    assert_eq!(
+        owner_text(&diagram, named(&diagram, "Issue2")),
+        "Inner Loop"
+    );
+    assert_eq!(
+        owner_text(&diagram, named(&diagram, "Issue3")),
+        "Outer Loop"
+    );
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_chain_connects_each_stop_to_the_next() {
+    let diagram = read("flow-chain.eraser", EraserKind::Flowchart);
+    assert_eq!(
+        connections(&diagram),
+        ["Issue > Bug: ", "Bug > Duplicate?: "]
+    );
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_fan_out_in_a_flow_chart_branches() {
+    let diagram = read("flow-fan-out.eraser", EraserKind::Flowchart);
+    assert_eq!(
+        connections(&diagram),
+        ["Issue > Bug: ", "Issue > Feature: "]
+    );
+    round_trip(&diagram);
+}
+
+#[test]
+fn flow_chart_shapes_become_flowchart_shapes_and_the_others_are_kept() {
+    let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
+    let shapes: Vec<(&str, &str)> = [
+        "Start", "Triage", "Spec", "Queue", "Sync", "Hold", "Archive", "Bug",
+    ]
+    .into_iter()
+    .map(|n| (n, shape(named(&diagram, n))))
+    .collect();
+    assert_eq!(
+        shapes,
+        [
+            ("Start", "flow_terminator"),
+            ("Triage", "flow_decision"),
+            ("Spec", "flow_document"),
+            ("Queue", "free_cylinder"),
+            ("Sync", "flow_connector"),
+            ("Hold", "flow_process"),
+            ("Archive", "free_hexagon"),
+            ("Bug", "flow_process"),
+        ]
+    );
+    let hold = named(&diagram, "Hold");
+    assert_eq!(
+        hold.extra.get(keys::SHAPE).map(String::as_str),
+        Some("parallelogram")
+    );
+    let duplicate = named(&diagram, "Duplicate, maybe?");
+    assert_eq!(
+        duplicate.extra.get(keys::NAME).map(String::as_str),
+        Some("Duplicate?")
+    );
+    assert_eq!(owner_text(&diagram, duplicate), "Review");
+}
+
+#[test]
+fn every_connector_draws_its_arrowheads_and_dashes() {
+    let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
+    let lines = connections(&diagram);
+    for expected in [
+        "Feature -- Spec: ",
+        "Spec <-- Queue: ",
+        "Queue <> Sync: ",
+        "Sync - Hold: ",
+        "Hold <--> Archive: ",
+        "Triage > Bug: is a bug",
+    ] {
+        assert!(
+            lines.iter().any(|l| l == expected),
+            "{expected} in {lines:?}"
+        );
+    }
+}
+
+#[test]
+fn a_flow_chart_round_trips() {
+    let text = fixture("flowchart-triage.eraser");
+    assert_eq!(eraser_kind(&text), EraserKind::Flowchart);
+    let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
+    let written = round_trip(&diagram);
+    assert!(written.contains("Hold [shape: parallelogram, color: yellow]\n"));
+    assert!(written.contains("Hold <--> Archive: [color: blue]\n"));
+}
+
+#[test]
+fn attribute_types_and_key_marks_become_fields() {
+    let diagram = read("erd-products.eraser", EraserKind::EntityRelationship);
+    assert_eq!(diagram.kind, DiagramKind::Logical);
+    let table = named(&diagram, "products").table().unwrap();
+    let fields: Vec<(&str, &str, bool)> = table
+        .fields
+        .iter()
+        .map(|f| (f.name.as_str(), f.data_type.as_str(), f.primary_key))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("id", "int", true),
+            ("format", "enum(DVD, Blu-ray)", false),
+            ("price", "decimal(10,2)", false)
+        ]
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("  format \"enum(DVD, Blu-ray)\"\n"));
+}
+
+#[test]
+fn a_relationship_between_attributes_becomes_a_foreign_key() {
+    let diagram = read("erd-relation-color.eraser", EraserKind::EntityRelationship);
+    let teams = named(&diagram, "teams");
+    let users = named(&diagram, "users");
+    let table = users.table().unwrap();
+    let key = table
+        .constraints
+        .iter()
+        .find(|c| c.kind == ConstraintKind::ForeignKey)
+        .expect("a foreign key");
+    assert_eq!(key.references, Some(teams.id));
+    let line = key.line.and_then(|l| diagram.get(l)).expect("its line");
+    assert_eq!(
+        line.extra.get(keys::COLOR).map(String::as_str),
+        Some("green")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("users.teamId > teams.id: [color: green]\n"));
+}
+
+#[test]
+fn a_relationship_between_entities_becomes_a_free_line() {
+    let diagram = read("erd-entity-relation.eraser", EraserKind::EntityRelationship);
+    assert!(named(&diagram, "users")
+        .table()
+        .unwrap()
+        .constraints
+        .iter()
+        .all(|c| c.kind != ConstraintKind::ForeignKey));
+    let written = round_trip(&diagram);
+    assert!(written.contains("users > teams\n"));
+}
+
+#[test]
+fn a_quoted_entity_name_keeps_its_slash() {
+    let diagram = read("erd-quoted.eraser", EraserKind::EntityRelationship);
+    let entity = named(&diagram, "CI/CD");
+    assert_eq!(
+        entity.extra.get(keys::ICON).map(String::as_str),
+        Some("gear")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("\"CI/CD\" [icon: gear] {\n  id string pk\n}\n"));
+}
+
+#[test]
+fn an_entity_relationship_diagram_round_trips_every_cardinality() {
+    let text = fixture("erd-billing.eraser");
+    assert_eq!(eraser_kind(&text), EraserKind::EntityRelationship);
+    let diagram = read("erd-billing.eraser", EraserKind::EntityRelationship);
+    assert_eq!(
+        diagram.extra.get(extra::NOTATION).map(String::as_str),
+        Some("crows_foot")
+    );
+    let email = named(&diagram, "users")
+        .table()
+        .unwrap()
+        .fields
+        .iter()
+        .find(|f| f.name == "email")
+        .cloned()
+        .unwrap();
+    assert!(email.unique);
+    assert_eq!(email.complement, "not null");
+    let written = round_trip(&diagram);
+    for relationship in [
+        "users.teamId > teams.id\n",
+        "users.id < invoices.ownerId: [color: green]\n",
+        "profiles.userId - users.id\n",
+        "invoices.id <> tags.id\n",
+        "teams > tags\n",
+    ] {
+        assert!(
+            written.contains(relationship),
+            "{relationship}in\n{written}"
+        );
+    }
+}
+
+#[test]
+fn the_api_example_reads_columns_messages_an_activation_and_a_loop() {
+    let diagram = read("sequence-api.eraser", EraserKind::Sequence);
+    assert_eq!(diagram.kind, DiagramKind::Sequence);
+    let count = |id: &str| diagram.elements.iter().filter(|e| shape(e) == id).count();
+    assert_eq!(count("uml_lifeline"), 3);
+    assert_eq!(count("uml_activation"), 1);
+    assert_eq!(count("uml_fragment"), 1);
+    assert_eq!(
+        connections(&diagram),
+        [
+            "Client > Server: Data request",
+            "Server <> Service: Service request",
+            "Service > Service: Check availability",
+            "Server - Service: Data processing",
+            "Server --> Client: Data response",
+        ]
+    );
+    let fragment = diagram
+        .elements
+        .iter()
+        .find(|e| shape(e) == "uml_fragment")
+        .unwrap();
+    assert_eq!(fragment.text, "loop until success");
+    let written = round_trip(&diagram);
+    assert!(written.contains("Client > Server: Data request\nactivate Server\n"));
+    assert!(written.contains(
+        "loop [label: until success, color: green] {\n  Service > Service: Check availability\n}\n"
+    ));
+}
+
+#[test]
+fn alt_and_else_blocks_become_one_fragment_with_a_section() {
+    let diagram = read("sequence-alt.eraser", EraserKind::Sequence);
+    let fragments: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|e| shape(e) == "uml_fragment")
+        .collect();
+    assert_eq!(fragments.len(), 1);
+    assert_eq!(fragments[0].text, "alt if complete\nelse if failed");
+    let written = round_trip(&diagram);
+    assert!(written.contains(
+        "alt [label: if complete] {\n  Server > Client: Success\n}\nelse [label: if failed] {\n  Server > Client: Failure\n}\n"
+    ));
+}
+
+#[test]
+fn order_puts_the_listed_columns_first() {
+    let diagram = read("sequence-order.eraser", EraserKind::Sequence);
+    let server = named(&diagram, "Server");
+    let client = named(&diagram, "Client");
+    assert!(server.bounds.x < client.bounds.x);
+    let written = round_trip(&diagram);
+    assert!(written.contains("Server\nClient\n"));
+}
+
+#[test]
+fn columns_take_properties_written_inside_a_message() {
+    let diagram = read("sequence-inline-props.eraser", EraserKind::Sequence);
+    let app = named(&diagram, "Web App");
+    assert_eq!(
+        app.extra.get(keys::ICON).map(String::as_str),
+        Some("monitor")
+    );
+    let db = named(&diagram, "DB");
+    assert_eq!(db.extra.get(keys::COLOR).map(String::as_str), Some("green"));
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_sequence_diagram_round_trips_its_blocks() {
+    let text = fixture("sequence-checkout.eraser");
+    assert_eq!(eraser_kind(&text), EraserKind::Sequence);
+    let diagram = read("sequence-checkout.eraser", EraserKind::Sequence);
+    assert_eq!(
+        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
+        Some("autoNumber on")
+    );
+    let texts: Vec<&str> = diagram
+        .elements
+        .iter()
+        .filter(|e| shape(e) == "uml_fragment")
+        .map(|e| e.text.as_str())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "par in parallel\nand meanwhile",
+            "opt has coupon",
+            "break card declined"
+        ]
+    );
+    let written = round_trip(&diagram);
+    assert!(written
+        .contains("\"Order Service\" > Payments: Charge card\n}\nand [label: meanwhile] {\n"));
+}
+
+#[test]
+fn pools_hold_lanes_and_lanes_hold_typed_flow_objects() {
+    let diagram = read("bpmn-pool.eraser", EraserKind::Bpmn);
+    assert_eq!(diagram.kind, DiagramKind::Bpmn);
+    assert_eq!(shape(named(&diagram, "Online store")), "bpmn_pool");
+    let lane = named(&diagram, "Warehouse");
+    assert_eq!(shape(lane), "bpmn_lane");
+    assert_eq!(owner_text(&diagram, lane), "Online store");
+    let objects: Vec<(&str, String)> = ["Place order", "Shipped", "Approved?"]
+        .into_iter()
+        .map(|n| {
+            (
+                shape(named(&diagram, n)),
+                owner_text(&diagram, named(&diagram, n)),
+            )
+        })
+        .collect();
+    assert_eq!(
+        objects,
+        [
+            ("bpmn_task", "Warehouse".to_string()),
+            ("bpmn_start", "Warehouse".to_string()),
+            ("bpmn_gateway", "Warehouse".to_string())
+        ]
+    );
+    assert!(lane
+        .bounds
+        .contains(named(&diagram, "Shipped").bounds.center()));
+    round_trip(&diagram);
+}
+
+#[test]
+fn a_quoted_flow_object_keeps_its_slash() {
+    let diagram = read("bpmn-quoted.eraser", EraserKind::Bpmn);
+    assert_eq!(
+        owner_text(&diagram, named(&diagram, "Place / cancel order")),
+        "Customer"
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("  \"Place / cancel order\" [type: activity]\n"));
+}
+
+#[test]
+fn events_start_or_end_the_flow_they_sit_in() {
+    let text = fixture("bpmn-expense.eraser");
+    assert_eq!(eraser_kind(&text), EraserKind::Bpmn);
+    let diagram = read("bpmn-expense.eraser", EraserKind::Bpmn);
+    assert_eq!(shape(named(&diagram, "Start")), "bpmn_start");
+    assert_eq!(shape(named(&diagram, "Paid")), "bpmn_end");
+    let fill = named(&diagram, "Fill report");
+    let pay = named(&diagram, "Pay out");
+    assert!(fill.bounds.x < pay.bounds.x);
+    let written = round_trip(&diagram);
+    assert!(written.contains("Approved? > Revise: no [color: red]\n"));
+}
+
+#[test]
+fn the_kind_is_told_from_the_statements() {
+    let kinds: Vec<(&str, EraserKind)> = [
+        "cloud-nested-groups.eraser",
+        "flow-chain.eraser",
+        "flow-shape.eraser",
+        "erd-products.eraser",
+        "erd-relation-color.eraser",
+        "sequence-api.eraser",
+        "sequence-alt.eraser",
+        "bpmn-pool.eraser",
+    ]
+    .into_iter()
+    .map(|name| (name, eraser_kind(&fixture(name))))
+    .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("cloud-nested-groups.eraser", EraserKind::CloudArchitecture),
+            ("flow-chain.eraser", EraserKind::Flowchart),
+            ("flow-shape.eraser", EraserKind::Flowchart),
+            ("erd-products.eraser", EraserKind::EntityRelationship),
+            ("erd-relation-color.eraser", EraserKind::EntityRelationship),
+            ("sequence-api.eraser", EraserKind::Sequence),
+            ("sequence-alt.eraser", EraserKind::Sequence),
+            ("bpmn-pool.eraser", EraserKind::Bpmn),
+        ]
+    );
+}
+
+#[test]
+fn the_kind_comment_picks_the_kind() {
+    let text = "// sequence-diagram\nA > B: hello\n";
+    assert_eq!(eraser_kind(text), EraserKind::Sequence);
+    assert!(looks_like_eraser(text));
+}
+
+#[test]
+fn pasted_eraser_text_is_recognised_and_other_text_is_not() {
+    assert!(looks_like_eraser(&fixture("cloud-checkout.eraser")));
+    assert!(looks_like_eraser(&fixture("bpmn-pool.eraser")));
+    assert!(!looks_like_eraser("Issue > Bug\n"));
+    assert!(!looks_like_eraser("flowchart LR\n  A --> B\n"));
+    assert!(!looks_like_eraser("Table users {\n  id integer [pk]\n}\n"));
+    assert!(!looks_like_eraser(
+        "Some notes about the meeting: bring snacks.\n"
+    ));
+}
+
+#[test]
+fn a_line_that_cannot_be_read_is_skipped_with_a_warning() {
+    let read = parse_eraser_as("A > B\nA >< B\nC [color: red\n", EraserKind::Flowchart).unwrap();
+    assert_eq!(read.warnings.len(), 2);
+    assert_eq!(read.warnings[0].line, 2);
+    assert_eq!(connections(&read.diagram), ["A > B: "]);
+}
+
+#[test]
+fn a_block_left_open_is_closed_with_a_warning() {
+    let read = parse_eraser_as("Group {\n  A\n", EraserKind::Flowchart).unwrap();
+    assert_eq!(read.warnings.len(), 1);
+    assert_eq!(
+        owner_text(&read.diagram, named(&read.diagram, "A")),
+        "Group"
+    );
+}
+
+#[test]
+fn empty_text_is_an_error() {
+    assert!(parse_eraser("// only a comment\n\n").is_err());
+}

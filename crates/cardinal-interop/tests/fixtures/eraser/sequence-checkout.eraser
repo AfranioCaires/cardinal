@@ -1,0 +1,24 @@
+title Checkout
+autoNumber on
+
+Customer [icon: user]
+"Order Service" [icon: server, color: blue]
+Payments [icon: credit-card]
+Ledger
+
+Customer > "Order Service": Place order
+activate "Order Service"
+par [label: in parallel] {
+  "Order Service" > Payments: Charge card
+}
+and [label: meanwhile] {
+  "Order Service" > Ledger: Reserve stock
+}
+opt [label: has coupon, color: green] {
+  "Order Service" > "Order Service": Apply coupon
+}
+break [label: card declined] {
+  Payments --> "Order Service": Declined
+}
+"Order Service" --> Customer: Order confirmed
+deactivate "Order Service"

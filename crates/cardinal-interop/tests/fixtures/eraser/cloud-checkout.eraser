@@ -1,0 +1,34 @@
+title Checkout service
+direction down
+colorMode pastel
+typeface clean
+
+// Clients
+Browser [icon: monitor]
+Mobile App [icon: mobile, color: purple]
+
+AWS Cloud [icon: aws, color: orange] {
+  Public Subnet {
+    Load Balancer [icon: aws-elastic-load-balancing]
+    API Gateway [icon: aws-api-gateway]
+  }
+  Private Subnet [color: gray] {
+    Checkout [icon: aws-lambda, link: "https://example.com/checkout"]
+    Payments [icon: aws-lambda]
+    Orders DB [icon: aws-dynamodb]
+    Receipts [icon: aws-simple-storage-service]
+  }
+}
+Stripe [icon: stripe-payments]
+
+Browser, Mobile App > Load Balancer
+Load Balancer > API Gateway > Checkout
+Checkout > Payments, Orders DB
+Payments <--> Stripe: Charge card [color: red]
+Checkout --> Receipts: Async upload
+Orders DB - Receipts
+
+legend [position: bottom-left] {
+  [connection: -->, label: Async]
+  [color: red, label: External call]
+}

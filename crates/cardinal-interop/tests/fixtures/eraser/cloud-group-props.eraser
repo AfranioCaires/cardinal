@@ -1,0 +1,4 @@
+  Main Server [icon: aws-ec2, color: blue] {
+    Server [icon: aws-ec2]
+    Data [icon: aws-rds]
+  }
