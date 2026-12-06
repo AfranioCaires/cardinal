@@ -19,6 +19,8 @@ use crate::workspace::Workspace;
 
 /// Width of the tag column; longer kind names are cut with an ellipsis.
 const TAG_W: f32 = 132.0;
+/// Room left above a card's sketch for the format tag in its corner.
+const TAG_ROOM: f32 = 14.0;
 
 /// The tag shown before a recent file: its format when it is not a Cardinal file, its diagram kind otherwise.
 fn tag(recent: &Recent) -> String {
@@ -147,7 +149,6 @@ impl ListDelegate for RecentDelegate {
             ListItem::new(SharedString::from(format!("recent-{}", ix.row)))
                 .h(px(34.0))
                 .px(px(12.0))
-                .gap(px(10.0))
                 .when(!last, |item| {
                     item.border_b_1().border_color(tokens.hairline)
                 })
@@ -162,72 +163,79 @@ impl ListDelegate for RecentDelegate {
                 })
                 .child(
                     div()
-                        .w(px(TAG_W))
-                        .flex_none()
+                        .w_full()
                         .flex()
-                        .overflow_hidden()
+                        .items_center()
+                        .gap(px(10.0))
                         .child(
                             div()
-                                .max_w(px(TAG_W))
+                                .w(px(TAG_W))
+                                .flex_none()
+                                .flex()
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .max_w(px(TAG_W))
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .px(px(6.0))
+                                        .h(px(17.0))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(3.0))
+                                        .bg(if row.foreign {
+                                            tokens.accent_wash
+                                        } else {
+                                            tokens.raised
+                                        })
+                                        .text_color(if row.foreign {
+                                            tokens.accent_text
+                                        } else {
+                                            tokens.text_muted
+                                        })
+                                        .text_size(px(10.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .whitespace_nowrap()
+                                        .child(SharedString::from(row.tag.clone())),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .min_w(px(0.0))
+                                .max_w(px(320.0))
+                                .text_size(px(13.0))
+                                .truncate()
+                                .child(SharedString::from(row.name.clone())),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
                                 .overflow_hidden()
                                 .text_ellipsis()
-                                .px(px(6.0))
-                                .h(px(17.0))
-                                .flex()
-                                .items_center()
-                                .rounded(px(3.0))
-                                .bg(if row.foreign {
-                                    tokens.accent_wash
-                                } else {
-                                    tokens.raised
-                                })
-                                .text_color(if row.foreign {
-                                    tokens.accent_text
+                                .whitespace_nowrap()
+                                .text_size(px(11.5))
+                                .text_color(if row.missing {
+                                    tokens.danger
                                 } else {
                                     tokens.text_muted
                                 })
-                                .text_size(px(10.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .whitespace_nowrap()
-                                .child(SharedString::from(row.tag.clone())),
+                                .child(if row.missing {
+                                    SharedString::from(tr!("start.missing"))
+                                } else {
+                                    SharedString::from(row.dir.clone())
+                                }),
+                        )
+                        .child(
+                            div()
+                                .w(px(84.0))
+                                .flex_none()
+                                .flex()
+                                .justify_end()
+                                .text_size(px(11.5))
+                                .text_color(tokens.text_muted)
+                                .child(SharedString::from(row.modified.clone())),
                         ),
-                )
-                .child(
-                    div()
-                        .min_w(px(0.0))
-                        .max_w(px(320.0))
-                        .text_size(px(13.0))
-                        .truncate()
-                        .child(SharedString::from(row.name.clone())),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .text_size(px(11.5))
-                        .text_color(if row.missing {
-                            tokens.danger
-                        } else {
-                            tokens.text_muted
-                        })
-                        .child(if row.missing {
-                            SharedString::from(tr!("start.missing"))
-                        } else {
-                            SharedString::from(row.dir.clone())
-                        }),
-                )
-                .child(
-                    div()
-                        .w(px(84.0))
-                        .flex_none()
-                        .flex()
-                        .justify_end()
-                        .text_size(px(11.5))
-                        .text_color(tokens.text_muted)
-                        .child(SharedString::from(row.modified.clone())),
                 ),
         )
     }
@@ -311,6 +319,7 @@ impl Workspace {
         let art = div()
             .relative()
             .size_full()
+            .pt(px(TAG_ROOM))
             .child(row.picture(tokens))
             .child(
                 div()

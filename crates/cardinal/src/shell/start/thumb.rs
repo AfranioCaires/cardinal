@@ -249,7 +249,8 @@ fn sketch(kind: DiagramKind) -> Vec<Mark> {
     }
 }
 
-/// Maps the sketch box onto `b`, keeping its proportions and centering it.
+/// Maps the sketch box onto `bounds` at the scale that fits the whole box, so every sketch is drawn at the same
+/// scale, and centers the drawing itself.
 struct Fit {
     x: f32,
     y: f32,
@@ -257,12 +258,13 @@ struct Fit {
 }
 
 impl Fit {
-    fn new(bounds: Bounds<Pixels>) -> Self {
+    fn new(bounds: Bounds<Pixels>, marks: &[Mark]) -> Self {
         let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let k = (bw / W).min(bh / H);
+        let drawn = extent(marks);
         Fit {
-            x: f32::from(bounds.origin.x) + (bw - W * k) / 2.0,
-            y: f32::from(bounds.origin.y) + (bh - H * k) / 2.0,
+            x: f32::from(bounds.origin.x) + (bw - drawn.w * k) / 2.0 - drawn.x * k,
+            y: f32::from(bounds.origin.y) + (bh - drawn.h * k) / 2.0 - drawn.y * k,
             k,
         }
     }
@@ -273,6 +275,27 @@ impl Fit {
             px(self.y + position.y * self.k),
         )
     }
+}
+
+/// The box the strokes of `marks` cover; the whole sketch box when there are none.
+fn extent(marks: &[Mark]) -> Rect {
+    let mut corners = marks.iter().flat_map(|mark| match mark {
+        Mark::Shape(_, rect) => vec![
+            Point::new(rect.x, rect.y),
+            Point::new(rect.right(), rect.bottom()),
+        ],
+        Mark::Line(points) | Mark::Dashed(points) => points.clone(),
+    });
+    let Some(first) = corners.next() else {
+        return Rect::new(0.0, 0.0, W, H);
+    };
+    let (min, max) = corners.fold((first, first), |(min, max), at| {
+        (
+            Point::new(min.x.min(at.x), min.y.min(at.y)),
+            Point::new(max.x.max(at.x), max.y.max(at.y)),
+        )
+    });
+    Rect::new(min.x, min.y, max.x - min.x, max.y - min.y)
 }
 
 fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, window: &mut Window) {
@@ -315,8 +338,9 @@ pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement 
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let fit = Fit::new(bounds);
-            for mark in sketch(kind) {
+            let marks = sketch(kind);
+            let fit = Fit::new(bounds, &marks);
+            for mark in marks {
                 match mark {
                     Mark::Shape(glyph, rect) => {
                         for part in glyphs::parts(glyph, rect) {
@@ -339,6 +363,22 @@ pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_sketch_is_drawn_centered_in_its_card() {
+        let bounds = Bounds::new(point(px(0.0), px(0.0)), gpui::size(px(240.0), px(140.0)));
+        for kind in DiagramKind::ALL {
+            let marks = sketch(kind);
+            let fit = Fit::new(bounds, &marks);
+            let drawn = extent(&marks);
+            let left = fit.at(Point::new(drawn.x, drawn.y));
+            let right = fit.at(Point::new(drawn.right(), drawn.bottom()));
+            let center_x = (f32::from(left.x) + f32::from(right.x)) / 2.0;
+            let center_y = (f32::from(left.y) + f32::from(right.y)) / 2.0;
+            assert!((center_x - 120.0).abs() < 0.01, "{kind:?} x {center_x}");
+            assert!((center_y - 70.0).abs() < 0.01, "{kind:?} y {center_y}");
+        }
+    }
 
     #[test]
     fn sketches_stay_inside_their_box() {

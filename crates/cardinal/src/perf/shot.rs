@@ -242,12 +242,39 @@ fn shots(name: &str) -> Vec<Shot> {
         "app-menu" => vec![shot("app-menu", |ws, window, cx| {
             ws.toggle_app_menu(window, cx);
         })],
-        "mine" => vec![shot("mine", |ws, window, cx| {
-            start(StartTab::Mine, ws, window, cx)
-        })],
-        "recent" => vec![shot("recent", |ws, window, cx| {
-            start(StartTab::Recent, ws, window, cx)
-        })],
+        "mine" => vec![
+            shot("mine", |ws, window, cx| {
+                start(StartTab::Mine, ws, window, cx)
+            }),
+            shot("mine-cards", |ws, window, cx| {
+                if ws.my_templates.is_empty() {
+                    ws.my_templates = [
+                        "Delivery",
+                        "Logical",
+                        "Flowchart",
+                        "Architecture",
+                        "MindMap",
+                    ]
+                    .into_iter()
+                    .filter_map(template)
+                    .map(|template| crate::templates::mine::Mine {
+                        name: format!("{template:?}"),
+                        diagram: template.build(),
+                    })
+                    .collect();
+                }
+                start(StartTab::Mine, ws, window, cx);
+            }),
+        ],
+        "recent" => vec![
+            shot("recent", |ws, window, cx| {
+                start(StartTab::Recent, ws, window, cx)
+            }),
+            shot("recent-list", |ws, window, cx| {
+                start(StartTab::Recent, ws, window, cx);
+                ws.start.recent_list = true;
+            }),
+        ],
         "peek" => vec![shot("peek", |ws, window, cx| {
             start(StartTab::Examples, ws, window, cx);
             if let Some(template) = template("Delivery") {
