@@ -58,44 +58,20 @@ pub fn to_typst(
     labels: &Labels,
     diagram_svg: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
 ) -> Markup {
-    let mut writer = Writer {
-        out: String::new(),
-        files: Vec::new(),
-        diagrams: 0,
-        labels,
-        paper,
-        project,
-        index: Index::new(paper, project),
-        diagram_svg,
-    };
+    let mut writer = Writer::new(paper, project, labels, diagram_svg);
     writer.header(paper, project, labels);
     writer.out.push_str(&aesthetic.preamble());
     writer.out.push('\n');
     writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
-    let mut index = 0;
-    while let Some(block) = paper.blocks.get(index) {
-        if matches!(block.kind, BlockKind::ListItem { .. }) {
-            let run: Vec<&Block> = paper
-                .blocks
-                .get(index..)
-                .unwrap_or_default()
-                .iter()
-                .take_while(|b| matches!(b.kind, BlockKind::ListItem { .. }))
-                .collect();
-            index += run.len();
-            writer.list(&run);
-        } else {
-            writer.block(block);
-            index += 1;
-        }
-    }
+    writer.blocks(&paper.blocks);
     Markup {
         source: writer.out,
         files: writer.files,
     }
 }
 
-struct Writer<'a> {
+/// Writes blocks of a paper as Typst markup and collects the files they read.
+pub(crate) struct Writer<'a> {
     out: String,
     files: Vec<(String, Vec<u8>)>,
     diagrams: usize,
@@ -106,7 +82,59 @@ struct Writer<'a> {
     diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
 }
 
-impl Writer<'_> {
+impl<'a> Writer<'a> {
+    pub(crate) fn new(
+        paper: &'a Paper,
+        project: &'a Project,
+        labels: &'a Labels,
+        diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    ) -> Self {
+        Self {
+            out: String::new(),
+            files: Vec::new(),
+            diagrams: 0,
+            labels,
+            paper,
+            project,
+            index: Index::new(paper, project),
+            diagram_svg,
+        }
+    }
+
+    /// Writes `blocks` in order, consecutive list items as one list.
+    pub(crate) fn blocks(&mut self, blocks: &[Block]) {
+        let mut index = 0;
+        while let Some(block) = blocks.get(index) {
+            if matches!(block.kind, BlockKind::ListItem { .. }) {
+                let run: Vec<&Block> = blocks
+                    .get(index..)
+                    .unwrap_or_default()
+                    .iter()
+                    .take_while(|b| matches!(b.kind, BlockKind::ListItem { .. }))
+                    .collect();
+                index += run.len();
+                self.list(&run);
+            } else {
+                self.block(block);
+                index += 1;
+            }
+        }
+    }
+
+    /// The markup written so far, leaving the writer empty for more.
+    pub(crate) fn take(&mut self) -> String {
+        std::mem::take(&mut self.out)
+    }
+
+    /// Adds a file that the markup reads at `path`.
+    pub(crate) fn file(&mut self, path: String, data: Vec<u8>) {
+        self.files.push((path, data));
+    }
+
+    pub(crate) fn into_files(self) -> Vec<(String, Vec<u8>)> {
+        self.files
+    }
+
     fn line(&mut self, text: &str) {
         self.out.push_str(text);
         self.out.push_str("\n\n");
@@ -258,7 +286,7 @@ impl Writer<'_> {
             .unwrap_or_default()
     }
 
-    fn rich(&self, text: &RichText) -> String {
+    pub(crate) fn rich(&self, text: &RichText) -> String {
         rich(text, &self.index, self.labels)
     }
 

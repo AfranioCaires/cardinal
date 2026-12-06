@@ -12,6 +12,7 @@ mod links;
 mod live;
 mod markdown_out;
 mod markup;
+mod slides;
 mod template;
 
 pub use aesthetic::Aesthetic;
@@ -21,6 +22,7 @@ pub use links::{broken_links, BrokenLink};
 pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};
 pub use markdown_out::{to_markdown, MarkdownText};
 pub use markup::{to_typst, Labels, Markup};
+pub use slides::{slides_pptx, slides_typst, DiagramArt};
 pub use template::{builtin_templates, Template};
 
 use std::collections::HashMap;
