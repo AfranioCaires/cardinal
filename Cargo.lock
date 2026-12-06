@@ -1075,7 +1075,10 @@ dependencies = [
 name = "cardinal-paper"
 version = "0.1.0"
 dependencies = [
+ "cardinal-analysis",
  "cardinal-core",
+ "cardinal-interop",
+ "cardinal-sql",
  "markdown",
  "serde",
  "thiserror 2.0.21",
