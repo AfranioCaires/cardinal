@@ -21,6 +21,7 @@ cardinal-reverse = { path = "../cardinal-reverse", default-features = false }
 cardinal-analysis.workspace = true
 cardinal-i18n.workspace = true
 cardinal-drawio.workspace = true
+cardinal-office.workspace = true
 cardinal-excalidraw.workspace = true
 cardinal-astah.workspace = true
 cardinal-uml.workspace = true

@@ -38,6 +38,64 @@ impl Workspace {
         );
     }
 
+    /// Writes the active model as a Visio drawing, leaving the document's own path alone.
+    pub fn export_visio(&mut self, cx: &mut Context<Self>) {
+        self.export_office(
+            tr!("workspace.export_visio"),
+            "Visio",
+            io::VISIO_EXTENSION,
+            cardinal_office::write_vsdx,
+            cx,
+        );
+    }
+
+    /// Writes the active model as a PowerPoint slide, leaving the document's own path alone.
+    pub fn export_powerpoint(&mut self, cx: &mut Context<Self>) {
+        self.export_office(
+            tr!("workspace.export_powerpoint"),
+            "PowerPoint",
+            io::POWERPOINT_EXTENSION,
+            cardinal_office::write_pptx,
+            cx,
+        );
+    }
+
+    fn export_office(
+        &mut self,
+        title: &str,
+        filter: &str,
+        extension: &'static str,
+        write: fn(&cardinal_core::Diagram) -> Vec<u8>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc() else { return };
+        let id = doc.id;
+        let sug = io::suggested_path(doc).with_extension(extension);
+        self.ask_save_path(
+            title,
+            filter,
+            &[extension],
+            sug,
+            cx,
+            move |this, path, cx| {
+                let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
+                    return;
+                };
+                match io::write_file(&path, &write(&doc.diagram)) {
+                    Ok(()) => this.say(
+                        tr!("workspace.drawio_exported", path = path.display()),
+                        Tone::Ok,
+                    ),
+                    Err(error) => this.say(
+                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        Tone::Error,
+                    ),
+                }
+                cx.notify();
+            },
+        );
+    }
+
     /// Writes the active model as an Excalidraw scene, leaving the document's own path alone.
     pub fn export_excalidraw(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };

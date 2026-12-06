@@ -42,6 +42,10 @@ pub enum Cmd {
     ExportPdf,
     /// Saves a copy of the document as a draw.io file.
     ExportDrawio,
+    /// Saves a copy of the active model as a Visio drawing with editable shapes.
+    ExportVisio,
+    /// Saves a copy of the active model as a PowerPoint slide with editable shapes.
+    ExportPowerPoint,
     /// Copies the selection as draw.io XML, ready to paste into draw.io.
     CopyDrawio,
     /// Saves a copy of the active model as an Excalidraw scene.
@@ -238,6 +242,8 @@ impl Workspace {
             Cmd::ExportSvg => self.open_export(false, window, cx),
             Cmd::ExportPdf => self.export_pdf(cx),
             Cmd::ExportDrawio => self.export_drawio(cx),
+            Cmd::ExportVisio => self.export_visio(cx),
+            Cmd::ExportPowerPoint => self.export_powerpoint(cx),
             Cmd::CopyDrawio => self.copy_drawio(cx),
             Cmd::ExportExcalidraw => self.export_excalidraw(cx),
             Cmd::CopyExcalidraw => self.copy_excalidraw(cx),

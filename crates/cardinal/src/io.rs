@@ -789,6 +789,12 @@ pub fn reveal(path: &Path) {
 /// Extension of draw.io files.
 pub const DRAWIO_EXTENSION: &str = "drawio";
 
+/// Extension of Visio drawings.
+pub const VISIO_EXTENSION: &str = "vsdx";
+
+/// Extension of PowerPoint presentations.
+pub const POWERPOINT_EXTENSION: &str = "pptx";
+
 /// Extension of Excalidraw scenes.
 pub const EXCALIDRAW_EXTENSION: &str = "excalidraw";
 

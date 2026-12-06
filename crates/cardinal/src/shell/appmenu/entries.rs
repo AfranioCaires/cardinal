@@ -199,6 +199,11 @@ impl Workspace {
                     (tr!("menu.export_svg").to_string(), Cmd::ExportSvg),
                     (tr!("menu.export_pdf").to_string(), Cmd::ExportPdf),
                     (tr!("menu.export_drawio").to_string(), Cmd::ExportDrawio),
+                    (tr!("menu.export_visio").to_string(), Cmd::ExportVisio),
+                    (
+                        tr!("menu.export_powerpoint").to_string(),
+                        Cmd::ExportPowerPoint,
+                    ),
                     (
                         tr!("menu.export_excalidraw").to_string(),
                         Cmd::ExportExcalidraw,
