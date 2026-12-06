@@ -947,6 +947,7 @@ dependencies = [
  "cardinal-layout",
  "cardinal-office",
  "cardinal-paper",
+ "cardinal-perf",
  "cardinal-reverse",
  "cardinal-sql",
  "cardinal-uml",
@@ -1103,6 +1104,14 @@ dependencies = [
  "typst-layout",
  "typst-pdf",
  "typst-svg",
+]
+
+[[package]]
+name = "cardinal-perf"
+version = "0.1.0"
+dependencies = [
+ "cardinal-core",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

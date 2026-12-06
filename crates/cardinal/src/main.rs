@@ -59,6 +59,8 @@ mod library;
 mod panels;
 /// The editor of papers: pages laid out by Typst, the block being written and the paper's properties.
 mod paper;
+#[cfg(feature = "perf")]
+mod perf;
 mod render;
 mod shell;
 /// The editor of presentations: the filmstrip, the slide written in place, its inspector and the show.
@@ -86,6 +88,8 @@ fn main() {
         .map(Into::into)
         .filter(|p: &std::path::PathBuf| p.exists())
         .collect();
+    #[cfg(feature = "perf")]
+    let files = perf::with_project(files);
 
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = cli::run(&args) {
@@ -190,6 +194,8 @@ fn open_main_window(
         window_min_size: Some(size(px(880.0), px(560.0))),
         ..TitleBar::window_options()
     };
+    #[cfg(feature = "perf")]
+    let begun = std::time::Instant::now();
     cx.open_window(opts, move |window, cx| {
         window.set_window_title("Cardinal");
         let ws = cx.new(|cx| {
@@ -203,6 +209,8 @@ fn open_main_window(
             ws.status = None;
             ws
         });
+        #[cfg(feature = "perf")]
+        perf::attach(&ws, window, cx, begun);
         cx.new(|cx| Root::new(ws, window, cx))
     })
     .map(Into::into)
