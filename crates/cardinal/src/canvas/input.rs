@@ -80,17 +80,67 @@ impl Workspace {
             self.zoom_by(factor, Some(ev.position), cx);
             return;
         }
+        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+        let (dx, dy) = if ev.modifiers.shift && dx.abs() < 0.01 {
+            (dy, 0.0)
+        } else {
+            (dx, dy)
+        };
+        let notched = matches!(ev.delta, gpui::ScrollDelta::Lines(_));
+        if notched && !self.settings.accessibility.reduces_motion() {
+            self.glide.0 += dx;
+            self.glide.1 += dy;
+            self.start_glide(cx);
+            return;
+        }
         let Some(doc) = self.doc_mut() else {
             return;
         };
-        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        if ev.modifiers.shift && dx.abs() < 0.01 {
-            doc.ox += dy;
+        doc.ox += dx;
+        doc.oy += dy;
+        cx.notify();
+    }
+
+    /// Glides the canvas through the pan the wheel asked for, a share of what is left each frame, so a wheel notch
+    /// scrolls smoothly instead of jumping.
+    fn start_glide(&mut self, cx: &mut Context<Self>) {
+        if self.glide.2 {
+            return;
+        }
+        self.glide.2 = true;
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(16))
+                .await;
+            let Some(entity) = this.upgrade() else {
+                return;
+            };
+            let gliding = entity.update(cx, |this, cx| this.glide_step(cx));
+            if !gliding {
+                return;
+            }
+        })
+        .detach();
+    }
+
+    /// Moves the canvas one frame of the glide; returns whether there is more to go.
+    fn glide_step(&mut self, cx: &mut Context<Self>) -> bool {
+        /// The share of the remaining pan covered each frame: about 100 ms to settle at 60 frames a second.
+        const SHARE: f32 = 0.35;
+        let (left_x, left_y, _) = self.glide;
+        let done = left_x.abs() < 0.5 && left_y.abs() < 0.5;
+        let (step_x, step_y) = if done {
+            (left_x, left_y)
         } else {
-            doc.ox += dx;
-            doc.oy += dy;
+            (left_x * SHARE, left_y * SHARE)
+        };
+        self.glide = (left_x - step_x, left_y - step_y, !done);
+        if let Some(doc) = self.doc_mut() {
+            doc.ox += step_x;
+            doc.oy += step_y;
         }
         cx.notify();
+        !done
     }
 
     /// Canvas keyboard shortcuts, active only while the canvas has focus.
@@ -254,5 +304,48 @@ impl Workspace {
         doc.diagram
             .get(id)
             .is_some_and(|e| e.kind.takes_attributes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::Cmd;
+    use crate::io::MotionPreference;
+    use crate::shell::modal::tests::{settle, window};
+    use cardinal_core::DiagramKind;
+    use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};
+
+    #[gpui::test]
+    fn a_wheel_notch_glides_the_canvas_to_the_full_distance(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.settings.accessibility.motion = MotionPreference::Full;
+                this.run_cmd(Cmd::New(DiagramKind::Flowchart), window, cx);
+            })
+        });
+        settle(cx);
+        let oy = |cx: &mut gpui::VisualTestContext| {
+            workspace.read_with(cx, |this, _| this.doc().map_or(0.0, |doc| doc.oy))
+        };
+        let before = oy(cx);
+        let notch = ScrollEvent {
+            position: point(px(400.0), px(300.0)),
+            delta: ScrollDelta::Lines(point(0.0, -3.0)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        };
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.scroll(&notch, window, cx)));
+        assert_eq!(oy(cx), before, "nothing jumps at once");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(16));
+        settle(cx);
+        let moved = before - oy(cx);
+        assert!(moved > 0.0 && moved < 60.0, "{moved}");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        settle(cx);
+        assert!((before - oy(cx) - 60.0).abs() < 0.01);
     }
 }

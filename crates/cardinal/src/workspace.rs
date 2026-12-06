@@ -161,6 +161,8 @@ pub struct Workspace {
     pub(crate) close_queue: Vec<u64>,
     /// Where the tool rail is scrolled, for the fades that show it has more tools above or below.
     pub(crate) rail_scroll: gpui::ScrollHandle,
+    /// The pan a mouse wheel asked for that the canvas has not glided through yet, and whether it is gliding.
+    pub(crate) glide: (f32, f32, bool),
     /// Id of the document whose tab is being dragged, if any.
     pub tab_drag: Option<u64>,
     pub hover: Option<layout::Hit>,
@@ -514,6 +516,7 @@ impl Workspace {
             focus_canvas_pending: true,
             close_queue: Vec::new(),
             rail_scroll: gpui::ScrollHandle::new(),
+            glide: (0.0, 0.0, false),
             tab_drag: None,
             hover: None,
             hover_handle: None,
