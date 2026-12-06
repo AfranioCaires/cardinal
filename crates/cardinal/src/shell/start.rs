@@ -22,7 +22,7 @@ mod gallery;
 /// Headings, grids, chips and empty states the destinations share.
 pub(crate) mod parts;
 /// The previews that open over a card.
-mod peek;
+pub(crate) mod peek;
 /// The recent files, as cards or a list.
 mod recent;
 /// The covers of the examples, drawn small and monochrome.

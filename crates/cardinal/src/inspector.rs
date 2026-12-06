@@ -318,6 +318,14 @@ impl Inspector {
         self.pending_focus = None;
     }
 
+    /// Opens the fill colour's picker, as a click on it does.
+    #[cfg(feature = "perf")]
+    pub fn open_color_picker(&self, cx: &mut App) {
+        if let Some(state) = self.colors.get(&colors::Slot::Fill) {
+            state.update(cx, |state, cx| state.set_open(true, cx));
+        }
+    }
+
     /// Forces the next [`Inspector::sync`] to reload the boxes from the model.
     pub fn invalidate(&mut self) {
         self.bound = None;

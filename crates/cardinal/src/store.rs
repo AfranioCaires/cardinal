@@ -43,6 +43,11 @@ mod imp {
             fs::create_dir_all(&dir).ok();
             return dir;
         }
+        #[cfg(feature = "perf")]
+        if let Some(dir) = std::env::var_os("CARDINAL_DATA_DIR").map(PathBuf::from) {
+            fs::create_dir_all(&dir).ok();
+            return dir;
+        }
         if let Some(dir) = portable_dir() {
             fs::create_dir_all(&dir).ok();
             return dir;

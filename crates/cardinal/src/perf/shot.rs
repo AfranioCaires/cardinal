@@ -1,0 +1,385 @@
+//! The screenshots of `CARDINAL_SHOT`: the app opens each named screen through its own code, waits for it to paint,
+//! saves a picture of its own window, and quits after the last one.
+//!
+//! Every screen is taken in the light theme and in the dark one, as `<out>/<screen>-light.png` and
+//! `<out>/<screen>-dark.png`. Only the window's own pixels are read; no operating system input is sent.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use cardinal_core::DiagramKind;
+use gpui::{point, px, App, AppContext, AsyncApp, Context, Entity, Window};
+
+use crate::commands::Cmd;
+use crate::panels::drawer::Drawer;
+use crate::panels::settings::Page;
+use crate::panels::side::Side;
+use crate::shell::appmenu::Which;
+use crate::shell::start::StartTab;
+use crate::templates::Template;
+use crate::workspace::Workspace;
+
+/// How long a screen gets to lay out and paint before it is captured.
+const SETTLE: Duration = Duration::from_millis(1400);
+
+/// What a screen does to the workspace before it is captured.
+type Setup = Box<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
+
+struct Shot {
+    name: String,
+    setup: Setup,
+}
+
+fn shot(
+    name: impl Into<String>,
+    setup: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+) -> Shot {
+    Shot {
+        name: name.into(),
+        setup: Box::new(setup),
+    }
+}
+
+/// The names `CARDINAL_SHOT` takes; `all` is every one of them.
+pub const NAMES: [&str; 21] = [
+    "start",
+    "app-menu",
+    "mine",
+    "recent",
+    "peek",
+    "delivery",
+    "rail",
+    "sides",
+    "drawers",
+    "inspector",
+    "color-picker",
+    "settings",
+    "modal",
+    "sql-bar",
+    "storm",
+    "slides",
+    "paper",
+    "templates",
+    "selection-bar",
+    "tabs-menu",
+    "about",
+];
+
+/// The template with stable name `id`.
+fn template(id: &str) -> Option<Template> {
+    Template::ALL
+        .into_iter()
+        .find(|template| format!("{template:?}") == id)
+}
+
+/// Closes what an earlier screen left open and goes back to the editor of the active tab.
+fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.close_app_menu(window, cx);
+    let open: Vec<_> = workspace.modals.iter().map(|(modal, _)| *modal).collect();
+    for modal in open {
+        workspace.dismiss_modal(modal, window, cx);
+    }
+    workspace.drawer = None;
+    workspace.settings.side_hidden = true;
+    workspace.side = Side::Inspector;
+    workspace.home_tab = false;
+    workspace.onboarding = None;
+    workspace.close_peek(cx);
+    cx.notify();
+}
+
+/// Closes every tab, without asking about unsaved changes.
+fn close_all(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
+    while !workspace.docs.is_empty() {
+        workspace.force_close(0, cx);
+    }
+}
+
+/// Opens `id` as the only tab.
+fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
+    close_all(workspace, cx);
+    if let Some(template) = template(id) {
+        workspace.open_template(template, cx);
+        workspace.zoom_fit(cx);
+    }
+}
+
+/// Selects the first element of the active diagram that is not a line.
+fn select_first(workspace: &mut Workspace) {
+    let Some(doc) = workspace.doc_mut() else {
+        return;
+    };
+    let first = doc
+        .diagram
+        .elements
+        .iter()
+        .find(|element| element.line().is_none())
+        .map(|element| element.id);
+    doc.select(first.into_iter().collect());
+    workspace.inspector.invalidate();
+}
+
+fn show_side(workspace: &mut Workspace, side: Side, cx: &mut Context<Workspace>) {
+    workspace.settings.side_hidden = false;
+    workspace.side = side;
+    cx.notify();
+}
+
+fn start(
+    tab: StartTab,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    workspace.home_tab = true;
+    workspace.set_start_tab(tab, window, cx);
+}
+
+/// The shots `name` stands for.
+fn shots(name: &str) -> Vec<Shot> {
+    match name {
+        "start" => vec![shot("start", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+        })],
+        "app-menu" => vec![shot("app-menu", |ws, window, cx| {
+            ws.toggle_app_menu(window, cx);
+        })],
+        "mine" => vec![shot("mine", |ws, window, cx| {
+            start(StartTab::Mine, ws, window, cx)
+        })],
+        "recent" => vec![shot("recent", |ws, window, cx| {
+            start(StartTab::Recent, ws, window, cx)
+        })],
+        "peek" => vec![shot("peek", |ws, window, cx| {
+            start(StartTab::Examples, ws, window, cx);
+            if let Some(template) = template("Delivery") {
+                ws.open_peek(
+                    crate::shell::start::peek::PeekKey::Example(template),
+                    point(px(400.0), px(300.0)),
+                    cx,
+                );
+            }
+        })],
+        "delivery" => vec![shot("delivery", |ws, _, cx| open(ws, "Delivery", cx))],
+        "rail" => vec![shot("rail", |ws, _, cx| open(ws, "Architecture", cx))],
+        "sides" => [
+            Side::Inspector,
+            Side::Layers,
+            Side::Comments,
+            Side::Sql,
+            Side::Check,
+            Side::Text,
+        ]
+        .into_iter()
+        .map(|side| {
+            shot(format!("side-{side:?}").to_lowercase(), move |ws, _, cx| {
+                open(ws, "Logical", cx);
+                show_side(ws, side, cx);
+            })
+        })
+        .collect(),
+        "drawers" => Drawer::ALL
+            .into_iter()
+            .map(|drawer| {
+                shot(
+                    format!("drawer-{drawer:?}").to_lowercase(),
+                    move |ws, _, cx| {
+                        open(ws, "Architecture", cx);
+                        ws.toggle_drawer(drawer, cx);
+                    },
+                )
+            })
+            .collect(),
+        "inspector" => vec![shot("inspector", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            select_first(ws);
+            show_side(ws, Side::Inspector, cx);
+        })],
+        "color-picker" => vec![shot("color-picker", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            select_first(ws);
+            show_side(ws, Side::Inspector, cx);
+            ws.inspector.open_color_picker(cx);
+        })],
+        "selection-bar" => vec![shot("selection-bar", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            select_first(ws);
+            cx.notify();
+        })],
+        "settings" => Page::ALL
+            .into_iter()
+            .map(|page| {
+                shot(
+                    format!("settings-{page:?}").to_lowercase(),
+                    move |ws, window, cx| {
+                        ws.open_settings(window, cx);
+                        ws.set_settings_page(page, cx);
+                    },
+                )
+            })
+            .collect(),
+        "about" => vec![shot("about", |ws, window, cx| ws.open_about(window, cx))],
+        "modal" => vec![shot("modal", |ws, window, cx| {
+            ws.recovered = ws.recovered.max(1);
+            ws.discard_autosaves(window, cx);
+        })],
+        "sql-bar" => vec![shot("sql-bar", |ws, _, cx| open(ws, "Logical", cx))],
+        "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
+        "slides" => vec![shot("slides", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            ws.run_cmd(Cmd::AddPresentation, window, cx);
+        })],
+        "paper" => vec![shot("paper", |ws, cx_window, cx| {
+            close_all(ws, cx);
+            let language = cardinal_i18n::language();
+            let slug = cardinal_paper::builtin_templates(language)
+                .into_iter()
+                .filter_map(Result::ok)
+                .map(|template| template.slug)
+                .next();
+            match slug {
+                Some(slug) => ws.new_paper_doc(&slug, cx),
+                None => ws.run_cmd(Cmd::New(DiagramKind::Flowchart), cx_window, cx),
+            }
+        })],
+        "tabs-menu" => vec![shot("tabs-menu", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            for id in ["Flowchart", "Logical", "EventStorming"] {
+                if let Some(template) = template(id) {
+                    ws.open_template(template, cx);
+                }
+            }
+            ws.toggle_menu(Which::Projects, 200.0, window, cx);
+        })],
+        "templates" => Template::ALL
+            .into_iter()
+            .map(|template| {
+                shot(format!("template-{template:?}"), move |ws, _, cx| {
+                    open(ws, &format!("{template:?}"), cx);
+                })
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Starts taking the screenshots `list` names (a comma list of [`NAMES`]) into `out`.
+pub fn start_shots(
+    list: &str,
+    out: PathBuf,
+    workspace: &Entity<Workspace>,
+    window: &Window,
+    cx: &mut App,
+) {
+    let names: Vec<&str> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .flat_map(|name| match name {
+            "all" => NAMES.to_vec(),
+            other => vec![other],
+        })
+        .collect();
+    let unknown: Vec<&&str> = names.iter().filter(|name| !NAMES.contains(name)).collect();
+    if !unknown.is_empty() {
+        eprintln!(
+            "shot: unknown screens {unknown:?}; known: {}",
+            NAMES.join(", ")
+        );
+    }
+    let shots: Vec<Shot> = names.iter().flat_map(|name| shots(name)).collect();
+    if let Err(error) = std::fs::create_dir_all(&out) {
+        eprintln!("shot: {}: {error}", out.display());
+    }
+    workspace.update(cx, |workspace, _| workspace.onboarding = None);
+    let handle = window.window_handle();
+    let hwnd = window_hwnd(window);
+    let workspace = workspace.downgrade();
+    cx.spawn(async move |cx| {
+        wait(cx, SETTLE).await;
+        for dark in [false, true] {
+            for shot in &shots {
+                let done = cx.update_window(handle, |_, window, cx| {
+                    let Some(workspace) = workspace.upgrade() else {
+                        return false;
+                    };
+                    workspace.update(cx, |workspace, cx| {
+                        reset(workspace, window, cx);
+                        set_dark(workspace, dark, window, cx);
+                        (shot.setup)(workspace, window, cx);
+                    });
+                    window.refresh();
+                    true
+                });
+                if !matches!(done, Ok(true)) {
+                    break;
+                }
+                wait(cx, SETTLE).await;
+                let theme = if dark { "dark" } else { "light" };
+                save(hwnd, &out.join(format!("{}-{theme}.png", shot.name)));
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+async fn wait(cx: &mut AsyncApp, time: Duration) {
+    cx.background_executor().timer(time).await;
+}
+
+/// Shows the Cardinal theme in its light or dark variant, without saving the choice.
+fn set_dark(
+    workspace: &mut Workspace,
+    dark: bool,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let appearance = crate::themes::Appearance {
+        mode: if dark {
+            crate::themes::Mode::Dark
+        } else {
+            crate::themes::Mode::Light
+        },
+        ..workspace.theme.appearance.clone()
+    };
+    let tokens = appearance.resolve_with(
+        crate::workspace::os_dark(window),
+        &workspace.settings.accessibility,
+    );
+    crate::theme::apply(&tokens, cx);
+    workspace.theme = crate::workspace::Theme { appearance, tokens };
+    cx.notify();
+}
+
+#[cfg(windows)]
+fn window_hwnd(window: &Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+fn window_hwnd(_: &Window) -> Option<isize> {
+    None
+}
+
+fn save(hwnd: Option<isize>, path: &Path) {
+    let Some(capture) = hwnd.and_then(cardinal_perf::capture::window) else {
+        eprintln!("shot: could not capture {}", path.display());
+        return;
+    };
+    let Some(image) = image::RgbaImage::from_raw(capture.width, capture.height, capture.rgba)
+    else {
+        eprintln!("shot: bad capture size for {}", path.display());
+        return;
+    };
+    match image.save(path) {
+        Ok(()) => eprintln!("shot: {}", path.display()),
+        Err(error) => eprintln!("shot: {}: {error}", path.display()),
+    }
+}

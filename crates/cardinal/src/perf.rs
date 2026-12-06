@@ -11,12 +11,16 @@
 //! - `CARDINAL_PERF_OUT`: where the results go, as a path without extension (`<path>.csv` and `<path>.txt`) or an
 //!   existing directory. Without it they go to `perf/` in the app's data folder.
 //! - `CARDINAL_PERF_BUDGET_MS`: the frame budget, instead of the display's refresh interval (at most 60 Hz).
+//! - `CARDINAL_SHOT`: screens to take pictures of, as a comma list of [`shot::NAMES`], instead of measuring.
+//! - `CARDINAL_SHOT_OUT`: the folder the pictures go to.
+//! - `CARDINAL_DATA_DIR`: the folder of settings and autosaves, so a run never changes the user's own.
 //!
 //! Frames are timed as the interval between the platform's frame callbacks. A frame whose drawing is slower than the
 //! display's refresh interval delivers its callback late, so spikes show up, but the time between two callbacks also
 //! includes the wait for vertical sync, so it does not say how much of a frame was spent drawing.
 
 pub mod bench;
+pub mod shot;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -150,6 +154,12 @@ pub fn with_project(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
 /// Starts measuring `workspace`'s window, and the scenario if `CARDINAL_BENCH` names one. `begun` is when the window
 /// began opening.
 pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, begun: Instant) {
+    if let Ok(list) = std::env::var("CARDINAL_SHOT") {
+        let out = std::env::var_os("CARDINAL_SHOT_OUT")
+            .map_or_else(|| crate::store::data_dir().join("shots"), PathBuf::from);
+        shot::start_shots(&list, out, workspace, window, cx);
+        return;
+    }
     let config = Config::from_env();
     let budget = std::env::var("CARDINAL_PERF_BUDGET_MS")
         .ok()
