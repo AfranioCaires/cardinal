@@ -3,7 +3,7 @@ use gpui::{
     div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, Role, SharedString,
     Styled, Window,
 };
-use gpui_component::Selectable as _;
+use gpui_component::{ActiveTheme as _, Selectable as _};
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
@@ -226,6 +226,7 @@ impl Workspace {
                     .px(px(8.0))
                     .py(px(18.0))
                     .bg(tokens.panel)
+                    .rounded_l(cx.theme().radius_lg)
                     .border_r_1()
                     .border_color(tokens.hairline)
                     .flex()
