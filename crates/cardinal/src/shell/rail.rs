@@ -13,6 +13,9 @@ use crate::panels::drawer::Drawer;
 use crate::theme::{Tokens, RAIL_W};
 use crate::tools::Tool;
 
+/// Height of the fades at the ends of the tool rail that show it scrolls.
+const RAIL_FADE: f32 = 24.0;
+
 /// What a tool bar entry does when clicked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
@@ -238,11 +241,11 @@ impl Workspace {
                 .flex_none()
                 .bg(tokens.hairline)
         };
-        let body = div()
+        let tools = div()
             .id("rail-tools")
-            .flex_1()
-            .min_h(px(0.0))
+            .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.rail_scroll)
             .flex()
             .flex_col()
             .items_center()
@@ -250,6 +253,39 @@ impl Workspace {
             .when(!self.paper_is_open() && !self.slides_open(), |body| {
                 body.children(self.tool_buttons(tokens, rule, cx))
             });
+        let scrolled = -f32::from(self.rail_scroll.offset().y);
+        let room = f32::from(self.rail_scroll.max_offset().y);
+        let fade = |top: bool| {
+            let clear = gpui::Rgba {
+                a: 0.0,
+                ..tokens.chrome
+            };
+            let (from, to) = if top {
+                (tokens.chrome, clear)
+            } else {
+                (clear, tokens.chrome)
+            };
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .h(px(RAIL_FADE))
+                .when(top, |d| d.top_0())
+                .when(!top, |d| d.bottom_0())
+                .bg(gpui::linear_gradient(
+                    180.0,
+                    gpui::linear_color_stop(from, 0.0),
+                    gpui::linear_color_stop(to, 1.0),
+                ))
+        };
+        let body = div()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .child(tools)
+            .when(scrolled > 0.5, |d| d.child(fade(true)))
+            .when(room - scrolled > 0.5, |d| d.child(fade(false)));
         let open = self.settings.project_panel != crate::io::ProjectPanel::Closed;
         let project = div()
             .w_full()

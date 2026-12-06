@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 26] = [
+pub const NAMES: [&str; 27] = [
     "start",
     "app-menu",
     "mine",
@@ -158,6 +158,7 @@ pub const NAMES: [&str; 26] = [
     "selection-bar",
     "tabs-menu",
     "about",
+    "rail-overflow",
     "caption-maximize",
     "caption-restore",
 ];
@@ -414,11 +415,25 @@ fn shots(name: &str) -> Vec<Shot> {
                 doc.select(Vec::new());
             }
         })],
-        "selection-bar" => vec![shot("selection-bar", |ws, _, cx| {
-            open(ws, "Delivery", cx);
-            select_first(ws);
-            cx.notify();
-        })],
+        "selection-bar" => vec![
+            shot("selection-bar", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                select_first(ws);
+                cx.notify();
+            }),
+            shot("selection-bar-scrolled", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                select_first(ws);
+                cx.notify();
+            })
+            .then(|step, window, cx| {
+                if step < 6 {
+                    let at = point(px(700.0), px(500.0));
+                    hover(window, cx, at);
+                    wheel(window, cx, at, 30.0);
+                }
+            }),
+        ],
         "settings" => Page::ALL
             .into_iter()
             .map(|page| {
@@ -441,6 +456,18 @@ fn shots(name: &str) -> Vec<Shot> {
         })],
         "sql-bar" => vec![shot("sql-bar", |ws, _, cx| open(ws, "Logical", cx))],
         "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
+        "rail-overflow" => vec![shot("rail-overflow", |ws, window, cx| {
+            open(ws, "EventStorming", cx);
+            window.resize(gpui::size(px(1100.0), px(520.0)));
+        })
+        .then(|step, window, cx| {
+            if step == 0 {
+                let at = point(px(28.0), px(300.0));
+                hover(window, cx, at);
+                wheel(window, cx, at, -60.0);
+                hover(window, cx, point(px(600.0), px(300.0)));
+            }
+        })],
         "slides" => vec![shot("slides", |ws, window, cx| {
             open(ws, "Delivery", cx);
             ws.run_cmd(Cmd::AddPresentation, window, cx);
