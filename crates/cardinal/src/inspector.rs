@@ -74,6 +74,10 @@ pub enum Key {
     Tech,
     /// Number of a data flow process or store.
     Number,
+    /// File name of a code block.
+    CodeFile,
+    /// Language of a code block.
+    CodeLang,
 }
 
 /// Identifies one multi-line text box of the inspector.
@@ -123,7 +127,7 @@ pub struct Inspector {
 }
 
 /// Every [`Key`], used to create one box per key.
-pub(crate) const KEYS: [Key; 24] = [
+pub(crate) const KEYS: [Key; 26] = [
     Key::Name,
     Key::Author,
     Key::DataType,
@@ -148,6 +152,8 @@ pub(crate) const KEYS: [Key; 24] = [
     Key::Cidr,
     Key::Tech,
     Key::Number,
+    Key::CodeFile,
+    Key::CodeLang,
 ];
 
 /// Placeholder text of the box for `key`. Keys whose content is code, such as SQL fragments, use literal examples that are not translated.
@@ -176,6 +182,8 @@ pub(crate) fn placeholder(key: Key) -> &'static str {
         Key::Cidr => "10.0.20.0/24",
         Key::Tech => tr!("inspector.ph.tech"),
         Key::Number => "1.0",
+        Key::CodeFile => tr!("inspector.ph.code_file"),
+        Key::CodeLang => tr!("inspector.ph.code_lang"),
     }
 }
 
@@ -486,6 +494,10 @@ impl Inspector {
                 self.set(Key::Tech, tech.map_or("", String::as_str), window, cx);
                 let number = element.extra.get(cardinal_core::extra::NUMBER);
                 self.set(Key::Number, number.map_or("", String::as_str), window, cx);
+                let file = element.extra.get(cardinal_core::extra::CODE_FILE);
+                self.set(Key::CodeFile, file.map_or("", String::as_str), window, cx);
+                let lang = element.extra.get(cardinal_core::extra::CODE_LANG);
+                self.set(Key::CodeLang, lang.map_or("", String::as_str), window, cx);
                 self.set_area(Area::Body, &element.text, window, cx);
                 self.set_area(Area::Notes, &element.notes, window, cx);
                 self.set_area(Area::Dict, &element.dictionary, window, cx);

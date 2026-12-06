@@ -189,6 +189,22 @@ pub struct LegendItem {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
+    /// Draws the swatch as a sample of a connection instead of a colored square.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<LineSample>,
+}
+
+/// How a connection of a diagram is drawn: what a legend shows to explain it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineSample {
+    #[serde(default)]
+    pub dashed: bool,
+    /// An arrowhead at the first end.
+    #[serde(default)]
+    pub start_arrow: bool,
+    /// An arrowhead at the last end.
+    #[serde(default)]
+    pub end_arrow: bool,
 }
 
 impl ElementKind {

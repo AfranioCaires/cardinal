@@ -102,6 +102,8 @@ pub enum Which {
     NewItem,
     /// Duplicate and remove of the slide shown.
     SlideActions,
+    /// What "/" adds at an empty spot of the canvas.
+    Insert,
     /// Showing the open presentation from the start, from the slide shown or with the presenter's view.
     Present,
 }

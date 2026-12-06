@@ -188,6 +188,7 @@ fn build_accessories(builder: &mut B, model: &Model) {
                             .map(|(t, c)| LegendItem {
                                 text: t.clone(),
                                 color: *c,
+                                ..LegendItem::default()
                             })
                             .collect(),
                     },

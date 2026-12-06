@@ -67,6 +67,8 @@ pub enum Cmd {
     Language(&'static str),
     Palette,
     InsertAt(Tool, f32, f32),
+    /// Adds what the insert menu names at window position `(x, y)`.
+    Insert(crate::canvas::insert::InsertKind, f32, f32),
     Rename,
     Properties,
     /// Opens the first list of the quick actions bar over the selection.
@@ -317,6 +319,7 @@ impl Workspace {
             Cmd::Palette if self.paper_link_wanted(cx) => self.open_paper_link(window, cx),
             Cmd::Palette => self.open_palette(window, cx),
             Cmd::InsertAt(tool, x, y) => self.insert_at(tool, x, y, window, cx),
+            Cmd::Insert(entry, x, y) => self.insert_kind_at(entry, x, y, window, cx),
             Cmd::Rename => self.rename(window, cx),
             Cmd::Properties => {
                 self.reveal_properties(cx);

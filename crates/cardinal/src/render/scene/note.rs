@@ -108,10 +108,14 @@ pub(super) fn legend(
         );
         y += 18.0;
     }
+    let row = extra::legend_row(&element.extra);
+    let mut x = b.x + 8.0;
     for it in items {
-        if let Some(swatch) = it.color {
+        if let Some(sample) = it.sample {
+            line_sample(cx, Point::new(x, y + 8.0), sample, ink);
+        } else if let Some(swatch) = it.color {
             cx.out.push(Prim::Rect {
-                r: Rect::new(b.x + 8.0, y + 3.0, 10.0, 10.0),
+                r: Rect::new(x, y + 3.0, 10.0, 10.0),
                 fill: Some(rgba(swatch)),
                 stroke: Some(Stroke {
                     color: ink,
@@ -121,8 +125,9 @@ pub(super) fn legend(
                 radius: 2.0,
             });
         }
+        let width = it.text.chars().count() as f32 * 6.6;
         cx.text(
-            Rect::new(b.x + 24.0, y, b.w - 32.0, 16.0),
+            Rect::new(x + 34.0, y, width + 4.0, 16.0),
             it.text.clone(),
             11.5,
             tc,
@@ -130,6 +135,126 @@ pub(super) fn legend(
             false,
             false,
         );
-        y += 18.0;
+        if row {
+            x += 42.0 + width;
+        } else {
+            y += 18.0;
+        }
+    }
+}
+
+/// Draws a short sample of a connection at `from`: a line, dashed or solid, with an arrowhead at each end that has one.
+fn line_sample(cx: &mut Ctx, from: Point, sample: cardinal_core::LineSample, ink: Rgba) {
+    const LENGTH: f32 = 26.0;
+    let stroke = Stroke {
+        color: ink,
+        width: 1.5,
+        dash: sample.dashed.then_some(super::DASH),
+    };
+    cx.out.push(Prim::Path {
+        pts: vec![from, Point::new(from.x + LENGTH, from.y)],
+        closed: false,
+        fill: None,
+        stroke: Some(stroke),
+    });
+    let head = |tip: Point, toward: f32| Prim::Path {
+        pts: vec![
+            tip,
+            Point::new(tip.x + toward * 7.0, tip.y - 3.5),
+            Point::new(tip.x + toward * 7.0, tip.y + 3.5),
+        ],
+        closed: true,
+        fill: Some(ink),
+        stroke: None,
+    };
+    if sample.start_arrow {
+        cx.out.push(head(from, 1.0));
+    }
+    if sample.end_arrow {
+        cx.out.push(head(Point::new(from.x + LENGTH, from.y), -1.0));
+    }
+}
+
+/// Draws a code block: a title bar with the file name and language, then the code in a mono font, one numbered row
+/// per line, stopping at the bottom edge.
+pub(super) fn code(cx: &mut Ctx, element: &Element, style: &Style) {
+    const BAR: f32 = 24.0;
+    const ROW: f32 = 15.0;
+    const GUTTER: f32 = 30.0;
+    let Style {
+        tokens: t,
+        tc,
+        bounds: b,
+        ..
+    } = *style;
+    let wash = mix(t.sheet, t.ink, 0.05);
+    cx.out.push(Prim::Rect {
+        r: b,
+        fill: Some(wash),
+        stroke: Some(Stroke {
+            color: t.hairline_strong,
+            width: 1.0,
+            dash: None,
+        }),
+        radius: 6.0,
+    });
+    cx.out.push(Prim::Rect {
+        r: Rect::new(b.x, b.y, b.w, BAR),
+        fill: Some(mix(t.sheet, t.ink, 0.1)),
+        stroke: None,
+        radius: 6.0,
+    });
+    let file = element
+        .extra
+        .get(extra::CODE_FILE)
+        .map_or("", String::as_str);
+    let language = element
+        .extra
+        .get(extra::CODE_LANG)
+        .map_or("", String::as_str);
+    let muted = mix(tc, t.sheet, 0.35);
+    cx.text(
+        Rect::new(b.x + 10.0, b.y + 2.0, b.w * 0.6, 20.0),
+        file,
+        11.0,
+        tc,
+        Align::Left,
+        true,
+        false,
+    );
+    cx.text(
+        Rect::new(b.x + b.w * 0.6, b.y + 2.0, b.w * 0.4 - 10.0, 20.0),
+        language,
+        10.5,
+        muted,
+        Align::Right,
+        true,
+        false,
+    );
+    let numbers = extra::code_numbers(&element.extra);
+    let rows = ((b.h - BAR - 8.0) / ROW).max(0.0) as usize;
+    for (i, line) in element.text.lines().take(rows).enumerate() {
+        let y = b.y + BAR + 6.0 + i as f32 * ROW;
+        if numbers {
+            cx.text(
+                Rect::new(b.x + 6.0, y, GUTTER - 10.0, ROW),
+                (i + 1).to_string(),
+                10.5,
+                muted,
+                Align::Right,
+                true,
+                false,
+            );
+        }
+        let left = if numbers { GUTTER + 4.0 } else { 10.0 };
+        cx.text(
+            Rect::new(b.x + left, y, b.w - left - 8.0, ROW),
+            line,
+            11.5,
+            tc,
+            Align::Left,
+            true,
+            false,
+        );
     }
 }

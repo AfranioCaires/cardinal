@@ -203,6 +203,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             }
         }
         ElementKind::Table(tb) => table::table(cx, element, tb, &style),
+        ElementKind::Text if extra::is_code(&element.extra) => note::code(cx, element, &style),
         ElementKind::Text => note::text(cx, element, &style),
         ElementKind::Legend { items } => note::legend(cx, element, items, &style),
         ElementKind::Shape { shape } if cardinal_core::shapes::def(shape).is_some() => {

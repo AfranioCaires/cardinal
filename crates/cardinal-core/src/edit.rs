@@ -8,16 +8,20 @@
 //! elements and lines, and `sizing` holds the size heuristics. They only mutate the
 //! diagram they are given; recording undo steps is the caller's job.
 
+mod code;
 mod conceptual;
 mod create;
 /// Collections of document (NoSQL) diagrams: nested fields, references and embedding.
 mod document;
+mod legend;
 mod logical;
 mod sizing;
 
+pub use code::*;
 pub use conceptual::*;
 pub use create::*;
 pub use document::*;
+pub use legend::*;
 pub use logical::*;
 pub use sizing::*;
 

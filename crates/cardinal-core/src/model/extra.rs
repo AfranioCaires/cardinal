@@ -22,6 +22,96 @@ pub fn set_sketch_level(extra: &mut BTreeMap<String, String>, level: Option<u8>)
     };
 }
 
+/// Element extra that makes a text element a code block drawn with a title bar and a mono font.
+pub const CODE: &str = "code";
+/// Element extra of a code block: the name of the file the code comes from.
+pub const CODE_FILE: &str = "code.file";
+/// Element extra of a code block: the language of the code.
+pub const CODE_LANG: &str = "code.lang";
+/// Element extra of a code block: `off` hides the line numbers.
+pub const CODE_NUMBERS: &str = "code.numbers";
+
+/// Whether an element with this `extra` is a code block.
+pub fn is_code(extra: &BTreeMap<String, String>) -> bool {
+    extra.contains_key(CODE)
+}
+
+/// Whether a code block with this `extra` numbers its lines.
+pub fn code_numbers(extra: &BTreeMap<String, String>) -> bool {
+    extra.get(CODE_NUMBERS).is_none_or(|value| value != "off")
+}
+
+/// Shows or hides the line numbers of a code block.
+pub fn set_code_numbers(extra: &mut BTreeMap<String, String>, on: bool) {
+    if on {
+        extra.remove(CODE_NUMBERS);
+    } else {
+        extra.insert(CODE_NUMBERS.into(), "off".into());
+    }
+}
+
+/// Element extra of a legend: the corner of the drawing it stays in, as [`Corner::id`].
+pub const LEGEND_ANCHOR: &str = "legend.anchor";
+/// Element extra of a legend: `row` lays its entries out side by side instead of one under the other.
+pub const LEGEND_LAYOUT: &str = "legend.layout";
+
+/// A corner of the drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    pub const ALL: [Corner; 4] = [
+        Corner::TopLeft,
+        Corner::TopRight,
+        Corner::BottomLeft,
+        Corner::BottomRight,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Corner::TopLeft => "top-left",
+            Corner::TopRight => "top-right",
+            Corner::BottomLeft => "bottom-left",
+            Corner::BottomRight => "bottom-right",
+        }
+    }
+}
+
+/// The corner a legend stays in, if it is anchored.
+pub fn legend_anchor(extra: &BTreeMap<String, String>) -> Option<Corner> {
+    let id = extra.get(LEGEND_ANCHOR)?;
+    Corner::ALL.into_iter().find(|corner| corner.id() == id)
+}
+
+/// Whether a legend lays its entries out side by side.
+pub fn legend_row(extra: &BTreeMap<String, String>) -> bool {
+    extra
+        .get(LEGEND_LAYOUT)
+        .is_some_and(|layout| layout == "row")
+}
+
+/// Anchors a legend to `corner`, or frees it with `None`.
+pub fn set_legend_anchor(extra: &mut BTreeMap<String, String>, corner: Option<Corner>) {
+    match corner {
+        Some(corner) => extra.insert(LEGEND_ANCHOR.into(), corner.id().into()),
+        None => extra.remove(LEGEND_ANCHOR),
+    };
+}
+
+/// Lays a legend's entries out side by side when `row`, one under the other otherwise.
+pub fn set_legend_row(extra: &mut BTreeMap<String, String>, row: bool) {
+    if row {
+        extra.insert(LEGEND_LAYOUT.into(), "row".into());
+    } else {
+        extra.remove(LEGEND_LAYOUT);
+    }
+}
+
 /// Diagram extra: the [`StylePreset`] preset the whole diagram is drawn in.
 pub const STYLE_PRESET: &str = "style_preset";
 

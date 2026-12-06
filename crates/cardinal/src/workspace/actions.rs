@@ -119,6 +119,9 @@ keymap! {
 
 /// The shortcut that runs `cmd`, as shown next to it in menus and the palette, such as `Ctrl Shift S`.
 pub fn hint(cmd: &Cmd) -> String {
+    if let Cmd::Insert(entry, ..) = cmd {
+        return entry.key().to_uppercase();
+    }
     table()
         .into_iter()
         .find(|(c, _)| c == cmd)

@@ -202,6 +202,7 @@ pub fn item_of(node: &XmlNode) -> Item<'_> {
                 .map(|entry| LegendItem {
                     text: entry.attr("Texto").unwrap_or("").to_string(),
                     color: entry.attr("Cor").and_then(Color::parse_brmodelo),
+                    ..LegendItem::default()
                 })
                 .collect();
         }

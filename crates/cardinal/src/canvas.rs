@@ -26,6 +26,7 @@ mod find;
 pub(crate) mod format_bar;
 pub mod guides;
 pub mod input;
+pub(crate) mod insert;
 mod minimap;
 /// What the quick actions offer for each kind of element.
 pub(crate) mod offer;

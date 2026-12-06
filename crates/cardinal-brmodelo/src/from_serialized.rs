@@ -333,6 +333,7 @@ pub fn item_of<'s>(object: Obj<'s>, ctx: &Ctx) -> Item<'s> {
                         .obj_field("cor")
                         .and_then(|c| c.int_field("value"))
                         .map(|v| Color::from_argb(v as i32)),
+                    ..LegendItem::default()
                 })
                 .collect();
         }

@@ -217,8 +217,12 @@ impl Workspace {
             self.bind_service(id, icon, cx);
             return;
         }
-        let middle = self.to_diagram(self.canvas_bounds.get().center());
-        self.place_icon(icon, middle, window, cx);
+        let spot = self
+            .panes
+            .icon_at
+            .take()
+            .unwrap_or_else(|| self.to_diagram(self.canvas_bounds.get().center()));
+        self.place_icon(icon, spot, window, cx);
     }
 
     /// Drops a dragged icon where the pointer is.

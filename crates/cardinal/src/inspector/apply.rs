@@ -64,12 +64,23 @@ fn write_element_input(
         }
         (Key::Name, _) => element.set_text(text),
         (Key::Link, _) => element.link = text.trim().to_string(),
-        (Key::Area | Key::Ip | Key::Cidr | Key::Tech | Key::Number, _) => {
+        (
+            Key::Area
+            | Key::Ip
+            | Key::Cidr
+            | Key::Tech
+            | Key::Number
+            | Key::CodeFile
+            | Key::CodeLang,
+            _,
+        ) => {
             let key = match k {
                 Key::Area => cardinal_core::extra::AREA,
                 Key::Ip => cardinal_core::extra::IP,
                 Key::Cidr => cardinal_core::extra::CIDR,
                 Key::Number => cardinal_core::extra::NUMBER,
+                Key::CodeFile => cardinal_core::extra::CODE_FILE,
+                Key::CodeLang => cardinal_core::extra::CODE_LANG,
                 _ => cardinal_core::extra::TECH,
             };
             cardinal_core::extra::set_or_remove(&mut element.extra, key, text.trim().to_string());

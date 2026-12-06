@@ -43,6 +43,8 @@ impl Workspace {
         out.extend(self.section_status(tokens, element, cx));
         out.extend(self.section_address(tokens, diagram, element));
         out.extend(self.section_c4(tokens, element, cx));
+        out.extend(self.section_code(tokens, element, cx));
+        out.extend(self.section_legend(tokens, element, cx));
         out.extend(self.section_dfd(tokens, element, cx));
         out.extend(self.section_sticky(tokens, element, cx));
         out.extend(self.section_bpmn(tokens, element, cx));

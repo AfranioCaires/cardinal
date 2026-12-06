@@ -30,6 +30,8 @@ mod attribute;
 mod bpmn;
 /// Technology and zooming in of C4 elements.
 mod c4;
+/// File, language and numbering of a code block.
+mod code;
 /// Fill, border and text colors of the selection.
 mod colors;
 /// Path, bends and jumps of a line.
@@ -44,6 +46,8 @@ mod format;
 mod frame;
 /// Groups and containers.
 mod holder;
+/// Refreshing, anchoring and arranging a legend.
+mod legend;
 /// Where an element links to.
 mod link;
 /// Device addresses, zone blocks and cables of network diagrams.

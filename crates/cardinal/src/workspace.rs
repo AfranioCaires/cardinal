@@ -386,6 +386,11 @@ impl Render for Workspace {
                 d.key_context("Workspace")
             })
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if this.insert_menu_key(event, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_drop(
                 cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                     let at = window.mouse_position();

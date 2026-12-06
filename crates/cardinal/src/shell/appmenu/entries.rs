@@ -168,6 +168,14 @@ impl Workspace {
         ]
     }
 
+    pub(super) fn insert_entries(&self) -> Vec<Entry> {
+        let (x, y) = self.menu_at;
+        self.insert_kinds()
+            .into_iter()
+            .map(|entry| Entry::item(entry.label(), Cmd::Insert(entry, x, y)))
+            .collect()
+    }
+
     pub(super) fn menu_entries(&self, which: Which) -> Vec<Entry> {
         match which {
             Which::Canvas => return self.canvas_entries(),
@@ -180,6 +188,7 @@ impl Workspace {
             Which::NewItem => return self.new_item_entries(),
             Which::SlideActions => return self.slide_action_entries(),
             Which::Present => return self.present_entries(),
+            Which::Insert => return self.insert_entries(),
             Which::App => {}
         }
         let has_doc = self.doc().is_some();

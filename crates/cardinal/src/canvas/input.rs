@@ -131,6 +131,11 @@ impl Workspace {
         let Some(kind) = self.doc().map(|d| d.diagram.kind) else {
             return;
         };
+        if keystroke.key == "/" || keystroke.key_char.as_deref() == Some("/") {
+            self.open_insert_menu(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if let Some(tool) = Tool::from_key(kind, &keystroke.key) {
             let attr = matches!(tool, Tool::Attribute | Tool::Identifier);
             if attr && self.attribute_owner_selected() {

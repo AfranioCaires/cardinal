@@ -393,6 +393,8 @@ pub struct Panes {
     pub icon_set: usize,
     /// The grid of icons, in rows.
     pub icon_list: gpui::Entity<gpui_component::list::ListState<super::icons::IconsDelegate>>,
+    /// Where the next icon of the panel goes, when the insert menu asked for it; else the middle of the canvas.
+    pub icon_at: Option<cardinal_core::Point>,
     /// The shape the icons panel picks a service for, instead of inserting a new one.
     pub icon_target: Option<cardinal_core::ElementId>,
     _subs: Vec<gpui::Subscription>,
@@ -548,6 +550,7 @@ impl Panes {
             text_draft: None,
             icon_set: 0,
             icon_list,
+            icon_at: None,
             icon_target: None,
             _subs: subs,
         }
