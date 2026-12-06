@@ -286,13 +286,17 @@ impl Pages {
     }
 }
 
+/// Compilations a memoized Typst result may go unused before it is freed; without eviction the cache only grows.
+const EVICT_AFTER: usize = 10;
+
 /// Lays out `markup`, with `today` as the date Typst sees.
 pub fn compile(markup: &Markup, today: Date) -> Result<Pages, PaperError> {
     let world = MemoryWorld::new(markup, today)?;
-    let document = typst::compile::<PagedDocument>(&world)
-        .output
-        .map_err(messages)?;
-    Ok(Pages { document })
+    let document = typst::compile::<PagedDocument>(&world).output;
+    typst::comemo::evict(EVICT_AFTER);
+    Ok(Pages {
+        document: document.map_err(messages)?,
+    })
 }
 
 /// Compiles `markup` to PDF bytes.
