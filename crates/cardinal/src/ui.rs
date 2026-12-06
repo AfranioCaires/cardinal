@@ -20,6 +20,16 @@ use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, MONO_FONT};
 
+/// The size of icons in dense places: panel headers, rows and controls inside panels.
+pub const ICON_DENSE: f32 = 16.0;
+/// The size of icons in the title bar, toolbars and rails.
+pub const ICON_BAR: f32 = 20.0;
+
+/// The size to give a kit button so its icon is `icon` pixels: the kit draws the icon at three quarters of it.
+pub fn icon_scale(icon: f32) -> gpui_component::Size {
+    gpui_component::Size::Size(px(icon / 0.75))
+}
+
 /// An SVG icon of `size` pixels tinted `color`; never shrinks inside a flex row.
 pub fn icon(name: IconName, color: Rgba, size: f32) -> impl IntoElement {
     svg()
@@ -137,6 +147,16 @@ pub fn icon_button(
     icon_button_if(tokens, id, name, active, true)
 }
 
+/// An [`icon_button`] for the title bar, a toolbar or a rail, where icons are [`ICON_BAR`] pixels.
+pub fn bar_icon_button(
+    tokens: &Tokens,
+    id: impl Into<ElementId>,
+    name: IconName,
+    active: bool,
+) -> Button {
+    icon_button(tokens, id, name, active).with_size(icon_scale(ICON_BAR))
+}
+
 /// An [`icon_button`] that is disabled unless `enabled`.
 pub fn icon_button_if(
     _tokens: &Tokens,
@@ -147,7 +167,7 @@ pub fn icon_button_if(
 ) -> Button {
     Button::new(id)
         .ghost()
-        .small()
+        .with_size(icon_scale(ICON_DENSE))
         .icon(Icon::new(name))
         .size(px(28.0))
         .flex_none()

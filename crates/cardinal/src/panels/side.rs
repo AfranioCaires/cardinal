@@ -14,7 +14,7 @@ use gpui_component::input::{EditorState, InputEvent, TextareaState};
 use gpui_component::resizable::{
     h_resizable, resizable_panel, resize_handle, HandleEdge, ResizablePanelGroup,
 };
-use gpui_component::{Icon, Selectable, Sizable, Size};
+use gpui_component::{Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -121,7 +121,7 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .child(
-                    ui::icon_button(tokens, "side-show", IconName::PanelRight, false)
+                    ui::bar_icon_button(tokens, "side-show", IconName::PanelRight, false)
                         .tooltip(tr!("side.show_panel"))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
@@ -250,7 +250,7 @@ impl Workspace {
             )
             .when(!paper, |header| {
                 header.child(
-                    ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
+                    ui::bar_icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
                         .tooltip(tr!("side.hide_panel"))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
@@ -270,7 +270,7 @@ impl Workspace {
             .children(panels.into_iter().map(|side| {
                 Button::new(SharedString::from(format!("side-{side:?}")))
                     .ghost()
-                    .with_size(Size::Size(px(20.0)))
+                    .with_size(ui::icon_scale(ui::ICON_BAR))
                     .size(px(28.0))
                     .icon(Icon::new(icon(side)))
                     .selected(side == shown)
@@ -287,7 +287,7 @@ impl Workspace {
             }))
             .when(paper, |rail| {
                 rail.child(div().flex_1()).child(
-                    ui::icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
+                    ui::bar_icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
                         .tooltip(tr!("side.hide_panel"))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )

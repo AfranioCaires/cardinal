@@ -215,7 +215,7 @@ impl Workspace {
             )
             .when(self.docs.is_empty(), |d| {
                 d.child(
-                    ui::icon_button(
+                    ui::bar_icon_button(
                         tokens,
                         "theme",
                         if self.theme.tokens.dark {

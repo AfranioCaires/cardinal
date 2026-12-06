@@ -92,7 +92,7 @@ impl Workspace {
         } else {
             tokens.text_muted
         };
-        let size = 18.0;
+        let size = ui::ICON_BAR;
         let glyph = match entry {
             Entry::Tool(tool) => gpui::canvas(
                 |_, _, _| {},
@@ -113,7 +113,7 @@ impl Workspace {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .child(crate::ui::icon(icon, color, size * 0.85))
+                    .child(crate::ui::icon(icon, color, size))
                     .into_any_element()
             }
         };
@@ -213,7 +213,7 @@ impl Workspace {
         open: bool,
         cx: &mut Context<Self>,
     ) -> gpui_component::button::Button {
-        ui::icon_button(
+        ui::bar_icon_button(
             tokens,
             "rail-project",
             gpui_kit_assets::IconName::Folder,
@@ -262,7 +262,7 @@ impl Workspace {
             .border_b_1()
             .border_color(tokens.hairline)
             .child(self.project_button(tokens, open, cx));
-        let settings = ui::icon_button(
+        let settings = ui::bar_icon_button(
             tokens,
             "rail-settings",
             gpui_kit_assets::IconName::Settings,
