@@ -213,6 +213,16 @@ impl Transition {
             Transition::Cut => tr!("slides.transition.cut"),
         }
     }
+
+    /// How long the camera glides into the slide, in milliseconds; `None` cuts. A slide that keeps the default
+    /// transition follows `default_ms`, the presenter's own choice.
+    pub fn glide_ms(self, default_ms: Option<u32>) -> Option<u32> {
+        match self {
+            Transition::Cut => None,
+            transition if transition == Transition::default() => default_ms,
+            Transition::Smooth { ms } => Some(ms),
+        }
+    }
 }
 
 impl Slide {
@@ -330,6 +340,14 @@ impl Project {
 mod tests {
     use super::*;
     use crate::model::{Diagram, DiagramKind};
+
+    #[test]
+    fn a_slide_on_the_default_transition_follows_the_presenter() {
+        assert_eq!(Transition::default().glide_ms(Some(800)), Some(800));
+        assert_eq!(Transition::default().glide_ms(None), None);
+        assert_eq!(Transition::Smooth { ms: 300 }.glide_ms(None), Some(300));
+        assert_eq!(Transition::Cut.glide_ms(Some(800)), None);
+    }
 
     #[test]
     fn presentations_share_the_model_id_space() {
