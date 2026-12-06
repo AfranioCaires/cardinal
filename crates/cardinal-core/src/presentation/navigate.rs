@@ -119,6 +119,23 @@ pub fn clock(seconds: u32) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// Reads a planned time written as "m:ss" or as whole minutes, in seconds; `None` when it is neither. Blank is 0.
+pub fn parse_clock(text: &str) -> Option<u32> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(0);
+    }
+    let Some((minutes, seconds)) = text.split_once(':') else {
+        return text.parse::<u32>().ok()?.checked_mul(60);
+    };
+    let seconds: u32 = seconds.trim().parse().ok().filter(|s| *s < 60)?;
+    let minutes: u32 = match minutes.trim() {
+        "" => 0,
+        minutes => minutes.parse().ok()?,
+    };
+    minutes.checked_mul(60)?.checked_add(seconds)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +212,16 @@ mod tests {
     fn slides_are_numbered_from_one_padded_to_two_digits() {
         assert_eq!(page_label(3, 12), "04 / 12");
         assert_eq!(page_label(11, 120), "12 / 120");
+    }
+
+    #[test]
+    fn a_planned_time_reads_as_minutes_and_seconds_or_whole_minutes() {
+        assert_eq!(parse_clock("4:00"), Some(240));
+        assert_eq!(parse_clock(" 1:05 "), Some(65));
+        assert_eq!(parse_clock("3"), Some(180));
+        assert_eq!(parse_clock(""), Some(0));
+        assert_eq!(parse_clock("1:75"), None);
+        assert_eq!(parse_clock("abc"), None);
+        assert_eq!(parse_clock(&clock(425)), Some(425));
     }
 }

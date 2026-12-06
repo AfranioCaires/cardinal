@@ -3,10 +3,12 @@
 
 use std::ops::Range;
 
-use crate::model::Mark;
+use crate::model::{Diagram, Mark};
 use crate::paper::Block;
 
-use super::{Presentation, Slide, SlideDiagram, SlideId, SlideLayout};
+use super::{
+    DiagramCrop, Presentation, RevealStep, Slide, SlideDiagram, SlideId, SlideLayout, Transition,
+};
 
 /// The lists of blocks a slide holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,8 +63,8 @@ pub fn set_layout(presentation: &mut Presentation, slide: SlideId, layout: Slide
     true
 }
 
-/// Links slide `slide` to a diagram, or unlinks it with `None`. Unlinking drops the reveal steps, which only name
-/// parts of the diagram.
+/// Links slide `slide` to a diagram, or unlinks it with `None`. Unlinking or linking another diagram drops the
+/// reveal steps, which only name parts of the diagram.
 pub fn set_diagram(
     presentation: &mut Presentation,
     slide: SlideId,
@@ -71,10 +73,77 @@ pub fn set_diagram(
     let Some(target) = presentation.slide_mut(slide) else {
         return false;
     };
-    if diagram.is_none() {
+    let same_model = matches!(
+        (&target.diagram, &diagram),
+        (Some(before), Some(after)) if before.model == after.model
+    );
+    if !same_model {
         target.steps.clear();
     }
     target.diagram = diagram;
+    true
+}
+
+/// Shows `crop` of the diagram of slide `slide`. A slide without a diagram stays as it is.
+pub fn set_crop(presentation: &mut Presentation, slide: SlideId, crop: DiagramCrop) -> bool {
+    let Some(diagram) = presentation
+        .slide_mut(slide)
+        .and_then(|target| target.diagram.as_mut())
+    else {
+        return false;
+    };
+    diagram.crop = crop;
+    true
+}
+
+/// Replaces the reveal steps of slide `slide`; an empty list shows the whole diagram at once.
+pub fn set_steps(presentation: &mut Presentation, slide: SlideId, steps: Vec<RevealStep>) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.steps = steps;
+    true
+}
+
+/// One reveal step per layer of `diagram`, in layer order and named after the layer.
+pub fn steps_by_layer(diagram: &Diagram) -> Vec<RevealStep> {
+    diagram
+        .layers
+        .iter()
+        .map(|layer| RevealStep {
+            name: layer.name.clone(),
+            layers: vec![layer.id],
+            elements: Vec::new(),
+        })
+        .collect()
+}
+
+pub fn set_notes(presentation: &mut Presentation, slide: SlideId, notes: &str) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.notes = notes.to_string();
+    true
+}
+
+/// Plans `seconds` on slide `slide`; 0 leaves it unplanned.
+pub fn set_duration(presentation: &mut Presentation, slide: SlideId, seconds: u32) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.duration = seconds;
+    true
+}
+
+pub fn set_transition(
+    presentation: &mut Presentation,
+    slide: SlideId,
+    transition: Transition,
+) -> bool {
+    let Some(target) = presentation.slide_mut(slide) else {
+        return false;
+    };
+    target.transition = transition;
     true
 }
 
@@ -194,6 +263,64 @@ mod tests {
             SlideLayout::Blank
         ));
         assert_eq!(presentation.slides[0].layout, SlideLayout::Blank);
+    }
+
+    #[test]
+    fn linking_another_diagram_drops_the_steps_but_a_new_crop_keeps_them() {
+        let mut presentation = deck(1);
+        let linked = |model: &str| SlideDiagram {
+            model: ModelId(model.into()),
+            crop: DiagramCrop::Whole,
+        };
+        set_diagram(&mut presentation, SlideId(1), Some(linked("m2")));
+        presentation.slides[0].steps.push(RevealStep::default());
+        let area = DiagramCrop::Area(crate::geom::Rect::new(0.0, 0.0, 10.0, 10.0));
+        assert!(set_crop(&mut presentation, SlideId(1), area));
+        assert_eq!(presentation.slides[0].steps.len(), 1);
+        set_diagram(&mut presentation, SlideId(1), Some(linked("m2")));
+        assert_eq!(presentation.slides[0].steps.len(), 1);
+        set_diagram(&mut presentation, SlideId(1), Some(linked("m3")));
+        assert!(presentation.slides[0].steps.is_empty());
+    }
+
+    #[test]
+    fn a_crop_needs_a_linked_diagram() {
+        let mut presentation = deck(1);
+        assert!(!set_crop(&mut presentation, SlideId(1), DiagramCrop::Whole));
+    }
+
+    #[test]
+    fn steps_by_layer_name_one_step_per_layer_in_order() {
+        let mut diagram = Diagram::new(crate::model::DiagramKind::C4, "Containers");
+        diagram.layers = ["Núcleo", "Emissão", "Externos"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| crate::model::Layer::new(crate::model::LayerId(i as u32 + 1), *name))
+            .collect();
+        let steps = steps_by_layer(&diagram);
+        let names: Vec<&str> = steps.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Núcleo", "Emissão", "Externos"]);
+        assert_eq!(steps[1].layers, vec![crate::model::LayerId(2)]);
+        let mut presentation = deck(1);
+        assert!(set_steps(&mut presentation, SlideId(1), steps));
+        assert_eq!(presentation.slides[0].steps.len(), 3);
+    }
+
+    #[test]
+    fn notes_duration_and_transition_belong_to_one_slide() {
+        let mut presentation = deck(2);
+        assert!(set_notes(&mut presentation, SlideId(2), "falar do SEFAZ"));
+        assert!(set_duration(&mut presentation, SlideId(2), 240));
+        assert!(set_transition(
+            &mut presentation,
+            SlideId(2),
+            Transition::Cut
+        ));
+        assert_eq!(presentation.slides[1].notes, "falar do SEFAZ");
+        assert_eq!(presentation.slides[1].duration, 240);
+        assert_eq!(presentation.slides[1].transition, Transition::Cut);
+        assert_eq!(presentation.slides[0].notes, "");
+        assert!(!set_notes(&mut presentation, SlideId(9), "x"));
     }
 
     #[test]

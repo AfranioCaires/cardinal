@@ -8,7 +8,7 @@ use crate::paper::{linked, Block, Linked};
 use crate::project::{Model, Project};
 
 use super::navigate::page_label;
-use super::{DiagramCrop, Presentation, SlideLayout};
+use super::{Aspect, DiagramCrop, Presentation, SlideLayout};
 
 const MARGIN: f32 = 64.0;
 const TITLE_TOP: f32 = 48.0;
@@ -97,7 +97,7 @@ pub fn place<'a>(
     let half = (inner - COLUMN_GAP) / 2.0;
     let left = Rect::new(content.x, content.y, half, content.h);
     let right = Rect::new(content.x + half + COLUMN_GAP, content.y, half, content.h);
-    let top = Rect::new(MARGIN, TITLE_TOP, inner, TITLE_HEIGHT);
+    let title = title_region(slide.layout, presentation.props.aspect);
 
     let slot = || -> DiagramSlot<'a> {
         let Some(diagram) = &slide.diagram else {
@@ -119,24 +119,17 @@ pub fn place<'a>(
 
     let (title, columns, diagram) = match slide.layout {
         SlideLayout::Title => {
-            let title = Rect::new(MARGIN, height * COVER_TITLE, inner, COVER_TITLE_HEIGHT);
-            let below = title.bottom() + COVER_GAP;
+            let below = title.map_or(0.0, |(bounds, _)| bounds.bottom()) + COVER_GAP;
             let subtitle = Rect::new(MARGIN, below, inner, height - CONTENT_BOTTOM - below);
-            (
-                Some((title, true)),
-                vec![blocks(subtitle, &slide.body)],
-                None,
-            )
+            (title, vec![blocks(subtitle, &slide.body)], None)
         }
-        SlideLayout::TitleText => (Some((top, false)), vec![blocks(content, &slide.body)], None),
-        SlideLayout::DiagramTitle => (Some((top, false)), Vec::new(), Some(diagram(content))),
-        SlideLayout::TwoColumns if slide.diagram.is_some() => (
-            Some((top, false)),
-            vec![blocks(left, &slide.body)],
-            Some(diagram(right)),
-        ),
+        SlideLayout::TitleText => (title, vec![blocks(content, &slide.body)], None),
+        SlideLayout::DiagramTitle => (title, Vec::new(), Some(diagram(content))),
+        SlideLayout::TwoColumns if slide.diagram.is_some() => {
+            (title, vec![blocks(left, &slide.body)], Some(diagram(right)))
+        }
         SlideLayout::TwoColumns => (
-            Some((top, false)),
+            title,
             vec![blocks(left, &slide.body), blocks(right, &slide.aside)],
             None,
         ),
@@ -179,6 +172,24 @@ pub fn place<'a>(
         diagram,
         footer,
     })
+}
+
+/// Where `layout` puts the title at `aspect`, and whether it is the large title of a [`SlideLayout::Title`] slide;
+/// `None` for a layout without a title. Unlike [`place`], it answers for an empty title too, so an editor can offer
+/// the region before anything is written in it.
+pub fn title_region(layout: SlideLayout, aspect: Aspect) -> Option<(Rect, bool)> {
+    let (width, height) = aspect.size();
+    let inner = width - 2.0 * MARGIN;
+    match layout {
+        SlideLayout::Title => Some((
+            Rect::new(MARGIN, height * COVER_TITLE, inner, COVER_TITLE_HEIGHT),
+            true,
+        )),
+        SlideLayout::TitleText | SlideLayout::DiagramTitle | SlideLayout::TwoColumns => {
+            Some((Rect::new(MARGIN, TITLE_TOP, inner, TITLE_HEIGHT), false))
+        }
+        SlideLayout::Blank => None,
+    }
 }
 
 /// The largest rectangle with the proportions of `content` that fits centred in `slot`.
@@ -293,6 +304,22 @@ mod tests {
         project.presentation_mut(&id).unwrap().slides[0].title = RichText::new("  ");
         let placed = place(&project, project.presentation(&id).unwrap(), 0, "").unwrap();
         assert_eq!(placed.title, None);
+    }
+
+    #[test]
+    fn an_empty_title_still_has_a_region_to_write_in() {
+        let (mut project, id, _) = project_with_slide(SlideLayout::TitleText);
+        project.presentation_mut(&id).unwrap().slides[0].title = RichText::new("");
+        let region = title_region(SlideLayout::TitleText, Aspect::Wide).unwrap();
+        project.presentation_mut(&id).unwrap().slides[0].title = RichText::new("Containers");
+        let placed = place(&project, project.presentation(&id).unwrap(), 0, "").unwrap();
+        assert_eq!(placed.title.unwrap().bounds, region.0);
+        assert_eq!(title_region(SlideLayout::Blank, Aspect::Wide), None);
+        assert!(
+            title_region(SlideLayout::Title, Aspect::Standard)
+                .unwrap()
+                .1
+        );
     }
 
     #[test]
