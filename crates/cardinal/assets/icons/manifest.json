@@ -40,6 +40,22 @@
     "color": null
   },
   {
+    "id": "aws/lightsail",
+    "set": "aws",
+    "label": "Amazon Lightsail",
+    "category": "compute",
+    "file": "aws/lightsail.svg",
+    "color": null
+  },
+  {
+    "id": "aws/outposts",
+    "set": "aws",
+    "label": "AWS Outposts",
+    "category": "compute",
+    "file": "aws/outposts.svg",
+    "color": null
+  },
+  {
     "id": "aws/lambda",
     "set": "aws",
     "label": "AWS Lambda",
@@ -160,6 +176,38 @@
     "color": null
   },
   {
+    "id": "aws/cloud-map",
+    "set": "aws",
+    "label": "AWS Cloud Map",
+    "category": "network",
+    "file": "aws/cloud-map.svg",
+    "color": null
+  },
+  {
+    "id": "aws/app-mesh",
+    "set": "aws",
+    "label": "AWS App Mesh",
+    "category": "network",
+    "file": "aws/app-mesh.svg",
+    "color": null
+  },
+  {
+    "id": "aws/client-vpn",
+    "set": "aws",
+    "label": "AWS Client VPN",
+    "category": "network",
+    "file": "aws/client-vpn.svg",
+    "color": null
+  },
+  {
+    "id": "aws/vpc-lattice",
+    "set": "aws",
+    "label": "Amazon VPC Lattice",
+    "category": "network",
+    "file": "aws/vpc-lattice.svg",
+    "color": null
+  },
+  {
     "id": "aws/cloudfront",
     "set": "aws",
     "label": "Amazon CloudFront",
@@ -216,6 +264,38 @@
     "color": null
   },
   {
+    "id": "aws/datasync",
+    "set": "aws",
+    "label": "AWS DataSync",
+    "category": "storage",
+    "file": "aws/datasync.svg",
+    "color": null
+  },
+  {
+    "id": "aws/storage-gateway",
+    "set": "aws",
+    "label": "AWS Storage Gateway",
+    "category": "storage",
+    "file": "aws/storage-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "aws/fsx",
+    "set": "aws",
+    "label": "Amazon FSx",
+    "category": "storage",
+    "file": "aws/fsx.svg",
+    "color": null
+  },
+  {
+    "id": "aws/transfer-family",
+    "set": "aws",
+    "label": "AWS Transfer Family",
+    "category": "storage",
+    "file": "aws/transfer-family.svg",
+    "color": null
+  },
+  {
     "id": "aws/rds",
     "set": "aws",
     "label": "Amazon RDS",
@@ -253,6 +333,30 @@
     "label": "Amazon Neptune",
     "category": "database",
     "file": "aws/neptune.svg",
+    "color": null
+  },
+  {
+    "id": "aws/dms",
+    "set": "aws",
+    "label": "AWS Database Migration Service",
+    "category": "database",
+    "file": "aws/dms.svg",
+    "color": null
+  },
+  {
+    "id": "aws/timestream",
+    "set": "aws",
+    "label": "Amazon Timestream",
+    "category": "database",
+    "file": "aws/timestream.svg",
+    "color": null
+  },
+  {
+    "id": "aws/keyspaces",
+    "set": "aws",
+    "label": "Amazon Keyspaces",
+    "category": "database",
+    "file": "aws/keyspaces.svg",
     "color": null
   },
   {
@@ -320,6 +424,14 @@
     "color": null
   },
   {
+    "id": "aws/appflow",
+    "set": "aws",
+    "label": "Amazon AppFlow",
+    "category": "messaging",
+    "file": "aws/appflow.svg",
+    "color": null
+  },
+  {
     "id": "aws/athena",
     "set": "aws",
     "label": "Amazon Athena",
@@ -360,6 +472,22 @@
     "color": null
   },
   {
+    "id": "aws/data-firehose",
+    "set": "aws",
+    "label": "Amazon Data Firehose",
+    "category": "analytics",
+    "file": "aws/data-firehose.svg",
+    "color": null
+  },
+  {
+    "id": "aws/lake-formation",
+    "set": "aws",
+    "label": "AWS Lake Formation",
+    "category": "analytics",
+    "file": "aws/lake-formation.svg",
+    "color": null
+  },
+  {
     "id": "aws/iam",
     "set": "aws",
     "label": "AWS IAM",
@@ -373,6 +501,22 @@
     "label": "Amazon Cognito",
     "category": "identity",
     "file": "aws/cognito.svg",
+    "color": null
+  },
+  {
+    "id": "aws/iam-identity-center",
+    "set": "aws",
+    "label": "AWS IAM Identity Center",
+    "category": "identity",
+    "file": "aws/iam-identity-center.svg",
+    "color": null
+  },
+  {
+    "id": "aws/directory-service",
+    "set": "aws",
+    "label": "AWS Directory Service",
+    "category": "identity",
+    "file": "aws/directory-service.svg",
     "color": null
   },
   {
@@ -416,6 +560,46 @@
     "color": null
   },
   {
+    "id": "aws/certificate-manager",
+    "set": "aws",
+    "label": "AWS Certificate Manager",
+    "category": "security",
+    "file": "aws/certificate-manager.svg",
+    "color": null
+  },
+  {
+    "id": "aws/security-hub",
+    "set": "aws",
+    "label": "AWS Security Hub",
+    "category": "security",
+    "file": "aws/security-hub.svg",
+    "color": null
+  },
+  {
+    "id": "aws/inspector",
+    "set": "aws",
+    "label": "Amazon Inspector",
+    "category": "security",
+    "file": "aws/inspector.svg",
+    "color": null
+  },
+  {
+    "id": "aws/macie",
+    "set": "aws",
+    "label": "Amazon Macie",
+    "category": "security",
+    "file": "aws/macie.svg",
+    "color": null
+  },
+  {
+    "id": "aws/network-firewall",
+    "set": "aws",
+    "label": "AWS Network Firewall",
+    "category": "security",
+    "file": "aws/network-firewall.svg",
+    "color": null
+  },
+  {
     "id": "aws/cloudwatch",
     "set": "aws",
     "label": "Amazon CloudWatch",
@@ -448,6 +632,14 @@
     "color": null
   },
   {
+    "id": "aws/config",
+    "set": "aws",
+    "label": "AWS Config",
+    "category": "monitoring",
+    "file": "aws/config.svg",
+    "color": null
+  },
+  {
     "id": "aws/cloudformation",
     "set": "aws",
     "label": "AWS CloudFormation",
@@ -469,6 +661,38 @@
     "label": "AWS CodeBuild",
     "category": "devops",
     "file": "aws/codebuild.svg",
+    "color": null
+  },
+  {
+    "id": "aws/systems-manager",
+    "set": "aws",
+    "label": "AWS Systems Manager",
+    "category": "devops",
+    "file": "aws/systems-manager.svg",
+    "color": null
+  },
+  {
+    "id": "aws/codecommit",
+    "set": "aws",
+    "label": "AWS CodeCommit",
+    "category": "devops",
+    "file": "aws/codecommit.svg",
+    "color": null
+  },
+  {
+    "id": "aws/codedeploy",
+    "set": "aws",
+    "label": "AWS CodeDeploy",
+    "category": "devops",
+    "file": "aws/codedeploy.svg",
+    "color": null
+  },
+  {
+    "id": "aws/cdk",
+    "set": "aws",
+    "label": "AWS Cloud Development Kit",
+    "category": "devops",
+    "file": "aws/cdk.svg",
     "color": null
   },
   {
@@ -496,11 +720,75 @@
     "color": null
   },
   {
+    "id": "aws/textract",
+    "set": "aws",
+    "label": "Amazon Textract",
+    "category": "ml",
+    "file": "aws/textract.svg",
+    "color": null
+  },
+  {
+    "id": "aws/comprehend",
+    "set": "aws",
+    "label": "Amazon Comprehend",
+    "category": "ml",
+    "file": "aws/comprehend.svg",
+    "color": null
+  },
+  {
+    "id": "aws/lex",
+    "set": "aws",
+    "label": "Amazon Lex",
+    "category": "ml",
+    "file": "aws/lex.svg",
+    "color": null
+  },
+  {
+    "id": "aws/polly",
+    "set": "aws",
+    "label": "Amazon Polly",
+    "category": "ml",
+    "file": "aws/polly.svg",
+    "color": null
+  },
+  {
+    "id": "aws/transcribe",
+    "set": "aws",
+    "label": "Amazon Transcribe",
+    "category": "ml",
+    "file": "aws/transcribe.svg",
+    "color": null
+  },
+  {
+    "id": "aws/translate",
+    "set": "aws",
+    "label": "Amazon Translate",
+    "category": "ml",
+    "file": "aws/translate.svg",
+    "color": null
+  },
+  {
     "id": "aws/ses",
     "set": "aws",
     "label": "Amazon SES",
     "category": "communication",
     "file": "aws/ses.svg",
+    "color": null
+  },
+  {
+    "id": "aws/connect",
+    "set": "aws",
+    "label": "Amazon Connect",
+    "category": "communication",
+    "file": "aws/connect.svg",
+    "color": null
+  },
+  {
+    "id": "aws/pinpoint",
+    "set": "aws",
+    "label": "Amazon Pinpoint",
+    "category": "communication",
+    "file": "aws/pinpoint.svg",
     "color": null
   },
   {
@@ -552,6 +840,14 @@
     "color": null
   },
   {
+    "id": "azure/batch",
+    "set": "azure",
+    "label": "Batch",
+    "category": "compute",
+    "file": "azure/batch.svg",
+    "color": null
+  },
+  {
     "id": "azure/functions",
     "set": "azure",
     "label": "Azure Functions",
@@ -597,6 +893,14 @@
     "label": "Azure Container Registry",
     "category": "containers",
     "file": "azure/container-registry.svg",
+    "color": null
+  },
+  {
+    "id": "azure/service-fabric",
+    "set": "azure",
+    "label": "Service Fabric",
+    "category": "containers",
+    "file": "azure/service-fabric.svg",
     "color": null
   },
   {
@@ -680,6 +984,46 @@
     "color": null
   },
   {
+    "id": "azure/virtual-wan",
+    "set": "azure",
+    "label": "Virtual WAN",
+    "category": "network",
+    "file": "azure/virtual-wan.svg",
+    "color": null
+  },
+  {
+    "id": "azure/traffic-manager",
+    "set": "azure",
+    "label": "Traffic Manager",
+    "category": "network",
+    "file": "azure/traffic-manager.svg",
+    "color": null
+  },
+  {
+    "id": "azure/private-endpoint",
+    "set": "azure",
+    "label": "Private Endpoint",
+    "category": "network",
+    "file": "azure/private-endpoint.svg",
+    "color": null
+  },
+  {
+    "id": "azure/public-ip",
+    "set": "azure",
+    "label": "Public IP Address",
+    "category": "network",
+    "file": "azure/public-ip.svg",
+    "color": null
+  },
+  {
+    "id": "azure/route-table",
+    "set": "azure",
+    "label": "Route Table",
+    "category": "network",
+    "file": "azure/route-table.svg",
+    "color": null
+  },
+  {
     "id": "azure/front-door",
     "set": "azure",
     "label": "Azure Front Door",
@@ -752,6 +1096,30 @@
     "color": null
   },
   {
+    "id": "azure/data-lake-storage-gen1",
+    "set": "azure",
+    "label": "Data Lake Storage Gen1",
+    "category": "storage",
+    "file": "azure/data-lake-storage-gen1.svg",
+    "color": null
+  },
+  {
+    "id": "azure/data-box",
+    "set": "azure",
+    "label": "Data Box",
+    "category": "storage",
+    "file": "azure/data-box.svg",
+    "color": null
+  },
+  {
+    "id": "azure/recovery-services-vault",
+    "set": "azure",
+    "label": "Recovery Services Vault",
+    "category": "storage",
+    "file": "azure/recovery-services-vault.svg",
+    "color": null
+  },
+  {
     "id": "azure/sql-database",
     "set": "azure",
     "label": "Azure SQL Database",
@@ -789,6 +1157,30 @@
     "label": "Azure Table Storage",
     "category": "database",
     "file": "azure/table-storage.svg",
+    "color": null
+  },
+  {
+    "id": "azure/sql-server",
+    "set": "azure",
+    "label": "SQL Server",
+    "category": "database",
+    "file": "azure/sql-server.svg",
+    "color": null
+  },
+  {
+    "id": "azure/sql-managed-instance",
+    "set": "azure",
+    "label": "SQL Managed Instance",
+    "category": "database",
+    "file": "azure/sql-managed-instance.svg",
+    "color": null
+  },
+  {
+    "id": "azure/sql-elastic-pool",
+    "set": "azure",
+    "label": "SQL Elastic Pool",
+    "category": "database",
+    "file": "azure/sql-elastic-pool.svg",
     "color": null
   },
   {
@@ -848,6 +1240,14 @@
     "color": null
   },
   {
+    "id": "azure/notification-hubs",
+    "set": "azure",
+    "label": "Notification Hubs",
+    "category": "messaging",
+    "file": "azure/notification-hubs.svg",
+    "color": null
+  },
+  {
     "id": "azure/communication-services",
     "set": "azure",
     "label": "Azure Communication Services",
@@ -869,6 +1269,22 @@
     "label": "Azure AD B2C",
     "category": "identity",
     "file": "azure/ad-b2c.svg",
+    "color": null
+  },
+  {
+    "id": "azure/entra-domain-services",
+    "set": "azure",
+    "label": "Microsoft Entra Domain Services",
+    "category": "identity",
+    "file": "azure/entra-domain-services.svg",
+    "color": null
+  },
+  {
+    "id": "azure/entra-connect",
+    "set": "azure",
+    "label": "Microsoft Entra Connect",
+    "category": "identity",
+    "file": "azure/entra-connect.svg",
     "color": null
   },
   {
@@ -901,6 +1317,14 @@
     "label": "Microsoft Sentinel",
     "category": "security",
     "file": "azure/sentinel.svg",
+    "color": null
+  },
+  {
+    "id": "azure/ddos-protection",
+    "set": "azure",
+    "label": "DDoS Protection",
+    "category": "security",
+    "file": "azure/ddos-protection.svg",
     "color": null
   },
   {
@@ -1008,6 +1432,30 @@
     "color": null
   },
   {
+    "id": "azure/bot-services",
+    "set": "azure",
+    "label": "Bot Services",
+    "category": "ml",
+    "file": "azure/bot-services.svg",
+    "color": null
+  },
+  {
+    "id": "azure/speech-services",
+    "set": "azure",
+    "label": "Speech Services",
+    "category": "ml",
+    "file": "azure/speech-services.svg",
+    "color": null
+  },
+  {
+    "id": "azure/computer-vision",
+    "set": "azure",
+    "label": "Computer Vision",
+    "category": "ml",
+    "file": "azure/computer-vision.svg",
+    "color": null
+  },
+  {
     "id": "azure/devops",
     "set": "azure",
     "label": "Azure DevOps",
@@ -1016,11 +1464,67 @@
     "color": null
   },
   {
+    "id": "azure/app-configuration",
+    "set": "azure",
+    "label": "App Configuration",
+    "category": "devops",
+    "file": "azure/app-configuration.svg",
+    "color": null
+  },
+  {
+    "id": "azure/automation",
+    "set": "azure",
+    "label": "Automation",
+    "category": "devops",
+    "file": "azure/automation.svg",
+    "color": null
+  },
+  {
     "id": "azure/iot-hub",
     "set": "azure",
     "label": "Azure IoT Hub",
     "category": "other",
     "file": "azure/iot-hub.svg",
+    "color": null
+  },
+  {
+    "id": "azure/policy",
+    "set": "azure",
+    "label": "Azure Policy",
+    "category": "other",
+    "file": "azure/policy.svg",
+    "color": null
+  },
+  {
+    "id": "azure/cost-management",
+    "set": "azure",
+    "label": "Cost Management and Billing",
+    "category": "other",
+    "file": "azure/cost-management.svg",
+    "color": null
+  },
+  {
+    "id": "azure/resource-group",
+    "set": "azure",
+    "label": "Resource Group",
+    "category": "other",
+    "file": "azure/resource-group.svg",
+    "color": null
+  },
+  {
+    "id": "azure/subscription",
+    "set": "azure",
+    "label": "Subscription",
+    "category": "other",
+    "file": "azure/subscription.svg",
+    "color": null
+  },
+  {
+    "id": "azure/management-group",
+    "set": "azure",
+    "label": "Management Group",
+    "category": "other",
+    "file": "azure/management-group.svg",
     "color": null
   },
   {
@@ -1128,6 +1632,22 @@
     "color": null
   },
   {
+    "id": "gcp/vmware-engine",
+    "set": "gcp",
+    "label": "VMware Engine",
+    "category": "compute",
+    "file": "gcp/vmware-engine.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/bare-metal",
+    "set": "gcp",
+    "label": "Bare Metal Solution",
+    "category": "compute",
+    "file": "gcp/bare-metal.svg",
+    "color": null
+  },
+  {
     "id": "gcp/cloud-functions",
     "set": "gcp",
     "label": "Cloud Run functions",
@@ -1152,11 +1672,35 @@
     "color": null
   },
   {
+    "id": "gcp/container-registry",
+    "set": "gcp",
+    "label": "Container Registry",
+    "category": "containers",
+    "file": "gcp/container-registry.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/anthos",
+    "set": "gcp",
+    "label": "Anthos",
+    "category": "containers",
+    "file": "gcp/anthos.svg",
+    "color": null
+  },
+  {
     "id": "gcp/api-gateway",
     "set": "gcp",
     "label": "API Gateway",
     "category": "api",
     "file": "gcp/api-gateway.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-endpoints",
+    "set": "gcp",
+    "label": "Cloud Endpoints",
+    "category": "api",
+    "file": "gcp/cloud-endpoints.svg",
     "color": null
   },
   {
@@ -1208,6 +1752,38 @@
     "color": null
   },
   {
+    "id": "gcp/cloud-router",
+    "set": "gcp",
+    "label": "Cloud Router",
+    "category": "network",
+    "file": "gcp/cloud-router.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/firewall-rules",
+    "set": "gcp",
+    "label": "Firewall Rules",
+    "category": "network",
+    "file": "gcp/firewall-rules.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/traffic-director",
+    "set": "gcp",
+    "label": "Traffic Director",
+    "category": "network",
+    "file": "gcp/traffic-director.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/network-connectivity-center",
+    "set": "gcp",
+    "label": "Network Connectivity Center",
+    "category": "network",
+    "file": "gcp/network-connectivity-center.svg",
+    "color": null
+  },
+  {
     "id": "gcp/cloud-cdn",
     "set": "gcp",
     "label": "Cloud CDN",
@@ -1240,6 +1816,14 @@
     "color": null
   },
   {
+    "id": "gcp/transfer-appliance",
+    "set": "gcp",
+    "label": "Transfer Appliance",
+    "category": "storage",
+    "file": "gcp/transfer-appliance.svg",
+    "color": null
+  },
+  {
     "id": "gcp/firestore",
     "set": "gcp",
     "label": "Firestore",
@@ -1253,6 +1837,14 @@
     "label": "Bigtable",
     "category": "database",
     "file": "gcp/bigtable.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/database-migration-service",
+    "set": "gcp",
+    "label": "Database Migration Service",
+    "category": "database",
+    "file": "gcp/database-migration-service.svg",
     "color": null
   },
   {
@@ -1344,6 +1936,46 @@
     "color": null
   },
   {
+    "id": "gcp/cloud-hsm",
+    "set": "gcp",
+    "label": "Cloud HSM",
+    "category": "security",
+    "file": "gcp/cloud-hsm.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-ids",
+    "set": "gcp",
+    "label": "Cloud IDS",
+    "category": "security",
+    "file": "gcp/cloud-ids.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/binary-authorization",
+    "set": "gcp",
+    "label": "Binary Authorization",
+    "category": "security",
+    "file": "gcp/binary-authorization.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/certificate-authority-service",
+    "set": "gcp",
+    "label": "Certificate Authority Service",
+    "category": "security",
+    "file": "gcp/certificate-authority-service.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/sensitive-data-protection",
+    "set": "gcp",
+    "label": "Sensitive Data Protection",
+    "category": "security",
+    "file": "gcp/sensitive-data-protection.svg",
+    "color": null
+  },
+  {
     "id": "gcp/cloud-logging",
     "set": "gcp",
     "label": "Cloud Logging",
@@ -1365,6 +1997,22 @@
     "label": "Cloud Trace",
     "category": "monitoring",
     "file": "gcp/cloud-trace.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-audit-logs",
+    "set": "gcp",
+    "label": "Cloud Audit Logs",
+    "category": "monitoring",
+    "file": "gcp/cloud-audit-logs.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/error-reporting",
+    "set": "gcp",
+    "label": "Error Reporting",
+    "category": "monitoring",
+    "file": "gcp/error-reporting.svg",
     "color": null
   },
   {
@@ -1400,6 +2048,38 @@
     "color": null
   },
   {
+    "id": "gcp/dataplex",
+    "set": "gcp",
+    "label": "Dataplex",
+    "category": "analytics",
+    "file": "gcp/dataplex.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/datastream",
+    "set": "gcp",
+    "label": "Datastream",
+    "category": "analytics",
+    "file": "gcp/datastream.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/data-catalog",
+    "set": "gcp",
+    "label": "Data Catalog",
+    "category": "analytics",
+    "file": "gcp/data-catalog.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/data-fusion",
+    "set": "gcp",
+    "label": "Cloud Data Fusion",
+    "category": "analytics",
+    "file": "gcp/data-fusion.svg",
+    "color": null
+  },
+  {
     "id": "gcp/cloud-tpu",
     "set": "gcp",
     "label": "Cloud TPU",
@@ -1424,6 +2104,46 @@
     "color": null
   },
   {
+    "id": "gcp/dialogflow",
+    "set": "gcp",
+    "label": "Dialogflow",
+    "category": "ml",
+    "file": "gcp/dialogflow.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/speech-to-text",
+    "set": "gcp",
+    "label": "Speech-to-Text",
+    "category": "ml",
+    "file": "gcp/speech-to-text.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/text-to-speech",
+    "set": "gcp",
+    "label": "Text-to-Speech",
+    "category": "ml",
+    "file": "gcp/text-to-speech.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/translation",
+    "set": "gcp",
+    "label": "Cloud Translation",
+    "category": "ml",
+    "file": "gcp/translation.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/natural-language",
+    "set": "gcp",
+    "label": "Natural Language API",
+    "category": "ml",
+    "file": "gcp/natural-language.svg",
+    "color": null
+  },
+  {
     "id": "gcp/cloud-build",
     "set": "gcp",
     "label": "Cloud Build",
@@ -1437,6 +2157,22 @@
     "label": "Cloud Deploy",
     "category": "devops",
     "file": "gcp/cloud-deploy.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/cloud-scheduler",
+    "set": "gcp",
+    "label": "Cloud Scheduler",
+    "category": "devops",
+    "file": "gcp/cloud-scheduler.svg",
+    "color": null
+  },
+  {
+    "id": "gcp/deployment-manager",
+    "set": "gcp",
+    "label": "Deployment Manager",
+    "category": "devops",
+    "file": "gcp/deployment-manager.svg",
     "color": null
   },
   {
@@ -2390,5 +3126,2325 @@
     "category": "other",
     "file": "brands/cloudinary.svg",
     "color": "#3448C5"
+  },
+  {
+    "id": "k8s/pod",
+    "set": "k8s",
+    "label": "Pod",
+    "category": "containers",
+    "file": "k8s/pod.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/deployment",
+    "set": "k8s",
+    "label": "Deployment",
+    "category": "containers",
+    "file": "k8s/deployment.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/replica-set",
+    "set": "k8s",
+    "label": "ReplicaSet",
+    "category": "containers",
+    "file": "k8s/replica-set.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/stateful-set",
+    "set": "k8s",
+    "label": "StatefulSet",
+    "category": "containers",
+    "file": "k8s/stateful-set.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/daemon-set",
+    "set": "k8s",
+    "label": "DaemonSet",
+    "category": "containers",
+    "file": "k8s/daemon-set.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/job",
+    "set": "k8s",
+    "label": "Job",
+    "category": "containers",
+    "file": "k8s/job.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/cron-job",
+    "set": "k8s",
+    "label": "CronJob",
+    "category": "containers",
+    "file": "k8s/cron-job.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/horizontal-pod-autoscaler",
+    "set": "k8s",
+    "label": "Horizontal Pod Autoscaler",
+    "category": "containers",
+    "file": "k8s/horizontal-pod-autoscaler.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/service",
+    "set": "k8s",
+    "label": "Service",
+    "category": "network",
+    "file": "k8s/service.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/ingress",
+    "set": "k8s",
+    "label": "Ingress",
+    "category": "network",
+    "file": "k8s/ingress.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/network-policy",
+    "set": "k8s",
+    "label": "Network Policy",
+    "category": "network",
+    "file": "k8s/network-policy.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/endpoints",
+    "set": "k8s",
+    "label": "Endpoints",
+    "category": "network",
+    "file": "k8s/endpoints.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/config-map",
+    "set": "k8s",
+    "label": "ConfigMap",
+    "category": "other",
+    "file": "k8s/config-map.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/namespace",
+    "set": "k8s",
+    "label": "Namespace",
+    "category": "other",
+    "file": "k8s/namespace.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/custom-resource-definition",
+    "set": "k8s",
+    "label": "Custom Resource Definition",
+    "category": "other",
+    "file": "k8s/custom-resource-definition.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/secret",
+    "set": "k8s",
+    "label": "Secret",
+    "category": "security",
+    "file": "k8s/secret.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/service-account",
+    "set": "k8s",
+    "label": "Service Account",
+    "category": "security",
+    "file": "k8s/service-account.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/role",
+    "set": "k8s",
+    "label": "Role",
+    "category": "security",
+    "file": "k8s/role.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/role-binding",
+    "set": "k8s",
+    "label": "Role Binding",
+    "category": "security",
+    "file": "k8s/role-binding.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/persistent-volume",
+    "set": "k8s",
+    "label": "Persistent Volume",
+    "category": "storage",
+    "file": "k8s/persistent-volume.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/persistent-volume-claim",
+    "set": "k8s",
+    "label": "Persistent Volume Claim",
+    "category": "storage",
+    "file": "k8s/persistent-volume-claim.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/storage-class",
+    "set": "k8s",
+    "label": "Storage Class",
+    "category": "storage",
+    "file": "k8s/storage-class.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/volume",
+    "set": "k8s",
+    "label": "Volume",
+    "category": "storage",
+    "file": "k8s/volume.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/node",
+    "set": "k8s",
+    "label": "Node",
+    "category": "compute",
+    "file": "k8s/node.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/control-plane",
+    "set": "k8s",
+    "label": "Control Plane",
+    "category": "compute",
+    "file": "k8s/control-plane.svg",
+    "color": null
+  },
+  {
+    "id": "k8s/etcd",
+    "set": "k8s",
+    "label": "etcd",
+    "category": "database",
+    "file": "k8s/etcd.svg",
+    "color": null
+  },
+  {
+    "id": "general/user",
+    "set": "general",
+    "label": "User",
+    "category": "people",
+    "file": "general/user.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/users",
+    "set": "general",
+    "label": "Users",
+    "category": "people",
+    "file": "general/users.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-circle",
+    "set": "general",
+    "label": "User circle",
+    "category": "people",
+    "file": "general/user-circle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-plus",
+    "set": "general",
+    "label": "User plus",
+    "category": "people",
+    "file": "general/user-plus.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-minus",
+    "set": "general",
+    "label": "User minus",
+    "category": "people",
+    "file": "general/user-minus.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-check",
+    "set": "general",
+    "label": "User check",
+    "category": "people",
+    "file": "general/user-check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-gear",
+    "set": "general",
+    "label": "User gear",
+    "category": "people",
+    "file": "general/user-gear.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/users-three",
+    "set": "general",
+    "label": "Users three",
+    "category": "people",
+    "file": "general/users-three.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/users-four",
+    "set": "general",
+    "label": "Users four",
+    "category": "people",
+    "file": "general/users-four.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/user-list",
+    "set": "general",
+    "label": "User list",
+    "category": "people",
+    "file": "general/user-list.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/identification-card",
+    "set": "general",
+    "label": "Identification card",
+    "category": "people",
+    "file": "general/identification-card.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/identification-badge",
+    "set": "general",
+    "label": "Identification badge",
+    "category": "people",
+    "file": "general/identification-badge.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/person",
+    "set": "general",
+    "label": "Person",
+    "category": "people",
+    "file": "general/person.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chalkboard-teacher",
+    "set": "general",
+    "label": "Chalkboard teacher",
+    "category": "people",
+    "file": "general/chalkboard-teacher.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/handshake",
+    "set": "general",
+    "label": "Handshake",
+    "category": "people",
+    "file": "general/handshake.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/address-book",
+    "set": "general",
+    "label": "Address book",
+    "category": "people",
+    "file": "general/address-book.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/robot",
+    "set": "general",
+    "label": "Robot",
+    "category": "people",
+    "file": "general/robot.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/desktop",
+    "set": "general",
+    "label": "Desktop",
+    "category": "client",
+    "file": "general/desktop.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/desktop-tower",
+    "set": "general",
+    "label": "Desktop tower",
+    "category": "client",
+    "file": "general/desktop-tower.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/laptop",
+    "set": "general",
+    "label": "Laptop",
+    "category": "client",
+    "file": "general/laptop.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/monitor",
+    "set": "general",
+    "label": "Monitor",
+    "category": "client",
+    "file": "general/monitor.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/monitor-play",
+    "set": "general",
+    "label": "Monitor play",
+    "category": "client",
+    "file": "general/monitor-play.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/device-mobile",
+    "set": "general",
+    "label": "Device mobile",
+    "category": "client",
+    "file": "general/device-mobile.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/device-tablet",
+    "set": "general",
+    "label": "Device tablet",
+    "category": "client",
+    "file": "general/device-tablet.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/device-mobile-camera",
+    "set": "general",
+    "label": "Device mobile camera",
+    "category": "client",
+    "file": "general/device-mobile-camera.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/watch",
+    "set": "general",
+    "label": "Watch",
+    "category": "client",
+    "file": "general/watch.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/television",
+    "set": "general",
+    "label": "Television",
+    "category": "client",
+    "file": "general/television.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/printer",
+    "set": "general",
+    "label": "Printer",
+    "category": "client",
+    "file": "general/printer.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/keyboard",
+    "set": "general",
+    "label": "Keyboard",
+    "category": "client",
+    "file": "general/keyboard.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/mouse",
+    "set": "general",
+    "label": "Mouse",
+    "category": "client",
+    "file": "general/mouse.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/webcam",
+    "set": "general",
+    "label": "Webcam",
+    "category": "client",
+    "file": "general/webcam.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/headphones",
+    "set": "general",
+    "label": "Headphones",
+    "category": "client",
+    "file": "general/headphones.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/microphone",
+    "set": "general",
+    "label": "Microphone",
+    "category": "client",
+    "file": "general/microphone.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/speaker-high",
+    "set": "general",
+    "label": "Speaker high",
+    "category": "client",
+    "file": "general/speaker-high.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/camera",
+    "set": "general",
+    "label": "Camera",
+    "category": "client",
+    "file": "general/camera.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/battery-full",
+    "set": "general",
+    "label": "Battery full",
+    "category": "client",
+    "file": "general/battery-full.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cpu",
+    "set": "general",
+    "label": "Cpu",
+    "category": "client",
+    "file": "general/cpu.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/memory",
+    "set": "general",
+    "label": "Memory",
+    "category": "client",
+    "file": "general/memory.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/circuitry",
+    "set": "general",
+    "label": "Circuitry",
+    "category": "client",
+    "file": "general/circuitry.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/qr-code",
+    "set": "general",
+    "label": "Qr code",
+    "category": "client",
+    "file": "general/qr-code.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/scan",
+    "set": "general",
+    "label": "Scan",
+    "category": "client",
+    "file": "general/scan.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/app-window",
+    "set": "general",
+    "label": "App window",
+    "category": "client",
+    "file": "general/app-window.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/browser",
+    "set": "general",
+    "label": "Browser",
+    "category": "client",
+    "file": "general/browser.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/browsers",
+    "set": "general",
+    "label": "Browsers",
+    "category": "client",
+    "file": "general/browsers.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cursor-click",
+    "set": "general",
+    "label": "Cursor click",
+    "category": "client",
+    "file": "general/cursor-click.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file",
+    "set": "general",
+    "label": "File",
+    "category": "documents",
+    "file": "general/file.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-text",
+    "set": "general",
+    "label": "File text",
+    "category": "documents",
+    "file": "general/file-text.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-code",
+    "set": "general",
+    "label": "File code",
+    "category": "documents",
+    "file": "general/file-code.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-pdf",
+    "set": "general",
+    "label": "File pdf",
+    "category": "documents",
+    "file": "general/file-pdf.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-doc",
+    "set": "general",
+    "label": "File doc",
+    "category": "documents",
+    "file": "general/file-doc.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-xls",
+    "set": "general",
+    "label": "File xls",
+    "category": "documents",
+    "file": "general/file-xls.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-csv",
+    "set": "general",
+    "label": "File csv",
+    "category": "documents",
+    "file": "general/file-csv.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-image",
+    "set": "general",
+    "label": "File image",
+    "category": "documents",
+    "file": "general/file-image.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-zip",
+    "set": "general",
+    "label": "File zip",
+    "category": "documents",
+    "file": "general/file-zip.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-video",
+    "set": "general",
+    "label": "File video",
+    "category": "documents",
+    "file": "general/file-video.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-audio",
+    "set": "general",
+    "label": "File audio",
+    "category": "documents",
+    "file": "general/file-audio.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-sql",
+    "set": "general",
+    "label": "File sql",
+    "category": "documents",
+    "file": "general/file-sql.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-js",
+    "set": "general",
+    "label": "File js",
+    "category": "documents",
+    "file": "general/file-js.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-plus",
+    "set": "general",
+    "label": "File plus",
+    "category": "documents",
+    "file": "general/file-plus.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-lock",
+    "set": "general",
+    "label": "File lock",
+    "category": "documents",
+    "file": "general/file-lock.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/file-magnifying-glass",
+    "set": "general",
+    "label": "File magnifying glass",
+    "category": "documents",
+    "file": "general/file-magnifying-glass.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/files",
+    "set": "general",
+    "label": "Files",
+    "category": "documents",
+    "file": "general/files.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/folder",
+    "set": "general",
+    "label": "Folder",
+    "category": "documents",
+    "file": "general/folder.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/folder-open",
+    "set": "general",
+    "label": "Folder open",
+    "category": "documents",
+    "file": "general/folder-open.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/folder-lock",
+    "set": "general",
+    "label": "Folder lock",
+    "category": "documents",
+    "file": "general/folder-lock.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/notebook",
+    "set": "general",
+    "label": "Notebook",
+    "category": "documents",
+    "file": "general/notebook.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/note",
+    "set": "general",
+    "label": "Note",
+    "category": "documents",
+    "file": "general/note.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/note-pencil",
+    "set": "general",
+    "label": "Note pencil",
+    "category": "documents",
+    "file": "general/note-pencil.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/notepad",
+    "set": "general",
+    "label": "Notepad",
+    "category": "documents",
+    "file": "general/notepad.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/article",
+    "set": "general",
+    "label": "Article",
+    "category": "documents",
+    "file": "general/article.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/newspaper",
+    "set": "general",
+    "label": "Newspaper",
+    "category": "documents",
+    "file": "general/newspaper.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/book",
+    "set": "general",
+    "label": "Book",
+    "category": "documents",
+    "file": "general/book.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/book-open",
+    "set": "general",
+    "label": "Book open",
+    "category": "documents",
+    "file": "general/book-open.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bookmark",
+    "set": "general",
+    "label": "Bookmark",
+    "category": "documents",
+    "file": "general/bookmark.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clipboard",
+    "set": "general",
+    "label": "Clipboard",
+    "category": "documents",
+    "file": "general/clipboard.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clipboard-text",
+    "set": "general",
+    "label": "Clipboard text",
+    "category": "documents",
+    "file": "general/clipboard-text.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/scroll",
+    "set": "general",
+    "label": "Scroll",
+    "category": "documents",
+    "file": "general/scroll.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/certificate",
+    "set": "general",
+    "label": "Certificate",
+    "category": "documents",
+    "file": "general/certificate.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/paperclip",
+    "set": "general",
+    "label": "Paperclip",
+    "category": "documents",
+    "file": "general/paperclip.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/archive",
+    "set": "general",
+    "label": "Archive",
+    "category": "documents",
+    "file": "general/archive.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/tray",
+    "set": "general",
+    "label": "Tray",
+    "category": "documents",
+    "file": "general/tray.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/stack",
+    "set": "general",
+    "label": "Stack",
+    "category": "documents",
+    "file": "general/stack.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/database",
+    "set": "general",
+    "label": "Database",
+    "category": "database",
+    "file": "general/database.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/hard-drive",
+    "set": "general",
+    "label": "Hard drive",
+    "category": "database",
+    "file": "general/hard-drive.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/hard-drives",
+    "set": "general",
+    "label": "Hard drives",
+    "category": "database",
+    "file": "general/hard-drives.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/floppy-disk",
+    "set": "general",
+    "label": "Floppy disk",
+    "category": "database",
+    "file": "general/floppy-disk.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/table",
+    "set": "general",
+    "label": "Table",
+    "category": "database",
+    "file": "general/table.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/rows",
+    "set": "general",
+    "label": "Rows",
+    "category": "database",
+    "file": "general/rows.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/columns",
+    "set": "general",
+    "label": "Columns",
+    "category": "database",
+    "file": "general/columns.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/grid-four",
+    "set": "general",
+    "label": "Grid four",
+    "category": "database",
+    "file": "general/grid-four.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-bar",
+    "set": "general",
+    "label": "Chart bar",
+    "category": "database",
+    "file": "general/chart-bar.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-line",
+    "set": "general",
+    "label": "Chart line",
+    "category": "database",
+    "file": "general/chart-line.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-pie",
+    "set": "general",
+    "label": "Chart pie",
+    "category": "database",
+    "file": "general/chart-pie.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-donut",
+    "set": "general",
+    "label": "Chart donut",
+    "category": "database",
+    "file": "general/chart-donut.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-scatter",
+    "set": "general",
+    "label": "Chart scatter",
+    "category": "database",
+    "file": "general/chart-scatter.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/graph",
+    "set": "general",
+    "label": "Graph",
+    "category": "database",
+    "file": "general/graph.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/tree-structure",
+    "set": "general",
+    "label": "Tree structure",
+    "category": "database",
+    "file": "general/tree-structure.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/share-network",
+    "set": "general",
+    "label": "Share network",
+    "category": "database",
+    "file": "general/share-network.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/flow-arrow",
+    "set": "general",
+    "label": "Flow arrow",
+    "category": "database",
+    "file": "general/flow-arrow.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-fork",
+    "set": "general",
+    "label": "Git fork",
+    "category": "database",
+    "file": "general/git-fork.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-branch",
+    "set": "general",
+    "label": "Git branch",
+    "category": "database",
+    "file": "general/git-branch.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-merge",
+    "set": "general",
+    "label": "Git merge",
+    "category": "database",
+    "file": "general/git-merge.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-commit",
+    "set": "general",
+    "label": "Git commit",
+    "category": "database",
+    "file": "general/git-commit.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-pull-request",
+    "set": "general",
+    "label": "Git pull request",
+    "category": "database",
+    "file": "general/git-pull-request.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/funnel",
+    "set": "general",
+    "label": "Funnel",
+    "category": "database",
+    "file": "general/funnel.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/list",
+    "set": "general",
+    "label": "List",
+    "category": "database",
+    "file": "general/list.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/list-checks",
+    "set": "general",
+    "label": "List checks",
+    "category": "database",
+    "file": "general/list-checks.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/globe",
+    "set": "general",
+    "label": "Globe",
+    "category": "network",
+    "file": "general/globe.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/globe-hemisphere-west",
+    "set": "general",
+    "label": "Globe hemisphere west",
+    "category": "network",
+    "file": "general/globe-hemisphere-west.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/wifi-high",
+    "set": "general",
+    "label": "Wifi high",
+    "category": "network",
+    "file": "general/wifi-high.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/wifi-slash",
+    "set": "general",
+    "label": "Wifi slash",
+    "category": "network",
+    "file": "general/wifi-slash.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/network",
+    "set": "general",
+    "label": "Network",
+    "category": "network",
+    "file": "general/network.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/link",
+    "set": "general",
+    "label": "Link",
+    "category": "network",
+    "file": "general/link.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/link-simple",
+    "set": "general",
+    "label": "Link simple",
+    "category": "network",
+    "file": "general/link-simple.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/plugs",
+    "set": "general",
+    "label": "Plugs",
+    "category": "network",
+    "file": "general/plugs.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/plugs-connected",
+    "set": "general",
+    "label": "Plugs connected",
+    "category": "network",
+    "file": "general/plugs-connected.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/plug",
+    "set": "general",
+    "label": "Plug",
+    "category": "network",
+    "file": "general/plug.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cell-signal-full",
+    "set": "general",
+    "label": "Cell signal full",
+    "category": "network",
+    "file": "general/cell-signal-full.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/broadcast",
+    "set": "general",
+    "label": "Broadcast",
+    "category": "network",
+    "file": "general/broadcast.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-split",
+    "set": "general",
+    "label": "Arrows split",
+    "category": "network",
+    "file": "general/arrows-split.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-merge",
+    "set": "general",
+    "label": "Arrows merge",
+    "category": "network",
+    "file": "general/arrows-merge.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shuffle",
+    "set": "general",
+    "label": "Shuffle",
+    "category": "network",
+    "file": "general/shuffle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/rss",
+    "set": "general",
+    "label": "Rss",
+    "category": "network",
+    "file": "general/rss.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/webhooks-logo",
+    "set": "general",
+    "label": "Webhooks logo",
+    "category": "network",
+    "file": "general/webhooks-logo.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/lock",
+    "set": "general",
+    "label": "Lock",
+    "category": "security",
+    "file": "general/lock.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/lock-open",
+    "set": "general",
+    "label": "Lock open",
+    "category": "security",
+    "file": "general/lock-open.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/lock-key",
+    "set": "general",
+    "label": "Lock key",
+    "category": "security",
+    "file": "general/lock-key.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/key",
+    "set": "general",
+    "label": "Key",
+    "category": "security",
+    "file": "general/key.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shield",
+    "set": "general",
+    "label": "Shield",
+    "category": "security",
+    "file": "general/shield.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shield-check",
+    "set": "general",
+    "label": "Shield check",
+    "category": "security",
+    "file": "general/shield-check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shield-warning",
+    "set": "general",
+    "label": "Shield warning",
+    "category": "security",
+    "file": "general/shield-warning.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shield-star",
+    "set": "general",
+    "label": "Shield star",
+    "category": "security",
+    "file": "general/shield-star.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/fingerprint",
+    "set": "general",
+    "label": "Fingerprint",
+    "category": "security",
+    "file": "general/fingerprint.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/fingerprint-simple",
+    "set": "general",
+    "label": "Fingerprint simple",
+    "category": "security",
+    "file": "general/fingerprint-simple.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/password",
+    "set": "general",
+    "label": "Password",
+    "category": "security",
+    "file": "general/password.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/eye",
+    "set": "general",
+    "label": "Eye",
+    "category": "security",
+    "file": "general/eye.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/eye-slash",
+    "set": "general",
+    "label": "Eye slash",
+    "category": "security",
+    "file": "general/eye-slash.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/detective",
+    "set": "general",
+    "label": "Detective",
+    "category": "security",
+    "file": "general/detective.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bug",
+    "set": "general",
+    "label": "Bug",
+    "category": "security",
+    "file": "general/bug.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bug-beetle",
+    "set": "general",
+    "label": "Bug beetle",
+    "category": "security",
+    "file": "general/bug-beetle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/virus",
+    "set": "general",
+    "label": "Virus",
+    "category": "security",
+    "file": "general/virus.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/prohibit",
+    "set": "general",
+    "label": "Prohibit",
+    "category": "security",
+    "file": "general/prohibit.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/seal-check",
+    "set": "general",
+    "label": "Seal check",
+    "category": "security",
+    "file": "general/seal-check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/warning",
+    "set": "general",
+    "label": "Warning",
+    "category": "security",
+    "file": "general/warning.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/warning-octagon",
+    "set": "general",
+    "label": "Warning octagon",
+    "category": "security",
+    "file": "general/warning-octagon.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/siren",
+    "set": "general",
+    "label": "Siren",
+    "category": "security",
+    "file": "general/siren.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/wall",
+    "set": "general",
+    "label": "Wall",
+    "category": "security",
+    "file": "general/wall.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/envelope",
+    "set": "general",
+    "label": "Envelope",
+    "category": "messaging",
+    "file": "general/envelope.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/envelope-open",
+    "set": "general",
+    "label": "Envelope open",
+    "category": "messaging",
+    "file": "general/envelope-open.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chat",
+    "set": "general",
+    "label": "Chat",
+    "category": "messaging",
+    "file": "general/chat.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chat-circle",
+    "set": "general",
+    "label": "Chat circle",
+    "category": "messaging",
+    "file": "general/chat-circle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chat-text",
+    "set": "general",
+    "label": "Chat text",
+    "category": "messaging",
+    "file": "general/chat-text.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chats",
+    "set": "general",
+    "label": "Chats",
+    "category": "messaging",
+    "file": "general/chats.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bell",
+    "set": "general",
+    "label": "Bell",
+    "category": "messaging",
+    "file": "general/bell.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bell-ringing",
+    "set": "general",
+    "label": "Bell ringing",
+    "category": "messaging",
+    "file": "general/bell-ringing.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/megaphone",
+    "set": "general",
+    "label": "Megaphone",
+    "category": "messaging",
+    "file": "general/megaphone.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/paper-plane-tilt",
+    "set": "general",
+    "label": "Paper plane tilt",
+    "category": "messaging",
+    "file": "general/paper-plane-tilt.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/at",
+    "set": "general",
+    "label": "At",
+    "category": "messaging",
+    "file": "general/at.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/phone",
+    "set": "general",
+    "label": "Phone",
+    "category": "messaging",
+    "file": "general/phone.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/phone-call",
+    "set": "general",
+    "label": "Phone call",
+    "category": "messaging",
+    "file": "general/phone-call.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/tray-arrow-down",
+    "set": "general",
+    "label": "Tray arrow down",
+    "category": "messaging",
+    "file": "general/tray-arrow-down.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/tray-arrow-up",
+    "set": "general",
+    "label": "Tray arrow up",
+    "category": "messaging",
+    "file": "general/tray-arrow-up.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/queue",
+    "set": "general",
+    "label": "Queue",
+    "category": "messaging",
+    "file": "general/queue.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud",
+    "set": "general",
+    "label": "Cloud",
+    "category": "cloud",
+    "file": "general/cloud.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud-arrow-up",
+    "set": "general",
+    "label": "Cloud arrow up",
+    "category": "cloud",
+    "file": "general/cloud-arrow-up.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud-arrow-down",
+    "set": "general",
+    "label": "Cloud arrow down",
+    "category": "cloud",
+    "file": "general/cloud-arrow-down.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud-check",
+    "set": "general",
+    "label": "Cloud check",
+    "category": "cloud",
+    "file": "general/cloud-check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud-slash",
+    "set": "general",
+    "label": "Cloud slash",
+    "category": "cloud",
+    "file": "general/cloud-slash.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cloud-warning",
+    "set": "general",
+    "label": "Cloud warning",
+    "category": "cloud",
+    "file": "general/cloud-warning.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/lightning",
+    "set": "general",
+    "label": "Lightning",
+    "category": "cloud",
+    "file": "general/lightning.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/code",
+    "set": "general",
+    "label": "Code",
+    "category": "code",
+    "file": "general/code.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/code-simple",
+    "set": "general",
+    "label": "Code simple",
+    "category": "code",
+    "file": "general/code-simple.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/code-block",
+    "set": "general",
+    "label": "Code block",
+    "category": "code",
+    "file": "general/code-block.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/terminal",
+    "set": "general",
+    "label": "Terminal",
+    "category": "code",
+    "file": "general/terminal.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/terminal-window",
+    "set": "general",
+    "label": "Terminal window",
+    "category": "code",
+    "file": "general/terminal-window.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/brackets-curly",
+    "set": "general",
+    "label": "Brackets curly",
+    "category": "code",
+    "file": "general/brackets-curly.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/brackets-angle",
+    "set": "general",
+    "label": "Brackets angle",
+    "category": "code",
+    "file": "general/brackets-angle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/command",
+    "set": "general",
+    "label": "Command",
+    "category": "code",
+    "file": "general/command.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/function",
+    "set": "general",
+    "label": "Function",
+    "category": "code",
+    "file": "general/function.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/package",
+    "set": "general",
+    "label": "Package",
+    "category": "code",
+    "file": "general/package.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/cube",
+    "set": "general",
+    "label": "Cube",
+    "category": "code",
+    "file": "general/cube.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/puzzle-piece",
+    "set": "general",
+    "label": "Puzzle piece",
+    "category": "code",
+    "file": "general/puzzle-piece.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/gear",
+    "set": "general",
+    "label": "Gear",
+    "category": "code",
+    "file": "general/gear.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/gear-six",
+    "set": "general",
+    "label": "Gear six",
+    "category": "code",
+    "file": "general/gear-six.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/wrench",
+    "set": "general",
+    "label": "Wrench",
+    "category": "code",
+    "file": "general/wrench.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/hammer",
+    "set": "general",
+    "label": "Hammer",
+    "category": "code",
+    "file": "general/hammer.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/toolbox",
+    "set": "general",
+    "label": "Toolbox",
+    "category": "code",
+    "file": "general/toolbox.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/binary",
+    "set": "general",
+    "label": "Binary",
+    "category": "code",
+    "file": "general/binary.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/git-diff",
+    "set": "general",
+    "label": "Git diff",
+    "category": "code",
+    "file": "general/git-diff.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clock",
+    "set": "general",
+    "label": "Clock",
+    "category": "time",
+    "file": "general/clock.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clock-countdown",
+    "set": "general",
+    "label": "Clock countdown",
+    "category": "time",
+    "file": "general/clock-countdown.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clock-clockwise",
+    "set": "general",
+    "label": "Clock clockwise",
+    "category": "time",
+    "file": "general/clock-clockwise.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/clock-counter-clockwise",
+    "set": "general",
+    "label": "Clock counter clockwise",
+    "category": "time",
+    "file": "general/clock-counter-clockwise.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/timer",
+    "set": "general",
+    "label": "Timer",
+    "category": "time",
+    "file": "general/timer.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/alarm",
+    "set": "general",
+    "label": "Alarm",
+    "category": "time",
+    "file": "general/alarm.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/calendar",
+    "set": "general",
+    "label": "Calendar",
+    "category": "time",
+    "file": "general/calendar.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/calendar-blank",
+    "set": "general",
+    "label": "Calendar blank",
+    "category": "time",
+    "file": "general/calendar-blank.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/calendar-check",
+    "set": "general",
+    "label": "Calendar check",
+    "category": "time",
+    "file": "general/calendar-check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/calendar-plus",
+    "set": "general",
+    "label": "Calendar plus",
+    "category": "time",
+    "file": "general/calendar-plus.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/hourglass",
+    "set": "general",
+    "label": "Hourglass",
+    "category": "time",
+    "file": "general/hourglass.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/currency-dollar",
+    "set": "general",
+    "label": "Currency dollar",
+    "category": "money",
+    "file": "general/currency-dollar.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/currency-eur",
+    "set": "general",
+    "label": "Currency eur",
+    "category": "money",
+    "file": "general/currency-eur.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/coin",
+    "set": "general",
+    "label": "Coin",
+    "category": "money",
+    "file": "general/coin.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/coins",
+    "set": "general",
+    "label": "Coins",
+    "category": "money",
+    "file": "general/coins.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/credit-card",
+    "set": "general",
+    "label": "Credit card",
+    "category": "money",
+    "file": "general/credit-card.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/bank",
+    "set": "general",
+    "label": "Bank",
+    "category": "money",
+    "file": "general/bank.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/money",
+    "set": "general",
+    "label": "Money",
+    "category": "money",
+    "file": "general/money.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/wallet",
+    "set": "general",
+    "label": "Wallet",
+    "category": "money",
+    "file": "general/wallet.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/receipt",
+    "set": "general",
+    "label": "Receipt",
+    "category": "money",
+    "file": "general/receipt.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/hand-coins",
+    "set": "general",
+    "label": "Hand coins",
+    "category": "money",
+    "file": "general/hand-coins.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/percent",
+    "set": "general",
+    "label": "Percent",
+    "category": "money",
+    "file": "general/percent.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/tag",
+    "set": "general",
+    "label": "Tag",
+    "category": "money",
+    "file": "general/tag.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/scales",
+    "set": "general",
+    "label": "Scales",
+    "category": "money",
+    "file": "general/scales.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/chart-line-up",
+    "set": "general",
+    "label": "Chart line up",
+    "category": "money",
+    "file": "general/chart-line-up.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/trend-up",
+    "set": "general",
+    "label": "Trend up",
+    "category": "money",
+    "file": "general/trend-up.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/trend-down",
+    "set": "general",
+    "label": "Trend down",
+    "category": "money",
+    "file": "general/trend-down.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shopping-cart",
+    "set": "general",
+    "label": "Shopping cart",
+    "category": "commerce",
+    "file": "general/shopping-cart.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shopping-bag",
+    "set": "general",
+    "label": "Shopping bag",
+    "category": "commerce",
+    "file": "general/shopping-bag.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/shopping-cart-simple",
+    "set": "general",
+    "label": "Shopping cart simple",
+    "category": "commerce",
+    "file": "general/shopping-cart-simple.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/storefront",
+    "set": "general",
+    "label": "Storefront",
+    "category": "commerce",
+    "file": "general/storefront.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/truck",
+    "set": "general",
+    "label": "Truck",
+    "category": "commerce",
+    "file": "general/truck.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/barcode",
+    "set": "general",
+    "label": "Barcode",
+    "category": "commerce",
+    "file": "general/barcode.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/warehouse",
+    "set": "general",
+    "label": "Warehouse",
+    "category": "commerce",
+    "file": "general/warehouse.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/factory",
+    "set": "general",
+    "label": "Factory",
+    "category": "commerce",
+    "file": "general/factory.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/buildings",
+    "set": "general",
+    "label": "Buildings",
+    "category": "commerce",
+    "file": "general/buildings.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/building",
+    "set": "general",
+    "label": "Building",
+    "category": "commerce",
+    "file": "general/building.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/building-office",
+    "set": "general",
+    "label": "Building office",
+    "category": "commerce",
+    "file": "general/building-office.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/check",
+    "set": "general",
+    "label": "Check",
+    "category": "status",
+    "file": "general/check.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/check-circle",
+    "set": "general",
+    "label": "Check circle",
+    "category": "status",
+    "file": "general/check-circle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/x",
+    "set": "general",
+    "label": "X",
+    "category": "status",
+    "file": "general/x.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/x-circle",
+    "set": "general",
+    "label": "X circle",
+    "category": "status",
+    "file": "general/x-circle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/warning-circle",
+    "set": "general",
+    "label": "Warning circle",
+    "category": "status",
+    "file": "general/warning-circle.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/info",
+    "set": "general",
+    "label": "Info",
+    "category": "status",
+    "file": "general/info.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/question",
+    "set": "general",
+    "label": "Question",
+    "category": "status",
+    "file": "general/question.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/seal-warning",
+    "set": "general",
+    "label": "Seal warning",
+    "category": "status",
+    "file": "general/seal-warning.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/circle-notch",
+    "set": "general",
+    "label": "Circle notch",
+    "category": "status",
+    "file": "general/circle-notch.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/spinner",
+    "set": "general",
+    "label": "Spinner",
+    "category": "status",
+    "file": "general/spinner.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/flag",
+    "set": "general",
+    "label": "Flag",
+    "category": "status",
+    "file": "general/flag.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/flag-banner",
+    "set": "general",
+    "label": "Flag banner",
+    "category": "status",
+    "file": "general/flag-banner.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/lightbulb",
+    "set": "general",
+    "label": "Lightbulb",
+    "category": "status",
+    "file": "general/lightbulb.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/target",
+    "set": "general",
+    "label": "Target",
+    "category": "status",
+    "file": "general/target.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/pulse",
+    "set": "general",
+    "label": "Pulse",
+    "category": "status",
+    "file": "general/pulse.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/gauge",
+    "set": "general",
+    "label": "Gauge",
+    "category": "status",
+    "file": "general/gauge.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-right",
+    "set": "general",
+    "label": "Arrow right",
+    "category": "arrows",
+    "file": "general/arrow-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-left",
+    "set": "general",
+    "label": "Arrow left",
+    "category": "arrows",
+    "file": "general/arrow-left.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-up",
+    "set": "general",
+    "label": "Arrow up",
+    "category": "arrows",
+    "file": "general/arrow-up.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-down",
+    "set": "general",
+    "label": "Arrow down",
+    "category": "arrows",
+    "file": "general/arrow-down.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-up-right",
+    "set": "general",
+    "label": "Arrow up right",
+    "category": "arrows",
+    "file": "general/arrow-up-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-down-right",
+    "set": "general",
+    "label": "Arrow down right",
+    "category": "arrows",
+    "file": "general/arrow-down-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-clockwise",
+    "set": "general",
+    "label": "Arrows clockwise",
+    "category": "arrows",
+    "file": "general/arrows-clockwise.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-counter-clockwise",
+    "set": "general",
+    "label": "Arrows counter clockwise",
+    "category": "arrows",
+    "file": "general/arrows-counter-clockwise.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-u-up-left",
+    "set": "general",
+    "label": "Arrow u up left",
+    "category": "arrows",
+    "file": "general/arrow-u-up-left.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-bend-up-right",
+    "set": "general",
+    "label": "Arrow bend up right",
+    "category": "arrows",
+    "file": "general/arrow-bend-up-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-left-right",
+    "set": "general",
+    "label": "Arrows left right",
+    "category": "arrows",
+    "file": "general/arrows-left-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-in",
+    "set": "general",
+    "label": "Arrows in",
+    "category": "arrows",
+    "file": "general/arrows-in.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrows-out",
+    "set": "general",
+    "label": "Arrows out",
+    "category": "arrows",
+    "file": "general/arrows-out.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/caret-right",
+    "set": "general",
+    "label": "Caret right",
+    "category": "arrows",
+    "file": "general/caret-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/caret-down",
+    "set": "general",
+    "label": "Caret down",
+    "category": "arrows",
+    "file": "general/caret-down.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-square-out",
+    "set": "general",
+    "label": "Arrow square out",
+    "category": "arrows",
+    "file": "general/arrow-square-out.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/arrow-line-right",
+    "set": "general",
+    "label": "Arrow line right",
+    "category": "arrows",
+    "file": "general/arrow-line-right.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/repeat",
+    "set": "general",
+    "label": "Repeat",
+    "category": "arrows",
+    "file": "general/repeat.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/swap",
+    "set": "general",
+    "label": "Swap",
+    "category": "arrows",
+    "file": "general/swap.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/download-simple",
+    "set": "general",
+    "label": "Download simple",
+    "category": "arrows",
+    "file": "general/download-simple.svg",
+    "color": "#475569"
+  },
+  {
+    "id": "general/upload-simple",
+    "set": "general",
+    "label": "Upload simple",
+    "category": "arrows",
+    "file": "general/upload-simple.svg",
+    "color": "#475569"
   }
 ]

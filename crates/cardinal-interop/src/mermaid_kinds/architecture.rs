@@ -39,6 +39,7 @@ fn bundled(icon: &str) -> Option<String> {
         }
         ("logos", None) => Some(format!("brands/{}", name.replace('-', ""))),
         ("simple-icons", _) => Some(format!("brands/{name}")),
+        ("ph", _) => Some(format!("general/{name}")),
         _ => None,
     }
 }
@@ -55,6 +56,7 @@ fn iconify(service: &str) -> Option<String> {
             ))
         }
         "brands" => Some(format!("logos:{name}")),
+        "general" => Some(format!("ph:{name}")),
         _ => None,
     }
 }
@@ -345,4 +347,15 @@ pub(super) fn write(diagram: &Diagram, keyword: &str) -> String {
         out.push_str(&format!("    {statement}\n"));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phosphor_iconify_name_binds_the_general_icon_and_back() {
+        assert_eq!(bundled("ph:folder").as_deref(), Some("general/folder"));
+        assert_eq!(iconify("general/folder").as_deref(), Some("ph:folder"));
+    }
 }

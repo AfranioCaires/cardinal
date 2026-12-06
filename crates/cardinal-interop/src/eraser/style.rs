@@ -69,10 +69,36 @@ const ALIASES: &[(&str, &str)] = &[
     ("azure-virtual-machines", "azure/virtual-machine"),
     ("azure-function-apps", "azure/functions"),
     ("azure-sql-database", "azure/sql-database"),
+    ("k8s-deploy", "k8s/deployment"),
+    ("k8s-rs", "k8s/replica-set"),
+    ("k8s-sts", "k8s/stateful-set"),
+    ("k8s-ds", "k8s/daemon-set"),
+    ("k8s-cronjob", "k8s/cron-job"),
+    ("k8s-hpa", "k8s/horizontal-pod-autoscaler"),
+    ("k8s-svc", "k8s/service"),
+    ("k8s-ing", "k8s/ingress"),
+    ("k8s-cm", "k8s/config-map"),
+    ("k8s-configmap", "k8s/config-map"),
+    ("k8s-ns", "k8s/namespace"),
+    ("k8s-pv", "k8s/persistent-volume"),
+    ("k8s-pvc", "k8s/persistent-volume-claim"),
+    ("k8s-sa", "k8s/service-account"),
+    ("email", "general/envelope"),
+    ("mail", "general/envelope"),
+    ("message", "general/chat-text"),
+    ("document", "general/file-text"),
+    ("notification", "general/bell"),
+    ("storage", "general/hard-drives"),
+    ("money", "general/currency-dollar"),
 ];
 
 /// Icon name prefixes and the bundled set each names.
-const PACKS: &[(&str, &str)] = &[("aws-", "aws"), ("gcp-", "gcp"), ("azure-", "azure")];
+const PACKS: &[(&str, &str)] = &[
+    ("aws-", "aws"),
+    ("gcp-", "gcp"),
+    ("azure-", "azure"),
+    ("k8s-", "k8s"),
+];
 
 /// The bundled service icon an Eraser icon name stands for, such as `aws/ec2` for `aws-ec2`; `None` when no
 /// bundled icon draws it.
@@ -86,6 +112,10 @@ pub(super) fn service(icon: &str) -> Option<String> {
         icon.strip_prefix(prefix)
             .map(|name| format!("{pack}/{name}"))
     });
+    let general = || {
+        let id = format!("general/{icon}");
+        (!GENERAL.iter().any(|(name, _)| *name == icon) && set.contains(&id)).then_some(id)
+    };
     let brand = || {
         [icon.to_string(), icon.replace('-', "")]
             .into_iter()
@@ -96,6 +126,7 @@ pub(super) fn service(icon: &str) -> Option<String> {
         .or(packed)
         .filter(|id| set.contains(id))
         .or_else(brand)
+        .or_else(general)
 }
 
 /// The Eraser icon name of a bundled service icon, the inverse of [`service`].
@@ -106,6 +137,10 @@ pub(super) fn icon_name(service: &str) -> Option<String> {
     let (set, name) = service.split_once('/')?;
     if set == "brands" {
         return Some(name.to_string());
+    }
+    if set == "general" {
+        return Some(name.to_string())
+            .filter(|name| !GENERAL.iter().any(|(known, _)| known == name));
     }
     PACKS
         .iter()
@@ -165,5 +200,47 @@ mod tests {
         assert_eq!(blue.map(color_name).as_deref(), Some("blue"));
         assert_eq!(color("#123456").map(color_name).as_deref(), Some("#123456"));
         assert_eq!(color("teal-ish"), None);
+    }
+
+    #[test]
+    fn a_kubernetes_icon_name_binds_to_the_k8s_pod_icon() {
+        assert_eq!(service("k8s-pod").as_deref(), Some("k8s/pod"));
+        assert_eq!(service("k8s-svc").as_deref(), Some("k8s/service"));
+        assert_eq!(icon_name("k8s/pod").as_deref(), Some("k8s-pod"));
+    }
+
+    #[test]
+    fn the_kubernetes_logo_binds_to_its_brand_icon() {
+        assert_eq!(service("kubernetes").as_deref(), Some("brands/kubernetes"));
+    }
+
+    #[test]
+    fn a_phosphor_icon_name_resolves_to_a_general_icon() {
+        assert_eq!(service("folder").as_deref(), Some("general/folder"));
+        assert_eq!(service("email").as_deref(), Some("general/envelope"));
+        assert_eq!(icon_name("general/folder").as_deref(), Some("folder"));
+    }
+
+    #[test]
+    fn names_that_draw_a_system_design_shape_keep_it_over_a_general_icon() {
+        for (name, _) in GENERAL {
+            assert_eq!(service(name), None, "{name}");
+        }
+        assert_eq!(icon_name("general/user"), None);
+    }
+
+    #[test]
+    fn manifest_ids_are_unique_and_every_file_exists() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal/assets/icons");
+        let text = std::fs::read_to_string(root.join("manifest.json")).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
+        let mut ids = HashSet::new();
+        for entry in &entries {
+            let id = entry["id"].as_str().unwrap();
+            assert!(ids.insert(id), "duplicate id {id}");
+            let file = entry["file"].as_str().unwrap();
+            assert!(root.join(file).is_file(), "missing file {file}");
+        }
     }
 }

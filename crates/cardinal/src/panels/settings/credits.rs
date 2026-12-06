@@ -63,7 +63,7 @@ const FONTS: [Credit; 5] = [
     ),
 ];
 
-const ICONS: [Credit; 4] = [
+const ICONS: [Credit; 6] = [
     credit(
         "Kubai Icons",
         "MIT",
@@ -71,6 +71,18 @@ const ICONS: [Credit; 4] = [
         Some(include_str!("../../../assets/ui-icons/LICENSE.txt")),
     ),
     credit("Simple Icons", "CC0 1.0", "simpleicons.org", None),
+    credit(
+        "Phosphor Icons",
+        "MIT",
+        "github.com/phosphor-icons/core",
+        None,
+    ),
+    credit(
+        "Kubernetes Icons (The Kubernetes Authors)",
+        "CC BY 4.0",
+        "github.com/kubernetes/community/tree/main/icons",
+        None,
+    ),
     credit(
         "AWS Architecture Icons",
         "AWS",
