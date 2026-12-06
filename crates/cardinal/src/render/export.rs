@@ -363,9 +363,53 @@ pub(crate) fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
             db.load_font_data(super::HAND_FONT_DATA.to_vec());
             db.load_font_data(super::SANS_FONT_DATA.to_vec());
             db.load_font_data(super::CODE_FONT_DATA.to_vec());
+            keep_in_memory(&mut db, &RESIDENT_FAMILIES);
             std::sync::Arc::new(db)
         })
         .clone()
+}
+
+/// The families every drawing names: the app's own fonts and the `Arial` fallback written after each chosen family.
+const RESIDENT_FAMILIES: [&str; 4] = [
+    cardinal_core::Font::SANS_FAMILY,
+    cardinal_core::Font::CODE_FAMILY,
+    cardinal_core::Font::HAND_FAMILY,
+    "Arial",
+];
+
+/// Reads the font files that hold a face of one of `families` into memory, in place of their faces backed by the file.
+// `usvg` opens a file-backed face's file again for every text run: a page with a 300-table diagram took 4.7 s to
+// parse, and 0.13 s with these few files held in memory.
+fn keep_in_memory(db: &mut resvg::usvg::fontdb::Database, families: &[&str]) {
+    use resvg::usvg::fontdb::Source;
+    let mut paths: Vec<std::path::PathBuf> = Vec::new();
+    for face in db.faces() {
+        let Source::File(path) = &face.source else {
+            continue;
+        };
+        let named = face
+            .families
+            .iter()
+            .any(|(name, _)| families.contains(&name.as_str()));
+        if named && !paths.contains(path) {
+            paths.push(path.clone());
+        }
+    }
+    for path in paths {
+        // A file that cannot be read now stays backed by the file, which still draws, only slower.
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
+        let backed: Vec<_> = db
+            .faces()
+            .filter(|face| matches!(&face.source, Source::File(file) if *file == path))
+            .map(|face| face.id)
+            .collect();
+        for id in backed {
+            db.remove_face(id);
+        }
+        db.load_font_source(Source::Binary(std::sync::Arc::new(data)));
+    }
 }
 
 /// Renders the part of `diagram` that `image_options` selects to PNG bytes at `scale` times its size in diagram units (1.0 is one pixel per unit).
@@ -426,4 +470,46 @@ pub fn png_size(diagram: &Diagram, image_options: &ImageOptions, scale: f32) -> 
         (bounds.w.ceil() * scale).ceil() as u32,
         (bounds.h.ceil() * scale).ceil() as u32,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use resvg::usvg::fontdb::{Database, Source};
+
+    #[test]
+    fn faces_of_the_named_families_move_from_their_file_into_memory() {
+        let dir = std::env::temp_dir().join(format!("cardinal-fonts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Inter-Regular.ttf");
+        std::fs::write(&path, super::super::SANS_FONT_DATA).unwrap();
+        let mut db = Database::new();
+        db.load_font_file(&path).unwrap();
+        db.load_font_data(super::super::CODE_FONT_DATA.to_vec());
+        let before = db.len();
+
+        super::keep_in_memory(&mut db, &[cardinal_core::Font::SANS_FAMILY]);
+
+        assert_eq!(db.len(), before);
+        assert!(db
+            .faces()
+            .all(|face| matches!(face.source, Source::Binary(_))));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn faces_of_other_families_stay_backed_by_their_file() {
+        let dir = std::env::temp_dir().join(format!("cardinal-fonts-other-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("FiraMono-Medium.ttf");
+        std::fs::write(&path, super::super::CODE_FONT_DATA).unwrap();
+        let mut db = Database::new();
+        db.load_font_file(&path).unwrap();
+
+        super::keep_in_memory(&mut db, &[cardinal_core::Font::SANS_FAMILY]);
+
+        assert!(db
+            .faces()
+            .all(|face| matches!(face.source, Source::File(_))));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
