@@ -66,6 +66,14 @@ struct Parked {
     needs_fit: bool,
 }
 
+/// What is left to say about a model once it is removed from the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedModel {
+    pub name: String,
+    /// The time of day it was removed, as `HH:MM`.
+    pub at: String,
+}
+
 /// An open document. See the [module docs](self) for how the active model is held.
 pub struct Document {
     /// Unique within the running app; names the autosave files.
@@ -103,6 +111,9 @@ pub struct Document {
     pub rev: u64,
     /// Value of `rev` when the autosave last ran; differing values mean an autosave is due.
     pub autosaved_rev: u64,
+    /// The name and the time of day of each model removed in this session, which a paper's block that showed it
+    /// tells.
+    pub removed_models: HashMap<ModelId, RemovedModel>,
     /// How `path` on disk relates to what the document shows; drives reloading when another program rewrites it.
     pub disk: DiskWatch,
     /// Debounce of the writes of edits to `path`.
@@ -164,6 +175,7 @@ impl Document {
             last_edit: None,
             rev: 0,
             autosaved_rev: 0,
+            removed_models: HashMap::new(),
             disk: DiskWatch::default(),
             write_back: WriteBack::default(),
             conflicts: None,
@@ -767,6 +779,15 @@ impl Document {
             if let Some(model_id) = other {
                 self.switch_model(&model_id);
             }
+        }
+        if let Some(model) = self.project.models.iter().find(|m| m.id == *id) {
+            self.removed_models.insert(
+                id.clone(),
+                RemovedModel {
+                    name: model.diagram.name.clone(),
+                    at: chrono::Local::now().format("%H:%M").to_string(),
+                },
+            );
         }
         self.project.remove_model(id);
         self.parked.remove(id);

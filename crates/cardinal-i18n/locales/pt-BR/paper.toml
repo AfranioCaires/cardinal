@@ -236,3 +236,9 @@ summary = "Resumo"
 logo = "Logo"
 page = "Página"
 of = "de"
+
+[orphan]
+title = "O diagrama “{name}” foi excluído"
+title_unnamed = "O diagrama foi excluído"
+when = "Excluído do projeto hoje às {at}"
+choose = "Escolher outro diagrama"

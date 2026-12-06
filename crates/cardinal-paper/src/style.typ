@@ -80,9 +80,9 @@
 
 #let divider() = block(above: 14pt, below: 14pt, line(length: 100%, stroke: hairline + rule))
 
-#let placeholder(label) = block(
+#let placeholder(label, height: 72pt) = block(
   width: 100%,
-  height: 72pt,
+  height: height,
   stroke: (paint: rule, thickness: hairline, dash: "dashed"),
   align(center + horizon, text(font: mono-font, size: small-size, fill: muted, upper(label))),
 )

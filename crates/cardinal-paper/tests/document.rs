@@ -138,7 +138,7 @@ fn a_removed_diagram_shows_a_placeholder_and_takes_no_number() {
     let markup = markup(paper, &project);
     assert!(markup
         .source
-        .contains("#placeholder(\"Diagrama removido\")"));
+        .contains("#placeholder(\"Diagrama removido\", height: 150pt)"));
     assert!(markup.source.contains("Diagrama 1 — Containers"));
     assert!(compile(&markup, TODAY).is_ok());
 }

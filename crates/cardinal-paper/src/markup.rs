@@ -20,6 +20,9 @@ use crate::{dither, Aesthetic, Look};
 const SECTION_LABEL: &str = "sec-";
 const FIGURE_LABEL: &str = "fig-";
 
+/// The height in points a removed diagram keeps, so that the editor can draw its card there.
+const REMOVED_DIAGRAM_HEIGHT: u32 = 150;
+
 /// Typst source plus the files it reads (images and diagrams), by path.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Markup {
@@ -380,7 +383,10 @@ impl<'a> Writer<'a> {
             return format!("#placeholder({})", string(&self.labels.empty_diagram));
         }
         let Linked::Found(found) = linked(self.project, model) else {
-            return format!("#placeholder({})", string(&self.labels.missing_diagram));
+            return format!(
+                "#placeholder({}, height: {REMOVED_DIAGRAM_HEIGHT}pt)",
+                string(&self.labels.missing_diagram)
+            );
         };
         let label = format!("<{FIGURE_LABEL}{}>", block.id.0);
         let Some(svg) = (self.diagram_svg)(model, crop) else {

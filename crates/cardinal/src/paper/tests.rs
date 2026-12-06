@@ -420,3 +420,42 @@ fn the_look_thumbnails_draw_the_documents_own_labels_and_its_first_text_blocks()
     assert_eq!(sample.props.code, "INC-1");
     assert_eq!(sample.blocks.len(), 2, "the diagram is left out");
 }
+
+#[gpui::test]
+fn a_removed_diagram_block_gets_a_card_that_names_the_diagram_until_another_is_chosen(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let (mut project, model) = project_with(|model| {
+        vec![
+            BlockKind::Diagram {
+                model: model.clone(),
+                width: 1.0,
+                crop: DiagramCrop::Whole,
+            },
+            BlockKind::Diagram {
+                model: ModelId::default(),
+                width: 1.0,
+                crop: DiagramCrop::Whole,
+            },
+        ]
+    });
+    let other = project.add_model(Diagram::new(DiagramKind::C4, "Outro"));
+    open_project(cx, &workspace, project);
+    let orphans = |cx: &mut VisualTestContext, workspace: &Entity<Workspace>| {
+        workspace.read_with(cx, |this, _| this.orphan_blocks())
+    };
+    assert!(orphans(cx, &workspace).is_empty());
+    workspace.update(cx, |this, _| this.doc_mut().unwrap().remove_model(&model));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.open_paper(&ModelId("m1".into()), cx)));
+    settle(cx);
+    let found = orphans(cx, &workspace);
+    assert_eq!(found.len(), 1, "a block linked to nothing is not an orphan");
+    let (block, removed) = &found[0];
+    assert_eq!(*block, BlockId(1));
+    assert_eq!(removed.as_ref().map(|r| r.name.as_str()), Some("Banco"));
+    assert_eq!(removed.as_ref().map(|r| r.at.len()), Some(5));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.set_block_model(BlockId(1), other, cx)));
+    settle(cx);
+    assert!(orphans(cx, &workspace).is_empty());
+}

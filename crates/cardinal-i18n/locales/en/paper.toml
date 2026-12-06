@@ -236,3 +236,9 @@ summary = "Abstract"
 logo = "Logo"
 page = "Page"
 of = "of"
+
+[orphan]
+title = "The diagram “{name}” was removed"
+title_unnamed = "The diagram was removed"
+when = "Removed from the project today at {at}"
+choose = "Choose another diagram"

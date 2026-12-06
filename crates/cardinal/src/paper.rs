@@ -13,6 +13,7 @@ mod editor;
 mod insert;
 pub(crate) mod layout;
 mod links;
+mod orphan;
 mod pdf;
 pub(crate) use pdf::PaperFormat;
 mod props;
@@ -608,6 +609,7 @@ impl Workspace {
             .then(|| selected.and_then(|b| layout.page_of(b)))
             .flatten();
         let pins = self.paper_pins();
+        let orphans = self.orphan_blocks();
         let flash = self.paper.flash;
         let diagram_selected = self
             .selected_block()
@@ -741,6 +743,18 @@ impl Workspace {
             if let Some(block) = editing {
                 if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
                     sheet = sheet.children(self.render_block_editor(&rect, scale, tokens, cx));
+                }
+            }
+            for (block, removed) in &orphans {
+                if let Some(rect) = layout.block_rect(*block).filter(|r| r.page == index) {
+                    sheet = sheet.child(self.render_orphan_card(
+                        *block,
+                        removed.as_ref(),
+                        &rect,
+                        scale,
+                        tokens,
+                        cx,
+                    ));
                 }
             }
             for (number, block) in pins.iter() {
