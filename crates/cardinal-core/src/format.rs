@@ -94,7 +94,11 @@ pub fn read(text: &str) -> Result<Project, FormatError> {
                 .map(Value::take)
                 .ok_or_else(|| FormatError::Corrupt(tr!("core.format.missing_project").into()))?;
             let models = project.get_mut("models").and_then(Value::as_array_mut);
-            for diagram in models.into_iter().flatten().filter_map(|m| m.get_mut("diagram")) {
+            for diagram in models
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.get_mut("diagram"))
+            {
                 join_layout(diagram)?;
             }
             for key in ["links", "snapshots"] {
@@ -323,6 +327,65 @@ mod tests {
         assert!(text.contains("\"version\": 3"));
         assert!(text.contains("\"type\": \"diagram\""));
         assert_eq!(read(&text).unwrap(), project);
+    }
+
+    #[test]
+    fn round_trip_through_the_cardinal_format_keeps_a_presentation() {
+        use crate::geom::Rect;
+        use crate::model::{ElementId, LayerId, RichText};
+        use crate::paper::BlockKind;
+        use crate::presentation::{
+            edit, Aspect, DiagramCrop, RevealStep, SlideDiagram, SlideLayout, Transition,
+        };
+        let mut project = Project::single(sample());
+        let model = project.models[0].id.clone();
+        let id = project.add_presentation("Emitir NF-e");
+        let presentation = project.presentation_mut(&id).unwrap();
+        presentation.props.aspect = Aspect::Standard;
+        presentation.props.aesthetic = "especime".into();
+        let slide = edit::add_slide(presentation, 0, SlideLayout::TwoColumns);
+        let slide = presentation.slide_mut(slide).unwrap();
+        slide.title = RichText::new("Containers");
+        slide.push(BlockKind::ListItem {
+            ordered: false,
+            level: 0,
+            text: RichText::new("Núcleo"),
+        });
+        slide.diagram = Some(SlideDiagram {
+            model,
+            crop: DiagramCrop::Area(Rect::new(10.0, 20.0, 300.0, 200.0)),
+        });
+        slide.steps.push(RevealStep {
+            name: "Núcleo".into(),
+            layers: vec![LayerId(1)],
+            elements: vec![ElementId(2)],
+        });
+        slide.notes = "Começar pelo núcleo.".into();
+        slide.duration = 90;
+        slide.transition = Transition::Cut;
+        edit::add_slide(presentation, 1, SlideLayout::Blank);
+
+        let text = write(&project).unwrap();
+        assert!(text.contains("\"presentations\""));
+        assert_eq!(read(&text).unwrap(), project);
+    }
+
+    #[test]
+    fn a_slide_written_with_only_its_id_reads_with_defaults() {
+        let mut project = Project::single(sample());
+        let id = project.add_presentation("Slides");
+        let text = write(&project)
+            .unwrap()
+            .replace("\"slides\": []", "\"slides\": [ { \"id\": 1 } ]");
+        let read_back = read(&text).unwrap();
+        let slide = &read_back.presentation(&id).unwrap().slides[0];
+        assert_eq!(
+            slide,
+            &crate::presentation::Slide::new(
+                crate::presentation::SlideId(1),
+                crate::presentation::SlideLayout::TitleText
+            )
+        );
     }
 
     #[test]

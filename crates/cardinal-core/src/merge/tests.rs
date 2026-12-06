@@ -433,3 +433,30 @@ fn comments_on_a_paper_survive_the_merge() {
     assert_eq!(outcome.merged.comments.len(), 1);
     assert_eq!(outcome.merged.paper(&id).unwrap().name, "renamed");
 }
+
+#[test]
+fn a_presentation_added_on_one_side_and_commented_survives_the_merge() {
+    use crate::presentation::{edit, SlideLayout};
+    let base = base_project();
+    let mut theirs = base.clone();
+    let id = theirs.add_presentation("Slides");
+    let presentation = theirs.presentation_mut(&id).unwrap();
+    edit::add_slide(presentation, 0, SlideLayout::Title);
+    theirs.comments.push(crate::project::Comment {
+        id: 1,
+        model: id.clone(),
+        element: None,
+        block: None,
+        author: String::new(),
+        text: "revisar".into(),
+        created: String::new(),
+        resolved: false,
+        reply_to: None,
+        at: None,
+    });
+
+    let outcome = merge3(&base, &base, &theirs);
+    assert!(outcome.conflicts.is_empty(), "{:?}", outcome.conflicts);
+    assert_eq!(outcome.merged.presentation(&id).unwrap().slides.len(), 1);
+    assert_eq!(outcome.merged.comments.len(), 1);
+}

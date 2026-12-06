@@ -60,6 +60,8 @@ pub mod network;
 pub mod palette;
 /// Documents: blocks of text, images, tables and linked diagrams, and the edits on them.
 pub mod paper;
+/// Presentations: slides with text blocks and live diagrams, where each goes on the page, and the presenter's walk.
+pub mod presentation;
 pub mod project;
 pub mod route;
 /// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.

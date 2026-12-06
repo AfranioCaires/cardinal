@@ -1,0 +1,10 @@
+[layout]
+title = "Título"
+title_text = "Título y texto"
+diagram_title = "Diagrama y título"
+two_columns = "Dos columnas"
+blank = "En blanco"
+
+[transition]
+smooth = "Suave"
+cut = "Corte"

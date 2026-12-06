@@ -14,6 +14,7 @@ use crate::convert::DecisionKey;
 use crate::geom::Rect;
 use crate::model::{Diagram, ElementId};
 use crate::paper::{BlockId, Paper};
+use crate::presentation::Presentation;
 
 /// Identifier of a model inside a project, generated as `m1`, `m2`, ...
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -118,6 +119,9 @@ pub struct Project {
     /// Documents, sharing the model id space.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub papers: Vec<Paper>,
+    /// Slide decks, sharing the model id space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presentations: Vec<Presentation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<ModelLink>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -137,6 +141,7 @@ impl Project {
             notes: String::new(),
             models: Vec::new(),
             papers: Vec::new(),
+            presentations: Vec::new(),
             links: Vec::new(),
             comments: Vec::new(),
             snapshots: Vec::new(),
@@ -152,13 +157,14 @@ impl Project {
         project
     }
 
-    /// Next free `m<N>` id, one above the highest in use by a model or a paper.
+    /// Next free `m<N>` id, one above the highest in use by a model, a paper or a presentation.
     pub fn next_model_id(&self) -> ModelId {
         let highest = self
             .models
             .iter()
             .map(|m| &m.id)
             .chain(self.papers.iter().map(|p| &p.id))
+            .chain(self.presentations.iter().map(|p| &p.id))
             .filter_map(|id| id.0.strip_prefix('m')?.parse::<u32>().ok())
             .max()
             .unwrap_or(0);

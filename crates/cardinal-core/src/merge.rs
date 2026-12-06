@@ -7,7 +7,7 @@
 //! The merge works on the serialized form (`serde_json::Value`), so a new field of the model is merged without
 //! touching this module. The rules:
 //!
-//! - **Identity.** Models and papers match by [`ModelId`], elements by [`ElementId`], layers, views, blocks, comments
+//! - **Identity.** Models, papers and presentations match by [`ModelId`], elements by [`ElementId`], layers, views, blocks, comments
 //!   and snapshots by their `id`, links by the pair (`from`, `to`).
 //! - **One side changed** a value: that side wins. **Both changed it to the same value:** no conflict.
 //! - **Both changed the same field to different values:** a conflict; the provisional value is mine.
@@ -71,8 +71,8 @@ pub enum Place {
     /// Name, notes, kind or settings of a diagram.
     Diagram,
     Element(ElementId),
-    /// An item of a list that is not elements: `layers`, `views`, `papers`, `blocks`, `links`, `comments` or
-    /// `snapshots`.
+    /// An item of a list that is not elements: `layers`, `views`, `papers`, `presentations`, `blocks`, `links`,
+    /// `comments` or `snapshots`.
     Item(&'static str),
 }
 
@@ -219,7 +219,14 @@ fn array(value: Option<&Value>) -> &[Value] {
 }
 
 fn merge_project(ctx: &mut Ctx, base: &Value, mine: &Value, theirs: &Value) -> Value {
-    let lists = ["models", "papers", "links", "comments", "snapshots"];
+    let lists = [
+        "models",
+        "papers",
+        "presentations",
+        "links",
+        "comments",
+        "snapshots",
+    ];
     let mut fields = Vec::new();
     let mut out = merge_objects(
         ctx.prefer,
@@ -259,13 +266,28 @@ fn merge_project(ctx: &mut Ctx, base: &Value, mine: &Value, theirs: &Value) -> V
         None,
         &mut merge_paper,
     );
+    let presentations = merge_list(
+        ctx,
+        &|_| Place::Item("presentations"),
+        (
+            array(base.get("presentations")),
+            array(mine.get("presentations")),
+            array(theirs.get("presentations")),
+        ),
+        &|v| text_key(v, "id"),
+        None,
+        &mut |ctx, _, b, m, t| merge_plain(ctx, Place::Item("presentations"), b, m, t),
+    );
     let model_ids: HashSet<String> = models
         .iter()
         .chain(&papers)
+        .chain(&presentations)
         .map(|m| text_key(m, "id"))
         .collect();
-    if !papers.is_empty() {
-        out.insert("papers".to_string(), Value::Array(papers));
+    for (name, items) in [("papers", papers), ("presentations", presentations)] {
+        if !items.is_empty() {
+            out.insert(name.to_string(), Value::Array(items));
+        }
     }
 
     for (name, key) in [
