@@ -17,4 +17,5 @@ pub mod rail;
 pub mod start;
 pub mod status;
 pub mod titlebar;
+pub mod toast;
 pub mod views;

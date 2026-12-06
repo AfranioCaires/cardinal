@@ -9,6 +9,7 @@ use gpui::{
 use gpui_component::input::Editor;
 use gpui_component::Sizable;
 
+use crate::panels::text_sync::TextLanguage;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
@@ -28,13 +29,14 @@ impl Workspace {
         if !force && (current || (same_doc && typing)) {
             return;
         }
-        let mermaid = self.panes.dsl_mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
-        let text = match doc.diagram.kind {
-            cardinal_core::DiagramKind::Document => {
+        let language = self.text_language(doc.diagram.kind);
+        let text = match (doc.diagram.kind, language) {
+            (cardinal_core::DiagramKind::Document, _) => {
                 cardinal_interop::nosql::json_schema(&doc.diagram)
             }
-            _ if mermaid => cardinal_interop::mermaid(&doc.diagram),
-            _ => cardinal_interop::dsl::print(&doc.diagram),
+            (_, TextLanguage::Eraser) => cardinal_interop::eraser(&doc.diagram),
+            (_, TextLanguage::Mermaid) => cardinal_interop::mermaid(&doc.diagram),
+            (_, TextLanguage::Model) => cardinal_interop::dsl::print(&doc.diagram),
         };
         self.panes.dsl_text = text.clone();
         self.panes
@@ -47,16 +49,20 @@ impl Workspace {
 
     fn apply_dsl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.panes.dsl_input.read(cx).value().to_string();
-        let mermaid = self.panes.dsl_mermaid;
+        let Some(kind) = self.doc().map(|doc| doc.diagram.kind) else {
+            return;
+        };
+        let language = self.text_language(kind);
         let Some(doc) = self.doc_mut() else { return };
-        if !super::text_sync::writable(doc.diagram.kind) {
+        if language != TextLanguage::Eraser && !super::text_sync::writable(kind) {
             return;
         }
-        let mermaid = mermaid || super::text_sync::mermaid_only(doc.diagram.kind);
-        let res = if mermaid {
-            cardinal_interop::apply_mermaid(&text, &doc.diagram)
-        } else {
-            cardinal_interop::dsl::apply(&text, &doc.diagram)
+        let res = match language {
+            TextLanguage::Eraser => {
+                cardinal_interop::apply_eraser(&text, &doc.diagram).map(|read| read.diagram)
+            }
+            TextLanguage::Mermaid => cardinal_interop::apply_mermaid(&text, &doc.diagram),
+            TextLanguage::Model => cardinal_interop::dsl::apply(&text, &doc.diagram),
         };
         match res {
             Ok(new) => {
@@ -86,9 +92,10 @@ impl Workspace {
         let kind = self
             .doc()
             .map_or(cardinal_core::DiagramKind::Conceptual, |d| d.diagram.kind);
-        let only_mermaid = super::text_sync::mermaid_only(kind);
-        let read_only = !super::text_sync::writable(kind);
-        let look = (tokens.dark, self.panes.dsl_mermaid || only_mermaid);
+        let language = self.text_language(kind);
+        let offered = super::text_sync::languages(kind);
+        let read_only = language != TextLanguage::Eraser && !super::text_sync::writable(kind);
+        let look = (tokens.dark, language == TextLanguage::Mermaid);
         if self.panes.dsl_highlight != Some(look) {
             let lang = if look.1 {
                 super::syntax::Lang::Mermaid
@@ -112,22 +119,35 @@ impl Workspace {
                 .text_color(tokens.danger)
                 .child(SharedString::from(e.clone()))
         });
-        let mermaid = self.panes.dsl_mermaid || only_mermaid;
         let ent = cx.entity().downgrade();
-        let language = ui::segmented(
+        let names = offered.iter().map(|l| match l {
+            TextLanguage::Model => "Cardinal",
+            TextLanguage::Mermaid => "Mermaid",
+            TextLanguage::Eraser => "Eraser",
+        });
+        let names: Vec<&str> = names.collect();
+        let picker = ui::segmented(
             tokens,
             "dsl-language",
-            &["Cardinal", "Mermaid"],
-            mermaid as usize,
-            move |i, window, cx| {
-                if let Some(ent) = ent.upgrade() {
-                    ent.update(cx, |this, cx| {
-                        if this.panes.dsl_mermaid != (i == 1) {
-                            this.panes.dsl_mermaid = i == 1;
-                            this.sync_dsl(true, window, cx);
-                        }
-                        cx.notify();
-                    });
+            &names,
+            offered.iter().position(|l| *l == language).unwrap_or(0),
+            {
+                let offered = offered.clone();
+                move |i, window, cx| {
+                    let Some(chosen) = offered.get(i).copied() else {
+                        return;
+                    };
+                    if let Some(ent) = ent.upgrade() {
+                        ent.update(cx, |this, cx| {
+                            let kind = this.doc().map(|doc| doc.diagram.kind);
+                            if kind.is_some_and(|kind| this.text_language(kind) != chosen) {
+                                this.panes.dsl_mermaid = chosen == TextLanguage::Mermaid;
+                                this.panes.dsl_eraser = chosen == TextLanguage::Eraser;
+                                this.sync_dsl(true, window, cx);
+                            }
+                            cx.notify();
+                        });
+                    }
                 }
             },
         );
@@ -139,7 +159,7 @@ impl Workspace {
             .gap(px(8.0))
             .px(px(14.0))
             .py(px(10.0))
-            .when(!only_mermaid, |d| d.child(language))
+            .when(offered.len() > 1, |d| d.child(picker))
             .when(read_only, |d| {
                 d.child(
                     div()
@@ -190,3 +210,6 @@ impl Workspace {
             )
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -246,10 +246,7 @@ impl Workspace {
                 self.settings.side_hidden = false;
             }
             Cmd::SideMermaid => {
-                self.side = Side::Text;
-                self.settings.side_hidden = false;
-                self.panes.dsl_mermaid = true;
-                self.panes.dsl_source = None;
+                self.show_text_as(crate::panels::text_sync::TextLanguage::Mermaid);
             }
             Cmd::Reveal(id) => self.reveal(id, cx),
             Cmd::Connect => self.open_connect(window, cx),

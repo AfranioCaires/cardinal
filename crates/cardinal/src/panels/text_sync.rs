@@ -30,6 +30,35 @@ pub(crate) fn writable(kind: DiagramKind) -> bool {
     !kind.is_uml() && kind != DiagramKind::Document && !lacks_text_form(kind)
 }
 
+/// The text format the Text panel shows a diagram in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TextLanguage {
+    /// Cardinal's own text format.
+    Model,
+    Mermaid,
+    /// Eraser's diagram-as-code.
+    Eraser,
+}
+
+/// Whether Eraser's diagram-as-code can say everything a diagram of `kind` holds.
+pub(crate) fn eraser_capable(kind: DiagramKind) -> bool {
+    use DiagramKind::*;
+    matches!(kind, SystemDesign | Flowchart | Logical | Sequence | Bpmn)
+}
+
+/// The formats the Text panel offers for diagrams of `kind`, the first being the one it starts with.
+pub(crate) fn languages(kind: DiagramKind) -> Vec<TextLanguage> {
+    let mut offered = if mermaid_only(kind) {
+        vec![TextLanguage::Mermaid]
+    } else {
+        vec![TextLanguage::Model, TextLanguage::Mermaid]
+    };
+    if eraser_capable(kind) {
+        offered.push(TextLanguage::Eraser);
+    }
+    offered
+}
+
 /// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
 fn names(diagram: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {
     if mermaid && mermaid_only(diagram.kind) {
@@ -77,6 +106,31 @@ fn line_of(text: &str, name: &str) -> Option<std::ops::Range<usize>> {
 }
 
 impl Workspace {
+    /// The format the Text panel shows the active diagram in: the one chosen, when diagrams of `kind` offer it.
+    pub(crate) fn text_language(&self, kind: DiagramKind) -> TextLanguage {
+        let chosen = if self.panes.dsl_eraser {
+            TextLanguage::Eraser
+        } else if self.panes.dsl_mermaid {
+            TextLanguage::Mermaid
+        } else {
+            TextLanguage::Model
+        };
+        let offered = languages(kind);
+        if offered.contains(&chosen) {
+            return chosen;
+        }
+        offered.first().copied().unwrap_or(TextLanguage::Model)
+    }
+
+    /// Shows the text panel with the diagram written as `language`.
+    pub(crate) fn show_text_as(&mut self, language: TextLanguage) {
+        self.side = crate::panels::side::Side::Text;
+        self.settings.side_hidden = false;
+        self.panes.dsl_mermaid = language == TextLanguage::Mermaid;
+        self.panes.dsl_eraser = language == TextLanguage::Eraser;
+        self.panes.dsl_source = None;
+    }
+
     /// Called when the text in the panel's editor changes: applies it once typing settles.
     pub(crate) fn on_dsl_change(&mut self, cx: &mut Context<Self>) {
         let text = self.panes.dsl_input.read(cx).value().to_string();
@@ -102,16 +156,20 @@ impl Workspace {
     /// under the editor and leave the diagram alone.
     fn apply_live(&mut self, cx: &mut Context<Self>) {
         let text = self.panes.dsl_input.read(cx).value().to_string();
-        let mermaid = self.panes.dsl_mermaid;
+        let Some(kind) = self.doc().map(|doc| doc.diagram.kind) else {
+            return;
+        };
+        let language = self.text_language(kind);
         let Some(doc) = self.doc_mut() else { return };
-        let mermaid = mermaid || mermaid_only(doc.diagram.kind);
-        if mermaid && !writable(doc.diagram.kind) {
+        if language != TextLanguage::Eraser && !writable(kind) {
             return;
         }
-        let res = if mermaid {
-            cardinal_interop::apply_mermaid(&text, &doc.diagram)
-        } else {
-            cardinal_interop::dsl::apply(&text, &doc.diagram)
+        let res = match language {
+            TextLanguage::Eraser => {
+                cardinal_interop::apply_eraser(&text, &doc.diagram).map(|read| read.diagram)
+            }
+            TextLanguage::Mermaid => cardinal_interop::apply_mermaid(&text, &doc.diagram),
+            TextLanguage::Model => cardinal_interop::dsl::apply(&text, &doc.diagram),
         };
         match res {
             Ok(new) => {

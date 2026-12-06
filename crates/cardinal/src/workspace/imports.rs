@@ -439,7 +439,12 @@ impl Workspace {
             ImportKind::Eraser => eraser_import(&text),
         };
         match res {
-            Ok(imp) => self.open_imported(imp, &stem, cx),
+            Ok(imp) => {
+                self.open_imported(imp, &stem, cx);
+                if kind == ImportKind::Eraser {
+                    self.show_text_as(crate::panels::text_sync::TextLanguage::Eraser);
+                }
+            }
             Err(error) => {
                 self.say(tr!("workspace.import_failed", error = error), Tone::Error);
                 cx.notify();

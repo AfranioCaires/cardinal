@@ -226,6 +226,10 @@ pub struct Workspace {
     pub confirm: Option<crate::panels::confirm::Confirm>,
     /// Whether the appearance popover of the tool bar is open.
     pub appearance_open: bool,
+    /// The message over the canvas, with its undo.
+    pub toast: Option<crate::shell::toast::Toast>,
+    /// How many toasts were shown, to tell one from the next.
+    pub toast_count: u64,
     /// The content no editor reads, while the dialog that says so is open.
     pub unsupported: Option<crate::panels::unsupported::Unsupported>,
     /// Focus anchor of the first-run setup, which takes over the window body.
@@ -425,6 +429,7 @@ impl Render for Workspace {
                 |d| d.child(self.render_status(&tokens, cx)),
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
+            .children(self.render_toast(&tokens, cx))
     }
 }
 
@@ -525,6 +530,8 @@ impl Workspace {
             sprout_menu: None,
             confirm: None,
             appearance_open: false,
+            toast: None,
+            toast_count: 0,
             unsupported: None,
             onboarding_focus: cx.focus_handle(),
             modals: Vec::new(),

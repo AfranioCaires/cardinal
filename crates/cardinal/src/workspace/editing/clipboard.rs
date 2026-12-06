@@ -112,6 +112,10 @@ impl Workspace {
                 cx.notify();
                 return;
             };
+            if kind == super::imports::ImportKind::Eraser && self.doc().is_some() {
+                self.paste_eraser(&text, cx);
+                return;
+            }
             self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx);
             return;
         };
@@ -119,6 +123,33 @@ impl Workspace {
             return;
         };
         self.paste_elements(elements, offset, cx);
+    }
+
+    /// Draws pasted Eraser code into the open diagram, below what is there, and offers to undo it.
+    fn paste_eraser(&mut self, text: &str, cx: &mut Context<Self>) {
+        let read = match cardinal_interop::parse_eraser(text) {
+            Ok(read) => read,
+            Err(errors) => {
+                let error = errors
+                    .iter()
+                    .take(3)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>();
+                self.say(
+                    tr!("workspace.import_failed", error = error.join("; ")),
+                    Tone::Error,
+                );
+                cx.notify();
+                return;
+            }
+        };
+        let below = self
+            .doc()
+            .and_then(|doc| doc.diagram.extent())
+            .map_or(0.0, |extent| extent.bottom());
+        let count = read.diagram.elements.len();
+        self.paste_elements_shifted(read.diagram.elements, 0.0, below, cx);
+        self.toast(tr_n!("workspace.pasted_eraser", count), true, cx);
     }
 
     /// Adds draw.io clipboard content: into the open diagram as elements, or as a new document when none is open.
@@ -215,11 +246,22 @@ impl Workspace {
         offset: f32,
         cx: &mut Context<Self>,
     ) {
+        self.paste_elements_shifted(els, offset, offset, cx);
+    }
+
+    /// Pastes `els` into the open diagram with fresh ids, moved by `(dx, dy)`, and selects them.
+    fn paste_elements_shifted(
+        &mut self,
+        els: Vec<cardinal_core::Element>,
+        dx: f32,
+        dy: f32,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.doc_mut() else { return };
         let mut new_ids = Vec::new();
         doc.edit(tr!("workspace.edit.paste"), |diagram| {
             let next = diagram.next_id().0;
-            let fresh = layout::clone_remapped(&els, next, offset, offset);
+            let fresh = layout::clone_remapped(&els, next, dx, dy);
             new_ids = fresh
                 .iter()
                 .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
@@ -247,3 +289,6 @@ fn clipboard_image(item: &ClipboardItem) -> Option<(String, Vec<u8>)> {
         _ => None,
     })
 }
+
+#[cfg(test)]
+mod tests;

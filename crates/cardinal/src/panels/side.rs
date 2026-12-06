@@ -353,6 +353,8 @@ pub struct Panes {
     pub dsl_errors: Vec<String>,
     /// `true` when the editor shows Mermaid instead of the text format.
     pub dsl_mermaid: bool,
+    /// Whether the Text panel shows Eraser's diagram-as-code.
+    pub dsl_eraser: bool,
     /// The text last written to the editor or applied from it, which a change event matching it does not re-apply.
     pub dsl_text: String,
     /// Counts edits, so only the last one applies once typing settles.
@@ -527,6 +529,7 @@ impl Panes {
             dsl_source: None,
             dsl_errors: Vec::new(),
             dsl_mermaid: false,
+            dsl_eraser: false,
             dsl_text: String::new(),
             dsl_gen: 0,
             dsl_sel: Vec::new(),
