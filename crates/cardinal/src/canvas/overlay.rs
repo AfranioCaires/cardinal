@@ -66,6 +66,10 @@ impl Workspace {
 
     /// Selection outlines, hover outline, link ports, resize handles, snap guides, the rubber band and the pending link line, in diagram coordinates and drawn above the scene.
     pub(super) fn overlay_prims(&self, doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+        cardinal_core::route::with_routes(&doc.diagram, || self.overlay_prims_routed(doc, tokens))
+    }
+
+    fn overlay_prims_routed(&self, doc: &Document, tokens: &Tokens) -> Vec<Prim> {
         let mut over: Vec<Prim> = Vec::new();
         let zoom = doc.zoom;
         let sel_stroke = Stroke {
