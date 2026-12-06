@@ -1,4 +1,4 @@
-//! Text exports of the active diagram: SQL dialects, Prisma, DBML, Mermaid, PlantUML, TikZ, data dictionaries and the brModelo 3 XML.
+//! Text exports of the active diagram: SQL dialects, Prisma, DBML, Mermaid, Eraser, PlantUML, TikZ, data dictionaries and the brModelo 3 XML.
 //!
 //! Formats that need tables (SQL, Prisma, DBML, PlantUML) convert a conceptual diagram to logical first, using default options.
 use cardinal_core::{Diagram, DiagramKind};
@@ -34,6 +34,8 @@ pub enum TextExport {
     Structurizr,
     /// A BPMN diagram as BPMN 2.0 XML, as bpmn.io and Camunda Modeler read it.
     Bpmn,
+    /// Eraser diagram-as-code: cloud architecture, flow chart, entity relationship, sequence or BPMN.
+    Eraser,
 }
 
 impl TextExport {
@@ -54,6 +56,7 @@ impl TextExport {
                 T::Prisma,
                 T::Dbml,
                 T::Mermaid,
+                T::Eraser,
                 T::PlantUml,
                 T::Tikz,
                 T::DictionaryMd,
@@ -66,13 +69,17 @@ impl TextExport {
                 T::DictionaryMd,
                 T::DictionaryHtml,
             ],
-            K::Flowchart | K::Activity | K::Wbs | K::Free => &[T::Mermaid, T::Tikz, T::BrModeloXml],
-            K::SystemDesign | K::Excalidraw => &[T::Mermaid],
-            K::Class | K::Sequence | K::State => &[T::Mermaid, T::PlantUml],
+            K::Flowchart | K::Activity | K::Wbs | K::Free => {
+                &[T::Mermaid, T::Eraser, T::Tikz, T::BrModeloXml]
+            }
+            K::SystemDesign => &[T::Mermaid, T::Eraser],
+            K::Excalidraw => &[T::Mermaid],
+            K::Sequence => &[T::Mermaid, T::Eraser, T::PlantUml],
+            K::Class | K::State => &[T::Mermaid, T::PlantUml],
             K::UseCase => &[T::PlantUml],
             K::MindMap => &[T::Outline],
             K::C4 => &[T::MermaidC4, T::Structurizr],
-            K::Bpmn => &[T::Bpmn],
+            K::Bpmn => &[T::Bpmn, T::Eraser],
             K::Wireframe | K::OrgChart | K::Tree | K::Network | K::Dfd | K::EventStorming => &[],
         };
         let data = matches!(kind, K::Conceptual | K::Logical);
@@ -97,6 +104,7 @@ impl TextExport {
             TextExport::MermaidC4 => tr!("workspace.export_mermaid_c4").into(),
             TextExport::Structurizr => tr!("workspace.export_structurizr").into(),
             TextExport::Bpmn => tr!("workspace.export_bpmn").into(),
+            TextExport::Eraser => tr!("workspace.export_eraser").into(),
         }
     }
 
@@ -117,13 +125,18 @@ impl TextExport {
             TextExport::MermaidC4 => "mmd",
             TextExport::Structurizr => "dsl",
             TextExport::Bpmn => "bpmn",
+            TextExport::Eraser => "eraser",
         }
     }
 
     fn wants_tables(self) -> bool {
         matches!(
             self,
-            TextExport::Sql(_) | TextExport::Prisma | TextExport::Dbml | TextExport::PlantUml
+            TextExport::Sql(_)
+                | TextExport::Prisma
+                | TextExport::Dbml
+                | TextExport::PlantUml
+                | TextExport::Eraser
         )
     }
 
@@ -154,6 +167,7 @@ impl TextExport {
             TextExport::MermaidC4 => cardinal_interop::c4::mermaid_c4(diagram),
             TextExport::Structurizr => cardinal_interop::c4::structurizr(diagram),
             TextExport::Bpmn => cardinal_drawio::bpmn::write_bpmn(diagram),
+            TextExport::Eraser => cardinal_interop::eraser(diagram),
         }
     }
 }

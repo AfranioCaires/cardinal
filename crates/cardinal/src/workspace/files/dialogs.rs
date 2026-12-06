@@ -124,6 +124,7 @@ impl Workspace {
         let dlg = dlg
             .add_filter(tr!("workspace.filter_sql"), &["sql", "ddl"])
             .add_filter("Mermaid", &["mmd", "mermaid"])
+            .add_filter("Eraser", &["eraser"])
             .add_filter("Prisma", &["prisma"])
             .add_filter(tr!("workspace.filter_all"), &["*"]);
         self.pick_and_open(dlg, cx);

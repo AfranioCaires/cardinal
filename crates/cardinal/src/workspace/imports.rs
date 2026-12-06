@@ -1,4 +1,4 @@
-//! Importing schemas into a new document: SQL DDL, Prisma and Mermaid, plus deducing a conceptual model from a logical one.
+//! Importing schemas into a new document: SQL DDL, Prisma, Mermaid and Eraser diagram-as-code, plus deducing a conceptual model from a logical one.
 //!
 //! [`sniff_schema`] recognizes pasted text so Ctrl+V on any screen can import it. Imported documents open dirty, since they have no file yet.
 use cardinal_core::DiagramKind;
@@ -23,6 +23,8 @@ pub enum ImportKind {
     Outline,
     /// A BPMN 2.0 XML process, read into a BPMN diagram.
     Bpmn,
+    /// Eraser diagram-as-code, read into the kind its statements describe.
+    Eraser,
 }
 
 /// How one [`ImportKind`] is offered and recognized.
@@ -38,13 +40,14 @@ pub struct ImportSpec {
 }
 
 impl ImportKind {
-    pub const ALL: [ImportKind; 6] = [
+    pub const ALL: [ImportKind; 7] = [
         ImportKind::Sql,
         ImportKind::Prisma,
         ImportKind::Mermaid,
         ImportKind::Json,
         ImportKind::Outline,
         ImportKind::Bpmn,
+        ImportKind::Eraser,
     ];
 
     pub fn spec(self) -> ImportSpec {
@@ -91,6 +94,13 @@ impl ImportKind {
                 dialog: &["bpmn", "xml"],
                 files: &["bpmn"],
             },
+            ImportKind::Eraser => ImportSpec {
+                label: || tr!("palette.import_eraser"),
+                title: || tr!("workspace.import_eraser_title"),
+                filter: || "Eraser",
+                dialog: &["eraser", "txt"],
+                files: &["eraser"],
+            },
         }
     }
 }
@@ -131,7 +141,7 @@ const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
     (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
 ];
 
-/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, Prisma by `model` with `@id`; `None` for anything else.
+/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, Prisma by `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
 pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     let up = text.to_uppercase();
     if cardinal_interop::mermaid_header(text).is_some()
@@ -142,7 +152,10 @@ pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     if up.contains("CREATE TABLE") {
         return Some(ImportKind::Sql);
     }
-    (text.contains("model ") && text.contains("@id")).then_some(ImportKind::Prisma)
+    if text.contains("model ") && text.contains("@id") {
+        return Some(ImportKind::Prisma);
+    }
+    cardinal_interop::looks_like_eraser(text).then_some(ImportKind::Eraser)
 }
 
 /// The schema language a file holds, judged by its extension; `None` for diagram files, which open instead.
@@ -185,6 +198,24 @@ fn mermaid_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError
         .map(|diagram| Imported {
             diagram,
             warnings: Vec::new(),
+        })
+        .map_err(|errs| {
+            cardinal_reverse::ReverseError::Unsupported(
+                errs.iter()
+                    .take(3)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        })
+}
+
+/// Reads Eraser diagram-as-code, with the statements it skipped as warnings.
+fn eraser_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError> {
+    cardinal_interop::parse_eraser(text)
+        .map(|read| Imported {
+            diagram: read.diagram,
+            warnings: read.warnings.iter().map(ToString::to_string).collect(),
         })
         .map_err(|errs| {
             cardinal_reverse::ReverseError::Unsupported(
@@ -385,6 +416,7 @@ impl Workspace {
             }
             ImportKind::Prisma => cardinal_reverse::import_prisma(&text).map(arranged),
             ImportKind::Mermaid => mermaid_import(&text),
+            ImportKind::Eraser => eraser_import(&text),
         };
         match res {
             Ok(imp) => self.open_imported(imp, &stem, cx),
@@ -551,5 +583,20 @@ flowchart LR
 ```
 ";
         assert_eq!(sniff_schema(markdown), Some(ImportKind::Mermaid));
+    }
+
+    #[test]
+    fn pasted_eraser_text_is_eraser_and_imports() {
+        let cloud = "Main Server [icon: aws-ec2, color: blue] {
+  Server [icon: aws-ec2]
+  Data [icon: aws-rds]
+}
+Server > Data
+";
+        assert_eq!(sniff_schema(cloud), Some(ImportKind::Eraser));
+        let imported = eraser_import(cloud).expect("reads");
+        assert_eq!(imported.diagram.kind, DiagramKind::SystemDesign);
+        assert!(imported.warnings.is_empty());
+        assert_eq!(kind_of("checkout.eraser"), Some(ImportKind::Eraser));
     }
 }
