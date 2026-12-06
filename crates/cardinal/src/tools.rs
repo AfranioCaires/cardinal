@@ -482,9 +482,28 @@ pub fn paint_glyph(
         }
         Tool::Shape(_) => {
             let Some(shape) = tool.shape() else { return };
+            let paper = match shape.glyph {
+                cardinal_core::shapes::Glyph::Sticky(sticky) => Some(
+                    crate::inspector::colors::rgba(cardinal_core::storm::color(sticky)),
+                ),
+                _ => None,
+            };
             let rect = crate::render::glyphs::icon_rect(shape.glyph);
             for part in crate::render::glyphs::parts(shape.glyph, rect) {
                 let pts: Vec<(f32, f32)> = part.pts.iter().map(|q| (q.x, q.y)).collect();
+                if let (Some(paper), Some((first, rest))) =
+                    (paper.filter(|_| part.closed), pts.split_first())
+                {
+                    let mut pb = PathBuilder::fill();
+                    pb.move_to(at(first.0, first.1));
+                    for corner in rest {
+                        pb.line_to(at(corner.0, corner.1));
+                    }
+                    pb.close();
+                    if let Ok(path) = pb.build() {
+                        window.paint_path(path, paper);
+                    }
+                }
                 if part.solid {
                     fill(&pts, window);
                 }
