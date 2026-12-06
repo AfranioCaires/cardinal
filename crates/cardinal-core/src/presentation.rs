@@ -102,8 +102,9 @@ pub struct Slide {
     /// Planned time on the slide, in seconds; 0 when not planned.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub duration: u32,
-    #[serde(default)]
-    pub transition: Transition,
+    /// How the presenter moves into the slide; `None` follows the presenter's own camera setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
 }
 
 fn empty_text() -> RichText {
@@ -214,13 +215,11 @@ impl Transition {
         }
     }
 
-    /// How long the camera glides into the slide, in milliseconds; `None` cuts. A slide that keeps the default
-    /// transition follows `default_ms`, the presenter's own choice.
-    pub fn glide_ms(self, default_ms: Option<u32>) -> Option<u32> {
+    /// How long the camera glides, in milliseconds; `None` cuts.
+    pub fn glide_ms(self) -> Option<u32> {
         match self {
-            Transition::Cut => None,
-            transition if transition == Transition::default() => default_ms,
             Transition::Smooth { ms } => Some(ms),
+            Transition::Cut => None,
         }
     }
 }
@@ -237,7 +236,7 @@ impl Slide {
             steps: Vec::new(),
             notes: String::new(),
             duration: 0,
-            transition: Transition::default(),
+            transition: None,
         }
     }
 
@@ -342,11 +341,13 @@ mod tests {
     use crate::model::{Diagram, DiagramKind};
 
     #[test]
-    fn a_slide_on_the_default_transition_follows_the_presenter() {
-        assert_eq!(Transition::default().glide_ms(Some(800)), Some(800));
-        assert_eq!(Transition::default().glide_ms(None), None);
-        assert_eq!(Transition::Smooth { ms: 300 }.glide_ms(None), Some(300));
-        assert_eq!(Transition::Cut.glide_ms(Some(800)), None);
+    fn a_new_slide_follows_the_presenters_camera_and_is_written_without_a_transition() {
+        let slide = Slide::new(SlideId(1), SlideLayout::TitleText);
+        assert_eq!(slide.transition, None);
+        let json = serde_json::to_string(&slide).unwrap();
+        assert!(!json.contains("transition"));
+        assert_eq!(Transition::Smooth { ms: 300 }.glide_ms(), Some(300));
+        assert_eq!(Transition::Cut.glide_ms(), None);
     }
 
     #[test]

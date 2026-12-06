@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use cardinal_core::presentation::{DiagramCrop, Presentation};
+use cardinal_core::presentation::{DiagramCrop, Presentation, Transition};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
 use gpui::{Context, Task};
@@ -86,6 +86,7 @@ pub(crate) fn slides_bytes(
     project: &Project,
     presentation: &Presentation,
     format: SlidesFormat,
+    transition: Transition,
 ) -> anyhow::Result<Vec<u8>> {
     if format == SlidesFormat::Pdf {
         let markup = slides_markup(project, presentation)?;
@@ -102,6 +103,7 @@ pub(crate) fn slides_bytes(
         &aesthetic,
         &labels,
         &crate::paper::today_label(),
+        transition,
         &png,
     ))
 }
@@ -152,12 +154,13 @@ impl Workspace {
         let Some(presentation) = project.presentation(presentation).cloned() else {
             return;
         };
+        let transition = self.settings.presenter.camera.transition();
         let task = cx.spawn(async move |this, cx| {
             let target = path.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = slides_bytes(&project, &presentation, format)?;
+                    let bytes = slides_bytes(&project, &presentation, format, transition)?;
                     crate::io::write_file(&target, &bytes)
                 })
                 .await;

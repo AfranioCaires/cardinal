@@ -85,6 +85,7 @@ two_columns = "Two columns"
 blank = "Blank"
 
 [transition]
+default = "Default"
 label = "Transition"
 smooth = "Smooth"
 cut = "Cut"

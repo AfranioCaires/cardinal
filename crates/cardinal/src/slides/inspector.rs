@@ -266,7 +266,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn slides_set_transition(&mut self, transition: Transition, cx: &mut Context<Self>) {
+    fn slides_set_transition(&mut self, transition: Option<Transition>, cx: &mut Context<Self>) {
         let Some(slide) = self.slide_id() else { return };
         self.slides_step(tr!("slides.edit.transition"), |presentation| {
             edit::set_transition(presentation, slide, transition)
@@ -580,19 +580,29 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let smooth = matches!(slide.transition, Transition::Smooth { .. });
+        const CHOICES: [Option<Transition>; 3] = [
+            None,
+            Some(Transition::Smooth { ms: 600 }),
+            Some(Transition::Cut),
+        ];
+        let selected = match slide.transition {
+            None => 0,
+            Some(Transition::Smooth { .. }) => 1,
+            Some(Transition::Cut) => 2,
+        };
         let choice = ui::segmented(
             tokens,
             "slides-transition",
-            &[Transition::default().label(), Transition::Cut.label()],
-            usize::from(!smooth),
+            &[
+                tr!("slides.transition.default"),
+                Transition::default().label(),
+                Transition::Cut.label(),
+            ],
+            selected,
             self.on_workspace(cx, |this, index, cx| {
-                let transition = if index == 0 {
-                    Transition::default()
-                } else {
-                    Transition::Cut
-                };
-                this.slides_set_transition(transition, cx);
+                if let Some(transition) = CHOICES.get(index) {
+                    this.slides_set_transition(*transition, cx);
+                }
             }),
         );
         div()

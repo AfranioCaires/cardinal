@@ -102,6 +102,17 @@ pub enum Camera {
     Cut,
 }
 
+impl Camera {
+    /// The transition of a slide that has none of its own.
+    pub fn transition(self) -> cardinal_core::presentation::Transition {
+        use cardinal_core::presentation::Transition;
+        match self {
+            Camera::Smooth => Transition::Smooth { ms: 800 },
+            Camera::Cut => Transition::Cut,
+        }
+    }
+}
+
 /// How presentations are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PresenterPrefs {

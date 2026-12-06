@@ -197,7 +197,7 @@ fn the_camera_setting_chooses_between_gliding_and_cutting(cx: &mut TestAppContex
                 }
                 let second = this.presentation().unwrap().slides[1].id;
                 this.slides_step("transition", |presentation| {
-                    edit::set_transition(presentation, second, transition.unwrap_or_default())
+                    edit::set_transition(presentation, second, transition)
                 });
                 this.start_show(true, window, cx);
                 this.show_step(false, window, cx);

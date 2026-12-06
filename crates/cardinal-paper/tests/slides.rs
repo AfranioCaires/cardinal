@@ -319,8 +319,8 @@ fn faturamento() -> (Project, ModelId) {
         "Nota emitida pelo serviço, pedido a pedido.",
     ));
     presentation.slide_mut(cover).unwrap().notes = "Apresentar o problema em uma frase.".into();
-    presentation.slide_mut(why).unwrap().transition = Transition::Cut;
-    presentation.slide_mut(questions).unwrap().transition = Transition::Smooth { ms: 1200 };
+    presentation.slide_mut(why).unwrap().transition = Some(Transition::Cut);
+    presentation.slide_mut(questions).unwrap().transition = Some(Transition::Smooth { ms: 1200 });
     (project, id)
 }
 
@@ -419,6 +419,7 @@ fn pptx(project: &Project, id: &ModelId) -> Vec<u8> {
         &especime(),
         &labels(),
         DATE,
+        Transition::Smooth { ms: 800 },
         &|_, _| None,
     )
 }
@@ -518,6 +519,7 @@ fn pptx_embeds_the_picture_the_caller_draws() {
         &especime(),
         &labels(),
         DATE,
+        Transition::Cut,
         &|_, _| Some(png.clone()),
     );
     let parts = parts(&package);

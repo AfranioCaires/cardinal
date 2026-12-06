@@ -196,13 +196,15 @@ fn moved(blocks: &[Block], slide: usize) -> Vec<Block> {
 }
 
 /// Turns `presentation` into the bytes of a `.pptx` file styled by `aesthetic`. A slide's diagram is the PNG or
-/// JPEG `diagram_png` returns, or its editable shapes when it returns nothing.
+/// JPEG `diagram_png` returns, or its editable shapes when it returns nothing. A slide without its own transition
+/// gets `transition`, the presenter's camera setting.
 pub fn slides_pptx(
     presentation: &Presentation,
     project: &Project,
     aesthetic: &Aesthetic,
     labels: &Labels,
     date: &str,
+    transition: Transition,
     diagram_png: DiagramArt<'_>,
 ) -> Vec<u8> {
     let paper = joined(presentation);
@@ -224,7 +226,7 @@ pub fn slides_pptx(
             Some(DeckSlide {
                 items: builder.items(&placed, index),
                 notes: slide.notes.clone(),
-                transition: match slide.transition {
+                transition: match slide.transition.unwrap_or(transition) {
                     Transition::Smooth { ms } => pptx::Transition::Fade { ms },
                     Transition::Cut => pptx::Transition::Cut,
                 },

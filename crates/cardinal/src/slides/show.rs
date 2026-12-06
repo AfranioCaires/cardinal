@@ -15,12 +15,9 @@ use gpui::{
 use web_time::Instant;
 
 use super::stage::Mode;
-use crate::io::Camera;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// How long the camera glides between slides with the "smooth" camera setting.
-const SMOOTH_MS: u32 = 800;
 /// How much the camera pulls back halfway through a glide, as a share of the fitted size.
 const ZOOM_OUT: f32 = 0.12;
 /// The space between two slides on the camera's strip, as a share of the screen width.
@@ -110,13 +107,10 @@ impl Workspace {
         if self.settings.accessibility.reduces_motion() {
             return None;
         }
-        let default_ms = match self.settings.presenter.camera {
-            Camera::Smooth => Some(SMOOTH_MS),
-            Camera::Cut => None,
-        };
         let transition = self.presentation()?.slides.get(slide)?.transition;
         transition
-            .glide_ms(default_ms)
+            .unwrap_or(self.settings.presenter.camera.transition())
+            .glide_ms()
             .map(|ms| Duration::from_millis(u64::from(ms)))
     }
 

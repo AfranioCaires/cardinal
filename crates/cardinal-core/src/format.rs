@@ -362,7 +362,7 @@ mod tests {
         });
         slide.notes = "Começar pelo núcleo.".into();
         slide.duration = 90;
-        slide.transition = Transition::Cut;
+        slide.transition = Some(Transition::Cut);
         edit::add_slide(presentation, 1, SlideLayout::Blank);
 
         let text = write(&project).unwrap();

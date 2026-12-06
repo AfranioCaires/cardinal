@@ -138,7 +138,7 @@ pub fn set_duration(presentation: &mut Presentation, slide: SlideId, seconds: u3
 pub fn set_transition(
     presentation: &mut Presentation,
     slide: SlideId,
-    transition: Transition,
+    transition: Option<Transition>,
 ) -> bool {
     let Some(target) = presentation.slide_mut(slide) else {
         return false;
@@ -314,11 +314,11 @@ mod tests {
         assert!(set_transition(
             &mut presentation,
             SlideId(2),
-            Transition::Cut
+            Some(Transition::Cut)
         ));
         assert_eq!(presentation.slides[1].notes, "falar do SEFAZ");
         assert_eq!(presentation.slides[1].duration, 240);
-        assert_eq!(presentation.slides[1].transition, Transition::Cut);
+        assert_eq!(presentation.slides[1].transition, Some(Transition::Cut));
         assert_eq!(presentation.slides[0].notes, "");
         assert!(!set_notes(&mut presentation, SlideId(9), "x"));
     }
