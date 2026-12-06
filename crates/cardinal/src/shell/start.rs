@@ -9,7 +9,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::{Tokens, DISPLAY_FONT, MONO_FONT};
+use crate::theme::{Tokens, DISPLAY_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
 
@@ -947,8 +947,7 @@ impl Workspace {
                 div()
                     .min_w(px(0.0))
                     .truncate()
-                    .font_family(MONO_FONT)
-                    .text_size(px(11.0))
+                    .text_size(px(11.5))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(path))
             }));

@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::paper::layout::rasterize;
-use crate::theme::{Tokens, MONO_FONT};
+use crate::theme::Tokens;
 use crate::ui;
 
 /// The isometric drawings of the empty states.
@@ -226,7 +226,7 @@ pub(super) fn tag(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
         .rounded(px(4.0))
         .bg(tokens.recessed)
         .text_color(tokens.text_muted)
-        .font_family(MONO_FONT)
+        .font_weight(FontWeight::MEDIUM)
         .text_size(px(11.0))
         .whitespace_nowrap()
         .child(text.into())
