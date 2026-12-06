@@ -282,7 +282,8 @@ pub struct Settings {
     /// Name written into new documents and comments.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
-    #[serde(default)]
+    /// Whether the side area is hidden. Not saved: every start opens with it closed.
+    #[serde(skip)]
     pub side_hidden: bool,
     /// True when the tools float in a bar at the bottom of the canvas instead of the rail on the left.
     #[serde(default)]

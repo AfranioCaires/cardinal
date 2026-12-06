@@ -476,6 +476,7 @@ impl Workspace {
     /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
         let mut settings = Settings::load();
+        settings.side_hidden = true;
         let library = crate::library::load(settings.space_dir());
         let my_templates = crate::templates::mine::load(settings.space_dir());
         let space_error = settings.open_space(cardinal_i18n::tr!("workspace.space_default_name"));

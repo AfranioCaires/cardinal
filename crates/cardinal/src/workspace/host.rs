@@ -289,7 +289,9 @@ impl Workspace {
             ..Prefs::default()
         };
         store::write(SETTINGS_KEY, &text);
+        let side_hidden = self.settings.side_hidden;
         self.settings = Settings::load();
+        self.settings.side_hidden = side_hidden;
         if let Some(error) = self
             .settings
             .open_space(cardinal_i18n::tr!("workspace.space_default_name"))

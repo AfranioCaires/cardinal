@@ -58,21 +58,16 @@ pub(crate) const WIDTH_KEY: &str = "side_panel";
 const DEFAULT_W: f32 = BODY_W + RAIL_W;
 
 impl Workspace {
-    /// Shows `side`, or returns to the inspector when it is already the visible panel; always unhides the area.
+    /// Shows `side`, or hides the side area when `side` is already the visible panel.
     pub fn toggle_side(&mut self, side: Side, cx: &mut Context<Self>) {
-        self.side = if self.side == side && !self.settings.side_hidden {
-            Side::Inspector
-        } else {
-            side
-        };
-        self.settings.side_hidden = false;
+        self.settings.side_hidden = self.shown_side() == side && !self.settings.side_hidden;
+        self.side = side;
         cx.notify();
     }
 
-    /// Hides or shows the whole side area and saves the choice.
+    /// Hides or shows the whole side area.
     pub fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
         self.settings.side_hidden = !self.settings.side_hidden;
-        self.settings.save();
         cx.notify();
     }
 
@@ -288,10 +283,7 @@ impl Workspace {
                     .toggled(side == shown)
                     .tooltip(label(side))
                     .accessibility_label(label(side))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.side = side;
-                        cx.notify();
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_side(side, cx)))
             }))
             .when(paper, |rail| {
                 rail.child(div().flex_1()).child(
@@ -557,5 +549,27 @@ impl Panes {
             icon_target: None,
             _subs: subs,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::modal::tests::{settle, window};
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn the_side_area_starts_hidden_and_its_active_panel_button_hides_it(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        let hidden = |cx: &mut gpui::VisualTestContext| {
+            workspace.read_with(cx, |this, _| this.settings.side_hidden)
+        };
+        assert!(hidden(cx));
+        workspace.update(cx, |this, cx| this.toggle_side(Side::Inspector, cx));
+        settle(cx);
+        assert!(!hidden(cx));
+        workspace.update(cx, |this, cx| this.toggle_side(Side::Inspector, cx));
+        settle(cx);
+        assert!(hidden(cx));
     }
 }
