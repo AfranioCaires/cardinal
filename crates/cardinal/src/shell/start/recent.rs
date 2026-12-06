@@ -487,10 +487,15 @@ impl Workspace {
                 parts::Illustration::Recents,
                 tr!("start.no_recent"),
                 Some(
-                    ui::button(tokens, "recent-open", tr!("start.open"), ui::Kind::Primary)
-                        .icon(gpui_component::Icon::new(IconName::Folder))
-                        .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx)))
-                        .into_any_element(),
+                    ui::button(
+                        tokens,
+                        "recent-open",
+                        tr!("start.open_file"),
+                        ui::Kind::Primary,
+                    )
+                    .icon(gpui_component::Icon::new(IconName::Folder))
+                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx)))
+                    .into_any_element(),
                 ),
             )];
         }
