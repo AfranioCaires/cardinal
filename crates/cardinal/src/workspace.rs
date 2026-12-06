@@ -174,6 +174,13 @@ pub struct Workspace {
     pub canvas_focus: FocusHandle,
     pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) scene_cache: std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
+    /// The cached view that paints the scene, replaced when the scene, the viewport or the background changes.
+    pub(crate) scene_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
+    /// The lock badges and selection outlines, and the key they were built for.
+    pub(crate) selection_cache:
+        std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
+    /// The cached view that paints them.
+    pub(crate) selection_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
     /// The last validation behind the canvas's model-check badge.
     pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
@@ -505,6 +512,9 @@ impl Workspace {
             canvas_focus: cx.focus_handle(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
             scene_cache: Default::default(),
+            scene_layer: None,
+            selection_cache: Default::default(),
+            selection_layer: None,
             lint_cache: Default::default(),
             status: None,
             settings,

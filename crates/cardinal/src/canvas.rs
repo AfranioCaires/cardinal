@@ -1,9 +1,9 @@
 //! The drawing surface of a [`crate::workspace::Workspace`].
 //!
 //! [`Workspace::render_canvas`] builds the diagram's primitives with
-//! [`crate::render::scene::build`], paints them through [`crate::render::paint`], and layers
-//! selection outlines, resize handles, link ports, the rubber band and snap guides on top as a
-//! second list of primitives in the same diagram coordinates (`overlay` builds both lists and
+//! [`crate::render::scene::build`] and the selection outlines over them, which cached views (`layer`) paint through
+//! [`crate::render::paint`], and layers resize handles, link ports, the rubber band and snap guides on top as a
+//! third list of primitives in the same diagram coordinates (`overlay` builds the lists and
 //! picks the cursor). The sub-modules split the rest: `input` turns pointer and keyboard events into edits, `guides` computes snapping and
 //! alignment, `pins` draws the comment markers, `minimap` the overview, and `geometry` and
 //! `grid` hold the pure helpers for handles, ports and the background pattern.
@@ -27,6 +27,7 @@ pub(crate) mod format_bar;
 pub mod guides;
 pub mod input;
 pub(crate) mod insert;
+pub(crate) mod layer;
 mod minimap;
 /// What the quick actions offer for each kind of element.
 pub(crate) mod offer;
@@ -94,12 +95,27 @@ impl Workspace {
         let view = self.find_set().or_else(|| self.view_set());
         let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
         let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
+        let selected = self.selection_prims(doc, tokens, key);
         let over = self.overlay_prims(doc, tokens);
 
-        let background = self.settings.background();
-        let (sheet, grid_c) = (tokens.sheet, tokens.grid);
         let (dox, doy, zoom) = (doc.ox, doc.oy, doc.zoom);
         let cursor = self.canvas_cursor();
+        let sheet = layer::Sheet {
+            prims,
+            ox: dox,
+            oy: doy,
+            zoom,
+            background: Some((self.settings.background(), tokens.grid)),
+        };
+        let selection = layer::Sheet {
+            prims: selected,
+            background: None,
+            ..sheet
+        };
+        let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
+        self.scene_layer = Some(scene_layer.clone());
+        let selection_layer = layer::layer_for(self.selection_layer.as_ref(), selection, cx);
+        self.selection_layer = Some(selection_layer.clone());
 
         div()
             .id("canvas")
@@ -110,7 +126,7 @@ impl Workspace {
             .h_full()
             .relative()
             .overflow_hidden()
-            .bg(sheet)
+            .bg(tokens.sheet)
             .on_key_down(cx.listener(Self::key_down))
             .on_drop(
                 cx.listener(|this, drag: &crate::panels::icons::IconDrag, window, cx| {
@@ -139,6 +155,8 @@ impl Workspace {
                     cx.notify();
                 }
             }))
+            .child(layer::cached(scene_layer))
+            .child(layer::cached(selection_layer))
             .child(
                 canvas(
                     move |bounds, window, cx| {
@@ -156,8 +174,6 @@ impl Workspace {
                             zoom,
                         };
                         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-                            paint_background(background, &view, bounds, grid_c, window);
-                            paint::paint(&prims, &view, window, cx);
                             paint::paint(&over, &view, window, cx);
                         });
                         if needs_fit {

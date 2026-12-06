@@ -64,7 +64,37 @@ impl Workspace {
         prims
     }
 
-    /// Selection outlines, hover outline, link ports, resize handles, snap guides, the rubber band and the pending link line, in diagram coordinates and drawn above the scene.
+    /// The lock badges and the outlines of the selection, for the current frame, reusing the cached ones while the
+    /// scene, the selection and the zoom stay the same.
+    ///
+    /// They are painted by a cached layer between the scene and the rest of the overlay: with all 1 600 elements of
+    /// flowchart-800 selected, building them took 10 ms and painting them 4 ms of every frame of a drag.
+    pub(super) fn selection_prims(
+        &self,
+        doc: &Document,
+        tokens: &Tokens,
+        scene_key: u64,
+    ) -> Rc<Vec<Prim>> {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (scene_key, &doc.selection, doc.zoom.to_bits()).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some((_, prims)) = self
+            .selection_cache
+            .borrow()
+            .as_ref()
+            .filter(|(cached, _)| *cached == key)
+        {
+            return prims.clone();
+        }
+        let prims = Rc::new(cardinal_core::route::with_routes(&doc.diagram, || {
+            selection_outlines(doc, tokens)
+        }));
+        *self.selection_cache.borrow_mut() = Some((key, prims.clone()));
+        prims
+    }
+
+    /// Hover outline, link ports, resize handles, snap guides, the rubber band and the pending link line, in diagram coordinates and drawn above the scene and the selection.
     pub(super) fn overlay_prims(&self, doc: &Document, tokens: &Tokens) -> Vec<Prim> {
         cardinal_core::route::with_routes(&doc.diagram, || self.overlay_prims_routed(doc, tokens))
     }
@@ -72,11 +102,6 @@ impl Workspace {
     fn overlay_prims_routed(&self, doc: &Document, tokens: &Tokens) -> Vec<Prim> {
         let mut over: Vec<Prim> = Vec::new();
         let zoom = doc.zoom;
-        let sel_stroke = Stroke {
-            color: tokens.selection,
-            width: 1.25 / zoom,
-            dash: None,
-        };
         if let Some(Hit::Element(element_id) | Hit::Field(element_id, _)) = self.hover {
             if !doc.selection.contains(&element_id)
                 && matches!(self.drag, Drag::None | Drag::Link { .. })
@@ -95,14 +120,6 @@ impl Workspace {
                     );
                 }
             }
-        }
-        for element in doc
-            .diagram
-            .elements
-            .iter()
-            .filter(|e| e.locked && !e.kind.is_line())
-        {
-            lock_badge(&mut over, layout::drawn_bounds(element), zoom, tokens);
         }
         let show_ports = matches!(self.drag, Drag::None);
         if let Some(owner) = self
@@ -134,16 +151,6 @@ impl Workspace {
                         dash: None,
                     }),
                 });
-            }
-        }
-        for id in &doc.selection {
-            if let Some(element) = doc.diagram.get(*id) {
-                let group = matches!(element.kind, cardinal_core::ElementKind::Group);
-                let stroke = Stroke {
-                    dash: group.then_some(DASH),
-                    ..sel_stroke
-                };
-                push_outline(&mut over, &doc.diagram, element, stroke);
             }
         }
         fold_buttons(&mut over, doc, zoom, tokens);
@@ -466,6 +473,36 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
         point(x + side, y),
         point(x + side, y + side * 0.4),
     ]));
+}
+
+/// The lock badges of locked shapes, then the outlines of the selected elements.
+fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+    let mut over: Vec<Prim> = Vec::new();
+    let zoom = doc.zoom;
+    for element in doc
+        .diagram
+        .elements
+        .iter()
+        .filter(|e| e.locked && !e.kind.is_line())
+    {
+        lock_badge(&mut over, layout::drawn_bounds(element), zoom, tokens);
+    }
+    let selected = Stroke {
+        color: tokens.selection,
+        width: 1.25 / zoom,
+        dash: None,
+    };
+    for id in &doc.selection {
+        if let Some(element) = doc.diagram.get(*id) {
+            let group = matches!(element.kind, cardinal_core::ElementKind::Group);
+            let stroke = Stroke {
+                dash: group.then_some(DASH),
+                ..selected
+            };
+            push_outline(&mut over, &doc.diagram, element, stroke);
+        }
+    }
+    over
 }
 
 /// A small padlock inside the top-right corner of `bounds`, the same size on screen at any zoom.
