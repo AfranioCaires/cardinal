@@ -517,12 +517,13 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
 
 /// Installs `chosen` as the active `gpui_component` theme through [`kit_config`] and refreshes every window.
 ///
-/// Scrollbars stay visible, so the canvas and long panels always show where they are.
+/// Scrollbars are thin overlays that show while scrolling or while the pointer is on them, and then fade, as on every
+/// current desktop system.
 pub fn apply(chosen: &Tokens, cx: &mut App) {
     let config = Rc::new(kit_config(chosen));
     Theme::update(cx, |theme| {
         theme.apply_config(&config);
-        theme.scrollbar_mode = ScrollbarMode::Always;
+        theme.scrollbar_mode = ScrollbarMode::Scrolling;
     });
 }
 
