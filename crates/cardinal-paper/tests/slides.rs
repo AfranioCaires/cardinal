@@ -407,7 +407,7 @@ fn markup(project: &Project, id: &ModelId) -> Markup {
         &labels(),
         DATE,
         &svg,
-        &|_| None,
+        &|_, _| None,
     )
 }
 

@@ -305,7 +305,11 @@ mod tests {
         paper.props.cover = Cover::Dark;
         let heading = paper.push(BlockKind::heading(1, "Visão geral"));
         edit::mark(paper, heading, 0..5, Mark::Set(Flag::Bold, true));
-        paper.push(BlockKind::Diagram { model, width: 0.8 });
+        paper.push(BlockKind::Diagram {
+            model,
+            width: 0.8,
+            crop: Default::default(),
+        });
         paper.push(BlockKind::Image {
             picture: Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\n"),
             caption: "Logo".into(),

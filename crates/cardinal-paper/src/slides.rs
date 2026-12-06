@@ -47,7 +47,7 @@ pub fn slides_typst(
     labels: &Labels,
     date: &str,
     diagram_svg: DiagramArt<'_>,
-    block_svg: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    block_svg: DiagramArt<'_>,
 ) -> Markup {
     let paper = joined(presentation);
     let mut writer = Writer::new(&paper, project, labels, block_svg);

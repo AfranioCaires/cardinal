@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use cardinal_core::model::{Diagram, DiagramKind, RichText, Span};
 use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_interop::dsl;
 use cardinal_paper::{builtin_templates, to_docx, Aesthetic, Labels, LiveLabels};
@@ -77,7 +78,7 @@ fn png() -> Vec<u8> {
     out
 }
 
-fn png_for(_: &ModelId) -> Option<Vec<u8>> {
+fn png_for(_: &ModelId, _: &DiagramCrop) -> Option<Vec<u8>> {
     Some(png())
 }
 
@@ -92,6 +93,7 @@ fn setup(blocks: Vec<BlockKind>) -> (Project, Paper) {
             BlockKind::Diagram { width, .. } => BlockKind::Diagram {
                 model: model.clone(),
                 width,
+                crop: Default::default(),
             },
             other => other,
         };
@@ -104,6 +106,7 @@ fn diagram() -> BlockKind {
     BlockKind::Diagram {
         model: ModelId::default(),
         width: 0.5,
+        crop: Default::default(),
     }
 }
 
@@ -363,7 +366,7 @@ fn a_diagram_caption_is_numbered_with_a_sequence_field() {
 #[test]
 fn a_diagram_the_caller_cannot_draw_leaves_its_caption_and_a_placeholder() {
     let (project, paper) = setup(vec![diagram()]);
-    let package = to_docx(&paper, &project, &aesthetic(), &labels(), &|_| None);
+    let package = to_docx(&paper, &project, &aesthetic(), &labels(), &|_, _| None);
     let document = part(&package, "word/document.xml");
     assert!(values(&document, "a:blip", "r:embed").is_empty());
     assert!(texts(&document, "w:t").contains(&"Diagrama removido".to_string()));

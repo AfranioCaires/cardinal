@@ -3,11 +3,13 @@
 
 use cardinal_core::model::{RichText, Span};
 use cardinal_core::paper::{Align, Block, BlockKind, Cover, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
 
 use crate::links::{self, Index, Resolved};
 use crate::markup::runs_at;
+use crate::slides::DiagramArt;
 use crate::{live, Aesthetic, Labels};
 
 /// Turns `paper` into an HTML page styled by `aesthetic`. Diagram blocks are drawn from the SVG that `diagram_svg`
@@ -17,7 +19,7 @@ pub fn to_html(
     project: &Project,
     aesthetic: &Aesthetic,
     labels: &Labels,
-    diagram_svg: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_svg: DiagramArt<'_>,
 ) -> String {
     let writer = Writer {
         paper,
@@ -62,7 +64,7 @@ struct Writer<'a> {
     project: &'a Project,
     labels: &'a Labels,
     index: Index<'a>,
-    diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_svg: DiagramArt<'a>,
 }
 
 impl Writer<'_> {
@@ -97,7 +99,7 @@ impl Writer<'_> {
                 escape(caption),
                 figcaption(caption)
             ),
-            BlockKind::Diagram { model, width } => self.diagram(block, model, *width),
+            BlockKind::Diagram { model, width, crop } => self.diagram(block, model, *width, crop),
             BlockKind::Dictionary { .. }
             | BlockKind::Ddl { .. }
             | BlockKind::Check { .. }
@@ -179,7 +181,7 @@ impl Writer<'_> {
         out
     }
 
-    fn diagram(&self, block: &Block, model: &ModelId, width: f32) -> String {
+    fn diagram(&self, block: &Block, model: &ModelId, width: f32, crop: &DiagramCrop) -> String {
         if model.0.is_empty() {
             return placeholder(&self.labels.empty_diagram);
         }
@@ -192,7 +194,7 @@ impl Writer<'_> {
         } else {
             100.0
         };
-        let drawing = match (self.diagram_svg)(model) {
+        let drawing = match (self.diagram_svg)(model, crop) {
             Some(svg) => format!(
                 "<div class=\"diagram\" style=\"width:{percent}%\">{}</div>",
                 inline_svg(&svg)

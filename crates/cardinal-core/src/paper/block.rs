@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Picture, RichText};
+use crate::presentation::DiagramCrop;
 use crate::project::ModelId;
 
 /// Identifier of a block, unique within one paper. Serialized as a bare number.
@@ -89,6 +90,9 @@ pub enum BlockKind {
         /// Fraction of the text width, from 0 to 1.
         #[serde(default = "full_width")]
         width: f32,
+        /// The part of the diagram shown.
+        #[serde(default, skip_serializing_if = "DiagramCrop::is_whole")]
+        crop: DiagramCrop,
     },
     /// The data dictionary of a logical model: one table per entity, drawn as the model is now.
     Dictionary {

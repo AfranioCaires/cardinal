@@ -4,6 +4,7 @@
 
 use cardinal_core::model::{RichText, Span};
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
 use cardinal_office::docx::{self, Caption, Image, Page, Run, Theme};
@@ -12,6 +13,7 @@ use crate::aesthetic::hex;
 use crate::html::cover_tags;
 use crate::links::{self, Index, Resolved};
 use crate::markup::runs_at;
+use crate::slides::DiagramArt;
 use crate::{live, Aesthetic, Labels};
 
 /// Millimetres of the paper sizes Typst names that a Word page can take.
@@ -31,7 +33,7 @@ pub fn to_docx(
     project: &Project,
     aesthetic: &Aesthetic,
     labels: &Labels,
-    diagram_png: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_png: DiagramArt<'_>,
 ) -> Vec<u8> {
     let writer = Writer {
         paper,
@@ -104,7 +106,7 @@ struct Writer<'a> {
     project: &'a Project,
     labels: &'a Labels,
     index: Index<'a>,
-    diagram_png: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_png: DiagramArt<'a>,
 }
 
 impl Writer<'_> {
@@ -156,7 +158,7 @@ impl Writer<'_> {
                     bookmark: None,
                 }]
             }
-            BlockKind::Diagram { model, width } => self.diagram(block, model, *width),
+            BlockKind::Diagram { model, width, crop } => self.diagram(block, model, *width, crop),
             BlockKind::Dictionary { .. }
             | BlockKind::Ddl { .. }
             | BlockKind::Check { .. }
@@ -171,7 +173,13 @@ impl Writer<'_> {
         }
     }
 
-    fn diagram(&self, block: &Block, model: &ModelId, width: f32) -> Vec<docx::Block> {
+    fn diagram(
+        &self,
+        block: &Block,
+        model: &ModelId,
+        width: f32,
+        crop: &DiagramCrop,
+    ) -> Vec<docx::Block> {
         if model.0.is_empty() {
             return vec![docx::Block::Placeholder(self.labels.empty_diagram.clone())];
         }
@@ -181,7 +189,7 @@ impl Writer<'_> {
             )];
         };
         vec![docx::Block::Figure {
-            image: (self.diagram_png)(model).and_then(Image::from_bytes),
+            image: (self.diagram_png)(model, crop).and_then(Image::from_bytes),
             missing: self.labels.missing_diagram.clone(),
             width,
             caption: Some(Caption {

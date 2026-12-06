@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
 use cardinal_core::paper::{edit, BlockKind, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_paper::{
     builtin_templates, compile, sections, to_typst, Aesthetic, Date, Labels, LiveLabels, Markup,
@@ -39,7 +40,7 @@ fn especime() -> Aesthetic {
     Aesthetic::builtin("especime").unwrap().unwrap()
 }
 
-fn svg_for(_: &ModelId) -> Option<Vec<u8>> {
+fn svg_for(_: &ModelId, _: &DiagramCrop) -> Option<Vec<u8>> {
     Some(DIAGRAM.as_bytes().to_vec())
 }
 
@@ -306,5 +307,87 @@ fn every_template_in_every_language_lays_out_its_sections_after_the_cover() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_cropped_diagram_asks_for_its_area_in_every_export() {
+    use std::cell::RefCell;
+    let (mut project, id) = architecture();
+    let area = DiagramCrop::Area(cardinal_core::Rect::new(1.0, 2.0, 30.0, 40.0));
+    let mut paper = project.paper(&id).unwrap().clone();
+    for block in &mut paper.blocks {
+        if let BlockKind::Diagram { crop, .. } = &mut block.kind {
+            *crop = area;
+        }
+    }
+    project.papers.clear();
+    project.papers.push(paper.clone());
+    let asked = RefCell::new(Vec::new());
+    let svg = |_: &ModelId, crop: &DiagramCrop| {
+        asked.borrow_mut().push(*crop);
+        Some(DIAGRAM.as_bytes().to_vec())
+    };
+    to_typst(&paper, &project, &especime(), &labels(), &svg);
+    cardinal_paper::to_html(&paper, &project, &especime(), &labels(), &svg);
+    let asked = asked.into_inner();
+    assert!(!asked.is_empty());
+    assert!(asked.iter().all(|crop| *crop == area));
+}
+
+#[test]
+fn a_document_without_a_cover_has_one_page_less() {
+    let (project, id) = architecture();
+    let paper = project.paper(&id).unwrap();
+    let with = compile(
+        &markup(paper, &project),
+        Date {
+            year: 2026,
+            month: 12,
+            day: 6,
+        },
+    )
+    .unwrap();
+    let without_markup = cardinal_paper::to_typst_with_cover(
+        paper,
+        &project,
+        &especime(),
+        &labels(),
+        &svg_for,
+        false,
+    );
+    assert!(!without_markup.source.contains("#cover("));
+    let without = compile(
+        &without_markup,
+        Date {
+            year: 2026,
+            month: 12,
+            day: 6,
+        },
+    )
+    .unwrap();
+    assert_eq!(without.len() + 1, with.len());
+}
+
+#[test]
+fn every_bundled_aesthetic_lays_out_a_whole_document() {
+    let (project, id) = architecture();
+    let paper = project.paper(&id).unwrap();
+    assert_eq!(Aesthetic::builtin_slugs().count(), 8);
+    for slug in Aesthetic::builtin_slugs() {
+        let mut paper = paper.clone();
+        paper.props.aesthetic = slug.to_string();
+        let aesthetic = Aesthetic::builtin(slug).unwrap().unwrap();
+        let markup = to_typst(&paper, &project, &aesthetic, &labels(), &svg_for);
+        let pages = compile(
+            &markup,
+            Date {
+                year: 2026,
+                month: 12,
+                day: 6,
+            },
+        )
+        .unwrap_or_else(|error| panic!("{slug}: {error}"));
+        assert!(pages.len() > 1, "{slug}");
     }
 }

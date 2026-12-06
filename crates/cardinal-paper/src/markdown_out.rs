@@ -90,7 +90,7 @@ fn lines(block: &Block, paper: &Paper, project: &Project, labels: &Labels) -> Ve
             block.id.0,
             extension(picture.mime())
         )],
-        BlockKind::Diagram { model, width } => {
+        BlockKind::Diagram { model, width, .. } => {
             let mut line = String::from("::diagram");
             let found = (!model.0.is_empty())
                 .then(|| linked(project, model))
@@ -193,7 +193,11 @@ mod tests {
             level: 1,
             text: RichText::new("b"),
         });
-        let diagram = paper.push(BlockKind::Diagram { model, width: 0.75 });
+        let diagram = paper.push(BlockKind::Diagram {
+            model,
+            width: 0.75,
+            crop: Default::default(),
+        });
         let table = paper.push(BlockKind::Table {
             rows: vec![
                 vec![RichText::new("ID"), RichText::new("Meta")],
@@ -236,6 +240,7 @@ mod tests {
         paper.push(BlockKind::Diagram {
             model: ModelId::default(),
             width: 1.0,
+            crop: Default::default(),
         });
         assert_eq!(
             to_markdown(&paper, &project, &Labels::default()).lines,

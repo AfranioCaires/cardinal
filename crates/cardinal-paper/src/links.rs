@@ -12,7 +12,7 @@ use std::ops::Range;
 
 use cardinal_core::model::RichText;
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
-use cardinal_core::project::Project;
+use cardinal_core::project::{ModelId, Project};
 
 use crate::Labels;
 
@@ -296,6 +296,130 @@ fn texts(block: &Block) -> Vec<&RichText> {
     match &block.kind {
         BlockKind::Table { rows } => rows.iter().flatten().collect(),
         kind => kind.rich().into_iter().collect(),
+    }
+}
+
+/// What a link of a paper leads to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Destination {
+    /// A heading or figure of the same paper.
+    Block(BlockId),
+    /// Another paper of the project.
+    Document(ModelId),
+}
+
+/// A link written in a text, by byte ranges of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLink {
+    pub full: Range<usize>,
+    pub label: Range<usize>,
+    /// The target as written, such as `#fig:Vendas`.
+    pub target: String,
+}
+
+/// The links written in `text`, in order.
+pub fn links_of(text: &str) -> Vec<TextLink> {
+    find(text)
+        .into_iter()
+        .map(|link| TextLink {
+            full: link.full,
+            label: link.label,
+            target: link.raw,
+        })
+        .collect()
+}
+
+/// Where the link `target` of `paper` leads, or `None` when nothing in the paper or the project answers to it.
+pub fn destination_of(paper: &Paper, project: &Project, target: &str) -> Option<Destination> {
+    let index = Index::new(paper, project);
+    match index.resolve(&Target::parse(target)?)? {
+        Resolved::Heading { block, .. } | Resolved::Figure { block, .. } => {
+            Some(Destination::Block(block))
+        }
+        Resolved::Document { name } => project
+            .papers
+            .iter()
+            .find(|other| other.name == name)
+            .map(|other| Destination::Document(other.id.clone())),
+    }
+}
+
+/// What a link of `paper` can point at.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LinkTargets {
+    pub figures: Vec<FigureTarget>,
+    pub sections: Vec<SectionTarget>,
+    pub documents: Vec<DocumentTarget>,
+}
+
+/// A diagram of the paper, as its link names it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FigureTarget {
+    pub name: String,
+    pub number: usize,
+    /// The link to write: `#fig:` and the name.
+    pub target: String,
+}
+
+/// A heading of the paper.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionTarget {
+    pub title: String,
+    pub level: u8,
+    /// The link to write: `#` and the heading's slug.
+    pub target: String,
+}
+
+/// Another paper of the project.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocumentTarget {
+    pub name: String,
+    /// The paper's code, when it has one.
+    pub code: String,
+    /// The link to write: `doc:` and the name.
+    pub target: String,
+}
+
+/// The figures, headings and other papers `paper` can link to, in reading order.
+pub fn link_targets(paper: &Paper, project: &Project) -> LinkTargets {
+    let index = Index::new(paper, project);
+    let figures = index
+        .figures
+        .iter()
+        .map(|(_, number, name)| FigureTarget {
+            name: (*name).to_string(),
+            number: *number,
+            target: format!("#fig:{name}"),
+        })
+        .collect();
+    let sections = index
+        .headings
+        .iter()
+        .filter_map(|(id, slug)| {
+            let BlockKind::Heading { level, text } = &paper.block(*id)?.kind else {
+                return None;
+            };
+            Some(SectionTarget {
+                title: plain_text(&text.text),
+                level: *level,
+                target: format!("#{slug}"),
+            })
+        })
+        .collect();
+    let documents = project
+        .papers
+        .iter()
+        .filter(|other| other.id != paper.id)
+        .map(|other| DocumentTarget {
+            name: other.name.clone(),
+            code: other.props.code.clone(),
+            target: format!("doc:{}", other.name),
+        })
+        .collect();
+    LinkTargets {
+        figures,
+        sections,
+        documents,
     }
 }
 

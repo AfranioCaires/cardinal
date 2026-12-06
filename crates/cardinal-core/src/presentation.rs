@@ -169,6 +169,12 @@ pub enum DiagramCrop {
     Area(Rect),
 }
 
+impl DiagramCrop {
+    pub fn is_whole(&self) -> bool {
+        *self == DiagramCrop::Whole
+    }
+}
+
 /// One step of a reveal: the layers and elements that appear together.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RevealStep {
@@ -384,6 +390,7 @@ mod tests {
         slide.push(BlockKind::Diagram {
             model: second.clone(),
             width: 1.0,
+            crop: Default::default(),
         });
         presentation.slides.push(slide);
         presentation

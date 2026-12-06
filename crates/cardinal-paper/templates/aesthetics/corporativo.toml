@@ -1,0 +1,52 @@
+# Corporativo com logo: a sober business look that makes room for the logo.
+
+name = "Corporativo com logo"
+
+[page]
+paper = "a4"
+# Millimetres.
+margin_top = 30.0
+margin_bottom = 26.0
+margin_left = 24.0
+margin_right = 24.0
+
+[fonts]
+body = "Inter"
+heading = "Inter"
+display = "Inter"
+mono = "Fragment Mono"
+
+[scale]
+# Points, except leading, which is in em.
+body = 10.0
+small = 7.5
+h1 = 20.0
+h2 = 13.0
+h3 = 11.0
+title = 36.0
+number = 48.0
+leading = 0.72
+
+[colors]
+ink = "#0f172a"
+muted = "#475569"
+faint = "#94a3b8"
+rule = "#cbd5e1"
+fill = "#f1f5f9"
+paper = "#ffffff"
+dark_paper = "#0f172a"
+dark_ink = "#ededed"
+dark_rule = "#3a3a3a"
+
+[rules]
+# Points.
+hairline = 0.5
+
+[cover]
+# Guide lines drawn above and below the title.
+guides = 1
+tags = false
+
+[running]
+header = true
+footer = true

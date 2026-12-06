@@ -176,7 +176,11 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
             blocks.push(match name {
                 "::toc" => BlockKind::Toc,
                 "::pagebreak" => BlockKind::PageBreak,
-                "::diagram" if argument.is_empty() => BlockKind::Diagram { model, width: 1.0 },
+                "::diagram" if argument.is_empty() => BlockKind::Diagram {
+                    model,
+                    width: 1.0,
+                    crop: Default::default(),
+                },
                 "::dictionary" if argument.is_empty() => BlockKind::Dictionary { model },
                 "::ddl" => BlockKind::Ddl {
                     model,

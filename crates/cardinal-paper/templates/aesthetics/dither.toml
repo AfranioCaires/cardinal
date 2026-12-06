@@ -1,0 +1,52 @@
+# Dither: pure black and white with mono headings.
+
+name = "Dither"
+
+[page]
+paper = "a4"
+# Millimetres.
+margin_top = 28.0
+margin_bottom = 24.0
+margin_left = 24.0
+margin_right = 24.0
+
+[fonts]
+body = "Inter"
+heading = "Fragment Mono"
+display = "Fragment Mono"
+mono = "Fragment Mono"
+
+[scale]
+# Points, except leading, which is in em.
+body = 10.0
+small = 7.5
+h1 = 24.0
+h2 = 13.0
+h3 = 10.5
+title = 40.0
+number = 52.0
+leading = 0.72
+
+[colors]
+ink = "#000000"
+muted = "#404040"
+faint = "#8c8c8c"
+rule = "#bdbdbd"
+fill = "#efefef"
+paper = "#ffffff"
+dark_paper = "#000000"
+dark_ink = "#ededed"
+dark_rule = "#3a3a3a"
+
+[rules]
+# Points.
+hairline = 0.75
+
+[cover]
+# Guide lines drawn above and below the title.
+guides = 1
+tags = true
+
+[running]
+header = true
+footer = true

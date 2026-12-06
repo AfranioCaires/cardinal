@@ -10,10 +10,40 @@ use crate::PaperError;
 /// The style rules shared by every aesthetic. They read the `#let` values [`Aesthetic::preamble`] writes before them.
 const STYLE: &str = include_str!("style.typ");
 
-const BUILTIN: &[(&str, &str)] = &[(
-    "especime",
-    include_str!("../templates/aesthetics/especime.toml"),
-)];
+const BUILTIN: &[(&str, &str)] = &[
+    (
+        "especime",
+        include_str!("../templates/aesthetics/especime.toml"),
+    ),
+    (
+        "dither",
+        include_str!("../templates/aesthetics/dither.toml"),
+    ),
+    (
+        "academico",
+        include_str!("../templates/aesthetics/academico.toml"),
+    ),
+    (
+        "corporativo",
+        include_str!("../templates/aesthetics/corporativo.toml"),
+    ),
+    (
+        "despojado",
+        include_str!("../templates/aesthetics/despojado.toml"),
+    ),
+    (
+        "memorando",
+        include_str!("../templates/aesthetics/memorando.toml"),
+    ),
+    (
+        "grade-suica",
+        include_str!("../templates/aesthetics/grade-suica.toml"),
+    ),
+    (
+        "caderno-tecnico",
+        include_str!("../templates/aesthetics/caderno-tecnico.toml"),
+    ),
+];
 
 /// Page, fonts, type scale, greys, rules, cover and running header and footer of a document.
 #[derive(Clone, Debug, PartialEq, Deserialize)]

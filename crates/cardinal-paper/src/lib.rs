@@ -18,10 +18,13 @@ mod template;
 pub use aesthetic::Aesthetic;
 pub use docx::to_docx;
 pub use html::to_html;
-pub use links::{broken_links, BrokenLink};
+pub use links::{
+    broken_links, destination_of, link_targets, links_of, BrokenLink, Destination, DocumentTarget,
+    FigureTarget, LinkTargets, SectionTarget, TextLink,
+};
 pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};
 pub use markdown_out::{to_markdown, MarkdownText};
-pub use markup::{to_typst, Labels, Markup};
+pub use markup::{to_typst, to_typst_with_cover, Labels, Markup};
 pub use slides::{slides_pptx, slides_typst, DiagramArt};
 pub use template::{builtin_templates, Template};
 

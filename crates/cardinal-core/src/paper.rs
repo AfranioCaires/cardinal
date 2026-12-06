@@ -305,6 +305,7 @@ mod tests {
         paper.push(BlockKind::Diagram {
             model: model.clone(),
             width: 1.0,
+            crop: Default::default(),
         });
         assert!(matches!(linked(&project, &model), Linked::Found(found) if found.id == model));
 
@@ -323,6 +324,7 @@ mod tests {
         let diagram = |model: &ModelId| BlockKind::Diagram {
             model: model.clone(),
             width: 1.0,
+            crop: Default::default(),
         };
         let empty = paper.push(diagram(&ModelId::default()));
         let removed = paper.push(diagram(&gone));
@@ -362,10 +364,15 @@ mod tests {
         let mut project = Project::new("p");
         let model = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
         let mut paper = Paper::new(ModelId("m9".into()), "doc");
-        paper.push(BlockKind::Diagram { model, width: 1.0 });
+        paper.push(BlockKind::Diagram {
+            model,
+            width: 1.0,
+            crop: Default::default(),
+        });
         paper.push(BlockKind::Diagram {
             model: ModelId::default(),
             width: 1.0,
+            crop: Default::default(),
         });
         paper.push(BlockKind::Table { rows: Vec::new() });
         assert_eq!(
@@ -384,7 +391,11 @@ mod tests {
         let model = project.add_model(Diagram::new(DiagramKind::C4, "Containers"));
         let mut paper = Paper::new(ModelId("m9".into()), "doc");
         let text = paper.push(BlockKind::paragraph("x"));
-        let block = paper.push(BlockKind::Diagram { model, width: 1.0 });
+        let block = paper.push(BlockKind::Diagram {
+            model,
+            width: 1.0,
+            crop: Default::default(),
+        });
         assert_eq!(
             paper.diagram_caption(&project, block),
             Some((1, "Containers"))

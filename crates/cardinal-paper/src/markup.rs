@@ -7,11 +7,13 @@ use std::fmt::Write as _;
 
 use cardinal_core::model::{Picture, RichText, Span};
 use cardinal_core::paper::{linked, Align, Block, BlockKind, Cover, Linked, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
 
-use crate::links::{self, Index, Resolved};
+use crate::links::{self, Index, Piece, Resolved};
 use crate::live;
+use crate::slides::DiagramArt;
 use crate::Aesthetic;
 
 /// The labels of headings and figures, which links jump to.
@@ -56,13 +58,27 @@ pub fn to_typst(
     project: &Project,
     aesthetic: &Aesthetic,
     labels: &Labels,
-    diagram_svg: &dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_svg: DiagramArt<'_>,
+) -> Markup {
+    to_typst_with_cover(paper, project, aesthetic, labels, diagram_svg, true)
+}
+
+/// Like [`to_typst`], with no cover page when `cover` is false.
+pub fn to_typst_with_cover(
+    paper: &Paper,
+    project: &Project,
+    aesthetic: &Aesthetic,
+    labels: &Labels,
+    diagram_svg: DiagramArt<'_>,
+    cover: bool,
 ) -> Markup {
     let mut writer = Writer::new(paper, project, labels, diagram_svg);
     writer.header(paper, project, labels);
     writer.out.push_str(&aesthetic.preamble());
     writer.out.push('\n');
-    writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
+    if cover {
+        writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
+    }
     writer.blocks(&paper.blocks);
     Markup {
         source: writer.out,
@@ -79,7 +95,7 @@ pub(crate) struct Writer<'a> {
     paper: &'a Paper,
     project: &'a Project,
     index: Index<'a>,
-    diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+    diagram_svg: DiagramArt<'a>,
 }
 
 impl<'a> Writer<'a> {
@@ -87,7 +103,7 @@ impl<'a> Writer<'a> {
         paper: &'a Paper,
         project: &'a Project,
         labels: &'a Labels,
-        diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
+        diagram_svg: DiagramArt<'a>,
     ) -> Self {
         Self {
             out: String::new(),
@@ -229,7 +245,7 @@ impl<'a> Writer<'a> {
                 string(&self.labels.contents)
             ),
             BlockKind::Image { picture, caption } => self.image(block, picture, caption),
-            BlockKind::Diagram { model, width } => self.diagram(block, model, *width),
+            BlockKind::Diagram { model, width, crop } => self.diagram(block, model, *width, crop),
             BlockKind::Dictionary { .. }
             | BlockKind::Ddl { .. }
             | BlockKind::Check { .. }
@@ -303,7 +319,13 @@ impl<'a> Writer<'a> {
         typst_table(columns, rows.iter().map(cells).collect())
     }
 
-    fn diagram(&mut self, block: &Block, model: &ModelId, width: f32) -> String {
+    fn diagram(
+        &mut self,
+        block: &Block,
+        model: &ModelId,
+        width: f32,
+        crop: &DiagramCrop,
+    ) -> String {
         if model.0.is_empty() {
             return format!("#placeholder({})", string(&self.labels.empty_diagram));
         }
@@ -311,7 +333,7 @@ impl<'a> Writer<'a> {
             return format!("#placeholder({})", string(&self.labels.missing_diagram));
         };
         let label = format!("<{FIGURE_LABEL}{}>", block.id.0);
-        let Some(svg) = (self.diagram_svg)(model) else {
+        let Some(svg) = (self.diagram_svg)(model, crop) else {
             return format!(
                 "#placeholder({}){label}",
                 string(&self.labels.missing_diagram)
@@ -424,9 +446,12 @@ pub(crate) fn string(text: &str) -> String {
     out
 }
 
+/// The color a link to nothing is underlined in.
+const BROKEN_LINK: &str = "#B42318";
+
 /// Markup for styled text: each run a string literal, wrapped in the calls its look needs. A link to a heading or
-/// a figure becomes an underlined Typst link; one to another document, or to nothing, is only its text, because a
-/// PDF cannot link to another PDF.
+/// a figure becomes an underlined Typst link; one to another document is underlined without a jump, because a PDF
+/// cannot link to another PDF; one to nothing has a dashed red underline.
 fn rich(text: &RichText, index: &Index, labels: &Labels) -> String {
     let found = links::find(&text.text);
     let mut out = String::new();
@@ -439,8 +464,15 @@ fn rich(text: &RichText, index: &Index, labels: &Labels) -> String {
             if let Some(span) = span {
                 markup = styled(markup, span);
             }
-            match resolved.and_then(destination) {
-                Some(label) => out.push_str(&format!("#underline(link(<{label}>)[{markup}])")),
+            let broken = matches!(piece, Piece::Label(..)) && resolved.is_none();
+            match resolved.map(destination) {
+                Some(Some(label)) => {
+                    out.push_str(&format!("#underline(link(<{label}>)[{markup}])"))
+                }
+                Some(None) => out.push_str(&format!("#underline[{markup}]")),
+                None if broken => out.push_str(&format!(
+                    "#underline(stroke: (paint: rgb(\"{BROKEN_LINK}\"), dash: \"dashed\"))[{markup}]"
+                )),
                 None => out.push_str(&markup),
             }
         }

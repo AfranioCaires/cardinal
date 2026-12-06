@@ -1,0 +1,52 @@
+# Acadêmico: a serif page for articles and reports.
+
+name = "Acadêmico"
+
+[page]
+paper = "a4"
+# Millimetres.
+margin_top = 30.0
+margin_bottom = 30.0
+margin_left = 30.0
+margin_right = 30.0
+
+[fonts]
+body = "Source Serif 4"
+heading = "Source Serif 4"
+display = "Source Serif 4"
+mono = "Fragment Mono"
+
+[scale]
+# Points, except leading, which is in em.
+body = 10.5
+small = 8.0
+h1 = 20.0
+h2 = 13.0
+h3 = 11.0
+title = 32.0
+number = 44.0
+leading = 0.78
+
+[colors]
+ink = "#111111"
+muted = "#444444"
+faint = "#8a8a8a"
+rule = "#cfcfcf"
+fill = "#f3f3f3"
+paper = "#ffffff"
+dark_paper = "#0a0a0a"
+dark_ink = "#ededed"
+dark_rule = "#3a3a3a"
+
+[rules]
+# Points.
+hairline = 0.5
+
+[cover]
+# Guide lines drawn above and below the title.
+guides = 0
+tags = false
+
+[running]
+header = true
+footer = true

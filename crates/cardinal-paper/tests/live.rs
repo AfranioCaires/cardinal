@@ -85,7 +85,7 @@ fn paper_of(kind: BlockKind) -> Paper {
 
 fn typst(paper: &Paper, project: &Project) -> cardinal_paper::Markup {
     let aesthetic = Aesthetic::builtin("especime").unwrap().unwrap();
-    to_typst(paper, project, &aesthetic, &labels(), &|_| None)
+    to_typst(paper, project, &aesthetic, &labels(), &|_, _| None)
 }
 
 /// The text of the laid-out pages, failing when the markup does not compile.

@@ -2,6 +2,7 @@
 
 use cardinal_core::model::RichText;
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
+use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_interop::dsl;
 use cardinal_paper::{
@@ -35,7 +36,7 @@ fn aesthetic() -> Aesthetic {
     Aesthetic::builtin("especime").unwrap().unwrap()
 }
 
-fn svg(_: &ModelId) -> Option<Vec<u8>> {
+fn svg(_: &ModelId, _: &DiagramCrop) -> Option<Vec<u8>> {
     Some(b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"></svg>".to_vec())
 }
 
@@ -50,6 +51,7 @@ fn setup(blocks: Vec<BlockKind>) -> (Project, Paper) {
             BlockKind::Diagram { width, .. } => BlockKind::Diagram {
                 model: model.clone(),
                 width,
+                crop: Default::default(),
             },
             other => other,
         };
@@ -62,6 +64,7 @@ fn diagram() -> BlockKind {
     BlockKind::Diagram {
         model: ModelId::default(),
         width: 1.0,
+        crop: Default::default(),
     }
 }
 
@@ -103,14 +106,12 @@ fn a_figure_reference_with_an_empty_label_reads_the_figure_number() {
 }
 
 #[test]
-fn a_link_to_another_document_is_only_its_text_in_the_pdf() {
+fn a_link_to_another_document_is_underlined_but_does_not_jump_in_the_pdf() {
     let (project, paper) = setup(vec![BlockKind::paragraph("leia [o plano](doc:plano)")]);
     let markup = typst(&project, &paper);
     assert!(!markup.source.contains("link("));
-    assert!(compile(&markup, TODAY)
-        .unwrap()
-        .text()
-        .contains("leia o plano"));
+    let text = flat(&compile(&markup, TODAY).unwrap().text());
+    assert!(text.contains("leia o plano"), "{text}");
 }
 
 #[test]
@@ -214,4 +215,37 @@ fn the_html_nests_list_items_by_level() {
     };
     let (project, paper) = setup(vec![item(0, "a"), item(1, "b"), item(0, "c")]);
     assert!(html(&project, &paper).contains("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"));
+}
+
+#[test]
+fn a_broken_link_is_underlined_with_dashes_and_a_found_one_is_not() {
+    let (project, paper) = setup(vec![BlockKind::paragraph("[a](#nada) [b](doc:plano)")]);
+    let source = typst(&project, &paper).source;
+    assert_eq!(source.matches("#B42318").count(), 1);
+    assert!(source.contains("#underline[#\"b\"]"), "{source}");
+}
+
+#[test]
+fn the_link_targets_list_figures_sections_and_other_documents() {
+    let (project, paper) = setup(vec![BlockKind::heading(1, "Escopo do Projeto"), diagram()]);
+    let targets = cardinal_paper::link_targets(&paper, &project);
+    assert_eq!(targets.figures.len(), 1);
+    assert_eq!(targets.figures[0].target, "#fig:Vendas");
+    assert_eq!(targets.sections[0].target, "#escopo-do-projeto");
+    assert_eq!(targets.documents.len(), 1);
+    assert_eq!(targets.documents[0].target, "doc:Plano");
+}
+
+#[test]
+fn a_link_leads_to_its_block_or_its_document_and_a_broken_one_to_nothing() {
+    use cardinal_paper::Destination;
+    let (project, paper) = setup(vec![BlockKind::heading(1, "Escopo"), diagram()]);
+    let at = |target| cardinal_paper::destination_of(&paper, &project, target);
+    assert_eq!(at("#escopo"), Some(Destination::Block(BlockId(1))));
+    assert_eq!(at("#fig:vendas"), Some(Destination::Block(BlockId(2))));
+    assert!(matches!(at("doc:Plano"), Some(Destination::Document(_))));
+    assert_eq!(at("#nada"), None);
+    let links = cardinal_paper::links_of("a [b](#escopo) c");
+    assert_eq!(links[0].target, "#escopo");
+    assert_eq!(links[0].label, 3..4);
 }

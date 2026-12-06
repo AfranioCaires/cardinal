@@ -1,0 +1,52 @@
+# Memorando: a serif body under sans headings, for memos and letters.
+
+name = "Memorando"
+
+[page]
+paper = "a4"
+# Millimetres.
+margin_top = 25.0
+margin_bottom = 25.0
+margin_left = 25.0
+margin_right = 25.0
+
+[fonts]
+body = "Source Serif 4"
+heading = "Inter"
+display = "Inter"
+mono = "Fragment Mono"
+
+[scale]
+# Points, except leading, which is in em.
+body = 10.5
+small = 8.0
+h1 = 18.0
+h2 = 12.0
+h3 = 10.5
+title = 28.0
+number = 40.0
+leading = 0.78
+
+[colors]
+ink = "#1a1a1a"
+muted = "#4d4d4d"
+faint = "#999999"
+rule = "#d0d0d0"
+fill = "#f2f2f2"
+paper = "#ffffff"
+dark_paper = "#0a0a0a"
+dark_ink = "#ededed"
+dark_rule = "#3a3a3a"
+
+[rules]
+# Points.
+hairline = 0.5
+
+[cover]
+# Guide lines drawn above and below the title.
+guides = 1
+tags = true
+
+[running]
+header = true
+footer = true

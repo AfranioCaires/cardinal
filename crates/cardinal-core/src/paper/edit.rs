@@ -5,6 +5,9 @@ use std::ops::Range;
 
 use crate::model::{Mark, Picture, RichText, Span};
 
+use crate::presentation::DiagramCrop;
+use crate::project::ModelId;
+
 use super::{Align, Block, BlockId, BlockKind, BlockList};
 
 /// Inserts `text` at byte `at` of block `block`; the typed text takes the look of the character before it.
@@ -54,6 +57,44 @@ pub fn set_width(list: &mut impl BlockList, block: BlockId, width: f32) -> bool 
         return false;
     }
     *slot = width.clamp(0.05, 1.0);
+    true
+}
+
+/// Sets the part of the diagram that diagram block `block` shows.
+pub fn set_crop(list: &mut impl BlockList, block: BlockId, crop: DiagramCrop) -> bool {
+    let Some(BlockKind::Diagram { crop: slot, .. }) = list.block_mut(block).map(|b| &mut b.kind)
+    else {
+        return false;
+    };
+    *slot = crop;
+    true
+}
+
+/// Points diagram or live block `block` at model `model`.
+pub fn set_model(list: &mut impl BlockList, block: BlockId, model: ModelId) -> bool {
+    let Some(target) = list.block_mut(block) else {
+        return false;
+    };
+    match &mut target.kind {
+        BlockKind::Diagram { model: slot, .. }
+        | BlockKind::Dictionary { model: slot }
+        | BlockKind::Ddl { model: slot, .. }
+        | BlockKind::Check { model: slot }
+        | BlockKind::Entities { model: slot } => {
+            *slot = model;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Sets the SQL dialect of DDL block `block`; an empty name follows the project's own.
+pub fn set_dialect(list: &mut impl BlockList, block: BlockId, dialect: &str) -> bool {
+    let Some(BlockKind::Ddl { dialect: slot, .. }) = list.block_mut(block).map(|b| &mut b.kind)
+    else {
+        return false;
+    };
+    *slot = dialect.to_string();
     true
 }
 
@@ -281,7 +322,6 @@ mod tests {
     use super::*;
     use crate::model::Flag;
     use crate::paper::Paper;
-    use crate::project::ModelId;
 
     fn paper_with(kind: BlockKind) -> (Paper, BlockId) {
         let mut paper = Paper::new(ModelId("m1".into()), "doc");
@@ -454,6 +494,7 @@ mod tests {
         let (mut paper, id) = paper_with(BlockKind::Diagram {
             model: crate::project::ModelId("m1".into()),
             width: 1.0,
+            crop: Default::default(),
         });
         assert!(set_width(&mut paper, id, 0.5));
         assert!(matches!(paper.blocks[0].kind, BlockKind::Diagram { width, .. } if width == 0.5));
@@ -464,10 +505,44 @@ mod tests {
     }
 
     #[test]
+    fn a_diagram_crop_is_stored_and_survives_the_file() {
+        let (mut paper, id) = paper_with(BlockKind::Diagram {
+            model: crate::project::ModelId("m1".into()),
+            width: 1.0,
+            crop: Default::default(),
+        });
+        let area = DiagramCrop::Area(crate::Rect::new(10.0, 20.0, 300.0, 200.0));
+        assert!(set_crop(&mut paper, id, area));
+        let json = serde_json::to_string(&paper).unwrap();
+        let back: crate::paper::Paper = serde_json::from_str(&json).unwrap();
+        assert!(matches!(back.blocks[0].kind, BlockKind::Diagram { crop, .. } if crop == area));
+        let (mut paper, text) = paper_with(BlockKind::paragraph("a"));
+        assert!(!set_crop(&mut paper, text, area));
+    }
+
+    #[test]
+    fn a_live_block_follows_the_model_and_dialect_it_is_given() {
+        let (mut paper, id) = paper_with(BlockKind::Ddl {
+            model: ModelId::default(),
+            dialect: String::new(),
+        });
+        assert!(set_model(&mut paper, id, ModelId("m2".into())));
+        assert!(set_dialect(&mut paper, id, "mysql"));
+        assert!(matches!(
+            &paper.blocks[0].kind,
+            BlockKind::Ddl { model, dialect } if model.0 == "m2" && dialect == "mysql"
+        ));
+        let (mut paper, text) = paper_with(BlockKind::paragraph("a"));
+        assert!(!set_model(&mut paper, text, ModelId("m2".into())));
+        assert!(!set_dialect(&mut paper, text, "mysql"));
+    }
+
+    #[test]
     fn unlinking_a_diagram_keeps_its_id_and_alignment_as_an_image() {
         let (mut paper, id) = paper_with(BlockKind::Diagram {
             model: crate::project::ModelId("m1".into()),
             width: 1.0,
+            crop: Default::default(),
         });
         set_align(&mut paper, id, Align::Center);
         let picture = Picture::from_bytes("image/svg+xml", b"<svg/>");
