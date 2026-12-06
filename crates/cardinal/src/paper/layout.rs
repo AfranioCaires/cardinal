@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use cardinal_core::paper::BlockId;
@@ -20,12 +20,22 @@ const MAX_SCALE: f32 = 2.5;
 /// Pixels per point the template covers on the start screen are drawn at.
 const COVER_SCALE: f32 = 0.5;
 
-/// One laid-out page: its size in points and its picture.
+/// Pages either side of the current one that are drawn before they are scrolled to.
+const DRAW_AHEAD: usize = 2;
+/// Pages either side of the current one whose pictures are kept; farther ones are freed and drawn again on return.
+// A page's picture takes about 6 MB at 133%: the 49 pages of the QA document took 310 MB when all of them were
+// drawn as soon as the paper opened.
+const KEEP_AROUND: usize = 4;
+
+/// One laid-out page: its size in points, its SVG and, while it is near the view, its picture.
 pub(crate) struct Page {
     pub w: f32,
     pub h: f32,
     hash: u64,
+    svg: Arc<str>,
     pub image: Option<Arc<RenderImage>>,
+    /// Whether drawing the SVG failed, so it is not tried again.
+    failed: bool,
 }
 
 /// The pages of one revision of one paper.
@@ -96,6 +106,42 @@ impl Layout {
 pub(crate) struct Pending {
     key: Option<(u64, ModelId, u64, u32)>,
     _task: Option<Task<()>>,
+    /// Held while this layout is wanted; the background work stops drawing pages once it is dropped.
+    _wanted: Option<Arc<()>>,
+}
+
+/// The page being drawn in the background: document, paper, revision and page index.
+#[derive(Default)]
+pub(crate) struct Drawing {
+    page: Option<(u64, ModelId, u64, usize)>,
+    _task: Option<Task<()>>,
+}
+
+/// The pages that should have a picture when the view is around page `current` of `count`, nearest first: every
+/// page in the grid, else the pages [`DRAW_AHEAD`] around the current one, then the first page, which the PDF
+/// dialog shows as the cover.
+pub(crate) fn wanted_pages(current: usize, count: usize, grid: bool) -> Vec<usize> {
+    if grid {
+        return (0..count).collect();
+    }
+    let mut pages = vec![current];
+    for distance in 1..=DRAW_AHEAD {
+        pages.extend(current.checked_add(distance));
+        pages.extend(current.checked_sub(distance));
+    }
+    pages.push(0);
+    let mut wanted: Vec<usize> = Vec::new();
+    for page in pages.into_iter().filter(|page| *page < count) {
+        if !wanted.contains(&page) {
+            wanted.push(page);
+        }
+    }
+    wanted
+}
+
+/// Whether page `index` keeps its picture while the view is around page `current`.
+pub(crate) fn keeps_picture(index: usize, current: usize, grid: bool) -> bool {
+    grid || index == 0 || index.abs_diff(current) <= KEEP_AROUND
 }
 
 /// What the background work hands back.
@@ -138,8 +184,16 @@ pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
     Some(crate::render::picture::gpui_image(buffer))
 }
 
-/// Compiles `markup` and draws its pages at `scale`, reusing the pictures in `reuse` by the hash of their SVG.
-fn lay_out(markup: Markup, today: Date, scale: f32, reuse: HashMap<u64, Arc<RenderImage>>) -> Laid {
+/// Compiles `markup` and draws the pages `view` wants at `scale` (see [`wanted_pages`]), reusing the pictures in `reuse`
+/// by the hash of their SVG. Other pages are left to be drawn when they come near the view.
+fn lay_out(
+    markup: Markup,
+    today: Date,
+    scale: f32,
+    reuse: HashMap<u64, Arc<RenderImage>>,
+    view: (usize, bool),
+    wanted: &Weak<()>,
+) -> Laid {
     let pages = match cardinal_paper::compile(&markup, today) {
         Ok(pages) => pages,
         Err(error) => {
@@ -150,13 +204,26 @@ fn lay_out(markup: Markup, today: Date, scale: f32, reuse: HashMap<u64, Arc<Rend
             }
         }
     };
+    let (current, grid) = view;
+    let first = wanted_pages(current, pages.len(), grid);
     let drawn = (0..pages.len())
+        .take_while(|_| wanted.strong_count() > 0)
         .filter_map(|i| {
             let svg = pages.svg(i)?;
             let (w, h) = pages.page_size(i)?;
             let hash = hash_of(&svg);
-            let image = reuse.get(&hash).cloned().or_else(|| rasterize(&svg, scale));
-            Some(Page { w, h, hash, image })
+            let image = reuse
+                .get(&hash)
+                .cloned()
+                .or_else(|| first.contains(&i).then(|| rasterize(&svg, scale)).flatten());
+            Some(Page {
+                w,
+                h,
+                hash,
+                svg: svg.into(),
+                image,
+                failed: false,
+            })
         })
         .collect();
     Laid {
@@ -215,6 +282,8 @@ impl Workspace {
             .as_ref()
             .is_some_and(|l| l.doc == key.0 && l.paper == key.1);
         let doc_id = doc.id;
+        let wanted = Arc::new(());
+        let watch = Arc::downgrade(&wanted);
         let task = cx.spawn(async move |this, cx| {
             if !fresh {
                 cx.background_executor().timer(SETTLE).await;
@@ -236,15 +305,16 @@ impl Workspace {
                             .collect()
                     })
                     .unwrap_or_default();
-                Some((markup, reuse, doc.rev))
+                let view = (this.paper_current_page(), this.paper_grid());
+                Some((markup, reuse, doc.rev, view))
             });
-            let Some((markup, reuse, rev)) = job else {
+            let Some((markup, reuse, rev, view)) = job else {
                 return;
             };
             let today = super::today();
             let laid = cx
                 .background_executor()
-                .spawn(async move { lay_out(markup, today, scale, reuse) })
+                .spawn(async move { lay_out(markup, today, scale, reuse, view, &watch) })
                 .await;
             entity.update(cx, |this, cx| {
                 let layout = Layout {
@@ -263,6 +333,7 @@ impl Workspace {
         self.paper.pending = Pending {
             key: Some(key),
             _task: Some(task),
+            _wanted: Some(wanted),
         };
     }
 
@@ -299,6 +370,83 @@ impl Workspace {
             }
         }
         self.paper.layout = Some(layout);
+        cx.notify();
+    }
+
+    /// Frees the pictures of pages far from the view and starts drawing, in the background, the nearest page the
+    /// view wants that has none yet.
+    pub(crate) fn paper_draw_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.paper_current_page();
+        let grid = self.paper_grid();
+        let Some(doc) = self.doc() else { return };
+        let (doc_id, paper) = (doc.id, doc.active_paper.clone());
+        let Some(layout) = self
+            .paper
+            .layout
+            .as_mut()
+            .filter(|l| l.doc == doc_id && Some(&l.paper) == paper.as_ref())
+        else {
+            return;
+        };
+        for (index, page) in layout.pages.iter_mut().enumerate() {
+            if keeps_picture(index, current, grid) {
+                continue;
+            }
+            if let Some(image) = page.image.take() {
+                cx.drop_image(image, Some(window));
+            }
+        }
+        let next = wanted_pages(current, layout.pages.len(), grid)
+            .into_iter()
+            .find(|i| {
+                layout
+                    .pages
+                    .get(*i)
+                    .is_some_and(|p| p.image.is_none() && !p.failed)
+            });
+        let Some(index) = next else { return };
+        let key = (layout.doc, layout.paper.clone(), layout.rev, index);
+        if self.paper.drawing.page.as_ref() == Some(&key) {
+            return;
+        }
+        let Some(page) = layout.pages.get(index) else {
+            return;
+        };
+        let (svg, scale) = (page.svg.clone(), layout.scale);
+        let drawn = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let image = cx
+                .background_executor()
+                .spawn(async move { rasterize(&svg, scale) })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| this.paper_page_drawn(drawn, image, cx));
+        });
+        self.paper.drawing = Drawing {
+            page: Some(key),
+            _task: Some(task),
+        };
+    }
+
+    /// Takes the picture of a page drawn in the background, if the layout it was drawn for is still shown.
+    fn paper_page_drawn(
+        &mut self,
+        key: (u64, ModelId, u64, usize),
+        image: Option<Arc<RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.paper.drawing = Drawing::default();
+        let (doc, paper, rev, index) = key;
+        let page = self
+            .paper
+            .layout
+            .as_mut()
+            .filter(|l| l.doc == doc && l.paper == paper && l.rev == rev)
+            .and_then(|l| l.pages.get_mut(index));
+        if let Some(page) = page {
+            page.failed = image.is_none();
+            page.image = image;
+        }
         cx.notify();
     }
 
@@ -441,3 +589,34 @@ pub(super) fn aesthetic_sample(paper: &cardinal_core::paper::Paper) -> cardinal_
 }
 
 const SAMPLE_BLOCKS: usize = 12;
+
+#[cfg(test)]
+mod tests {
+    use super::{keeps_picture, wanted_pages};
+
+    #[test]
+    fn the_view_wants_the_current_page_first_then_its_neighbours_then_the_cover() {
+        assert_eq!(wanted_pages(10, 49, false), vec![10, 11, 9, 12, 8, 0]);
+    }
+
+    #[test]
+    fn wanted_pages_stay_inside_the_paper() {
+        assert_eq!(wanted_pages(0, 2, false), vec![0, 1]);
+        assert_eq!(wanted_pages(4, 5, false), vec![4, 3, 2, 0]);
+        assert!(wanted_pages(0, 0, false).is_empty());
+    }
+
+    #[test]
+    fn the_grid_wants_every_page() {
+        assert_eq!(wanted_pages(3, 5, true), vec![0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn pictures_far_from_the_view_are_freed_except_the_cover() {
+        assert!(keeps_picture(14, 10, false));
+        assert!(!keeps_picture(15, 10, false));
+        assert!(!keeps_picture(5, 10, false));
+        assert!(keeps_picture(0, 10, false));
+        assert!(keeps_picture(40, 0, true));
+    }
+}

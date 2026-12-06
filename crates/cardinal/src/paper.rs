@@ -80,6 +80,8 @@ pub struct PaperState {
     /// The pages last laid out, and the work laying out the next ones.
     pub(crate) layout: Option<Layout>,
     pub(crate) pending: layout::Pending,
+    /// The page being drawn in the background.
+    pub(crate) drawing: layout::Drawing,
     /// Focus of the pages when no block is being written, so undo and Delete reach the paper.
     pub focus: FocusHandle,
     pub scroll: ScrollHandle,
@@ -193,6 +195,7 @@ impl PaperState {
             picker_search,
             layout: None,
             pending: Default::default(),
+            drawing: Default::default(),
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             scroll_to: None,
@@ -513,6 +516,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.paper_relayout(window, cx);
+        self.paper_draw_pages(window, cx);
         let toolbar = self.render_paper_toolbar(tokens, window, cx);
         let pages = self.render_pages(tokens, cx);
         let toast = self.render_pdf_toast(tokens, cx);
