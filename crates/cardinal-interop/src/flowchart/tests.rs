@@ -270,3 +270,14 @@ fn a_parallelogram_is_written_in_mermaid_and_read_back() {
         ElementKind::Shape { shape } if shape == "flow_parallelogram"
     ));
 }
+
+#[test]
+fn a_circle_grows_to_fit_its_label() {
+    let empty = Diagram::new(DiagramKind::Flowchart, "Orders");
+    let diagram = apply_flowchart("flowchart LR\n  A((Backorder))\n  B((Go))\n", &empty).unwrap();
+    let long = by_text(&diagram, "Backorder");
+    let short = by_text(&diagram, "Go");
+    assert_eq!(long.bounds.w, long.bounds.h);
+    assert!(long.bounds.w >= 70.0);
+    assert!(short.bounds.w < long.bounds.w);
+}

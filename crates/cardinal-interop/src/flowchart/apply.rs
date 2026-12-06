@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use cardinal_core::extra::{set_or_remove, FlowDirection};
-use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Line, LineEnd, Marker, Point};
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{
+    edit, Diagram, Element, ElementId, ElementKind, Font, Line, LineEnd, Marker, Point, Rect,
+};
 
 use super::read::{self, Click, Flow, Node};
 use super::style::{self, keys, Look, Props};
@@ -187,7 +190,28 @@ fn create(diagram: &mut Diagram, node: &Node) -> ElementId {
         element.text = node.label.clone();
         element.container = node.subgraph;
     }
+    fit_circle(diagram, id, def);
     id
+}
+
+/// Grows a circle (`((text))`) around the center it was created at until its text fits the inscribed square.
+fn fit_circle(diagram: &mut Diagram, id: ElementId, def: &cardinal_core::shapes::ShapeDef) {
+    let is_circle = matches!(def.glyph, Glyph::Ellipse | Glyph::Dot) && def.size.0 == def.size.1;
+    let Some(element) = diagram.get_mut(id).filter(|_| is_circle) else {
+        return;
+    };
+    let (w, h) = edit::text_size(&element.text, Font::default().size);
+    let diameter = w.hypot(h).ceil();
+    if diameter <= element.bounds.w {
+        return;
+    }
+    let center = element.bounds.center();
+    element.bounds = Rect::new(
+        (center.x - diameter / 2.0).round(),
+        (center.y - diameter / 2.0).round(),
+        diameter,
+        diameter,
+    );
 }
 
 /// Puts every node in the container of its subgraph, or in none at the top level.
