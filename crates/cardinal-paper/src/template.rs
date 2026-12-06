@@ -2,7 +2,9 @@
 //! lines of their own, `::toc`, `::pagebreak`, `::diagram`, `::dictionary`, `::ddl [dialect]`, `::check`, `::entities` and
 //! `::adr`, read into the blocks of a new paper; the ones that read a model start unlinked.
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use cardinal_core::model::{Flag, Mark, RichText};
 use cardinal_core::paper::{BlockKind, Paper};
@@ -73,16 +75,53 @@ pub struct Template {
 
 /// The bundled templates for `language`, or English ones when it has none, in gallery order.
 pub fn builtin_templates(language: &str) -> Vec<Result<Template, PaperError>> {
-    let language = if BUILTIN.iter().any(|(lang, _, _)| *lang == language) {
-        language
-    } else {
-        FALLBACK
-    };
-    BUILTIN
+    parsed(language)
         .iter()
-        .filter(|(lang, _, _)| *lang == language)
-        .map(|(_, slug, text)| Template::parse(slug, text))
+        .map(|template| template.clone().map_err(PaperError::Template))
         .collect()
+}
+
+/// The slug and title of every bundled template for `language` that reads, in gallery order, without copying their
+/// blocks.
+pub fn builtin_template_titles(language: &str) -> Vec<(String, String)> {
+    parsed(language)
+        .iter()
+        .filter_map(|template| template.as_ref().ok())
+        .map(|template| (template.slug.clone(), template.title.clone()))
+        .collect()
+}
+
+/// The text of a template error, which [`builtin_templates`] wraps again.
+fn message(error: PaperError) -> String {
+    match error {
+        PaperError::Template(text) => text,
+        other => other.to_string(),
+    }
+}
+
+/// The bundled templates for `language`, parsed on first use. Views ask for them on every frame, and parsing the 18
+/// of a language took 10 to 20 ms each time.
+fn parsed(language: &str) -> Arc<Vec<Result<Template, String>>> {
+    static PARSED: OnceLock<Mutex<HashMap<&'static str, Arc<Vec<Result<Template, String>>>>>> =
+        OnceLock::new();
+    let language = BUILTIN
+        .iter()
+        .map(|(lang, _, _)| *lang)
+        .find(|lang| *lang == language)
+        .unwrap_or(FALLBACK);
+    let parse = || {
+        Arc::new(
+            BUILTIN
+                .iter()
+                .filter(|(lang, _, _)| *lang == language)
+                .map(|(_, slug, text)| Template::parse(slug, text).map_err(message))
+                .collect(),
+        )
+    };
+    let Ok(mut cache) = PARSED.get_or_init(Mutex::default).lock() else {
+        return parse();
+    };
+    cache.entry(language).or_insert_with(parse).clone()
 }
 
 impl Template {
@@ -487,6 +526,18 @@ title: Requisitos
         assert_eq!(template.kind, "Requisitos");
         assert_eq!(template.name, "Requisitos");
         assert!(template.numbering);
+    }
+
+    #[test]
+    fn template_titles_match_the_parsed_templates_in_gallery_order() {
+        for language in ["en", "pt-BR", "xx"] {
+            let parsed: Vec<(String, String)> = builtin_templates(language)
+                .into_iter()
+                .map(|t| t.unwrap())
+                .map(|t| (t.slug, t.title))
+                .collect();
+            assert_eq!(builtin_template_titles(language), parsed);
+        }
     }
 
     #[test]

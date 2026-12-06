@@ -347,11 +347,7 @@ impl Workspace {
                 }
             }
         };
-        let templates = cardinal_paper::builtin_templates(cardinal_i18n::language())
-            .into_iter()
-            .filter_map(Result::ok)
-            .map(|t| (t.slug, t.title))
-            .collect::<Vec<_>>();
+        let templates = cardinal_paper::builtin_template_titles(cardinal_i18n::language());
         let template_name = templates
             .iter()
             .find(|(slug, _)| *slug == paper.props.template)
