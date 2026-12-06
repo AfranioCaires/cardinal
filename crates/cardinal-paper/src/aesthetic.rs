@@ -210,7 +210,7 @@ fn number(value: f32) -> String {
     format!("{value}")
 }
 
-fn hex(color: &str) -> Option<(u8, u8, u8)> {
+pub(crate) fn hex(color: &str) -> Option<(u8, u8, u8)> {
     let digits = color.strip_prefix('#')?;
     if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;

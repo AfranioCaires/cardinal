@@ -67,17 +67,7 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     fn header(&self) -> String {
-        let props = &self.paper.props;
-        let tags: Vec<&str> = [
-            props.code.as_str(),
-            self.labels.kind.as_str(),
-            props.version.as_str(),
-            props.date.as_str(),
-            self.labels.status.as_str(),
-        ]
-        .into_iter()
-        .filter(|tag| !tag.is_empty())
-        .collect();
+        let tags = cover_tags(self.paper, self.labels);
         let tags: String = tags
             .iter()
             .map(|tag| format!("<span>{}</span>", escape(tag)))
@@ -296,6 +286,21 @@ impl Writer<'_> {
             Resolved::Document { .. } => None,
         }
     }
+}
+
+/// The small labels above a cover title: code, kind, version, date and status, the ones that are set.
+pub(crate) fn cover_tags<'a>(paper: &'a Paper, labels: &'a Labels) -> Vec<&'a str> {
+    let props = &paper.props;
+    [
+        props.code.as_str(),
+        labels.kind.as_str(),
+        props.version.as_str(),
+        props.date.as_str(),
+        labels.status.as_str(),
+    ]
+    .into_iter()
+    .filter(|tag| !tag.is_empty())
+    .collect()
 }
 
 /// Heading slugs never hold `:`, so a figure id cannot collide with one.

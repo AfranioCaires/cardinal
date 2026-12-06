@@ -356,3 +356,32 @@ fn a_huge_drawing_is_scaled_down_to_fit_the_largest_slide() {
     let width: i64 = size["cx"].parse().expect("a number");
     assert!(width <= 51_206_400, "{width}");
 }
+
+#[test]
+fn an_image_is_sized_from_its_png_or_jpeg_header() {
+    use crate::docx::{Image, ImageFormat};
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend(30_u32.to_be_bytes());
+    png.extend(20_u32.to_be_bytes());
+    let image = Image::from_bytes(png).expect("a PNG header");
+    assert_eq!(
+        (image.format, image.width, image.height),
+        (ImageFormat::Png, 30, 20)
+    );
+    let jpeg = vec![
+        0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 11, 8, 0, 20, 0, 30, 1, 0, 0, 0,
+    ];
+    let image = Image::from_bytes(jpeg).expect("a JPEG header");
+    assert_eq!(
+        (image.format, image.width, image.height),
+        (ImageFormat::Jpeg, 30, 20)
+    );
+}
+
+#[test]
+fn bytes_that_are_not_a_png_or_jpeg_are_no_image() {
+    use crate::docx::Image;
+    assert!(Image::from_bytes(b"<svg/>".to_vec()).is_none());
+    assert!(Image::from_bytes(b"\x89PNG\r\n\x1a\n".to_vec()).is_none());
+    assert!(Image::from_bytes(vec![0xFF, 0xD8, 0xFF]).is_none());
+}

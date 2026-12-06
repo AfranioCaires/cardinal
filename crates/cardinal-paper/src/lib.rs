@@ -6,6 +6,7 @@
 //! no clock: the caller passes today's date.
 
 mod aesthetic;
+mod docx;
 mod html;
 mod links;
 mod live;
@@ -14,6 +15,7 @@ mod markup;
 mod template;
 
 pub use aesthetic::Aesthetic;
+pub use docx::to_docx;
 pub use html::to_html;
 pub use links::{broken_links, BrokenLink};
 pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};

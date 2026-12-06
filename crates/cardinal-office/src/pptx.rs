@@ -38,7 +38,7 @@ pub fn write_slides(scenes: &[Scene]) -> Vec<u8> {
     let mut entries: Vec<(&str, Vec<u8>)> = vec![
         ("[Content_Types].xml", content_types(scenes.len())),
         ("_rels/.rels", package_relationships()),
-        ("docProps/core.xml", crate::core_properties()),
+        ("docProps/core.xml", crate::core_properties("")),
         (
             "docProps/app.xml",
             crate::app_properties("Microsoft Office PowerPoint"),

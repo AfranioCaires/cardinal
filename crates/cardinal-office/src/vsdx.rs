@@ -33,7 +33,7 @@ pub fn write_page(scene: &Scene) -> Vec<u8> {
     zip::pack(&[
         ("[Content_Types].xml", content_types()),
         ("_rels/.rels", package_relationships()),
-        ("docProps/core.xml", crate::core_properties()),
+        ("docProps/core.xml", crate::core_properties("")),
         ("docProps/app.xml", crate::app_properties("Microsoft Visio")),
         ("visio/document.xml", document()),
         (

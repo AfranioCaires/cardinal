@@ -1,6 +1,6 @@
 [package]
 name = "cardinal-paper"
-description = "Documents: Typst markup from papers and templates, compiled to PDF and page images"
+description = "Documents: Typst markup from papers and templates, compiled to PDF and page images, and written as HTML, Markdown and Word"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 cardinal-analysis.workspace = true
 cardinal-core.workspace = true
+cardinal-office.workspace = true
 cardinal-sql.workspace = true
 markdown = "1.0.0"
 serde.workspace = true
@@ -21,6 +22,8 @@ typst-svg = "=0.15.1"
 
 [dev-dependencies]
 cardinal-interop.workspace = true
+cardinal-readers.workspace = true
+quick-xml.workspace = true
 
 [lints]
 workspace = true
