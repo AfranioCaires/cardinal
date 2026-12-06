@@ -64,7 +64,12 @@ const FONTS: [Credit; 5] = [
 ];
 
 const ICONS: [Credit; 4] = [
-    credit("Lucide", "ISC", "lucide.dev", None),
+    credit(
+        "Kubai Icons",
+        "MIT",
+        "icons.kubai.design",
+        Some(include_str!("../../../assets/ui-icons/LICENSE.txt")),
+    ),
     credit("Simple Icons", "CC0 1.0", "simpleicons.org", None),
     credit(
         "AWS Architecture Icons",
