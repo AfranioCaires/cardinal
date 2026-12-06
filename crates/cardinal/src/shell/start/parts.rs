@@ -18,6 +18,7 @@ pub(crate) enum Illustration {
     Recents,
     Templates,
     NoResult,
+    Broken,
 }
 
 impl Illustration {
@@ -26,6 +27,7 @@ impl Illustration {
             Illustration::Recents => include_str!("../../../assets/empty/recents.svg"),
             Illustration::Templates => include_str!("../../../assets/empty/templates.svg"),
             Illustration::NoResult => include_str!("../../../assets/empty/no-result.svg"),
+            Illustration::Broken => include_str!("../../../assets/empty/broken.svg"),
         }
     }
 }

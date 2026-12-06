@@ -160,6 +160,16 @@ impl Paper {
         }
     }
 
+    /// A paper named `name` holding `text` as one code block, for content no editor reads.
+    pub fn raw_text(id: ModelId, name: impl Into<String>, text: &str) -> Self {
+        let mut paper = Self::new(id, name);
+        paper.push(BlockKind::Code {
+            lang: String::new(),
+            text: text.to_string(),
+        });
+        paper
+    }
+
     /// One above the highest block id in use, starting at 1.
     pub fn next_block_id(&self) -> BlockId {
         BlockId(self.blocks.iter().map(|b| b.id.0).max().unwrap_or(0) + 1)
@@ -282,6 +292,22 @@ pub fn linked<'a>(project: &'a Project, model: &ModelId) -> Linked<'a> {
 mod tests {
     use super::*;
     use crate::model::{Diagram, DiagramKind, RichText};
+
+    #[test]
+    fn raw_text_keeps_the_text_in_one_code_block() {
+        let paper = Paper::raw_text(
+            ModelId::default(),
+            "gantt",
+            "gantt
+  title Plan
+",
+        );
+        assert!(
+            matches!(&paper.blocks[..], [Block { kind: BlockKind::Code { text, .. }, .. }] if text == "gantt
+  title Plan
+")
+        );
+    }
 
     #[test]
     fn papers_and_models_share_one_id_space() {

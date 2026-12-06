@@ -224,6 +224,8 @@ pub struct Workspace {
     /// The menu open on a link port, offering what can grow there.
     pub(crate) sprout_menu: Option<crate::canvas::sprout::SproutMenu>,
     pub confirm: Option<crate::panels::confirm::Confirm>,
+    /// The content no editor reads, while the dialog that says so is open.
+    pub unsupported: Option<crate::panels::unsupported::Unsupported>,
     /// Focus anchor of the first-run setup, which takes over the window body.
     pub onboarding_focus: FocusHandle,
     /// The kit dialogs that are open, each with its opening token.
@@ -375,6 +377,7 @@ impl Render for Workspace {
         if modal && !self.onboarding_focus.contains_focused(window, cx) {
             self.onboarding_focus.focus(window, cx);
         }
+        self.open_pending_unsupported(window, cx);
         let root = div()
             .id("workspace")
             .when(!modal && self.app_menu.is_none(), |d| {
@@ -514,6 +517,7 @@ impl Workspace {
             pins: Default::default(),
             sprout_menu: None,
             confirm: None,
+            unsupported: None,
             onboarding_focus: cx.focus_handle(),
             modals: Vec::new(),
             about: false,

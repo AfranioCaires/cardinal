@@ -83,7 +83,7 @@ pub use eraser::{
 pub use flowchart::{flowchart, mermaid_ids};
 pub use mermaid::mermaid;
 pub use mermaid_read::{
-    apply_mermaid, mermaid_blocks, mermaid_header, parse_mermaid, MERMAID_HEADERS,
+    apply_mermaid, mermaid_blocks, mermaid_header, mermaid_reads, parse_mermaid, MERMAID_HEADERS,
 };
 pub use plantuml::plantuml;
 pub use prisma::{prisma, prisma_for, PrismaProvider, PrismaVersion};

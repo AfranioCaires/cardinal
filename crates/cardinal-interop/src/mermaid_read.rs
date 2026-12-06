@@ -112,6 +112,15 @@ pub fn mermaid_header(text: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether Cardinal reads Mermaid diagrams whose keyword is `header`, apart from the class, sequence, state, use case
+/// and C4 diagrams that `cardinal_uml` reads.
+pub fn mermaid_reads(header: &str) -> bool {
+    matches!(
+        header,
+        "flowchart" | "flowchart-elk" | "graph" | "mindmap" | "erDiagram"
+    ) || crate::mermaid_kinds::reads(header)
+}
+
 /// A fenced code block being read: its fence character and length, whether it is Mermaid, and its lines.
 struct Fence<'a> {
     mark: char,

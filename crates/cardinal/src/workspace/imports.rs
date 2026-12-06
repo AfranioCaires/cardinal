@@ -10,6 +10,7 @@ use gpui::Context;
 
 use super::{Tone, Workspace};
 use crate::doc::Document;
+use crate::panels::unsupported::Unsupported;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 /// Schema languages that can be imported.
@@ -166,6 +167,14 @@ pub(crate) fn kind_of(file: &str) -> Option<ImportKind> {
     ImportKind::ALL
         .into_iter()
         .find(|k| k.spec().files.contains(&ext.as_str()))
+}
+
+/// The keyword of Mermaid `text` when it is a diagram Cardinal does not read, such as `gantt`.
+fn unsupported_mermaid(text: &str) -> Option<&'static str> {
+    let header = cardinal_interop::mermaid_header(text)?;
+    let read =
+        cardinal_interop::mermaid_reads(header) || cardinal_uml::mermaid::kind(text).is_some();
+    (!read).then_some(header)
 }
 
 /// Whether `bytes` is Mermaid text, for files whose extension does not say so (`.uml` is shared with XMI and
@@ -384,6 +393,17 @@ impl Workspace {
                 text = block;
             }
         }
+        if let Some(header) = unsupported_mermaid(&text).filter(|_| kind == ImportKind::Mermaid) {
+            self.report_unsupported(
+                Unsupported {
+                    kind: tr!("workspace.unsupported_mermaid", name = header).into(),
+                    name: stem,
+                    text,
+                },
+                cx,
+            );
+            return;
+        }
         let res = match kind {
             ImportKind::Bpmn => cardinal_drawio::bpmn::read_bpmn(&text, &stem)
                 .map(|diagram| Imported {
@@ -425,6 +445,35 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// Reports a file of a kind no editor reads, such as `.eraserdiagram`; false for any other file.
+    pub(crate) fn refuse_unsupported_file(
+        &mut self,
+        name: &str,
+        bytes: impl FnOnce() -> Vec<u8>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let path = std::path::Path::new(name);
+        let unsupported = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("eraserdiagram"));
+        if !unsupported {
+            return false;
+        }
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.report_unsupported(
+            Unsupported {
+                kind: tr!("workspace.unsupported_file", name = name).into(),
+                name: stem,
+                text: String::from_utf8_lossy(&bytes()).into_owned(),
+            },
+            cx,
+        );
+        true
     }
 
     /// Opens the Mermaid blocks of one Markdown document as one new document with a model per block.

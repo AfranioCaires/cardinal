@@ -135,3 +135,17 @@ fn er_text_skips_style_class_and_accessibility_lines() {
     let diagram = parse_mermaid(text).unwrap();
     assert!(diagram.elements.iter().any(|e| e.text == "CUSTOMER"));
 }
+
+#[test]
+fn gantt_and_pie_are_headers_cardinal_does_not_read() {
+    assert_eq!(mermaid_header("gantt\n  title Plan\n"), Some("gantt"));
+    assert!(!mermaid_reads("gantt"));
+    assert!(!mermaid_reads("pie"));
+}
+
+#[test]
+fn flowchart_er_mindmap_and_journey_are_read() {
+    for header in ["flowchart", "graph", "erDiagram", "mindmap", "journey"] {
+        assert!(mermaid_reads(header), "{header}");
+    }
+}

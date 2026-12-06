@@ -33,3 +33,4 @@ pub mod syntax;
 pub mod text;
 /// Live two-way sync between the Text panel and the diagram, and the editor line of the selection.
 mod text_sync;
+pub mod unsupported;

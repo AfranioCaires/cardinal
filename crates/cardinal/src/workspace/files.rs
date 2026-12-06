@@ -151,6 +151,9 @@ impl Workspace {
                 }
             }
         }
+        if self.refuse_unsupported_file(&file, || std::fs::read(path).unwrap_or_default(), cx) {
+            return;
+        }
         let res = io::open(path, &mut self.next_id);
         self.add_opened(res, Some(path), &file, cx);
     }
@@ -169,6 +172,9 @@ impl Workspace {
     pub fn open_bytes(&mut self, bytes: Vec<u8>, file: &str, cx: &mut Context<Self>) {
         if let Some(kind) = crate::workspace::imports::kind_of(file) {
             self.import_bytes(kind, file, bytes, cx);
+            return;
+        }
+        if self.refuse_unsupported_file(file, || bytes.clone(), cx) {
             return;
         }
         let res = io::open_bytes(bytes, file, None, &mut self.next_id);

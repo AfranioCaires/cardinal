@@ -32,6 +32,24 @@ const GAP: f32 = 24.0;
 
 /// Builds a diagram from Mermaid `text` whose keyword is `header`, for the kinds read here; `None` for other keywords.
 /// The keyword is kept in the diagram's extra, so the diagram is written back as the same kind.
+/// The keywords [`read`] handles.
+const READ: &[&str] = &[
+    "architecture-beta",
+    "block",
+    "block-beta",
+    "journey",
+    "kanban",
+    "requirementDiagram",
+    "timeline",
+    "treeView-beta",
+    "swimlane-beta",
+];
+
+/// Whether [`read`] handles `header`.
+pub(crate) fn reads(header: &str) -> bool {
+    READ.contains(&header)
+}
+
 pub(crate) fn read(header: &str, text: &str) -> Option<Result<Diagram, Vec<ParseError>>> {
     let reader: fn(&str) -> Result<Diagram, Vec<ParseError>> = match header {
         "architecture-beta" => architecture::read,

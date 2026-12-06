@@ -29,6 +29,7 @@ pub enum Modal {
     SpaceName,
     SpaceSearch,
     PaperPdf,
+    Unsupported,
 }
 
 /// How a modal sits in its kit dialog.
@@ -80,6 +81,7 @@ impl Workspace {
             Modal::SpaceName => self.space_dialog.is_some(),
             Modal::SpaceSearch => self.space_search.is_some(),
             Modal::PaperPdf => self.paper.pdf_dialog.is_some(),
+            Modal::Unsupported => self.unsupported.is_some(),
         }
     }
 
@@ -96,6 +98,7 @@ impl Workspace {
             Modal::SpaceName,
             Modal::SpaceSearch,
             Modal::PaperPdf,
+            Modal::Unsupported,
         ]
         .into_iter()
         .any(|modal| self.modal_open(modal))
@@ -135,6 +138,7 @@ impl Workspace {
             ),
             Modal::SpaceSearch => (None, 560.0, false),
             Modal::PaperPdf => (Some(tr!("paper.pdf.title").into()), 640.0, true),
+            Modal::Unsupported => (None, 460.0, true),
         };
         Frame {
             title,
@@ -161,6 +165,7 @@ impl Workspace {
             Modal::SpaceName => self.space_name_body(tokens, cx).into_any_element(),
             Modal::SpaceSearch => self.space_search_body(tokens, cx).into_any_element(),
             Modal::PaperPdf => self.paper_pdf_body(tokens, cx),
+            Modal::Unsupported => self.unsupported_body(tokens, cx).into_any_element(),
         }
     }
 
@@ -234,6 +239,7 @@ impl Workspace {
             Modal::SpaceName => self.space_dialog = None,
             Modal::SpaceSearch => self.space_search = None,
             Modal::PaperPdf => self.paper.pdf_dialog = None,
+            Modal::Unsupported => self.unsupported = None,
         }
         self.shut(modal, window, cx);
         cx.notify();
@@ -262,6 +268,7 @@ fn enter(
             Modal::Connect => this.run_connect(cx),
             Modal::SpaceName => this.confirm_space_name(window, cx),
             Modal::PaperPdf => this.save_paper_pdf(window, cx),
+            Modal::Unsupported => this.dismiss_modal(Modal::Unsupported, window, cx),
             Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => {}
         });
     }
