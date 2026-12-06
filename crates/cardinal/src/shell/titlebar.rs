@@ -1,13 +1,16 @@
-//! The custom title bar: brand mark, document tabs with close buttons and the new-tab menu, built on gpui-component's `TitleBar`.
+//! The custom title bar: brand mark, document tabs with close buttons and the new-tab menu, built on gpui-component's
+//! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
 use gpui::{
-    div, prelude::*, px, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled,
+    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString,
+    Styled, Window,
 };
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+#[cfg(not(windows))]
 use gpui_component::TitleBar;
 use gpui_kit_assets::IconName;
 
@@ -100,27 +103,28 @@ impl Workspace {
     pub(crate) fn render_titlebar(
         &mut self,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         if self.onboarding.is_some() {
-            return TitleBar::new()
-                .bg(tokens.chrome)
-                .border_color(tokens.hairline)
-                .child(
-                    div()
-                        .h_full()
-                        .px(px(4.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(brand_mark(tokens))
-                        .child(
-                            div()
-                                .text_size(px(12.5))
-                                .text_color(tokens.text_muted)
-                                .child(tr!("onboarding.window")),
-                        ),
-                );
+            return frame(
+                tokens,
+                window,
+                vec![div()
+                    .h_full()
+                    .px(px(4.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(brand_mark(tokens))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(tokens.text_muted)
+                            .child(tr!("onboarding.window")),
+                    )
+                    .into_any_element()],
+            );
         }
         let hint = self.merge_hint;
         let project = self
@@ -157,206 +161,185 @@ impl Workspace {
             .when_some(project_button, |d, button| d.child(slash()).child(button))
             .when_some(item_button, |d, button| d.child(slash()).child(button));
         let primary = self.primary_label();
-        TitleBar::new()
-            .bg(tokens.chrome)
-            .border_color(tokens.hairline)
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .h_full()
+            .flex_1()
+            .w(px(0.0))
+            .min_w(px(0.0))
+            .overflow_hidden()
             .child(
-                div()
+                ui::plain_button("brand")
+                    .h(px(26.0))
+                    .px(px(4.0))
                     .flex()
                     .items_center()
-                    .gap(px(10.0))
-                    .h_full()
-                    .flex_1()
-                    .w(px(0.0))
-                    .min_w(px(0.0))
-                    .overflow_hidden()
-                    .child(
-                        ui::plain_button("brand")
-                            .h(px(26.0))
-                            .px(px(4.0))
-                            .flex()
-                            .items_center()
-                            .rounded(px(5.0))
-                            .occlude()
-                            .when(self.app_menu.is_none(), |d| {
-                                d.tooltip(tr!("shell.menu_tip"))
-                            })
-                            .when(self.app_menu.is_some(), |d| d.bg(tokens.hover))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.toggle_app_menu(window, cx)),
-                            )
-                            .child(brand_mark(tokens)),
-                    )
-                    .child(path),
-            )
-            .child(
-                div()
-                    .id("titlebar-actions")
+                    .rounded(px(5.0))
                     .occlude()
-                    .relative()
-                    .flex_none()
+                    .when(self.app_menu.is_none(), |d| {
+                        d.tooltip(tr!("shell.menu_tip"))
+                    })
+                    .when(self.app_menu.is_some(), |d| d.bg(tokens.hover))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_app_menu(window, cx)))
+                    .child(brand_mark(tokens)),
+            )
+            .child(path);
+        let actions = div()
+            .id("titlebar-actions")
+            .occlude()
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .pr(px(8.0))
+            .child(
+                ui::plain_button("palette-btn")
+                    .h(px(26.0))
+                    .px(px(8.0))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
-                    .pr(px(8.0))
-                    .child(
-                        ui::plain_button("palette-btn")
-                            .h(px(26.0))
-                            .px(px(8.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .rounded(px(5.0))
-                            .border_1()
-                            .border_color(tokens.hairline)
-                            .bg(tokens.panel)
-                            .text_size(px(12.0))
-                            .text_color(tokens.text_muted)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_palette(window, cx)),
-                            )
-                            .child(ui::icon(IconName::Search, tokens.text_muted, 13.0))
-                            .child(tr!("shell.commands"))
-                            .child(ui::kbd(tokens, "Ctrl K")),
-                    )
-                    .when(self.docs.is_empty(), |d| {
-                        d.child(
-                            ui::icon_button(
-                                tokens,
-                                "theme",
-                                if self.theme.tokens.dark {
-                                    IconName::Sun
-                                } else {
-                                    IconName::Moon
-                                },
-                                false,
-                            )
-                            .tooltip(tr!("shell.toggle_theme_tip"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.toggle_theme(window, cx)),
-                            ),
-                        )
-                    })
-                    .when(self.paper_is_open(), |d| {
-                        let workspace = cx.entity().downgrade();
-                        d.child(
-                            ui::button(
-                                tokens,
-                                "paper-export",
-                                tr!("paper.export.label"),
-                                Kind::Quiet,
-                            )
-                            .dropdown_menu(move |menu, _, _| {
-                                let formats = [
-                                    (tr!("paper.export.pdf"), None),
-                                    (tr!("paper.export.word"), Some(PaperFormat::Word)),
-                                    (tr!("paper.export.html"), Some(PaperFormat::Html)),
-                                    (tr!("paper.export.markdown"), Some(PaperFormat::Markdown)),
-                                ];
-                                formats.into_iter().fold(menu, |menu, (label, format)| {
-                                    let workspace = workspace.clone();
-                                    menu.item(PopupMenuItem::new(label).on_click(
-                                        move |_, window, cx| {
-                                            let Some(workspace) = workspace.upgrade() else {
-                                                return;
-                                            };
-                                            workspace.update(cx, |this, cx| match format {
-                                                Some(format) => this.export_paper(format, cx),
-                                                None => this.export_paper_pdf(window, cx),
-                                            });
-                                        },
-                                    ))
-                                })
-                            }),
-                        )
-                        .child(
-                            ui::button(
-                                tokens,
-                                "paper-pdf",
-                                tr!("paper.export.generate_pdf"),
-                                Kind::Primary,
-                            )
-                            .loading(self.paper_pdf_running())
-                            .on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.export_paper_pdf(window, cx)
-                                }),
-                            ),
-                        )
-                    })
-                    .when(self.slides_open(), |d| {
-                        let workspace = cx.entity().downgrade();
-                        d.child(
-                            ui::button(
-                                tokens,
-                                "slides-export",
-                                tr!("paper.export.label"),
-                                Kind::Quiet,
-                            )
-                            .loading(self.slides_exporting())
-                            .dropdown_menu(move |menu, _, _| {
-                                [
-                                    (tr!("paper.export.pdf"), crate::slides::SlidesFormat::Pdf),
-                                    (
-                                        tr!("slides.export.powerpoint"),
-                                        crate::slides::SlidesFormat::PowerPoint,
-                                    ),
-                                ]
-                                .into_iter()
-                                .fold(
-                                    menu,
-                                    |menu, (label, format)| {
-                                        let workspace = workspace.clone();
-                                        menu.item(PopupMenuItem::new(label).on_click(
-                                            move |_, _, cx| {
-                                                if let Some(workspace) = workspace.upgrade() {
-                                                    workspace.update(cx, |this, cx| {
-                                                        this.export_slides(format, cx)
-                                                    });
-                                                }
-                                            },
-                                        ))
-                                    },
-                                )
-                            }),
-                        )
-                        .child(
-                            ui::button(
-                                tokens,
-                                "slides-present",
-                                tr!("slides.present.label"),
-                                Kind::Primary,
-                            )
-                            .icon(gpui_component::Icon::new(IconName::Play))
-                            .on_click(cx.listener(
-                                |this, event: &gpui::ClickEvent, window, cx| {
-                                    let at = gpui::point(event.position().x - px(160.0), px(38.0));
-                                    this.toggle_menu_at(
-                                        crate::shell::appmenu::Which::Present,
-                                        at,
-                                        window,
-                                        cx,
-                                    )
-                                },
-                            )),
-                        )
-                    })
-                    .when_some(primary, |d, label| {
-                        d.child(
-                            ui::button(tokens, "primary", label, Kind::Primary)
-                                .child(ui::kbd(
-                                    &Tokens {
-                                        text_muted: tokens.on_accent,
-                                        ..*tokens
-                                    },
-                                    "Ctrl ↵",
-                                ))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.primary_action(window, cx)
-                                })),
-                        )
-                    }),
+                    .gap(px(8.0))
+                    .rounded(px(5.0))
+                    .border_1()
+                    .border_color(tokens.hairline)
+                    .bg(tokens.panel)
+                    .text_size(px(12.0))
+                    .text_color(tokens.text_muted)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
+                    .child(ui::icon(IconName::Search, tokens.text_muted, 13.0))
+                    .child(tr!("shell.commands"))
+                    .child(ui::kbd(tokens, "Ctrl K")),
             )
+            .when(self.docs.is_empty(), |d| {
+                d.child(
+                    ui::icon_button(
+                        tokens,
+                        "theme",
+                        if self.theme.tokens.dark {
+                            IconName::Sun
+                        } else {
+                            IconName::Moon
+                        },
+                        false,
+                    )
+                    .tooltip(tr!("shell.toggle_theme_tip"))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
+                )
+            })
+            .when(self.paper_is_open(), |d| {
+                let workspace = cx.entity().downgrade();
+                d.child(
+                    ui::button(
+                        tokens,
+                        "paper-export",
+                        tr!("paper.export.label"),
+                        Kind::Quiet,
+                    )
+                    .dropdown_menu(move |menu, _, _| {
+                        let formats = [
+                            (tr!("paper.export.pdf"), None),
+                            (tr!("paper.export.word"), Some(PaperFormat::Word)),
+                            (tr!("paper.export.html"), Some(PaperFormat::Html)),
+                            (tr!("paper.export.markdown"), Some(PaperFormat::Markdown)),
+                        ];
+                        formats.into_iter().fold(menu, |menu, (label, format)| {
+                            let workspace = workspace.clone();
+                            menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                let Some(workspace) = workspace.upgrade() else {
+                                    return;
+                                };
+                                workspace.update(cx, |this, cx| match format {
+                                    Some(format) => this.export_paper(format, cx),
+                                    None => this.export_paper_pdf(window, cx),
+                                });
+                            }))
+                        })
+                    }),
+                )
+                .child(
+                    ui::button(
+                        tokens,
+                        "paper-pdf",
+                        tr!("paper.export.generate_pdf"),
+                        Kind::Primary,
+                    )
+                    .loading(self.paper_pdf_running())
+                    .on_click(cx.listener(|this, _, window, cx| this.export_paper_pdf(window, cx))),
+                )
+            })
+            .when(self.slides_open(), |d| {
+                let workspace = cx.entity().downgrade();
+                d.child(
+                    ui::button(
+                        tokens,
+                        "slides-export",
+                        tr!("paper.export.label"),
+                        Kind::Quiet,
+                    )
+                    .loading(self.slides_exporting())
+                    .dropdown_menu(move |menu, _, _| {
+                        [
+                            (tr!("paper.export.pdf"), crate::slides::SlidesFormat::Pdf),
+                            (
+                                tr!("slides.export.powerpoint"),
+                                crate::slides::SlidesFormat::PowerPoint,
+                            ),
+                        ]
+                        .into_iter()
+                        .fold(menu, |menu, (label, format)| {
+                            let workspace = workspace.clone();
+                            menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace.update(cx, |this, cx| this.export_slides(format, cx));
+                                }
+                            }))
+                        })
+                    }),
+                )
+                .child(
+                    ui::button(
+                        tokens,
+                        "slides-present",
+                        tr!("slides.present.label"),
+                        Kind::Primary,
+                    )
+                    .icon(gpui_component::Icon::new(IconName::Play))
+                    .on_click(cx.listener(
+                        |this, event: &gpui::ClickEvent, window, cx| {
+                            let at = gpui::point(event.position().x - px(160.0), px(38.0));
+                            this.toggle_menu_at(
+                                crate::shell::appmenu::Which::Present,
+                                at,
+                                window,
+                                cx,
+                            )
+                        },
+                    )),
+                )
+            })
+            .when_some(primary, |d, label| {
+                d.child(
+                    ui::button(tokens, "primary", label, Kind::Primary)
+                        .child(ui::kbd(
+                            &Tokens {
+                                text_muted: tokens.on_accent,
+                                ..*tokens
+                            },
+                            "Ctrl ↵",
+                        ))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.primary_action(window, cx)),
+                        ),
+                )
+            });
+        frame(
+            tokens,
+            window,
+            vec![title.into_any_element(), actions.into_any_element()],
+        )
     }
 
     /// The project name with a chevron, and a dot while it has unsaved changes; it opens the menu of the open
@@ -545,4 +528,102 @@ impl Workspace {
             )
             .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
     }
+}
+
+/// The title bar around `content`, which the system drags like its own caption.
+#[cfg(not(windows))]
+fn frame(tokens: &Tokens, _window: &Window, content: Vec<AnyElement>) -> AnyElement {
+    TitleBar::new()
+        .bg(tokens.chrome)
+        .border_color(tokens.hairline)
+        .children(content)
+        .into_any_element()
+}
+
+/// The title bar around `content` on Windows: a caption the system drags, double-clicks and snaps like its own, and
+/// the minimize, maximize and close buttons with the system's width, glyph font and colors, which the system
+/// hit-tests as its own buttons (snap layouts included).
+#[cfg(windows)]
+fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyElement {
+    use gpui::{MouseButton, WindowControlArea};
+    /// The glyphs of the Windows caption buttons in Segoe Fluent Icons and Segoe MDL2 Assets.
+    const MINIMIZE: &str = "\u{e921}";
+    const MAXIMIZE: &str = "\u{e922}";
+    const RESTORE: &str = "\u{e923}";
+    const CLOSE: &str = "\u{e8bb}";
+    let font = gpui::Font {
+        fallbacks: Some(gpui::FontFallbacks::from_fonts(vec![
+            "Segoe MDL2 Assets".into()
+        ])),
+        ..gpui::font("Segoe Fluent Icons")
+    };
+    let glyph = if window.is_window_active() {
+        tokens.text
+    } else {
+        tokens.text_faint
+    };
+    let button = |id: &'static str, area: WindowControlArea, text: &'static str| {
+        div()
+            .id(id)
+            .w(px(46.0))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .font(font.clone())
+            .text_size(px(10.0))
+            .text_color(glyph)
+            .window_control_area(area)
+            .child(text)
+    };
+    let maximize = if window.is_maximized() {
+        RESTORE
+    } else {
+        MAXIMIZE
+    };
+    // The close button turns the system's caption red (Windows 11 TitleBar, CloseButtonBackgroundPointerOver).
+    let close_red: gpui::Hsla = gpui::rgb(0xc42b1c).into();
+    div()
+        .flex_none()
+        .h(px(34.0))
+        .flex()
+        .items_center()
+        .bg(tokens.chrome)
+        .border_b_1()
+        .border_color(tokens.hairline)
+        .child(
+            div()
+                .id("title-caption")
+                .h_full()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .pl(px(12.0))
+                .window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, |event, window, cx| {
+                    if event.click_count == 2 && !window.default_prevented() {
+                        crate::workspace::window_move::toggle_maximized(window);
+                        cx.stop_propagation();
+                    }
+                })
+                .children(content),
+        )
+        .child(
+            button("caption-minimize", WindowControlArea::Min, MINIMIZE)
+                .hover(|style| style.bg(tokens.hover))
+                .active(|style| style.bg(tokens.pressed)),
+        )
+        .child(
+            button("caption-maximize", WindowControlArea::Max, maximize)
+                .hover(|style| style.bg(tokens.hover))
+                .active(|style| style.bg(tokens.pressed)),
+        )
+        .child(
+            button("caption-close", WindowControlArea::Close, CLOSE)
+                .hover(|style| style.bg(close_red).text_color(gpui::white()))
+                .active(|style| style.bg(close_red.opacity(0.9)).text_color(gpui::white())),
+        )
+        .into_any_element()
 }

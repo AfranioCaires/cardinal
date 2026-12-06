@@ -28,7 +28,7 @@ mod reload;
 mod spaces;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
-mod window_move;
+pub(crate) mod window_move;
 
 pub use editing::fit;
 pub(crate) use editing::TextLook;
@@ -430,7 +430,7 @@ impl Render for Workspace {
             return actions::wire(root, cx).child(show);
         }
         actions::wire(root, cx)
-            .child(self.render_titlebar(&tokens, cx))
+            .child(self.render_titlebar(&tokens, window, cx))
             .child(match self.onboarding {
                 Some(step) => self
                     .render_onboarding(step, &tokens, window, cx)

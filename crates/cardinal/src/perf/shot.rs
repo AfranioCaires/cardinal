@@ -80,14 +80,45 @@ fn hover(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 
 /// Presses the left mouse button at `at`.
 fn press(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
+    press_count(window, cx, at, 1);
+}
+
+/// Presses the left mouse button at `at` as the `click_count`th click in a row.
+fn press_count(
+    window: &mut Window,
+    cx: &mut App,
+    at: gpui::Point<gpui::Pixels>,
+    click_count: usize,
+) {
     let down = gpui::MouseDownEvent {
         button: gpui::MouseButton::Left,
         position: at,
         modifiers: gpui::Modifiers::default(),
-        click_count: 1,
+        click_count,
         first_mouse: false,
     };
     window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+}
+
+/// Double-clicks the empty title bar, then hovers the close button, as `step` of a shot's steps.
+fn caption_step(step: usize, window: &mut Window, cx: &mut App) {
+    let empty = point(px(640.0), px(17.0));
+    match step {
+        0 => {
+            hover(window, cx, empty);
+            press_count(window, cx, empty, 1);
+            release(window, cx, empty);
+        }
+        1 => {
+            press_count(window, cx, empty, 2);
+            release(window, cx, empty);
+        }
+        40.. => {
+            let width = window.viewport_size().width;
+            hover(window, cx, point(width - px(23.0), px(17.0)));
+        }
+        _ => {}
+    }
 }
 
 /// Releases the left mouse button at `at`.
@@ -102,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 24] = [
+pub const NAMES: [&str; 26] = [
     "start",
     "app-menu",
     "mine",
@@ -127,6 +158,8 @@ pub const NAMES: [&str; 24] = [
     "selection-bar",
     "tabs-menu",
     "about",
+    "caption-maximize",
+    "caption-restore",
 ];
 
 /// The template with stable name `id`.
@@ -372,6 +405,9 @@ fn shots(name: &str) -> Vec<Shot> {
             })
             .collect(),
         "about" => vec![shot("about", |ws, window, cx| ws.open_about(window, cx))],
+        "caption-maximize" | "caption-restore" => {
+            vec![shot(name, |_, _, _| {}).then(caption_step)]
+        }
         "modal" => vec![shot("modal", |ws, window, cx| {
             ws.recovered = ws.recovered.max(1);
             ws.discard_autosaves(window, cx);

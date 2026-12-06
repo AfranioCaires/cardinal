@@ -6,26 +6,54 @@ use gpui::Window;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) fn follow_pointer(window: &Window) -> bool {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         PostMessageW, SetForegroundWindow, SC_MOVE, WM_SYSCOMMAND,
     };
     /// The `HTCAPTION` hit-test code added to `SC_MOVE`: a move driven by the mouse, not the keyboard.
     const DRAG_MOVE: usize = SC_MOVE as usize + 2;
-    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+    let Some(hwnd) = hwnd(window) else {
         return false;
     };
-    let RawWindowHandle::Win32(h) = handle.as_raw() else {
-        return false;
-    };
-    let hwnd = h.hwnd.get() as windows_sys::Win32::Foundation::HWND;
     // SAFETY: `hwnd` is the live window GPUI created; the calls only release the mouse capture of this thread and
     // post a message to that window.
     unsafe {
         ReleaseCapture();
         SetForegroundWindow(hwnd);
         PostMessageW(hwnd, WM_SYSCOMMAND, DRAG_MOVE, 0) != 0
+    }
+}
+
+/// The system handle of `window`.
+#[cfg(windows)]
+fn hwnd(window: &Window) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    let RawWindowHandle::Win32(h) = handle.as_raw() else {
+        return None;
+    };
+    Some(h.hwnd.get() as windows_sys::Win32::Foundation::HWND)
+}
+
+/// Maximizes `window`, or restores it when it is maximized, with the system command a caption double-click sends.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn toggle_maximized(window: &Window) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        PostMessageW, SC_MAXIMIZE, SC_RESTORE, WM_SYSCOMMAND,
+    };
+    let Some(hwnd) = hwnd(window) else {
+        return;
+    };
+    let command = if window.is_maximized() {
+        SC_RESTORE
+    } else {
+        SC_MAXIMIZE
+    };
+    // SAFETY: `hwnd` is the live window GPUI created; the call only posts a message to it. A failed post leaves the
+    // window as it is, which is all the user could be told.
+    unsafe {
+        PostMessageW(hwnd, WM_SYSCOMMAND, command as usize, 0);
     }
 }
 
