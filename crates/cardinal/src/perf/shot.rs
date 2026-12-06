@@ -25,9 +25,24 @@ const SETTLE: Duration = Duration::from_millis(1400);
 /// What a screen does to the workspace before it is captured.
 type Setup = Box<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
+/// What happens once the screen has painted, through the window's own event dispatch, before it is captured. It is
+/// called with the numbers 0 to [`AFTER_STEPS`], a frame apart.
+type After = Box<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// How many times an [`After`] runs.
+const AFTER_STEPS: usize = 90;
+
 struct Shot {
     name: String,
     setup: Setup,
+    after: Option<After>,
+}
+
+impl Shot {
+    fn then(mut self, after: impl Fn(usize, &mut Window, &mut App) + 'static) -> Shot {
+        self.after = Some(Box::new(after));
+        self
+    }
 }
 
 fn shot(
@@ -37,11 +52,57 @@ fn shot(
     Shot {
         name: name.into(),
         setup: Box::new(setup),
+        after: None,
     }
 }
 
+/// Turns the mouse wheel by `dy` pixels at `at`, as the platform delivers it to the window.
+fn wheel(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>, dy: f32) {
+    let event = gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(dy))),
+        modifiers: gpui::Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    };
+    window.dispatch_event(gpui::PlatformInput::Scroll(event), cx);
+}
+
+/// Moves the pointer to `at`, as the platform delivers it to the window.
+fn hover(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
+    let moved = gpui::MouseMoveEvent {
+        position: at,
+        pressed_button: None,
+        modifiers: gpui::Modifiers::default(),
+    };
+    window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+}
+
+/// Presses the left mouse button at `at`.
+fn press(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
+    let down = gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+}
+
+/// Releases the left mouse button at `at`.
+fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
+    let up = gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+    };
+    window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+}
+
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 21] = [
+pub const NAMES: [&str; 24] = [
     "start",
     "app-menu",
     "mine",
@@ -60,6 +121,9 @@ pub const NAMES: [&str; 21] = [
     "slides",
     "paper",
     "templates",
+    "color-picker-scroll",
+    "color-pick",
+    "element-colors",
     "selection-bar",
     "tabs-menu",
     "about",
@@ -202,6 +266,94 @@ fn shots(name: &str) -> Vec<Shot> {
             show_side(ws, Side::Inspector, cx);
             ws.inspector.open_color_picker(cx);
         })],
+        "color-picker-scroll" => vec![shot("color-picker-scroll", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            select_first(ws);
+            show_side(ws, Side::Inspector, cx);
+            ws.inspector.open_color_picker(cx);
+        })
+        .then(|step, window, cx| {
+            let at = point(
+                px(1040.0 + step as f32 % 7.0),
+                px(700.0 + step as f32 % 5.0),
+            );
+            hover(window, cx, at);
+            wheel(window, cx, at, if step < 45 { -40.0 } else { 40.0 });
+        })],
+        "color-pick" => vec![shot("color-pick", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            select_first(ws);
+            show_side(ws, Side::Inspector, cx);
+            ws.inspector.open_color_picker(cx);
+        })
+        .then(|step, window, cx| {
+            let at = match std::env::var("CARDINAL_SHOT_AT").ok().and_then(|text| {
+                let (x, y) = text.split_once(',')?;
+                Some(point(
+                    px(x.trim().parse().ok()?),
+                    px(y.trim().parse().ok()?),
+                ))
+            }) {
+                Some(at) => at,
+                None => point(px(1043.0), px(702.0)),
+            };
+            match step {
+                0..10 => hover(window, cx, at),
+                10 => {
+                    hover(window, cx, at);
+                    press(window, cx, at);
+                    release(window, cx, at);
+                }
+                _ => {}
+            }
+        })],
+        "element-colors" => vec![shot("element-colors", |ws, _, cx| {
+            use crate::inspector::colors::Slot;
+            use cardinal_core::Color;
+            open(ws, "Delivery", cx);
+            let looks = [
+                (
+                    Color(255, 214, 209, 255),
+                    Color(192, 41, 30, 255),
+                    Color(120, 20, 10, 255),
+                ),
+                (
+                    Color(207, 227, 255, 255),
+                    Color(30, 80, 200, 255),
+                    Color(10, 40, 120, 255),
+                ),
+                (
+                    Color(201, 242, 199, 255),
+                    Color(20, 120, 40, 255),
+                    Color(10, 70, 20, 255),
+                ),
+            ];
+            let shapes: Vec<_> = ws
+                .doc()
+                .map(|doc| {
+                    doc.diagram
+                        .elements
+                        .iter()
+                        .filter(|element| element.line().is_none())
+                        .map(|element| element.id)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (i, id) in shapes.into_iter().skip(1).take(6).enumerate() {
+                let Some(&(fill, border, text)) = looks.get(i % looks.len()) else {
+                    continue;
+                };
+                if let Some(doc) = ws.doc_mut() {
+                    doc.select(vec![id]);
+                }
+                ws.set_color(Slot::Fill, Some(fill), cx);
+                ws.set_color(Slot::Border, Some(border), cx);
+                ws.set_color(Slot::Text, Some(text), cx);
+            }
+            if let Some(doc) = ws.doc_mut() {
+                doc.select(Vec::new());
+            }
+        })],
         "selection-bar" => vec![shot("selection-bar", |ws, _, cx| {
             open(ws, "Delivery", cx);
             select_first(ws);
@@ -316,6 +468,19 @@ pub fn start_shots(
                     break;
                 }
                 wait(cx, SETTLE).await;
+                if let Some(after) = &shot.after {
+                    for step in 0..AFTER_STEPS {
+                        let stepped = cx.update_window(handle, |_, window, cx| {
+                            after(step, window, cx);
+                            window.refresh();
+                        });
+                        if stepped.is_err() {
+                            break;
+                        }
+                        wait(cx, Duration::from_millis(16)).await;
+                    }
+                    wait(cx, SETTLE).await;
+                }
                 let theme = if dark { "dark" } else { "light" };
                 save(hwnd, &out.join(format!("{}-{theme}.png", shot.name)));
             }

@@ -13,6 +13,7 @@
 //! - `CARDINAL_PERF_BUDGET_MS`: the frame budget, instead of the display's refresh interval (at most 60 Hz).
 //! - `CARDINAL_SHOT`: screens to take pictures of, as a comma list of [`shot::NAMES`], instead of measuring.
 //! - `CARDINAL_SHOT_OUT`: the folder the pictures go to.
+//! - `CARDINAL_SHOT_AT`: where the `color-pick` screen clicks, as `x,y` in window pixels.
 //! - `CARDINAL_DATA_DIR`: the folder of settings and autosaves, so a run never changes the user's own.
 //!
 //! Frames are timed as the interval between the platform's frame callbacks. A frame whose drawing is slower than the
