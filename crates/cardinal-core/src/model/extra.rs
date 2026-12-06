@@ -95,6 +95,8 @@ pub const FOLDED: &str = "folded";
 pub const MIND_LAYOUT: &str = "mind_layout";
 /// Diagram extra of trees such as org charts: `down` lays the levels out top to bottom instead of left to right.
 pub const TREE_DIRECTION: &str = "tree_direction";
+/// Diagram extra of diagrams laid out from text: `down`, `right`, `up` or `left`, the way the flow runs.
+pub const FLOW_DIRECTION: &str = "flow_direction";
 /// Diagram extra of diagrams that lay themselves out (org charts, trees, mind maps): present once the user placed
 /// nodes by hand, so edits leave every position alone until the diagram is organized again.
 pub const MANUAL_LAYOUT: &str = "manual_layout";
@@ -370,6 +372,65 @@ pub fn tree_down(extra: &Extra) -> bool {
 
 pub fn set_tree_down(extra: &mut Extra, down: bool) {
     set_flag(extra, TREE_DIRECTION, "down", down);
+}
+
+/// The way the flow of a diagram laid out from text runs: what comes first sits at the top, the left, the bottom
+/// or the right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FlowDirection {
+    #[default]
+    Down,
+    Right,
+    Up,
+    Left,
+}
+
+impl FlowDirection {
+    /// The direction named `word`, in any case: `down`, `right`, `up` or `left`.
+    pub fn parse(word: &str) -> Option<FlowDirection> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "down" => Some(FlowDirection::Down),
+            "right" => Some(FlowDirection::Right),
+            "up" => Some(FlowDirection::Up),
+            "left" => Some(FlowDirection::Left),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            FlowDirection::Down => "down",
+            FlowDirection::Right => "right",
+            FlowDirection::Up => "up",
+            FlowDirection::Left => "left",
+        }
+    }
+
+    /// Whether the flow runs along the vertical axis.
+    pub fn is_vertical(self) -> bool {
+        matches!(self, FlowDirection::Down | FlowDirection::Up)
+    }
+
+    /// Whether the flow runs against reading order, upwards or leftwards.
+    pub fn is_reversed(self) -> bool {
+        matches!(self, FlowDirection::Up | FlowDirection::Left)
+    }
+}
+
+/// The direction a diagram laid out from text flows in, from its [`FLOW_DIRECTION`] extra.
+pub fn flow_direction(extra: &Extra) -> Option<FlowDirection> {
+    extra
+        .get(FLOW_DIRECTION)
+        .and_then(|v| FlowDirection::parse(v))
+}
+
+/// Stores the direction the diagram flows in, or removes the setting with `None`.
+pub fn set_flow_direction(extra: &mut Extra, direction: Option<FlowDirection>) {
+    set_or_remove(
+        extra,
+        FLOW_DIRECTION,
+        direction.map_or(String::new(), |d| d.word().to_string()),
+    );
 }
 
 /// Whether a mind map grows every branch to the right of its central topic.

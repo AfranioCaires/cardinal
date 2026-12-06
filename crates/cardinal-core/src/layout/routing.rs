@@ -123,12 +123,12 @@ fn facing(owner: &Element, from: Point, centre: Point) -> Point {
     centre
 }
 
-/// The axis the branches of `diagram` leave their nodes along when it is a tree laid out automatically: horizontal
-/// (`true`) unless the tree grows top to bottom.
-fn tree_axis(diagram: &Diagram) -> Option<bool> {
+/// The axis the lines of `diagram` leave their nodes along: for a tree laid out automatically horizontal (`true`)
+/// unless the tree grows top to bottom, and for a diagram laid out from text the axis its flow runs along.
+fn flow_axis(diagram: &Diagram) -> Option<bool> {
     let down = || crate::extra::tree_down(&diagram.extra);
     match diagram.kind.spec().tree_axis {
-        TreeAxis::None => None,
+        TreeAxis::None => crate::extra::flow_direction(&diagram.extra).map(|d| !d.is_vertical()),
         TreeAxis::Sideways => Some(true),
         TreeAxis::ByDirection => Some(!down()),
     }
@@ -161,7 +161,7 @@ fn route_now(diagram: &Diagram, le: &Element) -> Vec<Point> {
         return routed;
     }
     if line.path == LinePath::Orthogonal {
-        return orthogonal_route_along(line, ea, eb, tree_axis(diagram));
+        return orthogonal_route_along(line, ea, eb, flow_axis(diagram));
     }
     let mut pts = line.points.clone();
     if pts.len() < 2 {

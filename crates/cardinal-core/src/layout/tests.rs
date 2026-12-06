@@ -94,3 +94,36 @@ fn self_relationship_lines_do_not_overlap() {
     let p2 = route(&diagram, diagram.get(l2).unwrap());
     assert!((p1[0].y - p2[0].y).abs() > 10.0);
 }
+
+#[test]
+fn an_elbow_line_leaves_along_the_flow_of_a_diagram_laid_out_from_text() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let shape = || ElementKind::Shape {
+        shape: "flow_process".into(),
+    };
+    let source = diagram.add(shape(), Rect::new(0.0, 0.0, 100.0, 50.0), "A");
+    let target = diagram.add(shape(), Rect::new(300.0, 80.0, 100.0, 50.0), "B");
+    let line = diagram.add(
+        ElementKind::Line(Line {
+            a: LineEnd {
+                element: Some(source),
+                ..Default::default()
+            },
+            line_end: LineEnd {
+                element: Some(target),
+                arrow: true,
+                ..Default::default()
+            },
+            path: LinePath::Orthogonal,
+            ..Line::default()
+        }),
+        Rect::default(),
+        "",
+    );
+    let sideways = route(&diagram, diagram.get(line).unwrap());
+    assert!((sideways[0].y - sideways[1].y).abs() < 0.5, "{sideways:?}");
+    crate::extra::set_flow_direction(&mut diagram.extra, Some(crate::extra::FlowDirection::Down));
+    let down = route(&diagram, diagram.get(line).unwrap());
+    assert!((down[0].x - down[1].x).abs() < 0.5, "{down:?}");
+    assert!((down[0].y - 50.0).abs() < 0.5, "{down:?}");
+}

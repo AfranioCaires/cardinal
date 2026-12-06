@@ -693,6 +693,7 @@ fn laid_out(model: &Model, kind: DiagramKind, name: &str, members: &[&El]) -> Pa
             comp_gap: 60.0,
             align_top: true,
             horizontal: false,
+            reversed: false,
         },
     );
     for (node_view, point) in nodes.iter_mut().zip(pos) {

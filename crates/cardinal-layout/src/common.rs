@@ -53,6 +53,7 @@ pub(crate) fn layered(align_top: bool, horizontal: bool) -> sugiyama::Params {
         comp_gap: H_GAP * 2.0,
         align_top,
         horizontal,
+        reversed: false,
     }
 }
 

@@ -437,6 +437,7 @@ fn layout(nodes: &mut [Node], lines: &[RelLine], parent: Option<usize>) {
             comp_gap: 60.0,
             align_top: true,
             horizontal: false,
+            reversed: false,
         },
     );
     for (&child, point) in kids.iter().zip(&pos) {

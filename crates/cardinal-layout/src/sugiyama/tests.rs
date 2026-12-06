@@ -9,6 +9,7 @@ fn params() -> Params {
         comp_gap: 40.0,
         align_top: true,
         horizontal: false,
+        reversed: false,
     }
 }
 
@@ -52,4 +53,31 @@ fn crossing_reduction_untangles_a_twist() {
 fn isotonic_respects_order() {
     let y = isotonic(&[3.0, 1.0, 2.0], &[1.0, 1.0, 1.0]);
     assert!(y.windows(2).all(|w| w[0] <= w[1] + 1e-6), "{y:?}");
+}
+
+#[test]
+fn reversed_layers_put_every_source_below_its_target() {
+    let sizes = vec![(100.0, 50.0), (60.0, 30.0), (60.0, 80.0)];
+    let edges = vec![(0, 1), (1, 2)];
+    let reversed = Params {
+        reversed: true,
+        ..params()
+    };
+    let pts = layout(&sizes, &edges, &reversed);
+    for &(source, target) in &edges {
+        assert!(pts[target].y + sizes[target].1 <= pts[source].y, "{pts:?}");
+    }
+    assert!(pts.iter().all(|p| p.y >= 0.0), "{pts:?}");
+}
+
+#[test]
+fn reversed_horizontal_layers_put_every_source_right_of_its_target() {
+    let sizes = vec![(100.0, 50.0), (60.0, 30.0)];
+    let reversed = Params {
+        reversed: true,
+        horizontal: true,
+        ..params()
+    };
+    let pts = layout(&sizes, &[(0, 1)], &reversed);
+    assert!(pts[1].x + sizes[1].0 <= pts[0].x, "{pts:?}");
 }

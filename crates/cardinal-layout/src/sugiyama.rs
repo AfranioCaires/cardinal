@@ -27,6 +27,9 @@ pub struct Params {
     /// When true, layers run left to right: `v_gap` separates columns, `h_gap` stacks the nodes of a column, and
     /// anchors are vertical offsets. Components are still packed in rows.
     pub horizontal: bool,
+    /// When true, the layers run backwards, bottom to top (right to left when `horizontal`), so every edge points
+    /// up (or left) instead.
+    pub reversed: bool,
 }
 
 /// Lays out nodes whose edges attach at their horizontal center. See [`layout_anchored`].
@@ -98,6 +101,14 @@ pub fn layout_anchored(
         let (pts, w, h) = layout_component(&csizes, &canchors, &cedges, params);
         let pts: Vec<Point> = pts
             .into_iter()
+            .zip(&csizes)
+            .map(|(q, size)| {
+                if params.reversed {
+                    Point::new(q.x, h - q.y - size.1)
+                } else {
+                    q
+                }
+            })
             .map(|q| [q, Point::new(q.y, q.x)][params.horizontal as usize])
             .collect();
         let (w, h) = flip((w, h));
