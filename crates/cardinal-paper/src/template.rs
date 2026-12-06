@@ -1,5 +1,6 @@
 //! Templates as data: Markdown files (`templates/kinds/<language>/*.md`) with a frontmatter and three directives on
-//! lines of their own, `::toc`, `::pagebreak` and `::diagram`, read into the blocks of a new paper.
+//! lines of their own, `::toc`, `::pagebreak`, `::diagram`, `::dictionary`, `::ddl [dialect]`, `::check`, `::entities` and
+//! `::adr`, read into the blocks of a new paper; the ones that read a model start unlinked.
 
 use std::ops::Range;
 
@@ -167,13 +168,23 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
         }),
         Node::Paragraph(paragraph) => {
             let text = inline(&paragraph.children);
-            blocks.push(match text.text.trim() {
+            let directive = text.text.trim();
+            let (name, argument) = directive
+                .split_once(' ')
+                .map_or((directive, ""), |(name, argument)| (name, argument.trim()));
+            let model = ModelId::default();
+            blocks.push(match name {
                 "::toc" => BlockKind::Toc,
                 "::pagebreak" => BlockKind::PageBreak,
-                "::diagram" => BlockKind::Diagram {
-                    model: ModelId::default(),
-                    width: 1.0,
+                "::diagram" if argument.is_empty() => BlockKind::Diagram { model, width: 1.0 },
+                "::dictionary" if argument.is_empty() => BlockKind::Dictionary { model },
+                "::ddl" => BlockKind::Ddl {
+                    model,
+                    dialect: argument.to_string(),
                 },
+                "::check" if argument.is_empty() => BlockKind::Check { model },
+                "::entities" if argument.is_empty() => BlockKind::Entities { model },
+                "::adr" if argument.is_empty() => BlockKind::Adr,
                 _ => BlockKind::Paragraph { text },
             });
         }
@@ -304,6 +315,50 @@ fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Fla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_live_directives_start_unlinked() {
+        let source = "---
+title: Teste
+---
+
+::dictionary
+
+::ddl mysql
+
+::check
+
+::entities
+
+::adr
+
+::dictionary Loja
+";
+        let template = Template::parse("teste", source).unwrap();
+        let none = ModelId::default();
+        assert_eq!(
+            template.blocks[0],
+            BlockKind::Dictionary {
+                model: none.clone()
+            }
+        );
+        assert_eq!(
+            template.blocks[1],
+            BlockKind::Ddl {
+                model: none.clone(),
+                dialect: "mysql".into()
+            }
+        );
+        assert_eq!(
+            template.blocks[2],
+            BlockKind::Check {
+                model: none.clone()
+            }
+        );
+        assert_eq!(template.blocks[3], BlockKind::Entities { model: none });
+        assert_eq!(template.blocks[4], BlockKind::Adr);
+        assert!(matches!(template.blocks[5], BlockKind::Paragraph { .. }));
+    }
 
     #[test]
     fn directives_frontmatter_and_inline_styles_are_read() {

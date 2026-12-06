@@ -90,6 +90,26 @@ pub enum BlockKind {
         #[serde(default = "full_width")]
         width: f32,
     },
+    /// The data dictionary of a logical model: one table per entity, drawn as the model is now.
+    Dictionary {
+        model: ModelId,
+    },
+    /// The DDL of a logical model in `dialect` (an SQL dialect name such as `mysql`; empty for the project's own).
+    Ddl {
+        model: ModelId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        dialect: String,
+    },
+    /// What the model check finds in a model, as it is now.
+    Check {
+        model: ModelId,
+    },
+    /// The entities (or tables) of a model with their description and how many columns they have.
+    Entities {
+        model: ModelId,
+    },
+    /// The decisions the paper's own `ADR-…` quotes record, as a table.
+    Adr,
     /// Rows of cells; the first row is the header.
     Table {
         rows: Vec<Vec<RichText>>,
@@ -101,6 +121,18 @@ fn full_width() -> f32 {
 }
 
 impl BlockKind {
+    /// The model a diagram or a live block draws from.
+    pub fn linked_model(&self) -> Option<&ModelId> {
+        match self {
+            BlockKind::Diagram { model, .. }
+            | BlockKind::Dictionary { model }
+            | BlockKind::Ddl { model, .. }
+            | BlockKind::Check { model }
+            | BlockKind::Entities { model } => Some(model),
+            _ => None,
+        }
+    }
+
     /// A paragraph of plain `text`.
     pub fn paragraph(text: &str) -> Self {
         BlockKind::Paragraph {

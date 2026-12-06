@@ -8,7 +8,9 @@ use cardinal_core::model::RichText;
 use cardinal_core::paper::{linked, Block, BlockId, BlockKind, Linked, Paper};
 use cardinal_core::project::Project;
 
+use crate::live;
 use crate::markup::{extension, runs};
+use crate::Labels;
 
 /// The Markdown of a paper and the lines each block took, counted from 0, end excluded.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,8 +29,9 @@ impl MarkdownText {
     }
 }
 
-/// Writes `paper` as Markdown; a diagram block names the model it draws from `project`.
-pub fn to_markdown(paper: &Paper, project: &Project) -> MarkdownText {
+/// Writes `paper` as Markdown; a diagram block names the model it draws from `project`, and a live block writes
+/// what it shows now.
+pub fn to_markdown(paper: &Paper, project: &Project, labels: &Labels) -> MarkdownText {
     let mut out = MarkdownText::default();
     let mut previous: Option<&Block> = None;
     for block in &paper.blocks {
@@ -38,14 +41,14 @@ pub fn to_markdown(paper: &Paper, project: &Project) -> MarkdownText {
             out.lines.push(String::new());
         }
         let start = out.lines.len();
-        out.lines.extend(lines(block, project));
+        out.lines.extend(lines(block, paper, project, labels));
         out.blocks.push((block.id, start..out.lines.len()));
         previous = Some(block);
     }
     out
 }
 
-fn lines(block: &Block, project: &Project) -> Vec<String> {
+fn lines(block: &Block, paper: &Paper, project: &Project, labels: &Labels) -> Vec<String> {
     let text_lines = |prefix: &str, text: &RichText| -> Vec<String> {
         inline(text)
             .split('\n')
@@ -104,23 +107,35 @@ fn lines(block: &Block, project: &Project) -> Vec<String> {
             }
             vec![line]
         }
+        BlockKind::Dictionary { .. }
+        | BlockKind::Ddl { .. }
+        | BlockKind::Check { .. }
+        | BlockKind::Entities { .. }
+        | BlockKind::Adr => live::markdown(&block.kind, paper, project, labels),
         BlockKind::Table { rows } => table(rows),
     }
 }
 
 fn table(rows: &[Vec<RichText>]) -> Vec<String> {
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let row = |cells: &Vec<RichText>| -> Vec<String> {
+        (0..columns)
+            .map(|i| cells.get(i).map(inline).unwrap_or_default())
+            .collect()
+    };
+    pipe_table(rows.iter().map(row).collect())
+}
+
+/// A pipe table of `rows`, the first being the header; empty when there are no columns.
+pub(crate) fn pipe_table(rows: Vec<Vec<String>>) -> Vec<String> {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     if columns == 0 {
         return Vec::new();
     }
-    let row = |cells: &Vec<RichText>| -> String {
-        let cells: Vec<String> = (0..columns)
-            .map(|i| {
-                cells
-                    .get(i)
-                    .map(|c| inline(c).replace('\n', " ").replace('|', "\\|"))
-                    .unwrap_or_default()
-            })
+    let row = |cells: &Vec<String>| -> String {
+        let cells: Vec<String> = cells
+            .iter()
+            .map(|cell| cell.replace('\n', " ").replace('|', "\\|"))
             .collect();
         format!("| {} |", cells.join(" | "))
     };
@@ -186,7 +201,7 @@ mod tests {
             ],
         });
         paper.push(BlockKind::PageBreak);
-        let text = to_markdown(&paper, &project);
+        let text = to_markdown(&paper, &project, &Labels::default());
         assert_eq!(
             text.lines,
             vec![
@@ -222,6 +237,9 @@ mod tests {
             model: ModelId::default(),
             width: 1.0,
         });
-        assert_eq!(to_markdown(&paper, &project).lines, vec!["::diagram"]);
+        assert_eq!(
+            to_markdown(&paper, &project, &Labels::default()).lines,
+            vec!["::diagram"]
+        );
     }
 }

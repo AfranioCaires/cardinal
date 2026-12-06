@@ -33,7 +33,7 @@ pub(crate) use badge::LintCache;
 pub use report::*;
 use view::*;
 
-pub(crate) const DISABLED_KEY: &str = "disabled_rules";
+pub(crate) const DISABLED_KEY: &str = cardinal_paper::DISABLED_RULES_SETTING;
 
 const FDS_KEY: &str = cardinal_core::extra::FUNCTIONAL_DEPENDENCIES;
 

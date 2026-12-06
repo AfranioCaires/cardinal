@@ -6,11 +6,13 @@
 //! no clock: the caller passes today's date.
 
 mod aesthetic;
+mod live;
 mod markdown_out;
 mod markup;
 mod template;
 
 pub use aesthetic::Aesthetic;
+pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};
 pub use markdown_out::{to_markdown, MarkdownText};
 pub use markup::{to_typst, Labels, Markup};
 pub use template::{builtin_templates, Template};

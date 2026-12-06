@@ -66,7 +66,7 @@ impl Workspace {
         self.paper_commit(cx);
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.paper() else { return };
-        let text = cardinal_paper::to_markdown(paper, &doc.project())
+        let text = cardinal_paper::to_markdown(paper, &doc.project(), &crate::paper::labels(paper))
             .lines
             .join(
                 "

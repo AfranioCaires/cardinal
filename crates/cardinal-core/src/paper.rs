@@ -219,12 +219,9 @@ impl Paper {
         counts
     }
 
-    /// The models the diagram blocks link to, in reading order, repeated when linked twice.
+    /// The models the diagram and live blocks link to, in reading order, repeated when linked twice.
     pub fn linked_models(&self) -> impl Iterator<Item = &ModelId> {
-        self.blocks.iter().filter_map(|b| match &b.kind {
-            BlockKind::Diagram { model, .. } => Some(model),
-            _ => None,
-        })
+        self.blocks.iter().filter_map(|b| b.kind.linked_model())
     }
 }
 
@@ -353,6 +350,24 @@ mod tests {
             Some((1, "Containers"))
         );
         assert_eq!(paper.diagram_caption(&project, text), None);
+    }
+
+    #[test]
+    fn live_blocks_link_their_models_in_reading_order() {
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        let (first, second) = (ModelId("m1".into()), ModelId("m2".into()));
+        paper.push(BlockKind::Dictionary {
+            model: first.clone(),
+        });
+        paper.push(BlockKind::Adr);
+        paper.push(BlockKind::Ddl {
+            model: second.clone(),
+            dialect: String::new(),
+        });
+        assert_eq!(
+            paper.linked_models().collect::<Vec<_>>(),
+            vec![&first, &second]
+        );
     }
 
     #[test]

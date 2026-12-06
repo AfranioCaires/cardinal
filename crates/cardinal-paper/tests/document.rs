@@ -6,7 +6,7 @@ use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
 use cardinal_core::paper::{edit, BlockKind, Paper};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_paper::{
-    builtin_templates, compile, sections, to_typst, Aesthetic, Date, Labels, Markup,
+    builtin_templates, compile, sections, to_typst, Aesthetic, Date, Labels, LiveLabels, Markup,
 };
 
 const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
@@ -31,6 +31,7 @@ fn labels() -> Labels {
         date_pattern: "[day]/[month]/[year]".into(),
         version: "versão".into(),
         status: "Rascunho".into(),
+        live: LiveLabels::default(),
     }
 }
 

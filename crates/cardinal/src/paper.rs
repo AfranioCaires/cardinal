@@ -23,7 +23,7 @@ use std::rc::Rc;
 use cardinal_core::paper::{BlockId, Paper, Status};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
-use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels};
+use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels, LiveLabels};
 use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
@@ -232,6 +232,31 @@ pub(crate) fn labels(paper: &Paper) -> Labels {
         date_pattern: tr!("paper.date_pattern").into(),
         version: tr!("paper.version").into(),
         status: status_label(paper.props.status).into(),
+        live: LiveLabels {
+            dictionary: tr!("paper.live.dictionary").into(),
+            ddl: tr!("paper.live.ddl").into(),
+            check: tr!("paper.live.check").into(),
+            entities: tr!("paper.live.entities").into(),
+            decisions: tr!("paper.live.decisions").into(),
+            missing_model: tr!("paper.live.missing_model").into(),
+            wrong_model: tr!("paper.live.wrong_model").into(),
+            no_issues: tr!("paper.live.no_issues").into(),
+            column: tr!("paper.live.column").into(),
+            data_type: tr!("paper.live.data_type").into(),
+            nullability: tr!("paper.live.nullability").into(),
+            key: tr!("paper.live.key").into(),
+            default: tr!("paper.live.default").into(),
+            comment: tr!("paper.live.comment").into(),
+            entity: tr!("paper.live.entity").into(),
+            description: tr!("paper.live.description").into(),
+            columns: tr!("paper.live.columns").into(),
+            attributes: tr!("paper.live.attributes").into(),
+            severity: tr!("paper.live.severity").into(),
+            element: tr!("paper.live.element").into(),
+            issue: tr!("paper.live.issue").into(),
+            decision: tr!("paper.live.decision").into(),
+            summary: tr!("paper.live.summary").into(),
+        },
     }
 }
 

@@ -724,7 +724,9 @@ impl Workspace {
             let project = doc.project();
             let text = doc
                 .paper()
-                .map(|paper| cardinal_paper::to_markdown(paper, &project))
+                .map(|paper| {
+                    cardinal_paper::to_markdown(paper, &project, &crate::paper::labels(paper))
+                })
                 .unwrap_or_default();
             self.paper.markdown = Some((key, text));
         }

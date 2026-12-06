@@ -10,6 +10,7 @@ use cardinal_core::paper::{linked, Align, Block, BlockKind, Cover, Linked, Paper
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
 
+use crate::live;
 use crate::Aesthetic;
 
 /// Typst source plus the files it reads (images and diagrams), by path.
@@ -39,6 +40,8 @@ pub struct Labels {
     pub version: String,
     /// The paper's status in words, such as "Em revisão".
     pub status: String,
+    /// The words of the blocks that read the project's models.
+    pub live: live::LiveLabels,
 }
 
 /// Turns `paper` into Typst markup styled by `aesthetic`. Diagram blocks are drawn from the SVG that `diagram_svg`
@@ -55,6 +58,7 @@ pub fn to_typst(
         files: Vec::new(),
         diagrams: 0,
         labels,
+        paper,
         project,
         diagram_svg,
     };
@@ -90,6 +94,7 @@ struct Writer<'a> {
     files: Vec<(String, Vec<u8>)>,
     diagrams: usize,
     labels: &'a Labels,
+    paper: &'a Paper,
     project: &'a Project,
     diagram_svg: &'a dyn Fn(&ModelId) -> Option<Vec<u8>>,
 }
@@ -186,6 +191,11 @@ impl Writer<'_> {
             ),
             BlockKind::Image { picture, caption } => self.image(block, picture, caption),
             BlockKind::Diagram { model, width } => self.diagram(model, *width),
+            BlockKind::Dictionary { .. }
+            | BlockKind::Ddl { .. }
+            | BlockKind::Check { .. }
+            | BlockKind::Entities { .. }
+            | BlockKind::Adr => self.live(&block.kind),
             BlockKind::Table { rows } => table(rows),
         };
         let body = match block.align {
@@ -229,6 +239,12 @@ impl Writer<'_> {
         let path = format!("/images/{}.{}", block.id.0, extension(picture.mime()));
         self.files.push((path.clone(), bytes));
         figure(&path, 1.0, caption)
+    }
+
+    fn live(&self, kind: &BlockKind) -> String {
+        live::resolve(kind, self.paper, self.project, self.labels)
+            .map(|parts| live::typst(&parts))
+            .unwrap_or_default()
     }
 
     fn diagram(&mut self, model: &ModelId, width: f32) -> String {
@@ -317,11 +333,18 @@ fn table(rows: &[Vec<RichText>]) -> String {
     }
     let cells = |row: &Vec<RichText>| -> Vec<String> {
         (0..columns)
-            .map(|i| format!("[{}]", row.get(i).map(rich).unwrap_or_default()))
+            .map(|i| row.get(i).map(rich).unwrap_or_default())
             .collect()
     };
+    typst_table(columns, rows.iter().map(cells).collect())
+}
+
+/// A table of `columns` columns whose first row is the header; each cell is Typst markup.
+pub(crate) fn typst_table(columns: usize, rows: Vec<Vec<String>>) -> String {
     let mut parts = Vec::new();
     let mut rows_iter = rows.iter();
+    let cells =
+        |row: &Vec<String>| -> Vec<String> { row.iter().map(|cell| format!("[{cell}]")).collect() };
     if let Some(head) = rows_iter.next() {
         parts.push(format!("table.header({})", cells(head).join(", ")));
     }

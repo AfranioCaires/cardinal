@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(crate) const DIALECT_KEY: &str = "sql_target";
+pub(crate) const DIALECT_KEY: &str = cardinal_paper::SQL_TARGET_SETTING;
 pub(crate) const PRISMA_VERSION_KEY: &str = "prisma_version";
 pub(crate) const PRISMA_PROVIDER_KEY: &str = "prisma_provider";
 
