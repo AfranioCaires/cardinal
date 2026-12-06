@@ -43,6 +43,12 @@ pub enum Glyph {
     Cylinder,
     /// Six-sided shape with pointed left and right ends.
     Hexagon,
+    /// Four sides with the top edge shifted right of the bottom one: input and output in flowcharts.
+    Parallelogram,
+    /// Four sides with a shorter top edge than the bottom one: a manual operation in flowcharts.
+    Trapezoid,
+    /// Five-pointed star.
+    Star,
     /// Cloud outline with rounded bumps.
     Cloud,
     /// UML component: a box with two small tabs straddling its left side.
@@ -418,6 +424,36 @@ pub const SHAPES: &[ShapeDef] = &[
         30.0,
         30.0,
         "shapes.text.flow_connector",
+    ),
+    s(
+        F,
+        "flow_parallelogram",
+        "",
+        "shapes.label.flow_parallelogram",
+        Parallelogram,
+        120.0,
+        58.0,
+        "",
+    ),
+    s(
+        F,
+        "flow_trapezoid",
+        "",
+        "shapes.label.flow_trapezoid",
+        Trapezoid,
+        120.0,
+        58.0,
+        "",
+    ),
+    s(
+        F,
+        "flow_star",
+        "",
+        "shapes.label.flow_star",
+        Star,
+        90.0,
+        86.0,
+        "",
     ),
     s(
         A,

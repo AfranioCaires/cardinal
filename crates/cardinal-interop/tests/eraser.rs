@@ -400,15 +400,10 @@ fn flow_chart_shapes_become_flowchart_shapes_and_the_others_are_kept() {
             ("Spec", "flow_document"),
             ("Queue", "free_cylinder"),
             ("Sync", "flow_connector"),
-            ("Hold", "flow_process"),
+            ("Hold", "flow_parallelogram"),
             ("Archive", "free_hexagon"),
             ("Bug", "flow_process"),
         ]
-    );
-    let hold = named(&diagram, "Hold");
-    assert_eq!(
-        hold.extra.get(keys::SHAPE).map(String::as_str),
-        Some("parallelogram")
     );
     let duplicate = named(&diagram, "Duplicate, maybe?");
     assert_eq!(
@@ -416,6 +411,14 @@ fn flow_chart_shapes_become_flowchart_shapes_and_the_others_are_kept() {
         Some("Duplicate?")
     );
     assert_eq!(owner_text(&diagram, duplicate), "Review");
+}
+
+#[test]
+fn an_eraser_parallelogram_reads_as_the_native_parallelogram() {
+    let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
+    let hold = named(&diagram, "Hold");
+    assert_eq!(shape(hold), "flow_parallelogram");
+    assert!(!hold.extra.contains_key(keys::SHAPE));
 }
 
 #[test]
@@ -952,4 +955,16 @@ fn a_new_member_of_a_moved_group_moves_with_it() {
     let (group, waf) = (named(&applied, "Public Subnet"), named(&applied, "WAF"));
     assert_eq!(owner_text(&applied, waf), "Public Subnet");
     assert_eq!(group.bounds.union(&waf.bounds), group.bounds);
+}
+
+#[test]
+fn eraser_star_and_trapezoid_read_as_native_shapes_and_are_written_back() {
+    let text = "Top [shape: star]\nBase [shape: trapezoid]\nTop > Base\n";
+    let read = parse_eraser_as(text, EraserKind::Flowchart).expect("parses");
+    assert!(read.warnings.is_empty(), "{:?}", read.warnings);
+    assert_eq!(shape(named(&read.diagram, "Top")), "flow_star");
+    assert_eq!(shape(named(&read.diagram, "Base")), "flow_trapezoid");
+    let written = round_trip(&read.diagram);
+    assert!(written.contains("Top [shape: star]\n"), "{written}");
+    assert!(written.contains("Base [shape: trapezoid]\n"), "{written}");
 }

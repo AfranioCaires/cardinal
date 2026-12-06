@@ -377,3 +377,50 @@ fn partial_borders_round_trip_without_replacing_the_shape() {
     assert_eq!(shape_of(again.get(drum).unwrap()), "free_cylinder");
     assert_eq!(cycle(&again).elements, again.elements);
 }
+
+/// One vertex per draw.io style, with the ids `cell0`, `cell1`...
+fn cells_with_styles(styles: &[&str]) -> String {
+    styles
+        .iter()
+        .enumerate()
+        .map(|(i, style)| {
+            format!(
+                r#"<mxCell id="cell{i}" value="" style="{style}" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry" /></mxCell>"#
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn draw_io_parallelogram_trapezoid_and_star_read_as_the_native_shapes() {
+    let page = one_page(&file(&cells_with_styles(&[
+        "shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;",
+        "shape=trapezoid;perimeter=trapezoidPerimeter;whiteSpace=wrap;html=1;",
+        "shape=mxgraph.basic.star;whiteSpace=wrap;html=1;",
+    ])));
+    let read: Vec<&str> = (0..3)
+        .map(|i| shape_of(by_id(&page.diagram, &format!("cell{i}"))))
+        .collect();
+    assert_eq!(read, ["flow_parallelogram", "flow_trapezoid", "flow_star"]);
+}
+
+#[test]
+fn a_trapezoid_round_trips_through_draw_io() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Manual");
+    diagram.add(
+        ElementKind::Shape {
+            shape: "flow_trapezoid".into(),
+        },
+        Rect::new(0.0, 0.0, 120.0, 58.0),
+        "Step",
+    );
+    let xml = write(&[("Page", &diagram)]);
+    assert!(xml.contains("shape=trapezoid"), "{xml}");
+    let again = cycle(&diagram);
+    let shape = again
+        .elements
+        .first()
+        .map(shape_of)
+        .expect("the trapezoid comes back");
+    assert_eq!(shape, "flow_trapezoid");
+}

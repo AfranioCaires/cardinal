@@ -27,6 +27,13 @@ pub(crate) fn glyph_style(glyph: Glyph) -> StyleMap {
         Glyph::Cylinder => "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=15;",
         Glyph::Hexagon => "shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;size=0.2;",
         Glyph::Cloud => "ellipse;shape=cloud;whiteSpace=wrap;html=1;",
+        Glyph::Parallelogram => {
+            "shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=20;"
+        }
+        Glyph::Trapezoid => {
+            "shape=trapezoid;perimeter=trapezoidPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=20;"
+        }
+        Glyph::Star => "verticalLabelPosition=middle;shape=mxgraph.basic.star;whiteSpace=wrap;html=1;",
         Glyph::Component => "shape=component;align=left;spacingLeft=36;rounded=0;dashed=0;html=1;",
         Glyph::Cube => "shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;",
         Glyph::Line => "line;strokeWidth=1;html=1;",

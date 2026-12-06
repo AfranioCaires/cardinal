@@ -76,20 +76,26 @@ pub(super) fn props(text: &str) -> Option<(Vec<(String, String)>, &str)> {
 
 /// Index into [`FORMS`] of the bracket form that stands for the modern shape `name`; unknown names read as a rectangle.
 pub(super) fn modern_form(name: &str) -> usize {
-    let open = match name {
-        "rounded" | "event" => "(",
-        "stadium" | "terminal" | "pill" => "([",
-        "fr-rect" | "subproc" | "subprocess" | "subroutine" | "framed-rectangle" => "[[",
-        "cyl" | "cylinder" | "database" | "db" => "[(",
+    let (open, close) = match name {
+        "rounded" | "event" => ("(", ")"),
+        "stadium" | "terminal" | "pill" => ("([", "])"),
+        "fr-rect" | "subproc" | "subprocess" | "subroutine" | "framed-rectangle" => ("[[", "]]"),
+        "cyl" | "cylinder" | "database" | "db" => ("[(", ")]"),
         "circle" | "circ" | "sm-circ" | "small-circle" | "start" | "f-circ" | "filled-circle"
-        | "fr-circ" | "framed-circle" | "stop" => "((",
-        "dbl-circ" | "double-circle" => "(((",
-        "diam" | "diamond" | "decision" | "question" => "{",
-        "hex" | "hexagon" | "prepare" => "{{",
-        "cloud" => ">",
-        _ => "[",
+        | "fr-circ" | "framed-circle" | "stop" => ("((", "))"),
+        "dbl-circ" | "double-circle" => ("(((", ")))"),
+        "diam" | "diamond" | "decision" | "question" => ("{", "}"),
+        "hex" | "hexagon" | "prepare" => ("{{", "}}"),
+        "cloud" => (">", "]"),
+        "lean-r" | "parallelogram" | "in-out" => ("[/", "/]"),
+        "lean-l" | "out-in" => ("[\\", "\\]"),
+        "trap-t" | "trap-b" | "trapezoid" | "manual" => ("[\\", "/]"),
+        _ => ("[", "]"),
     };
-    FORMS.iter().position(|f| f.open == open).unwrap_or(0)
+    FORMS
+        .iter()
+        .position(|f| f.open == open && f.close == close)
+        .unwrap_or(0)
 }
 
 /// Reads a bracketed label at the start of `text`: `(label, form index, rest)`.

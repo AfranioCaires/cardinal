@@ -77,9 +77,9 @@ pub(crate) const FORMS: &[Form] = &[
     form("{{", "}}", &[Glyph::Hexagon]),
     form(">", "]", &[Glyph::Cloud]),
     form("[/", "\\]", &[Glyph::Triangle]),
-    form("[/", "/]", &[]),
-    form("[\\", "\\]", &[]),
-    form("[\\", "/]", &[]),
+    form("[/", "/]", &[Glyph::Parallelogram]),
+    form("[\\", "\\]", &[Glyph::Parallelogram]),
+    form("[\\", "/]", &[Glyph::Trapezoid]),
 ];
 
 /// Index into [`FORMS`] of the form that writes `glyph`.

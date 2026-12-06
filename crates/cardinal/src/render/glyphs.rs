@@ -148,6 +148,47 @@ fn hexagon(rect: Rect) -> Vec<Point> {
     ]
 }
 
+fn parallelogram(rect: Rect) -> Vec<Point> {
+    let slant = (rect.w * 0.2).min(rect.h * 0.5);
+    vec![
+        Point::new(rect.x + slant, rect.y),
+        Point::new(rect.right(), rect.y),
+        Point::new(rect.right() - slant, rect.bottom()),
+        Point::new(rect.x, rect.bottom()),
+    ]
+}
+
+fn trapezoid(rect: Rect) -> Vec<Point> {
+    let slant = (rect.w * 0.2).min(rect.h * 0.5);
+    vec![
+        Point::new(rect.x + slant, rect.y),
+        Point::new(rect.right() - slant, rect.y),
+        Point::new(rect.right(), rect.bottom()),
+        Point::new(rect.x, rect.bottom()),
+    ]
+}
+
+/// A five-pointed star whose outer points touch the top, left and right of `rect`, stretched to fill it.
+fn star(rect: Rect) -> Vec<Point> {
+    let center = rect.center();
+    let (outer_x, outer_y) = (rect.w / 2.0, rect.h / 2.0);
+    let (inner_x, inner_y) = (outer_x * 0.382, outer_y * 0.382);
+    (0..10)
+        .map(|i| {
+            let angle = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+            let (radius_x, radius_y) = if i % 2 == 0 {
+                (outer_x, outer_y)
+            } else {
+                (inner_x, inner_y)
+            };
+            Point::new(
+                center.x + radius_x * angle.cos(),
+                center.y + radius_y * angle.sin(),
+            )
+        })
+        .collect()
+}
+
 /// Width and height of the two tabs of a UML component.
 fn component_jetty(rect: Rect) -> (f32, f32) {
     ((rect.w * 0.2).min(20.0), (rect.h * 0.2).min(10.0))
@@ -408,6 +449,9 @@ pub fn parts(glyph: Glyph, bounds: Rect) -> Vec<Part> {
         Glyph::Document => vec![part(document(bounds), true, false)],
         Glyph::Cylinder => cylinder(bounds),
         Glyph::Hexagon => vec![part(hexagon(bounds), true, false)],
+        Glyph::Parallelogram => vec![part(parallelogram(bounds), true, false)],
+        Glyph::Trapezoid => vec![part(trapezoid(bounds), true, false)],
+        Glyph::Star => vec![part(star(bounds), true, false)],
         Glyph::Cloud => vec![part(cloud(bounds), true, false)],
         Glyph::Component => component(bounds),
         Glyph::Cube => cube(bounds),
@@ -627,7 +671,10 @@ pub fn label_rect(glyph: Glyph, bounds: Rect) -> Option<Rect> {
                 bounds.h - cap - 6.0,
             ))
         }
-        Glyph::Hexagon => Some(bounds.inflate(-bounds.w * 0.12)),
+        Glyph::Hexagon | Glyph::Parallelogram | Glyph::Trapezoid => {
+            Some(bounds.inflate(-bounds.w * 0.12))
+        }
+        Glyph::Star => Some(bounds.inflate(-bounds.w * 0.3)),
         Glyph::Cloud => Some(bounds.inflate(-bounds.w * 0.15)),
         Glyph::Component => {
             let (jw, _) = component_jetty(bounds);

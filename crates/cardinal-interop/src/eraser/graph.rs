@@ -12,8 +12,7 @@ use super::{
 };
 use crate::mermaid_kinds::{add, lines, shape_of};
 
-/// Flow chart shapes and the shape each is drawn with. The first Eraser shape of a Cardinal shape is the one written;
-/// `parallelogram`, `star` and `trapezoid` have none of their own and are kept in the node's extra.
+/// Flow chart shapes and the shape each is drawn with. The first Eraser shape of a Cardinal shape is the one written.
 const SHAPES: &[(&str, &str)] = &[
     ("rectangle", "flow_process"),
     ("oval", "flow_terminator"),
@@ -23,6 +22,9 @@ const SHAPES: &[(&str, &str)] = &[
     ("ellipse", "free_circle"),
     ("cylinder", "free_cylinder"),
     ("hexagon", "free_hexagon"),
+    ("parallelogram", "flow_parallelogram"),
+    ("trapezoid", "flow_trapezoid"),
+    ("star", "flow_star"),
     ("triangle", "free_triangle"),
     ("diamond", "free_diamond"),
     ("document", "free_document"),

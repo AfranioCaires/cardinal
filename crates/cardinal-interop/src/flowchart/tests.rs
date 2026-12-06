@@ -242,3 +242,31 @@ fn link_style_numbers_count_invisible_links() {
         [("stroke".to_string(), "#ff3".to_string())]
     );
 }
+
+#[test]
+fn mermaid_lean_and_trapezoid_shapes_read_as_the_native_shapes() {
+    let text = "flowchart TD\n    A@{ shape: lean-r, label: \"In\" }\n    B@{ shape: lean-l, label: \"Out\" }\n    C@{ shape: trap-t, label: \"Top\" }\n    D@{ shape: trap-b, label: \"Bottom\" }\n    E[/\"Slanted\"/]\n";
+    let diagram = crate::parse_mermaid(text).unwrap();
+    let shape_of = |text: &str| match &by_text(&diagram, text).kind {
+        ElementKind::Shape { shape } => shape.clone(),
+        _ => String::new(),
+    };
+    assert_eq!(shape_of("In"), "flow_parallelogram");
+    assert_eq!(shape_of("Out"), "flow_parallelogram");
+    assert_eq!(shape_of("Top"), "flow_trapezoid");
+    assert_eq!(shape_of("Bottom"), "flow_trapezoid");
+    assert_eq!(shape_of("Slanted"), "flow_parallelogram");
+}
+
+#[test]
+fn a_parallelogram_is_written_in_mermaid_and_read_back() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Io");
+    shape(&mut diagram, "flow_parallelogram", 0.0, 0.0, "Input");
+    let text = crate::mermaid(&diagram);
+    assert!(text.contains("[/Input/]"), "{text}");
+    let again = crate::parse_mermaid(&text).unwrap();
+    assert!(matches!(
+        &by_text(&again, "Input").kind,
+        ElementKind::Shape { shape } if shape == "flow_parallelogram"
+    ));
+}
