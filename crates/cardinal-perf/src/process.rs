@@ -91,6 +91,31 @@ fn read() -> Option<Reading> {
     })
 }
 
+/// Bytes allocated from the process's default heap, which Rust's allocator uses on Windows. What the resident memory
+/// holds beyond it is code, graphics driver memory and the heap's own unused pages. `None` on other platforms.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn heap_bytes() -> Option<u64> {
+    use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapSummary, HEAP_SUMMARY};
+
+    let mut summary = HEAP_SUMMARY {
+        cb: std::mem::size_of::<HEAP_SUMMARY>() as u32,
+        cbAllocated: 0,
+        cbCommitted: 0,
+        cbReserved: 0,
+        cbMaxReserve: 0,
+    };
+    // SAFETY: GetProcessHeap returns the default heap, valid for the life of the process, and `summary` is a live
+    // local whose `cb` holds its size.
+    let ok = unsafe { HeapSummary(GetProcessHeap(), 0, &mut summary) };
+    (ok != 0).then_some(summary.cbAllocated as u64)
+}
+
+#[cfg(not(windows))]
+pub fn heap_bytes() -> Option<u64> {
+    None
+}
+
 #[cfg(target_os = "linux")]
 fn read() -> Option<Reading> {
     // The kernel's clock tick and page size, which /proc counts in; both are fixed on every Linux Cardinal targets.

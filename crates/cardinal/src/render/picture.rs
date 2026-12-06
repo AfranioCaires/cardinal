@@ -103,6 +103,25 @@ pub(crate) fn render_image(pic: &Picture) -> Option<Arc<RenderImage>> {
     })
 }
 
+/// Bytes of the pictures [`render_image`] keeps.
+#[cfg(feature = "perf")]
+pub(crate) fn held_bytes() -> u64 {
+    SCREEN.with(|cache| {
+        cache
+            .borrow()
+            .values()
+            .flatten()
+            .map(|image| bytes_of(image))
+            .sum()
+    })
+}
+
+/// Bytes of the first frame of `image`.
+#[cfg(feature = "perf")]
+pub(crate) fn bytes_of(image: &RenderImage) -> u64 {
+    image.as_bytes(0).map_or(0, |bytes| bytes.len() as u64)
+}
+
 /// `img` as a GPUI image, swapped to the BGRA order GPUI uploads.
 pub(crate) fn gpui_image(mut img: image::RgbaImage) -> Arc<RenderImage> {
     for px in img.pixels_mut() {

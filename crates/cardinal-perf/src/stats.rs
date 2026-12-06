@@ -26,6 +26,14 @@ pub struct Resource {
     pub cpu_percent: f64,
 }
 
+/// A named reading in mebibytes, such as the bytes one cache holds.
+#[derive(Clone, Debug, PartialEq)]
+struct Probe {
+    at_secs: f64,
+    name: String,
+    mb: f64,
+}
+
 /// Collects the frames and resource readings of one run.
 #[derive(Debug)]
 pub struct Recorder {
@@ -35,6 +43,7 @@ pub struct Recorder {
     last_frame: Option<Instant>,
     frames: Vec<Frame>,
     resources: Vec<Resource>,
+    probes: Vec<Probe>,
     notes: Vec<(String, String)>,
 }
 
@@ -48,6 +57,7 @@ impl Recorder {
             last_frame: None,
             frames: Vec::new(),
             resources: Vec::new(),
+            probes: Vec::new(),
             notes: Vec::new(),
         }
     }
@@ -74,6 +84,15 @@ impl Recorder {
             at_secs: self.since_start(at),
             rss_mb: rss_bytes as f64 / MEBIBYTE,
             cpu_percent,
+        });
+    }
+
+    /// Records `bytes` under `name` at `at`; the summary reports each name's average, peak and last value.
+    pub fn probe(&mut self, at: Instant, name: &str, bytes: u64) {
+        self.probes.push(Probe {
+            at_secs: self.since_start(at),
+            name: name.to_string(),
+            mb: bytes as f64 / MEBIBYTE,
         });
     }
 
@@ -105,11 +124,34 @@ impl Recorder {
             cpu_avg: mean(&cpu),
             cpu_max: cpu.iter().copied().fold(0.0, f64::max),
             cpu_limit: self.cpu_limit,
+            probes: self.probe_stats(),
             notes: self.notes.clone(),
         }
     }
 
-    /// Every frame and reading in time order, as CSV.
+    fn probe_stats(&self) -> Vec<(String, MemoryStats)> {
+        let mut names: Vec<&str> = Vec::new();
+        for probe in &self.probes {
+            if !names.contains(&probe.name.as_str()) {
+                names.push(&probe.name);
+            }
+        }
+        names
+            .into_iter()
+            .map(|name| {
+                let values: Vec<f64> = self
+                    .probes
+                    .iter()
+                    .filter(|probe| probe.name == name)
+                    .map(|probe| probe.mb)
+                    .collect();
+                (name.to_string(), memory_stats(&values))
+            })
+            .collect()
+    }
+
+    /// Every frame, reading and probe in time order, as CSV; a probe's row is kind `probe:<name>` with its value in
+    /// the `rss_mb` column.
     pub fn csv(&self) -> String {
         let mut rows: Vec<(f64, String)> = Vec::new();
         for frame in &self.frames {
@@ -124,6 +166,15 @@ impl Recorder {
                 format!(
                     "sample,{:.3},,{:.2},{:.2}",
                     r.at_secs, r.rss_mb, r.cpu_percent
+                ),
+            ));
+        }
+        for probe in &self.probes {
+            rows.push((
+                probe.at_secs,
+                format!(
+                    "probe:{},{:.3},,{:.2},",
+                    probe.name, probe.at_secs, probe.mb
                 ),
             ));
         }
@@ -232,6 +283,7 @@ pub struct Summary {
     pub cpu_avg: f64,
     pub cpu_max: f64,
     pub cpu_limit: Option<f64>,
+    pub probes: Vec<(String, MemoryStats)>,
     pub notes: Vec<(String, String)>,
 }
 
@@ -292,6 +344,12 @@ impl Summary {
             "cpu_percent: avg {:.2}  max {:.2}",
             self.cpu_avg, self.cpu_max
         ));
+        for (name, stats) in &self.probes {
+            line(format!(
+                "{name}_mb: avg {:.1}  max {:.1}  last {:.1}",
+                stats.avg, stats.max, stats.last
+            ));
+        }
         for (key, value) in &self.notes {
             line(format!("{key}: {value}"));
         }
@@ -386,6 +444,17 @@ mod tests {
             .collect();
         assert_eq!(kinds, ["frame", "sample"]);
         assert!(csv.starts_with("kind,at_s,frame_ms,rss_mb,cpu_percent\n"));
+    }
+
+    #[test]
+    fn probes_are_summarized_by_name_and_listed_in_the_csv() {
+        let start = Instant::now();
+        let mut recorder = Recorder::new(BUDGET_60_HZ_MS, start);
+        recorder.probe(start, "heap", 10 * 1024 * 1024);
+        recorder.probe(start + Duration::from_secs(1), "heap", 30 * 1024 * 1024);
+        let text = recorder.summary().text("tabs");
+        assert!(text.contains("heap_mb: avg 20.0  max 30.0  last 30.0"));
+        assert!(recorder.csv().contains("probe:heap,1.000,,30.00,"));
     }
 
     #[test]

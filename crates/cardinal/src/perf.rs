@@ -198,9 +198,16 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
         workspace.update(cx, |workspace, _| workspace.onboarding = None);
     }
     let timer = handle.clone();
+    let measured = workspace.downgrade();
     cx.spawn(async move |cx| loop {
         cx.background_executor().timer(Duration::from_secs(1)).await;
-        if tick(&timer) {
+        let probes = cx.update(|cx| {
+            measured
+                .upgrade()
+                .map(|workspace| probes(workspace.read(cx)))
+                .unwrap_or_default()
+        });
+        if tick(&timer, &probes) {
             cx.update(|cx| cx.quit());
             break;
         }
@@ -212,11 +219,25 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
     }
 }
 
-/// Reads the process once a second. Returns true when the scenario has run its time and its results are written.
-fn tick(handle: &Handle) -> bool {
+/// What the process's heap and Cardinal's picture caches hold, in bytes, by name.
+fn probes(workspace: &Workspace) -> Vec<(&'static str, u64)> {
+    let mut probes = Vec::new();
+    probes.extend(cardinal_perf::process::heap_bytes().map(|bytes| ("heap", bytes)));
+    probes.push(("paper_pictures", workspace.paper_picture_bytes()));
+    probes.push(("pictures", crate::render::picture::held_bytes()));
+    probes.push(("icons", crate::render::paint::icon_bytes()));
+    probes
+}
+
+/// Reads the process once a second, with `probes`. Returns true when the scenario has run its time and its results
+/// are written.
+fn tick(handle: &Handle, probes: &[(&'static str, u64)]) -> bool {
     let mut session = handle.0.borrow_mut();
     let now = Instant::now();
     session.sample(now);
+    for (name, bytes) in probes {
+        session.recorder.probe(now, name, *bytes);
+    }
     let Some(seconds) = session.seconds else {
         if now.saturating_duration_since(session.last_report).as_secs() >= LIVE_REPORT_SECONDS {
             session.last_report = now;

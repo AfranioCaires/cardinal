@@ -9,7 +9,7 @@ use std::time::Duration;
 use cardinal_core::paper::BlockId;
 use cardinal_core::project::ModelId;
 use cardinal_paper::{BlockMark, Date, Markup};
-use gpui::{Context, RenderImage, Task, Window};
+use gpui::{AppContext, Context, RenderImage, Task, Window};
 
 use crate::workspace::Workspace;
 
@@ -185,7 +185,8 @@ pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
 }
 
 /// Compiles `markup` and draws the pages `view` wants at `scale` (see [`wanted_pages`]), reusing the pictures in `reuse`
-/// by the hash of their SVG. Other pages are left to be drawn when they come near the view.
+/// by the hash of their SVG. Other pages are left to be drawn when they come near the view. `None` when the layout
+/// stopped being wanted before its compilation began.
 fn lay_out(
     markup: Markup,
     today: Date,
@@ -193,15 +194,16 @@ fn lay_out(
     reuse: HashMap<u64, Arc<RenderImage>>,
     view: (usize, bool),
     wanted: &Weak<()>,
-) -> Laid {
-    let pages = match cardinal_paper::compile(&markup, today) {
+) -> Option<Laid> {
+    let compiled = cardinal_paper::compile_if(&markup, today, || wanted.strong_count() > 0)?;
+    let pages = match compiled {
         Ok(pages) => pages,
         Err(error) => {
-            return Laid {
+            return Some(Laid {
                 pages: Vec::new(),
                 marks: Vec::new(),
                 error: Some(error.to_string()),
-            }
+            })
         }
     };
     let (current, grid) = view;
@@ -226,11 +228,11 @@ fn lay_out(
             })
         })
         .collect();
-    Laid {
+    Some(Laid {
         pages: drawn,
         marks: pages.block_marks(),
         error: None,
-    }
+    })
 }
 
 /// The pages the large preview of a template shows, beside its cover.
@@ -258,6 +260,29 @@ pub(crate) struct Covers {
 }
 
 impl Workspace {
+    /// Bytes of the page pictures and template covers the paper view keeps.
+    #[cfg(feature = "perf")]
+    pub(crate) fn paper_picture_bytes(&self) -> u64 {
+        use crate::render::picture::bytes_of;
+        let pages = self
+            .paper
+            .layout
+            .iter()
+            .flat_map(|layout| &layout.pages)
+            .filter_map(|page| page.image.as_deref());
+        let covers = &self.paper.covers;
+        let previews = covers
+            .previews
+            .values()
+            .flat_map(|preview| preview.pages.iter().map(|(_, image)| &**image));
+        pages
+            .chain(covers.images.values().map(|image| &**image))
+            .chain(covers.aesthetics.values().map(|image| &**image))
+            .chain(previews)
+            .map(bytes_of)
+            .sum()
+    }
+
     /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. The
     /// first layout of a paper starts at once; later ones wait for typing to settle.
     pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -316,6 +341,7 @@ impl Workspace {
                 .background_executor()
                 .spawn(async move { lay_out(markup, today, scale, reuse, view, &watch) })
                 .await;
+            let Some(laid) = laid else { return };
             entity.update(cx, |this, cx| {
                 let layout = Layout {
                     doc: doc_id,
@@ -335,6 +361,36 @@ impl Workspace {
             _task: Some(task),
             _wanted: Some(wanted),
         };
+    }
+
+    /// Frees the pages and Typst's memoized results once no paper is shown, so only a visible paper holds them; the
+    /// paper is laid out again when it comes back.
+    pub(crate) fn paper_release_hidden(&mut self, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            return;
+        }
+        let busy = self.paper.layout.is_some() || self.paper.pending.key.is_some();
+        self.paper.pending = Pending::default();
+        self.paper.drawing = Drawing::default();
+        if !busy {
+            return;
+        }
+        let images: Vec<_> = self
+            .paper
+            .layout
+            .take()
+            .into_iter()
+            .flat_map(|layout| layout.pages)
+            .filter_map(|page| page.image)
+            .collect();
+        // Deferred so the window being updated is back among the app's windows, where drop_image finds its atlas.
+        cx.defer(move |cx| {
+            for image in images {
+                cx.drop_image(image, None);
+            }
+        });
+        cx.background_spawn(async { cardinal_paper::forget_layouts() })
+            .detach();
     }
 
     /// Takes a new layout, freeing the pictures of pages that changed.

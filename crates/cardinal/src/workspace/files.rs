@@ -62,6 +62,7 @@ impl Workspace {
         self.compare = None;
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
+        self.paper_release_hidden(cx);
         #[cfg(not(target_family = "wasm"))]
         self.react_to_stale(false, cx);
         cx.notify();

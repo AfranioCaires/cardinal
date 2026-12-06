@@ -30,7 +30,7 @@ pub use slides::{slides_pptx, slides_typst, DiagramArt};
 pub use template::{builtin_template_titles, builtin_templates, Template};
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use cardinal_core::paper::BlockId;
 use typst::diag::{FileError, FileResult, SourceDiagnostic};
@@ -286,17 +286,49 @@ impl Pages {
     }
 }
 
-/// Compilations a memoized Typst result may go unused before it is freed; without eviction the cache only grows.
-const EVICT_AFTER: usize = 10;
+/// Compilations a memoized Typst result may go unused before it is freed: only what the last compilation used is kept,
+/// so typing into a paper stays incremental while other papers' results are freed.
+// The memoized results of one 49-page QA paper with twelve diagrams take about 106 MB, and the cache's tables keep the
+// capacity of their peak: keeping ten compilations held all five QA papers, 503 MB, and 187 MB after a full eviction.
+const EVICT_AFTER: usize = 1;
+
+/// Held while Typst compiles, so compilations run one at a time and the cache peaks at one document's results.
+static COMPILING: Mutex<()> = Mutex::new(());
+
+fn compiling() -> MutexGuard<'static, ()> {
+    COMPILING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Lays out `markup`, with `today` as the date Typst sees.
 pub fn compile(markup: &Markup, today: Date) -> Result<Pages, PaperError> {
+    let _compiling = compiling();
+    compile_alone(markup, today)
+}
+
+/// Lays out `markup` like [`compile`], unless `wanted` says no once the compilations before it are done; `None` then.
+pub fn compile_if(
+    markup: &Markup,
+    today: Date,
+    wanted: impl Fn() -> bool,
+) -> Option<Result<Pages, PaperError>> {
+    let _compiling = compiling();
+    wanted().then(|| compile_alone(markup, today))
+}
+
+/// Compiles while [`COMPILING`] is held.
+fn compile_alone(markup: &Markup, today: Date) -> Result<Pages, PaperError> {
     let world = MemoryWorld::new(markup, today)?;
     let document = typst::compile::<PagedDocument>(&world).output;
     typst::comemo::evict(EVICT_AFTER);
     Ok(Pages {
         document: document.map_err(messages)?,
     })
+}
+
+/// Frees every memoized Typst result, for when no paper is shown. Waits for a compilation that is running.
+pub fn forget_layouts() {
+    let _compiling = compiling();
+    typst::comemo::evict(0);
 }
 
 /// Compiles `markup` to PDF bytes.

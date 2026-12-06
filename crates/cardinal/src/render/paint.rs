@@ -383,6 +383,19 @@ pub(crate) fn icon_picture(id: &'static str, side: u32) -> Option<Arc<RenderImag
     })
 }
 
+/// Bytes of the icon pictures [`icon_picture`] keeps.
+#[cfg(feature = "perf")]
+pub(crate) fn icon_bytes() -> u64 {
+    ICON_IMAGES.with(|cache| {
+        cache
+            .borrow()
+            .values()
+            .flatten()
+            .map(|image| crate::render::picture::bytes_of(image))
+            .sum()
+    })
+}
+
 /// Icon `id` drawn `side` pixels square, with straight alpha.
 fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
     let pix = crate::render::services::find(id)?.raster(side, side)?;

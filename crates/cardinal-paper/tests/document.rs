@@ -392,3 +392,15 @@ fn every_bundled_aesthetic_lays_out_a_whole_document() {
         assert!(pages.len() > 1, "{slug}");
     }
 }
+
+#[test]
+fn a_layout_no_longer_wanted_is_not_compiled() {
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Hello"));
+    let markup = markup(&paper, &Project::new("Notes"));
+    assert!(cardinal_paper::compile_if(&markup, TODAY, || false).is_none());
+    let pages = cardinal_paper::compile_if(&markup, TODAY, || true)
+        .unwrap()
+        .unwrap();
+    assert!(!pages.is_empty());
+}

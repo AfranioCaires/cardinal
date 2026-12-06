@@ -459,3 +459,26 @@ fn a_removed_diagram_block_gets_a_card_that_names_the_diagram_until_another_is_c
     settle(cx);
     assert!(orphans(cx, &workspace).is_empty());
 }
+
+#[gpui::test]
+fn leaving_the_paper_frees_its_pages_and_returning_lays_it_out_again(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let mut project = Project::new("Notes");
+    let model = project.add_model(Diagram::new(DiagramKind::Logical, "Banco"));
+    let id = project.next_model_id();
+    let mut paper = Paper::new(id.clone(), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Hello world"));
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.open_paper(&id, cx)));
+    settle(cx);
+    let laid_out =
+        |cx: &mut VisualTestContext| workspace.read_with(cx, |this, _| this.paper.layout.is_some());
+    assert!(laid_out(cx));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.switch_model(&model, cx)));
+    settle(cx);
+    assert!(!laid_out(cx));
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.open_paper(&id, cx)));
+    settle(cx);
+    assert!(laid_out(cx));
+}
