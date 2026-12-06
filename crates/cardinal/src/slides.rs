@@ -5,11 +5,13 @@
 //! Every slide is laid out by `cardinal_core::presentation::place`, the same regions the PDF and the PowerPoint file
 //! use ([`export`]). Text is written in place ([`text`]): typing changes the presentation through
 //! `Document::presentation_live` and becomes one undo step when the text is left; every other change is one step of
-//! `Document::edit_presentation`. "Present" shows the slides one by one over the whole window ([`show`]).
+//! `Document::edit_presentation`. "Present" shows the slides one by one over the whole window ([`show`]), and
+//! presenter mode adds the presenter's view and the audience's screen ([`presenter`]).
 
 mod export;
 mod filmstrip;
 mod inspector;
+mod presenter;
 mod show;
 mod stage;
 #[cfg(test)]
@@ -65,6 +67,8 @@ pub struct SlidesState {
     pub(crate) synced: Option<(u64, ModelId, SlideId)>,
     /// Where a dragged thumbnail would land, as a position in showing order.
     pub(crate) drop_at: Option<usize>,
+    /// Whether the grid of layouts under the filmstrip's "+" is open.
+    pub(crate) layout_picker: bool,
     /// The slide whose thumbnail is being dragged.
     pub(crate) dragging: Option<SlideId>,
     /// Where each thumbnail was drawn in the last frame, for finding where a dragged one lands.
@@ -148,6 +152,7 @@ impl SlidesState {
             duration_input,
             synced: None,
             drop_at: None,
+            layout_picker: false,
             dragging: None,
             thumb_bounds: Rc::default(),
             stage_size: Rc::default(),
@@ -384,7 +389,7 @@ impl Workspace {
     }
 
     /// The toolbar row over the slide: the layout of the slide shown, then bold, italic and underline for the text
-    /// being written, and the zoom on the right.
+    /// being written, pressed where it already has them, and the zoom on the right.
     fn render_slides_toolbar(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         use crate::paper::toolbar::{divider, dropdown, tool};
         use cardinal_core::model::Flag;
@@ -437,7 +442,7 @@ impl Workspace {
                 tokens,
                 SharedString::from(format!("slides-{name}")),
                 icon,
-                false,
+                marking && self.slides_mark_on(flag, cx),
             )
             .disabled(!marking)
             .tooltip(name)

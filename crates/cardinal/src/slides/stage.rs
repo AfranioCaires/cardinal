@@ -71,6 +71,8 @@ pub(crate) enum Mode {
     Editor,
     /// A slide of a presentation: the parts of later reveal steps are left out.
     Show,
+    /// The presenter's view of the slide on screen: the parts of later reveal steps are faded.
+    Presenter,
 }
 
 /// A diagram's drawing, in diagram units, and the bounds of all of it.
@@ -288,8 +290,8 @@ impl Workspace {
         )?;
         let hidden = match (mode, step) {
             (Mode::Thumbnail, _) | (Mode::Editor, None) => Hidden::default(),
-            (Mode::Editor | Mode::Show, Some(step)) => slide.hidden_at(step),
-            (Mode::Show, None) => slide.hidden_at(0),
+            (Mode::Editor | Mode::Show | Mode::Presenter, Some(step)) => slide.hidden_at(step),
+            (Mode::Show | Mode::Presenter, None) => slide.hidden_at(0),
         };
         let cropping =
             mode == Mode::Editor && self.slides.cropping.is_some_and(|c| c.slide == slide.id);

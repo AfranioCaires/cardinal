@@ -110,14 +110,14 @@ pub enum Cmd {
     AddPaper,
     /// Adds a presentation with one title slide to the project and opens it.
     AddPresentation,
-    /// Adds a slide of this layout after the one shown in the open presentation.
-    AddSlide(cardinal_core::presentation::SlideLayout),
     /// Puts a copy of the slide shown right after it.
     DuplicateSlide,
     /// Removes the slide shown.
     RemoveSlide,
     /// Shows the open presentation from its first slide, or with `false` from the slide shown.
     Present(bool),
+    /// Shows the open presentation from its first slide with the presenter's view: notes, timer and what comes next.
+    PresentWithNotes,
     SwitchModel(cardinal_core::project::ModelId),
     RemoveModel,
     Organize,
@@ -198,10 +198,10 @@ impl Workspace {
             Cmd::AddModel(k) => self.add_model(k, cx),
             Cmd::AddPaper => self.add_paper(cx),
             Cmd::AddPresentation => self.add_presentation(cx),
-            Cmd::AddSlide(layout) => self.add_slide(layout, cx),
             Cmd::DuplicateSlide => self.duplicate_slide(cx),
             Cmd::RemoveSlide => self.remove_slide(cx),
             Cmd::Present(from_start) => self.present(from_start, window, cx),
+            Cmd::PresentWithNotes => self.present_with_notes(window, cx),
             Cmd::ExportPdf if self.slides_open() => {
                 self.export_slides(crate::slides::SlidesFormat::Pdf, cx)
             }

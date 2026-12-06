@@ -247,6 +247,7 @@ impl Workspace {
             if doc.active_presentation.is_some() {
                 add!(tr!("slides.present.start"), Cmd::Present(true));
                 add!(tr!("slides.present.here"), Cmd::Present(false));
+                add!(tr!("slides.present.presenter"), Cmd::PresentWithNotes);
                 add!(tr!("slides.remove_presentation"), Cmd::RemoveModel);
             } else if doc.active_paper.is_some() {
                 add!(tr!("palette.remove_paper"), Cmd::RemoveModel);

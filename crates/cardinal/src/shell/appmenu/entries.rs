@@ -150,17 +150,6 @@ impl Workspace {
         entries
     }
 
-    /// The layouts a slide added from the filmstrip can take.
-    pub(super) fn slide_layout_entries(&self) -> Vec<Entry> {
-        let mut entries = vec![Entry::Heading(tr!("slides.new_layout"))];
-        entries.extend(
-            cardinal_core::presentation::SlideLayout::ALL
-                .into_iter()
-                .map(|layout| Entry::item(layout.label(), Cmd::AddSlide(layout))),
-        );
-        entries
-    }
-
     /// What can be done to the slide shown from its thumbnail.
     pub(super) fn slide_action_entries(&self) -> Vec<Entry> {
         vec![
@@ -175,6 +164,7 @@ impl Workspace {
         vec![
             Entry::item(tr!("slides.present.start"), Cmd::Present(true)),
             Entry::item(tr!("slides.present.here"), Cmd::Present(false)),
+            Entry::item(tr!("slides.present.presenter"), Cmd::PresentWithNotes),
         ]
     }
 
@@ -188,7 +178,6 @@ impl Workspace {
             Which::Projects => return self.projects_entries(),
             Which::ItemActions => return self.item_actions_entries(),
             Which::NewItem => return self.new_item_entries(),
-            Which::SlideLayouts => return self.slide_layout_entries(),
             Which::SlideActions => return self.slide_action_entries(),
             Which::Present => return self.present_entries(),
             Which::App => {}

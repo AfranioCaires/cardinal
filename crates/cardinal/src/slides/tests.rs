@@ -1,10 +1,15 @@
-use cardinal_core::presentation::{SlideId, SlideLayout};
+use std::time::Duration;
+
+use cardinal_core::presentation::{edit, SlideId, SlideLayout, Transition};
 use cardinal_core::project::ModelId;
 use cardinal_core::{Diagram, DiagramKind};
-use gpui::{point, px, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
+use gpui::{
+    point, px, DisplayId, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext,
+};
 
 use super::text::Target;
 use super::SlidesFormat;
+use crate::io::{Camera, MotionPreference, PresenterScreen};
 use crate::shell::modal::tests::{settle, window};
 use crate::workspace::Workspace;
 
@@ -46,20 +51,19 @@ fn creating_a_presentation_opens_it_with_a_title_slide(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn adding_a_slide_puts_the_chosen_layout_after_the_one_shown(cx: &mut TestAppContext) {
+fn the_layout_grid_adds_the_chosen_layout_after_the_slide_shown(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
     new_presentation(cx, &workspace);
-    cx.update(|window, cx| {
-        workspace.update(cx, |this, cx| {
-            this.run_cmd(
-                crate::commands::Cmd::AddSlide(SlideLayout::DiagramTitle),
-                window,
-                cx,
-            )
-        })
-    });
+    let add = cx.debug_bounds("slides-add").expect("the + is drawn");
+    cx.simulate_click(add.center(), Modifiers::none());
     settle(cx);
-    let (layouts, shown) = workspace.read_with(cx, |this, _| {
+    assert!(workspace.read_with(cx, |this, _| this.slides.layout_picker));
+    let cell = cx
+        .debug_bounds("slide-layout-DiagramTitle")
+        .expect("the grid shows the layouts");
+    cx.simulate_click(cell.center(), Modifiers::none());
+    settle(cx);
+    let (layouts, shown, open) = workspace.read_with(cx, |this, _| {
         let presentation = this.presentation().unwrap();
         (
             presentation
@@ -68,11 +72,156 @@ fn adding_a_slide_puts_the_chosen_layout_after_the_one_shown(cx: &mut TestAppCon
                 .map(|s| s.layout)
                 .collect::<Vec<_>>(),
             this.slide_index(),
+            this.slides.layout_picker,
         )
     });
     assert_eq!(layouts, [SlideLayout::Title, SlideLayout::DiagramTitle]);
     assert_eq!(shown, Some(1));
+    assert!(!open);
     assert!(cx.debug_bounds("slide-thumb-1").is_some());
+}
+
+/// A presentation of three slides in presenter mode, with `screen` and two displays connected.
+fn presenting(
+    cx: &mut TestAppContext,
+    screen: PresenterScreen,
+) -> (&mut VisualTestContext, Entity<Workspace>) {
+    cx.simulate_display_added(DisplayId::new(2), None);
+    let (cx, workspace) = window(cx);
+    new_presentation(cx, &workspace);
+    workspace.update(cx, |this, cx| {
+        this.settings.presenter.screen = screen;
+        this.settings.accessibility.motion = MotionPreference::Reduce;
+        this.add_slide(SlideLayout::TitleText, cx);
+        this.add_slide(SlideLayout::Blank, cx);
+    });
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.run_cmd(crate::commands::Cmd::PresentWithNotes, window, cx)
+        })
+    });
+    settle(cx);
+    (cx, workspace)
+}
+
+fn cue_slide(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> Option<usize> {
+    workspace.read_with(cx, |this, _| this.slides.show.as_ref().map(|s| s.cue.slide))
+}
+
+#[gpui::test]
+fn presenter_mode_opens_the_audience_window_on_the_second_screen(cx: &mut TestAppContext) {
+    let (cx, workspace) = presenting(cx, PresenterScreen::Second);
+    let windows = cx.cx.windows();
+    assert_eq!(windows.len(), 2);
+    let audience = workspace
+        .read_with(cx, |this, _| {
+            this.slides
+                .show
+                .as_ref()
+                .and_then(|s| s.presenter.as_ref())
+                .and_then(|p| p.audience)
+        })
+        .expect("the audience window is kept");
+    assert!(cx.debug_bounds("presenter-elapsed").is_some());
+    cx.cx.simulate_keystrokes(audience, "right");
+    settle(cx);
+    assert_eq!(cue_slide(cx, &workspace), Some(1));
+    cx.simulate_keystrokes("right");
+    settle(cx);
+    assert_eq!(cue_slide(cx, &workspace), Some(2));
+}
+
+#[gpui::test]
+fn presenter_mode_on_the_same_screen_keeps_one_window(cx: &mut TestAppContext) {
+    let (cx, workspace) = presenting(cx, PresenterScreen::Same);
+    assert_eq!(cx.cx.windows().len(), 1);
+    assert!(workspace.read_with(cx, |this, _| this
+        .slides
+        .show
+        .as_ref()
+        .is_some_and(|s| s.presenter.is_some())));
+}
+
+#[gpui::test]
+fn the_presenter_timer_counts_from_the_start(cx: &mut TestAppContext) {
+    let (cx, workspace) = presenting(cx, PresenterScreen::Same);
+    let elapsed =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| workspace.read(cx).presenter_elapsed(cx));
+    assert_eq!(elapsed(cx), Some(0));
+    cx.executor().advance_clock(Duration::from_secs(65));
+    settle(cx);
+    assert_eq!(elapsed(cx), Some(65));
+}
+
+#[gpui::test]
+fn b_blanks_the_audience_screen_and_shows_it_again(cx: &mut TestAppContext) {
+    let (cx, workspace) = presenting(cx, PresenterScreen::Second);
+    let blank = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            this.slides
+                .show
+                .as_ref()
+                .and_then(|s| s.presenter.as_ref())
+                .map(|p| p.blank)
+        })
+    };
+    cx.simulate_keystrokes("b");
+    settle(cx);
+    assert_eq!(blank(cx), Some(true));
+    cx.simulate_keystrokes("b");
+    settle(cx);
+    assert_eq!(blank(cx), Some(false));
+}
+
+#[gpui::test]
+fn escape_ends_the_show_and_closes_the_audience_window(cx: &mut TestAppContext) {
+    let (cx, workspace) = presenting(cx, PresenterScreen::Second);
+    assert_eq!(cx.cx.windows().len(), 2);
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(cx.cx.windows().len(), 1);
+    assert!(workspace.read_with(cx, |this, _| this.slides.show.is_none()));
+}
+
+#[gpui::test]
+fn the_camera_setting_chooses_between_gliding_and_cutting(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    new_presentation(cx, &workspace);
+    let glide = |cx: &mut VisualTestContext, camera: Camera, transition: Option<Transition>| {
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.settings.accessibility.motion = MotionPreference::Full;
+                this.settings.presenter.camera = camera;
+                if this.presentation().is_some_and(|p| p.slides.len() < 2) {
+                    this.add_slide(SlideLayout::TitleText, cx);
+                }
+                let second = this.presentation().unwrap().slides[1].id;
+                this.slides_step("transition", |presentation| {
+                    edit::set_transition(presentation, second, transition.unwrap_or_default())
+                });
+                this.start_show(true, window, cx);
+                this.show_step(false, window, cx);
+                let length = this
+                    .slides
+                    .show
+                    .as_ref()
+                    .and_then(|s| s.glide)
+                    .map(|g| g.length);
+                this.end_show(window, cx);
+                length
+            })
+        })
+    };
+    assert_eq!(
+        glide(cx, Camera::Smooth, None),
+        Some(Duration::from_millis(800))
+    );
+    assert_eq!(glide(cx, Camera::Cut, None), None);
+    assert_eq!(glide(cx, Camera::Smooth, Some(Transition::Cut)), None);
+    assert_eq!(
+        glide(cx, Camera::Cut, Some(Transition::Smooth { ms: 300 })),
+        Some(Duration::from_millis(300))
+    );
 }
 
 #[gpui::test]

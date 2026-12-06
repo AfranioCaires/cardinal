@@ -2,12 +2,13 @@
 //! layout, a right click offers duplicating and removing it, and dragging a thumbnail moves the slide, with a line
 //! where it would land.
 
-use cardinal_core::presentation::SlideId;
+use cardinal_core::presentation::{SlideId, SlideLayout};
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, Context, DragMoveEvent, FontWeight, MouseButton,
-    SharedString, Styled, Window,
+    canvas, div, prelude::*, px, relative, AnyElement, Context, DragMoveEvent, FontWeight,
+    MouseButton, SharedString, Styled, Window,
 };
+use gpui_component::popover::Popover;
 use gpui_kit_assets::IconName;
 
 use super::stage::Mode;
@@ -20,6 +21,8 @@ use crate::workspace::Workspace;
 /// Width of the filmstrip and of a thumbnail in it.
 const STRIP_W: f32 = 196.0;
 const THUMB_W: f32 = 148.0;
+/// Width of a layout's picture in the "+" grid.
+const LAYOUT_W: f32 = 72.0;
 
 /// Payload of a dragged thumbnail.
 #[derive(Clone)]
@@ -53,7 +56,148 @@ impl Render for SlideGhost {
     }
 }
 
+/// A small picture of `layout`: where its title, text and diagram sit.
+fn layout_picture(layout: SlideLayout, tokens: &Tokens) -> impl IntoElement {
+    let bar = |w: f32, h: f32| {
+        div()
+            .w(relative(w))
+            .h(px(h))
+            .rounded(px(1.0))
+            .bg(tokens.text_muted)
+    };
+    let line = |w: f32| {
+        div()
+            .w(relative(w))
+            .h(px(2.0))
+            .rounded(px(1.0))
+            .bg(tokens.hairline_strong)
+    };
+    let figure = || {
+        div()
+            .flex_1()
+            .min_h(px(0.0))
+            .rounded(px(1.0))
+            .border_1()
+            .border_color(tokens.hairline_strong)
+    };
+    let lines = || {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(3.0))
+            .children([line(1.0), line(0.9), line(0.7)])
+    };
+    let frame = div()
+        .w(px(LAYOUT_W))
+        .h(px(LAYOUT_W * 9.0 / 16.0))
+        .p(px(6.0))
+        .rounded(px(3.0))
+        .bg(tokens.sheet)
+        .border_1()
+        .border_color(tokens.hairline)
+        .flex()
+        .flex_col()
+        .gap(px(4.0));
+    match layout {
+        SlideLayout::Title => frame.justify_center().child(bar(0.7, 5.0)),
+        SlideLayout::TitleText => frame.child(bar(0.6, 4.0)).child(lines()),
+        SlideLayout::DiagramTitle => frame.child(bar(0.6, 4.0)).child(figure()),
+        SlideLayout::TwoColumns => frame.child(bar(0.6, 4.0)).child(
+            div()
+                .flex_1()
+                .flex()
+                .gap(px(4.0))
+                .child(div().flex_1().child(lines()))
+                .child(figure()),
+        ),
+        SlideLayout::Blank => frame,
+    }
+}
+
 impl Workspace {
+    /// The "+" of the filmstrip and the grid of layouts it opens; picking one adds a slide of it.
+    fn render_layout_picker(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let workspace = cx.entity().downgrade();
+        let picker_tokens = *tokens;
+        Popover::new("slides-add-picker")
+            .anchor(gpui::Anchor::TopLeft)
+            .open(self.slides.layout_picker)
+            .on_open_change({
+                let workspace = workspace.clone();
+                move |open, _, cx| {
+                    let open = *open;
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| {
+                            if open {
+                                this.slides_commit(cx);
+                            }
+                            this.slides.layout_picker = open;
+                            cx.notify();
+                        });
+                    }
+                }
+            })
+            .trigger(
+                ui::icon_button(tokens, "slides-add", IconName::Plus, false)
+                    .debug_selector(|| "slides-add".into())
+                    .tooltip(tr!("slides.add")),
+            )
+            .content(move |_, _, _| {
+                let tokens = picker_tokens;
+                let cells = SlideLayout::ALL.into_iter().map(|layout| {
+                    let workspace = workspace.clone();
+                    let name = layout.label();
+                    ui::plain_button(SharedString::from(format!("slide-layout-{name}")))
+                        .debug_selector(move || format!("slide-layout-{layout:?}"))
+                        .p(px(4.0))
+                        .rounded(px(4.0))
+                        .accessibility_label(name)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.0))
+                                .child(layout_picture(layout, &tokens))
+                                .child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .text_color(tokens.text)
+                                        .child(name),
+                                ),
+                        )
+                        .on_click(move |_, _, cx| {
+                            if let Some(workspace) = workspace.upgrade() {
+                                workspace.update(cx, |this, cx| {
+                                    this.slides.layout_picker = false;
+                                    this.add_slide(layout, cx);
+                                });
+                            }
+                        })
+                });
+                div()
+                    .p(px(6.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .px(px(4.0))
+                            .text_size(px(11.5))
+                            .text_color(tokens.text_muted)
+                            .child(tr!("slides.new_layout")),
+                    )
+                    .child(
+                        div()
+                            .w(px((LAYOUT_W + 8.0) * 3.0 + 16.0))
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.0))
+                            .children(cells),
+                    )
+            })
+            .into_any_element()
+    }
+
     /// Where a thumbnail dragged to window height `y` lands, as a position in showing order.
     fn drop_position(&self, y: gpui::Pixels) -> usize {
         let bounds = self.slides.thumb_bounds.borrow();
@@ -96,14 +240,7 @@ impl Workspace {
                     .child(SharedString::from(count.to_string())),
             )
             .child(div().flex_1())
-            .child(
-                ui::icon_button(tokens, "slides-add", IconName::Plus, false)
-                    .tooltip(tr!("slides.add"))
-                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                        this.slides_commit(cx);
-                        this.show_menu(Which::SlideLayouts, event.position(), window, cx)
-                    })),
-            );
+            .child(self.render_layout_picker(tokens, cx));
         self.slides
             .thumb_bounds
             .borrow_mut()

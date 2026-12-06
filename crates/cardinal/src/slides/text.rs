@@ -332,6 +332,28 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Whether the text the toolbar's marks apply to has `flag` all over: the selection in the box being written,
+    /// else the one last written.
+    pub(crate) fn slides_mark_on(&self, flag: Flag, cx: &gpui::App) -> bool {
+        let Some(slide) = self.slide_id() else {
+            return false;
+        };
+        let selection = match self.writing_target() {
+            Some(Target::Title) => Some((
+                Target::Title,
+                self.slides.title_input.read(cx).selected_range(),
+            )),
+            Some(target @ Target::Block(..)) => {
+                Some((target, self.slides.block_input.read(cx).selected_range()))
+            }
+            Some(Target::Notes) | None => self.slides.last_selection.clone(),
+        };
+        let Some((target, range)) = selection else {
+            return false;
+        };
+        self.marked(slide, target, range, flag).unwrap_or(false)
+    }
+
     /// Whether all of `range` of `target` already has `flag`.
     fn marked(
         &self,

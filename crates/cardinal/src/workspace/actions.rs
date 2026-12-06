@@ -87,6 +87,7 @@ keymap! {
     PrimaryAction => Cmd::Primary, [("ctrl-enter", "Workspace")];
     PresentFromStart => Cmd::Present(true), [("f5", "Slides")];
     PresentFromHere => Cmd::Present(false), [("shift-f5", "Slides")];
+    PresentWithNotes => Cmd::PresentWithNotes, [("ctrl-f5", "Slides")];
     ExportPng => Cmd::ExportPng, [("ctrl-e", "Workspace")];
     CopyImage => Cmd::CopyImage, [("ctrl-alt-c", "Canvas")];
     RotateRight => Cmd::Rotate(Some(90)), [("ctrl-r", "Canvas")];

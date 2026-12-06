@@ -100,11 +100,9 @@ pub enum Which {
     ItemActions,
     /// The kinds of diagram and the document that can be added to the active project.
     NewItem,
-    /// The layouts a new slide can take.
-    SlideLayouts,
     /// Duplicate and remove of the slide shown.
     SlideActions,
-    /// Showing the open presentation from the start or from the slide shown.
+    /// Showing the open presentation from the start, from the slide shown or with the presenter's view.
     Present,
 }
 
