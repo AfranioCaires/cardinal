@@ -20,7 +20,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
     let tokens = cx.paint.tokens;
     let (ink, tc) = cx.state(element.id);
     let fill = cx.fill_of(element);
-    let ink = cx.node_border(cx.border_of(element, ink));
+    let ink = cx.border_of(element, ink);
     let tc = cx.text_on(element, tc, fill);
     let bounds = layout::drawn_bounds(element);
     let style = Style {
@@ -119,7 +119,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
             cx.out.push(Prim::Ellipse {
                 r: circle,
                 fill: Some(if attribute.identifier {
-                    cx.solid(ink)
+                    ink
                 } else if cx.paint.screen_style {
                     fill
                 } else {

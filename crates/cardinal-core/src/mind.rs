@@ -13,7 +13,7 @@ pub const BRANCH_COLORS: [Color; 8] = [
     Color(0xe0, 0x31, 0x31, 255),
     Color(0x19, 0x71, 0xc2, 255),
     Color(0x2f, 0x9e, 0x44, 255),
-    Color(0xe8, 0x89, 0x0c, 255),
+    Color(0xb2, 0x6a, 0x00, 255),
     Color(0x91, 0x3d, 0x88, 255),
     Color(0x0c, 0x85, 0x99, 255),
     Color(0xc2, 0x25, 0x5c, 255),
@@ -301,5 +301,16 @@ mod tests {
         assert_eq!(border(first), border(a1));
         assert_ne!(border(first), border(second));
         assert_eq!(border(root), None);
+    }
+
+    #[test]
+    fn every_branch_color_stands_out_on_a_light_canvas() {
+        let canvas = Color(0xfa, 0xfa, 0xfa, 255);
+        for color in BRANCH_COLORS {
+            assert!(
+                crate::palette::contrast_ratio(color, canvas) >= 3.0,
+                "{color:?}"
+            );
+        }
     }
 }

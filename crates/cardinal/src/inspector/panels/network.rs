@@ -13,7 +13,7 @@ use crate::workspace::Workspace;
 /// Kinds of cable, in picker order: copper is plain, fiber orange and wireless dashed.
 const CABLES: [&str; 3] = ["copper", "fiber", "wireless"];
 /// Color fiber cables are drawn in.
-const FIBER: Color = Color(0xe8, 0x89, 0x0c, 255);
+const FIBER: Color = Color(0xb2, 0x6a, 0x00, 255);
 /// Speeds offered as one-click labels for a cable.
 const SPEEDS: [&str; 4] = ["100 Mb", "1 Gb", "10 Gb", "40 Gb"];
 

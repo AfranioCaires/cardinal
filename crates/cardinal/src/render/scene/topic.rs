@@ -15,7 +15,7 @@ pub(super) fn folded(cx: &mut Ctx, element: &Element, style: &Style) {
     let count = mind::folded_count(cx.diagram, element.id);
     cx.out.push(Prim::Ellipse {
         r: rect,
-        fill: Some(cx.solid(style.ink)),
+        fill: Some(style.ink),
         stroke: None,
     });
     cx.text(

@@ -9,7 +9,7 @@ use crate::render::glyphs;
 fn status_color(style: &Style, status: Status) -> Rgba {
     match status {
         Status::Planned => style.tokens.ink_muted,
-        Status::Doing => gpui::rgb(0xe8890c),
+        Status::Doing => gpui::rgb(0xb26a00),
         Status::Done => gpui::rgb(0x2f9e44),
     }
 }

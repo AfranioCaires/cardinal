@@ -62,7 +62,7 @@ pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
         fill: None,
         stroke: Some(Stroke {
             color: if cx.paint.screen_style {
-                t.hairline
+                t.ink_muted
             } else {
                 mix(t.header_fill, ink, 0.3)
             },

@@ -570,25 +570,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// The color of a filled mark drawn in the outline color: on screen the outline is the pale border token, so
-    /// solid marks take the ink instead.
-    fn solid(&self, color: Rgba) -> Rgba {
-        let tokens = self.paint.tokens;
-        if self.paint.screen_style && color == tokens.hairline_strong {
-            return tokens.ink;
-        }
-        color
-    }
-
-    /// The outline color of an element with the default `ink`: the border token on screen.
-    fn node_border(&self, ink: Rgba) -> Rgba {
-        let tokens = self.paint.tokens;
-        if self.paint.screen_style && ink == tokens.ink {
-            return tokens.hairline_strong;
-        }
-        ink
-    }
-
     fn stroke(&self, color: Rgba) -> Option<Stroke> {
         Some(Stroke {
             color,
@@ -642,7 +623,7 @@ impl Ctx<'_> {
                 ..st
             });
             self.out.push(Prim::Path {
-                fill: [fill.filter(|_| part.closed), Some(self.solid(ink))][part.solid as usize],
+                fill: [fill.filter(|_| part.closed), Some(ink)][part.solid as usize],
                 pts: part.pts,
                 closed: part.closed,
                 stroke,
@@ -1070,7 +1051,7 @@ mod tests {
     }
 
     #[test]
-    fn screen_nodes_have_a_thin_border_token_outline_and_round_corners() {
+    fn screen_nodes_have_a_thin_ink_outline_and_round_corners() {
         let tokens = Tokens::light();
         let diagram = two_entities();
         let screen = rects(&build(
@@ -1082,7 +1063,7 @@ mod tests {
             let stroke = stroke.unwrap();
             assert_eq!(radius, 8.0);
             assert_eq!(stroke.width, 1.0);
-            assert_eq!(stroke.color, tokens.hairline_strong);
+            assert_eq!(stroke.color, tokens.ink);
         }
     }
 

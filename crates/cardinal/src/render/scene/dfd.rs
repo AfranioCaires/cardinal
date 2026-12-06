@@ -32,7 +32,7 @@ pub(super) fn dfd(cx: &mut Ctx, element: &Element, dfd: Dfd, style: &Style) {
                     true,
                     Some(Rgba {
                         a: 0.28,
-                        ..cx.solid(style.ink)
+                        ..style.ink
                     }),
                     None,
                 );

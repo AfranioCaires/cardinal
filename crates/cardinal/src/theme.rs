@@ -227,7 +227,7 @@ impl Tokens {
             success: c(0x0A0A0A),
             sheet: c(0xFAFAFA),
             grid: c(0xD4D4D4),
-            edge: c(0xA1A1A1),
+            edge: c(0x858585),
             ink: c(0x0A0A0A),
             ink_muted: c(0x666666),
             shape_fill: c(0xFFFFFF),
@@ -353,7 +353,7 @@ impl Tokens {
             success: c(0xEDEDED),
             sheet: c(0x0D0D0D),
             grid: c(0x2A2A2A),
-            edge: c(0x5C5C5C),
+            edge: c(0x7A7A7A),
             ink: c(0xEDEDED),
             ink_muted: c(0xA1A1A1),
             shape_fill: c(0x161616),
@@ -630,7 +630,7 @@ mod tests {
                 [
                     0x0A0A0A, 0x666666, 0x767676, 0xFFFFFF, 0xFAFAFA, 0xF2F2F2, 0xFFFFFF, 0xE3E3E3,
                     0xC9C9C9, 0xEDEDED, 0x27272A, 0xFFFFFF, 0xC41E3A, 0xC2410C, 0xFCEBEA, 0x7A6200,
-                    0xFBF5DC, 0xFAFAFA, 0xD4D4D4, 0xA1A1A1,
+                    0xFBF5DC, 0xFAFAFA, 0xD4D4D4, 0x858585,
                 ],
             ),
             (
@@ -638,7 +638,7 @@ mod tests {
                 [
                     0xEDEDED, 0xA1A1A1, 0x8A8A8A, 0x0A0A0A, 0x111111, 0x1C1C1C, 0x161616, 0x2A2A2A,
                     0x454545, 0x1F1F1F, 0xD4D4D4, 0x0A0A0A, 0xFF5C72, 0xFF7A45, 0x2A1513, 0xE2BE45,
-                    0x241F0C, 0x0D0D0D, 0x2A2A2A, 0x5C5C5C,
+                    0x241F0C, 0x0D0D0D, 0x2A2A2A, 0x7A7A7A,
                 ],
             ),
         ] {

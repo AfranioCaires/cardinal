@@ -39,7 +39,7 @@ pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &St
     }
     let kind = cardinal_core::shapes::def(cardinal_core::storm::shape_id(sticky))
         .map_or("", |d| d.label());
-    let caption = Rgba { a: 0.6, ..PEN };
+    let caption = Rgba { a: 0.92, ..PEN };
     cx.text(
         Rect::new(bounds.x + 7.0, bounds.y + 5.0, bounds.w - 14.0, 12.0),
         kind,

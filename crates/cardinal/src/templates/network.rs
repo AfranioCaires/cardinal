@@ -5,7 +5,7 @@ use cardinal_i18n::tr;
 use super::{boxed, link, square};
 
 /// Color of fiber links, as the cable picker sets it.
-const FIBER: Color = Color(0xe8, 0x89, 0x0c, 255);
+const FIBER: Color = Color(0xb2, 0x6a, 0x00, 255);
 
 /// Adds network device `id` named `name` with address `ip`, its picture's top left at (`x`, `y`) and its default
 /// size.
