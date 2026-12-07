@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 29] = [
+pub const NAMES: [&str; 30] = [
     "start",
     "app-menu",
     "mine",
@@ -150,6 +150,7 @@ pub const NAMES: [&str; 29] = [
     "modal",
     "sql-bar",
     "sql-scroll",
+    "layers",
     "storm",
     "slides",
     "paper",
@@ -462,6 +463,13 @@ fn shots(name: &str) -> Vec<Shot> {
             ws.discard_autosaves(window, cx);
         })],
         "sql-bar" => vec![shot("sql-bar", |ws, _, cx| open(ws, "Logical", cx))],
+        "layers" => vec![shot("layers", |ws, _, cx| {
+            open(ws, "Logical", cx);
+            ws.add_layer(cx);
+            ws.add_layer(cx);
+            select_first(ws);
+            show_side(ws, Side::Layers, cx);
+        })],
         "sql-scroll" => vec![shot("sql-scroll", |ws, _, cx| {
             open(ws, "School", cx);
             show_side(ws, Side::Sql, cx);

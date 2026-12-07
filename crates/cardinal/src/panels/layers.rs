@@ -114,7 +114,6 @@ impl ListDelegate for LayersDelegate {
             ListItem::new(SharedString::from(format!("layer-{}", id.0)))
                 .h(px(32.0))
                 .px(px(4.0))
-                .gap(px(2.0))
                 .rounded(px(5.0))
                 .text_size(px(12.5))
                 .accessibility_label(SharedString::from(row.name.clone()))
@@ -127,41 +126,49 @@ impl ListDelegate for LayersDelegate {
                     }
                 })
                 .child(
-                    ui::icon_button(
-                        &tokens,
-                        SharedString::from(format!("layer-eye-{}", id.0)),
-                        eye,
-                        row.hidden,
-                    )
-                    .tooltip(tr!("side.layer_visible"))
-                    .on_click(toggle(
-                        &workspace,
-                        tr!("side.edit.layer_visibility").to_string(),
-                        true,
-                    )),
-                )
-                .child(
-                    ui::icon_button(
-                        &tokens,
-                        SharedString::from(format!("layer-lock-{}", id.0)),
-                        lock,
-                        row.locked,
-                    )
-                    .tooltip(tr!("side.layer_lock"))
-                    .on_click(toggle(
-                        &workspace,
-                        tr!("side.edit.layer_lock").to_string(),
-                        false,
-                    )),
-                )
-                .child(div().w(px(6.0)))
-                .child(name)
-                .child(
                     div()
-                        .pl(px(6.0))
-                        .text_size(px(11.5))
-                        .text_color(tokens.text_faint)
-                        .child(SharedString::from(row.count.to_string())),
+                        .w_full()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.0))
+                        .child(
+                            ui::icon_button(
+                                &tokens,
+                                SharedString::from(format!("layer-eye-{}", id.0)),
+                                eye,
+                                row.hidden,
+                            )
+                            .tooltip(tr!("side.layer_visible"))
+                            .on_click(toggle(
+                                &workspace,
+                                tr!("side.edit.layer_visibility").to_string(),
+                                true,
+                            )),
+                        )
+                        .child(
+                            ui::icon_button(
+                                &tokens,
+                                SharedString::from(format!("layer-lock-{}", id.0)),
+                                lock,
+                                row.locked,
+                            )
+                            .tooltip(tr!("side.layer_lock"))
+                            .on_click(toggle(
+                                &workspace,
+                                tr!("side.edit.layer_lock").to_string(),
+                                false,
+                            )),
+                        )
+                        .child(div().w(px(6.0)))
+                        .child(name)
+                        .child(
+                            div()
+                                .pl(px(6.0))
+                                .text_size(px(11.5))
+                                .text_color(tokens.text_faint)
+                                .child(SharedString::from(row.count.to_string())),
+                        ),
                 ),
         )
     }
