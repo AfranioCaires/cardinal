@@ -12,6 +12,7 @@ use cardinal_i18n::tr;
 use cardinal_core::layout::{self};
 use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
 use gpui::{px, Context, KeyDownEvent, Pixels, ScrollEvent, Window};
+use web_time::Instant;
 
 use crate::render::paint::View;
 use crate::tools::Tool;
@@ -90,7 +91,8 @@ impl Workspace {
         if notched && !self.settings.accessibility.reduces_motion() {
             self.glide.0 += dx;
             self.glide.1 += dy;
-            self.start_glide(cx);
+            self.glide.2.get_or_insert_with(Instant::now);
+            cx.notify();
             return;
         }
         let Some(doc) = self.doc_mut() else {
@@ -101,45 +103,42 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Glides the canvas through the pan the wheel asked for, a share of what is left each frame, so a wheel notch
-    /// scrolls smoothly instead of jumping.
-    fn start_glide(&mut self, cx: &mut Context<Self>) {
-        if self.glide.2 {
+    /// Steps the wheel glide to this frame and asks for the next one while there is pan left, so a wheel notch scrolls
+    /// its full distance smoothly instead of jumping.
+    pub(crate) fn step_glide(&mut self, window: &mut Window) {
+        let Some(since) = self.glide.2 else {
             return;
+        };
+        let now = Instant::now();
+        self.glide.2 = Some(now);
+        if self.glide_by(now.saturating_duration_since(since)) {
+            window.request_animation_frame();
         }
-        self.glide.2 = true;
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(16))
-                .await;
-            let Some(entity) = this.upgrade() else {
-                return;
-            };
-            let gliding = entity.update(cx, |this, cx| this.glide_step(cx));
-            if !gliding {
-                return;
-            }
-        })
-        .detach();
     }
 
-    /// Moves the canvas one frame of the glide; returns whether there is more to go.
-    fn glide_step(&mut self, cx: &mut Context<Self>) -> bool {
-        /// The share of the remaining pan covered each frame: about 100 ms to settle at 60 frames a second.
-        const SHARE: f32 = 0.35;
+    /// Moves the canvas through the part of the wheel glide that `elapsed` covers; returns whether there is more to go.
+    pub(crate) fn glide_by(&mut self, elapsed: std::time::Duration) -> bool {
+        /// The glide's time constant: a notch is 95% done after three of these, close to browsers' smooth scrolling.
+        const SETTLE: f32 = 0.03;
         let (left_x, left_y, _) = self.glide;
-        let done = left_x.abs() < 0.5 && left_y.abs() < 0.5;
+        let share = 1.0 - (-elapsed.as_secs_f32() / SETTLE).exp();
+        let (step_x, step_y) = (left_x * share, left_y * share);
+        let (rest_x, rest_y) = (left_x - step_x, left_y - step_y);
+        let done = rest_x.abs() < 0.5 && rest_y.abs() < 0.5;
         let (step_x, step_y) = if done {
             (left_x, left_y)
         } else {
-            (left_x * SHARE, left_y * SHARE)
+            (step_x, step_y)
         };
-        self.glide = (left_x - step_x, left_y - step_y, !done);
+        self.glide = if done {
+            (0.0, 0.0, None)
+        } else {
+            (rest_x, rest_y, self.glide.2)
+        };
         if let Some(doc) = self.doc_mut() {
             doc.ox += step_x;
             doc.oy += step_y;
         }
-        cx.notify();
         !done
     }
 
@@ -336,16 +335,20 @@ mod tests {
             touch_phase: TouchPhase::Moved,
             ..Default::default()
         };
+        let glide = |cx: &mut gpui::VisualTestContext, ms: u64| {
+            workspace.update(cx, |this, _| {
+                this.glide_by(std::time::Duration::from_millis(ms))
+            })
+        };
         cx.update(|window, cx| workspace.update(cx, |this, cx| this.scroll(&notch, window, cx)));
-        assert_eq!(oy(cx), before, "nothing jumps at once");
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(16));
-        settle(cx);
+        assert!(before - oy(cx) < 20.0, "nothing jumps at once");
+        assert!(glide(cx, 16));
         let moved = before - oy(cx);
-        assert!(moved > 0.0 && moved < 60.0, "{moved}");
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(1000));
-        settle(cx);
+        assert!(
+            moved > 20.0 && moved < 60.0,
+            "most of a notch in one frame: {moved}"
+        );
+        assert!(!glide(cx, 200), "a notch settles within 200 ms");
         assert!((before - oy(cx) - 60.0).abs() < 0.01);
     }
 }
