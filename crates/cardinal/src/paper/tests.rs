@@ -482,3 +482,21 @@ fn leaving_the_paper_frees_its_pages_and_returning_lays_it_out_again(cx: &mut Te
     settle(cx);
     assert!(laid_out(cx));
 }
+
+#[gpui::test]
+fn a_blank_document_has_no_cover(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let markup = |cx: &mut VisualTestContext, slug: &'static str| {
+        cx.update(|_, cx| workspace.update(cx, |this, cx| this.new_paper_doc(slug, cx)));
+        settle(cx);
+        workspace.read_with(cx, |this, _| {
+            let doc = this.doc().unwrap();
+            let project = doc.project();
+            super::markup(doc.paper().unwrap(), &project)
+                .unwrap()
+                .source
+        })
+    };
+    assert!(!markup(cx, super::BLANK_TEMPLATE).contains("#cover("));
+    assert!(markup(cx, "documento-de-arquitetura").contains("#cover("));
+}

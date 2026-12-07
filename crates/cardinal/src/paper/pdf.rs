@@ -179,7 +179,7 @@ impl Workspace {
         self.paper.pdf_dialog = Some(PdfDialog {
             page: PageSize::A4,
             aesthetic,
-            cover: true,
+            cover: super::has_cover(paper),
             contents: true,
             page_numbers: true,
             folder,

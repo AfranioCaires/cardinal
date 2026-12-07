@@ -334,16 +334,22 @@ pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
     }
 }
 
+/// Whether `paper` opens with a cover page: every paper but one made from the blank template.
+pub(crate) fn has_cover(paper: &Paper) -> bool {
+    paper.props.template != BLANK_TEMPLATE
+}
+
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
     let svg = |model: &ModelId, crop: &DiagramCrop| diagram_svg(project, model, crop);
-    Some(cardinal_paper::to_typst(
+    Some(cardinal_paper::to_typst_with_cover(
         paper,
         project,
         &aesthetic,
         &labels(paper),
         &svg,
+        has_cover(paper),
     ))
 }
 

@@ -1,7 +1,8 @@
 ---
 title: En blanco
-description: Solo la portada
+description: Una página en blanco
 aesthetic: especime
+numbering: false
 ---
 
 #

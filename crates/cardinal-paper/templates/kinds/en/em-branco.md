@@ -1,7 +1,8 @@
 ---
 title: Blank
-description: Just the cover
+description: A blank page
 aesthetic: especime
+numbering: false
 ---
 
 #

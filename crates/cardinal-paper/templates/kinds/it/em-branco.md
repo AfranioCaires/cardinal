@@ -1,7 +1,8 @@
 ---
 title: Vuoto
-description: Solo la copertina
+description: Una pagina bianca
 aesthetic: especime
+numbering: false
 ---
 
 #

@@ -1,7 +1,8 @@
 ---
 title: Em branco
-description: Só a capa
+description: Uma página em branco
 aesthetic: especime
+numbering: false
 ---
 
 #
