@@ -105,6 +105,10 @@ pub enum Cmd {
     Pins,
     /// Switches the tools between the rail on the left and the floating bar at the bottom.
     FloatingTools,
+    /// Shows or hides the names in the tool rail.
+    ToolNames,
+    /// Switches how the tool rail shows the tools.
+    Rail(crate::io::RailMode),
     /// Runs the first-run setup again.
     Onboarding,
     Tool(Tool),
@@ -354,6 +358,8 @@ impl Workspace {
                 self.set_sketch((!on).then_some(1), cx);
             }
             Cmd::FloatingTools => self.toggle_floating_tools(cx),
+            Cmd::ToolNames => self.toggle_tool_names(cx),
+            Cmd::Rail(mode) => self.set_rail_mode(mode, cx),
             Cmd::Onboarding => self.open_onboarding(window, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;

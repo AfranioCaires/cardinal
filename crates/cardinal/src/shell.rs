@@ -13,6 +13,8 @@ pub mod onboarding;
 /// The project panel: the open project's diagrams with their views, and its documents.
 pub mod project_panel;
 pub mod rail;
+/// The rail mode cards of the settings dialog, each with a miniature of the rail.
+pub mod railmode;
 /// The start screen shown when no document is open: templates by category and recent files.
 pub mod start;
 pub mod status;

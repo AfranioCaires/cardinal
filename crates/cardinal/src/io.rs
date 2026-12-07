@@ -122,6 +122,30 @@ pub struct PresenterPrefs {
     pub camera: Camera,
 }
 
+/// How the tool rail on the left shows the tools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailMode {
+    /// Icons only.
+    #[default]
+    Compact,
+    /// Icons with names and shortcuts, under group headings.
+    Wide,
+}
+
+impl RailMode {
+    /// Every mode, in the order they are offered.
+    pub const ALL: [RailMode; 2] = [RailMode::Compact, RailMode::Wide];
+
+    /// Localized name of the mode.
+    pub fn label(self) -> &'static str {
+        match self {
+            RailMode::Compact => tr!("files.rail.compact"),
+            RailMode::Wide => tr!("files.rail.wide"),
+        }
+    }
+}
+
 /// When the interface may animate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -288,6 +312,9 @@ pub struct Settings {
     /// True when the tools float in a bar at the bottom of the canvas instead of the rail on the left.
     #[serde(default)]
     pub floating_tools: bool,
+    /// How the tool rail shows the tools.
+    #[serde(default)]
+    pub tool_rail: RailMode,
     /// Whether the project panel is hidden, open over the canvas or pinned beside the rail.
     #[serde(default)]
     pub project_panel: ProjectPanel,

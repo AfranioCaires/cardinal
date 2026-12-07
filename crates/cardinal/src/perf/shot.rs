@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 27] = [
+pub const NAMES: [&str; 28] = [
     "start",
     "app-menu",
     "mine",
@@ -141,6 +141,7 @@ pub const NAMES: [&str; 27] = [
     "peek",
     "delivery",
     "rail",
+    "rail-wide",
     "sides",
     "drawers",
     "inspector",
@@ -178,6 +179,7 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
         workspace.dismiss_modal(modal, window, cx);
     }
     workspace.drawer = None;
+    workspace.settings.tool_rail = crate::io::RailMode::Compact;
     workspace.settings.side_hidden = true;
     workspace.side = Side::Inspector;
     workspace.home_tab = false;
@@ -288,6 +290,10 @@ fn shots(name: &str) -> Vec<Shot> {
         })],
         "delivery" => vec![shot("delivery", |ws, _, cx| open(ws, "Delivery", cx))],
         "rail" => vec![shot("rail", |ws, _, cx| open(ws, "Architecture", cx))],
+        "rail-wide" => vec![shot("rail-wide", |ws, _, cx| {
+            ws.settings.tool_rail = crate::io::RailMode::Wide;
+            open(ws, "Architecture", cx);
+        })],
         "sides" => [
             Side::Inspector,
             Side::Layers,

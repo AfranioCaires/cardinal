@@ -603,7 +603,7 @@ impl Workspace {
         &self,
         tokens: &Tokens,
         run: &Runner,
-        _: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let switch = |id: &'static str, label: &'static str, on: bool, cmd: Cmd| {
             let run_toggle = run.clone();
@@ -644,6 +644,12 @@ impl Workspace {
                         tr!("settings.floating_tools"),
                         self.settings.floating_tools,
                         Cmd::FloatingTools,
+                    ),
+                    row(
+                        tokens,
+                        tr!("settings.rail"),
+                        None,
+                        self.rail_mode_picker(tokens, "settings-rail", cx),
                     ),
                 ],
             ),

@@ -349,6 +349,20 @@ impl Workspace {
             },
             Cmd::FloatingTools,
         );
+        add!(
+            if self.settings.tool_rail == crate::io::RailMode::Wide {
+                tr!("palette.hide_tool_names")
+            } else {
+                tr!("palette.show_tool_names")
+            },
+            Cmd::ToolNames,
+        );
+        for mode in crate::io::RailMode::ALL {
+            add!(
+                &tr!("palette.rail_mode", name = mode.label()),
+                Cmd::Rail(mode),
+            );
+        }
         add!(tr!("palette.onboarding"), Cmd::Onboarding);
         if self.recovered > 0 {
             add!(tr!("palette.recover"), Cmd::Recover);
