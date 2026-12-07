@@ -368,6 +368,8 @@ pub struct Panes {
     pub shortcut_search: gpui::Entity<gpui_component::input::InputState>,
     /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
     pub lang_scroll: gpui::ScrollHandle,
+    /// Scroll position of the SQL panel's code.
+    pub sql_scroll: gpui::ScrollHandle,
     pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
     /// The project panel's tree and the item being renamed in it.
     pub project: crate::shell::project_panel::ProjectTree,
@@ -534,6 +536,7 @@ impl Panes {
             lang_search,
             shortcut_search,
             lang_scroll: gpui::ScrollHandle::new(),
+            sql_scroll: gpui::ScrollHandle::new(),
             layers,
             project: crate::shell::project_panel::ProjectTree::new(cx),
             recent,

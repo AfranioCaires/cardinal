@@ -15,7 +15,7 @@ use gpui::{
     div, prelude::*, px, ClipboardItem, Context, IntoElement, ParentElement, SharedString, Styled,
     StyledText,
 };
-use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::scroll::{ScrollableElement as _, Scrollbar};
 use std::borrow::Cow;
 
 mod actions;
@@ -52,12 +52,19 @@ impl Workspace {
             .children(problems)
             .child(
                 div()
-                    .id("sql-code")
+                    .relative()
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_scrollbar()
                     .bg(tokens.raised)
-                    .child(code),
+                    .child(
+                        div()
+                            .id("sql-code")
+                            .size_full()
+                            .overflow_scroll()
+                            .track_scroll(&self.panes.sql_scroll)
+                            .child(code),
+                    )
+                    .child(Scrollbar::new(&self.panes.sql_scroll)),
             )
             .into_any_element()
     }

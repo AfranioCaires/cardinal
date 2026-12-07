@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 28] = [
+pub const NAMES: [&str; 29] = [
     "start",
     "app-menu",
     "mine",
@@ -149,6 +149,7 @@ pub const NAMES: [&str; 28] = [
     "settings",
     "modal",
     "sql-bar",
+    "sql-scroll",
     "storm",
     "slides",
     "paper",
@@ -461,6 +462,17 @@ fn shots(name: &str) -> Vec<Shot> {
             ws.discard_autosaves(window, cx);
         })],
         "sql-bar" => vec![shot("sql-bar", |ws, _, cx| open(ws, "Logical", cx))],
+        "sql-scroll" => vec![shot("sql-scroll", |ws, _, cx| {
+            open(ws, "School", cx);
+            show_side(ws, Side::Sql, cx);
+        })
+        .then(|step, window, cx| {
+            if step < 10 {
+                let at = point(px(1150.0), px(600.0));
+                hover(window, cx, at);
+                wheel(window, cx, at, -60.0);
+            }
+        })],
         "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
         "rail-overflow" => vec![shot("rail-overflow", |ws, window, cx| {
             open(ws, "EventStorming", cx);
