@@ -160,7 +160,8 @@ impl Workspace {
             .child(self.render_space_button(tokens, project_button.is_none(), cx))
             .when_some(project_button, |d, button| d.child(slash()).child(button))
             .when_some(item_button, |d, button| d.child(slash()).child(button));
-        let primary = self.primary_label();
+        let editing = self.editor_shown();
+        let primary = self.primary_label().filter(|_| editing);
         let title = div()
             .flex()
             .items_center()
@@ -229,7 +230,7 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
                 )
             })
-            .when(self.paper_is_open(), |d| {
+            .when(editing && self.paper_is_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
                     ui::button(
@@ -270,7 +271,7 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.export_paper_pdf(window, cx))),
                 )
             })
-            .when(self.slides_open(), |d| {
+            .when(editing && self.slides_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
                     ui::button(

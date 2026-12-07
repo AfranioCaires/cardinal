@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 30] = [
+pub const NAMES: [&str; 31] = [
     "start",
     "app-menu",
     "mine",
@@ -154,6 +154,7 @@ pub const NAMES: [&str; 30] = [
     "storm",
     "slides",
     "paper",
+    "paper-start",
     "templates",
     "color-picker-scroll",
     "color-pick",
@@ -510,6 +511,11 @@ fn shots(name: &str) -> Vec<Shot> {
                 Some(slug) => ws.new_paper_doc(&slug, cx),
                 None => ws.run_cmd(Cmd::New(DiagramKind::Flowchart), cx_window, cx),
             }
+        })],
+        "paper-start" => vec![shot("paper-start", |ws, window, cx| {
+            close_all(ws, cx);
+            ws.new_paper_doc(crate::paper::BLANK_TEMPLATE, cx);
+            start(StartTab::All, ws, window, cx);
         })],
         "tabs-menu" => vec![shot("tabs-menu", |ws, window, cx| {
             open(ws, "Delivery", cx);

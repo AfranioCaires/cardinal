@@ -500,3 +500,15 @@ fn a_blank_document_has_no_cover(cx: &mut TestAppContext) {
     assert!(!markup(cx, super::BLANK_TEMPLATE).contains("#cover("));
     assert!(markup(cx, "documento-de-arquitetura").contains("#cover("));
 }
+
+#[gpui::test]
+fn the_start_screen_is_not_the_editor_of_the_document_left_open(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| this.new_paper_doc(super::BLANK_TEMPLATE, cx))
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.editor_shown()));
+    workspace.update(cx, |this, _| this.home_tab = true);
+    assert!(!workspace.read_with(cx, |this, _| this.editor_shown()));
+}

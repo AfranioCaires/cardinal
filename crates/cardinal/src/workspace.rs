@@ -720,6 +720,11 @@ enum Screen {
 }
 
 impl Workspace {
+    /// Whether the editor of the active document fills the window, rather than the start screen or a review.
+    pub(crate) fn editor_shown(&self) -> bool {
+        self.screen() == Screen::Editor
+    }
+
     fn screen(&self) -> Screen {
         if self.review.is_some() {
             return Screen::Review;
