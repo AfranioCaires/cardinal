@@ -133,7 +133,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 31] = [
+pub const NAMES: [&str; 32] = [
     "start",
     "app-menu",
     "mine",
@@ -162,6 +162,7 @@ pub const NAMES: [&str; 31] = [
     "selection-bar",
     "tabs-menu",
     "about",
+    "palette",
     "rail-overflow",
     "caption-maximize",
     "caption-restore",
@@ -456,6 +457,10 @@ fn shots(name: &str) -> Vec<Shot> {
             })
             .collect(),
         "about" => vec![shot("about", |ws, window, cx| ws.open_about(window, cx))],
+        "palette" => vec![shot("palette", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            ws.open_palette(window, cx);
+        })],
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]
         }
@@ -635,7 +640,7 @@ fn set_dark(
         crate::workspace::os_dark(window),
         &workspace.settings.accessibility,
     );
-    crate::theme::apply(&tokens, cx);
+    crate::theme::apply(&tokens, &workspace.settings.accessibility, cx);
     workspace.theme = crate::workspace::Theme { appearance, tokens };
     cx.notify();
 }

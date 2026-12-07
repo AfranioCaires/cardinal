@@ -1,0 +1,515 @@
+//! The design system's non-colour tokens: type roles, icon sizes, control heights, radii, spacing, borders,
+//! shadows, motion and intent delays.
+//!
+//! Values come from the approved design system: DESIGN.md (decisions log and Brand) and the drawn book (`livroA.js`:
+//! the "Escala" table of chapter 03 and the component styles `.cb`, `.fi`, `.sg`, `.mn`, `.tip`, `.dlg`, `.ir`,
+//! `.dtab`, `.rl`). Where the design system names no value, the Kit's own default is used and the item says so.
+//! Colours stay in [`super::Tokens`].
+
+use std::time::Duration;
+
+use gpui::{point, px, rgba, BoxShadow, FontWeight, Rgba};
+
+use super::{Tokens, DISPLAY_FONT, MONO_FONT, UI_FONT};
+
+/// A role in the type scale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextRole {
+    /// Book, site and slide covers.
+    Display,
+    /// Start screen and empty states.
+    Heading,
+    /// Dialog titles and the selected item in the inspector.
+    Title,
+    /// Running text.
+    Body,
+    /// Buttons, fields and menus.
+    Control,
+    /// Status bar and field labels.
+    Label,
+    /// DSL, code and measurements.
+    Code,
+    /// Tab type codes and key caps.
+    Chip,
+}
+
+/// Family, size, line height and weight of one [`TextRole`], in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextStyle {
+    pub family: &'static str,
+    pub size: f32,
+    pub line_height: f32,
+    pub weight: FontWeight,
+}
+
+impl TextRole {
+    /// Every role, largest first.
+    pub const ALL: [TextRole; 8] = [
+        TextRole::Display,
+        TextRole::Heading,
+        TextRole::Title,
+        TextRole::Body,
+        TextRole::Control,
+        TextRole::Label,
+        TextRole::Code,
+        TextRole::Chip,
+    ];
+
+    pub fn style(self) -> TextStyle {
+        let (family, size, line_height, weight) = match self {
+            TextRole::Display => (DISPLAY_FONT, 48.0, 48.0, FontWeight::SEMIBOLD),
+            TextRole::Heading => (DISPLAY_FONT, 28.0, 32.0, FontWeight::SEMIBOLD),
+            TextRole::Title => (UI_FONT, 15.0, 20.0, FontWeight::SEMIBOLD),
+            TextRole::Body => (UI_FONT, 13.0, 20.0, FontWeight::NORMAL),
+            TextRole::Control => (UI_FONT, 12.5, 16.0, FontWeight::MEDIUM),
+            TextRole::Label => (UI_FONT, 11.5, 16.0, FontWeight::NORMAL),
+            TextRole::Code => (MONO_FONT, 12.0, 18.0, FontWeight::NORMAL),
+            TextRole::Chip => (MONO_FONT, 11.0, 14.0, FontWeight::NORMAL),
+        };
+        TextStyle {
+            family,
+            size,
+            line_height,
+            weight,
+        }
+    }
+}
+
+/// An icon size. Icons are drawn on a 24 grid and scaled to one of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconSize {
+    /// Inside a one-line message, such as a field's error.
+    Small,
+    /// In the status bar.
+    Status,
+    /// Inside a control: buttons, fields, menu rows, segmented options.
+    Inline,
+    /// Panel headers, rows, cards and icon buttons in panels.
+    Panel,
+    /// The title bar, toolbars and rails. The book draws rail icons at 16; 20 is the size the code settled on.
+    Bar,
+}
+
+impl IconSize {
+    /// Every size, smallest first.
+    pub const ALL: [IconSize; 5] = [
+        IconSize::Small,
+        IconSize::Status,
+        IconSize::Inline,
+        IconSize::Panel,
+        IconSize::Bar,
+    ];
+
+    pub const fn px(self) -> f32 {
+        match self {
+            IconSize::Small => 12.0,
+            IconSize::Status => 13.0,
+            IconSize::Inline => 15.0,
+            IconSize::Panel => 16.0,
+            IconSize::Bar => 20.0,
+        }
+    }
+}
+
+/// A control whose height the design system fixes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Button,
+    IconButton,
+    Input,
+    Select,
+    /// The track of a segmented control.
+    Segmented,
+    /// One option inside the segmented track.
+    SegmentedItem,
+    /// A document or panel tab.
+    Tab,
+    /// A row of a list or of the inspector.
+    ListRow,
+    MenuItem,
+    /// Key caps and type chips.
+    Chip,
+    Tooltip,
+    RailTool,
+}
+
+impl Control {
+    pub const ALL: [Control; 12] = [
+        Control::Button,
+        Control::IconButton,
+        Control::Input,
+        Control::Select,
+        Control::Segmented,
+        Control::SegmentedItem,
+        Control::Tab,
+        Control::ListRow,
+        Control::MenuItem,
+        Control::Chip,
+        Control::Tooltip,
+        Control::RailTool,
+    ];
+
+    pub const fn height(self) -> f32 {
+        match self {
+            Control::Button
+            | Control::IconButton
+            | Control::Input
+            | Control::Select
+            | Control::Segmented
+            | Control::Tab
+            | Control::MenuItem
+            | Control::Tooltip => 28.0,
+            Control::SegmentedItem => 28.0 - 2.0 * SEGMENTED_PADDING,
+            Control::ListRow | Control::RailTool => 32.0,
+            Control::Chip => 20.0,
+        }
+    }
+}
+
+/// Inset between a menu's edge and its rows.
+pub const MENU_PADDING: f32 = 6.0;
+/// Inset between a segmented track's edge and its options.
+pub const SEGMENTED_PADDING: f32 = 2.0;
+
+/// A shape whose corner radius the design system fixes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Component {
+    /// Chips, key caps and checkboxes.
+    Chip,
+    /// List rows, tabs and rail tools.
+    ListRow,
+    /// A row inside a menu.
+    MenuItem,
+    /// An option inside a segmented track.
+    SegmentedItem,
+    Tooltip,
+    /// Buttons, fields, selects, segmented tracks and diagram shapes.
+    Control,
+    /// Menus, popovers and toasts.
+    Menu,
+    Dialog,
+}
+
+impl Component {
+    pub const ALL: [Component; 8] = [
+        Component::Chip,
+        Component::ListRow,
+        Component::MenuItem,
+        Component::SegmentedItem,
+        Component::Tooltip,
+        Component::Control,
+        Component::Menu,
+        Component::Dialog,
+    ];
+
+    /// The corner radius, in pixels. A highlight inside a container takes the container's inner radius
+    /// ([`inner_radius`]), so a menu row is never a pill on its own.
+    pub const fn radius(self) -> f32 {
+        match self {
+            Component::Chip => 4.0,
+            Component::ListRow | Component::Tooltip => 7.0,
+            Component::MenuItem => inner_radius(Component::Menu, MENU_PADDING),
+            Component::SegmentedItem => inner_radius(Component::Control, SEGMENTED_PADDING),
+            Component::Control => 8.0,
+            Component::Menu => 12.0,
+            Component::Dialog => 14.0,
+        }
+    }
+
+    /// The control whose height this shape takes, for the shapes that are rows inside something else.
+    pub const fn height(self) -> Option<f32> {
+        match self {
+            Component::Chip => Some(Control::Chip.height()),
+            Component::ListRow => Some(Control::ListRow.height()),
+            Component::MenuItem => Some(Control::MenuItem.height()),
+            Component::SegmentedItem => Some(Control::SegmentedItem.height()),
+            Component::Tooltip => Some(Control::Tooltip.height()),
+            Component::Control => Some(Control::Button.height()),
+            Component::Menu | Component::Dialog => None,
+        }
+    }
+}
+
+/// The radius of a shape inset `inset` pixels inside `container` (DESIGN.md, optical balance: nested radius = outer
+/// − inset).
+pub const fn inner_radius(container: Component, inset: f32) -> f32 {
+    let radius = container.radius() - inset;
+    if radius > 0.0 {
+        radius
+    } else {
+        0.0
+    }
+}
+
+/// The spacing scale (DESIGN.md: Cardinal's 2–32), in pixels.
+pub const SPACING: [f32; 10] = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 24.0, 32.0];
+pub const SPACE_2: f32 = 2.0;
+pub const SPACE_4: f32 = 4.0;
+pub const SPACE_6: f32 = 6.0;
+pub const SPACE_8: f32 = 8.0;
+pub const SPACE_10: f32 = 10.0;
+pub const SPACE_12: f32 = 12.0;
+pub const SPACE_16: f32 = 16.0;
+pub const SPACE_20: f32 = 20.0;
+pub const SPACE_24: f32 = 24.0;
+pub const SPACE_32: f32 = 32.0;
+
+/// Width of hairlines and control borders.
+pub const BORDER: f32 = 1.0;
+/// Width of the focus outline, drawn in the accent.
+pub const FOCUS_RING: f32 = 2.0;
+/// Gap between a focused control and its outline.
+pub const FOCUS_OFFSET: f32 = 2.0;
+
+/// How far a surface sits above the one under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Elevation {
+    /// A surface lifted inside its container, such as the selected option of a segmented track.
+    Raised,
+    /// Menus, popovers, toasts and dialogs (DESIGN.md 2026-12-04: shadows only on floating surfaces, and small).
+    Floating,
+}
+
+/// One layer of a shadow, as CSS writes it: offset, blur and spread in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShadowLayer {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: Rgba,
+}
+
+impl Elevation {
+    /// The layers of this elevation on `tokens`' surfaces; the last layer is the 1 px ring that edges the surface.
+    pub fn layers(self, tokens: &Tokens) -> Vec<ShadowLayer> {
+        let layer = |y: f32, blur: f32, spread: f32, color: Rgba| ShadowLayer {
+            x: 0.0,
+            y,
+            blur,
+            spread,
+            color,
+        };
+        match (self, tokens.dark) {
+            (Elevation::Raised, _) => vec![
+                layer(1.0, 2.0, 0.0, rgba(0x0000001F)),
+                layer(0.0, 0.0, BORDER, tokens.hairline_strong),
+            ],
+            (Elevation::Floating, false) => vec![
+                layer(1.0, 2.0, 0.0, rgba(0x0000000F)),
+                layer(2.0, 6.0, 0.0, rgba(0x0000000D)),
+                layer(0.0, 0.0, BORDER, rgba(0x00000012)),
+            ],
+            (Elevation::Floating, true) => vec![
+                layer(2.0, 6.0, 0.0, rgba(0x00000073)),
+                layer(0.0, 0.0, BORDER, rgba(0xFFFFFF14)),
+            ],
+        }
+    }
+
+    /// The layers as GPUI shadows.
+    pub fn shadows(self, tokens: &Tokens) -> Vec<BoxShadow> {
+        self.layers(tokens)
+            .into_iter()
+            .map(|layer| BoxShadow {
+                color: layer.color.into(),
+                offset: point(px(layer.x), px(layer.y)),
+                // CSS's blur is twice the gaussian's deviation; GPUI's shader takes the deviation itself (the Kit's
+                // `popover_shadow` makes the same conversion).
+                blur_radius: px(layer.blur / 2.0),
+                spread_radius: px(layer.spread),
+                inset: false,
+            })
+            .collect()
+    }
+}
+
+/// A cubic Bézier easing, as the CSS `cubic-bezier()` control points.
+pub type Bezier = [f32; 4];
+
+/// Durations and easings of interface motion. The design system sets only the rule (motion only where it explains a
+/// change, none under reduced motion), so every value is the Kit's `MotionTokens` default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// Micro-feedback: switches, checks, hover fades.
+    pub fast: Duration,
+    /// Overlays, panels and screen changes.
+    pub normal: Duration,
+    /// Dialogs and large moves.
+    pub slow: Duration,
+    /// Something arriving.
+    pub easing_enter: Bezier,
+    /// Something leaving.
+    pub easing_exit: Bezier,
+    /// Something moving between two places on screen.
+    pub easing_move: Bezier,
+}
+
+impl Motion {
+    /// The motion tokens, with every duration zero when `reduced`.
+    pub fn new(reduced: bool) -> Self {
+        let duration = |ms: u64| {
+            if reduced {
+                Duration::ZERO
+            } else {
+                Duration::from_millis(ms)
+            }
+        };
+        Self {
+            fast: duration(120),
+            normal: duration(180),
+            slow: duration(280),
+            easing_enter: [0.16, 1.0, 0.3, 1.0],
+            easing_exit: [0.4, 0.0, 1.0, 1.0],
+            easing_move: [0.2, 0.0, 0.0, 1.0],
+        }
+    }
+}
+
+/// How long the pointer rests on a control before its tooltip shows (the Kit's `TooltipDefaults`).
+pub const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
+/// How long a tooltip stays after the pointer leaves; entering another control within it shows that one at once.
+pub const TOOLTIP_GRACE: Duration = Duration::from_millis(300);
+/// How long the pointer rests on an item before its hover preview opens (the Kit's `HoverCard`).
+pub const PREVIEW_DELAY: Duration = Duration::from_millis(600);
+/// How long a hover preview stays after the pointer leaves it (the Kit's `HoverCard`).
+pub const PREVIEW_CLOSE_DELAY: Duration = Duration::from_millis(300);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_family_of_the_type_scale_runs_from_largest_to_smallest() {
+        let styles = TextRole::ALL.map(TextRole::style);
+        for (i, bigger) in styles.iter().enumerate() {
+            for smaller in styles.iter().skip(i + 1) {
+                let same_kind = (bigger.family == MONO_FONT) == (smaller.family == MONO_FONT);
+                assert!(
+                    !same_kind || bigger.size > smaller.size,
+                    "{bigger:?} > {smaller:?}"
+                );
+            }
+        }
+        for style in styles {
+            assert!(style.line_height >= style.size, "{style:?}");
+            assert_eq!(style.line_height.fract(), 0.0, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn the_display_face_is_only_used_from_28_px_up() {
+        for style in TextRole::ALL.map(TextRole::style) {
+            if style.family == DISPLAY_FONT {
+                assert!(style.size >= 28.0, "{style:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn icon_sizes_grow_in_whole_pixels() {
+        let sizes = IconSize::ALL.map(IconSize::px);
+        assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
+        assert!(sizes.iter().all(|size| size.fract() == 0.0));
+    }
+
+    #[test]
+    fn controls_that_sit_side_by_side_share_one_height() {
+        let row = [
+            Control::Button,
+            Control::IconButton,
+            Control::Input,
+            Control::Select,
+            Control::Segmented,
+            Control::Tab,
+        ];
+        assert!(row
+            .iter()
+            .all(|control| control.height() == Control::Button.height()));
+        assert!(Control::ALL.iter().all(|control| control.height() > 0.0));
+    }
+
+    #[test]
+    fn a_highlight_inside_a_container_takes_the_containers_inner_radius() {
+        assert_eq!(
+            Component::MenuItem.radius(),
+            Component::Menu.radius() - MENU_PADDING
+        );
+        assert_eq!(
+            Component::SegmentedItem.radius(),
+            Component::Control.radius() - SEGMENTED_PADDING
+        );
+        assert_eq!(inner_radius(Component::Chip, 10.0), 0.0);
+    }
+
+    #[test]
+    fn no_row_is_rounded_into_a_pill() {
+        for component in Component::ALL {
+            if let Some(height) = component.height() {
+                assert!(
+                    component.radius() < height / 2.0,
+                    "{component:?}: {} on {height}",
+                    component.radius()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn radii_grow_with_the_surface() {
+        let order = [
+            Component::Chip,
+            Component::ListRow,
+            Component::Control,
+            Component::Menu,
+            Component::Dialog,
+        ]
+        .map(Component::radius);
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+    }
+
+    #[test]
+    fn the_spacing_scale_climbs_in_even_steps_from_2_to_32() {
+        assert!(SPACING.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!(SPACING.first(), Some(&2.0));
+        assert_eq!(SPACING.last(), Some(&32.0));
+        assert!(SPACING.iter().all(|step| step % 2.0 == 0.0));
+    }
+
+    #[test]
+    fn reduced_motion_zeroes_every_duration() {
+        let reduced = Motion::new(true);
+        assert_eq!(
+            [reduced.fast, reduced.normal, reduced.slow],
+            [Duration::ZERO; 3]
+        );
+        let full = Motion::new(false);
+        assert!(Duration::ZERO < full.fast && full.fast < full.normal && full.normal < full.slow);
+        assert_eq!(reduced.easing_enter, full.easing_enter);
+    }
+
+    #[test]
+    fn floating_surfaces_are_edged_by_a_one_pixel_ring_in_both_themes() {
+        for tokens in [Tokens::light(), Tokens::dark()] {
+            for elevation in [Elevation::Raised, Elevation::Floating] {
+                let layers = elevation.layers(&tokens);
+                let ring = layers.last().expect("every elevation has a ring");
+                assert_eq!((ring.blur, ring.spread), (0.0, BORDER));
+                assert!(layers
+                    .iter()
+                    .all(|layer| layer.blur <= 6.0 && layer.y <= 2.0));
+            }
+        }
+    }
+
+    #[test]
+    fn gpui_shadows_halve_the_css_blur() {
+        let tokens = Tokens::light();
+        let shadows = Elevation::Floating.shadows(&tokens);
+        let layers = Elevation::Floating.layers(&tokens);
+        assert_eq!(shadows.len(), layers.len());
+        for (shadow, layer) in shadows.iter().zip(&layers) {
+            assert_eq!(shadow.blur_radius, px(layer.blur / 2.0));
+        }
+    }
+}

@@ -7,15 +7,21 @@
 //! Views must take colors from `Tokens` rather than hard-coding hex values, or
 //! they will not follow theme changes.
 
+// The screens adopt these tokens batch by batch; until then some have no caller.
+#[allow(dead_code)]
+pub mod tokens;
+
 use cardinal_core::palette;
 use cardinal_core::Color;
 use std::rc::Rc;
 
 use gpui::{rgb, App, Hsla, Rgba, SharedString};
+use gpui_base::{set_reduce_motion_preference, Easing, ReduceMotionPreference, TooltipDefaults};
 use gpui_component::scroll::ScrollbarMode;
-use gpui_component::{Theme, ThemeConfig, ThemeMode};
+use gpui_component::{MotionTokens, Theme, ThemeConfig, ThemeMode};
 
-use crate::io::Accessibility;
+use crate::io::{Accessibility, MotionPreference};
+use tokens::{Component, Motion, TextRole};
 
 /// The complete palette of one theme variant.
 ///
@@ -96,7 +102,7 @@ pub const DISPLAY_FONT: &str = "Geist";
 /// Monospace family for data, values, code and identifiers: Fragment Mono, bundled on every platform.
 pub const MONO_FONT: &str = "Fragment Mono";
 
-/// Base interface text size, in pixels.
+/// Base interface text size, in pixels: the body role of the type scale.
 pub const UI_SIZE: f32 = 13.0;
 /// Width of the tool rail, in pixels.
 pub const RAIL_W: f32 = 44.0;
@@ -409,13 +415,16 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     } else {
         ThemeMode::Light
     };
-    config.font_family = Some(UI_FONT.into());
-    config.font_size = Some(UI_SIZE);
-    config.mono_font_family = Some(MONO_FONT.into());
-    config.mono_font_size = Some(12.5);
-    // DESIGN.md radii: 8 for controls (the kit derives 4 for chips and checks from it), 14 for dialogs.
-    config.radius = Some(8);
-    config.radius_lg = Some(14);
+    let body = TextRole::Body.style();
+    let code = TextRole::Code.style();
+    config.font_family = Some(body.family.into());
+    // The kit sizes its widgets in rems of this size, so it stays the body size.
+    config.font_size = Some(body.size);
+    config.mono_font_family = Some(code.family.into());
+    config.mono_font_size = Some(code.size);
+    // The kit derives its chip and check radius as half of this one.
+    config.radius = Some(Component::Control.radius() as usize);
+    config.radius_lg = Some(Component::Dialog.radius() as usize);
     config.shadow = Some(false);
 
     let slot = |color: Rgba| Some(hex(color));
@@ -515,16 +524,51 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     config
 }
 
-/// Installs `chosen` as the active `gpui_component` theme through [`kit_config`] and refreshes every window.
+/// The kit's motion policy from [`Motion`], with every duration zero when `reduced`.
+pub fn kit_motion(reduced: bool) -> MotionTokens {
+    let motion = Motion::new(reduced);
+    let mut kit = MotionTokens::default();
+    kit.duration_fast = motion.fast;
+    kit.duration_normal = motion.normal;
+    kit.duration_slow = motion.slow;
+    let easing = |[x1, y1, x2, y2]: tokens::Bezier, fallback: &Easing| {
+        Easing::cubic_bezier(x1, y1, x2, y2).unwrap_or_else(|_| fallback.clone())
+    };
+    kit.easing_enter = easing(motion.easing_enter, &kit.easing_enter);
+    kit.easing_exit = easing(motion.easing_exit, &kit.easing_exit);
+    kit.easing_move = easing(motion.easing_move, &kit.easing_move);
+    kit
+}
+
+/// The kit's reduced-motion preference for `access`. "System" stays with the kit's own reading of the platform, unless
+/// Cardinal's reading already asks for less motion (the kit does not read it on the web).
+fn motion_preference(access: &Accessibility) -> ReduceMotionPreference {
+    match access.motion {
+        MotionPreference::Full => ReduceMotionPreference::Allow,
+        MotionPreference::Reduce => ReduceMotionPreference::Reduce,
+        MotionPreference::System if access.reduces_motion() => ReduceMotionPreference::Reduce,
+        MotionPreference::System => ReduceMotionPreference::System,
+    }
+}
+
+/// Installs `chosen` as the active `gpui_component` theme through [`kit_config`], with the motion, reduced-motion
+/// preference and tooltip timing of `access` and the tokens, and refreshes every window.
 ///
 /// Scrollbars are thin overlays that show while scrolling or while the pointer is on them, and then fade, as on every
 /// current desktop system.
-pub fn apply(chosen: &Tokens, cx: &mut App) {
+pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
+    set_reduce_motion_preference(motion_preference(access), cx);
+    let motion = kit_motion(cx.reduce_motion());
     let config = Rc::new(kit_config(chosen));
     Theme::update(cx, |theme| {
         theme.apply_config(&config);
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
+        theme.motion = motion;
     });
+    TooltipDefaults::new()
+        .with_show_delay(tokens::TOOLTIP_DELAY)
+        .with_grace_period(tokens::TOOLTIP_GRACE)
+        .install(cx);
 }
 
 #[cfg(test)]
@@ -680,6 +724,72 @@ mod tests {
         );
         assert_eq!(MONO_FONT, "Fragment Mono");
         assert_eq!(DISPLAY_FONT, "Geist");
+    }
+
+    #[test]
+    fn the_kit_takes_its_fonts_and_radii_from_the_tokens() {
+        let theme = kit_theme(&Tokens::light());
+        let (body, code) = (TextRole::Body.style(), TextRole::Code.style());
+        assert_eq!(theme.font_size, gpui::px(body.size));
+        assert_eq!(theme.mono_font_size, gpui::px(code.size));
+        assert_eq!(theme.font_family.as_ref(), body.family);
+        assert_eq!(theme.mono_font_family.as_ref(), code.family);
+        assert_eq!(theme.radius, gpui::px(Component::Control.radius()));
+        assert_eq!(theme.radius_lg, gpui::px(Component::Dialog.radius()));
+    }
+
+    #[test]
+    fn the_kit_motion_is_zero_under_reduced_motion() {
+        let reduced = kit_motion(true);
+        assert_eq!(
+            [
+                reduced.duration_fast,
+                reduced.duration_normal,
+                reduced.duration_slow
+            ],
+            [std::time::Duration::ZERO; 3]
+        );
+        let full = kit_motion(false);
+        assert_eq!(full.duration_normal, Motion::new(false).normal);
+    }
+
+    #[gpui::test]
+    fn the_motion_setting_drives_the_kits_reduced_motion(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        for (motion, reduced) in [
+            (MotionPreference::Reduce, true),
+            (MotionPreference::Full, false),
+        ] {
+            let access = Accessibility {
+                motion,
+                ..Default::default()
+            };
+            cx.update(|cx| apply(&Tokens::light(), &access, cx));
+            cx.update(|cx| {
+                assert_eq!(cx.reduce_motion(), reduced, "{motion:?}");
+                assert_eq!(
+                    Theme::global(cx).motion.duration_normal.is_zero(),
+                    reduced,
+                    "{motion:?}"
+                );
+                assert_eq!(
+                    TooltipDefaults::global(cx).show_delay(),
+                    tokens::TOOLTIP_DELAY
+                );
+            });
+        }
+    }
+
+    #[test]
+    fn tooltip_text_meets_aa_on_its_inverted_fill_in_both_themes() {
+        for tokens in [Tokens::light(), Tokens::dark()] {
+            let contrast = ratio(tokens.on_primary, tokens.text);
+            assert!(
+                contrast >= palette::AA,
+                "dark={} {contrast:.2}",
+                tokens.dark
+            );
+        }
     }
 
     #[test]

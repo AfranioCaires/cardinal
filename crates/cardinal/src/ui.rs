@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, px, svg, AnyElement, App, ElementId, Entity, FontWeight, IntoElement, KeyDownEvent,
-    ParentElement, Rgba, Role, ScrollStrategy, SharedString, Styled, Window,
+    div, px, svg, AnyElement, App, BoxShadow, ElementId, Entity, FontWeight, IntoElement,
+    KeyDownEvent, ParentElement, Pixels, Rgba, Role, ScrollStrategy, SharedString, Styled, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::list::{ListDelegate, ListState};
@@ -18,16 +18,60 @@ use gpui_component::IndexPath;
 use gpui_component::{Disableable, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
+pub use crate::theme::tokens::{Component, Control, Elevation, IconSize, TextRole};
 use crate::theme::{Tokens, MONO_FONT};
 
 /// The size of icons in dense places: panel headers, rows and controls inside panels.
-pub const ICON_DENSE: f32 = 16.0;
+pub const ICON_DENSE: f32 = IconSize::Panel.px();
 /// The size of icons in the title bar, toolbars and rails.
-pub const ICON_BAR: f32 = 20.0;
+pub const ICON_BAR: f32 = IconSize::Bar.px();
+
+// The screens adopt these helpers batch by batch; until then some have no caller.
+#[allow(dead_code)]
+/// Sets an element's family, size, line height and weight to those of a [`TextRole`].
+pub trait TextRoleExt: Styled + Sized {
+    fn text_role(self, role: TextRole) -> Self {
+        let style = role.style();
+        self.font_family(style.family)
+            .text_size(px(style.size))
+            .line_height(px(style.line_height))
+            .font_weight(style.weight)
+    }
+}
+
+impl<T: Styled> TextRoleExt for T {}
+
+// The screens adopt these helpers batch by batch; until then some have no caller.
+#[allow(dead_code)]
+/// The corner radius of `component`.
+pub fn radius(component: Component) -> Pixels {
+    px(component.radius())
+}
+
+// The screens adopt these helpers batch by batch; until then some have no caller.
+#[allow(dead_code)]
+/// The height of `control`.
+pub fn height(control: Control) -> Pixels {
+    px(control.height())
+}
+
+// The screens adopt these helpers batch by batch; until then some have no caller.
+#[allow(dead_code)]
+/// The shadow of a surface at `elevation`.
+pub fn shadow(tokens: &Tokens, elevation: Elevation) -> Vec<BoxShadow> {
+    elevation.shadows(tokens)
+}
 
 /// The size to give a kit button so its icon is `icon` pixels: the kit draws the icon at three quarters of it.
 pub fn icon_scale(icon: f32) -> gpui_component::Size {
     gpui_component::Size::Size(px(icon / 0.75))
+}
+
+// The screens adopt these helpers batch by batch; until then some have no caller.
+#[allow(dead_code)]
+/// An icon at one of the design system's [`IconSize`]s; see [`icon`].
+pub fn icon_sized(name: IconName, color: Rgba, size: IconSize) -> impl IntoElement {
+    icon(name, color, size.px())
 }
 
 /// An SVG icon of `size` pixels tinted `color`; never shrinks inside a flex row.
