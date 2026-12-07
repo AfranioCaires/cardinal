@@ -98,26 +98,22 @@ impl Workspace {
         entries
     }
 
-    /// The open projects, the active one checked, then closing it.
-    pub(super) fn projects_entries(&self) -> Vec<Entry> {
-        let active = self.doc().map(|doc| doc.id);
-        let mut entries: Vec<Entry> = self
-            .docs
-            .iter()
-            .map(|doc| {
-                Entry::choice(
-                    &doc.title(),
-                    Cmd::ShowProject(doc.id),
-                    Some(doc.id) == active,
-                )
-            })
-            .collect();
-        entries.push(Entry::Rule);
-        entries.push(Entry::item(tr!("shell.project.close"), Cmd::Close));
+    /// Closing the tab the menu was opened on, the others, those to its right, or all.
+    pub(super) fn tab_actions_entries(&self) -> Vec<Entry> {
+        let Some(at) = self.active else {
+            return Vec::new();
+        };
+        let mut entries = vec![Entry::item(tr!("shell.project.close"), Cmd::Close)];
         if self.docs.len() > 1 {
             entries.push(Entry::item(
                 tr!("shell.project.close_others"),
                 Cmd::CloseOthers,
+            ));
+        }
+        if at + 1 < self.docs.len() {
+            entries.push(Entry::item(
+                tr!("shell.project.close_right"),
+                Cmd::CloseRight,
             ));
         }
         entries.push(Entry::item(tr!("shell.project.close_all"), Cmd::CloseAll));
@@ -190,7 +186,7 @@ impl Workspace {
             Which::Space => return self.space_entries(),
             Which::SpaceActions => return self.space_actions_entries(),
             Which::Items => return self.items_entries(),
-            Which::Projects => return self.projects_entries(),
+            Which::TabActions => return self.tab_actions_entries(),
             Which::ItemActions => return self.item_actions_entries(),
             Which::NewItem => return self.new_item_entries(),
             Which::SlideActions => return self.slide_action_entries(),

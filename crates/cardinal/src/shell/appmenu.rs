@@ -94,8 +94,8 @@ pub enum Which {
     SpaceActions,
     /// The diagrams and documents of the active project and the views of the shown diagram.
     Items,
-    /// The open projects, with closing the active one.
-    Projects,
+    /// Closing the tab that was right-clicked, the others, those to its right, or all.
+    TabActions,
     /// Rename, duplicate and remove of the item named by `Workspace::item_menu_target`.
     ItemActions,
     /// The kinds of diagram and the document that can be added to the active project.
@@ -390,11 +390,7 @@ impl Workspace {
         if self.doc().is_none() {
             return;
         }
-        let left = if self.settings.project_panel == crate::io::ProjectPanel::Pinned {
-            self.project_x.get()
-        } else {
-            self.item_x.get()
-        };
+        let left = self.project_x.get();
         self.toggle_menu(Which::Items, left, window, cx);
     }
 
@@ -420,10 +416,14 @@ impl Workspace {
         self.show_menu(Which::NewItem, at, window, cx);
     }
 
-    /// Opens or closes the menu of the open projects under the project name.
-    pub(crate) fn toggle_projects_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let left = self.project_x.get();
-        self.toggle_menu(Which::Projects, left, window, cx);
+    /// Opens the actions on a tab at window position `at`.
+    pub(crate) fn open_tab_actions_menu(
+        &mut self,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_menu(Which::TabActions, at, window, cx);
     }
 
     /// Opens or closes the application menu.

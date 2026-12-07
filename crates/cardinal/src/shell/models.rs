@@ -96,13 +96,6 @@ impl Workspace {
         );
         self.ask(confirm, window, cx);
     }
-
-    /// Makes the open project with id `doc` the active one.
-    pub(crate) fn show_project(&mut self, doc: u64, cx: &mut Context<Self>) {
-        if let Some(at) = self.docs.iter().position(|d| d.id == doc) {
-            self.activate(Some(at), cx);
-        }
-    }
 }
 
 #[cfg(test)]

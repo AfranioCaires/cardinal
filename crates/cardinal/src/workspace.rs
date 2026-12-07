@@ -221,10 +221,10 @@ pub struct Workspace {
     /// A drag that started on the minimap is moving the view. Drags that start on the canvas (a selection band,
     /// a move) and pass over the minimap leave the view alone.
     pub minimap_drag: bool,
-    /// Window x of the project name in the title bar, measured each frame, where its menu opens.
+    /// Scroll position of the tab strip, and the tab it was last scrolled to, so a newly active tab is brought into view once.
+    pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
+    /// Window x of the active tab in the title bar, measured each frame, where the items menu opens.
     pub project_x: std::rc::Rc<std::cell::Cell<f32>>,
-    /// Window x of the item name in the title bar, where the items menu opens.
-    pub item_x: std::rc::Rc<std::cell::Cell<f32>>,
     /// The diagram or document the item actions menu was opened on.
     pub item_menu_target: Option<cardinal_core::project::ModelId>,
     /// Whether the window was narrower than [`NARROW_W`] at the last render; read by handlers that have no window.
@@ -552,7 +552,7 @@ impl Workspace {
             minimap_drag: false,
             merge_hint: false,
             project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
-            item_x: std::rc::Rc::new(std::cell::Cell::new(320.0)),
+            tab_scroll: (gpui::ScrollHandle::new(), None),
             item_menu_target: None,
             narrow: std::cell::Cell::new(false),
             narrow_folded: false,

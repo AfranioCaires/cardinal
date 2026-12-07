@@ -664,7 +664,7 @@ impl Workspace {
                     row(
                         tokens,
                         tr!("settings.rail"),
-                        None,
+                        Some(tr!("settings.rail_hint")),
                         self.rail_mode_picker(tokens, "settings-rail", cx),
                     ),
                 ],

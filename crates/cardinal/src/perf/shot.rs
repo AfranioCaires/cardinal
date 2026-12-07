@@ -14,7 +14,6 @@ use crate::commands::Cmd;
 use crate::panels::drawer::Drawer;
 use crate::panels::settings::Page;
 use crate::panels::side::Side;
-use crate::shell::appmenu::Which;
 use crate::shell::start::StartTab;
 use crate::templates::Template;
 use crate::workspace::Workspace;
@@ -133,7 +132,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 32] = [
+pub const NAMES: [&str; 34] = [
     "start",
     "app-menu",
     "mine",
@@ -161,6 +160,8 @@ pub const NAMES: [&str; 32] = [
     "element-colors",
     "selection-bar",
     "tabs-menu",
+    "tabs-1",
+    "tabs-8",
     "about",
     "palette",
     "rail-overflow",
@@ -529,7 +530,14 @@ fn shots(name: &str) -> Vec<Shot> {
                     ws.open_template(template, cx);
                 }
             }
-            ws.toggle_menu(Which::Projects, 200.0, window, cx);
+            ws.open_tab_actions_menu(gpui::point(gpui::px(300.0), gpui::px(34.0)), window, cx);
+        })],
+        "tabs-1" => vec![shot("tabs-1", |ws, _, cx| open(ws, "Delivery", cx))],
+        "tabs-8" => vec![shot("tabs-8", |ws, _, cx| {
+            close_all(ws, cx);
+            for template in Template::ALL.into_iter().take(8) {
+                ws.open_template(template, cx);
+            }
         })],
         "templates" => Template::ALL
             .into_iter()

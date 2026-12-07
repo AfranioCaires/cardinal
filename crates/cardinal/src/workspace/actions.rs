@@ -83,7 +83,7 @@ keymap! {
     Find => Cmd::Find(false), [("ctrl-f", "Workspace")];
     Replace => Cmd::Find(true), [("ctrl-h", "Workspace")];
     ToggleSidePanel => Cmd::SidePanel, [("ctrl-\\", "Workspace")];
-    ToggleFloatingTools => Cmd::FloatingTools, [("ctrl-shift-b", "Workspace")];
+    ToggleToolNames => Cmd::ToolNames, [("ctrl-shift-b", "Workspace")];
     PrimaryAction => Cmd::Primary, [("ctrl-enter", "Workspace")];
     PresentFromStart => Cmd::Present(true), [("f5", "Slides")];
     PresentFromHere => Cmd::Present(false), [("shift-f5", "Slides")];

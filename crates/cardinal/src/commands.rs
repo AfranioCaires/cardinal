@@ -37,6 +37,8 @@ pub enum Cmd {
     CloseOthers,
     /// Closes every project, asking about each with unsaved changes.
     CloseAll,
+    /// Closes the projects after the active one, asking about each with unsaved changes.
+    CloseRight,
     Undo,
     Redo,
     Primary,
@@ -165,8 +167,6 @@ pub enum Cmd {
     DuplicateItem(cardinal_core::project::ModelId),
     /// Asks to remove a diagram or document of the active project.
     RemoveItem(cardinal_core::project::ModelId),
-    /// Makes the open project with this document id the active one.
-    ShowProject(u64),
     /// Closes whatever is open on top, or clears the selection.
     Cancel,
     /// Adds a sibling mind map topic, or renames the selection elsewhere.
@@ -250,6 +250,11 @@ impl Workspace {
                 self.close_tabs(|doc| Some(doc.id) != keep, window, cx)
             }
             Cmd::CloseAll => self.close_tabs(|_| true, window, cx),
+            Cmd::CloseRight => {
+                let keep = self.active.unwrap_or(0);
+                let doomed: Vec<u64> = self.docs.iter().skip(keep + 1).map(|doc| doc.id).collect();
+                self.close_tabs(|doc| doomed.contains(&doc.id), window, cx)
+            }
             Cmd::Undo => self.undo(false, cx),
             Cmd::Redo => self.undo(true, cx),
             Cmd::Primary if self.review.is_some() => self.apply_review(cx),
@@ -388,7 +393,6 @@ impl Workspace {
             Cmd::RenameItem(id) => self.rename_item(&id, window, cx),
             Cmd::DuplicateItem(id) => self.duplicate_item(&id, cx),
             Cmd::RemoveItem(id) => self.remove_item(&id, window, cx),
-            Cmd::ShowProject(doc) => self.show_project(doc, cx),
             Cmd::Cancel if self.slides.show.is_some() => self.end_show(window, cx),
             Cmd::Cancel => self.cancel(window, cx),
             Cmd::Enter => {
