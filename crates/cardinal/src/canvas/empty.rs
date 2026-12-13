@@ -76,7 +76,11 @@ impl Workspace {
                         .on_click(
                             cx.listener(|this, _, window, cx| this.open_onboarding(window, cx)),
                         )
-                        .child(ui::icon(IconName::ArrowLeft, tokens.text_muted, 14.0))
+                        .child(ui::icon_sized(
+                            IconName::ArrowLeft,
+                            tokens.text_muted,
+                            ui::IconSize::Inline,
+                        ))
                         .child(
                             div()
                                 .text_size(px(12.5))

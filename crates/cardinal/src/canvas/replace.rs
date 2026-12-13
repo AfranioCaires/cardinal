@@ -151,10 +151,10 @@ impl Workspace {
                 .gap(px(6.0))
                 .border_t_1()
                 .border_color(tokens.hairline)
-                .child(ui::icon(
+                .child(ui::icon_sized(
                     gpui_kit_assets::IconName::Replace,
                     tokens.text_muted,
-                    15.0,
+                    ui::IconSize::Inline,
                 ))
                 .child(
                     div().flex_1().min_w(px(0.0)).child(

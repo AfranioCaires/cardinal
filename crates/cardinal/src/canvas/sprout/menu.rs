@@ -60,7 +60,11 @@ impl Workspace {
             .on_click(
                 cx.listener(move |this, _, window, cx| this.sprout(from, side, None, window, cx)),
             )
-            .child(ui::icon(IconName::Copy, tokens.text_muted, 16.0));
+            .child(ui::icon_sized(
+                IconName::Copy,
+                tokens.text_muted,
+                ui::IconSize::Panel,
+            ));
         let color = tokens.text_muted;
         let picks = shapes.into_iter().map(|i| {
             let tool = Tool::Shape(i);

@@ -286,7 +286,11 @@ impl Workspace {
                 inset: false,
             }]);
         let row = row
-            .child(ui::icon(IconName::Search, tokens.text_muted, 15.0))
+            .child(ui::icon_sized(
+                IconName::Search,
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            ))
             .child(
                 div().flex_1().min_w(px(0.0)).child(
                     Input::new(&find_state.input)

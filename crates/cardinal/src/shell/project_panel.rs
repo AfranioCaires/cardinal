@@ -465,7 +465,11 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .child(ui::icon(IconName::ScanEye, tokens.text_faint, 12.0))
+                            .child(ui::icon_sized(
+                                IconName::ScanEye,
+                                tokens.text_faint,
+                                ui::IconSize::Small,
+                            ))
                             .child(
                                 div()
                                     .flex_1()
@@ -486,14 +490,14 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .when(entry.is_folder(), |d| {
-                        d.child(ui::icon(
+                        d.child(ui::icon_sized(
                             if entry.is_expanded() {
                                 IconName::ChevronDown
                             } else {
                                 IconName::ChevronRight
                             },
                             tokens.text_faint,
-                            12.0,
+                            ui::IconSize::Small,
                         ))
                     });
                 let name: AnyElement = match rename.filter(|(editing, _)| **editing == id) {

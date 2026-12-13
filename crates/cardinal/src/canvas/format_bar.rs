@@ -316,7 +316,7 @@ impl Workspace {
                 ColorPop::Text,
                 pop,
                 tr!("canvas.format.color"),
-                ui::icon(IconName::Baseline, tint, 15.0).into_any_element(),
+                ui::icon_sized(IconName::Baseline, tint, ui::IconSize::Inline).into_any_element(),
                 cx,
             ));
             row.push(pop_button(
@@ -324,7 +324,12 @@ impl Workspace {
                 ColorPop::Highlight,
                 pop,
                 tr!("canvas.format.highlight"),
-                ui::icon(IconName::Highlighter, tokens.text_muted, 15.0).into_any_element(),
+                ui::icon_sized(
+                    IconName::Highlighter,
+                    tokens.text_muted,
+                    ui::IconSize::Inline,
+                )
+                .into_any_element(),
                 cx,
             ));
             row.push(divider(tokens));
