@@ -1,15 +1,17 @@
 //! Laying out the open paper with Typst and rasterizing its pages, off the main thread, a short while after the
 //! last change. A page whose SVG did not change keeps its picture.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use cardinal_core::paper::BlockId;
-use cardinal_core::project::ModelId;
+use cardinal_core::paper::{BlockId, Paper};
+use cardinal_core::presentation::DiagramCrop;
+use cardinal_core::project::{Model, ModelId, ModelLink, Project};
+use cardinal_core::Diagram;
 use cardinal_paper::{BlockMark, Date, Markup};
-use gpui::{AppContext, Context, RenderImage, Task, Window};
+use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
 use crate::workspace::Workspace;
 
@@ -26,6 +28,14 @@ const DRAW_AHEAD: usize = 2;
 // A page's picture takes about 6 MB at 133%: the 49 pages of the QA document took 310 MB when all of them were
 // drawn as soon as the paper opened.
 const KEEP_AROUND: usize = 4;
+
+/// How many compiled paper layouts stay cached while a paper is open, so switching templates, aesthetics or undo
+/// steps back and forth is instant.
+const MAX_CACHED_LAYOUTS: usize = 8;
+/// How many recently drawn page pictures stay cached across template/aesthetic switches while a paper is open.
+const MAX_CACHED_IMAGES: usize = 16;
+/// How many diagram SVGs stay cached while building markup across template/aesthetic switches.
+const MAX_CACHED_SVGS: usize = 16;
 
 /// One laid-out page: its size in points, its SVG and, while it is near the view, its picture.
 pub(crate) struct Page {
@@ -151,6 +161,240 @@ struct Laid {
     error: Option<String>,
 }
 
+/// What identifies one compiled state of a paper: its blocks and props, the project pieces markup reads, the
+/// content language and the date.
+#[derive(Clone, PartialEq)]
+pub(crate) struct LayoutKey {
+    doc: u64,
+    paper: Paper,
+    author: String,
+    paper_names: Vec<(ModelId, String)>,
+    models: Vec<Model>,
+    links: Vec<ModelLink>,
+    settings: BTreeMap<String, serde_json::Value>,
+    language: &'static str,
+    today: Date,
+}
+
+impl LayoutKey {
+    fn from_project(doc: u64, paper: Paper, project: &Project, today: Date) -> Self {
+        Self {
+            doc,
+            paper,
+            author: project.author.clone(),
+            paper_names: project
+                .papers
+                .iter()
+                .map(|p| (p.id.clone(), p.name.clone()))
+                .collect(),
+            models: project.models.clone(),
+            links: project.links.clone(),
+            settings: project.settings.clone(),
+            language: cardinal_i18n::language(),
+            today,
+        }
+    }
+
+    fn into_project(&self) -> Project {
+        let mut project = Project::new(self.paper.name.clone());
+        project.author = self.author.clone();
+        project.models = self.models.clone();
+        project.links = self.links.clone();
+        project.settings = self.settings.clone();
+        project.papers = self
+            .paper_names
+            .iter()
+            .map(|(id, name)| Paper::new(id.clone(), name.clone()))
+            .collect();
+        project
+    }
+}
+
+/// One compiled page without its rasterized picture.
+#[derive(Clone)]
+pub(crate) struct CachedPage {
+    pub w: f32,
+    pub h: f32,
+    pub hash: u64,
+    pub svg: Arc<str>,
+}
+
+/// Compiled pages, block marks and margins kept for reuse across switches.
+#[derive(Clone)]
+pub(crate) struct CachedLayout {
+    pub pages: Vec<CachedPage>,
+    pub marks: Vec<BlockMark>,
+    pub margins: (f32, f32),
+    pub error: Option<String>,
+}
+
+impl CachedLayout {
+    fn from_laid(laid: &Laid, margins: (f32, f32)) -> Self {
+        Self {
+            pages: laid
+                .pages
+                .iter()
+                .map(|page| CachedPage {
+                    w: page.w,
+                    h: page.h,
+                    hash: page.hash,
+                    svg: page.svg.clone(),
+                })
+                .collect(),
+            marks: laid.marks.clone(),
+            margins,
+            error: laid.error.clone(),
+        }
+    }
+
+    fn to_pages(&self, images: &ImageCache, active: Option<&Layout>, scale: f32) -> Vec<Page> {
+        let scale_bits = (scale * 100.0) as u32;
+        self.pages
+            .iter()
+            .map(|page| {
+                let image = active
+                    .filter(|layout| layout.scale == scale)
+                    .and_then(|layout| layout.pages.iter().find(|p| p.hash == page.hash))
+                    .and_then(|p| p.image.clone())
+                    .or_else(|| images.get(page.hash, scale_bits));
+                Page {
+                    w: page.w,
+                    h: page.h,
+                    hash: page.hash,
+                    svg: page.svg.clone(),
+                    image,
+                    failed: false,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Bounded LRU cache of compiled paper layouts.
+#[derive(Default)]
+pub(crate) struct LayoutCache {
+    entries: Vec<(LayoutKey, CachedLayout)>,
+}
+
+impl LayoutCache {
+    pub(crate) fn get(&mut self, key: &LayoutKey) -> Option<CachedLayout> {
+        let pos = self
+            .entries
+            .iter()
+            .position(|(existing, _)| existing == key)?;
+        let entry = self.entries.remove(pos);
+        let value = entry.1.clone();
+        self.entries.push(entry);
+        Some(value)
+    }
+
+    pub(crate) fn insert(&mut self, key: LayoutKey, value: CachedLayout) {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|(existing, _)| existing == &key)
+        {
+            self.entries.remove(pos);
+        }
+        if self.entries.len() >= MAX_CACHED_LAYOUTS {
+            self.entries.remove(0);
+        }
+        self.entries.push((key, value));
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+/// Bounded LRU cache of rasterized page pictures, keyed by `(svg_hash, scale_bits)`.
+#[derive(Default)]
+pub(crate) struct ImageCache {
+    entries: Vec<((u64, u32), Arc<RenderImage>)>,
+}
+
+impl ImageCache {
+    pub(crate) fn get(&self, hash: u64, scale_bits: u32) -> Option<Arc<RenderImage>> {
+        self.entries
+            .iter()
+            .find(|((h, s), _)| *h == hash && *s == scale_bits)
+            .map(|(_, image)| image.clone())
+    }
+
+    pub(crate) fn contains(&self, id: ImageId) -> bool {
+        self.entries.iter().any(|(_, image)| image.id == id)
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        hash: u64,
+        scale_bits: u32,
+        image: Arc<RenderImage>,
+    ) -> Option<Arc<RenderImage>> {
+        let key = (hash, scale_bits);
+        if let Some(pos) = self.entries.iter().position(|(k, _)| *k == key) {
+            self.entries.remove(pos);
+            self.entries.push((key, image));
+            return None;
+        }
+        let evicted = (self.entries.len() >= MAX_CACHED_IMAGES).then(|| self.entries.remove(0).1);
+        self.entries.push((key, image));
+        evicted
+    }
+
+    pub(crate) fn take_all(&mut self) -> Vec<Arc<RenderImage>> {
+        self.entries.drain(..).map(|(_, image)| image).collect()
+    }
+}
+
+/// Bounded LRU cache of exported diagram SVGs reused across markup builds.
+#[derive(Clone, Default)]
+pub(crate) struct DiagramSvgCache {
+    entries: Vec<(ModelId, Diagram, DiagramCrop, Vec<u8>)>,
+}
+
+impl DiagramSvgCache {
+    pub(crate) fn get(
+        &mut self,
+        model: &ModelId,
+        diagram: &Diagram,
+        crop: DiagramCrop,
+    ) -> Option<Vec<u8>> {
+        let pos = self
+            .entries
+            .iter()
+            .position(|(m, d, c, _)| m == model && *c == crop && d == diagram)?;
+        let entry = self.entries.remove(pos);
+        let bytes = entry.3.clone();
+        self.entries.push(entry);
+        Some(bytes)
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        model: ModelId,
+        diagram: Diagram,
+        crop: DiagramCrop,
+        bytes: Vec<u8>,
+    ) {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|(m, _, c, _)| *m == model && *c == crop)
+        {
+            self.entries.remove(pos);
+        }
+        if self.entries.len() >= MAX_CACHED_SVGS {
+            self.entries.remove(0);
+        }
+        self.entries.push((model, diagram, crop, bytes));
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
 fn hash_of(text: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut hasher);
@@ -177,22 +421,26 @@ pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
     );
     let mut data = Vec::with_capacity(pixmap.data().len());
     for pixel in pixmap.pixels() {
-        let color = pixel.demultiply();
-        data.extend([color.red(), color.green(), color.blue(), color.alpha()]);
+        if pixel.alpha() == 255 {
+            data.extend([pixel.blue(), pixel.green(), pixel.red(), 255]);
+        } else {
+            let color = pixel.demultiply();
+            data.extend([color.blue(), color.green(), color.red(), color.alpha()]);
+        }
     }
     let buffer = image::RgbaImage::from_raw(pixmap.width(), pixmap.height(), data)?;
-    Some(crate::render::picture::gpui_image(buffer))
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-/// Compiles `markup` and draws the pages `view` wants at `scale` (see [`wanted_pages`]), reusing the pictures in `reuse`
-/// by the hash of their SVG. Other pages are left to be drawn when they come near the view. `None` when the layout
-/// stopped being wanted before its compilation began.
+/// Compiles `markup` and draws only the visible page `current` at `scale`, reusing the pictures in `reuse` by the
+/// hash of their SVG. Neighbouring pages are drawn afterwards by `paper_draw_pages`. `None` when the layout stopped
+/// being wanted before its compilation began.
 fn lay_out(
     markup: Markup,
     today: Date,
     scale: f32,
     reuse: HashMap<u64, Arc<RenderImage>>,
-    view: (usize, bool),
+    current: usize,
     wanted: &Weak<()>,
 ) -> Option<Laid> {
     let compiled = cardinal_paper::compile_if(&markup, today, || wanted.strong_count() > 0)?;
@@ -206,8 +454,7 @@ fn lay_out(
             })
         }
     };
-    let (current, grid) = view;
-    let first = wanted_pages(current, pages.len(), grid);
+    let immediate = current.min(pages.len().saturating_sub(1));
     let drawn = (0..pages.len())
         .take_while(|_| wanted.strong_count() > 0)
         .filter_map(|i| {
@@ -217,7 +464,7 @@ fn lay_out(
             let image = reuse
                 .get(&hash)
                 .cloned()
-                .or_else(|| first.contains(&i).then(|| rasterize(&svg, scale)).flatten());
+                .or_else(|| (i == immediate).then(|| rasterize(&svg, scale)).flatten());
             Some(Page {
                 w,
                 h,
@@ -283,15 +530,17 @@ impl Workspace {
             .sum()
     }
 
-    /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. The
-    /// first layout of a paper starts at once; later ones wait for typing to settle.
+    /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. Typing
+    /// waits for a brief pause; template, aesthetic and property changes lay out immediately in the background and reuse
+    /// any previously compiled layout and rasterized page pictures.
     pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
         let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
+        let scale_bits = (scale * 100.0) as u32;
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.active_paper.clone() else {
             return;
         };
-        let key = (doc.id, paper.clone(), doc.rev, (scale * 100.0) as u32);
+        let key = (doc.id, paper.clone(), doc.rev, scale_bits);
         if self.paper.pending.key.as_ref() == Some(&key) {
             return;
         }
@@ -301,48 +550,129 @@ impl Workspace {
         if current {
             return;
         }
-        let fresh = !self
-            .paper
-            .layout
-            .as_ref()
-            .is_some_and(|l| l.doc == key.0 && l.paper == key.1);
-        let doc_id = doc.id;
+        let today = super::today();
+        let (doc_id, rev) = (doc.id, doc.rev);
+        if let Some(paper_model) = doc.paper().cloned() {
+            let layout_key = LayoutKey::from_project(doc_id, paper_model, doc.project_ref(), today);
+            if let Some(cached) = self.paper.layout_cache.get(&layout_key) {
+                let pages =
+                    cached.to_pages(&self.paper.image_cache, self.paper.layout.as_ref(), scale);
+                let current_page = self.paper_current_page().min(pages.len().saturating_sub(1));
+                let visible_ready = pages.is_empty()
+                    || cached.error.is_some()
+                    || pages.get(current_page).is_some_and(|p| p.image.is_some());
+                if visible_ready {
+                    self.paper.pending = Pending::default();
+                    self.paper.drawing = Drawing::default();
+                    let layout = Layout {
+                        doc: doc_id,
+                        paper,
+                        rev,
+                        scale,
+                        pages,
+                        marks: cached.marks,
+                        margins: cached.margins,
+                        error: cached.error,
+                    };
+                    self.set_paper_layout(layout, false, cx);
+                    return;
+                }
+                let svg = pages.get(current_page).map(|p| p.svg.clone());
+                let task = cx.spawn(async move |this, cx| {
+                    let drawn = cx
+                        .background_executor()
+                        .spawn(async move { svg.and_then(|svg| rasterize(&svg, scale)) })
+                        .await;
+                    let Some(entity) = this.upgrade() else { return };
+                    entity.update(cx, |this, cx| {
+                        let mut pages = cached.to_pages(
+                            &this.paper.image_cache,
+                            this.paper.layout.as_ref(),
+                            scale,
+                        );
+                        if let (Some(slot), Some(image)) = (pages.get_mut(current_page), drawn) {
+                            let hash = slot.hash;
+                            slot.image = Some(image.clone());
+                            this.cache_page_image(hash, scale_bits, image, cx);
+                        }
+                        let layout = Layout {
+                            doc: doc_id,
+                            paper,
+                            rev,
+                            scale,
+                            pages,
+                            marks: cached.marks,
+                            margins: cached.margins,
+                            error: cached.error,
+                        };
+                        this.paper_laid_out(layout, cx);
+                    });
+                });
+                self.paper.pending = Pending {
+                    key: Some(key),
+                    _task: Some(task),
+                    _wanted: None,
+                };
+                return;
+            }
+        }
+        let settle = self.paper.settle_rev == Some(rev);
         let wanted = Arc::new(());
         let watch = Arc::downgrade(&wanted);
         let task = cx.spawn(async move |this, cx| {
-            if !fresh {
+            if settle {
                 cx.background_executor().timer(SETTLE).await;
             }
             let Some(entity) = this.upgrade() else { return };
             let job = entity.update(cx, |this, _| {
                 let doc = this.docs.iter().find(|d| d.id == doc_id)?;
-                let project = doc.project();
-                let markup = super::markup(project.paper(&paper)?, &project)?;
-                let reuse: HashMap<u64, Arc<RenderImage>> = this
+                let paper_model = doc.project_ref().paper(&paper)?.clone();
+                let layout_key =
+                    LayoutKey::from_project(doc_id, paper_model, doc.project_ref(), today);
+                let mut reuse: HashMap<u64, Arc<RenderImage>> = this
                     .paper
-                    .layout
-                    .as_ref()
-                    .filter(|l| l.scale == scale)
-                    .map(|l| {
-                        l.pages
-                            .iter()
-                            .filter_map(|p| Some((p.hash, p.image.clone()?)))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let view = (this.paper_current_page(), this.paper_grid());
-                Some((markup, reuse, doc.rev, view))
+                    .image_cache
+                    .entries
+                    .iter()
+                    .filter(|((_, s), _)| *s == scale_bits)
+                    .map(|((h, _), image)| (*h, image.clone()))
+                    .collect();
+                if let Some(existing) = this.paper.layout.as_ref().filter(|l| l.scale == scale) {
+                    for page in &existing.pages {
+                        if let Some(image) = &page.image {
+                            reuse.insert(page.hash, image.clone());
+                        }
+                    }
+                }
+                let svgs = this.paper.diagram_svgs.clone();
+                let current_page = this.paper_current_page();
+                Some((layout_key, reuse, doc.rev, current_page, svgs))
             });
-            let Some((markup, reuse, rev, view)) = job else {
+            let Some((layout_key, reuse, rev, current_page, mut svgs)) = job else {
                 return;
             };
-            let today = super::today();
-            let laid = cx
+            let result = cx
                 .background_executor()
-                .spawn(async move { lay_out(markup, today, scale, reuse, view, &watch) })
+                .spawn(async move {
+                    let project = layout_key.into_project();
+                    let markup = super::markup_cached(&layout_key.paper, &project, &mut svgs)?;
+                    let laid = lay_out(markup, today, scale, reuse, current_page, &watch)?;
+                    Some((layout_key, laid, svgs))
+                })
                 .await;
-            let Some(laid) = laid else { return };
+            let Some((layout_key, laid, svgs)) = result else {
+                return;
+            };
             entity.update(cx, |this, cx| {
+                this.paper.diagram_svgs = svgs;
+                let margins = aesthetic_margins(&layout_key.paper);
+                let cached = CachedLayout::from_laid(&laid, margins);
+                this.paper.layout_cache.insert(layout_key, cached);
+                for page in &laid.pages {
+                    if let Some(image) = &page.image {
+                        this.cache_page_image(page.hash, scale_bits, image.clone(), cx);
+                    }
+                }
                 let layout = Layout {
                     doc: doc_id,
                     paper,
@@ -350,7 +680,7 @@ impl Workspace {
                     scale,
                     pages: laid.pages,
                     marks: laid.marks,
-                    margins: (0.0, 0.0),
+                    margins,
                     error: laid.error,
                 };
                 this.paper_laid_out(layout, cx);
@@ -369,13 +699,19 @@ impl Workspace {
         if self.paper_is_open() {
             return;
         }
-        let busy = self.paper.layout.is_some() || self.paper.pending.key.is_some();
+        let busy = self.paper.layout.is_some()
+            || self.paper.pending.key.is_some()
+            || !self.paper.layout_cache.entries.is_empty()
+            || !self.paper.image_cache.entries.is_empty();
         self.paper.pending = Pending::default();
         self.paper.drawing = Drawing::default();
+        self.paper.settle_rev = None;
+        self.paper.layout_cache.clear();
+        self.paper.diagram_svgs.clear();
         if !busy {
             return;
         }
-        let images: Vec<_> = self
+        let mut images: Vec<_> = self
             .paper
             .layout
             .take()
@@ -383,6 +719,11 @@ impl Workspace {
             .flat_map(|layout| layout.pages)
             .filter_map(|page| page.image)
             .collect();
+        for cached in self.paper.image_cache.take_all() {
+            if !images.iter().any(|existing| existing.id == cached.id) {
+                images.push(cached);
+            }
+        }
         // Deferred so the window being updated is back among the app's windows, where drop_image finds its atlas.
         cx.defer(move |cx| {
             for image in images {
@@ -394,22 +735,22 @@ impl Workspace {
     }
 
     /// Takes a new layout, freeing the pictures of pages that changed.
-    fn paper_laid_out(&mut self, mut layout: Layout, cx: &mut Context<Self>) {
-        if let Some(aesthetic) = self
-            .doc()
-            .and_then(|d| d.paper())
-            .and_then(super::aesthetic_of)
-        {
-            const POINTS_PER_MM: f32 = 72.0 / 25.4;
-            layout.margins = (
-                aesthetic.page.margin_right * POINTS_PER_MM,
-                aesthetic.page.margin_bottom * POINTS_PER_MM,
-            );
+    fn paper_laid_out(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        self.set_paper_layout(layout, true, cx);
+    }
+
+    fn set_paper_layout(&mut self, mut layout: Layout, notify: bool, cx: &mut Context<Self>) {
+        if layout.margins == (0.0, 0.0) {
+            if let Some(paper) = self.doc().and_then(|d| d.paper()) {
+                layout.margins = aesthetic_margins(paper);
+            }
         }
         if layout.error.is_some() {
             if let Some(old) = self.paper.layout.as_mut() {
                 old.error = layout.error;
-                cx.notify();
+                if notify {
+                    cx.notify();
+                }
                 return;
             }
         }
@@ -420,13 +761,35 @@ impl Workspace {
             .collect();
         if let Some(old) = self.paper.layout.take() {
             for image in old.pages.into_iter().filter_map(|p| p.image) {
-                if !kept.contains(&image.id) {
+                if !kept.contains(&image.id) && !self.paper.image_cache.contains(image.id) {
                     cx.drop_image(image, None);
                 }
             }
         }
         self.paper.layout = Some(layout);
-        cx.notify();
+        if notify {
+            cx.notify();
+        }
+    }
+
+    fn cache_page_image(
+        &mut self,
+        hash: u64,
+        scale_bits: u32,
+        image: Arc<RenderImage>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(evicted) = self.paper.image_cache.insert(hash, scale_bits, image) {
+            let still_shown = self.paper.layout.as_ref().is_some_and(|layout| {
+                layout
+                    .pages
+                    .iter()
+                    .any(|p| p.image.as_ref().is_some_and(|img| img.id == evicted.id))
+            });
+            if !still_shown {
+                cx.drop_image(evicted, None);
+            }
+        }
     }
 
     /// Frees the pictures of pages far from the view and starts drawing, in the background, the nearest page the
@@ -449,7 +812,9 @@ impl Workspace {
                 continue;
             }
             if let Some(image) = page.image.take() {
-                cx.drop_image(image, Some(window));
+                if !self.paper.image_cache.contains(image.id) {
+                    cx.drop_image(image, Some(window));
+                }
             }
         }
         let next = wanted_pages(current, layout.pages.len(), grid)
@@ -493,15 +858,26 @@ impl Workspace {
     ) {
         self.paper.drawing = Drawing::default();
         let (doc, paper, rev, index) = key;
+        let mut cached = None;
         let page = self
             .paper
             .layout
             .as_mut()
             .filter(|l| l.doc == doc && l.paper == paper && l.rev == rev)
-            .and_then(|l| l.pages.get_mut(index));
-        if let Some(page) = page {
-            page.failed = image.is_none();
-            page.image = image;
+            .and_then(|l| {
+                let scale_bits = (l.scale * 100.0) as u32;
+                let page = l.pages.get_mut(index)?;
+                page.failed = image.is_none();
+                page.image = image.clone();
+                if let Some(img) = image {
+                    cached = Some((page.hash, scale_bits, img));
+                }
+                Some(())
+            });
+        if page.is_some() {
+            if let Some((hash, scale_bits, img)) = cached {
+                self.cache_page_image(hash, scale_bits, img, cx);
+            }
         }
         cx.notify();
     }
@@ -604,6 +980,16 @@ impl Workspace {
         });
         self.paper.covers._task = Some(task);
     }
+}
+
+fn aesthetic_margins(paper: &Paper) -> (f32, f32) {
+    const POINTS_PER_MM: f32 = 72.0 / 25.4;
+    super::aesthetic_of(paper).map_or((0.0, 0.0), |aesthetic| {
+        (
+            aesthetic.page.margin_right * POINTS_PER_MM,
+            aesthetic.page.margin_bottom * POINTS_PER_MM,
+        )
+    })
 }
 
 /// The page the large preview shows after the contents: the first one past it with a diagram, else the third.

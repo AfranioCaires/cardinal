@@ -1,6 +1,7 @@
 //! Aesthetics: the look of a document as data (`templates/aesthetics/*.toml`), turned into the Typst preamble.
 
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 
@@ -190,10 +191,16 @@ impl Aesthetic {
 
     /// The bundled aesthetic called `slug`, such as `especime`.
     pub fn builtin(slug: &str) -> Option<Result<Self, PaperError>> {
-        BUILTIN
-            .iter()
+        static PARSED: OnceLock<Vec<(&'static str, Result<Aesthetic, String>)>> = OnceLock::new();
+        let all = PARSED.get_or_init(|| {
+            BUILTIN
+                .iter()
+                .map(|(name, text)| (*name, Self::parse(text).map_err(|e| e.to_string())))
+                .collect()
+        });
+        all.iter()
             .find(|(name, _)| *name == slug)
-            .map(|(_, text)| Self::parse(text))
+            .map(|(_, parsed)| parsed.clone().map_err(PaperError::Aesthetic))
     }
 
     /// The slugs of the bundled aesthetics.

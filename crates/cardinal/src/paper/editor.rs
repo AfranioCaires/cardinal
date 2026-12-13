@@ -343,6 +343,7 @@ impl Workspace {
             },
             query: query.to_string(),
         });
+        self.paper.settle_rev = Some(doc.rev);
         cx.notify();
     }
 

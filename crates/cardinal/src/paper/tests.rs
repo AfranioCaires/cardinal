@@ -571,3 +571,62 @@ fn hovering_a_diagram_in_the_insert_picker_previews_only_after_the_delay(cx: &mu
         Some(first)
     );
 }
+
+#[gpui::test]
+fn switching_aesthetic_and_template_reuses_cached_layouts_without_typing_settle(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.new_paper_doc("documento-de-arquitetura", cx)
+        })
+    });
+    settle(cx);
+
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.set_paper_aesthetic("corporativo", cx)));
+    assert!(workspace.read_with(cx, |this, _| this.paper.settle_rev.is_none()));
+    settle(cx);
+    let rev_corp = workspace.read_with(cx, |this, _| this.doc().unwrap().rev);
+    assert!(workspace.read_with(cx, |this, _| {
+        this.paper.layout.as_ref().is_some_and(|l| {
+            l.rev == rev_corp && l.pages.first().is_some_and(|p| p.image.is_some())
+        })
+    }));
+
+    // Switching back to the first aesthetic hits the cached layout and page image immediately.
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.set_paper_aesthetic("especime", cx)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let rev_spec = workspace.read_with(cx, |this, _| this.doc().unwrap().rev);
+    assert!(workspace.read_with(cx, |this, _| {
+        this.paper.layout.as_ref().is_some_and(|l| {
+            l.rev == rev_spec && l.pages.first().is_some_and(|p| p.image.is_some())
+        })
+    }));
+
+    // Switching template and returning reuses the cached template layout as well.
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper_step("props", |paper| {
+                paper.props.template = "proposta-tecnica".to_string()
+            });
+            cx.notify();
+        })
+    });
+    settle(cx);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.paper_step("props", |paper| {
+                paper.props.template = "documento-de-arquitetura".to_string()
+            });
+            cx.notify();
+        })
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let rev_back = workspace.read_with(cx, |this, _| this.doc().unwrap().rev);
+    assert!(workspace.read_with(cx, |this, _| {
+        this.paper.layout.as_ref().is_some_and(|l| {
+            l.rev == rev_back && l.pages.first().is_some_and(|p| p.image.is_some())
+        })
+    }));
+}

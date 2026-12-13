@@ -1,14 +1,37 @@
 //! The 1-bit pictures of the Dither aesthetic: the cover's figure and the strips between sections, an 8x8 Bayer
 //! ordered dither written as PNG.
 
+use std::sync::{Mutex, OnceLock};
+
 use ttf_parser::{Face, OutlineBuilder};
 
 const BAYER_SIDE: usize = 8;
 const SUPERSAMPLE: usize = 2;
 const FONT: &[u8] = include_bytes!("../fonts/Geist-SemiBold.ttf");
+const FIGURE_CACHE_CAP: usize = 16;
 
 /// The cover's figure `text`, such as `47 min`: a number and, after a space, a smaller unit.
 pub(crate) fn figure_png(text: &str) -> Vec<u8> {
+    static FIGURES: OnceLock<Mutex<Vec<(String, Vec<u8>)>>> = OnceLock::new();
+    let cache = FIGURES.get_or_init(Mutex::default);
+    if let Ok(guard) = cache.lock() {
+        if let Some((_, bytes)) = guard.iter().find(|(key, _)| key == text) {
+            return bytes.clone();
+        }
+    }
+    let bytes = build_figure_png(text);
+    if let Ok(mut guard) = cache.lock() {
+        if !guard.iter().any(|(key, _)| key == text) {
+            if guard.len() >= FIGURE_CACHE_CAP {
+                guard.remove(0);
+            }
+            guard.push((text.to_string(), bytes.clone()));
+        }
+    }
+    bytes
+}
+
+fn build_figure_png(text: &str) -> Vec<u8> {
     let (width, height) = (200, 134);
     let mask = glyph_mask(text, width, height);
     let halo = blur(&blur(&mask, width, height, 7), width, height, 7);
@@ -29,14 +52,19 @@ pub(crate) fn figure_png(text: &str) -> Vec<u8> {
 
 /// A strip of three rows whose dots are densest in the middle.
 pub(crate) fn strip_png() -> Vec<u8> {
-    let (width, height) = (134, 3);
-    let field: Vec<f32> = (0..width * height)
-        .map(|i| {
-            let x = (i % width) as f32 / width as f32;
-            0.08 + 0.84 * (x * std::f32::consts::PI).sin().abs()
+    static STRIP: OnceLock<Vec<u8>> = OnceLock::new();
+    STRIP
+        .get_or_init(|| {
+            let (width, height) = (134, 3);
+            let field: Vec<f32> = (0..width * height)
+                .map(|i| {
+                    let x = (i % width) as f32 / width as f32;
+                    0.08 + 0.84 * (x * std::f32::consts::PI).sin().abs()
+                })
+                .collect();
+            png(width, height, &field)
         })
-        .collect();
-    png(width, height, &field)
+        .clone()
 }
 
 /// Coverage of `text` in a `width` x `height` field, 1 inside a glyph and 0 outside.

@@ -83,6 +83,14 @@ pub struct PaperState {
     /// The pages last laid out, and the work laying out the next ones.
     pub(crate) layout: Option<Layout>,
     pub(crate) pending: layout::Pending,
+    /// Revision from typing that waits for typing to pause before relaying out.
+    pub(crate) settle_rev: Option<u64>,
+    /// Compiled pages kept across template, aesthetic and undo switches while a paper is open.
+    pub(crate) layout_cache: layout::LayoutCache,
+    /// Recently rasterized page pictures, keyed by SVG hash and scale.
+    pub(crate) image_cache: layout::ImageCache,
+    /// Cached diagram SVGs used while building Typst markup.
+    pub(crate) diagram_svgs: layout::DiagramSvgCache,
     /// The page being drawn in the background.
     pub(crate) drawing: layout::Drawing,
     /// Focus of the pages when no block is being written, so undo and Delete reach the paper.
@@ -198,6 +206,10 @@ impl PaperState {
             picker_search,
             layout: None,
             pending: Default::default(),
+            settle_rev: None,
+            layout_cache: Default::default(),
+            image_cache: Default::default(),
+            diagram_svgs: Default::default(),
             drawing: Default::default(),
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -344,15 +356,37 @@ pub(crate) fn has_cover(paper: &Paper) -> bool {
 
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
+    let mut svgs = layout::DiagramSvgCache::default();
+    markup_cached(paper, project, &mut svgs)
+}
+
+/// Like [`markup`], reusing and updating cached diagram SVGs in `svgs`.
+pub(crate) fn markup_cached(
+    paper: &Paper,
+    project: &Project,
+    svgs: &mut layout::DiagramSvgCache,
+) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
-    let svg = |model: &ModelId, crop: &DiagramCrop| diagram_svg(project, model, crop);
+    let labels = labels(paper);
+    let cover = has_cover(paper);
+    let cache = std::cell::RefCell::new(svgs);
+    let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
+        let diagram = &project.model(model)?.diagram;
+        if let Some(hit) = cache.borrow_mut().get(model, diagram, *crop) {
+            return Some(hit);
+        }
+        let area = match crop {
+            DiagramCrop::Whole => None,
+            DiagramCrop::Area(area) => Some(*area),
+        };
+        let bytes = crate::render::export::svg_area(diagram, area).into_bytes();
+        cache
+            .borrow_mut()
+            .insert(model.clone(), diagram.clone(), *crop, bytes.clone());
+        Some(bytes)
+    };
     Some(cardinal_paper::to_typst_with_cover(
-        paper,
-        project,
-        &aesthetic,
-        &labels(paper),
-        &svg,
-        has_cover(paper),
+        paper, project, &aesthetic, &labels, &svg, cover,
     ))
 }
 
