@@ -1,5 +1,7 @@
 //! The card that stands in the editor for a diagram block whose diagram was removed from the project.
 
+use crate::theme::tokens::{SPACE_6, SPACE_8};
+use crate::ui;
 use cardinal_core::paper::{linked, BlockId, BlockKind, Linked};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, MouseButton, SharedString};
@@ -89,7 +91,7 @@ impl Workspace {
             .top(px(rect.y * scale))
             .w(px(rect.w * scale))
             .h(px(rect.h * scale))
-            .rounded(px(4.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.panel)
             .border_1()
             .border_dashed()
@@ -98,27 +100,27 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(Icon::new(IconName::Unlink).text_color(tokens.danger))
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tokens.text)
                     .child(SharedString::from(title)),
             )
             .children(removed.map(|model| {
                 div()
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(tr!("paper.orphan.when", at = model.at)))
             }))
             .child(
                 div()
-                    .mt(px(6.0))
+                    .mt(px(SPACE_6))
                     .flex()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(choose)
                     .child(remove),
             )

@@ -1,5 +1,6 @@
 //! The side panel of a paper: its properties (or those of the selected diagram block), its comments and its text.
 
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::paper::{edit, Align, BlockId, BlockKind, Cover, Linked, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_i18n::tr;
@@ -10,7 +11,6 @@ use gpui::{
 };
 use gpui::{img, ObjectFit};
 use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::input::Input;
 use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tab::{Tab, TabBar};
@@ -39,10 +39,10 @@ const WIDTHS: [f32; 3] = [0.5, 0.75, 1.0];
 /// The heading of the panel's first group.
 fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
-        .pt(px(10.0))
-        .pb(px(6.0))
-        .px(px(12.0))
-        .text_size(px(12.5))
+        .pt(px(SPACE_10))
+        .pb(px(SPACE_6))
+        .px(px(SPACE_12))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text)
         .child(text.into())
@@ -51,14 +51,14 @@ fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 /// The heading of a later group, under a rule.
 fn section(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
-        .h(px(32.0))
-        .mt(px(8.0))
-        .px(px(12.0))
+        .h(ui::height(ui::Control::ListRow))
+        .mt(px(SPACE_8))
+        .px(px(SPACE_12))
         .flex()
         .items_center()
         .border_t_1()
         .border_color(tokens.hairline)
-        .text_size(px(12.0))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text)
         .child(text.into())
@@ -68,16 +68,16 @@ fn section(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 fn row(tokens: &Tokens, label: &str, value: impl IntoElement) -> Div {
     div()
         .min_h(px(32.0))
-        .px(px(12.0))
+        .px(px(SPACE_12))
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .gap(px(SPACE_8))
         .child(
             div()
                 .w(px(104.0))
                 .flex_none()
                 .truncate()
-                .text_size(px(12.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(label.to_string())),
         )
@@ -88,16 +88,16 @@ fn row(tokens: &Tokens, label: &str, value: impl IntoElement) -> Div {
 fn count(tokens: &Tokens, label: &str, value: usize) -> Div {
     div()
         .h(px(24.0))
-        .px(px(12.0))
+        .px(px(SPACE_12))
         .flex()
         .items_center()
         .justify_between()
-        .text_size(px(12.5))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .child(SharedString::from(label.to_string()))
         .child(
             div()
                 .font_family(MONO_FONT)
-                .text_size(px(11.0))
+                .text_size(ui::text_size(ui::TextRole::Chip))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(value.to_string())),
         )
@@ -106,16 +106,16 @@ fn count(tokens: &Tokens, label: &str, value: usize) -> Div {
 /// The look of a field that is read, not typed into.
 fn field(tokens: &Tokens) -> Div {
     div()
-        .h(px(28.0))
-        .px(px(8.0))
+        .h(ui::height(ui::Control::Button))
+        .px(px(SPACE_8))
         .flex()
         .items_center()
-        .gap(px(6.0))
-        .rounded(px(8.0))
+        .gap(px(SPACE_6))
+        .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.chrome)
         .border_1()
         .border_color(tokens.hairline_strong)
-        .text_size(px(12.5))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .overflow_hidden()
 }
 
@@ -130,16 +130,16 @@ pub(super) fn select(
         .outline()
         .small()
         .w_full()
-        .h(px(28.0))
-        .pl(px(8.0))
-        .pr(px(6.0))
+        .h(ui::height(ui::Control::Button))
+        .pl(px(SPACE_8))
+        .pr(px(SPACE_6))
         .child(
             div()
                 .flex_1()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(6.0))
+                .gap(px(SPACE_6))
                 .min_w(px(0.0))
                 .font_weight(FontWeight::NORMAL)
                 .child(div().truncate().child(label.into()))
@@ -178,9 +178,9 @@ fn icon_choices(
 fn action(id: &'static str, icon: IconName, label: &'static str, outline: bool) -> Button {
     let button = Button::new(id)
         .small()
-        .h(px(24.0))
-        .px(px(8.0))
-        .text_size(px(12.0))
+        .h(ui::height(ui::Control::Button))
+        .px(px(SPACE_8))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .icon(Icon::new(icon))
         .label(label);
     if outline {
@@ -338,7 +338,7 @@ impl Workspace {
             .id("paper-props")
             .size_full()
             .overflow_y_scrollbar()
-            .child(div().pb(px(12.0)).flex().flex_col().child(body))
+            .child(div().pb(px(SPACE_12)).flex().flex_col().child(body))
             .into_any_element()
     }
 
@@ -401,7 +401,7 @@ impl Workspace {
                     .filter(|n| !n.is_empty())
                     .unwrap_or_else(|| tr!("paper.props.logo").to_string());
                 field(tokens)
-                    .pr(px(2.0))
+                    .pr(px(SPACE_2))
                     .child(ui::icon_sized(
                         IconName::Image,
                         tokens.text_muted,
@@ -437,9 +437,9 @@ impl Workspace {
                     Button::new("paper-logo-pick")
                         .outline()
                         .small()
-                        .h(px(24.0))
-                        .px(px(8.0))
-                        .text_size(px(12.0))
+                        .h(ui::height(ui::Control::Button))
+                        .px(px(SPACE_8))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .label(tr!("paper.props.logo_pick"))
                         .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
                 )
@@ -469,7 +469,7 @@ impl Workspace {
         let mono = |input: &gpui::Entity<gpui_component::input::InputState>, name: &'static str| {
             div()
                 .font_family(MONO_FONT)
-                .child(Input::new(input).small().h(px(28.0)).aria_label(name))
+                .child(ui::input(input).aria_label(name))
         };
         let counts = self
             .doc()
@@ -483,10 +483,7 @@ impl Workspace {
             .child(row(
                 tokens,
                 tr!("paper.props.name"),
-                Input::new(&self.paper.name_input)
-                    .small()
-                    .h(px(28.0))
-                    .aria_label(tr!("paper.props.name")),
+                ui::input(&self.paper.name_input).aria_label(tr!("paper.props.name")),
             ))
             .child(row(tokens, tr!("paper.props.template"), model))
             .child(row(tokens, tr!("paper.props.cover"), cover))
@@ -553,8 +550,8 @@ impl Workspace {
         let link = div()
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .text_size(px(12.5))
+            .gap(px(SPACE_6))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .child(ui::icon_sized(
                 if found {
                     IconName::Link
@@ -573,9 +570,9 @@ impl Workspace {
         let buttons = div()
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
-            .px(px(12.0))
-            .py(px(6.0))
+            .gap(px(SPACE_6))
+            .px(px(SPACE_12))
+            .py(px(SPACE_6))
             .when(found, |row| {
                 row.child(
                     action(
@@ -683,13 +680,17 @@ impl Workspace {
             .child(row(tokens, tr!("paper.props.align"), aligns))
             .child(section(tokens, tr!("paper.props.caption")))
             .child(
-                div().px(px(12.0)).pt(px(2.0)).pb(px(8.0)).child(
-                    field(tokens)
-                        .bg(tokens.recessed)
-                        .border_color(gpui::transparent_black())
-                        .text_color(tokens.text_muted)
-                        .child(div().truncate().child(SharedString::from(legend))),
-                ),
+                div()
+                    .px(px(SPACE_12))
+                    .pt(px(SPACE_2))
+                    .pb(px(SPACE_8))
+                    .child(
+                        field(tokens)
+                            .bg(tokens.recessed)
+                            .border_color(gpui::transparent_black())
+                            .text_color(tokens.text_muted)
+                            .child(div().truncate().child(SharedString::from(legend))),
+                    ),
             )
             .into_any_element()
     }
@@ -754,7 +755,7 @@ impl Workspace {
         let lines = text.lines.iter().enumerate().map(|(index, line)| {
             let on = marked.as_ref().is_some_and(|m| m.contains(&index));
             div()
-                .h(px(20.0))
+                .h(ui::height(ui::Control::Chip))
                 .flex()
                 .items_center()
                 .whitespace_nowrap()
@@ -763,7 +764,7 @@ impl Workspace {
                 .child(
                     div()
                         .w(px(30.0))
-                        .mr(px(10.0))
+                        .mr(px(SPACE_10))
                         .flex_none()
                         .text_right()
                         .text_color(tokens.text_faint)
@@ -779,16 +780,16 @@ impl Workspace {
                 div()
                     .h(px(40.0))
                     .flex_none()
-                    .pl(px(12.0))
-                    .pr(px(6.0))
+                    .pl(px(SPACE_12))
+                    .pr(px(SPACE_6))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .border_b_1()
                     .border_color(tokens.hairline)
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .font_weight(FontWeight::MEDIUM)
                             .child(tr!("paper.text.markdown")),
                     )
@@ -796,8 +797,8 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.0))
-                            .text_size(px(12.0))
+                            .gap(px(SPACE_4))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(ui::icon_sized(
                                 IconName::Lock,
@@ -824,11 +825,11 @@ impl Workspace {
                     .id("paper-text")
                     .flex_1()
                     .min_h(px(0.0))
-                    .py(px(6.0))
+                    .py(px(SPACE_6))
                     .track_scroll(&self.paper.text_scroll)
                     .overflow_y_scrollbar()
                     .font_family(MONO_FONT)
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text)
                     .children(lines),
             )
@@ -855,11 +856,11 @@ impl Workspace {
             .unwrap_or(super::DEFAULT_AESTHETIC)
             .to_string();
         let mut grid = div()
-            .px(px(12.0))
-            .pb(px(4.0))
+            .px(px(SPACE_12))
+            .pb(px(SPACE_4))
             .flex()
             .flex_wrap()
-            .gap(px(8.0));
+            .gap(px(SPACE_8));
         for slug in Aesthetic::builtin_slugs() {
             let Some(aesthetic) = Aesthetic::builtin(slug).and_then(Result::ok) else {
                 continue;
@@ -869,7 +870,7 @@ impl Workspace {
             let card = ui::plain_button(SharedString::from(format!("paper-aesthetic-{slug}")))
                 .w_full()
                 .h(px(158.0))
-                .rounded(px(6.0))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .accessibility_label(SharedString::from(aesthetic.name.clone()))
                 .bg(tokens.sheet)
                 .shadow(vec![super::ring(
@@ -890,8 +891,8 @@ impl Workspace {
             let label = div()
                 .flex()
                 .items_center()
-                .gap(px(4.0))
-                .text_size(px(12.0))
+                .gap(px(SPACE_4))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(aesthetic.name))
                 .when(chosen, |label| {
                     label.child(ui::icon_sized(
@@ -905,7 +906,7 @@ impl Workspace {
                     .w(px(112.0))
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
+                    .gap(px(SPACE_4))
                     .child(card)
                     .child(label),
             );

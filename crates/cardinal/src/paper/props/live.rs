@@ -1,6 +1,7 @@
 //! The properties of the selected live block, and what a diagram block adds: the part of the diagram it shows and
 //! the model it reads.
 
+use crate::theme::tokens::{SPACE_12, SPACE_6};
 use cardinal_core::model::DiagramKind;
 use cardinal_core::paper::{edit, BlockId, BlockKind, Linked};
 use cardinal_core::presentation::DiagramCrop;
@@ -9,9 +10,8 @@ use cardinal_core::Rect;
 use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, SharedString};
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::InputState;
 use gpui_component::menu::PopupMenuItem;
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use super::{action, field, row, section, select, title};
@@ -179,8 +179,8 @@ impl Workspace {
         let status = div()
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .text_size(px(12.5))
+            .gap(px(SPACE_6))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .child(ui::icon_sized(
                 state.0,
                 tokens.text_muted,
@@ -190,9 +190,9 @@ impl Workspace {
         let buttons = div()
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
-            .px(px(12.0))
-            .py(px(6.0))
+            .gap(px(SPACE_6))
+            .px(px(SPACE_12))
+            .py(px(SPACE_6))
             .when(found, |buttons| {
                 buttons.child(
                     action(
@@ -320,7 +320,7 @@ impl Workspace {
                 .flex_1()
                 .min_w(px(0.0))
                 .font_family(MONO_FONT)
-                .child(Input::new(input).small().h(px(28.0)).aria_label(name))
+                .child(ui::input(input).aria_label(name))
         };
         let [x, y, w, h] = &self.paper.crop_inputs;
         let mut body = div()
@@ -336,7 +336,7 @@ impl Workspace {
                 tr!("paper.block.area"),
                 div()
                     .flex()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(mono(x, "X"))
                     .child(mono(y, "Y")),
             ))
@@ -345,12 +345,12 @@ impl Workspace {
                 "",
                 div()
                     .flex()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(mono(w, tr!("paper.block.width_short")))
                     .child(mono(h, tr!("paper.block.height_short"))),
             ))
             .child(
-                div().px(px(12.0)).py(px(6.0)).child(
+                div().px(px(SPACE_12)).py(px(SPACE_6)).child(
                     action(
                         "paper-crop-reset",
                         IconName::RotateCcw,

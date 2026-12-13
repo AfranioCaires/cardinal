@@ -1,12 +1,13 @@
 //! The Comments panel of a paper: its threads, each named after the block it is pinned to, and the box that answers
 //! the selected block's thread or starts one on it.
 
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::project::{Comment, Project};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Styled, Window};
 use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::input::{Input, Textarea};
+use gpui_component::input::Textarea;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
@@ -141,9 +142,9 @@ impl Workspace {
                         div()
                             .flex()
                             .items_baseline()
-                            .gap(px(6.0))
+                            .gap(px(SPACE_6))
                             .min_w(px(0.0))
-                            .text_size(px(11.5))
+                            .text_size(ui::text_size(ui::TextRole::Label))
                             .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(
                                 SharedString::from(if comment.author.is_empty() {
                                     tr!("comments.anonymous").to_string()
@@ -160,9 +161,9 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .mt(px(2.0))
-                            .text_size(px(12.5))
-                            .line_height(px(18.0))
+                            .mt(px(SPACE_2))
+                            .text_size(ui::text_size(ui::TextRole::Control))
+                            .line_height(ui::line_height(ui::TextRole::Code))
                             .when(comment.resolved, |d| d.text_color(tokens.text_muted))
                             .child(SharedString::from(comment.text.clone())),
                     )
@@ -170,15 +171,15 @@ impl Workspace {
             let id = thread.id;
             let block = thread.block;
             let mut card = div()
-                .p(px(12.0))
+                .p(px(SPACE_12))
                 .when(index > 0, |d| d.border_t_1().border_color(tokens.hairline))
                 .when(active, |d| d.bg(tokens.chrome))
                 .when_some(anchor, |d, (icon, name)| {
                     d.child(
                         ui::plain_button(("paper-thread", id as usize))
-                            .mb(px(6.0))
+                            .mb(px(SPACE_6))
                             .ml(px(-4.0))
-                            .px(px(4.0))
+                            .px(px(SPACE_4))
                             .h(px(22.0))
                             .accessibility_label(SharedString::from(name.clone()))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -192,9 +193,9 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(6.0))
+                                    .gap(px(SPACE_6))
                                     .min_w(px(0.0))
-                                    .text_size(px(12.0))
+                                    .text_size(ui::text_size(ui::TextRole::Control))
                                     .font_weight(FontWeight::NORMAL)
                                     .child(ui::icon_sized(
                                         icon,
@@ -214,14 +215,14 @@ impl Workspace {
                 })
                 .child(entry(thread));
             for reply in replies {
-                card = card.child(div().mt(px(10.0)).ml(px(14.0)).child(entry(reply)));
+                card = card.child(div().mt(px(SPACE_10)).ml(px(SPACE_12)).child(entry(reply)));
             }
             if active {
                 card = card.child(
                     div()
                         .flex()
-                        .gap(px(4.0))
-                        .mt(px(8.0))
+                        .gap(px(SPACE_4))
+                        .mt(px(SPACE_8))
                         .ml(px(-8.0))
                         .child(
                             small_ghost(
@@ -271,9 +272,9 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(6.0))
-            .px(px(12.0))
-            .py(px(10.0))
+            .gap(px(SPACE_6))
+            .px(px(SPACE_12))
+            .py(px(SPACE_10))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -281,7 +282,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(div().truncate().child(SharedString::from(prompt)))
                     .when(replying, |d| {
@@ -299,11 +300,10 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(
                         div().flex_1().child(
-                            Input::new(&self.panes.author_input)
-                                .small()
+                            ui::input(&self.panes.author_input)
                                 .aria_label(tr!("side.author_placeholder")),
                         ),
                     )
@@ -330,12 +330,12 @@ impl Workspace {
                 div()
                     .h(px(40.0))
                     .flex_none()
-                    .pl(px(12.0))
-                    .pr(px(6.0))
+                    .pl(px(SPACE_12))
+                    .pr(px(SPACE_6))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .text_size(px(11.5))
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tokens.text_muted)
                     .child(div().flex_1().truncate().child(tr!("paper.comments.title")))
@@ -374,8 +374,8 @@ fn small_ghost(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -
     Button::new(id)
         .ghost()
         .small()
-        .h(px(24.0))
-        .px(px(8.0))
-        .text_size(px(12.0))
+        .h(ui::height(ui::Control::Button))
+        .px(px(SPACE_8))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .label(label)
 }

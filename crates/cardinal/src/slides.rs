@@ -18,6 +18,8 @@ mod stage;
 mod tests;
 mod text;
 
+use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::ui;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -452,12 +454,12 @@ impl Workspace {
             .id("slides-toolbar")
             .h(px(40.0))
             .flex_none()
-            .pl(px(8.0))
+            .pl(px(SPACE_8))
             // A hidden side area leaves its reopen button over the right end of this row.
             .pr(px(if self.settings.side_hidden { 40.0 } else { 8.0 }))
             .flex()
             .items_center()
-            .gap(px(2.0))
+            .gap(px(SPACE_2))
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)
@@ -468,9 +470,9 @@ impl Workspace {
             .child(div().flex_1())
             .child(
                 div()
-                    .pr(px(6.0))
+                    .pr(px(SPACE_6))
                     .font_family(crate::theme::MONO_FONT)
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(format!(
                         "{:.0}%",

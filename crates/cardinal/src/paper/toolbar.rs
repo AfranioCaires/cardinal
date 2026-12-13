@@ -1,6 +1,7 @@
 //! The fixed toolbar over the pages: the style of the block, bold, italic and underline, text colour and highlight,
 //! alignment, lists and the Insert menu. A narrow window folds the alignment into a menu.
 
+use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::model::{Flag, Mark, RichText};
 use cardinal_core::paper::{edit, Align, BlockKind};
 use cardinal_core::Color;
@@ -141,9 +142,9 @@ pub(crate) fn dropdown(
     Button::new(id)
         .ghost()
         .small()
-        .h(px(28.0))
-        .pl(px(6.0))
-        .pr(px(4.0))
+        .h(ui::height(ui::Control::Button))
+        .pl(px(SPACE_6))
+        .pr(px(SPACE_4))
         .flex_none()
         .accessibility_label(name)
         .tooltip(name)
@@ -151,7 +152,7 @@ pub(crate) fn dropdown(
             div()
                 .flex()
                 .items_center()
-                .gap(px(1.0))
+                .gap(px(SPACE_2))
                 .child(face)
                 .child(ui::icon_sized(
                     IconName::ChevronDown,
@@ -174,7 +175,7 @@ fn swatched(tokens: &Tokens, icon: IconName, color: Option<Rgba>) -> AnyElement 
                 .right(px(3.0))
                 .bottom(px(-2.0))
                 .h(px(2.5))
-                .rounded(px(1.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .when_some(color, |bar, color| bar.bg(color)),
         )
         .into_any_element()
@@ -185,7 +186,7 @@ pub(crate) fn divider(tokens: &Tokens) -> impl IntoElement {
     div()
         .w(px(1.0))
         .h(px(16.0))
-        .mx(px(6.0))
+        .mx(px(SPACE_6))
         .flex_none()
         .bg(tokens.hairline)
 }
@@ -313,10 +314,10 @@ impl Workspace {
             Button::new("paper-style")
                 .ghost()
                 .small()
-                .h(px(28.0))
+                .h(ui::height(ui::Control::Button))
                 .w(px(118.0))
-                .pl(px(8.0))
-                .pr(px(6.0))
+                .pl(px(SPACE_8))
+                .pr(px(SPACE_6))
                 .flex_none()
                 .disabled(!writable)
                 .accessibility_label(tr!("paper.style.label"))
@@ -393,11 +394,11 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(8.0))
+                                    .gap(px(SPACE_8))
                                     .child(
                                         div()
                                             .size(px(14.0))
-                                            .rounded(px(3.0))
+                                            .rounded(ui::radius(ui::Component::Chip))
                                             .border_1()
                                             .border_color(tokens.hairline_strong)
                                             .when_some(color, |swatch, color| {
@@ -531,15 +532,15 @@ impl Workspace {
                 Button::new("paper-insert")
                     .ghost()
                     .small()
-                    .h(px(28.0))
-                    .pl(px(8.0))
-                    .pr(px(6.0))
+                    .h(ui::height(ui::Control::Button))
+                    .pl(px(SPACE_8))
+                    .pr(px(SPACE_6))
                     .when(open, |button| button.bg(tokens.selected))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.0))
+                            .gap(px(SPACE_4))
                             .text_color(tokens.text)
                             .child(tr!("paper.insert.label"))
                             .child(ui::icon_sized(
@@ -566,10 +567,10 @@ impl Workspace {
             .id("paper-toolbar")
             .h(px(40.0))
             .flex_none()
-            .px(px(8.0))
+            .px(px(SPACE_8))
             .flex()
             .items_center()
-            .gap(px(2.0))
+            .gap(px(SPACE_2))
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)

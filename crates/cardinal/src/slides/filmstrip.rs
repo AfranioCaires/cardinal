@@ -2,6 +2,8 @@
 //! layout, a right click offers duplicating and removing it, and dragging a thumbnail moves the slide, with a line
 //! where it would land.
 
+use crate::theme::tokens::FOCUS_RING;
+use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_20, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::presentation::{SlideId, SlideLayout};
 use cardinal_i18n::tr;
 use gpui::{
@@ -42,15 +44,16 @@ impl Render for SlideGhost {
         div()
             .w(px(THUMB_W * 0.6))
             .h(px(THUMB_W * 0.6 * 9.0 / 16.0))
-            .rounded(px(3.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(self.tokens.raised)
-            .shadow(vec![ring(self.tokens.accent, 2.0)])
+            .border(px(FOCUS_RING))
+            .border_color(self.tokens.accent)
             .opacity(0.85)
             .flex()
             .items_center()
             .justify_center()
             .font_family(MONO_FONT)
-            .text_size(px(12.0))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .text_color(self.tokens.text_muted)
             .child(SharedString::from(self.number.to_string()))
     }
@@ -62,21 +65,21 @@ fn layout_picture(layout: SlideLayout, tokens: &Tokens) -> impl IntoElement {
         div()
             .w(relative(w))
             .h(px(h))
-            .rounded(px(1.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.text_muted)
     };
     let line = |w: f32| {
         div()
             .w(relative(w))
             .h(px(2.0))
-            .rounded(px(1.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.hairline_strong)
     };
     let figure = || {
         div()
             .flex_1()
             .min_h(px(0.0))
-            .rounded(px(1.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .border_1()
             .border_color(tokens.hairline_strong)
     };
@@ -84,20 +87,20 @@ fn layout_picture(layout: SlideLayout, tokens: &Tokens) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
-            .gap(px(3.0))
+            .gap(px(SPACE_2))
             .children([line(1.0), line(0.9), line(0.7)])
     };
     let frame = div()
         .w(px(LAYOUT_W))
         .h(px(LAYOUT_W * 9.0 / 16.0))
-        .p(px(6.0))
-        .rounded(px(3.0))
+        .p(px(SPACE_6))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.sheet)
         .border_1()
         .border_color(tokens.hairline)
         .flex()
         .flex_col()
-        .gap(px(4.0));
+        .gap(px(SPACE_4));
     match layout {
         SlideLayout::Title => frame.justify_center().child(bar(0.7, 5.0)),
         SlideLayout::TitleText => frame.child(bar(0.6, 4.0)).child(lines()),
@@ -106,7 +109,7 @@ fn layout_picture(layout: SlideLayout, tokens: &Tokens) -> impl IntoElement {
             div()
                 .flex_1()
                 .flex()
-                .gap(px(4.0))
+                .gap(px(SPACE_4))
                 .child(div().flex_1().child(lines()))
                 .child(figure()),
         ),
@@ -149,18 +152,18 @@ impl Workspace {
                     let name = layout.label();
                     ui::plain_button(SharedString::from(format!("slide-layout-{name}")))
                         .debug_selector(move || format!("slide-layout-{layout:?}"))
-                        .p(px(4.0))
-                        .rounded(px(4.0))
+                        .p(px(SPACE_4))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .accessibility_label(name)
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
-                                .gap(px(6.0))
+                                .gap(px(SPACE_6))
                                 .child(layout_picture(layout, &tokens))
                                 .child(
                                     div()
-                                        .text_size(px(11.5))
+                                        .text_size(ui::text_size(ui::TextRole::Label))
                                         .text_color(tokens.text)
                                         .child(name),
                                 ),
@@ -175,14 +178,14 @@ impl Workspace {
                         })
                 });
                 div()
-                    .p(px(6.0))
+                    .p(px(SPACE_6))
                     .flex()
                     .flex_col()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         div()
-                            .px(px(4.0))
-                            .text_size(px(11.5))
+                            .px(px(SPACE_4))
+                            .text_size(ui::text_size(ui::TextRole::Label))
                             .text_color(tokens.text_muted)
                             .child(tr!("slides.new_layout")),
                     )
@@ -191,7 +194,7 @@ impl Workspace {
                             .w(px((LAYOUT_W + 8.0) * 3.0 + 16.0))
                             .flex()
                             .flex_wrap()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
                             .children(cells),
                     )
             })
@@ -222,20 +225,20 @@ impl Workspace {
         let header = div()
             .h(px(40.0))
             .flex_none()
-            .px(px(12.0))
+            .px(px(SPACE_12))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr!("slides.slides")),
             )
             .child(
                 div()
                     .font_family(MONO_FONT)
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(count.to_string())),
             )
@@ -248,9 +251,9 @@ impl Workspace {
         let line = |tokens: &Tokens| {
             div()
                 .h(px(2.0))
-                .ml(px(22.0))
+                .ml(px(SPACE_20))
                 .w(px(THUMB_W))
-                .rounded(px(1.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .bg(tokens.accent)
         };
         let dragged = self.slides.dragging;
@@ -270,7 +273,7 @@ impl Workspace {
             let (ghost_tokens, workspace) = (*tokens, workspace.clone());
             let thumbnail = self
                 .render_slide_view(view, scale, Mode::Thumbnail, tokens, cx)
-                .rounded(px(2.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .shadow(vec![if on {
                     ring(tokens.accent, 2.0)
                 } else {
@@ -283,8 +286,8 @@ impl Workspace {
                 .relative()
                 .flex()
                 .items_start()
-                .gap(px(8.0))
-                .py(px(4.0))
+                .gap(px(SPACE_8))
+                .py(px(SPACE_4))
                 .cursor_pointer()
                 .when(dragged == Some(slide), |row| row.opacity(0.3))
                 .child(
@@ -293,7 +296,7 @@ impl Workspace {
                         .flex_none()
                         .text_right()
                         .font_family(MONO_FONT)
-                        .text_size(px(11.0))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
                         .text_color(if on { tokens.text } else { tokens.text_muted })
                         .child(SharedString::from(number.to_string())),
                 )
@@ -344,11 +347,11 @@ impl Workspace {
             .flex_1()
             .min_h(px(0.0))
             .overflow_y_scroll()
-            .px(px(8.0))
-            .pb(px(12.0))
+            .px(px(SPACE_8))
+            .pb(px(SPACE_12))
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<SlideDrag>, _, cx| {
                     let at = this.drop_position(event.event.position.y);

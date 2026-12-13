@@ -2,6 +2,8 @@
 //! drawn by the canvas renderer. The same drawing serves the thumbnails, the slide being edited and the slide shown
 //! in a presentation; only the editor's text and diagram take clicks.
 
+use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_6};
+use crate::ui;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -838,22 +840,22 @@ impl Workspace {
             .w(px(width))
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(tr!("slides.notes_of", n = number))),
             )
             .child(
                 div()
-                    .p(px(10.0))
-                    .rounded(px(6.0))
+                    .p(px(SPACE_10))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .child(
                         Textarea::new(&self.slides.notes_input)
                             .appearance(false)
@@ -867,7 +869,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(16.0))
+                    .gap(px(SPACE_16))
                     .p(px(STAGE_PAD))
                     .child(sheet)
                     .child(notes),

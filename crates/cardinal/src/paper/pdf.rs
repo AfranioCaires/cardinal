@@ -1,6 +1,7 @@
 //! Exporting the open paper: the PDF dialog and the PDF written off the main thread, with a notice over the pages
 //! while it runs, when it fails and when it is ready; and the Word, HTML and Markdown files.
 
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
 use std::path::{Path, PathBuf};
 
 use cardinal_core::paper::{BlockKind, Paper};
@@ -12,7 +13,6 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::checkbox::Checkbox;
-use gpui_component::input::Input;
 use gpui_component::spinner::Spinner;
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
@@ -441,7 +441,7 @@ impl Workspace {
         let includes = div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(check(
                 "paper-pdf-cover",
                 tr!("paper.pdf.cover"),
@@ -462,17 +462,17 @@ impl Workspace {
             ));
         let folder = ui::icon_sized(IconName::Folder, tokens.text_muted, ui::IconSize::Inline);
         let folder_field = div()
-            .h(px(28.0))
-            .px(px(8.0))
+            .h(ui::height(ui::Control::Button))
+            .px(px(SPACE_8))
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .rounded(px(8.0))
+            .gap(px(SPACE_6))
+            .rounded(ui::radius(ui::Component::Control))
             .bg(tokens.chrome)
             .border_1()
             .border_color(tokens.hairline_strong)
             .font_family(MONO_FONT)
-            .text_size(px(12.0))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .overflow_hidden()
             .child(folder)
             .child(
@@ -485,7 +485,7 @@ impl Workspace {
         #[cfg(not(target_family = "wasm"))]
         let folder_field = div()
             .flex()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(div().flex_1().min_w(px(0.0)).child(folder_field))
             .child(
                 ui::button(
@@ -494,16 +494,16 @@ impl Workspace {
                     tr!("paper.props.logo_pick"),
                     Kind::Quiet,
                 )
-                .h(px(28.0))
-                .px(px(10.0))
+                .h(ui::height(ui::Control::Button))
+                .px(px(SPACE_10))
                 .on_click(cx.listener(|this, _, _, cx| this.pick_pdf_folder(cx))),
             );
         let label = |text: &'static str| {
             div()
                 .w(px(72.0))
                 .flex_none()
-                .pt(px(6.0))
-                .text_size(px(12.5))
+                .pt(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(text)
         };
@@ -511,7 +511,7 @@ impl Workspace {
             div()
                 .flex()
                 .items_start()
-                .gap(px(12.0))
+                .gap(px(SPACE_12))
                 .child(label(name))
                 .child(div().flex_1().min_w(px(0.0)).child(control))
         };
@@ -519,7 +519,7 @@ impl Workspace {
             .w(px(140.0))
             .h(px(198.0))
             .flex_none()
-            .rounded(px(4.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.sheet)
             .border_1()
             .border_color(tokens.hairline)
@@ -534,7 +534,7 @@ impl Workspace {
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(10.0))
+            .gap(px(SPACE_10))
             .child(row(tr!("paper.pdf.page"), page))
             .child(row(tr!("paper.props.aesthetic"), aesthetics))
             .child(row(tr!("paper.pdf.include"), includes.into_any_element()))
@@ -542,12 +542,7 @@ impl Workspace {
                 tr!("paper.pdf.file"),
                 div()
                     .font_family(MONO_FONT)
-                    .child(
-                        Input::new(&self.paper.file_input)
-                            .small()
-                            .h(px(28.0))
-                            .aria_label(tr!("paper.pdf.file")),
-                    )
+                    .child(ui::input(&self.paper.file_input).aria_label(tr!("paper.pdf.file")))
                     .into_any_element(),
             ))
             .child(row(
@@ -555,15 +550,15 @@ impl Workspace {
                 folder_field.into_any_element(),
             ));
         let footer = div()
-            .pt(px(18.0))
+            .pt(px(SPACE_16))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
                 div()
                     .flex_1()
                     .font_family(MONO_FONT)
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(summary)),
             )
@@ -575,7 +570,7 @@ impl Workspace {
                     Kind::Quiet,
                 )
                 .h(px(30.0))
-                .px(px(12.0))
+                .px(px(SPACE_12))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.dismiss_modal(Modal::PaperPdf, window, cx)
                 })),
@@ -588,13 +583,13 @@ impl Workspace {
                     Kind::Primary,
                 )
                 .h(px(30.0))
-                .px(px(14.0))
+                .px(px(SPACE_12))
                 .on_click(cx.listener(|this, _, window, cx| this.save_paper_pdf(window, cx))),
             );
         div()
             .flex()
             .flex_col()
-            .child(div().flex().gap(px(20.0)).child(preview).child(choices))
+            .child(div().flex().gap(px(SPACE_20)).child(preview).child(choices))
             .child(footer)
             .into_any_element()
     }
@@ -615,18 +610,18 @@ impl Workspace {
             Button::new(id)
                 .ghost()
                 .small()
-                .h(px(24.0))
-                .px(px(8.0))
-                .text_size(px(12.0))
+                .h(ui::height(ui::Control::Button))
+                .px(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .label(label)
         };
         let outline = |id: &'static str, icon: IconName, label: &'static str| {
             Button::new(id)
                 .outline()
                 .small()
-                .h(px(24.0))
-                .px(px(8.0))
-                .text_size(px(12.0))
+                .h(ui::height(ui::Control::Button))
+                .px(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .icon(Icon::new(icon))
                 .label(label)
         };
@@ -654,15 +649,15 @@ impl Workspace {
                     Some(
                         div()
                             .flex()
-                            .gap(px(6.0))
-                            .mt(px(10.0))
+                            .gap(px(SPACE_6))
+                            .mt(px(SPACE_10))
                             .child(
                                 Button::new("paper-pdf-retry")
                                     .outline()
                                     .small()
-                                    .h(px(24.0))
-                                    .px(px(8.0))
-                                    .text_size(px(12.0))
+                                    .h(ui::height(ui::Control::Button))
+                                    .px(px(SPACE_8))
+                                    .text_size(ui::text_size(ui::TextRole::Control))
                                     .label(tr!("paper.pdf.retry"))
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.retry_paper_pdf(cx)),
@@ -690,8 +685,8 @@ impl Workspace {
                         Some(
                             div()
                                 .flex()
-                                .gap(px(6.0))
-                                .mt(px(10.0))
+                                .gap(px(SPACE_6))
+                                .mt(px(SPACE_10))
                                 .child(
                                     outline(
                                         "paper-pdf-folder-open",
@@ -741,18 +736,18 @@ impl Workspace {
                 .top(px(56.0))
                 .right(px(8.0))
                 .w(px(320.0))
-                .p(px(12.0))
-                .rounded(px(12.0))
+                .p(px(SPACE_12))
+                .rounded(ui::radius(ui::Component::Menu))
                 .bg(tokens.raised)
                 .border_1()
                 .border_color(tokens.hairline)
-                .shadow_md()
+                .shadow(ui::shadow(tokens, ui::Elevation::Floating))
                 .occlude()
                 .flex()
                 .items_start()
-                .gap(px(10.0))
-                .text_size(px(12.5))
-                .child(div().mt(px(1.0)).flex_none().child(icon))
+                .gap(px(SPACE_10))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .child(div().mt(px(SPACE_2)).flex_none().child(icon))
                 .child(
                     div()
                         .flex_1()
@@ -766,8 +761,8 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .mt(px(2.0))
-                                .text_size(px(12.0))
+                                .mt(px(SPACE_2))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(detail)),
                         )

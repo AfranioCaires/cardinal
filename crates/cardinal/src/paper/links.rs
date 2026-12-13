@@ -2,6 +2,7 @@
 //! follows a link, scrolling to its target and offering the way back, and a link to nothing offers a new target or to
 //! be removed.
 
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,6 @@ use gpui::{
     Pixels, Point, SharedString, Window,
 };
 use gpui_component::button::Button;
-use gpui_component::input::Input;
 use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
@@ -356,8 +356,8 @@ impl Workspace {
                             Kind::Quiet,
                         )
                         .icon(Icon::new(IconName::ArrowLeft))
-                        .h(px(28.0))
-                        .px(px(10.0))
+                        .h(ui::height(ui::Control::Button))
+                        .px(px(SPACE_10))
                         .on_click(cx.listener(|this, _, _, cx| this.paper_go_back(cx))),
                     )
                     .into_any_element(),
@@ -398,11 +398,10 @@ impl Workspace {
             },
         );
         let mut panel = menu_panel(tokens, "paper-link-picker", 420.0)
-            .child(div().m(px(2.0)).child(tabs))
+            .child(div().m(px(SPACE_2)).child(tabs))
             .child(
-                div().m(px(2.0)).mb(px(4.0)).child(
-                    Input::new(&self.paper.link_search)
-                        .small()
+                div().m(px(SPACE_2)).mb(px(SPACE_4)).child(
+                    ui::input(&self.paper.link_search)
                         .prefix(ui::icon_sized(
                             IconName::Search,
                             tokens.text_muted,
@@ -414,9 +413,9 @@ impl Workspace {
         if options.is_empty() {
             panel = panel.child(
                 div()
-                    .px(px(8.0))
-                    .py(px(6.0))
-                    .text_size(px(12.0))
+                    .px(px(SPACE_8))
+                    .py(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(tr!("paper.link.none")),
             );
@@ -425,7 +424,7 @@ impl Workspace {
             let target = option.target.clone();
             let trailing = div()
                 .flex_none()
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(option.hint))
                 .into_any_element();
@@ -461,22 +460,22 @@ impl Workspace {
             Button::new(id)
                 .outline()
                 .small()
-                .h(px(24.0))
-                .px(px(8.0))
-                .text_size(px(12.0))
+                .h(ui::height(ui::Control::Button))
+                .px(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .icon(Icon::new(icon))
                 .label(label)
         };
         let panel =
             menu_panel(tokens, "paper-link-broken", 300.0)
-                .p(px(12.0))
-                .gap(px(4.0))
+                .p(px(SPACE_12))
+                .gap(px(SPACE_4))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(6.0))
-                        .text_size(px(12.5))
+                        .gap(px(SPACE_6))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(ui::icon_sized(
                             IconName::TriangleAlert,
@@ -487,15 +486,15 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(SharedString::from(card.target.clone())),
                 )
                 .child(
                     div()
-                        .mt(px(6.0))
+                        .mt(px(SPACE_6))
                         .flex()
-                        .gap(px(6.0))
+                        .gap(px(SPACE_6))
                         .child(
                             button(
                                 "paper-link-retarget",

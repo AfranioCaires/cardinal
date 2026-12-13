@@ -21,6 +21,9 @@ mod props;
 mod tests;
 pub(crate) mod toolbar;
 
+use crate::theme::tokens::FOCUS_RING;
+use crate::theme::tokens::{SPACE_24, SPACE_8};
+use crate::ui;
 use std::rc::Rc;
 
 use cardinal_core::paper::{BlockId, Paper, Status};
@@ -674,7 +677,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         div()
                             .relative()
@@ -687,14 +690,15 @@ impl Workspace {
                                         .left(px(-4.0))
                                         .w(px(page.w * scale + 8.0))
                                         .h(px(page.h * scale + 8.0))
-                                        .rounded(px(4.0))
-                                        .shadow(vec![ring(tokens.accent, 2.0)]),
+                                        .rounded(ui::radius(ui::Component::Chip))
+                                        .border(px(FOCUS_RING))
+                                        .border_color(tokens.accent),
                                 )
                             }),
                     )
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(ui::text_size(ui::TextRole::Label))
                             .text_color(label_color)
                             .child(SharedString::from((index + 1).to_string())),
                     );
@@ -712,8 +716,9 @@ impl Workspace {
                             .top(px(top))
                             .w(px(w))
                             .h(px(h))
-                            .rounded(px(3.0))
-                            .shadow(vec![ring(tokens.accent, 1.5)]),
+                            .rounded(ui::radius(ui::Component::Chip))
+                            .border(px(FOCUS_RING))
+                            .border_color(tokens.accent),
                     );
                     if diagram_selected {
                         let middle = top + h / 2.0 - 4.0;
@@ -724,9 +729,10 @@ impl Workspace {
                                     .left(px(x))
                                     .top(px(middle))
                                     .size(px(8.0))
-                                    .rounded(px(2.0))
+                                    .rounded(ui::radius(ui::Component::Chip))
                                     .bg(gpui::white())
-                                    .shadow(vec![ring(tokens.accent, 1.5)]),
+                                    .border(px(FOCUS_RING))
+                                    .border_color(tokens.accent),
                             );
                         }
                     }
@@ -741,12 +747,13 @@ impl Workspace {
                             .top(px(rect.y * scale - 8.0))
                             .w(px(rect.w * scale + 16.0))
                             .h(px(rect.h * scale + 16.0))
-                            .rounded(px(4.0))
+                            .rounded(ui::radius(ui::Component::Chip))
                             .bg(gpui::Rgba {
                                 a: 0.12,
                                 ..tokens.danger
                             })
-                            .shadow(vec![ring(tokens.danger, 1.5)]),
+                            .border(px(FOCUS_RING))
+                            .border_color(tokens.danger),
                     );
                 }
             }
@@ -779,13 +786,13 @@ impl Workspace {
                         .left(px(page.w * scale + 14.0 * scale))
                         .top(px(rect.y * scale))
                         .size(px(20.0))
-                        .rounded_tl(px(10.0))
-                        .rounded_tr(px(10.0))
-                        .rounded_br(px(10.0))
-                        .rounded_bl(px(3.0))
+                        .rounded_tl(ui::radius(ui::Component::Control))
+                        .rounded_tr(ui::radius(ui::Component::Control))
+                        .rounded_br(ui::radius(ui::Component::Control))
+                        .rounded_bl(ui::radius(ui::Component::Chip))
                         .bg(tokens.text)
                         .text_color(tokens.on_primary)
-                        .text_size(px(11.0))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .flex()
                         .items_center()
@@ -810,9 +817,9 @@ impl Workspace {
                 .flex_wrap()
                 .justify_center()
                 .content_start()
-                .gap_x(px(28.0))
+                .gap_x(px(SPACE_24))
                 .gap_y(px(40.0))
-                .p(px(24.0))
+                .p(px(SPACE_24))
         } else {
             area.flex()
                 .flex_col()

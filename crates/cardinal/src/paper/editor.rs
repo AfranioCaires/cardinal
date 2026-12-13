@@ -1,5 +1,7 @@
 //! Writing a block: the text box over it, Enter and Backspace across blocks, Markdown markers and the "/" menu.
 
+use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui;
 use cardinal_core::model::{DiagramKind, RichText};
 use cardinal_core::paper::{edit, BlockId, BlockKind, Paper};
 use cardinal_core::project::ModelId;
@@ -626,8 +628,8 @@ impl Workspace {
             .top(px(top))
             .w(px(width))
             .min_h(px(rect.h.min(size * 2.0) * zoom + 6.0))
-            .px(px(4.0))
-            .py(px(2.0))
+            .px(px(SPACE_4))
+            .py(px(SPACE_2))
             .bg(gpui::white())
             .text_color(gpui::rgb(0x0a0a0a))
             .text_size(px(size * zoom))
@@ -713,10 +715,10 @@ impl Workspace {
                 previous = Some(group);
                 rows.push(
                     div()
-                        .px(px(8.0))
-                        .pt(px(6.0))
-                        .pb(px(2.0))
-                        .text_size(px(11.0))
+                        .px(px(SPACE_8))
+                        .pt(px(SPACE_6))
+                        .pb(px(SPACE_2))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
                         .text_color(tokens.text_muted)
                         .child(titles.get(group).copied().unwrap_or_default())
                         .into_any_element(),

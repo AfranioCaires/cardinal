@@ -3,6 +3,7 @@
 //! slide alone. Both draw the one [`super::Show`] of the workspace, so a step taken in either moves both; B blanks
 //! the audience's screen and the laser draws a dot there where the pointer is over the presenter's slide.
 
+use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -361,7 +362,7 @@ impl Workspace {
             .max(0.05);
         let now_slide = self
             .render_slide_view(now_view, scale, Mode::Presenter, &tokens, cx)
-            .rounded(px(4.0));
+            .rounded(ui::radius(ui::Component::Chip));
         let now_slide = div()
             .id("presenter-slide")
             .relative()
@@ -385,22 +386,22 @@ impl Workspace {
             .map(|view| {
                 let scale = SIDE_W / view.width;
                 self.render_slide_view(view, scale, Mode::Presenter, &tokens, cx)
-                    .rounded(px(4.0))
+                    .rounded(ui::radius(ui::Component::Chip))
             });
 
         let label = |text: SharedString| {
             div()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(text)
         };
         let chip = |text: String| {
             div()
-                .px(px(6.0))
-                .rounded(px(3.0))
+                .px(px(SPACE_6))
+                .rounded(ui::radius(ui::Component::Chip))
                 .bg(tokens.raised)
                 .font_family(MONO_FONT)
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(text))
         };
@@ -408,10 +409,10 @@ impl Workspace {
         let header = div()
             .h(px(48.0))
             .flex_none()
-            .px(px(16.0))
+            .px(px(SPACE_16))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(label(tr!("slides.presenter.title").into()))
@@ -437,7 +438,7 @@ impl Workspace {
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
                 div()
                     .flex()
@@ -461,7 +462,7 @@ impl Workspace {
                     .debug_selector(|| "presenter-steps".into())
                     .flex()
                     .items_center()
-                    .gap(px(12.0))
+                    .gap(px(SPACE_12))
                     .child(label(tr!("slides.presenter.steps").into()))
                     .child(div().flex_1().child(ui::segmented(
                         &tokens,
@@ -477,14 +478,18 @@ impl Workspace {
                     .child(chip(format!("{} / {count}", cue.step + 1))),
             );
         }
-        now_column = now_column.child(div().flex().gap(px(4.0)).pt(px(4.0)).children(
+        now_column = now_column.child(div().flex().gap(px(SPACE_4)).pt(px(SPACE_4)).children(
             (0..total).map(|i| {
                 let color = match i.cmp(&cue.slide) {
                     std::cmp::Ordering::Less => tokens.text,
                     std::cmp::Ordering::Equal => tokens.accent,
                     std::cmp::Ordering::Greater => tokens.hairline,
                 };
-                div().flex_1().h(px(3.0)).rounded(px(1.5)).bg(color)
+                div()
+                    .flex_1()
+                    .h(px(3.0))
+                    .rounded(ui::radius(ui::Component::Chip))
+                    .bg(color)
             }),
         ));
 
@@ -495,19 +500,19 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(label(tr!("slides.presenter.elapsed").into()))
             .child(
                 div()
                     .debug_selector(|| "presenter-elapsed".into())
                     .font_family(MONO_FONT)
-                    .text_size(px(40.0))
-                    .line_height(px(44.0))
+                    .text_size(ui::text_size(ui::TextRole::Display))
+                    .line_height(ui::line_height(ui::TextRole::Display))
                     .child(SharedString::from(navigate::clock(elapsed))),
             )
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(tr!(
                         "slides.presenter.of_now",
@@ -518,7 +523,7 @@ impl Workspace {
             .when(planned > 0, |side| {
                 side.child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(if behind {
                             tokens.warning
                         } else {
@@ -537,8 +542,8 @@ impl Workspace {
             .children(next.zip(next_title).map(|(next, title)| {
                 div()
                     .flex()
-                    .gap(px(6.0))
-                    .text_size(px(12.5))
+                    .gap(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(
                         div()
                             .font_family(MONO_FONT)
@@ -550,7 +555,7 @@ impl Workspace {
             .when(next.is_none(), |side| {
                 side.child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(tr!("slides.presenter.last")),
                 )
@@ -561,7 +566,7 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(
                 div()
                     .flex()
@@ -601,10 +606,10 @@ impl Workspace {
         let footer = div()
             .h(px(56.0))
             .flex_none()
-            .px(px(16.0))
+            .px(px(SPACE_16))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -668,11 +673,11 @@ impl Workspace {
                     div()
                         .flex_1()
                         .min_h(px(0.0))
-                        .p(px(24.0))
+                        .p(px(SPACE_24))
                         .flex()
                         .flex_col()
-                        .gap(px(20.0))
-                        .child(div().flex().gap(px(24.0)).child(now_column).child(side))
+                        .gap(px(SPACE_20))
+                        .child(div().flex().gap(px(SPACE_24)).child(now_column).child(side))
                         .child(notes_box),
                 )
                 .child(footer)

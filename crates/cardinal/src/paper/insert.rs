@@ -1,5 +1,6 @@
 //! The Insert menu of the toolbar and the list of the project's diagrams it opens, drawn over the pages.
 
+use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use std::time::Instant;
 
 use cardinal_core::paper::{edit, BlockId, BlockKind};
@@ -10,8 +11,6 @@ use gpui::{
     FontWeight, MouseButton, Pixels, Point, SharedString, Stateful, Styled,
 };
 use gpui_component::button::Button;
-use gpui_component::input::Input;
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use super::editor::SlashItem;
@@ -48,10 +47,10 @@ pub(crate) fn menu_row(
     let label: SharedString = label.into();
     ui::plain_button(id)
         .w_full()
-        .h(px(28.0))
-        .pl(px(6.0))
-        .pr(px(8.0))
-        .rounded(px(6.0))
+        .h(ui::height(ui::Control::Button))
+        .pl(px(SPACE_6))
+        .pr(px(SPACE_8))
+        .rounded(ui::radius(ui::Component::ListRow))
         .accessibility_label(label.clone())
         .when(on, |row| row.bg(tokens.selected))
         .child(
@@ -59,9 +58,9 @@ pub(crate) fn menu_row(
                 .w_full()
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .gap(px(SPACE_8))
                 .whitespace_nowrap()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(tokens.text)
                 .child(ui::icon_sized(icon, tokens.text_muted, ui::IconSize::Panel))
@@ -75,34 +74,34 @@ pub(crate) fn menu_panel(tokens: &Tokens, id: &'static str, width: f32) -> State
     div()
         .id(id)
         .w(px(width))
-        .p(px(6.0))
-        .rounded(px(12.0))
+        .p(px(SPACE_6))
+        .rounded(ui::radius(ui::Component::Menu))
         .bg(tokens.raised)
         .border_1()
         .border_color(tokens.hairline)
-        .shadow_md()
+        .shadow(ui::shadow(tokens, ui::Elevation::Floating))
         .text_color(tokens.text)
         .occlude()
         .flex()
         .flex_col()
-        .gap(px(2.0))
+        .gap(px(SPACE_2))
 }
 
 /// A key cap such as "Enter", drawn at the end of a menu row.
 pub(crate) fn key_cap(tokens: &Tokens, keys: &str) -> impl IntoElement {
     div()
-        .h(px(20.0))
+        .h(ui::height(ui::Control::Chip))
         .min_w(px(20.0))
-        .px(px(6.0))
+        .px(px(SPACE_6))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.recessed)
         .border_1()
         .border_color(tokens.hairline_strong)
         .font_family(MONO_FONT)
-        .text_size(px(11.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .text_color(tokens.text_muted)
         .child(SharedString::from(keys.to_string()))
 }
@@ -111,14 +110,14 @@ pub(crate) fn key_cap(tokens: &Tokens, keys: &str) -> impl IntoElement {
 pub(crate) fn chip(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
         .h(px(18.0))
-        .px(px(5.0))
+        .px(px(SPACE_4))
         .flex()
         .flex_none()
         .items_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.recessed)
         .font_family(MONO_FONT)
-        .text_size(px(10.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .text_color(tokens.text_muted)
         .child(text.into())
 }
@@ -228,7 +227,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.paper.insert.as_ref()?;
-        let mut row = div().flex().items_start().gap(px(4.0));
+        let mut row = div().flex().items_start().gap(px(SPACE_4));
         if menu.items {
             row = row.child(self.render_insert_items(tokens, menu.picker, cx));
         }
@@ -273,14 +272,20 @@ impl Workspace {
         let mut panel = menu_panel(tokens, "paper-insert-menu", 224.0);
         for (index, (title, items)) in groups.into_iter().zip(SlashItem::GROUPS).enumerate() {
             if index > 0 {
-                panel = panel.child(div().h(px(1.0)).mx(px(2.0)).my(px(3.0)).bg(tokens.hairline));
+                panel = panel.child(
+                    div()
+                        .h(px(1.0))
+                        .mx(px(SPACE_2))
+                        .my(px(SPACE_2))
+                        .bg(tokens.hairline),
+                );
             }
             panel = panel.child(
                 div()
-                    .px(px(8.0))
-                    .pt(px(6.0))
-                    .pb(px(2.0))
-                    .text_size(px(11.0))
+                    .px(px(SPACE_8))
+                    .pt(px(SPACE_6))
+                    .pb(px(SPACE_2))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color(tokens.text_muted)
                     .child(title),
             );
@@ -353,9 +358,8 @@ impl Workspace {
             .cloned()
             .or_else(|| models.first().map(|(id, _, _)| id.clone()));
         let mut panel = menu_panel(tokens, "paper-diagram-picker", 340.0).child(
-            div().m(px(2.0)).mb(px(4.0)).child(
-                Input::new(&self.paper.picker_search)
-                    .small()
+            div().m(px(SPACE_2)).mb(px(SPACE_4)).child(
+                ui::input(&self.paper.picker_search)
                     .prefix(crate::ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
@@ -371,9 +375,9 @@ impl Workspace {
             panel = panel.child(
                 ui::plain_button(("paper-picker-row", index))
                     .w_full()
-                    .h(px(28.0))
-                    .px(px(6.0))
-                    .rounded(px(6.0))
+                    .h(ui::height(ui::Control::Button))
+                    .px(px(SPACE_6))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .accessibility_label(SharedString::from(name.clone()))
                     .when(on, |row| row.bg(tokens.selected))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -392,8 +396,8 @@ impl Workspace {
                             .w_full()
                             .flex()
                             .items_center()
-                            .gap(px(8.0))
-                            .text_size(px(12.5))
+                            .gap(px(SPACE_8))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .font_weight(FontWeight::NORMAL)
                             .child(
                                 chip(tokens, (crate::kinds::ui(*kind).chip)())
@@ -410,7 +414,7 @@ impl Workspace {
                             .children(used.map(|used| {
                                 div()
                                     .flex_none()
-                                    .text_size(px(11.5))
+                                    .text_size(ui::text_size(ui::TextRole::Label))
                                     .text_color(tokens.text_muted)
                                     .child(SharedString::from(used))
                             })),
@@ -422,17 +426,23 @@ impl Workspace {
             let lines = diagram.elements.iter().filter(|e| e.kind.is_line()).count();
             let shapes = diagram.elements.len() - lines;
             panel = panel
-                .child(div().h(px(1.0)).mx(px(2.0)).my(px(3.0)).bg(tokens.hairline))
                 .child(
                     div()
-                        .px(px(6.0))
-                        .pt(px(6.0))
-                        .pb(px(2.0))
+                        .h(px(1.0))
+                        .mx(px(SPACE_2))
+                        .my(px(SPACE_2))
+                        .bg(tokens.hairline),
+                )
+                .child(
+                    div()
+                        .px(px(SPACE_6))
+                        .pt(px(SPACE_6))
+                        .pb(px(SPACE_2))
                         .child(
                             div()
                                 .h(px(96.0))
-                                .p(px(8.0))
-                                .rounded(px(6.0))
+                                .p(px(SPACE_8))
+                                .rounded(ui::radius(ui::Component::ListRow))
                                 .bg(tokens.sheet)
                                 .border_1()
                                 .border_color(tokens.hairline)
@@ -441,8 +451,8 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .mt(px(6.0))
-                                .text_size(px(12.0))
+                                .mt(px(SPACE_6))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(tr!(
                                     "start.peek.counts",
