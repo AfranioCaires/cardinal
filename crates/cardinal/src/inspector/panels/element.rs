@@ -5,6 +5,7 @@
 //! attributes, and lines and text boxes have no data dictionary.
 
 use super::*;
+use crate::theme::tokens::SPACE_10;
 use cardinal_i18n::tr;
 
 use cardinal_core::{Diagram, Element, ElementKind};
@@ -120,7 +121,7 @@ impl Workspace {
             );
             out.push(
                 div()
-                    .pt(px(10.0))
+                    .pt(px(SPACE_10))
                     .child(row(
                         tokens,
                         tr!("inspector.notes"),

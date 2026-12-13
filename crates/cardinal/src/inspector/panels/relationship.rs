@@ -2,6 +2,7 @@
 //! unions, lines and the list of what an element is linked to.
 
 use super::*;
+use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 
 use cardinal_core::uml::Relation;
@@ -159,7 +160,7 @@ impl Workspace {
                     None => tr!("inspector.link_generic").to_string(),
                 },
             )
-            .pt(px(2.0))
+            .pt(px(SPACE_2))
             .into_any_element(),
         );
         out
@@ -253,7 +254,7 @@ impl Workspace {
         ]);
         out.extend(connector);
         out.extend([div()
-            .pt(px(6.0))
+            .pt(px(SPACE_6))
             .child(
                 ui::button(
                     tokens,
@@ -267,7 +268,7 @@ impl Workspace {
         if line.points.len() > 2 {
             out.push(
                 div()
-                    .pt(px(6.0))
+                    .pt(px(SPACE_6))
                     .child(
                         ui::button(
                             tokens,
@@ -302,7 +303,7 @@ impl Workspace {
                     tokens,
                     format!("{} → {}", name(Some(tid)), name(constraint.references)),
                 )
-                .pb(px(8.0))
+                .pb(px(SPACE_8))
                 .into_any_element(),
             );
             out.push(row(
@@ -342,13 +343,13 @@ impl Workspace {
                 out.push(
                     ui::plain_button(SharedString::from(format!("rel-{i}")))
                         .h(px(26.0))
-                        .px(px(6.0))
+                        .px(px(SPACE_6))
                         .mx(px(-6.0))
-                        .rounded(px(4.0))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .flex()
                         .items_center()
                         .justify_between()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .when(on, |s| s.text_color(tokens.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_one(relation.label(), cx, |diagram, id| {
@@ -381,7 +382,7 @@ impl Workspace {
                 self.mono_input(Key::EndB, tr!("inspector.end_b")),
             ));
         }
-        out.push(div().pt(px(8.0)).into_any_element());
+        out.push(div().pt(px(SPACE_8)).into_any_element());
         out
     }
 
@@ -415,12 +416,12 @@ impl Workspace {
             out.push(
                 ui::plain_button(SharedString::from(format!("link-{i}")))
                     .h(px(26.0))
-                    .px(px(6.0))
+                    .px(px(SPACE_6))
                     .mx(px(-6.0))
-                    .rounded(px(4.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {
                             doc.select(vec![element_id]);

@@ -1,6 +1,7 @@
 //! Inspector content when nothing is selected, and the alignment tools shown for a multi-selection.
 
 use super::*;
+use crate::theme::tokens::{SPACE_12, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 
 use cardinal_core::DiagramKind;
@@ -50,12 +51,12 @@ impl Workspace {
             .when(picked < a.needs(), |b| b.opacity(0.45))
             .on_click(cx.listener(move |this, _, _, cx| this.arrange(a, cx)))
         };
-        let mut col = div().flex().flex_col().gap(px(6.0)).pt(px(14.0));
+        let mut col = div().flex().flex_col().gap(px(SPACE_6)).pt(px(SPACE_12));
         for (title, items) in groups {
             if !title.is_empty() {
                 col = col.child(muted(tokens, title));
             }
-            let mut row = div().flex().gap(px(6.0));
+            let mut row = div().flex().gap(px(SPACE_6));
             for (arrange, label) in items {
                 row = row.child(btn(arrange, label, cx));
             }
@@ -63,13 +64,13 @@ impl Workspace {
         }
         col.child(
             div()
-                .pt(px(8.0))
+                .pt(px(SPACE_8))
                 .child(muted(tokens, tr!("inspector.distribute"))),
         )
         .child(
             div()
                 .flex()
-                .gap(px(6.0))
+                .gap(px(SPACE_6))
                 .child(btn(Arrange::SpreadX, tr!("inspector.horizontal"), cx))
                 .child(btn(Arrange::SpreadY, tr!("inspector.vertical"), cx)),
         )
@@ -167,8 +168,8 @@ impl Workspace {
             for w in import_origin.warnings.iter().take(8) {
                 out.push(
                     div()
-                        .pt(px(6.0))
-                        .text_size(px(12.0))
+                        .pt(px(SPACE_6))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.warning)
                         .child(SharedString::from(w.clone()))
                         .into_any_element(),
@@ -183,7 +184,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(SharedString::from(label))
                     .child(
                         div()

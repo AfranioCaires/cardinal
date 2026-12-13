@@ -7,6 +7,7 @@
 
 use super::apply::*;
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_6};
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 use gpui_component::scroll::ScrollableElement as _;
@@ -18,7 +19,7 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::form::field;
-use gpui_component::input::{Input, Textarea};
+use gpui_component::input::Textarea;
 use gpui_component::{Icon, Sizable};
 
 use crate::theme::{Tokens, MONO_FONT};
@@ -89,10 +90,10 @@ pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElem
     let caption = SharedString::from(label.to_string());
     let color = tokens.text_muted;
     field()
-        .pb(px(10.0))
+        .pb(px(SPACE_10))
         .label_fn(move |_, _| {
             div()
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(color)
                 .child(caption.clone())
@@ -104,7 +105,7 @@ pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElem
 /// A paragraph of secondary text.
 pub(super) fn muted(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(12.0))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .text_color(tokens.text_muted)
         .child(text.into())
 }
@@ -121,17 +122,13 @@ pub(super) fn display_name(element: &Element) -> String {
 impl Workspace {
     /// A compact single-line box bound to `key`; `label` is the name a screen reader announces.
     pub(crate) fn input(&self, key: Key, label: impl Into<SharedString>) -> impl IntoElement {
-        Input::new(&self.inspector.inputs[&key])
-            .small()
-            .aria_label(label)
+        ui::input(&self.inspector.inputs[&key]).aria_label(label)
     }
 
     /// Like [`Workspace::input`] in the monospace font, for SQL types and constraints. Boxes that have suggestions
     /// show them under the box while the user types.
     pub(crate) fn mono_input(&self, key: Key, label: impl Into<SharedString>) -> impl IntoElement {
-        let input = Input::new(&self.inspector.inputs[&key])
-            .small()
-            .aria_label(label);
+        let input = ui::input(&self.inspector.inputs[&key]).aria_label(label);
         let input = match self.inspector.lists.get(&key) {
             Some(list) => input.list(list),
             None => input,
@@ -195,7 +192,7 @@ impl Workspace {
             Button::new("inspector-back")
                 .ghost()
                 .small()
-                .h(px(24.0))
+                .h(ui::height(ui::Control::Button))
                 .max_w_full()
                 .ml(px(-6.0))
                 .text_color(tokens.text_muted)
@@ -217,15 +214,15 @@ impl Workspace {
         let body = div()
             .flex()
             .flex_col()
-            .px(px(14.0))
-            .pb(px(16.0))
-            .pt(px(10.0))
+            .px(px(SPACE_12))
+            .pb(px(SPACE_16))
+            .pt(px(SPACE_10))
             .children(crumb)
             .child(
                 div()
-                    .pt(px(2.0))
-                    .pb(px(10.0))
-                    .text_size(px(12.5))
+                    .pt(px(SPACE_2))
+                    .pb(px(SPACE_10))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(title)),
             );
@@ -243,10 +240,10 @@ impl Workspace {
                 .child(self.arrange_buttons(tokens, sel.len(), cx))
                 .child(
                     div()
-                        .pt(px(12.0))
+                        .pt(px(SPACE_12))
                         .flex()
                         .flex_wrap()
-                        .gap(px(6.0))
+                        .gap(px(SPACE_6))
                         .child(
                             ui::button(tokens, "sel-group", tr!("inspector.group"), Kind::Quiet)
                                 .on_click(cx.listener(|this, _, _, cx| this.group_selection(cx))),

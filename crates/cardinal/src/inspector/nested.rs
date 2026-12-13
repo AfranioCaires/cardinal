@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::edit::{self, DOCUMENT_TYPES};
 use cardinal_core::{ElementId, ElementKind, Field};
 use cardinal_i18n::tr;
@@ -21,14 +22,14 @@ impl Workspace {
         let types = DOCUMENT_TYPES.into_iter().map(|ty| {
             let on = field.data_type == ty;
             ui::plain_button(SharedString::from(format!("f-type-{ty}")))
-                .px(px(6.0))
-                .py(px(2.0))
-                .rounded(px(4.0))
+                .px(px(SPACE_6))
+                .py(px(SPACE_2))
+                .rounded(ui::radius(ui::Component::Chip))
                 .border_1()
                 .border_color([tokens.hairline_strong, tokens.accent][on as usize])
                 .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .font_family(MONO_FONT)
-                .text_size(px(11.0))
+                .text_size(ui::text_size(ui::TextRole::Chip))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_doc(tr!("sql_panel.edit_set_type"), cx, |diagram| {
                         if let Some(ElementKind::Table(tb)) =
@@ -45,15 +46,15 @@ impl Workspace {
         let nests = edit::nests(&field.data_type);
         let small = |id: &'static str, label: &'static str, enabled: bool| {
             ui::button_if(tokens, id, label, Kind::Quiet, enabled)
-                .h(px(24.0))
-                .px(px(8.0))
-                .text_size(px(11.5))
+                .h(ui::height(ui::Control::Button))
+                .px(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Label))
         };
         let nesting = div()
             .flex()
             .flex_wrap()
-            .gap(px(4.0))
-            .pt(px(6.0))
+            .gap(px(SPACE_4))
+            .pt(px(SPACE_6))
             .child(
                 small(
                     "f-outdent",
@@ -95,8 +96,8 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .pb(px(10.0))
-            .child(div().flex().flex_wrap().gap(px(4.0)).children(types))
+            .pb(px(SPACE_10))
+            .child(div().flex().flex_wrap().gap(px(SPACE_4)).children(types))
             .child(nesting)
             .into_any_element()
     }

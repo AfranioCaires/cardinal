@@ -1,6 +1,7 @@
 //! Inspector sections for conceptual attributes and for the attribute list of their owner.
 
 use super::*;
+use crate::theme::tokens::{SPACE_4, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 
 use cardinal_core::{Diagram, Element, ElementId, ElementKind};
@@ -68,8 +69,8 @@ impl Workspace {
             out.push(
                 div()
                     .flex()
-                    .gap(px(8.0))
-                    .pt(px(6.0))
+                    .gap(px(SPACE_8))
+                    .pt(px(SPACE_6))
                     .child(div().flex_1().child(row(
                         tokens,
                         tr!("inspector.minimum"),
@@ -85,7 +86,7 @@ impl Workspace {
         }
         out.push(
             div()
-                .pt(px(6.0))
+                .pt(px(SPACE_6))
                 .child(row(
                     tokens,
                     tr!("inspector.domain_type"),
@@ -161,7 +162,7 @@ impl Workspace {
                 }),
             ),
             div()
-                .pt(px(6.0))
+                .pt(px(SPACE_6))
                 .child(row(
                     tokens,
                     tr!("inspector.default_value"),
@@ -240,7 +241,7 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .text_color(muted_c)
                 .child("×")
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -252,13 +253,13 @@ impl Workspace {
                 div()
                     .id(SharedString::from(format!("attr-row-{i}")))
                     .h(px(24.0))
-                    .px(px(4.0))
+                    .px(px(SPACE_4))
                     .mx(px(-4.0))
-                    .rounded(px(4.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
-                    .text_size(px(12.5))
+                    .gap(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .hover(move |s| s.bg(hov))
                     .child(dot)
                     .child(label)
@@ -268,7 +269,7 @@ impl Workspace {
         }
         out.push(
             div()
-                .pt(px(6.0))
+                .pt(px(SPACE_6))
                 .child(self.input(Key::NewAttr, tr!("inspector.ph.new_attr")))
                 .into_any_element(),
         );

@@ -5,6 +5,7 @@
 //! field shows `PK`.
 
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 
 use cardinal_core::{edit, ElementId};
@@ -46,7 +47,7 @@ impl Workspace {
                 .child(
                     div()
                         .flex()
-                        .gap(px(4.0))
+                        .gap(px(SPACE_4))
                         .when(!document, |d| {
                             d.child(
                                 ui::button(
@@ -78,7 +79,7 @@ impl Workspace {
         let mut list = div()
             .flex()
             .flex_col()
-            .rounded(px(6.0))
+            .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(tokens.hairline)
             .bg(tokens.raised)
@@ -86,8 +87,8 @@ impl Workspace {
         if tb.fields.is_empty() {
             list = list.child(
                 div()
-                    .p(px(10.0))
-                    .text_size(px(12.0))
+                    .p(px(SPACE_10))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(tr!("inspector.no_fields")),
             );
@@ -106,12 +107,12 @@ impl Workspace {
                     .selected(sel)
                     .accessibility_label(SharedString::from(format!("{name}, {}", field.data_type)))
                     .w_full()
-                    .h(px(28.0))
+                    .h(ui::height(ui::Control::Button))
                     .rounded(px(0.0))
-                    .pr(px(8.0))
+                    .pr(px(SPACE_8))
                     .pl(px(8.0 + field.depth as f32 * 12.0))
-                    .gap(px(8.0))
-                    .text_size(px(12.5))
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
                     .when(sel, |d| d.bg(tokens.accent_wash))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -130,7 +131,7 @@ impl Workspace {
                             .w(px(34.0))
                             .flex_none()
                             .font_family(MONO_FONT)
-                            .text_size(px(10.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(if field.primary_key {
                                 tokens.accent_text
                             } else {
@@ -154,7 +155,7 @@ impl Workspace {
                             .max_w(px(110.0))
                             .truncate()
                             .font_family(MONO_FONT)
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(field.data_type.clone())),
                     ),
@@ -168,11 +169,11 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
-                    .pb(px(10.0))
+                    .gap(px(SPACE_4))
+                    .pb(px(SPACE_10))
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(ui::text_size(ui::TextRole::Label))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(label.to_string())),
                     )
@@ -237,8 +238,8 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(6.0))
-                    .pt(px(8.0))
+                    .gap(px(SPACE_6))
+                    .pt(px(SPACE_8))
                     .child(
                         ui::button_if(tokens, "f-up", tr!("inspector.move_up"), Kind::Quiet, i > 0)
                             .when(i > 0, |d| {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6};
 use cardinal_i18n::tr;
 
 use cardinal_core::Element;
@@ -19,7 +20,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let id = element.id;
-        let mut field = div().flex().gap(px(6.0)).items_center().child(
+        let mut field = div().flex().gap(px(SPACE_6)).items_center().child(
             div()
                 .flex_1()
                 .child(self.input(Key::Link, tr!("inspector.link"))),
@@ -31,7 +32,7 @@ impl Workspace {
             );
         }
         let mut out = vec![div()
-            .pt(px(10.0))
+            .pt(px(SPACE_10))
             .child(row(tokens, tr!("inspector.link"), field))
             .into_any_element()];
         let others: Vec<_> = doc
@@ -42,7 +43,7 @@ impl Workspace {
         if others.is_empty() {
             return out;
         }
-        let mut chips = div().flex().flex_wrap().gap(px(4.0)).pb(px(6.0));
+        let mut chips = div().flex().flex_wrap().gap(px(SPACE_4)).pb(px(SPACE_6));
         for (i, (model, _, name)) in others.into_iter().enumerate() {
             chips = chips.child(
                 ui::button(
@@ -56,7 +57,7 @@ impl Workspace {
         }
         out.push(
             muted(tokens, tr!("inspector.link_to_diagram"))
-                .pb(px(4.0))
+                .pb(px(SPACE_4))
                 .into_any_element(),
         );
         out.push(chips.into_any_element());

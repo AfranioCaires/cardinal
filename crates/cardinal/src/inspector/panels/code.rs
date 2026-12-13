@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::tokens::SPACE_6;
 use cardinal_i18n::tr;
 
 use cardinal_core::extra::{code_numbers, is_code, set_code_numbers};
@@ -66,7 +67,7 @@ impl Workspace {
                 self.input(Key::CodeLang, tr!("inspector.code_language")),
             ),
             numbers,
-            div().pt(px(6.0)).child(copy).into_any_element(),
+            div().pt(px(SPACE_6)).child(copy).into_any_element(),
         ]
     }
 }

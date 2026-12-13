@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_4, SPACE_6};
 use cardinal_i18n::tr;
 
 use cardinal_core::shapes::Sticky;
@@ -33,9 +34,14 @@ impl Workspace {
                 |button| {
                     button
                         .selected(on)
-                        .child(div().size(px(10.0)).rounded(px(2.0)).bg(gpui::rgb(
-                            (fill.0 as u32) << 16 | (fill.1 as u32) << 8 | fill.2 as u32,
-                        )))
+                        .child(
+                            div()
+                                .size(px(10.0))
+                                .rounded(ui::radius(ui::Component::Chip))
+                                .bg(gpui::rgb(
+                                    (fill.0 as u32) << 16 | (fill.1 as u32) << 8 | fill.2 as u32,
+                                )),
+                        )
                         .child(label)
                 },
             )
@@ -52,8 +58,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(4.0))
-                .pb(px(6.0))
+                .gap(px(SPACE_4))
+                .pb(px(SPACE_6))
                 .children(chips)
                 .into_any_element(),
         ]

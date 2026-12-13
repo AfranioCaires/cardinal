@@ -1,3 +1,4 @@
+use crate::theme::tokens::SPACE_2;
 use cardinal_core::{Color, Style};
 use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
 use gpui_component::button::{Button, ButtonVariants};
@@ -160,7 +161,7 @@ pub(crate) fn swatch(
     Button::new(id)
         .ghost()
         .accessibility_label(SharedString::from(name))
-        .p(px(2.0))
+        .p(px(SPACE_2))
         .h_auto()
         .rounded(px(radius + 2.0))
         .border_1()

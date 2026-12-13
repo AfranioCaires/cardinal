@@ -1,4 +1,6 @@
 use super::*;
+use crate::theme::tokens::{SPACE_4, SPACE_6};
+use crate::ui;
 use cardinal_i18n::tr;
 
 use cardinal_core::extra::UI_ICON;
@@ -55,14 +57,14 @@ impl Workspace {
         let chips = UI_ICONS.into_iter().map(|name| {
             let on = name == current;
             ui::plain_button(SharedString::from(format!("ui-icon-{name}")))
-                .px(px(7.0))
+                .px(px(SPACE_6))
                 .h(px(22.0))
                 .flex()
                 .items_center()
-                .rounded(px(4.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .border_1()
                 .border_color([tokens.hairline_strong, tokens.accent][on as usize])
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color([tokens.text_muted, tokens.accent_text][on as usize])
                 .child(icon_label(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -78,8 +80,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(4.0))
-                .pb(px(6.0))
+                .gap(px(SPACE_4))
+                .pb(px(SPACE_6))
                 .children(chips)
                 .into_any_element(),
         ]

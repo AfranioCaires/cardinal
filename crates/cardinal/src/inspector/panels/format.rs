@@ -1,4 +1,6 @@
 use super::*;
+use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::ui;
 use cardinal_i18n::tr;
 
 use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled};
@@ -18,13 +20,13 @@ fn line(
     div()
         .flex()
         .items_center()
-        .gap(px(2.0))
-        .pb(px(8.0))
+        .gap(px(SPACE_2))
+        .pb(px(SPACE_8))
         .child(
             div()
                 .w(px(62.0))
                 .flex_none()
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(caption.to_string())),
         )
@@ -56,8 +58,8 @@ impl Workspace {
             )
             .child(
                 div()
-                    .pt(px(6.0))
-                    .text_size(px(11.0))
+                    .pt(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color([tokens.text_faint, tokens.accent_text][look.stretch as usize])
                     .child(scope),
             );

@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::tokens::SPACE_6;
 use cardinal_i18n::tr;
 
 use cardinal_core::extra::CIDR;
@@ -45,7 +46,7 @@ impl Workspace {
                     AddressProblem::Unreadable => tr!("inspector.ip_unreadable"),
                     AddressProblem::OutsideZone => tr!("inspector.ip_outside"),
                 });
-                out.extend(warning.map(|w| muted(tokens, w).pb(px(6.0)).into_any_element()));
+                out.extend(warning.map(|w| muted(tokens, w).pb(px(SPACE_6)).into_any_element()));
             }
             Some(Glyph::Zone) => {
                 out.push(row(
@@ -57,7 +58,7 @@ impl Workspace {
                 if !cidr.is_empty() && parse_cidr(cidr).is_none() {
                     out.push(
                         muted(tokens, tr!("inspector.cidr_unreadable"))
-                            .pb(px(6.0))
+                            .pb(px(SPACE_6))
                             .into_any_element(),
                     );
                 }

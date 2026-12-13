@@ -1,4 +1,6 @@
 use super::*;
+use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui;
 use cardinal_i18n::tr;
 
 use cardinal_core::edit::{
@@ -27,13 +29,13 @@ impl Render for EntryDrag {
     fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
         let tokens = self.tokens;
         div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded(px(4.0))
+            .px(px(SPACE_8))
+            .py(px(SPACE_4))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline_strong)
-            .text_size(px(12.0))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .text_color(tokens.text)
             .child(self.text.clone())
     }
@@ -159,12 +161,12 @@ impl Workspace {
             )
         });
         let mut out = vec![
-            div().pb(px(8.0)).child(refresh).into_any_element(),
+            div().pb(px(SPACE_8)).child(refresh).into_any_element(),
             self.legend_entries(tokens, element, cx),
             row(tokens, tr!("inspector.legend_layout"), layout),
             anchor,
         ];
-        out.extend(corners.map(|corners| div().pb(px(8.0)).child(corners).into_any_element()));
+        out.extend(corners.map(|corners| div().pb(px(SPACE_8)).child(corners).into_any_element()));
         out
     }
 
@@ -190,7 +192,7 @@ impl Workspace {
         let mut list = div()
             .flex()
             .flex_col()
-            .rounded(px(6.0))
+            .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(tokens.hairline)
             .bg(tokens.raised)
@@ -208,18 +210,18 @@ impl Workspace {
             let swatch_face = match (item.shape, item.color) {
                 (Some(shape), color) => div()
                     .font_family(MONO_FONT)
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .text_color(color.map_or(tokens.text, rgba))
                     .child(shape_glyph(shape)),
                 (None, Some(color)) if item.sample.is_none() => div()
                     .size(px(12.0))
-                    .rounded(px(3.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .bg(rgba(color))
                     .border_1()
                     .border_color(tokens.hairline_strong),
                 _ => div()
                     .font_family(MONO_FONT)
-                    .text_size(px(11.0))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color(tokens.text)
                     .child(SharedString::from(sample.unwrap_or_default())),
             };
@@ -228,9 +230,9 @@ impl Workspace {
                     .id(("legend-entry", i))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
-                    .h(px(28.0))
-                    .px(px(6.0))
+                    .gap(px(SPACE_6))
+                    .h(ui::height(ui::Control::Button))
+                    .px(px(SPACE_6))
                     .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
                     .when(on, |d| d.bg(tokens.accent_wash))
                     .drag_over::<EntryDrag>(move |style, _, _, _| style.bg(hover))
@@ -245,7 +247,7 @@ impl Workspace {
                             .cursor_grab()
                             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
                             .font_family(MONO_FONT)
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_faint)
                             .child("⋮⋮"),
                     )
@@ -262,9 +264,9 @@ impl Workspace {
                             .ghost()
                             .w_full()
                             .flex_1()
-                            .h(px(26.0))
+                            .h(ui::height(ui::Control::Button))
                             .justify_start()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .label(text)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(doc) = this.doc_mut() {
@@ -297,7 +299,7 @@ impl Workspace {
                 LegendSwatch::Color,
             ),
         ];
-        let mut add_row = div().flex().flex_wrap().gap(px(4.0)).py(px(8.0));
+        let mut add_row = div().flex().flex_wrap().gap(px(SPACE_4)).py(px(SPACE_8));
         for (button, label, swatch) in adds {
             let button = ui::button(tokens, button, label, ui::Kind::Quiet);
             add_row = add_row.child(button.on_click(cx.listener(move |this, _, window, cx| {
@@ -307,7 +309,7 @@ impl Workspace {
         let mut column = div()
             .flex()
             .flex_col()
-            .pb(px(8.0))
+            .pb(px(SPACE_8))
             .child(ui::section_label(
                 tokens,
                 &tr!("inspector.legend_entries", n = items.len()),
@@ -337,7 +339,7 @@ impl Workspace {
         let mut editor = div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(self.input(Key::FieldName, tr!("inspector.name")));
         if let Some(sample) = item.sample {
             let toggles = [
@@ -413,7 +415,7 @@ impl Workspace {
             ));
         }
         if item.sample.is_none() {
-            let mut palette = div().flex().flex_wrap().gap(px(2.0));
+            let mut palette = div().flex().flex_wrap().gap(px(SPACE_2));
             let none: Option<Color> = None;
             for (n, choice) in std::iter::once(none)
                 .chain(Slot::Fill.palette().iter().copied().map(Some))
@@ -444,8 +446,8 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(6.0))
-                    .pt(px(4.0))
+                    .gap(px(SPACE_6))
+                    .pt(px(SPACE_4))
                     .child(
                         ui::button_if(
                             tokens,
