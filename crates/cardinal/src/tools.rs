@@ -167,6 +167,14 @@ impl Tool {
         }
     }
 
+    /// The key of the tool's glyph in the table of [`crate::assets::optics`].
+    pub fn optics_key(self) -> String {
+        match self.shape() {
+            Some(shape) => format!("tools/shape/{}", shape.id),
+            None => format!("tools/{self:?}").to_lowercase(),
+        }
+    }
+
     /// Localized tool name.
     pub fn label(self) -> &'static str {
         match self {
@@ -235,47 +243,46 @@ impl Tool {
     }
 }
 
-/// Paints the tool's icon with `color` on an 18x18 design grid scaled to fit and centered in `bounds`.
-///
-/// Shapes are drawn as 1.5 pixel strokes, with fills for the cursor and the filled dots. `Shape` tools
-/// reuse the glyph of the shape itself.
-pub fn paint_glyph(
-    tool: Tool,
-    bounds: Bounds<Pixels>,
-    color: Rgba,
-    window: &mut Window,
-    _cx: &mut App,
-) {
-    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let scale = w.min(h) / 18.0;
-    let x0 = f32::from(bounds.origin.x) + (w - 18.0 * scale) / 2.0;
-    let y0 = f32::from(bounds.origin.y) + (h - 18.0 * scale) / 2.0;
-    let at = |x: f32, y: f32| point(px(x0 + x * scale), px(y0 + y * scale));
-    let stroke = |pts: &[(f32, f32)], closed: bool, window: &mut Window| {
-        let mut pb = PathBuilder::stroke(px(1.5));
-        pb.move_to(at(pts[0].0, pts[0].1));
-        for corner in &pts[1..] {
-            pb.line_to(at(corner.0, corner.1));
-        }
-        if closed {
-            pb.close();
-        }
-        if let Ok(path) = pb.build() {
-            window.paint_path(path, color);
-        }
-    };
-    let fill = |pts: &[(f32, f32)], window: &mut Window| {
-        let mut pb = PathBuilder::fill();
-        pb.move_to(at(pts[0].0, pts[0].1));
-        for corner in &pts[1..] {
-            pb.line_to(at(corner.0, corner.1));
-        }
-        pb.close();
-        if let Ok(path) = pb.build() {
-            window.paint_path(path, color);
-        }
-    };
-    let circle = |cx: f32, cy: f32, radius: f32, filled: bool, window: &mut Window| {
+/// How a [`Mark`] is painted.
+#[derive(Clone, Copy, Debug)]
+pub enum Paint {
+    /// A 1.5 pixel line in the glyph's color.
+    Stroke,
+    /// Filled with the glyph's color.
+    Fill,
+    /// Filled with a color of its own, such as a sticky note's paper.
+    Paper(Rgba),
+}
+
+/// One line or area of a tool's glyph, on its 18x18 design grid.
+#[derive(Clone, Debug)]
+pub struct Mark {
+    pub pts: Vec<(f32, f32)>,
+    pub closed: bool,
+    pub paint: Paint,
+}
+
+#[derive(Default)]
+struct Marks(Vec<Mark>);
+
+impl Marks {
+    fn stroke(&mut self, pts: &[(f32, f32)], closed: bool) {
+        self.0.push(Mark {
+            pts: pts.to_vec(),
+            closed,
+            paint: Paint::Stroke,
+        });
+    }
+
+    fn fill(&mut self, pts: &[(f32, f32)]) {
+        self.0.push(Mark {
+            pts: pts.to_vec(),
+            closed: true,
+            paint: Paint::Fill,
+        });
+    }
+
+    fn circle(&mut self, cx: f32, cy: f32, radius: f32, filled: bool) {
         let pts: Vec<(f32, f32)> = (0..20)
             .map(|i| {
                 let angle = i as f32 / 20.0 * std::f32::consts::TAU;
@@ -283,16 +290,22 @@ pub fn paint_glyph(
             })
             .collect();
         if filled {
-            fill(&pts, window);
+            self.fill(&pts);
         }
-        stroke(&pts, true, window);
-    };
+        self.stroke(&pts, true);
+    }
+}
+
+/// The lines and areas of the tool's icon on an 18x18 design grid, in painting order: lines are 1.5 pixel strokes,
+/// with fills for the cursor and the filled dots. `Shape` tools reuse the glyph of the shape itself.
+pub fn glyph_marks(tool: Tool) -> Vec<Mark> {
+    let mut marks = Marks::default();
     match tool {
         Tool::Hand => {
             for (x, top) in [(6.0, 4.5), (8.75, 2.5), (11.5, 3.0), (14.25, 5.0)] {
-                stroke(&[(x, 10.0), (x, top)], false, window);
+                marks.stroke(&[(x, 10.0), (x, top)], false);
             }
-            stroke(
+            marks.stroke(
                 &[
                     (14.25, 8.0),
                     (14.25, 12.0),
@@ -303,64 +316,46 @@ pub fn paint_glyph(
                     (6.0, 11.5),
                 ],
                 false,
-                window,
             );
         }
-        Tool::Select => fill(
-            &[
-                (4.0, 2.5),
-                (14.5, 10.5),
-                (9.5, 11.0),
-                (12.5, 16.0),
-                (10.5, 17.0),
-                (7.5, 12.0),
-                (4.0, 15.5),
-            ],
-            window,
-        ),
-        Tool::Entity => stroke(
-            &[(2.0, 4.5), (16.0, 4.5), (16.0, 13.5), (2.0, 13.5)],
-            true,
-            window,
-        ),
-        Tool::Relationship => stroke(
-            &[(9.0, 3.5), (16.5, 9.0), (9.0, 14.5), (1.5, 9.0)],
-            true,
-            window,
-        ),
+        Tool::Select => marks.fill(&[
+            (4.0, 2.5),
+            (14.5, 10.5),
+            (9.5, 11.0),
+            (12.5, 16.0),
+            (10.5, 17.0),
+            (7.5, 12.0),
+            (4.0, 15.5),
+        ]),
+        Tool::Entity => marks.stroke(&[(2.0, 4.5), (16.0, 4.5), (16.0, 13.5), (2.0, 13.5)], true),
+        Tool::Relationship => {
+            marks.stroke(&[(9.0, 3.5), (16.5, 9.0), (9.0, 14.5), (1.5, 9.0)], true)
+        }
         Tool::Attribute => {
-            circle(5.0, 9.0, 3.2, false, window);
-            stroke(&[(8.5, 9.0), (16.0, 9.0)], false, window);
+            marks.circle(5.0, 9.0, 3.2, false);
+            marks.stroke(&[(8.5, 9.0), (16.0, 9.0)], false);
         }
         Tool::Identifier => {
-            circle(5.0, 9.0, 3.2, true, window);
-            stroke(&[(8.5, 9.0), (16.0, 9.0)], false, window);
+            marks.circle(5.0, 9.0, 3.2, true);
+            marks.stroke(&[(8.5, 9.0), (16.0, 9.0)], false);
         }
         Tool::Associative => {
-            stroke(
-                &[(1.5, 3.5), (16.5, 3.5), (16.5, 14.5), (1.5, 14.5)],
-                true,
-                window,
-            );
-            stroke(
-                &[(9.0, 5.5), (14.0, 9.0), (9.0, 12.5), (4.0, 9.0)],
-                true,
-                window,
-            );
+            marks.stroke(&[(1.5, 3.5), (16.5, 3.5), (16.5, 14.5), (1.5, 14.5)], true);
+            marks.stroke(&[(9.0, 5.5), (14.0, 9.0), (9.0, 12.5), (4.0, 9.0)], true);
         }
         Tool::Specialization => {
-            stroke(&[(9.0, 3.0), (15.5, 14.5), (2.5, 14.5)], true, window);
+            marks.stroke(&[(9.0, 3.0), (15.5, 14.5), (2.5, 14.5)], true);
         }
         Tool::Union => {
-            stroke(&[(9.0, 15.0), (15.5, 3.5), (2.5, 3.5)], true, window);
+            marks.stroke(&[(9.0, 15.0), (15.5, 3.5), (2.5, 3.5)], true);
         }
         Tool::Link => {
-            stroke(&[(3.0, 15.0), (15.0, 3.0)], false, window);
-            circle(3.0, 15.0, 1.6, true, window);
-            circle(15.0, 3.0, 1.6, true, window);
+            marks.stroke(&[(3.0, 15.0), (15.0, 3.0)], false);
+            marks.circle(3.0, 15.0, 1.6, true);
+            marks.circle(15.0, 3.0, 1.6, true);
         }
         Tool::Text => {
-            stroke(
+            marks.stroke(
                 &[
                     (3.0, 3.0),
                     (15.0, 3.0),
@@ -369,43 +364,34 @@ pub fn paint_glyph(
                     (3.0, 15.0),
                 ],
                 true,
-                window,
             );
-            stroke(&[(6.0, 7.0), (12.0, 7.0)], false, window);
-            stroke(&[(6.0, 10.5), (10.0, 10.5)], false, window);
+            marks.stroke(&[(6.0, 7.0), (12.0, 7.0)], false);
+            marks.stroke(&[(6.0, 10.5), (10.0, 10.5)], false);
         }
         Tool::FreeText => {
-            stroke(&[(4.0, 4.0), (14.0, 4.0)], false, window);
-            stroke(&[(9.0, 4.0), (9.0, 15.0)], false, window);
-            stroke(&[(7.0, 15.0), (11.0, 15.0)], false, window);
+            marks.stroke(&[(4.0, 4.0), (14.0, 4.0)], false);
+            marks.stroke(&[(9.0, 4.0), (9.0, 15.0)], false);
+            marks.stroke(&[(7.0, 15.0), (11.0, 15.0)], false);
         }
         Tool::Table | Tool::Collection => {
-            stroke(
-                &[(2.0, 2.5), (16.0, 2.5), (16.0, 15.5), (2.0, 15.5)],
-                true,
-                window,
-            );
-            stroke(&[(2.0, 6.5), (16.0, 6.5)], false, window);
-            stroke(&[(5.0, 10.0), (13.0, 10.0)], false, window);
-            stroke(&[(5.0, 13.0), (11.0, 13.0)], false, window);
+            marks.stroke(&[(2.0, 2.5), (16.0, 2.5), (16.0, 15.5), (2.0, 15.5)], true);
+            marks.stroke(&[(2.0, 6.5), (16.0, 6.5)], false);
+            marks.stroke(&[(5.0, 10.0), (13.0, 10.0)], false);
+            marks.stroke(&[(5.0, 13.0), (11.0, 13.0)], false);
         }
         Tool::Field => {
-            stroke(
-                &[(2.0, 5.0), (16.0, 5.0), (16.0, 13.0), (2.0, 13.0)],
-                true,
-                window,
-            );
-            stroke(&[(5.0, 9.0), (13.0, 9.0)], false, window);
+            marks.stroke(&[(2.0, 5.0), (16.0, 5.0), (16.0, 13.0), (2.0, 13.0)], true);
+            marks.stroke(&[(5.0, 9.0), (13.0, 9.0)], false);
         }
         Tool::Arrow => {
-            stroke(&[(3.0, 15.0), (15.0, 3.0)], false, window);
-            stroke(&[(8.5, 3.0), (15.0, 3.0), (15.0, 9.5)], false, window);
+            marks.stroke(&[(3.0, 15.0), (15.0, 3.0)], false);
+            marks.stroke(&[(8.5, 3.0), (15.0, 3.0), (15.0, 9.5)], false);
         }
         Tool::Line => {
-            stroke(&[(3.0, 15.0), (15.0, 3.0)], false, window);
+            marks.stroke(&[(3.0, 15.0), (15.0, 3.0)], false);
         }
         Tool::Pen => {
-            stroke(
+            marks.stroke(
                 &[
                     (12.5, 2.5),
                     (15.5, 5.5),
@@ -415,12 +401,11 @@ pub fn paint_glyph(
                     (12.5, 2.5),
                 ],
                 false,
-                window,
             );
-            stroke(&[(10.5, 4.5), (13.5, 7.5)], false, window);
+            marks.stroke(&[(10.5, 4.5), (13.5, 7.5)], false);
         }
         Tool::Eraser => {
-            stroke(
+            marks.stroke(
                 &[
                     (10.0, 2.5),
                     (15.5, 8.0),
@@ -430,13 +415,12 @@ pub fn paint_glyph(
                     (10.0, 2.5),
                 ],
                 false,
-                window,
             );
-            stroke(&[(6.0, 7.0), (11.5, 12.5)], false, window);
-            stroke(&[(8.5, 15.5), (16.0, 15.5)], false, window);
+            marks.stroke(&[(6.0, 7.0), (11.5, 12.5)], false);
+            marks.stroke(&[(8.5, 15.5), (16.0, 15.5)], false);
         }
         Tool::Lasso => {
-            stroke(
+            marks.stroke(
                 &[
                     (9.0, 3.0),
                     (14.0, 4.0),
@@ -449,21 +433,16 @@ pub fn paint_glyph(
                     (9.0, 3.0),
                 ],
                 false,
-                window,
             );
-            stroke(
-                &[(6.0, 10.5), (5.0, 13.0), (7.0, 15.0), (6.0, 17.0)],
-                false,
-                window,
-            );
+            marks.stroke(&[(6.0, 10.5), (5.0, 13.0), (7.0, 15.0), (6.0, 17.0)], false);
         }
         Tool::KeyField => {
-            circle(6.0, 9.0, 3.5, false, window);
-            stroke(&[(9.5, 9.0), (16.0, 9.0), (16.0, 12.0)], false, window);
-            stroke(&[(13.0, 9.0), (13.0, 11.5)], false, window);
+            marks.circle(6.0, 9.0, 3.5, false);
+            marks.stroke(&[(9.5, 9.0), (16.0, 9.0), (16.0, 12.0)], false);
+            marks.stroke(&[(13.0, 9.0), (13.0, 11.5)], false);
         }
         Tool::Comment => {
-            stroke(
+            marks.stroke(
                 &[
                     (3.0, 14.5),
                     (3.0, 8.0),
@@ -477,11 +456,12 @@ pub fn paint_glyph(
                     (6.5, 13.0),
                 ],
                 true,
-                window,
             );
         }
         Tool::Shape(_) => {
-            let Some(shape) = tool.shape() else { return };
+            let Some(shape) = tool.shape() else {
+                return Vec::new();
+            };
             let paper = match shape.glyph {
                 cardinal_core::shapes::Glyph::Sticky(sticky) => Some(
                     crate::inspector::colors::rgba(cardinal_core::storm::color(sticky)),
@@ -491,24 +471,56 @@ pub fn paint_glyph(
             let rect = crate::render::glyphs::icon_rect(shape.glyph);
             for part in crate::render::glyphs::parts(shape.glyph, rect) {
                 let pts: Vec<(f32, f32)> = part.pts.iter().map(|q| (q.x, q.y)).collect();
-                if let (Some(paper), Some((first, rest))) =
-                    (paper.filter(|_| part.closed), pts.split_first())
-                {
-                    let mut pb = PathBuilder::fill();
-                    pb.move_to(at(first.0, first.1));
-                    for corner in rest {
-                        pb.line_to(at(corner.0, corner.1));
-                    }
-                    pb.close();
-                    if let Ok(path) = pb.build() {
-                        window.paint_path(path, paper);
-                    }
+                if let Some(paper) = paper.filter(|_| part.closed) {
+                    marks.0.push(Mark {
+                        pts: pts.clone(),
+                        closed: true,
+                        paint: Paint::Paper(paper),
+                    });
                 }
                 if part.solid {
-                    fill(&pts, window);
+                    marks.fill(&pts);
                 }
-                stroke(&pts, part.closed, window);
+                marks.stroke(&pts, part.closed);
             }
+        }
+    }
+    marks.0
+}
+
+/// Paints the tool's icon with `color`, its [`glyph_marks`] scaled to fit `bounds` and corrected by its
+/// [`crate::assets::Optics`].
+pub fn paint_glyph(
+    tool: Tool,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
+    window: &mut Window,
+    _cx: &mut App,
+) {
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let fit = crate::assets::optics(&tool.optics_key()).fit(w.min(h));
+    let scale = fit.side / 18.0;
+    let x0 = f32::from(bounds.origin.x) + (w - fit.side) / 2.0 + fit.dx;
+    let y0 = f32::from(bounds.origin.y) + (h - fit.side) / 2.0 + fit.dy;
+    let at = |&(x, y): &(f32, f32)| point(px(x0 + x * scale), px(y0 + y * scale));
+    for mark in glyph_marks(tool) {
+        let Some((first, rest)) = mark.pts.split_first() else {
+            continue;
+        };
+        let (mut pb, tint) = match mark.paint {
+            Paint::Stroke => (PathBuilder::stroke(px(1.5)), color),
+            Paint::Fill => (PathBuilder::fill(), color),
+            Paint::Paper(paper) => (PathBuilder::fill(), paper),
+        };
+        pb.move_to(at(first));
+        for corner in rest {
+            pb.line_to(at(corner));
+        }
+        if mark.closed {
+            pb.close();
+        }
+        if let Ok(path) = pb.build() {
+            window.paint_path(path, tint);
         }
     }
 }

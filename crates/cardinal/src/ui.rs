@@ -67,20 +67,34 @@ pub fn icon_scale(icon: f32) -> gpui_component::Size {
     gpui_component::Size::Size(px(icon / 0.75))
 }
 
-// The screens adopt these helpers batch by batch; until then some have no caller.
-#[allow(dead_code)]
-/// An icon at one of the design system's [`IconSize`]s; see [`icon`].
+/// An icon at one of the design system's [`IconSize`]s, tinted `color`; never shrinks inside a flex row.
+///
+/// The icon fills a square slot of `size`, drawn at the slot times its [`crate::assets::Optics`] in whole pixels and
+/// shifted so that its ink sits on the slot's centre.
 pub fn icon_sized(name: IconName, color: Rgba, size: IconSize) -> impl IntoElement {
-    icon(name, color, size.px())
+    mark_sized(&name.path(), color, size)
 }
 
-/// An SVG icon of `size` pixels tinted `color`; never shrinks inside a flex row.
-pub fn icon(name: IconName, color: Rgba, size: f32) -> impl IntoElement {
-    svg()
-        .path(name.path())
-        .size(px(size))
+/// An [`icon_sized`] for any served SVG, such as a database's mark under `brands/`.
+pub fn mark_sized(path: &str, color: Rgba, size: IconSize) -> impl IntoElement {
+    let slot = size.px();
+    let fitted = crate::assets::optics(path).fit(slot);
+    div()
+        .size(px(slot))
         .flex_none()
-        .text_color(color)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            svg()
+                .path(crate::assets::raw_path(path))
+                .size(px(fitted.side))
+                .flex_none()
+                .relative()
+                .left(px(fitted.dx))
+                .top(px(fitted.dy))
+                .text_color(color),
+        )
 }
 
 /// Rows a PageUp or PageDown moves in a list.

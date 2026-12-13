@@ -25,18 +25,16 @@ impl Workspace {
             .outline()
             .small()
             .h(px(28.0))
-            .child(
-                gpui::svg()
-                    .path(target.icon())
-                    .size(px(14.0))
-                    .flex_none()
-                    .text_color(tokens.text_muted),
-            )
+            .child(ui::mark_sized(
+                target.icon(),
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            ))
             .child(target.label())
-            .child(ui::icon(
+            .child(ui::icon_sized(
                 gpui_kit_assets::IconName::ChevronDown,
                 tokens.text_muted,
-                13.0,
+                ui::IconSize::Small,
             ))
             .dropdown_menu(move |menu, _, _| {
                 Target::all().fold(menu, |menu, option| {
