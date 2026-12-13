@@ -280,7 +280,7 @@ impl Workspace {
                         } else {
                             tokens.text_muted
                         })
-                        .icon(Icon::new(gpui_kit_assets::IconName::Magnet).size(px(12.0)))
+                        .icon(Icon::new(gpui_kit_assets::IconName::Magnet))
                         .label(if snap_on {
                             tr!("shell.snap_on")
                         } else {

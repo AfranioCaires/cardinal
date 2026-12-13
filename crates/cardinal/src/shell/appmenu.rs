@@ -156,11 +156,11 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                 let theme = cx.theme();
                 let foreground = theme.foreground;
                 let check = move || {
-                    gpui::svg()
-                        .path(IconName::Check.path())
-                        .size(px(13.0))
-                        .flex_none()
-                        .text_color(foreground)
+                    crate::ui::icon_sized(
+                        IconName::Check,
+                        foreground.into(),
+                        crate::ui::IconSize::Small,
+                    )
                 };
                 let badge = gpui::div()
                     .size(px(20.0))

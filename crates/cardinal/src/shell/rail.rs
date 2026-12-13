@@ -181,7 +181,7 @@ impl Workspace {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .child(crate::ui::icon(icon, color, size))
+                    .child(crate::ui::icon_sized(icon, color, crate::ui::IconSize::Bar))
                     .into_any_element()
             }
         };

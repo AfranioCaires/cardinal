@@ -210,7 +210,11 @@ impl Workspace {
                     .text_size(px(12.0))
                     .text_color(tokens.text_muted)
                     .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
-                    .child(ui::icon(IconName::Search, tokens.text_muted, 13.0))
+                    .child(ui::icon_sized(
+                        IconName::Search,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .child(tr!("shell.commands"))
                     .child(ui::kbd(tokens, "Ctrl K")),
             )
@@ -420,7 +424,11 @@ impl Workspace {
                         .bg(tokens.text_muted),
                 )
             })
-            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
+            .child(ui::icon_sized(
+                IconName::ChevronDown,
+                tokens.text_muted,
+                ui::IconSize::Small,
+            ))
             .into_any_element()
     }
 
@@ -475,7 +483,11 @@ impl Workspace {
                     .text_ellipsis()
                     .child(SharedString::from(name)),
             )
-            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
+            .child(ui::icon_sized(
+                IconName::ChevronDown,
+                tokens.text_muted,
+                ui::IconSize::Small,
+            ))
             .into_any_element()
     }
 
@@ -527,7 +539,11 @@ impl Workspace {
                     .text_ellipsis()
                     .child(SharedString::from(self.settings.space_name.clone())),
             )
-            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 13.0))
+            .child(ui::icon_sized(
+                IconName::ChevronDown,
+                tokens.text_muted,
+                ui::IconSize::Small,
+            ))
     }
 }
 
