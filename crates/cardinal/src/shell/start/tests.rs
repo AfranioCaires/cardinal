@@ -248,3 +248,41 @@ fn clicking_the_architecture_document_template_opens_it_directly(cx: &mut TestAp
             .is_some_and(|p| p.props.template == "documento-de-arquitetura")))
     );
 }
+
+#[gpui::test]
+fn clicking_an_example_template_opens_a_copy_directly_and_hovering_a_document_template_previews(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    settle(cx);
+
+    let key = PeekKey::Paper("documento-de-arquitetura".into());
+    let bounds = cx
+        .debug_bounds("paper-card-1")
+        .expect("architecture template card drawn");
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.peek_card_hover(key.clone(), bounds, true, cx)
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this
+        .start
+        .peek
+        .as_ref()
+        .is_some_and(|p| p.key == key)));
+
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| this.new_from_template(Template::ALL[0], cx))
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+    assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
+}

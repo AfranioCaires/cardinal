@@ -38,9 +38,20 @@ impl Workspace {
         card: Button,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.peekable_box(id, key, None, card, cx)
+    }
+
+    fn peekable_box(
+        &self,
+        id: &str,
+        key: PeekKey,
+        width: Option<f32>,
+        card: Button,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
         let for_hover = (key.clone(), bounds.clone());
-        div()
+        let wrapper = div()
             .on_children_prepainted({
                 let bounds = bounds.clone();
                 move |all, _, _| {
@@ -49,9 +60,12 @@ impl Workspace {
                     }
                 }
             })
-            .id(SharedString::from(format!("peek-{id}")))
-            .w_full()
-            .min_w(px(0.0))
+            .id(SharedString::from(format!("peek-{id}")));
+        let wrapper = match width {
+            Some(width) => wrapper.w(px(width)).flex_none(),
+            None => wrapper.w_full().min_w(px(0.0)),
+        };
+        wrapper
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 let (key, bounds) = &for_hover;
                 this.peek_card_hover(key.clone(), bounds.get(), *hovered, cx)
@@ -265,14 +279,19 @@ impl Workspace {
                             .child(SharedString::from(template.description)),
                     );
                 let id = format!("paper-template-{slug}");
-                ui::plain_button(SharedString::from(id))
+                let hover_slug = slug.clone();
+                let card = ui::plain_button(SharedString::from(id.clone()))
                     .group("paper-card")
                     .w(px(PAPER_W))
                     .p_0()
                     .debug_selector(|| format!("paper-card-{index}"))
                     .on_click(cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx)))
-                    .child(body)
-                    .into_any_element()
+                    .child(body);
+                if is_blank {
+                    card.into_any_element()
+                } else {
+                    self.peekable_box(&id, PeekKey::Paper(hover_slug), Some(PAPER_W), card, cx)
+                }
             })
             .collect()
     }

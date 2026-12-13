@@ -488,6 +488,9 @@ impl Workspace {
             .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
+            .on_hover(
+                cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
+            )
             .child(
                 div()
                     .h(px(56.0))
