@@ -12,8 +12,9 @@ use gpui_component::Sizable;
 
 use crate::io::SavedConnection;
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Control, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// State of the open dialog.
@@ -29,6 +30,9 @@ pub struct ConnectForm {
     busy: bool,
     error: Option<String>,
 }
+
+/// Width of the port field, in pixels.
+const PORT_WIDTH: f32 = 96.0;
 
 impl ConnectForm {
     fn new(
@@ -190,7 +194,7 @@ impl Workspace {
         };
         let label = |text: &'static str| {
             div()
-                .text_size(px(12.0))
+                .text_role(TextRole::Label)
                 .text_color(tokens.text_muted)
                 .child(text)
         };
@@ -199,9 +203,9 @@ impl Workspace {
                 .flex_1()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
+                .gap(px(SPACE_4))
                 .child(label(text))
-                .child(Input::new(input).small())
+                .child(Input::new(input).small().h(ui::height(Control::Input)))
         };
         let ent = cx.entity().downgrade();
         let backend = ui::segmented(
@@ -220,16 +224,16 @@ impl Workspace {
                 }
             },
         );
-        let row = || div().flex().gap(px(10.0));
+        let row = || div().flex().gap(px(SPACE_10));
         let busy = dialog.busy;
         let form = div()
             .id("connect")
             .flex()
             .flex_col()
-            .gap(px(12.0))
+            .gap(px(SPACE_12))
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_role(TextRole::Body)
                     .text_color(tokens.text_muted)
                     .child(tr!("connect.description")),
             )
@@ -244,7 +248,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .w(px(96.0))
+                            .w(px(PORT_WIDTH))
                             .child(field(tr!("connect.port"), &dialog.port)),
                     ),
             )
@@ -262,7 +266,7 @@ impl Workspace {
             )
             .children(dialog.error.clone().map(|e| {
                 div()
-                    .text_size(px(12.5))
+                    .text_role(TextRole::Body)
                     .text_color(tokens.danger)
                     .child(SharedString::from(e))
             }))
@@ -270,7 +274,7 @@ impl Workspace {
                 div()
                     .flex()
                     .justify_end()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(
                         ui::dialog_button(
                             tokens,

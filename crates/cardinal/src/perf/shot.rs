@@ -132,7 +132,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 34] = [
+pub const NAMES: [&str; 42] = [
     "start",
     "app-menu",
     "mine",
@@ -167,6 +167,14 @@ pub const NAMES: [&str; 34] = [
     "rail-overflow",
     "caption-maximize",
     "caption-restore",
+    "export",
+    "connect",
+    "unsupported",
+    "space-name",
+    "space-search",
+    "app-menu-hover",
+    "tooltip",
+    "palette-hover",
 ];
 
 /// The template with stable name `id`.
@@ -461,6 +469,55 @@ fn shots(name: &str) -> Vec<Shot> {
         "palette" => vec![shot("palette", |ws, window, cx| {
             open(ws, "Delivery", cx);
             ws.open_palette(window, cx);
+        })],
+        "export" => vec![shot("export", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            ws.open_export(true, window, cx);
+        })],
+        "connect" => vec![shot("connect", |ws, window, cx| {
+            ws.open_connect(window, cx)
+        })],
+        "unsupported" => vec![shot("unsupported", |ws, _, cx| {
+            ws.report_unsupported(
+                crate::panels::unsupported::Unsupported {
+                    kind: "Mermaid diagram: gantt".into(),
+                    name: "plan".into(),
+                    text: "gantt".into(),
+                },
+                cx,
+            );
+        })],
+        "space-name" => vec![shot("space-name", |ws, window, cx| {
+            ws.open_space_name(false, window, cx)
+        })],
+        "space-search" => vec![shot("space-search", |ws, window, cx| {
+            ws.open_space_search(window, cx)
+        })],
+        "app-menu-hover" => vec![shot("app-menu-hover", |ws, window, cx| {
+            ws.toggle_app_menu(window, cx);
+        })
+        .then(|step, window, cx| {
+            if step > 20 {
+                hover(window, cx, point(px(70.0), px(80.0)));
+            }
+        })],
+        "tooltip" => {
+            vec![
+                shot("tooltip", |ws, _, cx| open(ws, "Delivery", cx)).then(|step, window, cx| {
+                    if step > 5 {
+                        hover(window, cx, point(px(24.0), px(120.0)));
+                    }
+                }),
+            ]
+        }
+        "palette-hover" => vec![shot("palette-hover", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            ws.open_palette(window, cx);
+        })
+        .then(|step, window, cx| {
+            if step > 5 {
+                hover(window, cx, point(px(640.0), px(190.0)));
+            }
         })],
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]

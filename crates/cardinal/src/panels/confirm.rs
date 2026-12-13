@@ -5,8 +5,9 @@
 use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled, Window};
 
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_16, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 type Action = Box<dyn FnOnce(&mut Workspace, usize, &mut Window, &mut Context<Workspace>)>;
@@ -100,10 +101,10 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(18.0))
+            .gap(px(SPACE_16))
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_role(TextRole::Body)
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(confirm.detail.clone())),
             )
@@ -111,7 +112,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .children(left)
                     .child(div().flex_1())
                     .children(right),

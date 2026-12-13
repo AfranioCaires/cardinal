@@ -18,6 +18,7 @@ use gpui_component::IndexPath;
 use gpui_component::{Disableable, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
+use crate::theme::tokens::SPACE_12;
 pub use crate::theme::tokens::{Component, Control, Elevation, IconSize, TextRole};
 use crate::theme::{Tokens, MONO_FONT};
 
@@ -134,8 +135,7 @@ pub fn list_keys<D: ListDelegate>(
 /// A keyboard shortcut label such as `Ctrl+S`, in the monospace font.
 pub fn kbd(tokens: &Tokens, keys: &str) -> impl IntoElement {
     div()
-        .font_family(MONO_FONT)
-        .text_size(px(11.0))
+        .text_role(TextRole::Chip)
         .text_color(tokens.text_muted)
         .whitespace_nowrap()
         .child(SharedString::from(keys.to_string()))
@@ -268,7 +268,9 @@ pub fn dialog_button(
     label: impl Into<SharedString>,
     kind: Kind,
 ) -> Button {
-    button(tokens, id, label, kind).h(px(30.0)).px(px(14.0))
+    button(tokens, id, label, kind)
+        .h(height(Control::Button))
+        .px(px(SPACE_12))
 }
 
 /// A small heading that separates groups of fields in a panel.

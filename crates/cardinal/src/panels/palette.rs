@@ -7,9 +7,10 @@
 use crate::commands::Cmd;
 use crate::panels::side::Side;
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_8};
 use crate::theme::Tokens;
 use crate::tools::Tool;
-use crate::ui;
+use crate::ui::{self, Component, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
@@ -20,6 +21,9 @@ use gpui_component::command::{Command, CommandItem, CommandState};
 use gpui_component::IndexPath;
 
 mod items;
+
+/// Tallest the list grows before it scrolls, in pixels.
+const LIST_HEIGHT: f32 = 420.0;
 
 /// State of the open palette.
 pub struct PaletteState {
@@ -68,12 +72,13 @@ impl Workspace {
             CommandItem::new().label(label.clone()).child(move |_, _| {
                 div()
                     .w_full()
-                    .min_w(px(0.0))
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(12.0))
-                    .child(div().min_w(px(0.0)).truncate().child(label.clone()))
+                    .gap(px(SPACE_12))
+                    .text_role(TextRole::Control)
+                    .child(div().min_w_0().truncate().child(label.clone()))
                     .child(ui::kbd(&tokens, &hint))
             })
         });
@@ -83,13 +88,14 @@ impl Workspace {
             .items(items)
             .filterable(false)
             .bordered(false)
-            .max_h(px(420.0))
+            .rounded(ui::radius(Component::Dialog))
+            .max_h(px(LIST_HEIGHT))
             .placeholder(tr!("palette.placeholder"))
             .empty(move |_, _, _| {
                 div()
-                    .px(px(10.0))
-                    .py(px(8.0))
-                    .text_size(px(12.5))
+                    .px(px(SPACE_10))
+                    .py(px(SPACE_8))
+                    .text_role(TextRole::Control)
                     .child(tr!("palette.no_match"))
             })
             .on_query(move |_, _, cx| on_query.update(cx, |_, cx| cx.notify()))

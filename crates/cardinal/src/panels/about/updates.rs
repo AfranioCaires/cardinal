@@ -2,10 +2,14 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
 use gpui_kit_assets::IconName;
 
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_24};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Component, Control, IconSize, Kind, TextRole, TextRoleExt as _};
 use crate::update::State;
 use crate::workspace::Workspace;
+
+/// Height of the download progress bar, in pixels.
+const PROGRESS_HEIGHT: f32 = 4.0;
 
 /// Bytes as megabytes with one decimal, such as `14.2`.
 fn mb(bytes: u64) -> String {
@@ -76,8 +80,8 @@ impl Workspace {
                     tr!("about.update.check"),
                     Kind::Quiet,
                 )
-                .h(px(28.0))
-                .px(px(12.0))
+                .h(ui::height(Control::Button))
+                .px(px(SPACE_12))
                 .on_click(cx.listener(|this, _, _, cx| this.check_updates(true, cx)))
                 .into_any_element(),
             ),
@@ -88,8 +92,8 @@ impl Workspace {
                     tr!("about.update.download"),
                     Kind::Primary,
                 )
-                .h(px(28.0))
-                .px(px(12.0))
+                .h(ui::height(Control::Button))
+                .px(px(SPACE_12))
                 .on_click(cx.listener(|this, _, _, cx| this.download_update(cx)))
                 .into_any_element(),
             ),
@@ -100,8 +104,8 @@ impl Workspace {
                     tr!("about.update.install"),
                     Kind::Primary,
                 )
-                .h(px(28.0))
-                .px(px(12.0))
+                .h(ui::height(Control::Button))
+                .px(px(SPACE_12))
                 .on_click(cx.listener(|this, _, window, cx| this.install_update(window, cx)))
                 .into_any_element(),
             ),
@@ -114,31 +118,35 @@ impl Workspace {
             _ => None,
         };
         div()
-            .mx(px(24.0))
-            .p(px(12.0))
-            .rounded(px(8.0))
+            .mx(px(SPACE_24))
+            .p(px(SPACE_12))
+            .rounded(ui::radius(Component::Control))
             .bg(tokens.panel)
             .border_1()
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
-            .gap(px(10.0))
+            .gap(px(SPACE_10))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.0))
-                    .child(ui::icon_sized(icon, color, ui::IconSize::Panel))
+                    .gap(px(SPACE_10))
+                    .child(ui::icon_sized(icon, color, IconSize::Panel))
                     .child(
                         div()
                             .flex_1()
-                            .min_w(px(0.0))
+                            .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().text_size(px(13.0)).child(SharedString::from(title)))
+                            .child(
+                                div()
+                                    .text_role(TextRole::Body)
+                                    .child(SharedString::from(title)),
+                            )
                             .children(detail.map(|d| {
                                 div()
-                                    .text_size(px(11.5))
+                                    .text_role(TextRole::Label)
                                     .text_color(tokens.text_muted)
                                     .overflow_hidden()
                                     .text_ellipsis()
@@ -150,15 +158,15 @@ impl Workspace {
             )
             .children(progress.map(|f| {
                 div()
-                    .h(px(4.0))
+                    .h(px(PROGRESS_HEIGHT))
                     .w_full()
-                    .rounded(px(2.0))
+                    .rounded(px(PROGRESS_HEIGHT / 2.0))
                     .bg(tokens.hairline)
                     .child(
                         div()
                             .h_full()
                             .w(gpui::relative(f))
-                            .rounded(px(2.0))
+                            .rounded(px(PROGRESS_HEIGHT / 2.0))
                             .bg(tokens.accent),
                     )
             }))

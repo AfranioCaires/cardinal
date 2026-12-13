@@ -13,8 +13,9 @@ use gpui_component::Sizable;
 
 use super::{Tone, Workspace};
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_16, SPACE_4, SPACE_6};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Control, Kind, TextRole, TextRoleExt as _};
 
 #[cfg(not(target_family = "wasm"))]
 mod folders;
@@ -188,25 +189,29 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(16.0))
+            .gap(px(SPACE_16))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
+                    .gap(px(SPACE_4))
                     .child(
                         div()
-                            .text_size(px(12.0))
+                            .text_role(TextRole::Label)
                             .text_color(tokens.text_muted)
                             .child(tr!("workspace.space_name_label")),
                     )
-                    .child(Input::new(&dialog.input).small()),
+                    .child(
+                        Input::new(&dialog.input)
+                            .small()
+                            .h(ui::height(Control::Input)),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .justify_end()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(
                         ui::dialog_button(tokens, "space-cancel", tr!("shell.cancel"), Kind::Quiet)
                             .on_click(cx.listener(|this, _, window, cx| {

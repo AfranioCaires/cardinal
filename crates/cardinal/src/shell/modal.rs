@@ -14,7 +14,21 @@ use gpui::{AppContext as _, Styled as _};
 use gpui_component::WindowExt as _;
 
 use crate::theme::Tokens;
+use crate::ui::{self, Component};
 use crate::workspace::Workspace;
+
+/// Dialog widths, in pixels.
+mod width {
+    pub const NAME: f32 = 400.0;
+    pub const CONFIRM: f32 = 420.0;
+    pub const NOTICE: f32 = 460.0;
+    pub const ABOUT: f32 = 480.0;
+    pub const EXPORT: f32 = 552.0;
+    pub const SEARCH: f32 = 560.0;
+    pub const PDF: f32 = 640.0;
+    pub const SETTINGS: f32 = 880.0;
+    pub const GALLERY: f32 = 900.0;
+}
 
 /// A modal dialog of the workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,15 +125,19 @@ impl Workspace {
                 self.confirm
                     .as_ref()
                     .map(|confirm| SharedString::from(confirm.title().to_string())),
-                420.0,
+                width::CONFIRM,
                 true,
             ),
-            Modal::About => (None, 480.0, false),
-            Modal::Settings => (None, 880.0, false),
-            Modal::Export => (Some(tr!("canvas.export_title").into()), 552.0, true),
-            Modal::Connect => (Some(tr!("connect.title").into()), 460.0, true),
-            Modal::Gallery => (Some(tr!("start.gallery_title").into()), 900.0, true),
-            Modal::Palette => (None, 560.0, false),
+            Modal::About => (None, width::ABOUT, false),
+            Modal::Settings => (None, width::SETTINGS, false),
+            Modal::Export => (Some(tr!("canvas.export_title").into()), width::EXPORT, true),
+            Modal::Connect => (Some(tr!("connect.title").into()), width::NOTICE, true),
+            Modal::Gallery => (
+                Some(tr!("start.gallery_title").into()),
+                width::GALLERY,
+                true,
+            ),
+            Modal::Palette => (None, width::SEARCH, false),
             Modal::SpaceName => (
                 Some(
                     if self
@@ -133,12 +151,12 @@ impl Workspace {
                     }
                     .into(),
                 ),
-                400.0,
+                width::NAME,
                 true,
             ),
-            Modal::SpaceSearch => (None, 560.0, false),
-            Modal::PaperPdf => (Some(tr!("paper.pdf.title").into()), 640.0, true),
-            Modal::Unsupported => (None, 460.0, true),
+            Modal::SpaceSearch => (None, width::SEARCH, false),
+            Modal::PaperPdf => (Some(tr!("paper.pdf.title").into()), width::PDF, true),
+            Modal::Unsupported => (None, width::NOTICE, true),
         };
         Frame {
             title,
@@ -189,6 +207,8 @@ impl Workspace {
             let cancel = weak.clone();
             let dialog = dialog
                 .w(px(frame.width))
+                .rounded(ui::radius(Component::Dialog))
+                .overflow_hidden()
                 .on_ok(move |_, window, cx| enter(&ok, modal, window, cx))
                 .on_cancel(move |_, window, cx| {
                     leave(&cancel, modal, window, cx);

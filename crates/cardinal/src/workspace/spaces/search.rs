@@ -12,12 +12,15 @@ use gpui_component::IndexPath;
 use std::path::Path;
 
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui;
+use crate::ui::{self, Component, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// Most matches the list shows.
 const LIMIT: usize = 60;
+/// Tallest the list grows before it scrolls, in pixels.
+const LIST_HEIGHT: f32 = 420.0;
 
 /// State of the open search: the query field and the elements it looks through, once they are read.
 pub struct SpaceSearch {
@@ -123,19 +126,20 @@ impl Workspace {
             CommandItem::new().label(label.clone()).child(move |_, _| {
                 div()
                     .w_full()
-                    .min_w(px(0.0))
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(12.0))
-                    .child(div().min_w(px(0.0)).truncate().child(label.clone()))
+                    .gap(px(SPACE_12))
+                    .text_role(TextRole::Control)
+                    .child(div().min_w_0().truncate().child(label.clone()))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
                             .flex_none()
-                            .text_size(px(11.5))
+                            .text_role(TextRole::Label)
                             .text_color(tokens.text_muted)
                             .child(place.clone())
                             .child(ui::kbd(&tokens, &kind)),
@@ -148,13 +152,14 @@ impl Workspace {
             .items(items)
             .filterable(false)
             .bordered(false)
-            .max_h(px(420.0))
+            .rounded(ui::radius(Component::Dialog))
+            .max_h(px(LIST_HEIGHT))
             .placeholder(tr!("workspace.space_search_placeholder"))
             .empty(move |_, _, _| {
                 div()
-                    .px(px(10.0))
-                    .py(px(8.0))
-                    .text_size(px(12.5))
+                    .px(px(SPACE_10))
+                    .py(px(SPACE_8))
+                    .text_role(TextRole::Control)
                     .child(if reading {
                         tr!("workspace.space_search_reading")
                     } else {

@@ -9,9 +9,13 @@ use gpui::{
 use crate::io;
 use crate::render::export::{self, ImageOptions};
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_4, SPACE_6, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Component, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::{Tone, Workspace};
+
+/// Width of the label column of the options, in pixels.
+const LABEL_WIDTH: f32 = 96.0;
 
 /// Room the preview may take in the dialog, in pixels.
 const PREVIEW: (f32, f32) = (512.0, 260.0);
@@ -47,7 +51,7 @@ pub struct ExportDialog {
 
 /// Paints `bounds` with the light gray checkerboard that stands for transparency.
 fn checkers(bounds: Bounds<Pixels>, color: gpui::Rgba, window: &mut Window) {
-    const CELL: f32 = 8.0;
+    const CELL: f32 = SPACE_8;
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (cols, rows) = ((w / CELL).ceil() as usize, (h / CELL).ceil() as usize);
     for (row, column) in (0..rows).flat_map(|r| (0..cols).map(move |c| (r, c))) {
@@ -233,7 +237,7 @@ impl Workspace {
         let preview = div()
             .h(px(PREVIEW.1))
             .relative()
-            .rounded(px(8.0))
+            .rounded(ui::radius(Component::Control))
             .border_1()
             .border_color(tokens.hairline)
             .bg(tokens.sheet)
@@ -253,8 +257,8 @@ impl Workspace {
             .overflow_hidden()
             .children(dlg.and_then(|d| d.preview.clone()).map(|image| {
                 img(image)
-                    .max_w(px(PREVIEW.0 - 16.0))
-                    .max_h(px(PREVIEW.1 - 16.0))
+                    .max_w(px(PREVIEW.0 - SPACE_16))
+                    .max_h(px(PREVIEW.1 - SPACE_16))
                     .object_fit(ObjectFit::Contain)
             }));
         let caption = if prefs.png {
@@ -264,9 +268,9 @@ impl Workspace {
         };
         let label = |text: &str| {
             div()
-                .w(px(96.0))
+                .w(px(LABEL_WIDTH))
                 .flex_none()
-                .text_size(px(12.5))
+                .text_role(TextRole::Label)
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(text.to_string()))
         };
@@ -274,15 +278,15 @@ impl Workspace {
             div()
                 .flex()
                 .items_center()
-                .gap(px(12.0))
+                .gap(px(SPACE_12))
                 .child(label(name))
                 .child(div().flex_1().child(control))
         };
         let choices = div()
-            .pt(px(14.0))
+            .pt(px(SPACE_12))
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(row(
                 tr!("canvas.export_format"),
                 ui::segmented(
@@ -322,7 +326,7 @@ impl Workspace {
                     ),
                 ))
             })
-            .child(div().pt(px(4.0)).child(ui::toggle(
+            .child(div().pt(px(SPACE_4)).child(ui::toggle(
                 tokens,
                 "exp-transparent",
                 tr!("canvas.export_transparent"),
@@ -342,37 +346,31 @@ impl Workspace {
             ))
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .text_role(TextRole::Label)
                     .text_color(tokens.text_faint)
                     .child(tr!("canvas.export_embed_hint")),
             );
         let footer = div()
-            .pt(px(18.0))
+            .pt(px(SPACE_16))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
-                ui::button(tokens, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
-                    .h(px(30.0))
-                    .px(px(12.0))
+                ui::dialog_button(tokens, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, window, cx| this.copy_export(window, cx))),
             )
             .child(div().flex_1())
             .child(
-                ui::button(
+                ui::dialog_button(
                     tokens,
                     "exp-cancel",
                     tr!("canvas.export_cancel"),
                     Kind::Quiet,
                 )
-                .h(px(30.0))
-                .px(px(12.0))
                 .on_click(cx.listener(|this, _, window, cx| this.close_export(window, cx))),
             )
             .child(
-                ui::button(tokens, "exp-save", tr!("canvas.export_save"), Kind::Primary)
-                    .h(px(30.0))
-                    .px(px(14.0))
+                ui::dialog_button(tokens, "exp-save", tr!("canvas.export_save"), Kind::Primary)
                     .on_click(cx.listener(|this, _, window, cx| this.save_export(window, cx))),
             );
         div()
@@ -381,8 +379,8 @@ impl Workspace {
             .child(preview)
             .child(
                 div()
-                    .pt(px(6.0))
-                    .text_size(px(11.5))
+                    .pt(px(SPACE_6))
+                    .text_role(TextRole::Label)
                     .text_color(tokens.text_muted)
                     .child(caption),
             )

@@ -10,8 +10,9 @@ use gpui::{div, prelude::*, px, Context, IntoElement, Window};
 use crate::doc::Document;
 use crate::shell::modal::Modal;
 use crate::shell::start::parts::{empty, Illustration};
+use crate::theme::tokens::{SPACE_16, SPACE_4, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// Content that was refused, with what the dialog says about it.
@@ -73,7 +74,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(SPACE_4))
             .child(empty(
                 tokens,
                 Illustration::Broken,
@@ -82,16 +83,16 @@ impl Workspace {
             ))
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_role(TextRole::Body)
                     .text_color(tokens.text_muted)
                     .child(found.kind.clone()),
             )
             .child(
                 div()
-                    .mt(px(14.0))
+                    .mt(px(SPACE_16))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         ui::dialog_button(
                             tokens,

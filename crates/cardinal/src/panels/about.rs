@@ -1,17 +1,26 @@
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, ClipboardItem, Context, FontWeight, IntoElement, SharedString, Styled,
-    Window,
+    div, prelude::*, px, ClipboardItem, Context, IntoElement, SharedString, Styled, Window,
 };
 use gpui_kit_assets::IconName;
 
 use crate::shell::modal::Modal;
+use crate::theme::tokens::{
+    SPACE_10, SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
+};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Component, Control, IconSize, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// The update panel: checking, downloading and installing a new release.
 mod updates;
+
+/// Side of the square that holds the app mark, in pixels.
+const MARK_BOX: f32 = 56.0;
+/// Size of the app mark inside its square, in pixels.
+const MARK_SIZE: f32 = 30.0;
+/// Width of the label column of the details, in pixels.
+const LABEL_WIDTH: f32 = 96.0;
 
 /// Product name shown in the title bar, the about dialog and [`version_line`].
 pub const NAME: &str = "Cardinal";
@@ -59,54 +68,49 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(16.0))
+            .gap(px(SPACE_16))
             .child(
                 div()
-                    .size(px(56.0))
+                    .size(px(MARK_BOX))
                     .flex_none()
-                    .rounded(px(12.0))
+                    .rounded(ui::radius(Component::Control))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(crate::shell::titlebar::brand_mark_sized(tokens, 30.0)),
+                    .child(crate::shell::titlebar::brand_mark_sized(tokens, MARK_SIZE)),
             )
             .child(
                 div()
                     .flex_1()
-                    .min_w(px(0.0))
+                    .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
+                    .gap(px(SPACE_4))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
+                            .child(div().text_role(TextRole::Heading).child(NAME))
                             .child(
                                 div()
-                                    .text_size(px(28.0))
-                                    .font_family(crate::theme::DISPLAY_FONT)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(NAME),
-                            )
-                            .child(
-                                div()
-                                    .px(px(7.0))
-                                    .py(px(1.0))
-                                    .rounded(px(4.0))
+                                    .h(ui::height(Control::Chip))
+                                    .flex()
+                                    .items_center()
+                                    .px(px(SPACE_6))
+                                    .rounded(ui::radius(Component::Chip))
                                     .bg(tokens.recessed)
                                     .text_color(tokens.text_muted)
-                                    .text_size(px(11.5))
-                                    .font_family(crate::theme::MONO_FONT)
+                                    .text_role(TextRole::Chip)
                                     .child(SharedString::from(VERSION)),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_role(TextRole::Body)
                             .text_color(tokens.text_muted)
                             .child(tr!("about.tagline")),
                     ),
@@ -117,15 +121,15 @@ impl Workspace {
     pub(crate) fn about_details(&self, tokens: &Tokens) -> gpui::Div {
         let row = |label: &'static str, value: String| {
             div()
-                .py(px(8.0))
+                .py(px(SPACE_8))
                 .flex()
-                .gap(px(12.0))
-                .text_size(px(12.5))
+                .gap(px(SPACE_12))
+                .text_role(TextRole::Body)
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .child(
                     div()
-                        .w(px(96.0))
+                        .w(px(LABEL_WIDTH))
                         .flex_none()
                         .text_color(tokens.text_muted)
                         .child(label),
@@ -133,7 +137,7 @@ impl Workspace {
                 .child(
                     div()
                         .flex_1()
-                        .min_w(px(0.0))
+                        .min_w_0()
                         .text_color(tokens.text)
                         .child(SharedString::from(value)),
                 )
@@ -165,11 +169,9 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
-                ui::button(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
-                    .h(px(30.0))
-                    .px(px(12.0))
+                ui::dialog_button(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(version_line()));
                         this.say(tr!("about.version_copied"), crate::workspace::Tone::Ok);
@@ -177,14 +179,12 @@ impl Workspace {
                     })),
             )
             .child(
-                ui::button(tokens, "about-site", tr!("about.project_page"), Kind::Quiet)
-                    .h(px(30.0))
-                    .px(px(12.0))
-                    .gap(px(6.0))
+                ui::dialog_button(tokens, "about-site", tr!("about.project_page"), Kind::Quiet)
+                    .gap(px(SPACE_6))
                     .child(ui::icon_sized(
                         IconName::ExternalLink,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        IconSize::Status,
                     ))
                     .on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))),
             )
@@ -194,9 +194,9 @@ impl Workspace {
     pub(crate) fn about_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let footer = self
             .about_links(tokens, cx)
-            .px(px(24.0))
-            .pt(px(10.0))
-            .pb(px(20.0))
+            .px(px(SPACE_24))
+            .pt(px(SPACE_10))
+            .pb(px(SPACE_20))
             .child(div().flex_1())
             .child(
                 ui::dialog_button(tokens, "about-close", tr!("about.close"), Kind::Primary)
@@ -207,12 +207,12 @@ impl Workspace {
             .flex_col()
             .child(
                 self.about_header(tokens)
-                    .px(px(24.0))
-                    .pt(px(24.0))
-                    .pb(px(18.0)),
+                    .px(px(SPACE_24))
+                    .pt(px(SPACE_24))
+                    .pb(px(SPACE_16)),
             )
             .children(self.about_updates(tokens, cx))
-            .child(self.about_details(tokens).mx(px(24.0)).mt(px(14.0)))
+            .child(self.about_details(tokens).mx(px(SPACE_24)).mt(px(SPACE_12)))
             .child(footer)
     }
 }
