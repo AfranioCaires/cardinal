@@ -158,14 +158,14 @@ impl Workspace {
                                     .child(div().w(px(14.0)).flex_none().when(
                                         credit.text.is_some(),
                                         |d| {
-                                            d.child(ui::icon(
+                                            d.child(ui::icon_sized(
                                                 if open {
                                                     IconName::ChevronDown
                                                 } else {
                                                     IconName::ChevronRight
                                                 },
                                                 tokens.text_muted,
-                                                14.0,
+                                                ui::IconSize::Small,
                                             ))
                                         },
                                     ))
@@ -208,10 +208,10 @@ impl Workspace {
                         )))
                         .on_click(move |_, _, cx| cx.open_url(&format!("https://{link}")))
                         .child(link)
-                        .child(ui::icon(
+                        .child(ui::icon_sized(
                             IconName::ExternalLink,
                             tokens.text_muted,
-                            13.0,
+                            ui::IconSize::Inline,
                         )),
                     ),
             )

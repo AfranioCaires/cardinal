@@ -106,14 +106,22 @@ impl Workspace {
             .px(px(8.0))
             .gap(px(8.0))
             .accessibility_label(tr!("settings.language"))
-            .child(ui::icon(IconName::Globe, tokens.text_muted, 15.0))
+            .child(ui::icon_sized(
+                IconName::Globe,
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            ))
             .child(
                 div()
                     .text_size(px(13.0))
                     .font_weight(FontWeight::MEDIUM)
                     .child(language_name(current)),
             )
-            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0))
+            .child(ui::icon_sized(
+                IconName::ChevronDown,
+                tokens.text_muted,
+                ui::IconSize::Small,
+            ))
             .dropdown_menu(move |menu, _, _| {
                 let mut menu = menu.min_w(px(220.0));
                 for code in languages().iter().copied() {
@@ -236,7 +244,11 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(10.0))
-                            .child(ui::icon(icon, tokens.text_muted, 15.0))
+                            .child(ui::icon_sized(
+                                icon,
+                                tokens.text_muted,
+                                ui::IconSize::Inline,
+                            ))
                             .child(
                                 div()
                                     .text_size(px(13.0))
@@ -294,14 +306,14 @@ impl Workspace {
                 this.onboarding_setup.a11y_open = !this.onboarding_setup.a11y_open;
                 cx.notify();
             }))
-            .child(ui::icon(
+            .child(ui::icon_sized(
                 if open {
                     IconName::ChevronUp
                 } else {
                     IconName::ChevronDown
                 },
                 tokens.text_muted,
-                12.0,
+                ui::IconSize::Small,
             ))
             .child(
                 div()
@@ -359,7 +371,11 @@ impl Workspace {
                         .gap(px(6.0))
                         .text_size(px(12.0))
                         .text_color(tokens.text_muted)
-                        .child(ui::icon(IconName::Info, tokens.text_muted, 14.0))
+                        .child(ui::icon_sized(
+                            IconName::Info,
+                            tokens.text_muted,
+                            ui::IconSize::Inline,
+                        ))
                         .child(tr!("settings.a11y.vision_hint")),
                 )
             });
@@ -602,7 +618,11 @@ impl Workspace {
             .flex_col()
             .gap(px(16.0))
             .children(setup.kind_filter.as_ref().map(|(input, _)| {
-                Input::new(input).prefix(ui::icon(IconName::Search, tokens.text_muted, 14.0))
+                Input::new(input).prefix(ui::icon_sized(
+                    IconName::Search,
+                    tokens.text_muted,
+                    ui::IconSize::Inline,
+                ))
             }))
             .child(
                 div()

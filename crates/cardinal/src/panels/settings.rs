@@ -188,10 +188,10 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(7.0))
-                            .child(ui::icon(
+                            .child(ui::icon_sized(
                                 p.icon(),
                                 if on { tokens.text } else { tokens.text_muted },
-                                15.0,
+                                ui::IconSize::Inline,
                             ))
                             .child(p.label()),
                     )

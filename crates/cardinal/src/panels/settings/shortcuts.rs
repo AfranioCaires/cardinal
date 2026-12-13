@@ -142,7 +142,11 @@ impl Workspace {
             .child(
                 div().px(px(28.0)).pb(px(4.0)).child(
                     Input::new(&self.panes.shortcut_search)
-                        .prefix(ui::icon(IconName::Search, tokens.text_muted, 14.0))
+                        .prefix(ui::icon_sized(
+                            IconName::Search,
+                            tokens.text_muted,
+                            ui::IconSize::Inline,
+                        ))
                         .cleanable(true),
                 ),
             )
@@ -168,7 +172,11 @@ impl Workspace {
                     .border_color(tokens.hairline)
                     .text_size(px(12.0))
                     .text_color(tokens.text_muted)
-                    .child(ui::icon(IconName::Lock, tokens.text_muted, 14.0))
+                    .child(ui::icon_sized(
+                        IconName::Lock,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .child(tr!("settings.keys.read_only")),
             )
             .into_any_element()

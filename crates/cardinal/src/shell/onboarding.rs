@@ -425,7 +425,11 @@ impl Workspace {
                 .gap(px(6.0))
                 .accessibility_label(tr!("onboarding.back"))
                 .on_click(cx.listener(|this, _, window, cx| this.onboarding_back(window, cx)))
-                .child(ui::icon(IconName::ArrowLeft, tokens.text_muted, 14.0))
+                .child(ui::icon_sized(
+                    IconName::ArrowLeft,
+                    tokens.text_muted,
+                    ui::IconSize::Inline,
+                ))
                 .child(
                     div()
                         .text_size(px(13.0))

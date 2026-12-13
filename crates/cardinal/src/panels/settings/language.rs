@@ -85,7 +85,11 @@ impl Workspace {
                 }),
             )
             .child(div().w(px(14.0)).flex_none().when(on, |d| {
-                d.child(ui::icon(IconName::Check, tokens.accent_text, 14.0))
+                d.child(ui::icon_sized(
+                    IconName::Check,
+                    tokens.accent_text,
+                    ui::IconSize::Inline,
+                ))
             }))
             .child(
                 div()
@@ -148,7 +152,11 @@ impl Workspace {
             .gap(px(8.0))
             .child(
                 Input::new(&self.panes.lang_search)
-                    .prefix(ui::icon(IconName::Search, tokens.text_muted, 13.0))
+                    .prefix(ui::icon_sized(
+                        IconName::Search,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .suffix(
                         div()
                             .text_size(px(11.0))

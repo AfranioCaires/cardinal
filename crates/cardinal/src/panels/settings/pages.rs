@@ -166,7 +166,11 @@ fn select(
         .h(px(28.0))
         .accessibility_label(current.clone())
         .child(div().flex_1().truncate().text_left().child(current))
-        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
+        .child(ui::icon_sized(
+            IconName::ChevronDown,
+            tokens.text_muted,
+            ui::IconSize::Small,
+        ))
         .dropdown_menu(move |menu, _, _| {
             let mut menu = menu.min_w(px(width));
             for (index, (label, chosen)) in options.iter().enumerate() {
@@ -319,7 +323,11 @@ impl Workspace {
                             .items_center()
                             .justify_center()
                             .when(on, |d| {
-                                d.child(ui::icon(IconName::Check, tokens.on_accent, 14.0))
+                                d.child(ui::icon_sized(
+                                    IconName::Check,
+                                    tokens.on_accent,
+                                    ui::IconSize::Inline,
+                                ))
                             }),
                     )
                     .into_any_element()
@@ -375,7 +383,11 @@ impl Workspace {
                             .gap(px(5.0))
                             .text_size(px(12.0))
                             .text_color(tokens.text_muted)
-                            .child(ui::icon(IconName::TriangleAlert, tokens.text_muted, 14.0))
+                            .child(ui::icon_sized(
+                                IconName::TriangleAlert,
+                                tokens.text_muted,
+                                ui::IconSize::Inline,
+                            ))
                             .child(tr!("settings.accent_warning")),
                     )
                 })
@@ -421,7 +433,11 @@ impl Workspace {
                     .truncate()
                     .child(SharedString::from(family.theme_name(dark))),
             )
-            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
+            .child(ui::icon_sized(
+                IconName::ChevronDown,
+                tokens.text_muted,
+                ui::IconSize::Small,
+            ))
             .dropdown_menu(move |menu, _, _| {
                 let mut menu = menu.min_w(px(220.0));
                 for (heading, entry_dark) in [
@@ -780,7 +796,11 @@ impl Workspace {
                     .gap(px(8.0))
                     .text_size(px(12.0))
                     .text_color(tokens.text_muted)
-                    .child(ui::icon(IconName::Info, tokens.text_muted, 14.0))
+                    .child(ui::icon_sized(
+                        IconName::Info,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .child(tr!("settings.web_save"))
                     .into_any_element(),
             );
