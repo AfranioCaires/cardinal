@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use std::sync::Arc;
 
 use cardinal_core::{edit, extra, shapes, IconQuery, Point};
@@ -6,9 +7,8 @@ use gpui::{
     div, img, prelude::*, px, App, Context, Entity, ImageSource, IntoElement, ObjectFit, Render,
     RenderImage, SharedString, Styled, WeakEntity, Window,
 };
-use gpui_component::input::Input;
 use gpui_component::list::{List, ListDelegate, ListItem, ListState};
-use gpui_component::{IndexPath, Selectable as _, Sizable as _};
+use gpui_component::{IndexPath, Selectable as _};
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
@@ -111,7 +111,7 @@ fn cell(
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(6.0))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .tooltip(icon.label)
                 .on_click(move |_, window, cx| {
                     if let Some(workspace) = workspace.upgrade() {
@@ -149,7 +149,7 @@ impl ListDelegate for IconsDelegate {
                 .child(
                     div()
                         .flex()
-                        .gap(px(2.0))
+                        .gap(px(SPACE_2))
                         .children(row.iter().map(|icon| cell(icon, "icon", &self.workspace))),
                 ),
         )
@@ -256,12 +256,12 @@ impl Workspace {
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
-                .px(px(8.0))
-                .py(px(6.0))
-                .rounded(px(6.0))
+                .gap(px(SPACE_6))
+                .px(px(SPACE_8))
+                .py(px(SPACE_6))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .bg(tokens.accent_wash)
-                .text_size(px(12.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text)
                 .child(
                     div()
@@ -299,10 +299,10 @@ impl Workspace {
             .map(|(i, (name, count))| {
                 let on = self.panes.icon_set == i;
                 ui::plain_button(SharedString::from(format!("icon-set-{i}")))
-                    .px(px(8.0))
-                    .py(px(3.0))
-                    .rounded(px(12.0))
-                    .text_size(px(11.5))
+                    .px(px(SPACE_8))
+                    .py(px(SPACE_2))
+                    .rounded(ui::radius(ui::Component::Menu))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .selected(on)
                     .toggled(on)
                     .child(SharedString::from(format!("{name} {count}")))
@@ -311,7 +311,7 @@ impl Workspace {
                         cx.notify();
                     }))
             });
-        div().flex().flex_wrap().gap(px(4.0)).children(chips)
+        div().flex().flex_wrap().gap(px(SPACE_4)).children(chips)
     }
 
     /// The icons placed last, as a row of cells.
@@ -332,7 +332,7 @@ impl Workspace {
                 .flex_col()
                 .child(ui::section_label(tokens, tr!("side.icons_recent")))
                 .child(
-                    div().flex().flex_wrap().gap(px(2.0)).children(
+                    div().flex().flex_wrap().gap(px(SPACE_2)).children(
                         icons
                             .into_iter()
                             .map(|icon| cell(icon, "recent", &workspace)),
@@ -362,19 +362,15 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .px(px(10.0))
-            .pt(px(10.0))
-            .pb(px(10.0))
-            .child(
-                Input::new(&self.panes.icon_search)
-                    .small()
-                    .prefix(ui::icon_sized(
-                        IconName::Search,
-                        tokens.text_muted,
-                        ui::IconSize::Inline,
-                    )),
-            )
+            .gap(px(SPACE_8))
+            .px(px(SPACE_10))
+            .pt(px(SPACE_10))
+            .pb(px(SPACE_10))
+            .child(ui::input(&self.panes.icon_search).prefix(ui::icon_sized(
+                IconName::Search,
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            )))
             .child(self.icon_chips(&query, cx))
             .children(self.picking_banner(tokens, cx))
             .children(browsing.then(|| self.recent_icons(tokens, cx)).flatten())

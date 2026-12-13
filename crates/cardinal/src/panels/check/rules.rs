@@ -3,6 +3,8 @@
 //! Findings come from the validation cached per revision, shared with the corner badge.
 //! Toggling a rule is stored through `Document::edit_project`, so it is undoable and saved with the project.
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_6, SPACE_8};
+use crate::ui;
 
 impl Workspace {
     pub(super) fn findings_section(
@@ -16,8 +18,8 @@ impl Workspace {
         if findings.is_empty() {
             out.push(
                 div()
-                    .pb(px(6.0))
-                    .text_size(px(12.5))
+                    .pb(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(tr!("check.no_findings"))
                     .into_any_element(),
             );
@@ -32,7 +34,7 @@ impl Workspace {
         };
         out.push(
             div()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(tr!(
                     "check.summary",
                     errors = count(Severity::Error),
@@ -52,10 +54,10 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
-                    .pt(px(8.0))
-                    .pb(px(2.0))
-                    .text_size(px(12.0))
+                    .gap(px(SPACE_6))
+                    .pt(px(SPACE_8))
+                    .pb(px(SPACE_2))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(
                         div()
@@ -78,22 +80,22 @@ impl Workspace {
                     ui::plain_button(SharedString::from(format!("finding-{index}")))
                         .flex()
                         .flex_col()
-                        .gap(px(2.0))
-                        .py(px(6.0))
-                        .px(px(6.0))
+                        .gap(px(SPACE_2))
+                        .py(px(SPACE_6))
+                        .px(px(SPACE_6))
                         .mx(px(-6.0))
-                        .rounded(px(4.0))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .child(SharedString::from(finding.message.clone())),
                         )
                         .child(
                             div()
-                                .text_size(px(11.5))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_muted)
                                 .line_clamp(2)
                                 .child(SharedString::from(finding.why.clone())),
@@ -118,7 +120,7 @@ impl Workspace {
         let disabled = config_of(doc).disabled;
         let open = self.panes.rules_open;
         let mut out = vec![div()
-            .pt(px(10.0))
+            .pt(px(SPACE_10))
             .child(
                 ui::button(
                     tokens,

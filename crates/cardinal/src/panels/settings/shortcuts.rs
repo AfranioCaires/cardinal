@@ -1,9 +1,9 @@
+use crate::theme::tokens::{SPACE_12, SPACE_20, SPACE_24, SPACE_4, SPACE_6};
 use cardinal_core::text::fold;
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
-use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
@@ -71,17 +71,17 @@ fn listed(query: &str) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
 fn key_cap(tokens: &Tokens, key: &str) -> impl IntoElement {
     div()
         .min_w(px(20.0))
-        .h(px(20.0))
-        .px(px(6.0))
+        .h(ui::height(ui::Control::Chip))
+        .px(px(SPACE_6))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.recessed)
         .border_1()
         .border_color(tokens.hairline)
         .font_family(MONO_FONT)
-        .text_size(px(11.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .text_color(tokens.text_muted)
         .child(SharedString::from(key.to_string()))
 }
@@ -107,9 +107,9 @@ impl Workspace {
                         .flex_col()
                         .child(
                             div()
-                                .pt(px(22.0))
-                                .pb(px(4.0))
-                                .text_size(px(13.0))
+                                .pt(px(SPACE_20))
+                                .pb(px(SPACE_4))
+                                .text_size(ui::text_size(ui::TextRole::Body))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(area),
                         )
@@ -121,12 +121,12 @@ impl Workspace {
                                 .justify_between()
                                 .border_t_1()
                                 .border_color(tokens.hairline)
-                                .text_size(px(13.0))
+                                .text_size(ui::text_size(ui::TextRole::Body))
                                 .child(label)
                                 .child(
                                     div()
                                         .flex()
-                                        .gap(px(4.0))
+                                        .gap(px(SPACE_4))
                                         .children(keys.split(' ').map(|key| key_cap(tokens, key))),
                                 )
                         }))
@@ -140,8 +140,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(
-                div().px(px(28.0)).pb(px(4.0)).child(
-                    Input::new(&self.panes.shortcut_search)
+                div().px(px(SPACE_24)).pb(px(SPACE_4)).child(
+                    ui::input(&self.panes.shortcut_search)
                         .prefix(ui::icon_sized(
                             IconName::Search,
                             tokens.text_muted,
@@ -156,21 +156,21 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scroll()
-                    .px(px(28.0))
-                    .pb(px(12.0))
+                    .px(px(SPACE_24))
+                    .pb(px(SPACE_12))
                     .children(rows),
             )
             .child(
                 div()
                     .h(px(56.0))
                     .flex_none()
-                    .px(px(28.0))
+                    .px(px(SPACE_24))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .border_t_1()
                     .border_color(tokens.hairline)
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(ui::icon_sized(
                         IconName::Lock,

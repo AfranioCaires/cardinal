@@ -2,6 +2,7 @@
 //!
 //! The editor is regenerated from the diagram when the document changes (`sync_dsl`) and written back with Apply, which parses the text against the current diagram so unmentioned layout and properties survive.
 //! A failed parse leaves the diagram untouched and lists the errors.
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, Context, Focusable as _, IntoElement, SharedString, Styled, Window,
@@ -114,8 +115,8 @@ impl Workspace {
             .is_some_and(|(d, (_, rev))| d.rev != rev);
         let errors = self.panes.dsl_errors.iter().map(|e| {
             div()
-                .py(px(2.0))
-                .text_size(px(12.0))
+                .py(px(SPACE_2))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.danger)
                 .child(SharedString::from(e.clone()))
         });
@@ -156,14 +157,14 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .px(px(14.0))
-            .py(px(10.0))
+            .gap(px(SPACE_8))
+            .px(px(SPACE_12))
+            .py(px(SPACE_10))
             .when(offered.len() > 1, |d| d.child(picker))
             .when(read_only, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(if super::text_sync::lacks_text_form(kind) {
                             tr!("text_panel.no_text_form")
@@ -175,7 +176,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .when(!read_only, |d| {
                         d.child(
                             ui::button(tokens, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)
@@ -195,7 +196,7 @@ impl Workspace {
             .when(outdated, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.warning)
                         .child(tr!("text_panel.outdated")),
                 )

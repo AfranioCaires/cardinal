@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_12, SPACE_4};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, Styled};
@@ -78,8 +79,8 @@ impl Workspace {
         let head = div()
             .h(px(36.0))
             .flex_none()
-            .pl(px(12.0))
-            .pr(px(4.0))
+            .pl(px(SPACE_12))
+            .pr(px(SPACE_4))
             .flex()
             .items_center()
             .border_b_1()
@@ -87,7 +88,7 @@ impl Workspace {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(drawer.label()),
             )

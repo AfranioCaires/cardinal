@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_12, SPACE_8};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -201,7 +202,7 @@ impl Workspace {
         div()
             .h(px(44.0))
             .flex_none()
-            .px(px(14.0))
+            .px(px(SPACE_12))
             .flex()
             .items_center()
             .justify_between()
@@ -212,16 +213,16 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.0))
+                    .gap(px(SPACE_12))
                     .child(
                         div()
-                            .text_size(px(14.0))
+                            .text_size(ui::text_size(ui::TextRole::Title))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("compare.title")),
                     )
                     .child(
                         div()
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(tr!("compare.with")),
                     )
@@ -230,7 +231,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .when(migratable, |d| {
                         d.child(
                             ui::button(tokens, "cmp-migration", script_label, Kind::Quiet)
@@ -287,13 +288,13 @@ impl Workspace {
                 div()
                     .h(px(30.0))
                     .flex_none()
-                    .px(px(12.0))
+                    .px(px(SPACE_12))
                     .flex()
                     .items_center()
                     .bg(tokens.panel)
                     .border_b_1()
                     .border_color(tokens.hairline)
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(
                         div()

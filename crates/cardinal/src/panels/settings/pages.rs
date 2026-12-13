@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_4, SPACE_8};
 use cardinal_core::palette::ColorVision;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
@@ -5,7 +6,6 @@ use gpui::{
     Styled, Window,
 };
 use gpui_component::button::Button;
-use gpui_component::input::Input;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::Sizable as _;
 use gpui_kit_assets::IconName;
@@ -58,10 +58,10 @@ fn detailed_row(
 ) -> AnyElement {
     div()
         .min_h(px(48.0))
-        .py(px(9.0))
+        .py(px(SPACE_8))
         .flex()
         .items_center()
-        .gap(px(20.0))
+        .gap(px(SPACE_20))
         .border_t_1()
         .border_color(tokens.hairline)
         .child(
@@ -72,13 +72,13 @@ fn detailed_row(
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(ui::text_size(ui::TextRole::Body))
                         .font_weight(FontWeight::MEDIUM)
                         .child(label.into()),
                 )
                 .children(hint.map(|h| {
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(h)
                 })),
@@ -95,23 +95,23 @@ fn stacked(
     control: AnyElement,
 ) -> AnyElement {
     div()
-        .pt(px(12.0))
-        .pb(px(14.0))
+        .pt(px(SPACE_12))
+        .pb(px(SPACE_12))
         .flex()
         .flex_col()
-        .gap(px(10.0))
+        .gap(px(SPACE_10))
         .border_t_1()
         .border_color(tokens.hairline)
         .child(
             div()
                 .flex()
                 .justify_between()
-                .text_size(px(13.0))
+                .text_size(ui::text_size(ui::TextRole::Body))
                 .font_weight(FontWeight::MEDIUM)
                 .child(label.into())
                 .children(side.map(|text| {
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(tokens.text_muted)
                         .child(text)
@@ -128,9 +128,9 @@ fn group(_: &Tokens, heading: &'static str, rows: Vec<AnyElement>) -> AnyElement
         .flex_col()
         .child(
             div()
-                .pt(px(22.0))
-                .pb(px(4.0))
-                .text_size(px(13.0))
+                .pt(px(SPACE_20))
+                .pb(px(SPACE_4))
+                .text_size(ui::text_size(ui::TextRole::Body))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(heading),
         )
@@ -163,7 +163,7 @@ fn select(
         .outline()
         .small()
         .w(px(width))
-        .h(px(28.0))
+        .h(ui::height(ui::Control::Button))
         .accessibility_label(current.clone())
         .child(div().flex_1().truncate().text_left().child(current))
         .child(ui::icon_sized(
@@ -237,17 +237,17 @@ fn data_folder_group(_: &Tokens) -> Option<AnyElement> {
     None
 }
 
-/// A segmented control of `width` pixels whose options are `labels`.
+/// A segmented control as wide as its options `labels`, so its row has no spare space and every control ends on the
+/// row's right edge.
 fn choice(
     tokens: &Tokens,
     id: &str,
-    width: f32,
     labels: &[&str],
     selected: usize,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     div()
-        .w(px(width))
+        .flex()
         .child(ui::segmented(tokens, id, labels, selected, on_pick))
         .into_any_element()
 }
@@ -261,14 +261,14 @@ fn swatch(family: &Family, dark: bool) -> Div {
     div()
         .flex_none()
         .size(px(16.0))
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(neutrals.sheet)
         .border_1()
         .border_color(neutrals.hairline_strong)
         .flex()
         .items_end()
         .justify_center()
-        .pb(px(3.0))
+        .pb(px(SPACE_2))
         .child(div().w(px(8.0)).h(px(2.0)).rounded_full().bg(accent))
 }
 
@@ -297,7 +297,7 @@ impl Workspace {
                 ui::plain_button(SharedString::from(format!("{prefix}-{id}")))
                     .w(px(28.0))
                     .min_w(px(28.0))
-                    .h(px(28.0))
+                    .h(ui::height(ui::Control::Button))
                     .p_0()
                     .flex()
                     .items_center()
@@ -345,18 +345,11 @@ impl Workspace {
         let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.name()).collect();
         let mode_at = Mode::ALL.iter().position(|m| *m == look.mode).unwrap_or(0);
         let run_mode = run.clone();
-        let mode = choice(
-            tokens,
-            "settings-mode",
-            250.0,
-            &modes,
-            mode_at,
-            move |i, w, cx| {
-                if let Some(mode) = Mode::ALL.get(i) {
-                    run_mode(Cmd::Mode(*mode), w, cx);
-                }
-            },
-        );
+        let mode = choice(tokens, "settings-mode", &modes, mode_at, move |i, w, cx| {
+            if let Some(mode) = Mode::ALL.get(i) {
+                run_mode(Cmd::Mode(*mode), w, cx);
+            }
+        });
 
         let accents = self.accent_swatches(tokens, "settings-accent", cx);
         let chosen = look.accent_def();
@@ -373,15 +366,15 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(10.0))
-                .child(div().flex().gap(px(8.0)).children(accents))
+                .gap(px(SPACE_10))
+                .child(div().flex().gap(px(SPACE_8)).children(accents))
                 .when(warns, |d| {
                     d.child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(5.0))
-                            .text_size(px(12.0))
+                            .gap(px(SPACE_4))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(ui::icon_sized(
                                 IconName::TriangleAlert,
@@ -425,7 +418,7 @@ impl Workspace {
             .outline()
             .small()
             .w(px(220.0))
-            .h(px(28.0))
+            .h(ui::height(ui::Control::Button))
             .child(swatch(family, dark))
             .child(
                 div()
@@ -453,7 +446,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(8.0))
+                                    .gap(px(SPACE_8))
                                     .child(swatch(family, entry_dark))
                                     .child(SharedString::from(family.theme_name(entry_dark)))
                             })
@@ -479,7 +472,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .items_end()
-                .gap(px(4.0))
+                .gap(px(SPACE_4))
                 .child(button)
                 .into_any_element(),
         )
@@ -512,7 +505,6 @@ impl Workspace {
         let vision = choice(
             tokens,
             "settings-vision",
-            340.0,
             &visions,
             vision_at,
             move |i, window, cx| {
@@ -547,7 +539,6 @@ impl Workspace {
         let motion = choice(
             tokens,
             "settings-motion",
-            290.0,
             &motions,
             motion_at,
             move |i, window, cx| {
@@ -678,7 +669,7 @@ impl Workspace {
                     None,
                     div()
                         .w(px(220.0))
-                        .child(Input::new(&self.panes.author_input))
+                        .child(ui::input(&self.panes.author_input))
                         .into_any_element(),
                 )],
             ),
@@ -772,7 +763,7 @@ impl Workspace {
             recent > 0,
         )
         .icon(gpui_component::Icon::new(IconName::Trash))
-        .px(px(12.0))
+        .px(px(SPACE_12))
         .when(recent > 0, |b| {
             b.on_click(cx.listener(|this, _, _, cx| {
                 this.settings.recent.clear();
@@ -785,16 +776,16 @@ impl Workspace {
         if web {
             groups.push(
                 div()
-                    .mb(px(4.0))
-                    .mt(px(18.0))
+                    .mb(px(SPACE_4))
+                    .mt(px(SPACE_16))
                     .h(px(36.0))
-                    .px(px(12.0))
-                    .rounded(px(8.0))
+                    .px(px(SPACE_12))
+                    .rounded(ui::radius(ui::Component::Control))
                     .bg(tokens.panel)
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .text_size(px(12.0))
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(ui::icon_sized(
                         IconName::Info,
@@ -859,7 +850,6 @@ impl Workspace {
         let format = choice(
             tokens,
             "settings-export-format",
-            140.0,
             &["PNG", "SVG"],
             usize::from(!prefs.png),
             move |i, _, cx| {
@@ -885,7 +875,6 @@ impl Workspace {
         let scale = choice(
             tokens,
             "settings-export-scale",
-            150.0,
             &["1×", "2×", "3×"],
             usize::from(prefs.scale.clamp(1, 3) - 1),
             move |i, _, cx| {
@@ -967,7 +956,6 @@ impl Workspace {
         let camera = choice(
             tokens,
             "settings-presenter-camera",
-            170.0,
             &[
                 tr!("settings.presenter.smooth"),
                 tr!("slides.transition.cut"),
@@ -997,7 +985,7 @@ impl Workspace {
             tokens,
             tr!("settings.language"),
             vec![div()
-                .pt(px(4.0))
+                .pt(px(SPACE_4))
                 .child(self.language_picker(tokens, 616.0, 400.0, cx))
                 .into_any_element()],
         )])
@@ -1008,7 +996,7 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(14.0))
+            .gap(px(SPACE_12))
             .child(self.about_header(tokens))
             .children(
                 self.about_updates(tokens, cx)

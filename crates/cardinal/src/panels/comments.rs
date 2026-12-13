@@ -2,6 +2,7 @@
 //!
 //! Comments live in the project ([`cardinal_core::project::Comment`]), not in a diagram, and are filtered by the active model.
 //! A comment with `reply_to` set belongs to the thread of its parent; `thread.rs` draws one thread and `time.rs` converts timestamps.
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6, SPACE_8};
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
@@ -11,7 +12,7 @@ use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled, Window,
 };
-use gpui_component::input::{Input, Textarea};
+use gpui_component::input::Textarea;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::Sizable;
 use web_time::{SystemTime, UNIX_EPOCH};
@@ -181,7 +182,7 @@ impl Workspace {
                 })
         };
 
-        let mut list = div().flex().flex_col().gap(px(10.0));
+        let mut list = div().flex().flex_col().gap(px(SPACE_10));
         for thread in threads.iter().filter(|c| show_resolved || !c.resolved) {
             let replies: Vec<&Comment> = all
                 .iter()
@@ -215,9 +216,9 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(6.0))
-            .px(px(14.0))
-            .py(px(10.0))
+            .gap(px(SPACE_6))
+            .px(px(SPACE_12))
+            .py(px(SPACE_10))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -225,7 +226,7 @@ impl Workspace {
                     .flex()
                     .justify_between()
                     .items_center()
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(target))
                     .when(self.panes.reply_to.is_some(), |d| {
@@ -248,11 +249,10 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .child(
                         div().flex_1().child(
-                            Input::new(&self.panes.author_input)
-                                .small()
+                            ui::input(&self.panes.author_input)
                                 .aria_label(tr!("side.author_placeholder")),
                         ),
                     )
@@ -279,15 +279,15 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scrollbar()
-                    .px(px(14.0))
-                    .py(px(10.0))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_10))
                     .child(
                         div()
                             .flex()
                             .justify_between()
                             .items_center()
-                            .pb(px(8.0))
-                            .text_size(px(11.5))
+                            .pb(px(SPACE_8))
+                            .text_size(ui::text_size(ui::TextRole::Label))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(scope))
@@ -315,7 +315,7 @@ impl Workspace {
                     .when(empty, |d| {
                         d.child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(match (focus, resolved) {
                                     (_, 1..) => tr!("comments.empty_open"),

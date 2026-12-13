@@ -1,5 +1,7 @@
 //! One comment thread card: the root comment, its replies and the reply, resolve and delete buttons.
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui;
 
 impl Workspace {
     pub(super) fn thread(
@@ -18,12 +20,12 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(px(SPACE_2))
                 .child(
                     div()
                         .flex()
-                        .gap(px(6.0))
-                        .text_size(px(11.5))
+                        .gap(px(SPACE_6))
+                        .text_size(ui::text_size(ui::TextRole::Label))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -42,7 +44,7 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(if resolved {
                             tokens.text_muted
                         } else {
@@ -54,16 +56,16 @@ impl Workspace {
         let mut card = div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .p(px(10.0))
-            .rounded(px(6.0))
+            .gap(px(SPACE_8))
+            .p(px(SPACE_10))
+            .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(tokens.hairline)
             .when(!resolved, |d| d.bg(tokens.raised))
             .when_some(element.filter(|_| show_element), |d, name| {
                 d.child(
                     ui::plain_button(SharedString::from(format!("comment-el-{id}")))
-                        .text_size(px(11.5))
+                        .text_size(ui::text_size(ui::TextRole::Label))
                         .text_color(tokens.accent_text)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if let Some(element_id) = el {
@@ -76,12 +78,12 @@ impl Workspace {
             })
             .child(entry(comment));
         for reply in replies {
-            card = card.child(div().pl(px(16.0)).child(entry(reply)));
+            card = card.child(div().pl(px(SPACE_16)).child(entry(reply)));
         }
         card.child(
             div()
                 .flex()
-                .gap(px(4.0))
+                .gap(px(SPACE_4))
                 .child(
                     ui::button(
                         tokens,

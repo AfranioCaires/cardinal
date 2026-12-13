@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use std::rc::Rc;
 
 use cardinal_core::{layout, Diagram, ElementKind};
@@ -6,8 +7,8 @@ use gpui::{
     canvas, div, prelude::*, px, AnyElement, Context, Entity, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::{Disableable, Sizable};
+use gpui_component::input::{InputEvent, InputState};
+use gpui_component::Disableable;
 use gpui_kit_assets::IconName;
 
 use crate::library::{self, Item};
@@ -294,7 +295,7 @@ impl Workspace {
         let actions = div()
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(
                 ui::button(tokens, "lib-save", tr!("side.library_save"), Kind::Quiet)
                     .when(!picked, |b| b.opacity(0.5))
@@ -305,17 +306,17 @@ impl Workspace {
             .id("library")
             .flex()
             .flex_col()
-            .gap(px(2.0))
-            .px(px(10.0))
-            .pt(px(10.0))
-            .pb(px(16.0))
-            .child(div().pb(px(10.0)).child(actions));
+            .gap(px(SPACE_2))
+            .px(px(SPACE_10))
+            .pt(px(SPACE_10))
+            .pb(px(SPACE_16))
+            .child(div().pb(px(SPACE_10)).child(actions));
         if self.library.is_empty() {
             return col
                 .child(
                     div()
-                        .px(px(4.0))
-                        .text_size(px(12.0))
+                        .px(px(SPACE_4))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(tr!("side.library_empty")),
                 )
@@ -336,11 +337,7 @@ impl Workspace {
         let name: AnyElement = match editing {
             Some(draft) => div()
                 .flex_1()
-                .child(
-                    Input::new(&draft.input)
-                        .small()
-                        .aria_label(tr!("side.library_rename")),
-                )
+                .child(ui::input(&draft.input).aria_label(tr!("side.library_rename")))
                 .into_any_element(),
             None => div()
                 .flex_1()
@@ -354,18 +351,18 @@ impl Workspace {
             .disabled(renaming)
             .flex_1()
             .min_w(px(0.0))
-            .p(px(4.0))
+            .p(px(SPACE_4))
             .flex()
             .items_center()
-            .gap(px(8.0))
-            .rounded(px(5.0))
+            .gap(px(SPACE_8))
+            .rounded(ui::radius(ui::Component::ListRow))
             .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
             .child(
                 div()
                     .w(px(THUMB.0))
                     .h(px(THUMB.1))
                     .flex_none()
-                    .rounded(px(4.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .bg(tokens.sheet)
                     .border_1()
                     .border_color(tokens.hairline)
@@ -388,8 +385,8 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(2.0))
-            .text_size(px(12.5))
+            .gap(px(SPACE_2))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .child(pick)
             .child(
                 ui::icon_button(

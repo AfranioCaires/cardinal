@@ -1,5 +1,8 @@
 //! Middle column of the review: decisions the user can change and the conversion steps that explain the result.
 use super::*;
+use crate::theme::tokens::{
+    SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
+};
 use crate::ui;
 use gpui::Div;
 use gpui_component::Disableable;
@@ -12,15 +15,15 @@ impl Workspace {
             let mut errors = div()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
-                .p(px(12.0))
+                .gap(px(SPACE_4))
+                .p(px(SPACE_12))
                 .bg(tokens.danger_wash)
                 .border_b_1()
                 .border_color(tokens.hairline);
             for msg in &review.conv.errors {
                 errors = errors.child(
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.danger)
                         .child(SharedString::from(msg.clone())),
                 );
@@ -31,10 +34,10 @@ impl Workspace {
             let ch = &st.plan.changes;
             list = list.child(
                 div()
-                    .px(px(14.0))
-                    .pt(px(14.0))
-                    .pb(px(4.0))
-                    .text_size(px(12.5))
+                    .px(px(SPACE_12))
+                    .pt(px(SPACE_12))
+                    .pb(px(SPACE_4))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(if ch.is_empty() {
                         tr!("review.nothing_changed").to_string()
@@ -44,9 +47,9 @@ impl Workspace {
             );
             list = list.child(
                 div()
-                    .px(px(14.0))
-                    .pb(px(8.0))
-                    .text_size(px(11.5))
+                    .px(px(SPACE_12))
+                    .pb(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(tr!("review.keep_edits")),
             );
@@ -60,11 +63,11 @@ impl Workspace {
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("chg-{ci}")))
-                        .px(px(14.0))
-                        .py(px(4.0))
+                        .px(px(SPACE_12))
+                        .py(px(SPACE_4))
                         .flex()
-                        .gap(px(8.0))
-                        .text_size(px(12.0))
+                        .gap(px(SPACE_8))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .when(sync_change.kind == ChangeKind::Conflict, |d| {
                             d.bg(tokens.hover)
                         })
@@ -87,10 +90,10 @@ impl Workspace {
         }
         list = list.child(
             div()
-                .px(px(14.0))
-                .pt(px(14.0))
-                .pb(px(4.0))
-                .text_size(px(12.5))
+                .px(px(SPACE_12))
+                .pt(px(SPACE_12))
+                .pb(px(SPACE_4))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(if ndec == 0 {
                     tr!("review.no_decisions").to_string()
@@ -101,9 +104,9 @@ impl Workspace {
         if ndec == 0 {
             list = list.child(
                 div()
-                    .px(px(14.0))
-                    .pb(px(10.0))
-                    .text_size(px(12.0))
+                    .px(px(SPACE_12))
+                    .pb(px(SPACE_10))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(tr!("review.single_translation")),
             );
@@ -112,11 +115,11 @@ impl Workspace {
             let focused = review.focus == Some(Focus::Decision(i));
             let mut item = div()
                 .id(SharedString::from(format!("dec-{i}")))
-                .px(px(14.0))
-                .py(px(10.0))
+                .px(px(SPACE_12))
+                .py(px(SPACE_10))
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
+                .gap(px(SPACE_6))
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .when(focused, |d| d.bg(tokens.accent_wash))
@@ -126,13 +129,13 @@ impl Workspace {
                 .child(
                     div()
                         .flex()
-                        .gap(px(8.0))
+                        .gap(px(SPACE_8))
                         .child(
                             div()
                                 .w(px(16.0))
                                 .flex_none()
                                 .font_family(MONO_FONT)
-                                .text_size(px(11.5))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(format!("{}", i + 1))),
                         )
@@ -140,18 +143,18 @@ impl Workspace {
                             div()
                                 .flex()
                                 .flex_col()
-                                .gap(px(2.0))
+                                .gap(px(SPACE_2))
                                 .min_w(px(0.0))
                                 .child(
                                     div()
-                                        .text_size(px(12.5))
+                                        .text_size(ui::text_size(ui::TextRole::Control))
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(SharedString::from(dec.title.clone())),
                                 )
                                 .when(!dec.detail.is_empty(), |d| {
                                     d.child(
                                         div()
-                                            .text_size(px(11.5))
+                                            .text_size(ui::text_size(ui::TextRole::Label))
                                             .text_color(tokens.text_muted)
                                             .child(SharedString::from(dec.detail.clone())),
                                     )
@@ -164,14 +167,14 @@ impl Workspace {
                 item = item.child(
                     ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
                         .disabled(!opt.enabled)
-                        .ml(px(24.0))
+                        .ml(px(SPACE_24))
                         .min_h(px(26.0))
-                        .px(px(6.0))
-                        .rounded(px(4.0))
+                        .px(px(SPACE_6))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .flex()
                         .items_center()
-                        .gap(px(8.0))
-                        .text_size(px(12.0))
+                        .gap(px(SPACE_8))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(review) = &mut this.review {
@@ -184,7 +187,7 @@ impl Workspace {
                             div()
                                 .size(px(13.0))
                                 .flex_none()
-                                .rounded(px(7.0))
+                                .rounded(ui::radius(ui::Component::ListRow))
                                 .border_1()
                                 .border_color(if chosen {
                                     tokens.accent
@@ -195,7 +198,12 @@ impl Workspace {
                                 .items_center()
                                 .justify_center()
                                 .when(chosen, |d| {
-                                    d.child(div().size(px(7.0)).rounded(px(4.0)).bg(tokens.accent))
+                                    d.child(
+                                        div()
+                                            .size(px(7.0))
+                                            .rounded(ui::radius(ui::Component::Chip))
+                                            .bg(tokens.accent),
+                                    )
                                 }),
                         )
                         .child(
@@ -208,7 +216,7 @@ impl Workspace {
                             d.child(
                                 div()
                                     .flex_none()
-                                    .text_size(px(10.5))
+                                    .text_size(ui::text_size(ui::TextRole::Chip))
                                     .text_color(tokens.accent_text)
                                     .child(tr!("review.recommended")),
                             )
@@ -219,12 +227,12 @@ impl Workspace {
         }
         list = list.child(
             div()
-                .px(px(14.0))
-                .pt(px(18.0))
-                .pb(px(6.0))
+                .px(px(SPACE_12))
+                .pt(px(SPACE_16))
+                .pb(px(SPACE_6))
                 .border_t_1()
                 .border_color(tokens.hairline)
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(tr!(
                     "review.rules_applied",
@@ -241,11 +249,11 @@ impl Workspace {
             list = list.child(
                 div()
                     .id(SharedString::from(format!("step-{i}")))
-                    .px(px(14.0))
-                    .py(px(5.0))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_4))
                     .flex()
-                    .gap(px(8.0))
-                    .text_size(px(12.0))
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .when(focused || linked, |d| d.bg(tokens.accent_wash))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         this.hover_focus(Focus::Step(i), *hovered, cx)
@@ -255,7 +263,7 @@ impl Workspace {
                             .w(px(16.0))
                             .flex_none()
                             .font_family(MONO_FONT)
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(format!("{}", i + 1))),
                     )

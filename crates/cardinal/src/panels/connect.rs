@@ -7,14 +7,13 @@ use cardinal_reverse::live::{Backend, ConnectParams};
 use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window,
 };
-use gpui_component::input::{Input, InputState};
-use gpui_component::Sizable;
+use gpui_component::input::InputState;
 
 use crate::io::SavedConnection;
 use crate::shell::modal::Modal;
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6};
 use crate::theme::Tokens;
-use crate::ui::{self, Control, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// State of the open dialog.
@@ -205,7 +204,7 @@ impl Workspace {
                 .flex_col()
                 .gap(px(SPACE_4))
                 .child(label(text))
-                .child(Input::new(input).small().h(ui::height(Control::Input)))
+                .child(ui::input(input))
         };
         let ent = cx.entity().downgrade();
         let backend = ui::segmented(

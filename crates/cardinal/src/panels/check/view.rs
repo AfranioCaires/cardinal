@@ -1,5 +1,7 @@
 //! Drawing helpers for the Check panel: severity colors, section headings and the [`FdReport`] view.
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui;
 
 pub(super) fn severity_color(tokens: &Tokens, severity: Severity) -> gpui::Rgba {
     match severity {
@@ -11,9 +13,9 @@ pub(super) fn severity_color(tokens: &Tokens, severity: Severity) -> gpui::Rgba 
 
 pub(super) fn heading(tokens: &Tokens, text: impl Into<SharedString>) -> impl IntoElement {
     div()
-        .pt(px(14.0))
-        .pb(px(6.0))
-        .text_size(px(11.5))
+        .pt(px(SPACE_12))
+        .pb(px(SPACE_6))
+        .text_size(ui::text_size(ui::TextRole::Label))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text_muted)
         .child(text.into())
@@ -22,24 +24,24 @@ pub(super) fn heading(tokens: &Tokens, text: impl Into<SharedString>) -> impl In
 pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyElement> {
     let small = |text: String, color| {
         div()
-            .text_size(px(11.5))
-            .line_height(px(17.0))
+            .text_size(ui::text_size(ui::TextRole::Label))
+            .line_height(ui::line_height(ui::TextRole::Control))
             .text_color(color)
             .child(SharedString::from(text))
     };
     let mono = |text: String, color| {
         div()
             .font_family(MONO_FONT)
-            .text_size(px(12.0))
-            .line_height(px(18.0))
+            .text_size(ui::text_size(ui::TextRole::Control))
+            .line_height(ui::line_height(ui::TextRole::Code))
             .text_color(color)
             .child(SharedString::from(text))
     };
     let sub_heading = |text: &'static str| {
         div()
-            .pt(px(12.0))
-            .pb(px(4.0))
-            .text_size(px(11.0))
+            .pt(px(SPACE_12))
+            .pb(px(SPACE_4))
+            .text_size(ui::text_size(ui::TextRole::Chip))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tokens.text_muted)
             .child(text)
@@ -53,19 +55,19 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
         .join(tr!("check.or_sep"));
     out.push(
         div()
-            .pt(px(10.0))
+            .pt(px(SPACE_10))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
                 div()
-                    .px(px(7.0))
-                    .py(px(1.0))
-                    .rounded(px(4.0))
+                    .px(px(SPACE_6))
+                    .py(px(SPACE_2))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .bg(tokens.recessed)
                     .text_color(tokens.text_muted)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(SharedString::from(fd_report.form.label())),
             )
             .child(small(tr!("check.key_line", keys = keys), tokens.text_muted))
@@ -74,7 +76,7 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     if fd_report.problems.is_empty() {
         out.push(
             small(tr!("check.no_violations").into(), tokens.success)
-                .pt(px(8.0))
+                .pt(px(SPACE_8))
                 .into_any_element(),
         );
         return out;
@@ -83,9 +85,9 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     for problem in &fd_report.problems {
         out.push(
             div()
-                .mb(px(8.0))
-                .p(px(8.0))
-                .rounded(px(5.0))
+                .mb(px(SPACE_8))
+                .p(px(SPACE_8))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .border_1()
                 .border_color(tokens.hairline)
                 .child(mono(problem.chain.clone(), tokens.text))
@@ -110,8 +112,8 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
                 .flex()
                 .flex_wrap()
                 .font_family(MONO_FONT)
-                .text_size(px(12.0))
-                .line_height(px(20.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .line_height(ui::line_height(ui::TextRole::Body))
                 .text_color(tokens.text_muted)
                 .child("(")
                 .child(
@@ -134,7 +136,7 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     }
     out.push(
         small(tr!("check.underlined_key").into(), tokens.text_faint)
-            .pt(px(2.0))
+            .pt(px(SPACE_2))
             .into_any_element(),
     );
     out

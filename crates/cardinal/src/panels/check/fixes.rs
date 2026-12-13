@@ -1,3 +1,5 @@
+use crate::theme::tokens::{SPACE_4, SPACE_6};
+use crate::ui;
 use cardinal_analysis::Fix;
 use cardinal_core::{edit, extra, ElementId};
 
@@ -62,10 +64,10 @@ impl Workspace {
         let small = |key: String, label: &'static str| {
             ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
                 .h(px(22.0))
-                .px(px(7.0))
-                .text_size(px(11.5))
+                .px(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Label))
         };
-        let row = div().flex().flex_wrap().gap(px(4.0)).pt(px(4.0));
+        let row = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
         if matches!(fix, Fix::SetFieldType { .. }) {
             let types = TYPES.into_iter().map(|ty| {
                 small(format!("check-fix-{i}-{ty}"), ty).on_click(cx.listener(

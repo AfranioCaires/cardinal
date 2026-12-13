@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
@@ -132,16 +133,16 @@ impl Workspace {
                     .h(px(38.0))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         ui::plain_button(SharedString::from(format!("credit-{}", credit.name)))
-                            .h(px(32.0))
+                            .h(ui::height(ui::Control::ListRow))
                             .flex_1()
                             .min_w(px(0.0))
                             .flex()
                             .items_center()
                             .justify_start()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
                             .accessibility_label(SharedString::from(credit.name))
                             .toggled(open)
                             .when(credit.text.is_some(), |b| {
@@ -154,7 +155,7 @@ impl Workspace {
                                     .w_full()
                                     .flex()
                                     .items_center()
-                                    .gap(px(8.0))
+                                    .gap(px(SPACE_8))
                                     .child(div().w(px(14.0)).flex_none().when(
                                         credit.text.is_some(),
                                         |d| {
@@ -171,7 +172,7 @@ impl Workspace {
                                     ))
                                     .child(
                                         div()
-                                            .text_size(px(13.0))
+                                            .text_size(ui::text_size(ui::TextRole::Body))
                                             .font_weight(FontWeight::MEDIUM)
                                             .child(credit.name),
                                     ),
@@ -179,14 +180,14 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .h(px(20.0))
-                            .px(px(6.0))
+                            .h(ui::height(ui::Control::Chip))
+                            .px(px(SPACE_6))
                             .flex()
                             .items_center()
-                            .rounded(px(4.0))
+                            .rounded(ui::radius(ui::Component::Chip))
                             .bg(tokens.recessed)
                             .font_family(MONO_FONT)
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_muted)
                             .child(credit.license),
                     )
@@ -195,12 +196,12 @@ impl Workspace {
                             "credit-link-{}",
                             credit.name
                         )))
-                        .h(px(26.0))
-                        .px(px(6.0))
+                        .h(ui::height(ui::Control::Button))
+                        .px(px(SPACE_6))
                         .flex()
                         .items_center()
-                        .gap(px(5.0))
-                        .text_size(px(12.0))
+                        .gap(px(SPACE_4))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .accessibility_label(SharedString::from(format!(
                             "{} {link}",
@@ -218,13 +219,13 @@ impl Workspace {
             .when_some(credit.text.filter(|_| open), |d, text| {
                 d.child(
                     div()
-                        .mb(px(10.0))
-                        .p(px(14.0))
-                        .rounded(px(8.0))
+                        .mb(px(SPACE_10))
+                        .p(px(SPACE_12))
+                        .rounded(ui::radius(ui::Component::Control))
                         .bg(tokens.panel)
                         .font_family(MONO_FONT)
-                        .text_size(px(11.0))
-                        .line_height(px(17.0))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .line_height(ui::line_height(ui::TextRole::Control))
                         .child(SharedString::from(text)),
                 )
             })
@@ -243,9 +244,9 @@ impl Workspace {
             .flex_col()
             .child(
                 div()
-                    .pt(px(22.0))
-                    .pb(px(4.0))
-                    .text_size(px(13.0))
+                    .pt(px(SPACE_20))
+                    .pb(px(SPACE_4))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(heading),
             )
@@ -266,8 +267,8 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scroll()
-                    .px(px(28.0))
-                    .pb(px(12.0))
+                    .px(px(SPACE_24))
+                    .pb(px(SPACE_12))
                     .child(self.credit_group(tokens, tr!("settings.credits.fonts"), &FONTS, cx))
                     .child(self.credit_group(tokens, tr!("settings.credits.icons"), &ICONS, cx))
                     .child(self.credit_group(
@@ -278,9 +279,9 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .pt(px(14.0))
-                            .text_size(px(12.0))
-                            .line_height(px(17.0))
+                            .pt(px(SPACE_12))
+                            .text_size(ui::text_size(ui::TextRole::Control))
+                            .line_height(ui::line_height(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(tr!("settings.credits.trademarks")),
                     ),

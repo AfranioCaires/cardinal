@@ -1,5 +1,7 @@
 //! Top bar of the review: title, conversion options and the apply and cancel buttons.
 use super::*;
+use crate::theme::tokens::{SPACE_12, SPACE_8};
+use crate::ui;
 
 impl Workspace {
     pub(super) fn review_header(
@@ -19,7 +21,7 @@ impl Workspace {
         div()
             .h(px(44.0))
             .flex_none()
-            .px(px(14.0))
+            .px(px(SPACE_12))
             .flex()
             .items_center()
             .justify_between()
@@ -30,10 +32,10 @@ impl Workspace {
                 div()
                     .flex()
                     .items_baseline()
-                    .gap(px(12.0))
+                    .gap(px(SPACE_12))
                     .child(
                         div()
-                            .text_size(px(14.0))
+                            .text_size(ui::text_size(ui::TextRole::Title))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(if syncing {
                                 tr!("review.title_sync")
@@ -43,7 +45,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(tr!(
                                 "review.summary",
@@ -60,7 +62,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         ui::button(tokens, "rv-cancel", tr!("review.cancel"), Kind::Quiet)
                             .child(ui::kbd(tokens, "Esc"))

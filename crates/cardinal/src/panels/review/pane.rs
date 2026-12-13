@@ -1,5 +1,7 @@
 //! One read-only canvas of the review, painted from precomputed primitives and fitted to its bounds on first layout.
 use super::*;
+use crate::theme::tokens::SPACE_12;
+use crate::ui;
 
 impl Workspace {
     pub(super) fn review_pane(
@@ -25,13 +27,13 @@ impl Workspace {
                 div()
                     .h(px(30.0))
                     .flex_none()
-                    .px(px(12.0))
+                    .px(px(SPACE_12))
                     .flex()
                     .items_center()
                     .bg(tokens.panel)
                     .border_b_1()
                     .border_color(tokens.hairline)
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(
                         div()

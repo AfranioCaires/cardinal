@@ -1,9 +1,9 @@
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_8};
 use cardinal_core::text::fold;
 use cardinal_i18n::{language, language_label, language_name, tr};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
 };
-use gpui_component::input::Input;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
@@ -44,10 +44,10 @@ fn group(tokens: &Tokens, text: &'static str, count: Option<usize>) -> Div {
         .flex_none()
         .flex()
         .justify_between()
-        .px(px(10.0))
-        .pt(px(10.0))
-        .pb(px(4.0))
-        .text_size(px(11.0))
+        .px(px(SPACE_10))
+        .pt(px(SPACE_10))
+        .pb(px(SPACE_4))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text_faint)
         .child(text)
@@ -73,11 +73,11 @@ impl Workspace {
         ui::plain_button(SharedString::from(format!("lang-{code}")))
             .h(px(if label == own { 34.0 } else { 44.0 }))
             .flex_none()
-            .px(px(10.0))
+            .px(px(SPACE_10))
             .flex()
             .items_center()
-            .gap(px(10.0))
-            .rounded(px(6.0))
+            .gap(px(SPACE_10))
+            .rounded(ui::radius(ui::Component::ListRow))
             .when(on, |d| d.bg(tokens.accent_wash))
             .on_click(
                 cx.listener(move |this, _, window, cx| {
@@ -99,7 +99,7 @@ impl Workspace {
                     .flex_col()
                     .child(
                         div()
-                            .text_size(px(13.0))
+                            .text_size(ui::text_size(ui::TextRole::Body))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if on { tokens.accent_text } else { tokens.text })
                             .child(own),
@@ -107,7 +107,7 @@ impl Workspace {
                     .when(label != own, |d| {
                         d.child(
                             div()
-                                .text_size(px(11.5))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_faint)
                                 .child(label),
                         )
@@ -149,9 +149,9 @@ impl Workspace {
             .w(px(width))
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
-                Input::new(&self.panes.lang_search)
+                ui::input(&self.panes.lang_search)
                     .prefix(ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
@@ -159,7 +159,7 @@ impl Workspace {
                     ))
                     .suffix(
                         div()
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .font_family(MONO_FONT)
                             .text_color(tokens.text_faint)
                             .child(total.to_string()),
@@ -173,8 +173,8 @@ impl Workspace {
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .p(px(4.0))
-                    .rounded(px(8.0))
+                    .p(px(SPACE_4))
+                    .rounded(ui::radius(ui::Component::Control))
                     .border_1()
                     .border_color(tokens.hairline_strong)
                     .bg(tokens.raised)
@@ -182,7 +182,7 @@ impl Workspace {
                     .when(empty, |d| {
                         d.items_center().justify_center().child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(tr!("settings.language_none")),
                         )

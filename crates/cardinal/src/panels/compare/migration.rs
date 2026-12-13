@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::Diagram;
 use cardinal_i18n::tr;
 use cardinal_sql::{Ddl, Dialect, Severity};
@@ -57,16 +58,16 @@ impl Workspace {
         let dialects = Dialect::ALL.into_iter().map(|d| {
             let on = d == compare.dialect;
             ui::plain_button(SharedString::from(format!("cmp-dialect-{}", d.name())))
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(5.0))
+                .px(px(SPACE_8))
+                .py(px(SPACE_2))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .border_1()
                 .border_color(if on {
                     tokens.accent
                 } else {
                     tokens.hairline_strong
                 })
-                .text_size(px(12.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(if on {
                     tokens.accent_text
                 } else {
@@ -88,8 +89,8 @@ impl Workspace {
             };
             div()
                 .flex()
-                .gap(px(6.0))
-                .text_size(px(12.0))
+                .gap(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .child(div().flex_none().text_color(color).child("●"))
                 .child(SharedString::from(p.message.clone()))
         });
@@ -102,7 +103,7 @@ impl Workspace {
         let text = ddl.text.clone();
         let actions = div()
             .flex()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(
                 ui::button(
                     tokens,
@@ -130,29 +131,29 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(10.0))
-            .p(px(12.0))
+            .gap(px(SPACE_10))
+            .p(px(SPACE_12))
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr!("compare.migration_title")),
             )
             .child(
                 div()
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(tr!("compare.migration_hint")),
             )
-            .child(div().flex().flex_wrap().gap(px(4.0)).children(dialects))
+            .child(div().flex().flex_wrap().gap(px(SPACE_4)).children(dialects))
             .when(!ddl.problems.is_empty(), |d| {
                 d.child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(4.0))
-                        .p(px(8.0))
-                        .rounded(px(6.0))
+                        .gap(px(SPACE_4))
+                        .p(px(SPACE_8))
+                        .rounded(ui::radius(ui::Component::ListRow))
                         .bg(tokens.raised)
                         .border_1()
                         .border_color(tokens.hairline)
@@ -161,13 +162,13 @@ impl Workspace {
             })
             .child(
                 div()
-                    .p(px(10.0))
-                    .rounded(px(6.0))
+                    .p(px(SPACE_10))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.sheet)
                     .border_1()
                     .border_color(tokens.hairline)
                     .font_family(MONO_FONT)
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .when(empty, |d| {
                         d.text_color(tokens.text_muted)
                             .child(tr!("compare.migration_empty"))

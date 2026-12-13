@@ -1,3 +1,5 @@
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6};
+use crate::ui;
 use std::rc::Rc;
 
 use cardinal_analysis::Finding;
@@ -58,14 +60,14 @@ impl Workspace {
             .bottom(px(12.0))
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .px(px(10.0))
-            .py(px(5.0))
-            .rounded(px(6.0))
+            .gap(px(SPACE_6))
+            .px(px(SPACE_10))
+            .py(px(SPACE_4))
+            .rounded(ui::radius(ui::Component::ListRow))
             .bg(tokens.panel)
             .border_1()
             .border_color(tokens.hairline)
-            .text_size(px(12.0))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.side = Side::Check;
                 this.settings.side_hidden = false;
@@ -80,7 +82,7 @@ impl Workspace {
                     .rounded_full()
                     .bg(tone)
                     .text_color(tokens.panel)
-                    .text_size(px(11.0))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .font_weight(FontWeight::BOLD)
                     .child("!"),
             )

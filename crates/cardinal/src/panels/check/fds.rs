@@ -1,5 +1,7 @@
 //! The normalization section of the Check panel and the actions behind its buttons.
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_6, SPACE_8};
+use crate::ui;
 
 impl Workspace {
     pub(super) fn normalize_section(
@@ -13,7 +15,7 @@ impl Workspace {
             .first()
             .filter(|_| doc.selection.len() == 1)
             .and_then(|id| fds_of_table(&doc.diagram, *id));
-        let mut buttons = div().pt(px(6.0)).flex().gap(px(6.0)).child(
+        let mut buttons = div().pt(px(SPACE_6)).flex().gap(px(SPACE_6)).child(
             ui::button(tokens, "fd-run", tr!("check.analyze"), Kind::Primary)
                 .on_click(cx.listener(|this, _, _, cx| this.run_fds(cx))),
         );
@@ -26,8 +28,8 @@ impl Workspace {
         let mut out = vec![
             heading(tokens, tr!("check.normalization_heading")).into_any_element(),
             div()
-                .pb(px(6.0))
-                .text_size(px(11.5))
+                .pb(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(tr!("check.fd_help"))
                 .into_any_element(),
@@ -43,8 +45,8 @@ impl Workspace {
             Some(Err(error)) => {
                 out.push(
                     div()
-                        .pt(px(8.0))
-                        .text_size(px(12.0))
+                        .pt(px(SPACE_8))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.danger)
                         .child(SharedString::from(error.clone()))
                         .into_any_element(),
@@ -62,7 +64,7 @@ impl Workspace {
             let label = tr!("check.apply_to", name = element.text, count = rels.len());
             out.push(
                 div()
-                    .pt(px(10.0))
+                    .pt(px(SPACE_10))
                     .child(
                         ui::button(tokens, "fd-apply", SharedString::from(label), Kind::Primary)
                             .on_click(cx.listener(|this, _, _, cx| this.apply_fds(cx))),

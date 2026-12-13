@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_24, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, Role, SharedString,
@@ -163,16 +164,16 @@ impl Workspace {
             .map(|p| {
                 let on = p == current;
                 ui::plain_button(SharedString::from(format!("settings-page-{p:?}")))
-                    .h(px(32.0))
+                    .h(ui::height(ui::Control::ListRow))
                     .w_full()
-                    .pl(px(8.0))
-                    .pr(px(10.0))
-                    .rounded(px(6.0))
+                    .pl(px(SPACE_8))
+                    .pr(px(SPACE_10))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .flex()
                     .items_center()
                     .justify_start()
-                    .gap(px(7.0))
-                    .text_size(px(13.0))
+                    .gap(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .role(Role::Tab)
                     .accessibility_label(SharedString::from(p.label()))
@@ -187,7 +188,7 @@ impl Workspace {
                             .w_full()
                             .flex()
                             .items_center()
-                            .gap(px(7.0))
+                            .gap(px(SPACE_6))
                             .child(ui::icon_sized(
                                 p.icon(),
                                 if on { tokens.text } else { tokens.text_muted },
@@ -223,15 +224,15 @@ impl Workspace {
                     .tab_stop(true)
                     .w(px(208.0))
                     .flex_none()
-                    .px(px(8.0))
-                    .py(px(18.0))
+                    .px(px(SPACE_8))
+                    .py(px(SPACE_16))
                     .bg(tokens.panel)
                     .rounded_l(cx.theme().radius_lg)
                     .border_r_1()
                     .border_color(tokens.hairline)
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
+                    .gap(px(SPACE_2))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         let delta = match event.keystroke.key.as_str() {
                             "down" => 1,
@@ -246,9 +247,9 @@ impl Workspace {
                     }))
                     .child(
                         div()
-                            .px(px(10.0))
-                            .pb(px(14.0))
-                            .text_size(px(13.0))
+                            .px(px(SPACE_10))
+                            .pb(px(SPACE_12))
+                            .text_size(ui::text_size(ui::TextRole::Body))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("settings.title")),
                     )
@@ -264,13 +265,13 @@ impl Workspace {
                         div()
                             .h(px(60.0))
                             .flex_none()
-                            .px(px(28.0))
+                            .px(px(SPACE_24))
                             .flex()
                             .items_center()
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(17.0))
+                                    .text_size(ui::text_size(ui::TextRole::Title))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(current.label()),
                             )
@@ -278,7 +279,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(8.0))
+                                    .gap(px(SPACE_8))
                                     .child(settings_key(tokens, tr!("settings.close_key")))
                                     .child(
                                         ui::icon_button(
@@ -311,8 +312,8 @@ impl Workspace {
                             .flex_1()
                             .min_h(px(0.0))
                             .overflow_y_scroll()
-                            .px(px(28.0))
-                            .pb(px(16.0))
+                            .px(px(SPACE_24))
+                            .pb(px(SPACE_16))
                             .child(body)
                             .into_any_element()
                     }),
@@ -323,16 +324,16 @@ impl Workspace {
 /// The small key cap that names the key closing the dialog.
 fn settings_key(tokens: &Tokens, key: &'static str) -> impl IntoElement {
     div()
-        .h(px(20.0))
-        .px(px(6.0))
+        .h(ui::height(ui::Control::Chip))
+        .px(px(SPACE_6))
         .flex()
         .items_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.recessed)
         .border_1()
         .border_color(tokens.hairline)
         .font_family(crate::theme::MONO_FONT)
-        .text_size(px(11.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .text_color(tokens.text_muted)
         .child(key)
 }

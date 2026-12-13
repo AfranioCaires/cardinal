@@ -5,6 +5,8 @@
 //! element and, when `fixable`, offers the one-click fixes from [`super::actions`].
 
 use super::*;
+use crate::theme::tokens::{SPACE_12, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui;
 use gpui::AnyElement;
 
 impl Workspace {
@@ -40,17 +42,17 @@ impl Workspace {
             ui::plain_button("sql-problems-toggle")
                 .flex_none()
                 .h(px(30.0))
-                .px(px(12.0))
+                .px(px(SPACE_12))
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .gap(px(SPACE_8))
                 .border_b_1()
                 .border_color(tokens.hairline)
                 .child(div().size(px(7.0)).rounded_full().bg(col))
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text)
                         .child(SharedString::from(text)),
                 )
@@ -68,7 +70,7 @@ impl Workspace {
                     cx.notify();
                 }))
         });
-        let mut problems = div().flex().flex_col().py(px(4.0));
+        let mut problems = div().flex().flex_col().py(px(SPACE_4));
         for (i, problem) in ddl.problems.iter().enumerate().filter(|_| open) {
             let id = problem.element;
             let col = match problem.severity {
@@ -76,12 +78,12 @@ impl Workspace {
                 cardinal_sql::Severity::Warning => tokens.warning,
                 cardinal_sql::Severity::Info => tokens.text_faint,
             };
-            let mut fixes = div().flex().flex_wrap().gap(px(4.0)).pt(px(4.0));
+            let mut fixes = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
             let small = |label: &'static str, key: String| {
                 ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
                     .h(px(22.0))
-                    .px(px(7.0))
-                    .text_size(px(11.5))
+                    .px(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Label))
             };
             fixes = fixes.child(
                 small(tr!("sql_panel.show"), format!("fix-{i}-show"))
@@ -138,13 +140,13 @@ impl Workspace {
             }
             problems = problems.child(
                 div()
-                    .px(px(12.0))
-                    .py(px(5.0))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_4))
                     .flex()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         div()
-                            .pt(px(5.0))
+                            .pt(px(SPACE_4))
                             .child(div().size(px(6.0)).rounded_full().bg(col)),
                     )
                     .child(
@@ -153,7 +155,7 @@ impl Workspace {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text)
                             .child(SharedString::from(problem.message.clone()))
                             .child(fixes),
@@ -163,9 +165,9 @@ impl Workspace {
         if open && count > 0 && !fixable {
             problems = problems.child(
                 div()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_size(px(11.5))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(tr!("sql_panel.logical_only_hint")),
             );

@@ -1,12 +1,13 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::{Diagram, LayerId};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     div, prelude::*, px, App, ClickEvent, Context, Entity, IntoElement, ParentElement,
     SharedString, Styled, Subscription, WeakEntity, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::list::{List, ListDelegate, ListItem, ListState};
-use gpui_component::{IndexPath, Sizable};
+use gpui_component::IndexPath;
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -75,11 +76,7 @@ impl ListDelegate for LayersDelegate {
         let name = match self.renaming.as_ref().filter(|(editing, _)| *editing == id) {
             Some((_, input)) => div()
                 .flex_1()
-                .child(
-                    Input::new(input)
-                        .small()
-                        .aria_label(tr!("side.edit.rename_layer")),
-                )
+                .child(ui::input(input).aria_label(tr!("side.edit.rename_layer")))
                 .into_any_element(),
             None => div()
                 .flex_1()
@@ -112,10 +109,10 @@ impl ListDelegate for LayersDelegate {
         let rename = self.workspace.clone();
         Some(
             ListItem::new(SharedString::from(format!("layer-{}", id.0)))
-                .h(px(32.0))
-                .px(px(4.0))
-                .rounded(px(5.0))
-                .text_size(px(12.5))
+                .h(ui::height(ui::Control::ListRow))
+                .px(px(SPACE_4))
+                .rounded(ui::radius(ui::Component::ListRow))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .accessibility_label(SharedString::from(row.name.clone()))
                 .on_click(move |event, window, cx| {
                     if event.click_count() < 2 {
@@ -131,7 +128,7 @@ impl ListDelegate for LayersDelegate {
                         .h_full()
                         .flex()
                         .items_center()
-                        .gap(px(2.0))
+                        .gap(px(SPACE_2))
                         .child(
                             ui::icon_button(
                                 &tokens,
@@ -164,8 +161,8 @@ impl ListDelegate for LayersDelegate {
                         .child(name)
                         .child(
                             div()
-                                .pl(px(6.0))
-                                .text_size(px(11.5))
+                                .pl(px(SPACE_6))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_faint)
                                 .child(SharedString::from(row.count.to_string())),
                         ),
@@ -360,9 +357,9 @@ impl Workspace {
         let mut col = div()
             .flex()
             .flex_col()
-            .px(px(10.0))
-            .pt(px(10.0))
-            .pb(px(16.0));
+            .px(px(SPACE_10))
+            .pt(px(SPACE_10))
+            .pb(px(SPACE_16));
         let rows: Vec<LayerRow> = diagram
             .layers
             .iter()
@@ -398,10 +395,10 @@ impl Workspace {
         }
         let listed = !diagram.layers.is_empty();
         let mut actions = div()
-            .when(listed, |d| d.pt(px(12.0)))
+            .when(listed, |d| d.pt(px(SPACE_12)))
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(
                 ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| this.add_layer(cx))),
@@ -439,7 +436,7 @@ impl Workspace {
         col = col.child(actions);
         if let Some(id) = on.filter(|_| picked > 0) {
             col = col.child(
-                div().pt(px(8.0)).child(
+                div().pt(px(SPACE_8)).child(
                     ui::button(
                         tokens,
                         "layer-move-sel",

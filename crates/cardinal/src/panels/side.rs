@@ -2,6 +2,7 @@
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
 //! The width is stored in the user settings under `side_panel`. A wide window resizes the area with the kit's panel group; a narrow one floats it over the canvas with a standalone kit resize handle.
+use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
@@ -117,7 +118,7 @@ impl Workspace {
                 .top_0()
                 .right_0()
                 .h(px(36.0))
-                .pr(px(4.0))
+                .pr(px(SPACE_4))
                 .flex()
                 .items_center()
                 .child(
@@ -166,13 +167,7 @@ impl Workspace {
                 .flex()
                 .border_l_1()
                 .border_color(tokens.hairline)
-                .shadow(vec![gpui::BoxShadow {
-                    color: tokens.shadow,
-                    offset: gpui::point(px(-6.0), px(0.0)),
-                    blur_radius: px(24.0),
-                    spread_radius: px(0.0),
-                    inset: false,
-                }])
+                .shadow(ui::shadow(tokens, ui::Elevation::Floating))
                 .child(inner)
                 .child(handle)
                 .into_any_element();
@@ -233,13 +228,17 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_between()
-            .pl(px(12.0))
-            .pr(px(4.0))
+            .pl(px(SPACE_12))
+            .pr(px(SPACE_4))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
                 div()
-                    .text_size(px(if paper { 12.5 } else { 13.0 }))
+                    .text_size(ui::text_size(if paper {
+                        ui::TextRole::Control
+                    } else {
+                        ui::TextRole::Body
+                    }))
                     .font_weight(if paper {
                         gpui::FontWeight::SEMIBOLD
                     } else {
@@ -263,8 +262,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(2.0))
-            .py(px(4.0))
+            .gap(px(SPACE_2))
+            .py(px(SPACE_4))
             .border_l_1()
             .border_color(tokens.hairline)
             .children(panels.into_iter().map(|side| {
