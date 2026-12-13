@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_4};
 use std::collections::HashSet;
 
 use cardinal_core::layout::element_rect;
@@ -9,7 +10,7 @@ use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
     Subscription, Window,
 };
-use gpui_component::input::{Escape, Input, InputEvent, InputState, SelectAll};
+use gpui_component::input::{Escape, InputEvent, InputState, SelectAll};
 use gpui_component::live_region::LiveRegion;
 use gpui_kit_assets::IconName;
 
@@ -258,11 +259,11 @@ impl Workspace {
         let replace_row = self.render_replace_row(tokens, cx);
         let row = div()
             .h(px(40.0))
-            .pl(px(10.0))
-            .pr(px(4.0))
+            .pl(px(SPACE_10))
+            .pr(px(SPACE_4))
             .flex()
             .items_center()
-            .gap(px(4.0));
+            .gap(px(SPACE_4));
         let bar = div()
             .id("find-bar")
             .occlude()
@@ -277,14 +278,8 @@ impl Workspace {
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline_strong)
-            .rounded(px(8.0))
-            .shadow(vec![gpui::BoxShadow {
-                color: tokens.shadow,
-                offset: gpui::point(px(0.0), px(2.0)),
-                blur_radius: px(6.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }]);
+            .rounded(ui::radius(ui::Component::Control))
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating));
         let row = row
             .child(ui::icon_sized(
                 IconName::Search,
@@ -293,7 +288,7 @@ impl Workspace {
             ))
             .child(
                 div().flex_1().min_w(px(0.0)).child(
-                    Input::new(&find_state.input)
+                    ui::input(&find_state.input)
                         .appearance(false)
                         .aria_label(tr!("canvas.find_placeholder")),
                 ),
@@ -301,8 +296,8 @@ impl Workspace {
             .when(typed, |d| {
                 d.child(
                     LiveRegion::new("find-count", count)
-                        .px(px(4.0))
-                        .text_size(px(12.0))
+                        .px(px(SPACE_4))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .whitespace_nowrap(),
                 )

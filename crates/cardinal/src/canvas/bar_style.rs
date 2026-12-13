@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6};
 use cardinal_core::{Color, Style};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
@@ -40,7 +41,7 @@ fn act_button(
     act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
 ) -> AnyElement {
     ui::face_button(tokens, id, tip, false)
-        .px(px(6.0))
+        .px(px(SPACE_6))
         .on_click(cx.listener(move |this, _, _, cx| act(this, cx)))
         .child(face)
         .into_any_element()
@@ -71,8 +72,8 @@ pub(super) fn pop_button(
         tip,
         open == Some(which),
     )
-    .px(px(5.0))
-    .gap(px(3.0))
+    .px(px(SPACE_4))
+    .gap(px(SPACE_2))
     .on_click(cx.listener(move |this, _, _, cx| {
         this.format_pop = (open != Some(which)).then_some(which);
         cx.notify();
@@ -112,7 +113,7 @@ fn weights(tokens: &Tokens) -> AnyElement {
         .w(px(16.0))
         .flex()
         .flex_col()
-        .gap(px(2.0))
+        .gap(px(SPACE_2))
         .children([1.0, 2.0, 3.0].map(|h| div().h(px(h)).w_full().bg(tokens.text)))
         .into_any_element()
 }
@@ -133,15 +134,19 @@ fn options(
             name,
             on == Some(i),
         )
-        .h(px(26.0))
+        .h(ui::height(ui::Control::Button))
         .min_w(px(34.0))
-        .px(px(6.0))
+        .px(px(SPACE_6))
         .border_1()
         .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
         .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
         .child(face)
     });
-    div().flex().gap(px(4.0)).children(cells).into_any_element()
+    div()
+        .flex()
+        .gap(px(SPACE_4))
+        .children(cells)
+        .into_any_element()
 }
 
 impl Workspace {
@@ -189,7 +194,7 @@ impl Workspace {
         }
         if offer.looks {
             let looks = div()
-                .text_size(px(12.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(tr!("menu.looks"))
                 .into_any_element();
@@ -267,7 +272,11 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, _, cx| this.set_color(slot, c, cx)))
                     .into_any_element()
                 });
-            div().flex().gap(px(2.0)).children(cells).into_any_element()
+            div()
+                .flex()
+                .gap(px(SPACE_2))
+                .children(cells)
+                .into_any_element()
         };
         match which {
             ColorPop::Fill => Some(slot_row(Slot::Fill)),
@@ -295,7 +304,13 @@ impl Workspace {
                         .on_click(cx.listener(move |this, _, _, cx| this.set_look(look, cx)))
                         .into_any_element()
                     });
-                Some(div().flex().gap(px(2.0)).children(cells).into_any_element())
+                Some(
+                    div()
+                        .flex()
+                        .gap(px(SPACE_2))
+                        .children(cells)
+                        .into_any_element(),
+                )
             }
             ColorPop::Line => Some(self.line_pop(tokens, cx)),
             ColorPop::Text | ColorPop::Highlight => None,
@@ -341,24 +356,30 @@ impl Workspace {
         let label = |s: &'static str| {
             div()
                 .w(px(52.0))
-                .text_size(px(11.5))
+                .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(s)
         };
         let ends = vec![
             (
                 SharedString::from(tr!("canvas.format.arrow_none")),
-                div().text_size(px(12.0)).child("—").into_any_element(),
+                div()
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .child("—")
+                    .into_any_element(),
             ),
             (
                 SharedString::from(tr!("canvas.format.arrow_end")),
-                div().text_size(px(12.0)).child("→").into_any_element(),
+                div()
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .child("→")
+                    .into_any_element(),
             ),
         ];
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .child(
                 div()
                     .flex()

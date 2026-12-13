@@ -8,6 +8,7 @@
 //!
 //! The extent and the shape rectangles are computed once per document revision and painted in one pass.
 
+use crate::ui;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -194,7 +195,7 @@ impl Workspace {
             .id("minimap")
             .size_full()
             .overflow_hidden()
-            .rounded(px(6.0))
+            .rounded(ui::radius(ui::Component::ListRow))
             .bg(tokens.panel)
             .border_1()
             .border_color(tokens.hairline)
@@ -227,7 +228,7 @@ impl Workspace {
                     .top(px(rect.y))
                     .w(px(rect.w))
                     .h(px(rect.h))
-                    .rounded(px(2.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .border_1()
                     .border_color(tokens.accent)
                     .bg(wash),

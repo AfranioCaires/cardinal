@@ -1,3 +1,4 @@
+use crate::theme::tokens::SPACE_4;
 use cardinal_core::layout::drawn_bounds;
 use cardinal_i18n::tr;
 use gpui::{canvas, div, prelude::*, px, AnyElement, Context, MouseButton, SharedString, Styled};
@@ -89,14 +90,14 @@ impl Workspace {
                 .left(px(x))
                 .top(px(y))
                 .w(px(w))
-                .p(px(5.0))
+                .p(px(SPACE_4))
                 .flex()
                 .flex_wrap()
-                .rounded(px(8.0))
+                .rounded(ui::radius(ui::Component::Control))
                 .bg(tokens.raised)
                 .border_1()
                 .border_color(tokens.hairline_strong)
-                .shadow_md()
+                .shadow(ui::shadow(tokens, ui::Elevation::Floating))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(same)

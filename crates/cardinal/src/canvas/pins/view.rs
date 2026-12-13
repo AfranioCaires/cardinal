@@ -4,6 +4,7 @@
 //! neighboring pin. A card is anchored next to its pin and kept inside the canvas by `card_origin`.
 
 use super::*;
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_32, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::project::Comment;
 use cardinal_core::Point;
 use cardinal_i18n::tr;
@@ -14,7 +15,7 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::hover_card::HoverCard;
-use gpui_component::input::{Input, Textarea};
+use gpui_component::input::Textarea;
 use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 use std::time::Duration;
@@ -185,17 +186,17 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(2.0))
-            .pl(px(12.0))
-            .pr(px(6.0))
-            .pt(px(6.0))
-            .pb(px(4.0))
+            .gap(px(SPACE_2))
+            .pl(px(SPACE_12))
+            .pr(px(SPACE_6))
+            .pt(px(SPACE_6))
+            .pb(px(SPACE_4))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
                     .truncate()
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(place)),
             )
@@ -238,11 +239,11 @@ impl Workspace {
             .id(SharedString::from(format!("pin-list-{id}")))
             .max_h(px(260.0))
             .overflow_y_scrollbar()
-            .px(px(12.0))
-            .pb(px(10.0))
+            .px(px(SPACE_12))
+            .pb(px(SPACE_10))
             .flex()
             .flex_col()
-            .gap(px(12.0))
+            .gap(px(SPACE_12))
             .child(entry(tokens, comment))
             .children(replies.iter().map(|r| entry(tokens, r)));
         card_frame(tokens, left, top, cx)
@@ -272,9 +273,9 @@ impl Workspace {
         card_frame(tokens, left, top, cx)
             .child(
                 div()
-                    .px(px(12.0))
-                    .pt(px(10.0))
-                    .text_size(px(11.5))
+                    .px(px(SPACE_12))
+                    .pt(px(SPACE_10))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .truncate()
                     .child(SharedString::from(place)),
@@ -299,15 +300,13 @@ impl Workspace {
         crate::workspace::actions::shield_canvas_keys(div())
             .flex()
             .flex_col()
-            .gap(px(6.0))
-            .p(px(10.0))
+            .gap(px(SPACE_6))
+            .p(px(SPACE_10))
             .border_t_1()
             .border_color(tokens.hairline)
             .when(ask_name, |d| {
                 d.child(
-                    Input::new(&self.panes.author_input)
-                        .small()
-                        .aria_label(tr!("side.author_placeholder")),
+                    ui::input(&self.panes.author_input).aria_label(tr!("side.author_placeholder")),
                 )
             })
             .child(
@@ -320,13 +319,13 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .text_size(px(11.0))
-                            .line_height(px(14.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
+                            .line_height(ui::line_height(ui::TextRole::Chip))
                             .text_color(tokens.text_faint)
                             .child(tr!("canvas.composer_hint")),
                     )
@@ -352,19 +351,13 @@ fn pin_face(tokens: &Tokens, bg: gpui::Rgba, ring: gpui::Rgba) -> gpui::Div {
         .rounded_tl(radius)
         .rounded_tr(radius)
         .rounded_br(radius)
-        .rounded_bl(px(2.0))
+        .rounded_bl(ui::radius(ui::Component::Chip))
         .bg(bg)
         .border_2()
         .border_color(ring)
-        .text_size(px(10.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .font_weight(FontWeight::SEMIBOLD)
-        .shadow(vec![gpui::BoxShadow {
-            color: tokens.shadow,
-            offset: gpui::point(px(0.0), px(2.0)),
-            blur_radius: px(6.0),
-            spread_radius: px(0.0),
-            inset: false,
-        }])
+        .shadow(ui::shadow(tokens, ui::Elevation::Raised))
 }
 
 /// The pin for a draft, showing the saved author's initials.
@@ -393,11 +386,11 @@ pub(super) fn card_frame(
         .w(px(CARD_W))
         .flex()
         .flex_col()
-        .rounded(px(8.0))
+        .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.raised)
         .border_1()
         .border_color(tokens.hairline)
-        .shadow(card_shadow(tokens))
+        .shadow(ui::shadow(tokens, ui::Elevation::Floating))
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
@@ -414,7 +407,7 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
     let name = author_name(comment);
     div()
         .flex()
-        .gap(px(8.0))
+        .gap(px(SPACE_8))
         .child(avatar(tokens, &comment.author, 22.0))
         .child(
             div()
@@ -422,12 +415,12 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(px(SPACE_2))
                 .child(
                     div()
                         .flex()
-                        .gap(px(6.0))
-                        .text_size(px(11.5))
+                        .gap(px(SPACE_6))
+                        .text_size(ui::text_size(ui::TextRole::Label))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -442,7 +435,7 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
                 )
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text)
                         .child(SharedString::from(comment.text.clone())),
                 ),
@@ -462,21 +455,21 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
         .w(px(CARD_W - 40.0))
         .max_h(px(PREVIEW_H))
         .overflow_hidden()
-        .p(px(10.0))
+        .p(px(SPACE_10))
         .flex()
         .flex_col()
-        .gap(px(6.0))
-        .rounded(px(8.0))
+        .gap(px(SPACE_6))
+        .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.raised)
         .border_1()
         .border_color(tokens.hairline)
-        .shadow(card_shadow(tokens))
+        .shadow(ui::shadow(tokens, ui::Elevation::Floating))
         .child(entry(tokens, comment))
         .when(!more.is_empty(), |d| {
             d.child(
                 div()
-                    .pl(px(30.0))
-                    .text_size(px(11.5))
+                    .pl(px(SPACE_32))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.accent_text)
                     .child(SharedString::from(more)),
             )

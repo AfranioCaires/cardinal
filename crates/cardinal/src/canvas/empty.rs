@@ -1,4 +1,5 @@
 //! The empty state of a blank diagram: its title and the shortcuts that get a person started.
+use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
@@ -38,7 +39,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(14.0))
+            .gap(px(SPACE_12))
             .children(
                 arrival
                     .then(|| {
@@ -54,13 +55,13 @@ impl Workspace {
             )
             .child(
                 div()
-                    .text_size(px(18.0))
+                    .text_size(ui::text_size(ui::TextRole::Title))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(tokens.text)
                     .child(title),
             )
             .child(
-                div().flex().gap(px(20.0)).children(
+                div().flex().gap(px(SPACE_20)).children(
                     shortcuts
                         .into_iter()
                         .map(|(cmd, label)| shortcut(tokens, &actions::hint(&cmd), label)),
@@ -70,8 +71,8 @@ impl Workspace {
                 d.child(
                     ui::plain_button("arrival-back")
                         .h(px(30.0))
-                        .px(px(8.0))
-                        .gap(px(6.0))
+                        .px(px(SPACE_8))
+                        .gap(px(SPACE_6))
                         .accessibility_label(tr!("canvas.empty_back"))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.open_onboarding(window, cx)),
@@ -83,7 +84,7 @@ impl Workspace {
                         ))
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(tr!("canvas.empty_back")),
                         ),
@@ -97,32 +98,32 @@ fn shortcut(tokens: &Tokens, keys: &str, label: &'static str) -> impl IntoElemen
     div()
         .flex()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(SPACE_6))
         .child(
             div()
                 .flex()
-                .gap(px(3.0))
+                .gap(px(SPACE_2))
                 .children(keys.split(' ').map(|key| {
                     div()
-                        .px(px(6.0))
+                        .px(px(SPACE_6))
                         .min_w(px(20.0))
-                        .h(px(20.0))
+                        .h(ui::height(ui::Control::Chip))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(4.0))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .border_1()
                         .border_color(tokens.hairline_strong)
                         .bg(tokens.panel)
                         .font_family(MONO_FONT)
-                        .text_size(px(11.0))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
                         .text_color(tokens.text_muted)
                         .child(SharedString::from(key.to_string()))
                 })),
         )
         .child(
             div()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(label),
         )

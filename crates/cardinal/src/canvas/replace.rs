@@ -1,9 +1,9 @@
+use crate::theme::tokens::{SPACE_10, SPACE_6};
 use cardinal_core::project::ModelId;
 use cardinal_core::text::replace_folded;
 use cardinal_core::{Diagram, Element, ElementKind};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, Styled};
-use gpui_component::input::Input;
 
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
@@ -144,11 +144,11 @@ impl Workspace {
         Some(
             div()
                 .h(px(40.0))
-                .pl(px(10.0))
-                .pr(px(6.0))
+                .pl(px(SPACE_10))
+                .pr(px(SPACE_6))
                 .flex()
                 .items_center()
-                .gap(px(6.0))
+                .gap(px(SPACE_6))
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .child(ui::icon_sized(
@@ -158,7 +158,7 @@ impl Workspace {
                 ))
                 .child(
                     div().flex_1().min_w(px(0.0)).child(
-                        Input::new(&find_state.with)
+                        ui::input(&find_state.with)
                             .appearance(false)
                             .aria_label(tr!("canvas.replace_placeholder")),
                     ),

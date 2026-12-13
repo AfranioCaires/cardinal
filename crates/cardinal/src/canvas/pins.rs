@@ -120,16 +120,6 @@ fn avatar(tokens: &Tokens, name: &str, size: f32) -> impl IntoElement {
         .child(SharedString::from(initials(name)))
 }
 
-fn card_shadow(tokens: &Tokens) -> Vec<gpui::BoxShadow> {
-    vec![gpui::BoxShadow {
-        color: tokens.shadow,
-        offset: gpui::point(px(0.0), px(2.0)),
-        blur_radius: px(6.0),
-        spread_radius: px(0.0),
-        inset: false,
-    }]
-}
-
 fn card_origin(x: f32, y: f32, w: f32, h: f32, card_h: f32) -> (f32, f32) {
     let right = x + PIN + 8.0;
     let left = if right + CARD_W > w - 8.0 {

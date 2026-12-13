@@ -1,3 +1,4 @@
+use crate::ui;
 use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, Styled, Window};
@@ -240,7 +241,7 @@ impl Workspace {
                 .left(px(x))
                 .top(px(y))
                 .w(px((draft.width * zoom).max(MIN_EDITOR_W)))
-                .rounded(px(3.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .bg(tokens.sheet)
                 .border_1()
                 .border_color(tokens.accent)
