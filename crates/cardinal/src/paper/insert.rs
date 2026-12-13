@@ -8,7 +8,7 @@ use cardinal_core::project::ModelId;
 use cardinal_i18n::tr;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, Div, ElementId,
-    FontWeight, MouseButton, Pixels, Point, SharedString, Stateful, Styled,
+    FontWeight, MouseButton, Pixels, Point, SharedString, Stateful, Styled, Task,
 };
 use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
@@ -33,6 +33,7 @@ pub(crate) struct InsertMenu {
     pub hovered: Option<ModelId>,
     /// An empty paragraph the picked diagram takes the place of.
     pub replace: Option<BlockId>,
+    preview_task: Option<Task<()>>,
 }
 
 /// A row of a menu: an icon, a name and what `trailing` adds at its end, washed when `on`.
@@ -140,6 +141,7 @@ impl Workspace {
             picker: false,
             hovered: None,
             replace: None,
+            preview_task: None,
         });
         cx.notify();
     }
@@ -178,8 +180,42 @@ impl Workspace {
             picker: true,
             hovered: None,
             replace,
+            preview_task: None,
         });
         cx.notify();
+    }
+
+    /// Switches the picker's diagram preview only after the pointer rests on a row for the standard delay.
+    pub(super) fn hover_picker_diagram(
+        &mut self,
+        id: &ModelId,
+        hovered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.paper.insert.as_mut() else {
+            return;
+        };
+        if !hovered {
+            menu.preview_task = None;
+            return;
+        }
+        if menu.hovered.as_ref() == Some(id) {
+            menu.preview_task = None;
+            return;
+        }
+        let target = id.clone();
+        menu.preview_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(crate::theme::tokens::PREVIEW_DELAY)
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                if let Some(menu) = this.paper.insert.as_mut() {
+                    menu.hovered = Some(target);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     /// Closes the Insert menu and the list of diagrams.
@@ -381,12 +417,7 @@ impl Workspace {
                     .accessibility_label(SharedString::from(name.clone()))
                     .when(on, |row| row.bg(tokens.selected))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered {
-                            if let Some(menu) = this.paper.insert.as_mut() {
-                                menu.hovered = Some(hover_id.clone());
-                                cx.notify();
-                            }
-                        }
+                        this.hover_picker_diagram(&hover_id, *hovered, cx);
                     }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.pick_diagram(pick_id.clone(), window, cx)

@@ -188,3 +188,44 @@ fn the_start_screen_names_the_workspace_and_its_folder(cx: &mut TestAppContext) 
     assert_eq!(name, "Faculdade");
     assert_eq!(path, Some(root.display().to_string()));
 }
+
+#[gpui::test]
+fn hovering_a_card_opens_the_preview_only_after_the_intent_delay(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let key = PeekKey::Example(Template::ALL[0]);
+    let bounds = gpui::Bounds::new(
+        point(px(100.0), px(100.0)),
+        gpui::size(px(200.0), px(150.0)),
+    );
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.peek_card_hover(key.clone(), bounds, true, cx)
+        })
+    });
+    // Passing through before PREVIEW_DELAY (600 ms) must not open the preview.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+
+    // Leaving and re-entering resets the intent timer.
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.peek_card_hover(key.clone(), bounds, false, cx);
+            this.peek_card_hover(key.clone(), bounds, true, cx);
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this
+        .start
+        .peek
+        .as_ref()
+        .is_some_and(|p| p.key == key)));
+}

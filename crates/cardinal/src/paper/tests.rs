@@ -512,3 +512,62 @@ fn the_start_screen_is_not_the_editor_of_the_document_left_open(cx: &mut TestApp
     workspace.update(cx, |this, _| this.home_tab = true);
     assert!(!workspace.read_with(cx, |this, _| this.editor_shown()));
 }
+
+#[gpui::test]
+fn hovering_a_diagram_in_the_insert_picker_previews_only_after_the_delay(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let mut project = Project::new("Notes");
+    let first = project.add_model(Diagram::new(DiagramKind::Flowchart, "First"));
+    let second = project.add_model(Diagram::new(DiagramKind::Logical, "Second"));
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Hello"));
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_diagram_picker(cx);
+            this.hover_picker_diagram(&second, true, cx);
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this
+            .paper
+            .insert
+            .as_ref()
+            .and_then(|menu| menu.hovered.clone())),
+        None
+    );
+
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.hover_picker_diagram(&second, false, cx);
+            this.hover_picker_diagram(&first, true, cx);
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this
+            .paper
+            .insert
+            .as_ref()
+            .and_then(|menu| menu.hovered.clone())),
+        None
+    );
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this
+            .paper
+            .insert
+            .as_ref()
+            .and_then(|menu| menu.hovered.clone())),
+        Some(first)
+    );
+}

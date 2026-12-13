@@ -48,6 +48,7 @@ impl Workspace {
         // Opening, creating or picking a document leaves the start tab and the gallery.
         self.home_tab = false;
         self.gallery_open = false;
+        self.close_peek(cx);
         self.commit_text(cx);
         self.paper_commit(cx);
         self.slides_commit(cx);

@@ -2,26 +2,21 @@ use crate::theme::tokens::{
     SPACE_10, SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
 };
 use std::path::PathBuf;
-use std::time::Duration;
 
 use cardinal_core::paper::BlockKind;
 use cardinal_i18n::tr;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Bounds, Context,
-    FontWeight, IntoElement, Pixels, Point, SharedString,
+    FontWeight, IntoElement, Pixels, Point, SharedString, Task,
 };
 
 use super::parts::{middle, tag};
 use super::starters::cover;
 use crate::templates::Template;
+use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY};
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
-
-/// How long the pointer rests on a card before its preview opens.
-const OPEN_AFTER: Duration = Duration::from_millis(350);
-/// How long a preview outlives the pointer leaving both the card and itself.
-const CLOSE_AFTER: Duration = Duration::from_millis(150);
 
 /// What a preview shows.
 #[derive(Clone, PartialEq, Debug)]
@@ -44,6 +39,8 @@ pub struct Peek {
 pub struct PeekPointer {
     card: Option<PeekKey>,
     over_panel: bool,
+    open_task: Option<Task<()>>,
+    close_task: Option<Task<()>>,
 }
 
 /// The window position a preview of the card at `bounds` opens at: over its right half, below its top edge.
@@ -81,42 +78,46 @@ impl Workspace {
         if !hovered {
             if self.start.pointer.card.as_ref() == Some(&key) {
                 self.start.pointer.card = None;
+                self.start.pointer.open_task = None;
             }
             self.close_peek_later(cx);
             return;
         }
+        self.start.pointer.close_task = None;
         self.start.pointer.card = Some(key.clone());
         let at = anchor_for(bounds);
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(OPEN_AFTER).await;
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PREVIEW_DELAY).await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
                 if this.start.pointer.card.as_ref() == Some(&key) {
                     this.open_peek(key, at, cx);
                 }
             });
-        })
-        .detach();
+        });
+        self.start.pointer.open_task = Some(task);
     }
 
     fn peek_panel_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
         self.start.pointer.over_panel = hovered;
-        if !hovered {
+        if hovered {
+            self.start.pointer.close_task = None;
+        } else {
             self.close_peek_later(cx);
         }
     }
 
     fn close_peek_later(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(CLOSE_AFTER).await;
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PREVIEW_CLOSE_DELAY).await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
                 if this.start.pointer.card.is_none() && !this.start.pointer.over_panel {
                     this.close_peek(cx);
                 }
             });
-        })
-        .detach();
+        });
+        self.start.pointer.close_task = Some(task);
     }
 
     /// The open preview drawn above the start screen, kept inside the window.
