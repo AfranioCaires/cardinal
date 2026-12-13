@@ -29,7 +29,11 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .child(ui::icon(IconName::Settings, tokens.text_muted, 16.0))
+                    .child(ui::icon_sized(
+                        IconName::Settings,
+                        tokens.text_muted,
+                        ui::IconSize::Panel,
+                    ))
                     .when(!narrow, |d| d.child(tr!("start.settings"))),
             )
     }

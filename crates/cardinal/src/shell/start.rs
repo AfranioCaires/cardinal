@@ -848,7 +848,7 @@ impl Workspace {
                                 .items_center()
                                 .gap(px(8.0))
                                 .min_w(px(0.0))
-                                .child(ui::icon(icon, tint, 16.0))
+                                .child(ui::icon_sized(icon, tint, ui::IconSize::Panel))
                                 .when(!narrow, |d| d.child(label)),
                         )
                         .when(!narrow, |d| {
@@ -977,7 +977,11 @@ impl Workspace {
                         Input::new(&self.start.search)
                             .small()
                             .cleanable(true)
-                            .prefix(ui::icon(IconName::Search, tokens.text_muted, 14.0)),
+                            .prefix(ui::icon_sized(
+                                IconName::Search,
+                                tokens.text_muted,
+                                ui::IconSize::Inline,
+                            )),
                     ),
             )
             .child(
@@ -1003,7 +1007,11 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .gap(px(12.0))
-                .child(ui::icon(IconName::Clock, tokens.text, 20.0))
+                .child(ui::icon_sized(
+                    IconName::Clock,
+                    tokens.text,
+                    ui::IconSize::Bar,
+                ))
                 .child(
                     div()
                         .flex_1()

@@ -236,10 +236,12 @@ impl Workspace {
                             .size_full()
                             .object_fit(gpui::ObjectFit::Cover)
                             .into_any_element(),
-                        None => {
-                            ui::icon(gpui_kit_assets::IconName::Plus, gpui::rgb(0x8a8a8a), 20.0)
-                                .into_any_element()
-                        }
+                        None => ui::icon_sized(
+                            gpui_kit_assets::IconName::Plus,
+                            gpui::rgb(0x8a8a8a),
+                            ui::IconSize::Bar,
+                        )
+                        .into_any_element(),
                     });
                 let body = parts::stack(8.0)
                     .child(page)

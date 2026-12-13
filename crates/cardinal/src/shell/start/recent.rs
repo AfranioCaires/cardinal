@@ -405,7 +405,11 @@ impl Workspace {
                     .gap(px(6.0))
                     .text_size(px(12.0))
                     .text_color(tokens.danger)
-                    .child(ui::icon(IconName::TriangleAlert, tokens.danger, 20.0))
+                    .child(ui::icon_sized(
+                        IconName::TriangleAlert,
+                        tokens.danger,
+                        ui::IconSize::Bar,
+                    ))
                     .child(tr!("start.missing")),
             )
             .child(
