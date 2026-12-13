@@ -181,7 +181,11 @@ impl Workspace {
                     .h(px(30.0))
                     .px(px(12.0))
                     .gap(px(6.0))
-                    .child(ui::icon(IconName::ExternalLink, tokens.text_muted, 13.0))
+                    .child(ui::icon_sized(
+                        IconName::ExternalLink,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))),
             )
     }

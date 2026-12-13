@@ -128,7 +128,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(10.0))
-                    .child(ui::icon(icon, color, 16.0))
+                    .child(ui::icon_sized(icon, color, ui::IconSize::Panel))
                     .child(
                         div()
                             .flex_1()
