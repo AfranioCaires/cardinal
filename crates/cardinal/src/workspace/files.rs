@@ -59,6 +59,11 @@ impl Workspace {
         self.pins.open = None;
         self.tool = Tool::Select;
         self.drag = Drag::None;
+        self.minimap_drag = false;
+        self.tab_drag = None;
+        self.slides.dragging = None;
+        self.slides.drop_at = None;
+        self.guides.clear();
         self.review = None;
         self.compare = None;
         self.focus_canvas_pending = true;

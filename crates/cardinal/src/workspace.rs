@@ -297,6 +297,8 @@ pub struct Workspace {
     pub last_autosave: Option<Instant>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
     pub clipboard_cache: Option<String>,
+    /// Last view key rendered, so switching screens cancels any in-progress drag.
+    last_view: Option<ViewKey>,
     #[cfg(target_family = "wasm")]
     host: Option<host::Host>,
     pub _subs: Vec<Subscription>,
@@ -316,6 +318,14 @@ pub const CLIP_MARK: &str = "cardinal-elements:";
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = self.view_key();
+        if self
+            .last_view
+            .replace(view.clone())
+            .is_some_and(|prev| prev != view)
+        {
+            self.cancel_drag(window, cx);
+        }
         let tokens = self.tokens();
         let narrow = f32::from(window.viewport_size().width) < NARROW_W;
         self.narrow.set(narrow);
@@ -595,6 +605,7 @@ impl Workspace {
             start: crate::shell::start::StartState::new(window, cx),
             last_autosave: None,
             clipboard_cache: None,
+            last_view: None,
             #[cfg(target_family = "wasm")]
             host: crate::web::bridge::hosted().then(host::Host::default),
             _subs: Vec::new(),
@@ -720,6 +731,19 @@ enum Screen {
     Editor,
 }
 
+/// What identifies the active screen, document mode and drag-bearing panels for cancelling drags on switch.
+#[derive(Clone, PartialEq, Eq)]
+struct ViewKey {
+    screen: Screen,
+    onboarding: bool,
+    doc: Option<u64>,
+    paper: Option<cardinal_core::project::ModelId>,
+    presentation: Option<cardinal_core::project::ModelId>,
+    side_open: bool,
+    drawer: Option<crate::panels::drawer::Drawer>,
+    project_open: bool,
+}
+
 impl Workspace {
     /// Whether the editor of the active document fills the window, rather than the start screen or a review.
     pub(crate) fn editor_shown(&self) -> bool {
@@ -737,6 +761,32 @@ impl Workspace {
             return Screen::Start;
         }
         Screen::Editor
+    }
+
+    fn view_key(&self) -> ViewKey {
+        let doc = self.doc();
+        ViewKey {
+            screen: self.screen(),
+            onboarding: self.onboarding.is_some(),
+            doc: doc.map(|d| d.id),
+            paper: doc.and_then(|d| d.active_paper.clone()),
+            presentation: doc.and_then(|d| d.active_presentation.clone()),
+            side_open: !self.settings.side_hidden,
+            drawer: self.drawer,
+            project_open: self.settings.project_panel != crate::io::ProjectPanel::Closed,
+        }
+    }
+
+    /// Cancels any canvas, panel or GPUI drag currently in progress.
+    pub(crate) fn cancel_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut stopped = !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None);
+        stopped |= std::mem::take(&mut self.minimap_drag);
+        stopped |= self.tab_drag.take().is_some();
+        stopped |= self.slides.dragging.take().is_some();
+        stopped |= self.slides.drop_at.take().is_some();
+        self.guides.clear();
+        stopped |= cx.stop_active_drag(window);
+        stopped
     }
 }
 
@@ -798,5 +848,47 @@ mod tests {
         cx.update(|window, cx| workspace.update(cx, |this, cx| this.answer(Some(0), window, cx)));
         settle(cx);
         assert!(workspace.read_with(cx, |this, _| this.docs.is_empty()));
+    }
+
+    #[gpui::test]
+    fn switching_screen_mid_drag_cancels_the_active_drag(cx: &mut gpui::TestAppContext) {
+        use crate::commands::Cmd;
+        use crate::shell::modal::tests::{settle, window};
+        use cardinal_core::presentation::SlideLayout;
+        use cardinal_core::DiagramKind;
+        let (cx, workspace) = window(cx);
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| {
+                this.open_blank(DiagramKind::Flowchart, cx);
+                this.add_presentation(cx);
+                this.add_slide(SlideLayout::Blank, cx);
+            })
+        });
+        settle(cx);
+        let first = cx
+            .debug_bounds("slide-thumb-0")
+            .expect("first slide thumbnail drawn");
+        let second = cx
+            .debug_bounds("slide-thumb-1")
+            .expect("second slide thumbnail drawn");
+        let from = first.center();
+        let to = gpui::point(from.x, (from.y + second.center().y) * 0.5);
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        assert!(cx.read(|cx| cx.has_active_drag()));
+        assert!(workspace.read_with(cx, |this, _| this.slides.dragging.is_some()));
+
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.run_cmd(Cmd::Home, window, cx))
+        });
+        settle(cx);
+        assert!(!cx.read(|cx| cx.has_active_drag()));
+        assert!(
+            workspace.read_with(cx, |this, _| this.slides.dragging.is_none()
+                && this.slides.drop_at.is_none()
+                && matches!(this.drag, Drag::None)
+                && !this.minimap_drag
+                && this.tab_drag.is_none())
+        );
     }
 }

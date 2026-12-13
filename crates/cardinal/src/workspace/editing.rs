@@ -368,7 +368,7 @@ impl Workspace {
         if self.review.take().is_some() || self.compare.take().is_some() {
             return;
         }
-        if !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None) {
+        if self.cancel_drag(window, cx) {
             return;
         }
         if self.stop_crop() {
