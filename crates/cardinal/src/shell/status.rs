@@ -1,4 +1,6 @@
 //! The status bar on the kit's `StatusBar`: diagram kind, imported-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`, which a `LiveRegion` announces to screen readers.
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6};
+use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
@@ -25,7 +27,7 @@ impl Workspace {
         let mut left = div()
             .flex()
             .items_center()
-            .gap(px(12.0))
+            .gap(px(SPACE_12))
             .min_w(px(0.0))
             .overflow_hidden();
         if let Some(doc) = doc {
@@ -45,11 +47,11 @@ impl Workspace {
                     div()
                         .flex_none()
                         .whitespace_nowrap()
-                        .px(px(6.0))
-                        .rounded(px(3.0))
+                        .px(px(SPACE_6))
+                        .rounded(ui::radius(ui::Component::Chip))
                         .bg(tokens.accent_wash)
                         .text_color(tokens.accent_text)
-                        .text_size(px(11.0))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
                         .child(SharedString::from(import_origin.label.clone())),
                 );
             }
@@ -150,7 +152,7 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.keep_mine(cx))),
                 );
         }
-        let mut right = div().flex().items_center().gap(px(12.0)).flex_none();
+        let mut right = div().flex().items_center().gap(px(SPACE_12)).flex_none();
         if let Some(presentation) = presentation {
             let minutes =
                 cardinal_core::presentation::navigate::total_seconds(presentation).div_ceil(60);
@@ -188,7 +190,7 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
+                            .gap(px(SPACE_6))
                             .child(
                                 gpui_component::spinner::Spinner::new()
                                     .xsmall()
@@ -309,10 +311,10 @@ impl Workspace {
         StatusBar::new()
             .h(px(STATUS_H))
             .flex_none()
-            .px(px(10.0))
+            .px(px(SPACE_10))
             .py(px(0.0))
-            .gap(px(12.0))
-            .text_size(px(11.5))
+            .gap(px(SPACE_12))
+            .text_size(ui::text_size(ui::TextRole::Label))
             .text_color(tokens.text_muted)
             .bg(tokens.chrome)
             .border_color(tokens.hairline)

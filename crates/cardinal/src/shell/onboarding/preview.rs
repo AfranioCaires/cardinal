@@ -1,3 +1,5 @@
+use crate::theme::tokens::{SPACE_16, SPACE_2, SPACE_8};
+use crate::ui;
 use gpui::{
     canvas, div, point, prelude::*, px, AnyElement, Bounds, Context, Div, FontWeight, IntoElement,
     Pixels, Rgba, SharedString, Stateful, Styled, Window,
@@ -30,12 +32,12 @@ fn card(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(8.0))
+        .gap(px(SPACE_8))
         .cursor_pointer()
         .child(
             div()
-                .rounded(px(9.0))
-                .p(px(2.0))
+                .rounded(ui::radius(ui::Component::Control))
+                .p(px(SPACE_2))
                 .border_2()
                 .border_color(if on {
                     tokens.accent
@@ -44,7 +46,7 @@ fn card(
                 })
                 .child(
                     div()
-                        .rounded(px(6.0))
+                        .rounded(ui::radius(ui::Component::ListRow))
                         .border_1()
                         .border_color(ring)
                         .overflow_hidden()
@@ -53,7 +55,7 @@ fn card(
         )
         .child(
             div()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .when(on, |d| {
                     d.text_color(tokens.accent_text)
                         .font_weight(FontWeight::SEMIBOLD)
@@ -91,7 +93,7 @@ impl Workspace {
             .collect();
         div()
             .flex()
-            .gap(px(16.0))
+            .gap(px(SPACE_16))
             .children(cards)
             .into_any_element()
     }
@@ -106,7 +108,7 @@ fn sheet(tokens: &Tokens, background: Background) -> Div {
             .top(px(y))
             .w(px(50.0))
             .h(px(22.0))
-            .rounded(px(3.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.shape_fill)
             .border_1()
             .border_color(tokens.ink_muted)

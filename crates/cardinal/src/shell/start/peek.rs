@@ -1,3 +1,6 @@
+use crate::theme::tokens::{
+    SPACE_10, SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
+};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -134,12 +137,12 @@ impl Workspace {
         let panel = div()
             .id("start-peek")
             .w(px(width))
-            .p(px(12.0))
-            .rounded(px(12.0))
+            .p(px(SPACE_12))
+            .rounded(ui::radius(ui::Component::Menu))
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow_md()
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
             .on_hover(
@@ -161,15 +164,15 @@ impl Workspace {
 
     fn peek_rows(&self, tokens: &Tokens, rows: Vec<(&'static str, String)>) -> impl IntoElement {
         div()
-            .mt(px(8.0))
+            .mt(px(SPACE_8))
             .flex()
             .flex_col()
             .children(rows.into_iter().map(|(label, value)| {
                 div()
-                    .mt(px(6.0))
+                    .mt(px(SPACE_6))
                     .flex()
-                    .gap(px(12.0))
-                    .text_size(px(12.5))
+                    .gap(px(SPACE_12))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(
                         div()
                             .w(px(74.0))
@@ -189,9 +192,9 @@ impl Workspace {
 
     fn peek_title(&self, title: impl Into<SharedString>) -> impl IntoElement {
         div()
-            .pt(px(12.0))
-            .px(px(4.0))
-            .text_size(px(15.0))
+            .pt(px(SPACE_12))
+            .px(px(SPACE_4))
+            .text_size(ui::text_size(ui::TextRole::Title))
             .font_weight(FontWeight::SEMIBOLD)
             .truncate()
             .child(title.into())
@@ -212,15 +215,15 @@ impl Workspace {
             .absolute()
             .top(px(8.0))
             .right(px(40.0))
-            .px(px(6.0))
-            .h(px(20.0))
+            .px(px(SPACE_6))
+            .h(ui::height(ui::Control::Chip))
             .flex()
             .items_center()
-            .rounded(px(4.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.recessed)
             .text_color(tokens.text_muted)
             .font_family(MONO_FONT)
-            .text_size(px(11.0))
+            .text_size(ui::text_size(ui::TextRole::Chip))
             .child(tr!("start.peek.key"))
     }
 
@@ -239,8 +242,8 @@ impl Workspace {
                 div()
                     .relative()
                     .h(px(210.0))
-                    .p(px(18.0))
-                    .rounded(px(8.0))
+                    .p(px(SPACE_16))
+                    .rounded(ui::radius(ui::Component::Control))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
@@ -252,20 +255,20 @@ impl Workspace {
             .child(self.peek_title(template.label()))
             .child(
                 div()
-                    .px(px(4.0))
-                    .mt(px(4.0))
+                    .px(px(SPACE_4))
+                    .mt(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(tag(tokens, (crate::kinds::ui(template.kind).chip)()))
                     .child(
                         div()
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(category.label()),
                     ),
             )
-            .child(div().px(px(4.0)).child(self.peek_rows(
+            .child(div().px(px(SPACE_4)).child(self.peek_rows(
                 tokens,
                 vec![
                     (tr!("start.peek.about"), template.detail().to_string()),
@@ -276,7 +279,7 @@ impl Workspace {
                 ],
             )))
             .child(
-                div().px(px(4.0)).mt(px(14.0)).child(
+                div().px(px(SPACE_4)).mt(px(SPACE_12)).child(
                     ui::dialog_button(tokens, "peek-open", tr!("start.open_copy"), Kind::Primary)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.close_peek(cx);
@@ -298,8 +301,8 @@ impl Workspace {
                 div()
                     .relative()
                     .h(px(210.0))
-                    .p(px(18.0))
-                    .rounded(px(8.0))
+                    .p(px(SPACE_16))
+                    .rounded(ui::radius(ui::Component::Control))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
@@ -311,14 +314,14 @@ impl Workspace {
             .child(self.peek_title(row.name.clone()))
             .child(
                 div()
-                    .px(px(4.0))
-                    .mt(px(4.0))
+                    .px(px(SPACE_4))
+                    .mt(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(tag(tokens, row.tag.clone())),
             )
-            .child(div().px(px(4.0)).child(self.peek_rows(
+            .child(div().px(px(SPACE_4)).child(self.peek_rows(
                 tokens,
                 vec![
                     (tr!("start.peek.folder"), middle(&row.dir, 48)),
@@ -327,10 +330,10 @@ impl Workspace {
             )))
             .child(
                 div()
-                    .px(px(4.0))
-                    .mt(px(14.0))
+                    .px(px(SPACE_4))
+                    .mt(px(SPACE_12))
                     .flex()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(
                         ui::dialog_button(tokens, "peek-open", tr!("start.open"), Kind::Primary)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -380,7 +383,7 @@ impl Workspace {
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
-                .gap(px(8.0))
+                .gap(px(SPACE_8))
                 .child(
                     div()
                         .w_full()
@@ -397,7 +400,7 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .text_size(px(12.0))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(SharedString::from(caption)),
                 )
@@ -416,7 +419,7 @@ impl Workspace {
                 .h(px(24.0))
                 .flex()
                 .items_center()
-                .text_size(px(12.5))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .child(div().w(px(86.0)).text_color(tokens.text_muted).child(label))
                 .child(SharedString::from(value))
         };
@@ -446,15 +449,15 @@ impl Workspace {
                     .h(px(26.0))
                     .flex()
                     .items_center()
-                    .gap(px(12.0))
+                    .gap(px(SPACE_12))
                     .border_b_1()
                     .border_color(tokens.hairline)
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .child(
                         div()
                             .w(px(12.0))
                             .font_family(MONO_FONT)
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from((index + 1).to_string())),
                     )
@@ -468,7 +471,7 @@ impl Workspace {
                     .child(
                         div()
                             .font_family(MONO_FONT)
-                            .text_size(px(11.0))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_muted)
                             .child(SharedString::from(format!("{page:02}"))),
                     )
@@ -477,24 +480,24 @@ impl Workspace {
         let panel = div()
             .id("start-paper-preview")
             .w(px(972.0))
-            .rounded(px(12.0))
+            .rounded(ui::radius(ui::Component::Menu))
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow_lg()
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
             .child(
                 div()
                     .h(px(56.0))
-                    .pl(px(20.0))
-                    .pr(px(12.0))
+                    .pl(px(SPACE_20))
+                    .pr(px(SPACE_12))
                     .flex()
                     .items_center()
-                    .gap(px(10.0))
+                    .gap(px(SPACE_10))
                     .child(
                         div()
-                            .text_size(px(19.0))
+                            .text_size(ui::text_size(ui::TextRole::Title))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(SharedString::from(template.title.clone())),
                     )
@@ -515,19 +518,19 @@ impl Workspace {
             )
             .child(
                 div()
-                    .px(px(20.0))
-                    .pb(px(16.0))
+                    .px(px(SPACE_20))
+                    .pb(px(SPACE_16))
                     .flex()
-                    .gap(px(16.0))
+                    .gap(px(SPACE_16))
                     .children(pages),
             )
             .child(
                 div()
-                    .px(px(20.0))
-                    .py(px(16.0))
+                    .px(px(SPACE_20))
+                    .py(px(SPACE_16))
                     .flex()
                     .items_end()
-                    .gap(px(24.0))
+                    .gap(px(SPACE_24))
                     .border_t_1()
                     .border_color(tokens.hairline)
                     .child(stats)
@@ -537,7 +540,7 @@ impl Workspace {
                             .min_w(px(0.0))
                             .flex()
                             .flex_wrap()
-                            .gap_x(px(24.0))
+                            .gap_x(px(SPACE_24))
                             .self_start()
                             .children(rows),
                     )

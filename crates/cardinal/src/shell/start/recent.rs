@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6, SPACE_8};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -148,7 +149,7 @@ impl ListDelegate for RecentDelegate {
         Some(
             ListItem::new(SharedString::from(format!("recent-{}", ix.row)))
                 .h(px(34.0))
-                .px(px(12.0))
+                .px(px(SPACE_12))
                 .when(!last, |item| {
                     item.border_b_1().border_color(tokens.hairline)
                 })
@@ -166,7 +167,7 @@ impl ListDelegate for RecentDelegate {
                         .w_full()
                         .flex()
                         .items_center()
-                        .gap(px(10.0))
+                        .gap(px(SPACE_10))
                         .child(
                             div()
                                 .w(px(TAG_W))
@@ -178,11 +179,11 @@ impl ListDelegate for RecentDelegate {
                                         .max_w(px(TAG_W))
                                         .overflow_hidden()
                                         .text_ellipsis()
-                                        .px(px(6.0))
+                                        .px(px(SPACE_6))
                                         .h(px(17.0))
                                         .flex()
                                         .items_center()
-                                        .rounded(px(3.0))
+                                        .rounded(ui::radius(ui::Component::Chip))
                                         .bg(if row.foreign {
                                             tokens.accent_wash
                                         } else {
@@ -193,7 +194,7 @@ impl ListDelegate for RecentDelegate {
                                         } else {
                                             tokens.text_muted
                                         })
-                                        .text_size(px(10.5))
+                                        .text_size(ui::text_size(ui::TextRole::Chip))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .whitespace_nowrap()
                                         .child(SharedString::from(row.tag.clone())),
@@ -203,7 +204,7 @@ impl ListDelegate for RecentDelegate {
                             div()
                                 .min_w(px(0.0))
                                 .max_w(px(320.0))
-                                .text_size(px(13.0))
+                                .text_size(ui::text_size(ui::TextRole::Body))
                                 .truncate()
                                 .child(SharedString::from(row.name.clone())),
                         )
@@ -214,7 +215,7 @@ impl ListDelegate for RecentDelegate {
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
-                                .text_size(px(11.5))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(if row.missing {
                                     tokens.danger
                                 } else {
@@ -232,7 +233,7 @@ impl ListDelegate for RecentDelegate {
                                 .flex_none()
                                 .flex()
                                 .justify_end()
-                                .text_size(px(11.5))
+                                .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(row.modified.clone())),
                         ),
@@ -333,7 +334,7 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(SharedString::from(parts::middle(&row.name, 34))),
@@ -342,8 +343,8 @@ impl Workspace {
                 div()
                     .w_full()
                     .flex()
-                    .gap(px(8.0))
-                    .text_size(px(12.0))
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(
                         div()
@@ -389,12 +390,12 @@ impl Workspace {
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(px(SPACE_8))
             .child(
                 div()
                     .w_full()
                     .aspect_ratio(1.6)
-                    .rounded(px(8.0))
+                    .rounded(ui::radius(ui::Component::Control))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
@@ -402,8 +403,8 @@ impl Workspace {
                     .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap(px(6.0))
-                    .text_size(px(12.0))
+                    .gap(px(SPACE_6))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.danger)
                     .child(ui::icon_sized(
                         IconName::TriangleAlert,
@@ -415,7 +416,7 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(tokens.text_muted)
                     .truncate()
@@ -424,7 +425,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(4.0))
+                    .gap(px(SPACE_4))
                     .ml(px(-8.0))
                     .child(
                         ui::face_button(
@@ -477,7 +478,7 @@ impl Workspace {
         div()
             .id("recent-files")
             .h(px(height + 2.0))
-            .rounded(px(6.0))
+            .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(tokens.hairline)
             .overflow_hidden()
@@ -535,13 +536,13 @@ impl Workspace {
             },
         ));
         let toolbar = div()
-            .mb(px(14.0))
+            .mb(px(SPACE_12))
             .flex()
             .items_center()
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(tr_n!("start.files", rows.len()))),
             )

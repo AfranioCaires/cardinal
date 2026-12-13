@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, Styled};
 use gpui_kit_assets::IconName;
@@ -15,11 +16,11 @@ impl Workspace {
     ) -> impl IntoElement {
         let narrow = self.narrow.get();
         ui::plain_button("start-settings")
-            .h(px(32.0))
-            .rounded(px(7.0))
+            .h(ui::height(ui::Control::ListRow))
+            .rounded(ui::radius(ui::Component::ListRow))
             .when(narrow, |d| d.w(px(36.0)).tooltip(tr!("start.settings")))
-            .when(!narrow, |d| d.w_full().px(px(10.0)))
-            .text_size(px(13.0))
+            .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
+            .text_size(ui::text_size(ui::TextRole::Body))
             .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(tokens.text_muted)
             .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)))
@@ -28,7 +29,7 @@ impl Workspace {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(ui::icon_sized(
                         IconName::Settings,
                         tokens.text_muted,

@@ -2,6 +2,7 @@
 //! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
@@ -113,14 +114,14 @@ impl Workspace {
                 window,
                 vec![div()
                     .h_full()
-                    .px(px(4.0))
+                    .px(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(brand_mark(tokens))
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(tr!("onboarding.window")),
                     )
@@ -133,7 +134,7 @@ impl Workspace {
         let title = div()
             .flex()
             .items_center()
-            .gap(px(10.0))
+            .gap(px(SPACE_10))
             .h_full()
             .flex_1()
             .w(px(0.0))
@@ -141,11 +142,11 @@ impl Workspace {
             .overflow_hidden()
             .child(
                 ui::plain_button("brand")
-                    .h(px(26.0))
-                    .px(px(4.0))
+                    .h(ui::height(ui::Control::Button))
+                    .px(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .rounded(px(5.0))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .occlude()
                     .when(self.app_menu.is_none(), |d| {
                         d.tooltip(tr!("shell.menu_tip"))
@@ -163,20 +164,20 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .pr(px(8.0))
+            .gap(px(SPACE_6))
+            .pr(px(SPACE_8))
             .child(
                 ui::plain_button("palette-btn")
-                    .h(px(26.0))
-                    .px(px(8.0))
+                    .h(ui::height(ui::Control::Button))
+                    .px(px(SPACE_8))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .rounded(px(5.0))
+                    .gap(px(SPACE_8))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .border_1()
                     .border_color(tokens.hairline)
                     .bg(tokens.panel)
-                    .text_size(px(12.0))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
                     .child(ui::icon_sized(
@@ -324,11 +325,11 @@ impl Workspace {
             .flex()
             .items_center()
             .h(px(30.0))
-            .px(px(2.0))
-            .gap(px(2.0))
+            .px(px(SPACE_2))
+            .gap(px(SPACE_2))
             .min_w(px(0.0))
             .flex_shrink(1.0)
-            .rounded(px(7.0))
+            .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(hint, |d| {
@@ -356,13 +357,13 @@ impl Workspace {
                     .id(SharedString::from(format!("tab-{}", document.id)))
                     .group("tab")
                     .relative()
-                    .h(px(26.0))
-                    .pl(px(10.0))
-                    .pr(px(4.0))
+                    .h(ui::height(ui::Control::Tab))
+                    .pl(px(SPACE_10))
+                    .pr(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .gap(px(7.0))
-                    .rounded(px(5.0))
+                    .gap(px(SPACE_6))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .max_w(px(220.0))
                     .min_w(px(MIN_TAB))
                     .flex_shrink(1.0)
@@ -428,7 +429,7 @@ impl Workspace {
                     })
                     .child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(if active {
                                 tokens.accent_text
@@ -440,7 +441,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(if active {
                                 tokens.text
                             } else {
@@ -460,7 +461,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(4.0))
+                            .rounded(ui::radius(ui::Component::Chip))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close_tab(i, window, cx);
@@ -468,7 +469,7 @@ impl Workspace {
                             .child(if document.dirty {
                                 div()
                                     .size(px(7.0))
-                                    .rounded(px(4.0))
+                                    .rounded(ui::radius(ui::Component::Chip))
                                     .bg(tokens.text_muted)
                                     .into_any_element()
                             } else {
@@ -482,13 +483,13 @@ impl Workspace {
             strip = strip.child(
                 div()
                     .id("tab-home")
-                    .h(px(26.0))
-                    .pl(px(10.0))
-                    .pr(px(4.0))
+                    .h(ui::height(ui::Control::Tab))
+                    .pl(px(SPACE_10))
+                    .pr(px(SPACE_4))
                     .flex()
                     .items_center()
-                    .gap(px(7.0))
-                    .rounded(px(5.0))
+                    .gap(px(SPACE_6))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .min_w(px(MIN_TAB))
                     .flex_none()
                     .occlude()
@@ -502,7 +503,7 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text)
                             .whitespace_nowrap()
                             .child(tr!("shell.home_tab")),
@@ -514,7 +515,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(4.0))
+                            .rounded(ui::radius(ui::Component::Chip))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.home_tab = false;
@@ -532,16 +533,16 @@ impl Workspace {
             d.child(
                 div()
                     .w(px(2.0))
-                    .h(px(20.0))
+                    .h(ui::height(ui::Control::Chip))
                     .flex_none()
-                    .rounded(px(1.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .bg(tokens.accent),
             )
         });
         div()
             .flex()
             .items_center()
-            .gap(px(2.0))
+            .gap(px(SPACE_2))
             .min_w(px(0.0))
             .child(strip)
             .child(
@@ -576,14 +577,14 @@ impl Workspace {
             )
         });
         ui::plain_button("space-button")
-            .h(px(26.0))
-            .pl(px(8.0))
-            .pr(px(4.0))
+            .h(ui::height(ui::Control::Button))
+            .pl(px(SPACE_8))
+            .pr(px(SPACE_4))
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(4.0))
-            .rounded(px(5.0))
+            .gap(px(SPACE_4))
+            .rounded(ui::radius(ui::Component::ListRow))
             .occlude()
             .when(self.app_menu.is_none(), |d| {
                 d.tooltip(tr!("shell.space_tip"))
@@ -601,7 +602,7 @@ impl Workspace {
             .child(
                 div()
                     .max_w(px(SPACE_NAME_W))
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .when(alone, |d| d.font_weight(FontWeight::MEDIUM))
                     .when(!alone, |d| d.text_color(tokens.text_muted))
                     .whitespace_nowrap()
@@ -658,7 +659,7 @@ fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyEleme
             .items_center()
             .justify_center()
             .font(font.clone())
-            .text_size(px(10.0))
+            .text_size(ui::text_size(ui::TextRole::Chip))
             .text_color(glyph)
             .window_control_area(area)
             .child(text)
@@ -687,7 +688,7 @@ fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyEleme
                 .flex()
                 .items_center()
                 .justify_between()
-                .pl(px(12.0))
+                .pl(px(SPACE_12))
                 .window_control_area(WindowControlArea::Drag)
                 .on_mouse_down(MouseButton::Left, |event, window, cx| {
                     if event.click_count == 2 && !window.default_prevented() {

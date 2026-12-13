@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
@@ -115,17 +116,17 @@ fn kind_groups(query: &str) -> Vec<(catalog::Category, Vec<DiagramKind>)> {
 fn cap(tokens: &Tokens, key: impl Into<SharedString>) -> gpui::Div {
     div()
         .min_w(px(20.0))
-        .h(px(20.0))
-        .px(px(5.0))
+        .h(ui::height(ui::Control::Chip))
+        .px(px(SPACE_4))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .border_1()
         .border_color(tokens.hairline_strong)
         .bg(tokens.panel)
         .font_family(MONO_FONT)
-        .text_size(px(11.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .text_color(tokens.text_muted)
         .child(key.into())
 }
@@ -420,9 +421,9 @@ impl Workspace {
         let reopened = self.onboarding_setup.reopened;
         let back = (step != Step::Welcome && !reopened).then(|| {
             ui::plain_button("onboarding-back")
-                .h(px(32.0))
-                .px(px(12.0))
-                .gap(px(6.0))
+                .h(ui::height(ui::Control::ListRow))
+                .px(px(SPACE_12))
+                .gap(px(SPACE_6))
                 .accessibility_label(tr!("onboarding.back"))
                 .on_click(cx.listener(|this, _, window, cx| this.onboarding_back(window, cx)))
                 .child(ui::icon_sized(
@@ -432,7 +433,7 @@ impl Workspace {
                 ))
                 .child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(ui::text_size(ui::TextRole::Body))
                         .font_weight(FontWeight::MEDIUM)
                         .child(tr!("onboarding.back")),
                 )
@@ -441,7 +442,7 @@ impl Workspace {
             (!reopened).then(|| {
                 div()
                     .flex()
-                    .gap(px(6.0))
+                    .gap(px(SPACE_6))
                     .children(Step::ALL.iter().map(|s| {
                         div().w(px(24.0)).h(px(2.0)).rounded_full().bg(
                             if s.index() <= step.index() {
@@ -458,14 +459,14 @@ impl Workspace {
             _ => tr!("onboarding.skip"),
         };
         let skip = ui::plain_button("onboarding-skip")
-            .h(px(32.0))
-            .px(px(10.0))
-            .gap(px(8.0))
+            .h(ui::height(ui::Control::ListRow))
+            .px(px(SPACE_10))
+            .gap(px(SPACE_8))
             .accessibility_label(skip_label)
             .on_click(cx.listener(|this, _, window, cx| this.finish_onboarding(false, window, cx)))
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(skip_label),
             )
@@ -508,18 +509,21 @@ impl Workspace {
         let next_label: SharedString = next_label.into();
         let next = (!next_label.is_empty()).then(|| {
             ui::button_with(tokens, "onboarding-next", Kind::Primary, |d| {
-                d.gap(px(8.0))
-                    .child(next_label)
-                    .child(div().text_size(px(11.0)).opacity(0.7).child("↵"))
+                d.gap(px(SPACE_8)).child(next_label).child(
+                    div()
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .opacity(0.7)
+                        .child("↵"),
+                )
             })
-            .h(px(32.0))
-            .px(px(14.0))
+            .h(ui::height(ui::Control::ListRow))
+            .px(px(SPACE_12))
             .on_click(cx.listener(|this, _, window, cx| this.onboarding_next(window, cx)))
         });
         div()
             .flex_none()
             .h(px(56.0))
-            .px(px(24.0))
+            .px(px(SPACE_24))
             .flex()
             .items_center()
             .border_t_1()
@@ -532,7 +536,7 @@ impl Workspace {
                     .flex()
                     .justify_end()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(skip)
                     .children(next),
             )

@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_32, SPACE_6, SPACE_8};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -108,7 +109,7 @@ pub(crate) fn empty(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(SPACE_6))
         .children(drawing(illustration, tokens).map(|image| {
             img(ImageSource::Render(image))
                 .w(px(240.0))
@@ -117,12 +118,12 @@ pub(crate) fn empty(
         }))
         .child(
             div()
-                .text_size(px(15.0))
+                .text_size(ui::text_size(ui::TextRole::Title))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tokens.text)
                 .child(title.into()),
         )
-        .children(action.map(|action| div().mt(px(10.0)).child(action)))
+        .children(action.map(|action| div().mt(px(SPACE_10)).child(action)))
         .into_any_element()
 }
 
@@ -148,20 +149,20 @@ pub(super) fn heading(
     action: Option<AnyElement>,
 ) -> AnyElement {
     div()
-        .mb(px(12.0))
+        .mb(px(SPACE_12))
         .flex()
         .items_center()
-        .gap(px(12.0))
-        .h(px(28.0))
+        .gap(px(SPACE_12))
+        .h(ui::height(ui::Control::Button))
         .child(
             div()
-                .text_size(px(15.0))
+                .text_size(ui::text_size(ui::TextRole::Title))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.into()),
         )
         .children(count.map(|count| {
             div()
-                .text_size(px(12.0))
+                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(SharedString::from(count))
         }))
@@ -174,7 +175,7 @@ pub(super) fn heading(
 pub(super) fn section(heading: AnyElement, body: impl IntoElement) -> AnyElement {
     div()
         .w_full()
-        .mb(px(32.0))
+        .mb(px(SPACE_32))
         .child(heading)
         .child(body)
         .into_any_element()
@@ -208,9 +209,9 @@ pub(super) fn link(
     label: impl Into<SharedString>,
 ) -> gpui_component::button::Button {
     ui::plain_button(id)
-        .h(px(28.0))
-        .px(px(8.0))
-        .text_size(px(12.5))
+        .h(ui::height(ui::Control::Button))
+        .px(px(SPACE_8))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::MEDIUM)
         .label(label.into())
 }
@@ -218,16 +219,16 @@ pub(super) fn link(
 /// The short monospace tag of a file format or kind.
 pub(super) fn tag(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
-        .h(px(20.0))
-        .px(px(6.0))
+        .h(ui::height(ui::Control::Chip))
+        .px(px(SPACE_6))
         .flex()
         .flex_none()
         .items_center()
-        .rounded(px(4.0))
+        .rounded(ui::radius(ui::Component::Chip))
         .bg(tokens.recessed)
         .text_color(tokens.text_muted)
         .font_weight(FontWeight::MEDIUM)
-        .text_size(px(11.0))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .whitespace_nowrap()
         .child(text.into())
 }
@@ -238,7 +239,7 @@ pub(super) fn thumb(tokens: &Tokens, aspect: f32, pad: f32, art: AnyElement) -> 
         .w_full()
         .aspect_ratio(aspect)
         .p(px(pad))
-        .rounded(px(8.0))
+        .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.panel)
         .border_1()
         .border_color(tokens.hairline)
@@ -255,13 +256,13 @@ pub(super) fn chip(
     on: bool,
 ) -> gpui_component::button::Button {
     ui::plain_button(id)
-        .h(px(28.0))
-        .px(px(10.0))
-        .rounded(px(8.0))
+        .h(ui::height(ui::Control::Button))
+        .px(px(SPACE_10))
+        .rounded(ui::radius(ui::Component::Control))
         .flex()
         .items_center()
-        .gap(px(6.0))
-        .text_size(px(12.5))
+        .gap(px(SPACE_6))
+        .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::MEDIUM)
         .border_1()
         .border_color(if on {

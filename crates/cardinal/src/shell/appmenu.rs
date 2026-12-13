@@ -3,6 +3,8 @@
 //! [`OpenMenu`] holds the open menu and the place it was opened at. `entries.rs` lists the rows for each [`Which`].
 //! A row runs a [`crate::commands::Cmd`] after the menu has closed, so a command that opens a dialog can take focus.
 //! The kit's menu owns the keyboard: arrows move, Right opens a submenu, Left goes back, Enter picks, Escape closes.
+use crate::theme::tokens::{SPACE_16, SPACE_6, SPACE_8};
+use crate::ui;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -168,10 +170,10 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(5.0))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .border_1()
                     .border_color(theme.border)
-                    .text_size(px(11.0))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color(theme.muted_foreground)
                     .child(initial.clone());
                 gpui::div()
@@ -179,12 +181,12 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     .flex_1()
                     .items_center()
                     .justify_between()
-                    .gap(px(16.0))
+                    .gap(px(SPACE_16))
                     .child(
                         gpui::div()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
+                            .gap(px(SPACE_6))
                             .when(workspace_row, |row| row.child(badge))
                             .when(checked && !workspace_row, |row| row.child(check()))
                             .child(shown.clone()),
@@ -193,7 +195,7 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                         gpui::div()
                             .flex()
                             .items_center()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
                             .child(kbd.clone())
                             .when(workspace_row, |row| {
                                 row.child(

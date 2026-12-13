@@ -1,4 +1,5 @@
 //! A short message over the canvas with an optional undo, for something that changed the drawing in one go.
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6};
 use std::time::Duration;
 
 use cardinal_i18n::tr;
@@ -52,17 +53,17 @@ impl Workspace {
             .id("toast")
             .flex()
             .items_center()
-            .gap(px(10.0))
-            .pl(px(14.0))
-            .pr(px(6.0))
-            .py(px(6.0))
-            .rounded(px(10.0))
+            .gap(px(SPACE_10))
+            .pl(px(SPACE_12))
+            .pr(px(SPACE_6))
+            .py(px(SPACE_6))
+            .rounded(ui::radius(ui::Component::Control))
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow_md()
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .occlude()
-            .text_size(px(12.5))
+            .text_size(ui::text_size(ui::TextRole::Control))
             .text_color(tokens.text)
             .child(SharedString::from(toast.text.clone()))
             .when(toast.undoable, |card| {

@@ -1,4 +1,5 @@
 //! The appearance button of the tool bar and the popover of preset cards it opens.
+use crate::theme::tokens::{SPACE_4, SPACE_6, SPACE_8};
 use cardinal_core::extra::{set_style_preset, style_preset, StylePreset};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
@@ -65,7 +66,7 @@ fn sample(tokens: &Tokens, preset: StylePreset) -> impl IntoElement {
             div()
                 .w(px(SAMPLE_W - 14.0))
                 .h(px(SAMPLE_H - 12.0))
-                .rounded(px(4.0))
+                .rounded(ui::radius(ui::Component::Chip))
                 .bg(fill)
                 .border(px(width))
                 .border_color(border)
@@ -118,8 +119,8 @@ impl Workspace {
                     let on = preset == current;
                     ui::plain_button(SharedString::from(format!("appearance-{}", preset.id())))
                         .debug_selector(move || format!("appearance-{}", preset.id()))
-                        .p(px(6.0))
-                        .rounded(px(6.0))
+                        .p(px(SPACE_6))
+                        .rounded(ui::radius(ui::Component::ListRow))
                         .border_1()
                         .border_color(if on { tokens.accent } else { tokens.hairline })
                         .accessibility_label(name(preset))
@@ -128,11 +129,11 @@ impl Workspace {
                                 .flex()
                                 .flex_col()
                                 .items_center()
-                                .gap(px(4.0))
+                                .gap(px(SPACE_4))
                                 .child(sample(&tokens, preset))
                                 .child(
                                     div()
-                                        .text_size(px(11.5))
+                                        .text_size(ui::text_size(ui::TextRole::Label))
                                         .text_color(tokens.text)
                                         .child(name(preset)),
                                 ),
@@ -147,11 +148,11 @@ impl Workspace {
                         })
                 });
                 div()
-                    .p(px(8.0))
+                    .p(px(SPACE_8))
                     .w(px((SAMPLE_W + 24.0) * 3.0 + 16.0))
                     .flex()
                     .flex_wrap()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .children(cards)
             })
             .into_any_element()

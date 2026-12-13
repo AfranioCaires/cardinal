@@ -2,6 +2,7 @@
 //! setting says, or a floating bar at the bottom centre of the canvas when the view setting asks for it.
 //!
 //! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own set.
+use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -69,10 +70,10 @@ impl Entry {
 /// A small heading over a group of entries in the open rail.
 fn group_heading(tokens: &Tokens, text: &'static str, first: bool) -> gpui::Div {
     div()
-        .px(px(8.0))
+        .px(px(SPACE_8))
         .pt(px(if first { 2.0 } else { 10.0 }))
-        .pb(px(4.0))
-        .text_size(px(10.5))
+        .pb(px(SPACE_4))
+        .text_size(ui::text_size(ui::TextRole::Chip))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(tokens.text_faint)
         .child(text)
@@ -193,7 +194,7 @@ impl Workspace {
             .flex()
             .flex_none()
             .items_center()
-            .rounded(px(8.0))
+            .rounded(ui::radius(ui::Component::Control))
             .when(active, |d| d.bg(tokens.selected))
             .on_click(cx.listener(move |this, _, window, cx| {
                 match entry {
@@ -212,15 +213,15 @@ impl Workspace {
                 .tooltip(tip),
             Look::Row => base
                 .h(px(30.0))
-                .px(px(7.0))
-                .gap(px(10.0))
+                .px(px(SPACE_6))
+                .gap(px(SPACE_10))
                 .child(glyph)
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.0))
                         .truncate()
-                        .text_size(px(12.5))
+                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(if active {
                             tokens.text
                         } else {
@@ -232,14 +233,14 @@ impl Workspace {
                     d.child(
                         div()
                             .h(px(18.0))
-                            .px(px(5.0))
+                            .px(px(SPACE_4))
                             .flex()
                             .flex_none()
                             .items_center()
-                            .rounded(px(4.0))
+                            .rounded(ui::radius(ui::Component::Chip))
                             .border_1()
                             .border_color(tokens.hairline)
-                            .text_size(px(10.5))
+                            .text_size(ui::text_size(ui::TextRole::Chip))
                             .text_color(tokens.text_faint)
                             .child(entry.key()),
                     )
@@ -354,7 +355,7 @@ impl Workspace {
             div()
                 .w(px(20.0))
                 .h(px(1.0))
-                .my(px(4.0))
+                .my(px(SPACE_4))
                 .flex_none()
                 .bg(tokens.hairline)
         };
@@ -368,8 +369,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .when(compact, |d| d.items_center())
-            .when(!compact, |d| d.px(px(8.0)))
-            .gap(px(2.0))
+            .when(!compact, |d| d.px(px(SPACE_8)))
+            .gap(px(SPACE_2))
             .when(!self.paper_is_open() && !self.slides_open(), |body| {
                 body.children(self.tool_buttons(tokens, look, rule, cx))
             });
@@ -413,8 +414,8 @@ impl Workspace {
             .flex_none()
             .flex_col()
             .items_center()
-            .pb(px(6.0))
-            .mb(px(6.0))
+            .pb(px(SPACE_6))
+            .mb(px(SPACE_6))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(self.project_button(tokens, open, cx));
@@ -442,11 +443,11 @@ impl Workspace {
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
         let named = !self.narrow.get() && !self.paper_is_open() && !self.slides_open();
         let footer = div()
-            .pt(px(6.0))
+            .pt(px(SPACE_6))
             .flex()
             .flex_none()
-            .gap(px(2.0))
-            .when(!compact, |d| d.w_full().px(px(8.0)).items_center())
+            .gap(px(SPACE_2))
+            .when(!compact, |d| d.w_full().px(px(SPACE_8)).items_center())
             .when(compact, |d| d.flex_col().items_center())
             .child(settings)
             .when(!compact, |d| d.child(div().flex_1()))
@@ -459,8 +460,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(8.0))
-            .pb(px(10.0))
+            .pt(px(SPACE_8))
+            .pb(px(SPACE_10))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -478,8 +479,8 @@ impl Workspace {
         let rule = || {
             div()
                 .w(px(1.0))
-                .h(px(20.0))
-                .mx(px(4.0))
+                .h(ui::height(ui::Control::Chip))
+                .mx(px(SPACE_4))
                 .flex_none()
                 .bg(tokens.hairline)
         };
@@ -487,14 +488,14 @@ impl Workspace {
             .id("toolbar")
             .flex()
             .items_center()
-            .gap(px(2.0))
-            .p(px(4.0))
+            .gap(px(SPACE_2))
+            .p(px(SPACE_4))
             .min_w(px(0.0))
-            .rounded(px(12.0))
+            .rounded(ui::radius(ui::Component::Menu))
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow_sm()
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .occlude()
             .overflow_x_scroll()
             .child(self.project_button(

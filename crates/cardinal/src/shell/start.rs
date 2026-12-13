@@ -1,12 +1,15 @@
+use crate::theme::tokens::{
+    SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_24, SPACE_32, SPACE_4, SPACE_6, SPACE_8,
+};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Entity, ExternalPaths, FontWeight, IntoElement,
     ParentElement, SharedString, Styled, Subscription, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::{Icon, Sizable};
+use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, DISPLAY_FONT};
@@ -114,13 +117,13 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
         .top_0()
         .left_0()
         .size_full()
-        .p(px(16.0))
+        .p(px(SPACE_16))
         .opacity(0.0)
         .group_drag_over::<ExternalPaths>(DROP_GROUP, |s| s.opacity(1.0))
         .child(
             div()
                 .size_full()
-                .rounded(px(10.0))
+                .rounded(ui::radius(ui::Component::Control))
                 .border_2()
                 .border_dashed()
                 .border_color(accent)
@@ -128,7 +131,7 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(15.0))
+                .text_size(ui::text_size(ui::TextRole::Title))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tokens.accent_text)
                 .child(tr!("start.drop_hint")),
@@ -263,7 +266,7 @@ impl Workspace {
             .child(self.render_start_header(tokens, padding, cx))
             .children(
                 self.render_recovery(tokens, cx)
-                    .map(|banner| div().px(px(padding)).pb(px(12.0)).child(banner)),
+                    .map(|banner| div().px(px(padding)).pb(px(SPACE_12)).child(banner)),
             )
             .child(
                 div()
@@ -274,7 +277,7 @@ impl Workspace {
                     .child(
                         div()
                             .px(px(padding))
-                            .pt(px(4.0))
+                            .pt(px(SPACE_4))
                             .pb(px(48.0))
                             .flex()
                             .flex_col()
@@ -482,10 +485,10 @@ impl Workspace {
             div()
                 .child(
                     div()
-                        .mb(px(12.0))
+                        .mb(px(SPACE_12))
                         .flex()
                         .flex_wrap()
-                        .gap(px(6.0))
+                        .gap(px(SPACE_6))
                         .children(chips),
                 )
                 .child(
@@ -495,7 +498,7 @@ impl Workspace {
                 )
                 .when(more, |d| {
                     d.child(
-                        div().flex().ml(px(-10.0)).mt(px(8.0)).child(
+                        div().flex().ml(px(-10.0)).mt(px(SPACE_8)).child(
                             parts::link("kinds-more", tr!("start.show_all_kinds", n = kinds.len()))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.start.kinds_all = true;
@@ -538,7 +541,7 @@ impl Workspace {
                 Some(total.to_string()),
                 link,
             ),
-            div().flex().flex_wrap().gap(px(32.0)).children(cards),
+            div().flex().flex_wrap().gap(px(SPACE_32)).children(cards),
         )
     }
 
@@ -595,10 +598,10 @@ impl Workspace {
             .into_any_element()
         }));
         let mut out = vec![div()
-            .mb(px(20.0))
+            .mb(px(SPACE_20))
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .children(chips)
             .into_any_element()];
         let cards = self.paper_cards(tokens, query, filter.as_deref(), cx);
@@ -610,8 +613,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_x(px(32.0))
-                .gap_y(px(28.0))
+                .gap_x(px(SPACE_32))
+                .gap_y(px(SPACE_24))
                 .children(cards)
                 .into_any_element(),
         );
@@ -734,10 +737,10 @@ impl Workspace {
                 }),
         );
         let mut out = vec![div()
-            .mb(px(20.0))
+            .mb(px(SPACE_20))
             .flex()
             .flex_wrap()
-            .gap(px(6.0))
+            .gap(px(SPACE_6))
             .children(chips)
             .into_any_element()];
         let found: Vec<_> = catalog::examples_matching(query)
@@ -823,16 +826,16 @@ impl Workspace {
             let on = current == tab;
             let tint = if on { tokens.text } else { tokens.text_muted };
             ui::plain_button(id)
-                .h(px(32.0))
-                .rounded(px(7.0))
+                .h(ui::height(ui::Control::ListRow))
+                .rounded(ui::radius(ui::Component::ListRow))
                 .flex()
                 .items_center()
-                .text_size(px(13.0))
+                .text_size(ui::text_size(ui::TextRole::Body))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tint)
                 .when(on, |d| d.bg(tokens.selected))
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
-                .when(!narrow, |d| d.w_full().px(px(10.0)))
+                .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
                 .on_click(
                     cx.listener(move |this, _, window, cx| this.set_start_tab(tab, window, cx)),
                 )
@@ -846,7 +849,7 @@ impl Workspace {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(8.0))
+                                .gap(px(SPACE_8))
                                 .min_w(px(0.0))
                                 .child(ui::icon_sized(icon, tint, ui::IconSize::Panel))
                                 .when(!narrow, |d| d.child(label)),
@@ -854,7 +857,7 @@ impl Workspace {
                         .when(!narrow, |d| {
                             d.children(count.map(|count| {
                                 div()
-                                    .text_size(px(12.0))
+                                    .text_size(ui::text_size(ui::TextRole::Control))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(tokens.text_muted)
                                     .child(SharedString::from(count.to_string()))
@@ -865,14 +868,14 @@ impl Workspace {
         div()
             .w(px(if narrow { 56.0 } else { 220.0 }))
             .flex_none()
-            .px(px(10.0))
-            .py(px(12.0))
+            .px(px(SPACE_10))
+            .py(px(SPACE_12))
             .bg(tokens.panel)
             .border_r_1()
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
-            .gap(px(2.0))
+            .gap(px(SPACE_2))
             .child(item(
                 "start-all",
                 IconName::LayoutGrid,
@@ -933,13 +936,13 @@ impl Workspace {
         let caption = div()
             .flex_none()
             .px(px(padding))
-            .pt(px(20.0))
+            .pt(px(SPACE_20))
             .flex()
             .items_baseline()
-            .gap(px(10.0))
+            .gap(px(SPACE_10))
             .child(
                 div()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(space_name)),
             )
@@ -947,48 +950,46 @@ impl Workspace {
                 div()
                     .min_w(px(0.0))
                     .truncate()
-                    .text_size(px(11.5))
+                    .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(path))
             }));
-        let header = div()
-            .flex_none()
-            .px(px(padding))
-            .pt(px(12.0))
-            .pb(px(16.0))
-            .flex()
-            .items_center()
-            .gap(px(16.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .text_size(px(if narrow { 30.0 } else { 34.0 }))
-                    .font_family(DISPLAY_FONT)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .whitespace_nowrap()
-                    .child(title),
-            )
-            .child(
-                div()
-                    .w(px(if narrow { 260.0 } else { 380.0 }))
-                    .flex_none()
-                    .child(
-                        Input::new(&self.start.search)
-                            .small()
-                            .cleanable(true)
-                            .prefix(ui::icon_sized(
+        let header =
+            div()
+                .flex_none()
+                .px(px(padding))
+                .pt(px(SPACE_12))
+                .pb(px(SPACE_16))
+                .flex()
+                .items_center()
+                .gap(px(SPACE_16))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_size(ui::text_size(ui::TextRole::Heading))
+                        .font_family(DISPLAY_FONT)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .whitespace_nowrap()
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .w(px(if narrow { 260.0 } else { 380.0 }))
+                        .flex_none()
+                        .child(ui::input(&self.start.search).cleanable(true).prefix(
+                            ui::icon_sized(
                                 IconName::Search,
                                 tokens.text_muted,
                                 ui::IconSize::Inline,
-                            )),
-                    ),
-            )
-            .child(
-                ui::button(tokens, "start-import", tr!("start.import"), ui::Kind::Quiet)
-                    .icon(Icon::new(IconName::Upload))
-                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
-            );
+                            ),
+                        )),
+                )
+                .child(
+                    ui::button(tokens, "start-import", tr!("start.import"), ui::Kind::Quiet)
+                        .icon(Icon::new(IconName::Upload))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
+                );
         div().flex_none().child(caption).child(header)
     }
 
@@ -997,16 +998,16 @@ impl Workspace {
         let recovered = self.recovered;
         (recovered > 0).then(|| {
             div()
-                .py(px(10.0))
-                .pl(px(14.0))
-                .pr(px(12.0))
-                .rounded(px(10.0))
+                .py(px(SPACE_10))
+                .pl(px(SPACE_12))
+                .pr(px(SPACE_12))
+                .rounded(ui::radius(ui::Component::Control))
                 .bg(tokens.panel)
                 .border_1()
                 .border_color(tokens.hairline_strong)
                 .flex()
                 .items_center()
-                .gap(px(12.0))
+                .gap(px(SPACE_12))
                 .child(ui::icon_sized(
                     IconName::Clock,
                     tokens.text,
@@ -1016,14 +1017,14 @@ impl Workspace {
                     div()
                         .flex_1()
                         .min_w(px(0.0))
-                        .text_size(px(13.0))
+                        .text_size(ui::text_size(ui::TextRole::Body))
                         .font_weight(FontWeight::MEDIUM)
                         .child(SharedString::from(tr_n!("shell.unsaved", recovered))),
                 )
                 .child(
                     div()
                         .flex()
-                        .gap(px(4.0))
+                        .gap(px(SPACE_4))
                         .child(
                             ui::button(tokens, "discard", tr!("shell.discard"), ui::Kind::Quiet)
                                 .on_click(cx.listener(|this, _, window, cx| {

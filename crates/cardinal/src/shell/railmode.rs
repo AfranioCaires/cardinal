@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_16, SPACE_2, SPACE_4, SPACE_6};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
 };
@@ -14,17 +15,21 @@ const H: f32 = 84.0;
 /// A miniature window showing how the tool rail looks in `mode`.
 fn preview(tokens: &Tokens, mode: RailMode) -> Div {
     let dot = |on: bool| {
-        div().size(px(8.0)).flex_none().rounded(px(2.0)).bg(if on {
-            tokens.accent
-        } else {
-            tokens.hairline_strong
-        })
+        div()
+            .size(px(8.0))
+            .flex_none()
+            .rounded(ui::radius(ui::Component::Chip))
+            .bg(if on {
+                tokens.accent
+            } else {
+                tokens.hairline_strong
+            })
     };
     let bar = |w: f32| {
         div()
             .w(px(w))
             .h(px(4.0))
-            .rounded(px(2.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.hairline_strong)
     };
     let narrow = || {
@@ -35,8 +40,8 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(5.0))
-            .pt(px(7.0))
+            .gap(px(SPACE_4))
+            .pt(px(SPACE_6))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -50,9 +55,9 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(5.0))
-            .pt(px(7.0))
-            .px(px(5.0))
+            .gap(px(SPACE_4))
+            .pt(px(SPACE_6))
+            .px(px(SPACE_4))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -60,7 +65,7 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.0))
+                    .gap(px(SPACE_4))
                     .child(dot(i == 0))
                     .child(bar(if i % 2 == 0 { 34.0 } else { 24.0 }))
             }))
@@ -72,7 +77,7 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
             .top(px(y))
             .w(px(28.0))
             .h(px(14.0))
-            .rounded(px(2.0))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.shape_fill)
             .border_1()
             .border_color(tokens.ink_muted)
@@ -109,11 +114,11 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(7.0))
+                    .gap(px(SPACE_6))
                     .child(
                         div()
-                            .rounded(px(9.0))
-                            .p(px(2.0))
+                            .rounded(ui::radius(ui::Component::Control))
+                            .p(px(SPACE_2))
                             .border_2()
                             .border_color(if on {
                                 tokens.accent
@@ -122,7 +127,7 @@ impl Workspace {
                             })
                             .child(
                                 div()
-                                    .rounded(px(6.0))
+                                    .rounded(ui::radius(ui::Component::ListRow))
                                     .border_1()
                                     .border_color(tokens.hairline_strong)
                                     .overflow_hidden()
@@ -131,7 +136,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .when(on, |d| {
                                 d.text_color(tokens.accent_text)
                                     .font_weight(FontWeight::SEMIBOLD)
@@ -146,7 +151,7 @@ impl Workspace {
             .collect();
         div()
             .flex()
-            .gap(px(16.0))
+            .gap(px(SPACE_16))
             .children(cards)
             .into_any_element()
     }

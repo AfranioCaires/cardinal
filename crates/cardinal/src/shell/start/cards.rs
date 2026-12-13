@@ -1,3 +1,4 @@
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_8};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -80,21 +81,21 @@ impl Workspace {
         ui::plain_button(SharedString::from(format!("blank-{kind:?}")))
             .w_full()
             .h(px(42.0))
-            .px(px(8.0))
-            .rounded(px(7.0))
+            .px(px(SPACE_8))
+            .rounded(ui::radius(ui::Component::ListRow))
             .flex()
             .items_center()
             .justify_start()
-            .gap(px(10.0))
+            .gap(px(SPACE_10))
             .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
             .child(
                 div()
                     .w(px(46.0))
-                    .h(px(32.0))
-                    .p(px(4.0))
+                    .h(ui::height(ui::Control::ListRow))
+                    .p(px(SPACE_4))
                     .flex_none()
-                    .rounded(px(6.0))
+                    .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.panel)
                     .border_1()
                     .border_color(tokens.hairline)
@@ -104,7 +105,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w(px(0.0))
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(kind.label()),
@@ -136,7 +137,7 @@ impl Workspace {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(13.0))
+                            .text_size(ui::text_size(ui::TextRole::Body))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(kind.label()),
@@ -158,7 +159,7 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(template.label()),
@@ -168,12 +169,12 @@ impl Workspace {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(SPACE_8))
                     .child(parts::tag(tokens, (crate::kinds::ui(template.kind).chip)()))
                     .child(
                         div()
                             .min_w(px(0.0))
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .truncate()
                             .child(crate::kinds::ui(template.kind).category.label()),
@@ -222,7 +223,7 @@ impl Workspace {
                 let page = div()
                     .w(px(PAPER_W))
                     .aspect_ratio(210.0 / 297.0)
-                    .rounded(px(4.0))
+                    .rounded(ui::radius(ui::Component::Chip))
                     .overflow_hidden()
                     .bg(gpui::white())
                     .border_1()
@@ -238,7 +239,7 @@ impl Workspace {
                             .into_any_element(),
                         None => ui::icon_sized(
                             gpui_kit_assets::IconName::Plus,
-                            gpui::rgb(0x8a8a8a),
+                            tokens.text_faint,
                             ui::IconSize::Bar,
                         )
                         .into_any_element(),
@@ -248,9 +249,9 @@ impl Workspace {
                     .child(
                         div()
                             .w_full()
-                            .mt(px(4.0))
-                            .text_size(px(13.0))
-                            .line_height(px(18.0))
+                            .mt(px(SPACE_4))
+                            .text_size(ui::text_size(ui::TextRole::Body))
+                            .line_height(ui::line_height(ui::TextRole::Code))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(SharedString::from(template.title.clone())),
@@ -258,7 +259,7 @@ impl Workspace {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(12.0))
+                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .truncate()
                             .child(SharedString::from(template.description)),
@@ -313,7 +314,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .w_full()
-                                    .text_size(px(13.0))
+                                    .text_size(ui::text_size(ui::TextRole::Body))
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(SharedString::from(m.name.clone())),
@@ -321,7 +322,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .w_full()
-                                    .text_size(px(12.0))
+                                    .text_size(ui::text_size(ui::TextRole::Control))
                                     .text_color(tokens.text_muted)
                                     .truncate()
                                     .child(m.diagram.kind.label()),

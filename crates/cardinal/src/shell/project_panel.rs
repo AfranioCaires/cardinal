@@ -4,6 +4,7 @@
 //! Pinned, it becomes a column beside the rail that pushes the canvas. The kit's tree owns the expansion state of
 //! its rows, so [`ProjectTree`] keeps the expanded keys and the tree is only rebuilt when what it shows changes.
 //! The width is stored in the user settings under [`WIDTH_KEY`].
+use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -15,11 +16,10 @@ use gpui::{
     div, prelude::*, px, AnyElement, App, Axis, Context, DragMoveEvent, Entity, FontWeight,
     IntoElement, MouseButton, ParentElement, SharedString, Styled, Subscription, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::list::ListItem;
 use gpui_component::resizable::{resize_handle, HandleEdge};
 use gpui_component::tree::{tree, TreeEvent, TreeItem, TreeState};
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use crate::io::ProjectPanel;
@@ -433,20 +433,20 @@ impl Workspace {
         let key = entry.item().id.to_string();
         let base = ListItem::new(ix)
             .h(px(ROW_H))
-            .rounded(px(6.0))
-            .text_size(px(12.5));
+            .rounded(ui::radius(ui::Component::ListRow))
+            .text_size(ui::text_size(ui::TextRole::Control));
         let Some(row) = rows.get(&key).cloned() else {
             return base;
         };
         let label = entry.item().label.clone();
         match row {
-            Row::Section => base.disabled(true).pl(px(6.0)).child(
+            Row::Section => base.disabled(true).pl(px(SPACE_6)).child(
                 div()
                     .h_full()
                     .flex()
                     .items_end()
-                    .pb(px(4.0))
-                    .text_size(px(12.0))
+                    .pb(px(SPACE_4))
+                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(label),
             ),
@@ -457,14 +457,14 @@ impl Workspace {
                     }
                 };
                 base.pl(px(6.0 + entry.depth() as f32 * INDENT + 20.0))
-                    .pr(px(6.0))
+                    .pr(px(SPACE_6))
                     .child(
                         div()
                             .w_full()
                             .h_full()
                             .flex()
                             .items_center()
-                            .gap(px(8.0))
+                            .gap(px(SPACE_8))
                             .child(ui::icon_sized(
                                 IconName::ScanEye,
                                 tokens.text_faint,
@@ -504,7 +504,7 @@ impl Workspace {
                     Some((_, input)) => div()
                         .flex_1()
                         .min_w(px(0.0))
-                        .child(Input::new(input).small())
+                        .child(ui::input(input))
                         .into_any_element(),
                     None => div()
                         .flex_1()
@@ -547,7 +547,7 @@ impl Workspace {
                         });
                     };
                 base.pl(px(6.0 + entry.depth() as f32 * INDENT))
-                    .pr(px(4.0))
+                    .pr(px(SPACE_4))
                     .child(
                         div()
                             .group(group.clone())
@@ -555,14 +555,14 @@ impl Workspace {
                             .h_full()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
+                            .gap(px(SPACE_6))
                             .child(lead)
                             .child(
                                 div()
                                     .w(px(30.0))
                                     .flex_none()
                                     .font_family(MONO_FONT)
-                                    .text_size(px(10.5))
+                                    .text_size(ui::text_size(ui::TextRole::Chip))
                                     .text_color(if is_open {
                                         tokens.accent_text
                                     } else {
@@ -576,7 +576,7 @@ impl Workspace {
                                     div()
                                         .size(px(6.0))
                                         .flex_none()
-                                        .rounded(px(3.0))
+                                        .rounded(ui::radius(ui::Component::Chip))
                                         .bg(tokens.text_muted),
                                 )
                             })
@@ -622,15 +622,15 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_center()
-            .pl(px(12.0))
-            .pr(px(6.0))
-            .gap(px(2.0))
+            .pl(px(SPACE_12))
+            .pr(px(SPACE_6))
+            .gap(px(SPACE_2))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(13.0))
+                    .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .child(tr!("shell.project.title")),
             )
@@ -669,8 +669,8 @@ impl Workspace {
                     .id("project-tree")
                     .flex_1()
                     .min_h(px(0.0))
-                    .px(px(6.0))
-                    .pt(px(4.0))
+                    .px(px(SPACE_6))
+                    .pt(px(SPACE_4))
                     .child(list),
             )
             .into_any_element()
@@ -757,16 +757,10 @@ impl Workspace {
                 .left(px(self.rail_width() + INSET))
                 .w(px(self.project_panel_setting()))
                 .bg(tokens.panel)
-                .rounded(px(12.0))
+                .rounded(ui::radius(ui::Component::Menu))
                 .border_1()
                 .border_color(tokens.hairline)
-                .shadow(vec![gpui::BoxShadow {
-                    color: tokens.shadow,
-                    offset: gpui::point(px(0.0), px(8.0)),
-                    blur_radius: px(24.0),
-                    spread_radius: px(0.0),
-                    inset: false,
-                }])
+                .shadow(ui::shadow(tokens, ui::Elevation::Floating))
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     if this.app_menu.is_none() && this.panes.project.rename.is_none() {

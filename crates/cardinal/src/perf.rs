@@ -23,6 +23,8 @@
 pub mod bench;
 pub mod shot;
 
+use crate::theme::tokens::{SPACE_2, SPACE_6};
+use crate::ui;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -308,12 +310,12 @@ pub fn overlay(tokens: &Tokens, cx: &App) -> Option<AnyElement> {
             .absolute()
             .top(px(4.0))
             .right(px(8.0))
-            .px(px(6.0))
-            .py(px(2.0))
-            .rounded(px(4.0))
+            .px(px(SPACE_6))
+            .py(px(SPACE_2))
+            .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.chrome)
             .text_color(tokens.text)
-            .text_size(px(11.0))
+            .text_size(ui::text_size(ui::TextRole::Chip))
             .child(text)
             .into_any_element(),
     )
