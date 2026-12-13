@@ -229,3 +229,22 @@ fn hovering_a_card_opens_the_preview_only_after_the_intent_delay(cx: &mut TestAp
         .as_ref()
         .is_some_and(|p| p.key == key)));
 }
+
+#[gpui::test]
+fn clicking_the_architecture_document_template_opens_it_directly(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    settle(cx);
+    let card = cx
+        .debug_bounds("paper-card-1")
+        .expect("architecture template card drawn");
+    cx.simulate_click(card.center(), gpui::Modifiers::none());
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+    assert!(!workspace.read_with(cx, |this, _| this.any_modal_open()));
+    assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
+    assert!(
+        workspace.read_with(cx, |this, _| this.doc().is_some_and(|d| d
+            .paper()
+            .is_some_and(|p| p.props.template == "documento-de-arquitetura")))
+    );
+}

@@ -189,8 +189,8 @@ impl Workspace {
     }
 
     /// One card per bundled document template in the content language whose name or description holds `query`,
-    /// and that is filed under `category` when one is given: the blank page first, which opens a new document, then
-    /// the templates by their real cover, which open their preview.
+    /// and that is filed under `category` when one is given: the blank page first, each opening a new document on
+    /// click.
     pub(super) fn paper_cards(
         &self,
         tokens: &Tokens,
@@ -270,17 +270,7 @@ impl Workspace {
                     .w(px(PAPER_W))
                     .p_0()
                     .debug_selector(|| format!("paper-card-{index}"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if is_blank {
-                            this.new_paper_doc(&slug, cx);
-                        } else {
-                            this.open_peek(
-                                PeekKey::Paper(slug.clone()),
-                                gpui::point(px(0.0), px(0.0)),
-                                cx,
-                            );
-                        }
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.new_paper_doc(&slug, cx)))
                     .child(body)
                     .into_any_element()
             })
