@@ -195,7 +195,7 @@ impl LayoutKey {
         }
     }
 
-    fn into_project(&self) -> Project {
+    fn to_project(&self) -> Project {
         let mut project = Project::new(self.paper.name.clone());
         project.author = self.author.clone();
         project.models = self.models.clone();
@@ -654,7 +654,7 @@ impl Workspace {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let project = layout_key.into_project();
+                    let project = layout_key.to_project();
                     let markup = super::markup_cached(&layout_key.paper, &project, &mut svgs)?;
                     let laid = lay_out(markup, today, scale, reuse, current_page, &watch)?;
                     Some((layout_key, laid, svgs))
