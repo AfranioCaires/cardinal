@@ -95,7 +95,8 @@ fn cell(
     prefix: &str,
     workspace: &WeakEntity<Workspace>,
 ) -> impl IntoElement {
-    let picture = icon_picture(icon.id, (PICTURE * 2.0) as u32);
+    let fitted = crate::assets::optics(&format!("services/{}", icon.id)).fit(PICTURE);
+    let picture = icon_picture(icon.id, (fitted.side * 2.0) as u32);
     let workspace = workspace.clone();
     let id = SharedString::from(format!("{prefix}-{}", icon.id));
     div()
@@ -119,7 +120,10 @@ fn cell(
                 })
                 .children(picture.map(|p| {
                     img(ImageSource::Render(p))
-                        .size(px(PICTURE))
+                        .size(px(fitted.side))
+                        .relative()
+                        .left(px(fitted.dx))
+                        .top(px(fitted.dy))
                         .object_fit(ObjectFit::Contain)
                 })),
         )
@@ -362,11 +366,15 @@ impl Workspace {
             .px(px(10.0))
             .pt(px(10.0))
             .pb(px(10.0))
-            .child(Input::new(&self.panes.icon_search).small().prefix(ui::icon(
-                IconName::Search,
-                tokens.text_muted,
-                13.0,
-            )))
+            .child(
+                Input::new(&self.panes.icon_search)
+                    .small()
+                    .prefix(ui::icon_sized(
+                        IconName::Search,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    )),
+            )
             .child(self.icon_chips(&query, cx))
             .children(self.picking_banner(tokens, cx))
             .children(browsing.then(|| self.recent_icons(tokens, cx)).flatten())

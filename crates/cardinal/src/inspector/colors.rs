@@ -147,10 +147,10 @@ pub(crate) fn swatch(
         .when(edge.is_none(), |d| d.border_1())
         .when_some(fill, |d, c| d.bg(rgba(c)))
         .when(fill.is_none() && edge.is_none(), |d| {
-            d.child(crate::ui::icon(
+            d.child(crate::ui::icon_sized(
                 gpui_kit_assets::IconName::X,
                 tokens.text_muted,
-                size * 0.55,
+                crate::ui::IconSize::Small,
             ))
         });
     let name = fill.or(edge).map_or_else(

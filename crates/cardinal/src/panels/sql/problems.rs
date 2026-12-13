@@ -54,14 +54,14 @@ impl Workspace {
                         .text_color(tokens.text)
                         .child(SharedString::from(text)),
                 )
-                .child(ui::icon(
+                .child(ui::icon_sized(
                     if open {
                         gpui_kit_assets::IconName::ChevronUp
                     } else {
                         gpui_kit_assets::IconName::ChevronDown
                     },
                     tokens.text_muted,
-                    13.0,
+                    ui::IconSize::Small,
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sql_problems_open = Some(!open);

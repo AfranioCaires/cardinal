@@ -199,7 +199,7 @@ impl Workspace {
                 .max_w_full()
                 .ml(px(-6.0))
                 .text_color(tokens.text_muted)
-                .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft).size(px(13.0)))
+                .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft))
                 .label(SharedString::from(name))
                 .tooltip(tr!("inspector.back_tip"))
                 .on_click(cx.listener(move |this, _, _, cx| {
