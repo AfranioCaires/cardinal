@@ -91,7 +91,11 @@ fn select(
                 .text_left()
                 .child(face),
         )
-        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 10.0))
+        .child(ui::icon_sized(
+            IconName::ChevronDown,
+            tokens.text_muted,
+            ui::IconSize::Small,
+        ))
         .dropdown_menu(move |menu, _, _| {
             let mut menu = menu;
             for (index, (label, chosen)) in items.iter().enumerate() {
@@ -458,7 +462,11 @@ impl Workspace {
             .items_center()
             .gap(px(6.0))
             .text_size(px(12.5))
-            .child(ui::icon(IconName::Link, tokens.text_muted, 13.0))
+            .child(ui::icon_sized(
+                IconName::Link,
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            ))
             .child(if found.is_some() {
                 tr!("slides.linked")
             } else {
@@ -510,14 +518,14 @@ impl Workspace {
                         } else {
                             tokens.text
                         })
-                        .child(ui::icon(
+                        .child(ui::icon_sized(
                             if later {
                                 IconName::EyeOff
                             } else {
                                 IconName::Eye
                             },
                             tokens.text_muted,
-                            13.0,
+                            ui::IconSize::Inline,
                         ))
                         .child(
                             div()

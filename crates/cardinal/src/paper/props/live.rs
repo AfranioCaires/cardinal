@@ -181,7 +181,11 @@ impl Workspace {
             .items_center()
             .gap(px(6.0))
             .text_size(px(12.5))
-            .child(ui::icon(state.0, tokens.text_muted, 14.0))
+            .child(ui::icon_sized(
+                state.0,
+                tokens.text_muted,
+                ui::IconSize::Inline,
+            ))
             .child(state.1);
         let buttons = div()
             .flex()

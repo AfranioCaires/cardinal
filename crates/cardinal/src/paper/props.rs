@@ -143,7 +143,11 @@ pub(super) fn select(
                 .min_w(px(0.0))
                 .font_weight(FontWeight::NORMAL)
                 .child(div().truncate().child(label.into()))
-                .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 14.0)),
+                .child(ui::icon_sized(
+                    IconName::ChevronDown,
+                    tokens.text_muted,
+                    ui::IconSize::Small,
+                )),
         )
         .dropdown_menu(move |popup, _, _| menu(popup))
         .into_any_element()
@@ -398,7 +402,11 @@ impl Workspace {
                     .unwrap_or_else(|| tr!("paper.props.logo").to_string());
                 field(tokens)
                     .pr(px(2.0))
-                    .child(ui::icon(IconName::Image, tokens.text_muted, 14.0))
+                    .child(ui::icon_sized(
+                        IconName::Image,
+                        tokens.text_muted,
+                        ui::IconSize::Inline,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -547,14 +555,14 @@ impl Workspace {
             .items_center()
             .gap(px(6.0))
             .text_size(px(12.5))
-            .child(ui::icon(
+            .child(ui::icon_sized(
                 if found {
                     IconName::Link
                 } else {
                     IconName::Unlink
                 },
                 tokens.text_muted,
-                14.0,
+                ui::IconSize::Inline,
             ))
             .child(if found {
                 tr!("paper.props.linked")
@@ -791,7 +799,11 @@ impl Workspace {
                             .gap(px(4.0))
                             .text_size(px(12.0))
                             .text_color(tokens.text_muted)
-                            .child(ui::icon(IconName::Lock, tokens.text_muted, 13.0))
+                            .child(ui::icon_sized(
+                                IconName::Lock,
+                                tokens.text_muted,
+                                ui::IconSize::Inline,
+                            ))
                             .child(tr!("paper.text.read_only")),
                     )
                     .child(div().flex_1())
@@ -882,7 +894,11 @@ impl Workspace {
                 .text_size(px(12.0))
                 .child(SharedString::from(aesthetic.name))
                 .when(chosen, |label| {
-                    label.child(ui::icon(IconName::Check, tokens.text_muted, 12.0))
+                    label.child(ui::icon_sized(
+                        IconName::Check,
+                        tokens.text_muted,
+                        ui::IconSize::Small,
+                    ))
                 });
             grid = grid.child(
                 div()

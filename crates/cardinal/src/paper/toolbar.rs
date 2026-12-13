@@ -153,7 +153,11 @@ pub(crate) fn dropdown(
                 .items_center()
                 .gap(px(1.0))
                 .child(face)
-                .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
+                .child(ui::icon_sized(
+                    IconName::ChevronDown,
+                    tokens.text_muted,
+                    ui::IconSize::Small,
+                )),
         )
 }
 
@@ -162,7 +166,7 @@ fn swatched(tokens: &Tokens, icon: IconName, color: Option<Rgba>) -> AnyElement 
     div()
         .relative()
         .size(px(16.0))
-        .child(ui::icon(icon, tokens.text_muted, 16.0))
+        .child(ui::icon_sized(icon, tokens.text_muted, ui::IconSize::Panel))
         .child(
             div()
                 .absolute()
@@ -324,7 +328,11 @@ impl Workspace {
                         .justify_between()
                         .text_color(tokens.text)
                         .child(SharedString::from(style_name))
-                        .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
+                        .child(ui::icon_sized(
+                            IconName::ChevronDown,
+                            tokens.text_muted,
+                            ui::IconSize::Small,
+                        )),
                 )
                 .dropdown_menu(move |menu, _, _| {
                     styles().into_iter().fold(menu, |menu, (name, kind)| {
@@ -447,7 +455,7 @@ impl Workspace {
                 tokens,
                 "paper-align",
                 tr!("paper.align.label"),
-                ui::icon(shown, tokens.text_muted, 16.0).into_any_element(),
+                ui::icon_sized(shown, tokens.text_muted, ui::IconSize::Panel).into_any_element(),
             )
             .disabled(selected.is_none())
             .dropdown_menu(move |menu, _, _| {
@@ -534,7 +542,11 @@ impl Workspace {
                             .gap(px(4.0))
                             .text_color(tokens.text)
                             .child(tr!("paper.insert.label"))
-                            .child(ui::icon(IconName::ChevronDown, tokens.text_muted, 12.0)),
+                            .child(ui::icon_sized(
+                                IconName::ChevronDown,
+                                tokens.text_muted,
+                                ui::IconSize::Small,
+                            )),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let bounds = this.paper.insert_button.get();

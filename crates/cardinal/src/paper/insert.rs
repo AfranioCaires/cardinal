@@ -64,7 +64,7 @@ pub(crate) fn menu_row(
                 .text_size(px(12.5))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(tokens.text)
-                .child(ui::icon(icon, tokens.text_muted, 16.0))
+                .child(ui::icon_sized(icon, tokens.text_muted, ui::IconSize::Panel))
                 .child(div().flex_1().min_w(px(0.0)).truncate().child(label))
                 .children(trailing),
         )
@@ -288,7 +288,12 @@ impl Workspace {
                 let opens = item == SlashItem::ProjectDiagram;
                 let id = SharedString::from(format!("paper-insert-{}", item.label()));
                 let chevron = opens.then(|| {
-                    ui::icon(IconName::ChevronRight, tokens.text_muted, 14.0).into_any_element()
+                    ui::icon_sized(
+                        IconName::ChevronRight,
+                        tokens.text_muted,
+                        ui::IconSize::Small,
+                    )
+                    .into_any_element()
                 });
                 let row = menu_row(
                     tokens,
@@ -351,7 +356,11 @@ impl Workspace {
             div().m(px(2.0)).mb(px(4.0)).child(
                 Input::new(&self.paper.picker_search)
                     .small()
-                    .prefix(crate::ui::icon(IconName::Search, tokens.text_muted, 15.0))
+                    .prefix(crate::ui::icon_sized(
+                        IconName::Search,
+                        tokens.text_muted,
+                        crate::ui::IconSize::Inline,
+                    ))
                     .aria_label(tr!("paper.insert.search_project")),
             ),
         );

@@ -460,7 +460,7 @@ impl Workspace {
                 dialog.page_numbers,
                 |dialog, on| dialog.page_numbers = on,
             ));
-        let folder = ui::icon(IconName::Folder, tokens.text_muted, 14.0);
+        let folder = ui::icon_sized(IconName::Folder, tokens.text_muted, ui::IconSize::Inline);
         let folder_field = div()
             .h(px(28.0))
             .px(px(8.0))
@@ -643,7 +643,12 @@ impl Workspace {
                     false,
                 ),
                 PdfState::Failed(reason) => (
-                    crate::ui::icon(IconName::CircleAlert, tokens.danger, 16.0).into_any_element(),
+                    crate::ui::icon_sized(
+                        IconName::CircleAlert,
+                        tokens.danger,
+                        crate::ui::IconSize::Panel,
+                    )
+                    .into_any_element(),
                     tr!("paper.pdf.failed"),
                     reason.clone(),
                     Some(
@@ -670,8 +675,12 @@ impl Workspace {
                 PdfState::Done { pages, bytes } => {
                     let (folder, path) = (job.path.clone(), job.path.clone());
                     (
-                        crate::ui::icon(IconName::CircleCheck, tokens.text, 16.0)
-                            .into_any_element(),
+                        crate::ui::icon_sized(
+                            IconName::CircleCheck,
+                            tokens.text,
+                            crate::ui::IconSize::Panel,
+                        )
+                        .into_any_element(),
                         tr!("paper.pdf.done"),
                         format!(
                             "{file} · {} · {}",

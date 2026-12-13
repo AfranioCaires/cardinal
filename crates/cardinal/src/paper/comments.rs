@@ -196,7 +196,11 @@ impl Workspace {
                                     .min_w(px(0.0))
                                     .text_size(px(12.0))
                                     .font_weight(FontWeight::NORMAL)
-                                    .child(ui::icon(icon, tokens.text_muted, 14.0))
+                                    .child(ui::icon_sized(
+                                        icon,
+                                        tokens.text_muted,
+                                        ui::IconSize::Inline,
+                                    ))
                                     .child(
                                         div()
                                             .min_w(px(0.0))

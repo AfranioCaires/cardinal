@@ -403,7 +403,11 @@ impl Workspace {
                 div().m(px(2.0)).mb(px(4.0)).child(
                     Input::new(&self.paper.link_search)
                         .small()
-                        .prefix(ui::icon(IconName::Search, tokens.text_muted, 15.0))
+                        .prefix(ui::icon_sized(
+                            IconName::Search,
+                            tokens.text_muted,
+                            ui::IconSize::Inline,
+                        ))
                         .aria_label(tr!("paper.link.search")),
                 ),
             );
@@ -474,7 +478,11 @@ impl Workspace {
                         .gap(px(6.0))
                         .text_size(px(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(ui::icon(IconName::TriangleAlert, tokens.danger, 14.0))
+                        .child(ui::icon_sized(
+                            IconName::TriangleAlert,
+                            tokens.danger,
+                            ui::IconSize::Inline,
+                        ))
                         .child(tr!("paper.link.broken_title")),
                 )
                 .child(
