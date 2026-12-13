@@ -6,6 +6,9 @@
 
 mod block;
 pub mod edit;
+pub mod selection;
+pub mod typing;
+pub mod undo;
 
 pub use block::*;
 

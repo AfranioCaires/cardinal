@@ -204,6 +204,34 @@ impl RichText {
             .then_some(first)?
     }
 
+    /// Replaces the bytes `range` with `text` and returns whether the range was valid. The new text takes the look
+    /// of the first replaced character, or, when nothing is replaced, of the character before it (after it at the
+    /// start), and then `marks` on top.
+    pub fn replace(&mut self, range: Range<usize>, text: &str, marks: &[Mark]) -> bool {
+        if range.start > range.end
+            || !self.text.is_char_boundary(range.start)
+            || !self.text.is_char_boundary(range.end)
+        {
+            return false;
+        }
+        let mut looks = self.looks();
+        let inherited = if range.is_empty() {
+            range
+                .start
+                .checked_sub(1)
+                .and_then(|i| looks.get(i))
+                .or_else(|| looks.get(range.end))
+        } else {
+            looks.get(range.start)
+        };
+        let mut look = inherited.copied().unwrap_or_default();
+        marks.iter().for_each(|mark| look.apply(*mark));
+        looks.splice(range.clone(), std::iter::repeat_n(look, text.len()));
+        self.text.replace_range(range, text);
+        self.set_looks(&looks);
+        true
+    }
+
     /// Moves the spans over to `text`, the old text after an edit: the unchanged start and end keep their looks and
     /// typed characters take the look of the character before them.
     pub fn rebase(&mut self, text: &str) {
@@ -290,6 +318,35 @@ mod tests {
         assert_eq!((rich_text.spans[0].start, rich_text.spans[0].end), (0, 1));
         rich_text.rebase(" cd");
         assert!(rich_text.spans.is_empty());
+    }
+
+    #[test]
+    fn replacing_removes_exactly_the_named_bytes_even_among_repeated_letters() {
+        let mut rich_text = RichText::new("aab");
+        rich_text.mark(1..2, Mark::Set(Flag::Bold, true));
+        assert!(rich_text.replace(0..1, "", &[]));
+        assert_eq!(rich_text.text, "ab");
+        assert_eq!(bold(&rich_text), vec![(0, 1)]);
+    }
+
+    #[test]
+    fn replaced_text_takes_the_look_of_what_it_replaces_plus_the_marks_given() {
+        let mut rich_text = RichText::new("ação final");
+        rich_text.mark(0..6, Mark::Set(Flag::Italic, true));
+        assert!(rich_text.replace(0..6, "é", &[Mark::Set(Flag::Bold, true)]));
+        assert_eq!(rich_text.text, "é final");
+        assert!(rich_text.has(0..2, Flag::Italic, false));
+        assert_eq!(bold(&rich_text), vec![(0, 2)]);
+        assert!(!rich_text.replace(1..2, "x", &[]));
+        assert!(!rich_text.replace(3..99, "x", &[]));
+    }
+
+    #[test]
+    fn text_typed_at_the_start_takes_the_look_of_what_follows() {
+        let mut rich_text = RichText::new("bold");
+        rich_text.mark(0..4, Mark::Set(Flag::Bold, true));
+        assert!(rich_text.replace(0..0, "X", &[]));
+        assert_eq!(bold(&rich_text), vec![(0, 5)]);
     }
 
     #[test]

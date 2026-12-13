@@ -214,7 +214,7 @@ pub fn set_kind(list: &mut impl BlockList, block: BlockId, kind: BlockKind) -> b
 }
 
 /// Turns a paragraph that starts with a Markdown marker into what the marker means: `# ` to `###### ` make a
-/// heading, `- ` and `* ` a bulleted item, `1. ` a numbered one. The marker is removed. Returns whether it changed.
+/// heading, `- ` and `* ` a bulleted item, `1. ` a numbered one, `> ` a quote. The marker is removed. Returns whether it changed.
 pub fn autoformat(list: &mut impl BlockList, block: BlockId) -> bool {
     let Some(target) = list.block_mut(block) else {
         return false;
@@ -232,7 +232,8 @@ pub fn autoformat(list: &mut impl BlockList, block: BlockId) -> bool {
     true
 }
 
-fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
+/// The length of the Markdown marker `text` starts with and the empty block it stands for.
+pub(crate) fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
     let empty = RichText::new("");
     let hashes = text.bytes().take_while(|b| *b == b'#').count();
     if (1..=6).contains(&hashes) && text.get(hashes..)?.starts_with(' ') {
@@ -254,6 +255,9 @@ fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
             text: empty,
         };
         return Some((3, kind));
+    }
+    if text.starts_with("> ") {
+        return Some((2, BlockKind::Quote { text: empty }));
     }
     None
 }
@@ -423,6 +427,7 @@ mod tests {
             ("## Scope", "Scope"),
             ("- item", "item"),
             ("1. first", "first"),
+            ("> quoted", "quoted"),
         ] {
             let (mut paper, id) = paper_with(BlockKind::paragraph(typed));
             assert!(autoformat(&mut paper, id), "{typed}");
