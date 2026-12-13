@@ -15,7 +15,7 @@ use cardinal_core::palette;
 use cardinal_core::Color;
 use std::rc::Rc;
 
-use gpui::{rgb, App, Hsla, Rgba, SharedString};
+use gpui::{rgb, App, Rgba, SharedString};
 use gpui_base::{set_reduce_motion_preference, Easing, ReduceMotionPreference, TooltipDefaults};
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::{MotionTokens, Theme, ThemeConfig, ThemeMode};
@@ -92,7 +92,6 @@ pub struct Tokens {
     pub selection: Rgba,
     /// Translucent fill of the selection rectangle and selected elements.
     pub selection_wash: Rgba,
-    pub shadow: Hsla,
 }
 
 /// Family used for interface text: Inter, bundled on every platform (DESIGN.md, Brand).
@@ -102,8 +101,6 @@ pub const DISPLAY_FONT: &str = "Geist";
 /// Monospace family for data, values, code and identifiers: Fragment Mono, bundled on every platform.
 pub const MONO_FONT: &str = "Fragment Mono";
 
-/// Base interface text size, in pixels: the body role of the type scale.
-pub const UI_SIZE: f32 = 13.0;
 /// Width of the tool rail, in pixels.
 pub const RAIL_W: f32 = 44.0;
 /// Height of the status bar, in pixels.
@@ -240,7 +237,6 @@ impl Tokens {
             header_fill: c(0xFFFFFF),
             selection: c(0xC41E3A),
             selection_wash: a(0xC41E3A, 0.08),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.06),
         }
     }
 
@@ -282,7 +278,6 @@ impl Tokens {
             header_fill: c(0xF1EAD4),
             selection: c(0x268BD2),
             selection_wash: a(0x268BD2, 0.10),
-            shadow: gpui::hsla(45.0 / 360.0, 0.3, 0.2, 0.14),
         }
     }
 
@@ -324,7 +319,6 @@ impl Tokens {
             header_fill: c(0x073642),
             selection: c(0x268BD2),
             selection_wash: a(0x268BD2, 0.16),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.5),
         }
     }
 
@@ -366,7 +360,6 @@ impl Tokens {
             header_fill: c(0x161616),
             selection: c(0xFF5C72),
             selection_wash: a(0xFF5C72, 0.14),
-            shadow: gpui::hsla(0.0, 0.0, 0.0, 0.45),
         }
     }
 }
@@ -575,6 +568,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
 mod tests {
     use super::*;
     use cardinal_core::palette::ColorVision;
+    use gpui::Hsla;
 
     fn ratio(a: Rgba, b: Rgba) -> f32 {
         palette::contrast_ratio(to_color(a), to_color(b))

@@ -11,6 +11,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Pixels, Rgba, Role, ScrollStrategy, SharedString, Styled, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::input::{Input, InputState};
 use gpui_component::list::{ListDelegate, ListState};
 use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
@@ -41,6 +42,16 @@ pub trait TextRoleExt: Styled + Sized {
 }
 
 impl<T: Styled> TextRoleExt for T {}
+
+/// The font size of `role`, for text whose family, weight and line height stay as they are.
+pub fn text_size(role: TextRole) -> Pixels {
+    px(role.style().size)
+}
+
+/// The line height of `role`.
+pub fn line_height(role: TextRole) -> Pixels {
+    px(role.style().line_height)
+}
 
 // The screens adopt these helpers batch by batch; until then some have no caller.
 #[allow(dead_code)]
@@ -159,8 +170,14 @@ fn styled(button: Button, kind: Kind) -> Button {
         Kind::Danger => button.danger().outline(),
     }
     .small()
-    .h(px(26.0))
+    .h(height(Control::Button))
     .max_w_full()
+}
+
+/// A single-line text field on `state`, as tall as a button. The Kit sizes its fields in rems (20 px at `small`), so
+/// the height is set here.
+pub fn input(state: &Entity<InputState>) -> Input {
+    Input::new(state).small().h(height(Control::Input))
 }
 
 /// A text button. The caller attaches `on_click` to the returned button.
@@ -227,7 +244,7 @@ pub fn icon_button_if(
         .ghost()
         .with_size(icon_scale(ICON_DENSE))
         .icon(Icon::new(name))
-        .size(px(28.0))
+        .size(height(Control::IconButton))
         .flex_none()
         .selected(active)
         .toggled(active)
@@ -246,7 +263,7 @@ pub fn face_button(
     Button::new(id)
         .ghost()
         .small()
-        .h(px(28.0))
+        .h(height(Control::Button))
         .flex_none()
         .selected(active)
         .toggled(active)
@@ -278,7 +295,7 @@ pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
     div()
         .pt(px(14.0))
         .pb(px(6.0))
-        .text_size(px(11.5))
+        .text_size(text_size(TextRole::Label))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text_muted)
         .child(SharedString::from(text.to_string()))
@@ -319,7 +336,7 @@ pub fn toggle(
     Button::new(id.clone())
         .ghost()
         .w_full()
-        .h(px(28.0))
+        .h(height(Control::Button))
         .px(px(0.0))
         .disabled(!enabled)
         .role(Role::Switch)
@@ -332,7 +349,7 @@ pub fn toggle(
                 .min_w(px(0.0))
                 .truncate()
                 .text_left()
-                .text_size(px(12.5))
+                .text_size(text_size(TextRole::Control))
                 .text_color(if enabled {
                     tokens.text
                 } else {

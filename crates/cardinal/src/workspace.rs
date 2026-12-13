@@ -51,6 +51,7 @@ use crate::panels::palette::PaletteState;
 use crate::panels::review::Review;
 use crate::theme::{self, Tokens, UI_FONT};
 use crate::tools::Tool;
+use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 /// Severity of a status-bar message; errors stay visible until replaced.
@@ -430,7 +431,7 @@ impl Render for Workspace {
             .bg(tokens.chrome)
             .text_color(tokens.text)
             .font_family(UI_FONT)
-            .text_size(px(theme::UI_SIZE));
+            .text_size(ui::text_size(ui::TextRole::Body));
         let root = root.when(self.tab_drag.is_some(), |d| {
             d.child(tabs::drag_watcher(cx.entity().downgrade()))
         });

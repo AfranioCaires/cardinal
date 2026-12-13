@@ -8,14 +8,13 @@ use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
     Subscription, Window,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::Sizable;
+use gpui_component::input::{InputEvent, InputState};
 
 use super::{Tone, Workspace};
 use crate::shell::modal::Modal;
 use crate::theme::tokens::{SPACE_16, SPACE_4, SPACE_6};
 use crate::theme::Tokens;
-use crate::ui::{self, Control, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
 
 #[cfg(not(target_family = "wasm"))]
 mod folders;
@@ -201,11 +200,7 @@ impl Workspace {
                             .text_color(tokens.text_muted)
                             .child(tr!("workspace.space_name_label")),
                     )
-                    .child(
-                        Input::new(&dialog.input)
-                            .small()
-                            .h(ui::height(Control::Input)),
-                    ),
+                    .child(ui::input(&dialog.input)),
             )
             .child(
                 div()

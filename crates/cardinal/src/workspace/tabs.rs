@@ -1,6 +1,8 @@
 //! Document tabs: reordering by drag, moving a tab to another window and opening dropped files.
 //!
 //! Windows register in the [`Windows`] global so a tab dropped outside its window can be adopted by whichever other window is under the pointer, or torn off into a new one.
+use crate::theme::tokens::{SPACE_10, SPACE_6};
+use crate::ui;
 use cardinal_i18n::tr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -64,26 +66,30 @@ impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let tokens = &self.tokens;
         div()
-            .h(px(26.0))
-            .px(px(10.0))
+            .h(ui::height(ui::Control::Tab))
+            .px(px(SPACE_10))
             .flex()
             .items_center()
-            .gap(px(7.0))
-            .rounded(px(5.0))
+            .gap(px(SPACE_6))
+            .rounded(ui::radius(ui::Component::ListRow))
             .bg(tokens.panel)
             .border_1()
             .border_color(tokens.accent)
-            .shadow_lg()
+            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .text_color(tokens.text)
             .font_family(crate::theme::UI_FONT)
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_size(ui::text_size(ui::TextRole::Chip))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tokens.accent_text)
                     .child(self.tag),
             )
-            .child(div().text_size(px(12.5)).child(self.title.clone()))
+            .child(
+                div()
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .child(self.title.clone()),
+            )
     }
 }
 
