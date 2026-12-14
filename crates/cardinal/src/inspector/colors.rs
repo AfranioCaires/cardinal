@@ -159,8 +159,10 @@ pub(crate) fn swatch(
         || cardinal_i18n::tr!("inspector.color_default").to_string(),
         to_hex,
     );
+    let name = SharedString::from(name);
     ui::plain_button(id)
-        .accessibility_label(SharedString::from(name))
+        .accessibility_label(name.clone())
+        .tooltip(name)
         .p(px(SPACE_2))
         .rounded(px(radius + 2.0))
         .border_1()
