@@ -3,7 +3,7 @@
 //!
 //! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own set.
 use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
-use crate::ui;
+use crate::ui::{self, TextRoleExt as _};
 use crate::workspace::*;
 use cardinal_i18n::tr;
 use gpui_component::scroll::Scrollbar;
@@ -164,13 +164,33 @@ impl Workspace {
         };
         let size = ui::IconSize::Bar.px();
         let glyph = match entry {
-            Entry::Tool(tool) => gpui::canvas(
-                |_, _, _| {},
-                move |b, _, window, cx| crate::tools::paint_glyph(tool, b, color, window, cx),
-            )
-            .size(px(size))
-            .flex_none()
-            .into_any_element(),
+            Entry::Tool(tool) => div()
+                .relative()
+                .size(px(size))
+                .flex_none()
+                .child(
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |b, _, window, cx| {
+                            crate::tools::paint_glyph(tool, b, color, window, cx)
+                        },
+                    )
+                    .size_full(),
+                )
+                .when_some(tool.cue(), |d, cue| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_role(ui::TextRole::Chip)
+                            .text_color(crate::tools::STICKY_PEN)
+                            .child(cue),
+                    )
+                })
+                .into_any_element(),
             Entry::Organize | Entry::Drawer(_) | Entry::Picture => {
                 let icon = match entry {
                     Entry::Drawer(drawer) => drawer.icon(),

@@ -132,6 +132,25 @@ impl Tool {
         }
     }
 
+    /// The letters written on a sticky note's icon, so the kinds do not rest on color alone, or `None` for a tool
+    /// that is not a sticky note.
+    pub fn cue(self) -> Option<&'static str> {
+        use cardinal_core::shapes::{Glyph, Sticky};
+        let Glyph::Sticky(sticky) = self.shape()?.glyph else {
+            return None;
+        };
+        Some(match sticky {
+            Sticky::Event => "E",
+            Sticky::Command => "C",
+            Sticky::Actor => "A",
+            Sticky::Aggregate => "Ag",
+            Sticky::Policy => "P",
+            Sticky::ReadModel => "R",
+            Sticky::External => "X",
+            Sticky::Hotspot => "!",
+        })
+    }
+
     /// Single-key shortcut shown on the rail, or an empty string if there is none.
     ///
     /// Shape tools use the digits 1 to 9, numbered by their position among the shapes of their own
@@ -242,6 +261,14 @@ impl Tool {
             .find(|t| !t.key().is_empty() && t.key().eq_ignore_ascii_case(key))
     }
 }
+
+/// Ink of the writing on sticky notes, dark on the paper in both themes.
+pub const STICKY_PEN: Rgba = Rgba {
+    r: 0.13,
+    g: 0.14,
+    b: 0.16,
+    a: 1.0,
+};
 
 /// How a [`Mark`] is painted.
 #[derive(Clone, Copy, Debug)]

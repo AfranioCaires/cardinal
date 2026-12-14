@@ -6,13 +6,7 @@ use crate::render::glyphs;
 
 /// Height of one line of a sticky note's text.
 const LINE: f32 = 16.0;
-/// Ink of the writing on sticky notes, dark on the paper in both themes.
-const PEN: Rgba = Rgba {
-    r: 0.13,
-    g: 0.14,
-    b: 0.16,
-    a: 1.0,
-};
+use crate::tools::STICKY_PEN as PEN;
 
 /// Draws Event Storming sticky note `element` of kind `sticky`: paper in the method's color (or the fill picked for it)
 /// with a soft shadow, its kind written small in the corner and its text centered, with a mark on hotspots.
@@ -29,12 +23,18 @@ pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &St
         b: 0.0,
         a: 0.16,
     };
-    for (rect, fill) in [(shadow, soft), (bounds, paper)] {
+    // Paper of the lighter colors is under 3:1 against a white sheet, so the card keeps an edge of its own.
+    let edge = Stroke {
+        color: Rgba { a: 0.55, ..PEN },
+        width: 1.0,
+        dash: None,
+    };
+    for (rect, fill, stroke) in [(shadow, soft, None), (bounds, paper, Some(edge))] {
         cx.out.push(Prim::Path {
             pts: glyphs::rect(rect),
             closed: true,
             fill: Some(fill),
-            stroke: None,
+            stroke,
         });
     }
     let kind = cardinal_core::shapes::def(cardinal_core::storm::shape_id(sticky))
