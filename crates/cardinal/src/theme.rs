@@ -516,7 +516,8 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
 
     colors.list = slot(tokens.panel);
     colors.list_hover = slot(tokens.hover);
-    colors.list_active = slot(mix(tokens.accent, tokens.raised, 0.14));
+    // The kit caps the alpha of the active row at 0.2.
+    colors.list_active = slot(with_alpha(tokens.accent, 0.2));
     colors.list_active_border = slot(tokens.accent);
     colors.list_highlight_foreground = slot(tokens.accent_text);
     colors.table_active = slot(tokens.selected);
@@ -813,7 +814,7 @@ mod tests {
         for tokens in [Tokens::light(), Tokens::dark()] {
             let theme = kit_theme(&tokens);
             assert_eq!(hex(solid(theme.list_hover)), hex(tokens.hover));
-            assert_eq!(hex(solid(theme.list_active)), hex(tokens.selected));
+            assert_eq!(to_color(solid(theme.list_active)), to_color(tokens.accent));
             assert_eq!(
                 to_color(solid(theme.button_primary_hover)),
                 to_color(tokens.primary_hover)
