@@ -269,7 +269,7 @@ impl Workspace {
             .children(panels.into_iter().map(|side| {
                 Button::new(SharedString::from(format!("side-{side:?}")))
                     .ghost()
-                    .with_size(ui::icon_scale(ui::ICON_BAR))
+                    .with_size(ui::icon_scale(ui::IconSize::Bar))
                     .size(px(28.0))
                     .icon(Icon::new(icon(side)))
                     .selected(side == shown)

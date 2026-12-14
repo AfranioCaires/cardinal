@@ -23,11 +23,6 @@ use crate::theme::tokens::SPACE_12;
 pub use crate::theme::tokens::{Component, Control, Elevation, IconSize, TextRole};
 use crate::theme::{Tokens, MONO_FONT};
 
-/// The size of icons in dense places: panel headers, rows and controls inside panels.
-pub const ICON_DENSE: f32 = IconSize::Panel.px();
-/// The size of icons in the title bar, toolbars and rails.
-pub const ICON_BAR: f32 = IconSize::Bar.px();
-
 // The screens adopt these helpers batch by batch; until then some have no caller.
 #[allow(dead_code)]
 /// Sets an element's family, size, line height and weight to those of a [`TextRole`].
@@ -74,9 +69,9 @@ pub fn shadow(tokens: &Tokens, elevation: Elevation) -> Vec<BoxShadow> {
     elevation.shadows(tokens)
 }
 
-/// The size to give a kit button so its icon is `icon` pixels: the kit draws the icon at three quarters of it.
-pub fn icon_scale(icon: f32) -> gpui_component::Size {
-    gpui_component::Size::Size(px(icon / 0.75))
+/// The size to give a kit button so its icon is drawn at `icon`: the kit draws the icon at three quarters of it.
+pub fn icon_scale(icon: IconSize) -> gpui_component::Size {
+    gpui_component::Size::Size(px(icon.px() / 0.75))
 }
 
 /// An icon at one of the design system's [`IconSize`]s, tinted `color`; never shrinks inside a flex row.
@@ -222,14 +217,14 @@ pub fn icon_button(
     icon_button_if(tokens, id, name, active, true)
 }
 
-/// An [`icon_button`] for the title bar, a toolbar or a rail, where icons are [`ICON_BAR`] pixels.
+/// An [`icon_button`] for the title bar, a toolbar or a rail, where icons are [`IconSize::Bar`].
 pub fn bar_icon_button(
     tokens: &Tokens,
     id: impl Into<ElementId>,
     name: IconName,
     active: bool,
 ) -> Button {
-    icon_button(tokens, id, name, active).with_size(icon_scale(ICON_BAR))
+    icon_button(tokens, id, name, active).with_size(icon_scale(IconSize::Bar))
 }
 
 /// An [`icon_button`] that is disabled unless `enabled`.
@@ -242,7 +237,7 @@ pub fn icon_button_if(
 ) -> Button {
     Button::new(id)
         .ghost()
-        .with_size(icon_scale(ICON_DENSE))
+        .with_size(icon_scale(IconSize::Panel))
         .icon(Icon::new(name))
         .size(height(Control::IconButton))
         .flex_none()

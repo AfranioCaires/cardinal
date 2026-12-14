@@ -161,7 +161,7 @@ impl Workspace {
         } else {
             tokens.text_muted
         };
-        let size = ui::ICON_BAR;
+        let size = ui::IconSize::Bar.px();
         let glyph = match entry {
             Entry::Tool(tool) => gpui::canvas(
                 |_, _, _| {},
