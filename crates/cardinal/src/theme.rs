@@ -376,6 +376,17 @@ fn hex(color: Rgba) -> SharedString {
     .into()
 }
 
+/// The edge of a field and the off track of a switch: the diagram edge color moved until it reaches 3:1 against
+/// every surface a control sits on (WCAG 1.4.11), which `hairline_strong` does not.
+fn control_edge(tokens: &Tokens) -> Rgba {
+    let edge = [tokens.panel, tokens.raised, tokens.recessed]
+        .into_iter()
+        .fold(to_color(tokens.edge), |edge, surface| {
+            palette::with_contrast(edge, to_color(surface), 3.0)
+        });
+    from_color(edge, 1.0)
+}
+
 fn mix(color: Rgba, base: Rgba, amount: f32) -> Rgba {
     let blend = |from: f32, to: f32| from * amount + to * (1.0 - amount);
     Rgba {
@@ -425,7 +436,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.background = slot(tokens.panel);
     colors.foreground = slot(tokens.text);
     colors.border = slot(tokens.hairline_strong);
-    colors.input = slot(tokens.hairline_strong);
+    colors.input = slot(control_edge(tokens));
     colors.ring = slot(tokens.accent);
     colors.caret = slot(tokens.accent);
     // The kit caps the selection alpha at 0.3.
@@ -469,7 +480,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.drag_border = slot(tokens.accent);
     colors.drop_target = slot(with_alpha(tokens.accent, 0.2));
 
-    colors.switch = slot(tokens.hairline_strong);
+    colors.switch = slot(control_edge(tokens));
     // A checked switch is ink (`Switch::color`), so on dark the one thumb colour must be the dark `on_primary`.
     colors.switch_thumb = slot(if tokens.dark {
         tokens.on_primary
@@ -482,7 +493,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.status_bar = slot(tokens.chrome);
     colors.status_bar_border = slot(tokens.hairline);
     colors.tab_bar = slot(tokens.chrome);
-    colors.tab_bar_segmented = slot(tokens.chrome);
+    colors.tab_bar_segmented = slot(mix(tokens.text, tokens.panel, 0.1));
     colors.tab = slot(tokens.chrome);
     // `text_muted` is tuned for `panel`; on the darker `chrome` of Solarized light it falls under 4.5:1.
     colors.tab_foreground = slot(from_color(
@@ -505,7 +516,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
 
     colors.list = slot(tokens.panel);
     colors.list_hover = slot(tokens.hover);
-    colors.list_active = slot(tokens.selected);
+    colors.list_active = slot(mix(tokens.accent, tokens.raised, 0.14));
     colors.list_active_border = slot(tokens.accent);
     colors.list_highlight_foreground = slot(tokens.accent_text);
     colors.table_active = slot(tokens.selected);
@@ -854,6 +865,16 @@ mod tests {
             }
         }
         variants
+    }
+
+    #[test]
+    fn field_edges_and_switch_tracks_reach_3_to_1_on_every_surface() {
+        for (name, tokens) in every_variant() {
+            let edge = control_edge(&tokens);
+            for surface in [tokens.panel, tokens.raised, tokens.recessed] {
+                assert!(ratio(edge, surface) >= 3.0, "{name}");
+            }
+        }
     }
 
     #[test]

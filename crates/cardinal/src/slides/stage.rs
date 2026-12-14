@@ -367,14 +367,13 @@ impl Workspace {
             .bg(look.paper)
             .overflow_hidden();
         if let Some((bounds, text, large)) = view.title {
-            sheet = sheet.children(self.render_title(
-                bounds, &text, large, scale, mode, editing, &look, tokens, cx,
-            ));
+            sheet = sheet
+                .children(self.render_title(bounds, &text, large, scale, mode, editing, &look, cx));
         }
         for (bounds, region, blocks) in view.columns {
-            sheet = sheet.child(self.render_column(
-                bounds, region, &blocks, scale, mode, editing, &look, tokens, cx,
-            ));
+            sheet = sheet.child(
+                self.render_column(bounds, region, &blocks, scale, mode, editing, &look, cx),
+            );
         }
         if let Some((bounds, slot)) = view.diagram {
             sheet = sheet.child(
@@ -415,7 +414,6 @@ impl Workspace {
         mode: Mode,
         editing: Option<Target>,
         look: &Look,
-        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let (x, y, w, h) = at(scale, bounds);
@@ -437,7 +435,7 @@ impl Workspace {
                 )
                 .into_any_element(),
             (_, true) => div()
-                .text_color(tokens.text_faint)
+                .text_color(look.muted)
                 .child(tr!("slides.title"))
                 .into_any_element(),
             (_, false) => styled(text).into_any_element(),
@@ -495,7 +493,6 @@ impl Workspace {
         mode: Mode,
         editing: Option<Target>,
         look: &Look,
-        tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (x, y, w, h) = at(scale, bounds);
@@ -604,7 +601,7 @@ impl Workspace {
                     column
                         .font_family(UI_FONT)
                         .text_size(type_px(BODY, scale))
-                        .text_color(tokens.text_faint)
+                        .text_color(look.muted)
                         .child(tr!("slides.text"))
                 })
                 .cursor_text()
