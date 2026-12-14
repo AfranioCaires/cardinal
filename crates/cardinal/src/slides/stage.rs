@@ -22,7 +22,7 @@ use gpui::{
     canvas, div, prelude::*, px, AnyElement, Context, Div, FontStyle, FontWeight, HighlightStyle,
     MouseButton, Rgba, SharedString, StrikethroughStyle, Styled, StyledText, UnderlineStyle,
 };
-use gpui_component::input::{Backspace, Enter, Escape, Input, Textarea};
+use gpui_component::input::{Backspace, Enter, Escape, Input};
 
 use super::text::Target;
 use crate::render::paint::{self, View};
@@ -540,8 +540,7 @@ impl Workspace {
                         cx.stop_propagation();
                     }))
                     .child(
-                        Textarea::new(&self.slides.block_input)
-                            .appearance(false)
+                        ui::inline_textarea(&self.slides.block_input)
                             .aria_label(tr!("paper.block_editor")),
                     )
                     .into_any_element()
@@ -857,8 +856,7 @@ impl Workspace {
                     .border_color(tokens.hairline)
                     .text_size(ui::text_size(ui::TextRole::Body))
                     .child(
-                        Textarea::new(&self.slides.notes_input)
-                            .appearance(false)
+                        ui::inline_textarea(&self.slides.notes_input)
                             .aria_label(tr!("slides.notes")),
                     ),
             );

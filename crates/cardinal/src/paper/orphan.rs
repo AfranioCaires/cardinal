@@ -5,9 +5,8 @@ use crate::ui;
 use cardinal_core::paper::{linked, BlockId, BlockKind, Linked};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, MouseButton, SharedString};
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::{Icon, Sizable};
+use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::layout::BlockRect;
@@ -64,26 +63,30 @@ impl Workspace {
             Some(model) => tr!("paper.orphan.title", name = model.name),
             None => tr!("paper.orphan.title_unnamed").to_string(),
         };
-        let choose = Button::new(("paper-orphan-choose", block.0 as usize))
-            .primary()
-            .small()
-            .label(tr!("paper.orphan.choose"))
-            .dropdown_menu(move |menu, _, _| {
-                models.iter().fold(menu, |menu, (model, name)| {
-                    let (workspace, model) = (workspace.clone(), model.clone());
-                    menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
-                        let model = model.clone();
-                        if let Some(workspace) = workspace.upgrade() {
-                            workspace.update(cx, |this, cx| this.set_block_model(block, model, cx));
-                        }
-                    }))
-                })
-            });
-        let remove = Button::new(("paper-orphan-remove", block.0 as usize))
-            .outline()
-            .small()
-            .label(tr!("paper.block.remove"))
-            .on_click(cx.listener(move |this, _, _, cx| this.remove_paper_block(block, cx)));
+        let choose = ui::control(
+            ("paper-orphan-choose", block.0 as usize),
+            ui::ButtonVariant::Primary,
+            ui::ButtonSize::Default,
+        )
+        .label(tr!("paper.orphan.choose"))
+        .dropdown_menu(move |menu, _, _| {
+            models.iter().fold(menu, |menu, (model, name)| {
+                let (workspace, model) = (workspace.clone(), model.clone());
+                menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                    let model = model.clone();
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| this.set_block_model(block, model, cx));
+                    }
+                }))
+            })
+        });
+        let remove = ui::control(
+            ("paper-orphan-remove", block.0 as usize),
+            ui::ButtonVariant::Secondary,
+            ui::ButtonSize::Default,
+        )
+        .label(tr!("paper.block.remove"))
+        .on_click(cx.listener(move |this, _, _, cx| this.remove_paper_block(block, cx)));
         div()
             .id(("paper-orphan", block.0 as usize))
             .absolute()

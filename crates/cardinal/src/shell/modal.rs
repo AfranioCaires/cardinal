@@ -175,7 +175,7 @@ impl Workspace {
         match modal {
             Modal::Confirm => self.confirm_body(tokens, cx).into_any_element(),
             Modal::About => self.about_body(tokens, cx).into_any_element(),
-            Modal::Settings => self.settings_body(tokens, cx).into_any_element(),
+            Modal::Settings => self.settings_body(tokens, window, cx).into_any_element(),
             Modal::Export => self.export_body(tokens, cx).into_any_element(),
             Modal::Connect => self.connect_body(tokens, cx).into_any_element(),
             Modal::Gallery => self.gallery_body(tokens, window, cx),

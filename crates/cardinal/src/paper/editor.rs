@@ -463,7 +463,7 @@ impl Workspace {
                     item.icon(),
                     item.label(),
                     on,
-                    on.then(|| super::insert::key_cap(tokens, "Enter").into_any_element()),
+                    on.then(|| ui::keycap(tokens, "Enter").into_any_element()),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.paper_insert(item.clone(), window, cx)

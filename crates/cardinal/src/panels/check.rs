@@ -14,9 +14,7 @@ use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
-use gpui_component::input::Textarea;
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Sizable;
 use std::collections::BTreeSet;
 
 /// The canvas badge counting the model's problems while it is drawn.

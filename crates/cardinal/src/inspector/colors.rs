@@ -1,7 +1,8 @@
 use crate::theme::tokens::SPACE_2;
+use crate::ui;
 use cardinal_core::{Color, Style};
 use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::Button;
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -158,11 +159,9 @@ pub(crate) fn swatch(
         || cardinal_i18n::tr!("inspector.color_default").to_string(),
         to_hex,
     );
-    Button::new(id)
-        .ghost()
+    ui::plain_button(id)
         .accessibility_label(SharedString::from(name))
         .p(px(SPACE_2))
-        .h_auto()
         .rounded(px(radius + 2.0))
         .border_1()
         .border_color(if on {

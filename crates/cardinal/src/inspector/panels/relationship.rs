@@ -342,7 +342,7 @@ impl Workspace {
                 let on = current == Some(relation);
                 out.push(
                     ui::plain_button(SharedString::from(format!("rel-{i}")))
-                        .h(px(26.0))
+                        .h(ui::height(ui::Control::Button))
                         .px(px(SPACE_6))
                         .mx(px(-6.0))
                         .rounded(ui::radius(ui::Component::Chip))
@@ -415,7 +415,7 @@ impl Workspace {
         for (i, (element_id, label)) in links.into_iter().enumerate() {
             out.push(
                 ui::plain_button(SharedString::from(format!("link-{i}")))
-                    .h(px(26.0))
+                    .h(ui::height(ui::Control::Button))
                     .px(px(SPACE_6))
                     .mx(px(-6.0))
                     .rounded(ui::radius(ui::Component::Chip))

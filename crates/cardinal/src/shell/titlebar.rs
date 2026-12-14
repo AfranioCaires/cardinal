@@ -2,9 +2,9 @@
 //! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 #[cfg(windows)]
 use crate::theme::tokens::SPACE_12;
+use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
@@ -458,7 +458,7 @@ impl Workspace {
                     )
                     .child(
                         ui::plain_button(SharedString::from(format!("close-{}", document.id)))
-                            .size(px(18.0))
+                            .size(ui::height(ui::Control::Chip))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -512,7 +512,7 @@ impl Workspace {
                     )
                     .child(
                         ui::plain_button("close-home")
-                            .size(px(18.0))
+                            .size(ui::height(ui::Control::Chip))
                             .flex_none()
                             .flex()
                             .items_center()

@@ -2,7 +2,7 @@ use crate::ui;
 use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, Styled, Window};
-use gpui_component::input::{Escape, Textarea};
+use gpui_component::input::Escape;
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -254,9 +254,7 @@ impl Workspace {
                     this.commit_text(cx);
                 }))
                 .child(
-                    Textarea::new(&self.panes.text_input)
-                        .appearance(false)
-                        .aria_label(tr!("canvas.text_edit")),
+                    ui::inline_textarea(&self.panes.text_input).aria_label(tr!("canvas.text_edit")),
                 )
                 .into_any_element(),
         )

@@ -212,20 +212,10 @@ impl Workspace {
     }
 
     fn peek_key_cap(&self, tokens: &Tokens) -> impl IntoElement {
-        div()
+        ui::keycap(tokens, tr!("start.peek.key"))
             .absolute()
             .top(px(8.0))
             .right(px(40.0))
-            .px(px(SPACE_6))
-            .h(ui::height(ui::Control::Chip))
-            .flex()
-            .items_center()
-            .rounded(ui::radius(ui::Component::Chip))
-            .bg(tokens.recessed)
-            .text_color(tokens.text_muted)
-            .font_family(MONO_FONT)
-            .text_size(ui::text_size(ui::TextRole::Chip))
-            .child(tr!("start.peek.key"))
     }
 
     fn example_peek(

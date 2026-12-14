@@ -14,7 +14,6 @@ use gpui::{
     Window,
 };
 
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::Selectable as _;
 
 use crate::theme::{Tokens, MONO_FONT};
@@ -102,63 +101,65 @@ impl Workspace {
                 field.name.clone()
             };
             list = list.child(
-                Button::new(SharedString::from(format!("field-{i}")))
-                    .ghost()
-                    .selected(sel)
-                    .accessibility_label(SharedString::from(format!("{name}, {}", field.data_type)))
-                    .w_full()
-                    .h(ui::height(ui::Control::Button))
-                    .rounded(px(0.0))
-                    .pr(px(SPACE_8))
-                    .pl(px(8.0 + field.depth as f32 * 12.0))
-                    .gap(px(SPACE_8))
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
-                    .when(sel, |d| d.bg(tokens.accent_wash))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(doc) = this.doc_mut() {
-                            doc.field = if doc.field == Some((table, i)) {
-                                None
-                            } else {
-                                Some((table, i))
-                            };
-                        }
-                        this.inspector.invalidate();
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .w(px(34.0))
-                            .flex_none()
-                            .font_family(MONO_FONT)
-                            .text_size(ui::text_size(ui::TextRole::Chip))
-                            .text_color(if field.primary_key {
-                                tokens.accent_text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .child(tag),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .text_left()
-                            .child(SharedString::from(name)),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .max_w(px(110.0))
-                            .truncate()
-                            .font_family(MONO_FONT)
-                            .text_size(ui::text_size(ui::TextRole::Chip))
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(field.data_type.clone())),
-                    ),
+                ui::control(
+                    SharedString::from(format!("field-{i}")),
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Default,
+                )
+                .selected(sel)
+                .accessibility_label(SharedString::from(format!("{name}, {}", field.data_type)))
+                .w_full()
+                .rounded_none()
+                .pr(px(SPACE_8))
+                .pl(px(8.0 + field.depth as f32 * 12.0))
+                .gap(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
+                .when(sel, |d| d.bg(tokens.accent_wash))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(doc) = this.doc_mut() {
+                        doc.field = if doc.field == Some((table, i)) {
+                            None
+                        } else {
+                            Some((table, i))
+                        };
+                    }
+                    this.inspector.invalidate();
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .w(px(34.0))
+                        .flex_none()
+                        .font_family(MONO_FONT)
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .text_color(if field.primary_key {
+                            tokens.accent_text
+                        } else {
+                            tokens.text_muted
+                        })
+                        .child(tag),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_left()
+                        .child(SharedString::from(name)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .max_w(px(110.0))
+                        .truncate()
+                        .font_family(MONO_FONT)
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(field.data_type.clone())),
+                ),
             );
         }
         col = col.child(list);

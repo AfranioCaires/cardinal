@@ -12,10 +12,8 @@ use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Entity, Focusable, FontWeight, SharedString,
     Styled, Window,
 };
-use gpui_component::button::Button;
-use gpui_component::input::{InputState, Textarea};
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::Sizable as _;
+use gpui_component::input::InputState;
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use super::stage::Cropping;
@@ -65,51 +63,6 @@ fn field_row(tokens: &Tokens, label: &'static str, control: impl IntoElement) ->
                 .child(label),
         )
         .child(div().flex_1().min_w(px(0.0)).child(control))
-}
-
-/// A closed list as an outlined button showing the current value; `items` are the labels with the chosen one
-/// checked, and `on_pick` gets the index picked.
-fn select(
-    tokens: &Tokens,
-    id: &'static str,
-    face: AnyElement,
-    name: SharedString,
-    items: Vec<(SharedString, bool)>,
-    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let on_pick = std::rc::Rc::new(on_pick);
-    Button::new(id)
-        .outline()
-        .small()
-        .w_full()
-        .h(ui::height(ui::Control::Button))
-        .accessibility_label(name)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .truncate()
-                .text_left()
-                .child(face),
-        )
-        .child(ui::icon_sized(
-            IconName::ChevronDown,
-            tokens.text_muted,
-            ui::IconSize::Small,
-        ))
-        .dropdown_menu(move |menu, _, _| {
-            let mut menu = menu;
-            for (index, (label, chosen)) in items.iter().enumerate() {
-                let on_pick = on_pick.clone();
-                menu = menu.item(
-                    PopupMenuItem::new(label.clone())
-                        .checked(*chosen)
-                        .on_click(move |_, window, cx| on_pick(index, window, cx)),
-                );
-            }
-            menu
-        })
-        .into_any_element()
 }
 
 impl Workspace {
@@ -283,7 +236,7 @@ impl Workspace {
     pub(crate) fn render_slides_inspector(
         &mut self,
         tokens: &Tokens,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(index) = self.slide_index() else {
@@ -325,7 +278,7 @@ impl Workspace {
             pick_tab,
         );
         let body = match self.slides.tab {
-            Tab::Slide => self.render_slide_tab(&slide, tokens, cx),
+            Tab::Slide => self.render_slide_tab(&slide, tokens, window, cx),
             Tab::Notes => self.render_notes_tab(tokens),
             Tab::Transition => self.render_transition_tab(&slide, tokens, cx),
         };
@@ -339,7 +292,7 @@ impl Workspace {
                     .id("slides-inspector")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .px(px(SPACE_12))
                     .py(px(SPACE_10))
                     .flex()
@@ -355,23 +308,26 @@ impl Workspace {
         &self,
         slide: &Slide,
         tokens: &Tokens,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let layouts: Vec<(SharedString, bool)> = SlideLayout::ALL
-            .iter()
-            .map(|l| (SharedString::from(l.label()), *l == slide.layout))
-            .collect();
-        let layout = select(
-            tokens,
+        let pick_layout = self.on_workspace(cx, |this, index, cx| {
+            if let Some(layout) = SlideLayout::ALL.get(index) {
+                this.slides_set_layout(*layout, cx);
+            }
+        });
+        let layout = ui::select(
+            window,
+            cx,
             "slides-layout",
-            div().child(slide.layout.label()).into_any_element(),
-            tr!("slides.layout.label").into(),
-            layouts,
-            self.on_workspace(cx, |this, index, cx| {
-                if let Some(layout) = SlideLayout::ALL.get(index) {
-                    this.slides_set_layout(*layout, cx);
-                }
-            }),
+            gpui::relative(1.0),
+            tr!("slides.layout.label"),
+            SlideLayout::ALL
+                .iter()
+                .map(|l| SharedString::from(l.label()))
+                .collect(),
+            SlideLayout::ALL.iter().position(|l| *l == slide.layout),
+            pick_layout,
         );
         let title = ui::input(&self.slides.side_title_input).aria_label(tr!("slides.title"));
         let mut column = div()
@@ -391,55 +347,39 @@ impl Workspace {
         let found = linked
             .as_ref()
             .and_then(|id| models.iter().find(|(model, _, _)| model == id));
-        let face = match found {
-            Some((_, kind, name)) => div()
-                .flex()
-                .items_center()
-                .gap(px(SPACE_6))
-                .child(
-                    div()
-                        .font_family(MONO_FONT)
-                        .text_size(ui::text_size(ui::TextRole::Chip))
-                        .text_color(tokens.text_muted)
-                        .child((crate::kinds::ui(*kind).chip)()),
-                )
-                .child(div().truncate().child(SharedString::from(name.clone())))
-                .into_any_element(),
-            None if linked.is_some() => div()
-                .text_color(tokens.text_muted)
-                .child(tr!("paper.missing_diagram"))
-                .into_any_element(),
-            None => div()
-                .text_color(tokens.text_muted)
-                .child(tr!("slides.no_diagram"))
-                .into_any_element(),
-        };
-        let mut choices: Vec<(SharedString, bool)> = models
+        let mut choices: Vec<SharedString> = models
             .iter()
-            .map(|(id, kind, name)| {
-                (
-                    SharedString::from(format!("{}  {name}", (crate::kinds::ui(*kind).chip)())),
-                    Some(id) == linked.as_ref(),
-                )
+            .map(|(_, kind, name)| {
+                SharedString::from(format!("{}  {name}", (crate::kinds::ui(*kind).chip)()))
             })
             .collect();
-        choices.push((tr!("slides.no_diagram").into(), linked.is_none()));
+        choices.push(tr!("slides.no_diagram").into());
+        let chosen = match (&linked, found) {
+            (None, _) => Some(choices.len() - 1),
+            (Some(_), Some(_)) => models
+                .iter()
+                .position(|(id, _, _)| Some(id) == linked.as_ref()),
+            (Some(_), None) => None,
+        };
         let ids: Vec<Option<ModelId>> = models
             .iter()
             .map(|(id, _, _)| Some(id.clone()))
             .chain([None])
             .collect();
-        let origin = select(
-            tokens,
+        let pick_origin = self.on_workspace(cx, move |this, index, cx| {
+            if let Some(model) = ids.get(index).cloned() {
+                this.slides_set_diagram(model, cx);
+            }
+        });
+        let origin = ui::select(
+            window,
+            cx,
             "slides-origin",
-            face,
-            tr!("slides.origin").into(),
+            gpui::relative(1.0),
+            tr!("slides.origin"),
             choices,
-            self.on_workspace(cx, move |this, index, cx| {
-                if let Some(model) = ids.get(index).cloned() {
-                    this.slides_set_diagram(model, cx);
-                }
-            }),
+            chosen,
+            pick_origin,
         );
         column = column
             .child(ui::section_label(tokens, tr!("slides.diagram")))
@@ -566,8 +506,7 @@ impl Workspace {
                     .bg(tokens.raised)
                     .text_size(ui::text_size(ui::TextRole::Body))
                     .child(
-                        Textarea::new(&self.slides.side_notes_input)
-                            .appearance(false)
+                        ui::inline_textarea(&self.slides.side_notes_input)
                             .aria_label(tr!("slides.presenter_notes")),
                     ),
             )

@@ -89,25 +89,6 @@ pub(crate) fn menu_panel(tokens: &Tokens, id: &'static str, width: f32) -> State
         .gap(px(SPACE_2))
 }
 
-/// A key cap such as "Enter", drawn at the end of a menu row.
-pub(crate) fn key_cap(tokens: &Tokens, keys: &str) -> impl IntoElement {
-    div()
-        .h(ui::height(ui::Control::Chip))
-        .min_w(px(20.0))
-        .px(px(SPACE_6))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(ui::radius(ui::Component::Chip))
-        .bg(tokens.recessed)
-        .border_1()
-        .border_color(tokens.hairline_strong)
-        .font_family(MONO_FONT)
-        .text_size(ui::text_size(ui::TextRole::Chip))
-        .text_color(tokens.text_muted)
-        .child(SharedString::from(keys.to_string()))
-}
-
 /// A short tag in mono type, such as a diagram kind's "C4".
 pub(crate) fn chip(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()

@@ -7,9 +7,9 @@ use cardinal_core::paper::{edit, Align, BlockKind};
 use cardinal_core::Color;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled, Window};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::{Disableable, Icon, Sizable};
+use gpui_component::{Disableable, Icon};
 use gpui_kit_assets::IconName;
 
 use super::editor::SlashItem;
@@ -121,12 +121,7 @@ pub(crate) fn tool(
     icon: IconName,
     on: bool,
 ) -> Button {
-    Button::new(id)
-        .ghost()
-        .small()
-        .size(px(28.0))
-        .flex_none()
-        .icon(Icon::new(icon))
+    ui::icon_button(tokens, id, icon, false)
         .text_color(if on { tokens.text } else { tokens.text_muted })
         .when(on, |button| button.bg(tokens.selected))
         .toggled(on)
@@ -139,10 +134,7 @@ pub(crate) fn dropdown(
     name: &'static str,
     face: AnyElement,
 ) -> Button {
-    Button::new(id)
-        .ghost()
-        .small()
-        .h(ui::height(ui::Control::Button))
+    ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
         .pl(px(SPACE_6))
         .pr(px(SPACE_4))
         .flex_none()
@@ -277,46 +269,46 @@ impl Workspace {
         let style = {
             let workspace = workspace.clone();
             let current = current.clone();
-            Button::new("paper-style")
-                .ghost()
-                .small()
-                .h(ui::height(ui::Control::Button))
-                .w(px(118.0))
-                .pl(px(SPACE_8))
-                .pr(px(SPACE_6))
-                .flex_none()
-                .disabled(!writable)
-                .accessibility_label(tr!("paper.style.label"))
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .text_color(tokens.text)
-                        .child(SharedString::from(style_name))
-                        .child(ui::icon_sized(
-                            IconName::ChevronDown,
-                            tokens.text_muted,
-                            ui::IconSize::Small,
-                        )),
-                )
-                .dropdown_menu(move |menu, _, _| {
-                    styles().into_iter().fold(menu, |menu, (name, kind)| {
-                        let workspace = workspace.clone();
-                        let checked = current.as_ref().is_some_and(|c| same_style(c, &kind));
-                        menu.item(PopupMenuItem::new(name).checked(checked).on_click(
-                            move |_, window, cx| {
-                                if let Some(workspace) = workspace.upgrade() {
-                                    let kind = kind.clone();
-                                    workspace.update(cx, |this, cx| {
-                                        this.paper_set_style(kind, window, cx)
-                                    });
-                                }
-                            },
-                        ))
-                    })
+            ui::control(
+                "paper-style",
+                ui::ButtonVariant::Ghost,
+                ui::ButtonSize::Default,
+            )
+            .w(px(118.0))
+            .pl(px(SPACE_8))
+            .pr(px(SPACE_6))
+            .flex_none()
+            .disabled(!writable)
+            .accessibility_label(tr!("paper.style.label"))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .text_color(tokens.text)
+                    .child(SharedString::from(style_name))
+                    .child(ui::icon_sized(
+                        IconName::ChevronDown,
+                        tokens.text_muted,
+                        ui::IconSize::Small,
+                    )),
+            )
+            .dropdown_menu(move |menu, _, _| {
+                styles().into_iter().fold(menu, |menu, (name, kind)| {
+                    let workspace = workspace.clone();
+                    let checked = current.as_ref().is_some_and(|c| same_style(c, &kind));
+                    menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                        move |_, window, cx| {
+                            if let Some(workspace) = workspace.upgrade() {
+                                let kind = kind.clone();
+                                workspace
+                                    .update(cx, |this, cx| this.paper_set_style(kind, window, cx));
+                            }
+                        },
+                    ))
                 })
+            })
         };
         let flags = [
             (Flag::Bold, IconName::Bold, tr!("paper.mark.bold")),
@@ -498,34 +490,35 @@ impl Workspace {
             .relative()
             .flex_none()
             .child(
-                Button::new("paper-insert")
-                    .ghost()
-                    .small()
-                    .h(ui::height(ui::Control::Button))
-                    .pl(px(SPACE_8))
-                    .pr(px(SPACE_6))
-                    .when(open, |button| button.bg(tokens.selected))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(SPACE_4))
-                            .text_color(tokens.text)
-                            .child(tr!("paper.insert.label"))
-                            .child(ui::icon_sized(
-                                IconName::ChevronDown,
-                                tokens.text_muted,
-                                ui::IconSize::Small,
-                            )),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let bounds = this.paper.insert_button.get();
-                        let at = gpui::point(
-                            bounds.origin.x - px(2.0),
-                            bounds.origin.y + bounds.size.height + px(2.0),
-                        );
-                        this.toggle_insert_menu(at, cx)
-                    })),
+                ui::control(
+                    "paper-insert",
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Default,
+                )
+                .pl(px(SPACE_8))
+                .pr(px(SPACE_6))
+                .when(open, |button| button.bg(tokens.selected))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(SPACE_4))
+                        .text_color(tokens.text)
+                        .child(tr!("paper.insert.label"))
+                        .child(ui::icon_sized(
+                            IconName::ChevronDown,
+                            tokens.text_muted,
+                            ui::IconSize::Small,
+                        )),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let bounds = this.paper.insert_button.get();
+                    let at = gpui::point(
+                        bounds.origin.x - px(2.0),
+                        bounds.origin.y + bounds.size.height + px(2.0),
+                    );
+                    this.toggle_insert_menu(at, cx)
+                })),
             )
             .child(
                 gpui::canvas(move |bounds, _, _| anchor.set(bounds), |_, _, _, _| {})

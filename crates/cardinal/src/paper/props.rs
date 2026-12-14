@@ -10,7 +10,7 @@ use gpui::{
     SharedString, Styled, Window,
 };
 use gpui::{img, ObjectFit};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tab::{Tab, TabBar};
@@ -126,11 +126,8 @@ pub(super) fn select(
     label: impl Into<SharedString>,
     menu: impl Fn(PopupMenu) -> PopupMenu + 'static,
 ) -> AnyElement {
-    Button::new(id)
-        .outline()
-        .small()
+    ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
         .w_full()
-        .h(ui::height(ui::Control::Button))
         .pl(px(SPACE_8))
         .pr(px(SPACE_6))
         .child(
@@ -176,18 +173,15 @@ fn icon_choices(
 
 /// A small action button of the panel.
 fn action(id: &'static str, icon: IconName, label: &'static str, outline: bool) -> Button {
-    let button = Button::new(id)
-        .small()
-        .h(ui::height(ui::Control::Button))
-        .px(px(SPACE_8))
-        .text_size(ui::text_size(ui::TextRole::Control))
-        .icon(Icon::new(icon))
-        .label(label);
-    if outline {
-        button.outline()
+    let variant = if outline {
+        ui::ButtonVariant::Secondary
     } else {
-        button.ghost()
-    }
+        ui::ButtonVariant::Ghost
+    };
+    ui::control(id, variant, ui::ButtonSize::Default)
+        .px(px(SPACE_8))
+        .icon(Icon::new(icon))
+        .label(label)
 }
 
 impl Workspace {
@@ -415,11 +409,7 @@ impl Workspace {
                             .child(SharedString::from(name)),
                     )
                     .child(
-                        Button::new("paper-logo-remove")
-                            .ghost()
-                            .xsmall()
-                            .size(px(22.0))
-                            .icon(Icon::new(IconName::X))
+                        ui::small_icon_button("paper-logo-remove", IconName::X)
                             .tooltip(tr!("paper.props.logo_remove"))
                             .accessibility_label(tr!("paper.props.logo_remove"))
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -434,14 +424,14 @@ impl Workspace {
             None => div()
                 .flex()
                 .child(
-                    Button::new("paper-logo-pick")
-                        .outline()
-                        .small()
-                        .h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_8))
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .label(tr!("paper.props.logo_pick"))
-                        .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
+                    ui::control(
+                        "paper-logo-pick",
+                        ui::ButtonVariant::Secondary,
+                        ui::ButtonSize::Default,
+                    )
+                    .px(px(SPACE_8))
+                    .label(tr!("paper.props.logo_pick"))
+                    .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
                 )
                 .into_any_element(),
         };

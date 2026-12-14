@@ -41,7 +41,7 @@ impl Workspace {
             };
             ui::plain_button("sql-problems-toggle")
                 .flex_none()
-                .h(px(30.0))
+                .h(ui::height(ui::Control::Button))
                 .px(px(SPACE_12))
                 .flex()
                 .items_center()
@@ -81,7 +81,7 @@ impl Workspace {
             let mut fixes = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
             let small = |label: &'static str, key: String| {
                 ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
-                    .h(px(22.0))
+                    .h(ui::height(ui::Control::Chip))
                     .px(px(SPACE_6))
                     .text_size(ui::text_size(ui::TextRole::Label))
             };

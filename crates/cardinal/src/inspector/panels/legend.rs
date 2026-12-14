@@ -10,7 +10,6 @@ use cardinal_core::edit::{
 use cardinal_core::extra::{legend_anchor, legend_row, set_legend_anchor, set_legend_row, Corner};
 use cardinal_core::{Color, Element, ElementId, ElementKind, LegendItem, LegendShape};
 use gpui::{AnyElement, Context, IntoElement, Render, SharedString};
-use gpui_component::button::{Button, ButtonVariants};
 
 use super::super::colors::{rgba, swatch, Slot};
 use crate::theme::{Tokens, MONO_FONT};
@@ -247,7 +246,6 @@ impl Workspace {
                             .cursor_grab()
                             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
                             .font_family(MONO_FONT)
-                            .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_faint)
                             .child("⋮⋮"),
                     )
@@ -260,25 +258,26 @@ impl Workspace {
                             .child(swatch_face),
                     )
                     .child(
-                        Button::new(("legend-entry-pick", i))
-                            .ghost()
-                            .w_full()
-                            .flex_1()
-                            .h(ui::height(ui::Control::Button))
-                            .justify_start()
-                            .text_size(ui::text_size(ui::TextRole::Control))
-                            .label(text)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(doc) = this.doc_mut() {
-                                    doc.field = if doc.field == Some((id, i)) {
-                                        None
-                                    } else {
-                                        Some((id, i))
-                                    };
-                                }
-                                this.inspector.invalidate();
-                                cx.notify();
-                            })),
+                        ui::control(
+                            ("legend-entry-pick", i),
+                            ui::ButtonVariant::Ghost,
+                            ui::ButtonSize::Default,
+                        )
+                        .w_full()
+                        .flex_1()
+                        .justify_start()
+                        .label(text)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(doc) = this.doc_mut() {
+                                doc.field = if doc.field == Some((id, i)) {
+                                    None
+                                } else {
+                                    Some((id, i))
+                                };
+                            }
+                            this.inspector.invalidate();
+                            cx.notify();
+                        })),
                     ),
             );
         }

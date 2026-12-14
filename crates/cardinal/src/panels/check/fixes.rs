@@ -63,7 +63,7 @@ impl Workspace {
     ) -> AnyElement {
         let small = |key: String, label: &'static str| {
             ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
-                .h(px(22.0))
+                .h(ui::height(ui::Control::Chip))
                 .px(px(SPACE_6))
                 .text_size(ui::text_size(ui::TextRole::Label))
         };

@@ -38,7 +38,7 @@ impl Workspace {
     pub(super) fn section_table_text(&self, tokens: &Tokens) -> Vec<AnyElement> {
         vec![
             ui::section_label(tokens, tr!("inspector.ui_table")).into_any_element(),
-            self.tall_area(Area::Body, 120.0, tr!("inspector.ui_table"))
+            self.tall_area(Area::Body, ui::Lines::Regular, tr!("inspector.ui_table"))
                 .into_any_element(),
         ]
     }
@@ -58,7 +58,7 @@ impl Workspace {
             let on = name == current;
             ui::plain_button(SharedString::from(format!("ui-icon-{name}")))
                 .px(px(SPACE_6))
-                .h(px(22.0))
+                .h(ui::height(ui::Control::Chip))
                 .flex()
                 .items_center()
                 .rounded(ui::radius(ui::Component::Chip))

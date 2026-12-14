@@ -13,8 +13,7 @@ use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, FontWeight,
     Pixels, Point, SharedString, Window,
 };
-use gpui_component::button::Button;
-use gpui_component::{Icon, Sizable};
+use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::insert::{chip, menu_panel, menu_row};
@@ -417,7 +416,6 @@ impl Workspace {
                 div()
                     .px(px(SPACE_8))
                     .py(px(SPACE_6))
-                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(tr!("paper.link.none")),
             );
@@ -459,12 +457,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let button = |id: &'static str, icon: IconName, label: &'static str| {
-            Button::new(id)
-                .outline()
-                .small()
-                .h(ui::height(ui::Control::Button))
+            ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
                 .px(px(SPACE_8))
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .icon(Icon::new(icon))
                 .label(label)
         };
@@ -477,7 +471,6 @@ impl Workspace {
                         .flex()
                         .items_center()
                         .gap(px(SPACE_6))
-                        .text_size(ui::text_size(ui::TextRole::Control))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(ui::icon_sized(
                             IconName::TriangleAlert,
@@ -488,7 +481,6 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(SharedString::from(card.target.clone())),
                 )

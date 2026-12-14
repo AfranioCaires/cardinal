@@ -17,10 +17,8 @@ use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window,
 };
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::form::field;
-use gpui_component::input::Textarea;
-use gpui_component::{Icon, Sizable};
+use gpui_component::Icon;
 
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
@@ -136,27 +134,21 @@ impl Workspace {
         div().font_family(MONO_FONT).child(input)
     }
 
-    /// A multi-line box bound to `area`, 72 pixels high.
+    /// A multi-line box bound to `area`.
     pub(crate) fn area(&self, area: Area, label: impl Into<SharedString>) -> impl IntoElement {
-        Textarea::new(&self.inspector.areas[&area])
-            .small()
-            .aria_label(label)
-            .h(px(72.0))
+        ui::textarea(&self.inspector.areas[&area], ui::Lines::Short).aria_label(label)
     }
 
-    /// A multi-line box bound to `area` in the monospace font, `height` pixels high, for content where columns line up, such as class members.
+    /// A multi-line box bound to `area` in the monospace font, for content where columns line up, such as class members.
     pub(crate) fn tall_area(
         &self,
         area: Area,
-        height: f32,
+        lines: ui::Lines,
         label: impl Into<SharedString>,
     ) -> impl IntoElement {
-        div().font_family(MONO_FONT).child(
-            Textarea::new(&self.inspector.areas[&area])
-                .small()
-                .aria_label(label)
-                .h(px(height)),
-        )
+        div()
+            .font_family(MONO_FONT)
+            .child(ui::textarea(&self.inspector.areas[&area], lines).aria_label(label))
     }
 
     /// Builds the whole inspector: a scrollable column with the title, the optional back link and the body for the current selection.
@@ -189,27 +181,27 @@ impl Workspace {
             .map(|e| (e.id, display_name(e)));
         let crumb = back.clone().or(field_back.clone()).map(|(owner, name)| {
             let to_table = field_back.is_some() && back.is_none();
-            Button::new("inspector-back")
-                .ghost()
-                .small()
-                .h(ui::height(ui::Control::Button))
-                .max_w_full()
-                .ml(px(-6.0))
-                .text_color(tokens.text_muted)
-                .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft))
-                .label(SharedString::from(name))
-                .tooltip(tr!("inspector.back_tip"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(doc) = this.doc_mut() {
-                        if to_table {
-                            doc.field = None;
-                        } else {
-                            doc.select(vec![owner]);
-                        }
+            ui::control(
+                "inspector-back",
+                ui::ButtonVariant::Ghost,
+                ui::ButtonSize::Default,
+            )
+            .ml(px(-6.0))
+            .text_color(tokens.text_muted)
+            .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft))
+            .label(SharedString::from(name))
+            .tooltip(tr!("inspector.back_tip"))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(doc) = this.doc_mut() {
+                    if to_table {
+                        doc.field = None;
+                    } else {
+                        doc.select(vec![owner]);
                     }
-                    this.inspector.invalidate();
-                    cx.notify();
-                }))
+                }
+                this.inspector.invalidate();
+                cx.notify();
+            }))
         });
         let body = div()
             .flex()

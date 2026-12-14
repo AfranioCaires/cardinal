@@ -7,9 +7,8 @@
 use super::*;
 use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_6, SPACE_8};
 use crate::ui;
-use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::{Icon, Sizable as _};
+use gpui_component::Icon;
 
 impl Workspace {
     pub(super) fn sql_toolbar(
@@ -23,36 +22,37 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let workspace = cx.entity().downgrade();
-        let picker = Button::new("sql-target")
-            .outline()
-            .small()
-            .h(ui::height(ui::Control::Button))
-            .child(ui::mark_sized(
-                target.icon(),
-                tokens.text_muted,
-                ui::IconSize::Inline,
-            ))
-            .child(target.label())
-            .child(ui::icon_sized(
-                gpui_kit_assets::IconName::ChevronDown,
-                tokens.text_muted,
-                ui::IconSize::Small,
-            ))
-            .dropdown_menu(move |menu, _, _| {
-                Target::all().fold(menu, |menu, option| {
-                    let workspace = workspace.clone();
-                    menu.item(
-                        PopupMenuItem::new(option.label())
-                            .icon(Icon::empty().path(option.icon()))
-                            .checked(option == target)
-                            .on_click(move |_, _, cx| {
-                                if let Some(workspace) = workspace.upgrade() {
-                                    workspace.update(cx, |this, cx| this.set_target(option, cx));
-                                }
-                            }),
-                    )
-                })
-            });
+        let picker = ui::control(
+            "sql-target",
+            ui::ButtonVariant::Secondary,
+            ui::ButtonSize::Default,
+        )
+        .child(ui::mark_sized(
+            target.icon(),
+            tokens.text_muted,
+            ui::IconSize::Inline,
+        ))
+        .child(target.label())
+        .child(ui::icon_sized(
+            gpui_kit_assets::IconName::ChevronDown,
+            tokens.text_muted,
+            ui::IconSize::Small,
+        ))
+        .dropdown_menu(move |menu, _, _| {
+            Target::all().fold(menu, |menu, option| {
+                let workspace = workspace.clone();
+                menu.item(
+                    PopupMenuItem::new(option.label())
+                        .icon(Icon::empty().path(option.icon()))
+                        .checked(option == target)
+                        .on_click(move |_, _, cx| {
+                            if let Some(workspace) = workspace.upgrade() {
+                                workspace.update(cx, |this, cx| this.set_target(option, cx));
+                            }
+                        }),
+                )
+            })
+        });
 
         let copy_text = ddl.text.clone();
         let actions = div()

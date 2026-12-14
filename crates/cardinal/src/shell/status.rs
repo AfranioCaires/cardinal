@@ -6,7 +6,6 @@ use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
 
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::live_region::LiveRegion;
 use gpui_component::menu::DropdownMenu as _;
 use gpui_component::status_bar::StatusBar;
@@ -126,22 +125,20 @@ impl Workspace {
         #[cfg(not(target_family = "wasm"))]
         if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
             let action = |id: &'static str, label: String| {
-                Button::new(id)
-                    .ghost()
-                    .xsmall()
-                    .compact()
+                ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                     .text_color(tokens.accent_text)
                     .label(label)
             };
             left = left
                 .child(
-                    Button::new("disk-conflicts")
-                        .ghost()
-                        .xsmall()
-                        .compact()
-                        .text_color(tokens.warning)
-                        .label(tr_n!("workspace.disk_conflicts", count))
-                        .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
+                    ui::control(
+                        "disk-conflicts",
+                        ui::ButtonVariant::Ghost,
+                        ui::ButtonSize::Small,
+                    )
+                    .text_color(tokens.warning)
+                    .label(tr_n!("workspace.disk_conflicts", count))
+                    .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
                 )
                 .child(
                     action("disk-reload", tr!("workspace.use_disk").to_string())
@@ -184,68 +181,70 @@ impl Workspace {
             let page = (self.paper_current_page() + 1).min(pages.max(1));
             let zoom = self.paper.zoom;
             let workspace = cx.entity().downgrade();
-            right =
-                right
-                    .child(if self.paper_laying_out() {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(SPACE_6))
-                            .child(
-                                gpui_component::spinner::Spinner::new()
-                                    .xsmall()
-                                    .color(tokens.text_muted.into()),
-                            )
-                            .child(tr!("paper.laying_out"))
-                            .into_any_element()
-                    } else {
-                        div()
-                            .child(if doc.is_some_and(|d| d.dirty) {
-                                tr!("paper.unsaved")
-                            } else {
-                                tr!("paper.saved")
+            right = right
+                .child(if self.paper_laying_out() {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(SPACE_6))
+                        .child(
+                            gpui_component::spinner::Spinner::new()
+                                .xsmall()
+                                .color(tokens.text_muted.into()),
+                        )
+                        .child(tr!("paper.laying_out"))
+                        .into_any_element()
+                } else {
+                    div()
+                        .child(if doc.is_some_and(|d| d.dirty) {
+                            tr!("paper.unsaved")
+                        } else {
+                            tr!("paper.saved")
+                        })
+                        .into_any_element()
+                })
+                .when(pages > 0, |row| {
+                    row.child(SharedString::from(tr!(
+                        "paper.page_of",
+                        page = page,
+                        pages = pages
+                    )))
+                })
+                .child(SharedString::from(tr_n!("paper.words", paper.word_count())))
+                .child(
+                    ui::control(
+                        "paper-zoom",
+                        ui::ButtonVariant::Ghost,
+                        ui::ButtonSize::Small,
+                    )
+                    .font_family(theme::MONO_FONT)
+                    .text_color(tokens.text)
+                    .label(format!("{:.0}%", zoom * 100.0))
+                    .accessibility_label(tr!("paper.zoom"))
+                    .dropdown_menu(move |menu, _, _| {
+                        crate::paper::ZOOM_LEVELS
+                            .into_iter()
+                            .fold(menu, |menu, level| {
+                                let workspace = workspace.clone();
+                                menu.item(
+                                    gpui_component::menu::PopupMenuItem::new(format!(
+                                        "{:.0}%",
+                                        level * 100.0
+                                    ))
+                                    .checked((level - zoom).abs() < 0.01)
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            if let Some(workspace) = workspace.upgrade() {
+                                                workspace.update(cx, |this, cx| {
+                                                    this.set_paper_zoom(level, cx)
+                                                });
+                                            }
+                                        },
+                                    ),
+                                )
                             })
-                            .into_any_element()
-                    })
-                    .when(pages > 0, |row| {
-                        row.child(SharedString::from(tr!(
-                            "paper.page_of",
-                            page = page,
-                            pages = pages
-                        )))
-                    })
-                    .child(SharedString::from(tr_n!("paper.words", paper.word_count())))
-                    .child(
-                        Button::new("paper-zoom")
-                            .ghost()
-                            .xsmall()
-                            .compact()
-                            .font_family(theme::MONO_FONT)
-                            .text_color(tokens.text)
-                            .label(format!("{:.0}%", zoom * 100.0))
-                            .accessibility_label(tr!("paper.zoom"))
-                            .dropdown_menu(move |menu, _, _| {
-                                crate::paper::ZOOM_LEVELS
-                                    .into_iter()
-                                    .fold(menu, |menu, level| {
-                                        let workspace = workspace.clone();
-                                        menu.item(
-                                            gpui_component::menu::PopupMenuItem::new(format!(
-                                                "{:.0}%",
-                                                level * 100.0
-                                            ))
-                                            .checked((level - zoom).abs() < 0.01)
-                                            .on_click(move |_, _, cx| {
-                                                if let Some(workspace) = workspace.upgrade() {
-                                                    workspace.update(cx, |this, cx| {
-                                                        this.set_paper_zoom(level, cx)
-                                                    });
-                                                }
-                                            }),
-                                        )
-                                    })
-                            }),
-                    );
+                    }),
+                );
         } else if let Some(doc) = doc {
             if let Some(at) = self.last_autosave.filter(|_| doc.dirty) {
                 let secs = at.elapsed().as_secs();
@@ -273,10 +272,7 @@ impl Workspace {
             let snap_on = !self.settings.snap_off;
             right = right
                 .child(
-                    Button::new("snap")
-                        .ghost()
-                        .xsmall()
-                        .compact()
+                    ui::control("snap", ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                         .text_color(if snap_on {
                             tokens.accent_text
                         } else {
@@ -297,10 +293,7 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx))),
                 )
                 .child(
-                    Button::new("zoom")
-                        .ghost()
-                        .xsmall()
-                        .compact()
+                    ui::control("zoom", ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                         .font_family(theme::MONO_FONT)
                         .text_color(tokens.text)
                         .label(format!("{:.0}%", doc.zoom * 100.0))

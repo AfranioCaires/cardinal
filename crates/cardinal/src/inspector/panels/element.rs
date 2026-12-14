@@ -157,7 +157,7 @@ impl Workspace {
         if cardinal_core::uml::is_class_box(element) {
             return vec![
                 ui::section_label(tokens, tr!("inspector.class_content")).into_any_element(),
-                self.tall_area(Area::Body, 160.0, tr!("inspector.class_content"))
+                self.tall_area(Area::Body, ui::Lines::Tall, tr!("inspector.class_content"))
                     .into_any_element(),
             ];
         }

@@ -5,9 +5,7 @@ use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Div, FontWeight, IntoElement, SharedString,
     Styled, Window,
 };
-use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::Sizable as _;
 use gpui_kit_assets::IconName;
 
 use super::Runner;
@@ -145,44 +143,6 @@ fn page(groups: Vec<AnyElement>) -> AnyElement {
         .flex()
         .flex_col()
         .children(groups)
-        .into_any_element()
-}
-
-/// A closed list of values as a button showing the current one that opens a menu of all of them; `on_pick` gets the
-/// chosen index.
-fn select(
-    tokens: &Tokens,
-    id: &'static str,
-    width: f32,
-    current: SharedString,
-    options: Vec<(SharedString, bool)>,
-    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let on_pick = std::rc::Rc::new(on_pick);
-    Button::new(id)
-        .outline()
-        .small()
-        .w(px(width))
-        .h(ui::height(ui::Control::Button))
-        .accessibility_label(current.clone())
-        .child(div().flex_1().truncate().text_left().child(current))
-        .child(ui::icon_sized(
-            IconName::ChevronDown,
-            tokens.text_muted,
-            ui::IconSize::Small,
-        ))
-        .dropdown_menu(move |menu, _, _| {
-            let mut menu = menu.min_w(px(width));
-            for (index, (label, chosen)) in options.iter().enumerate() {
-                let on_pick = on_pick.clone();
-                menu = menu.item(
-                    PopupMenuItem::new(label.clone())
-                        .checked(*chosen)
-                        .on_click(move |_, window, cx| on_pick(index, window, cx)),
-                );
-            }
-            menu
-        })
         .into_any_element()
 }
 
@@ -414,56 +374,57 @@ impl Workspace {
         let dark = tokens.dark;
         let workspace = cx.entity().downgrade();
         let current = self.theme.appearance.family;
-        let button = Button::new("settings-theme")
-            .outline()
-            .small()
-            .w(px(220.0))
-            .h(ui::height(ui::Control::Button))
-            .child(swatch(family, dark))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .child(SharedString::from(family.theme_name(dark))),
-            )
-            .child(ui::icon_sized(
-                IconName::ChevronDown,
-                tokens.text_muted,
-                ui::IconSize::Small,
-            ))
-            .dropdown_menu(move |menu, _, _| {
-                let mut menu = menu.min_w(px(220.0));
-                for (heading, entry_dark) in [
-                    (tr!("settings.themes_light"), false),
-                    (tr!("settings.themes_dark"), true),
-                ] {
-                    menu = menu.label(heading);
-                    for family in FAMILIES.iter() {
-                        let id = family.id;
-                        let workspace = workspace.clone();
-                        menu = menu.item(
-                            PopupMenuItem::element(move |_, _| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(SPACE_8))
-                                    .child(swatch(family, entry_dark))
-                                    .child(SharedString::from(family.theme_name(entry_dark)))
-                            })
-                            .accessibility_label(family.theme_name(entry_dark))
-                            .checked(id == current && entry_dark == dark)
-                            .on_click(move |_, window, cx| {
-                                if let Some(workspace) = workspace.upgrade() {
-                                    workspace.update(cx, |this, cx| {
-                                        this.set_theme(id, entry_dark, window, cx)
-                                    });
-                                }
-                            }),
-                        );
-                    }
+        let button = ui::control(
+            "settings-theme",
+            ui::ButtonVariant::Secondary,
+            ui::ButtonSize::Default,
+        )
+        .w(px(220.0))
+        .child(swatch(family, dark))
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .child(SharedString::from(family.theme_name(dark))),
+        )
+        .child(ui::icon_sized(
+            IconName::ChevronDown,
+            tokens.text_muted,
+            ui::IconSize::Small,
+        ))
+        .dropdown_menu(move |menu, _, _| {
+            let mut menu = menu.min_w(px(220.0));
+            for (heading, entry_dark) in [
+                (tr!("settings.themes_light"), false),
+                (tr!("settings.themes_dark"), true),
+            ] {
+                menu = menu.label(heading);
+                for family in FAMILIES.iter() {
+                    let id = family.id;
+                    let workspace = workspace.clone();
+                    menu = menu.item(
+                        PopupMenuItem::element(move |_, _| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(SPACE_8))
+                                .child(swatch(family, entry_dark))
+                                .child(SharedString::from(family.theme_name(entry_dark)))
+                        })
+                        .accessibility_label(family.theme_name(entry_dark))
+                        .checked(id == current && entry_dark == dark)
+                        .on_click(move |_, window, cx| {
+                            if let Some(workspace) = workspace.upgrade() {
+                                workspace.update(cx, |this, cx| {
+                                    this.set_theme(id, entry_dark, window, cx)
+                                });
+                            }
+                        }),
+                    );
                 }
-                menu.scrollable(true)
-            });
+            }
+            menu.scrollable(true)
+        });
         row(
             tokens,
             tr!("settings.family"),
@@ -676,7 +637,12 @@ impl Workspace {
         ])
     }
 
-    pub(super) fn settings_files(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn settings_files(
+        &self,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let autosave = settings_switch(
             tokens,
             cx,
@@ -695,15 +661,17 @@ impl Workspace {
         );
         let every = self.settings.autosave_interval();
         let workspace = cx.entity().downgrade();
-        let interval = select(
-            tokens,
+        let interval = ui::select(
+            window,
+            cx,
             "settings-interval",
-            150.0,
-            SharedString::from(interval_label(every)),
+            px(150.0),
+            tr!("settings.autosave_every"),
             INTERVALS
                 .iter()
-                .map(|secs| (SharedString::from(interval_label(*secs)), *secs == every))
+                .map(|secs| SharedString::from(interval_label(*secs)))
                 .collect(),
+            INTERVALS.iter().position(|secs| *secs == every),
             move |index, _, cx| {
                 let (Some(secs), Some(workspace)) = (INTERVALS.get(index), workspace.upgrade())
                 else {
@@ -727,20 +695,17 @@ impl Workspace {
             })
             .unwrap_or(0);
         let workspace = cx.entity().downgrade();
-        let dialect = select(
-            tokens,
+        let dialect = ui::select(
+            window,
+            cx,
             "settings-dialect",
-            170.0,
-            SharedString::from(
-                cardinal_sql::Dialect::ALL
-                    .get(chosen)
-                    .map_or("", |d| d.label()),
-            ),
+            px(170.0),
+            tr!("settings.sql_dialect"),
             cardinal_sql::Dialect::ALL
                 .iter()
-                .enumerate()
-                .map(|(i, d)| (SharedString::from(d.label()), i == chosen))
+                .map(|d| SharedString::from(d.label()))
                 .collect(),
+            Some(chosen),
             move |index, _, cx| {
                 let (Some(picked), Some(workspace)) =
                     (cardinal_sql::Dialect::ALL.get(index), workspace.upgrade())
@@ -918,6 +883,7 @@ impl Workspace {
     pub(super) fn settings_presentations(
         &self,
         tokens: &Tokens,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::io::{Camera, PresenterScreen};
@@ -938,15 +904,17 @@ impl Workspace {
             PresenterScreen::Same => tr!("settings.presenter.same_screen"),
         };
         let pick_screen = update.clone();
-        let screen = select(
-            tokens,
+        let screen = ui::select(
+            window,
+            cx,
             "settings-presenter-screen",
-            160.0,
-            screen_label(prefs.screen).into(),
+            px(160.0),
+            tr!("settings.presenter.open_on"),
             SCREENS
                 .iter()
-                .map(|s| (SharedString::from(screen_label(*s)), *s == prefs.screen))
+                .map(|s| SharedString::from(screen_label(*s)))
                 .collect(),
+            SCREENS.iter().position(|s| *s == prefs.screen),
             move |index, _, cx| {
                 if let Some(screen) = SCREENS.get(index).copied() {
                     pick_screen(&|p| p.screen = screen, cx);

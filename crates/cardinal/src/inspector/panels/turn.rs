@@ -4,8 +4,6 @@ use cardinal_i18n::tr;
 
 use cardinal_core::{layout, Element};
 use gpui::{div, px, AnyElement, Context, ParentElement, Styled};
-use gpui_component::input::NumberInput;
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -26,7 +24,7 @@ impl Workspace {
         let upright = element.rotation == 0.0;
         let tool = |id: &'static str, icon: IconName, tip: &'static str, enabled: bool| {
             ui::icon_button_if(tokens, id, icon, false, enabled)
-                .size(px(26.0))
+                .size(ui::height(ui::Control::IconButton))
                 .tooltip(tip)
         };
         let controls = div()
@@ -35,8 +33,7 @@ impl Workspace {
             .gap(px(SPACE_4))
             .child(
                 div().w(px(96.0)).child(
-                    NumberInput::new(&self.inspector.rotation)
-                        .small()
+                    ui::number_input(&self.inspector.rotation)
                         .suffix("°")
                         .accessibility_label(tr!("inspector.rotation")),
                 ),

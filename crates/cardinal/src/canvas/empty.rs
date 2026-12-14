@@ -70,7 +70,7 @@ impl Workspace {
             .when(arrival, |d| {
                 d.child(
                     ui::plain_button("arrival-back")
-                        .h(px(30.0))
+                        .h(ui::height(ui::Control::Button))
                         .px(px(SPACE_8))
                         .gap(px(SPACE_6))
                         .accessibility_label(tr!("canvas.empty_back"))

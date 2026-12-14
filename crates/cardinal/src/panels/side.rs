@@ -10,12 +10,10 @@ use gpui::{
     SharedString, Styled, Window,
 };
 use gpui_base::Toolbar;
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::{EditorState, InputEvent, TextareaState};
 use gpui_component::resizable::{
     h_resizable, resizable_panel, resize_handle, HandleEdge, ResizablePanelGroup,
 };
-use gpui_component::{Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -267,22 +265,22 @@ impl Workspace {
             .border_l_1()
             .border_color(tokens.hairline)
             .children(panels.into_iter().map(|side| {
-                Button::new(SharedString::from(format!("side-{side:?}")))
-                    .ghost()
-                    .with_size(ui::icon_scale(ui::IconSize::Bar))
-                    .size(px(28.0))
-                    .icon(Icon::new(icon(side)))
-                    .selected(side == shown)
-                    .when(side == shown && paper, |button| {
-                        button.bg(tokens.selected).text_color(tokens.text)
-                    })
-                    .when(side == shown && !paper, |button| {
-                        button.bg(tokens.accent_wash).text_color(tokens.accent_text)
-                    })
-                    .toggled(side == shown)
-                    .tooltip(label(side))
-                    .accessibility_label(label(side))
-                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_side(side, cx)))
+                ui::bar_icon_button(
+                    tokens,
+                    SharedString::from(format!("side-{side:?}")),
+                    icon(side),
+                    side == shown,
+                )
+                .when(side == shown && paper, |button| {
+                    button.bg(tokens.selected).text_color(tokens.text)
+                })
+                .when(side == shown && !paper, |button| {
+                    button.bg(tokens.accent_wash).text_color(tokens.accent_text)
+                })
+                .toggled(side == shown)
+                .tooltip(label(side))
+                .accessibility_label(label(side))
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_side(side, cx)))
             }))
             .when(paper, |rail| {
                 rail.child(div().flex_1()).child(

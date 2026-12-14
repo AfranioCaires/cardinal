@@ -6,10 +6,8 @@ use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::project::{Comment, Project};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Styled, Window};
-use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::input::Textarea;
+use gpui_component::button::Button;
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use crate::panels::comments::when;
@@ -162,7 +160,6 @@ impl Workspace {
                     .child(
                         div()
                             .mt(px(SPACE_2))
-                            .text_size(ui::text_size(ui::TextRole::Control))
                             .line_height(ui::line_height(ui::TextRole::Code))
                             .when(comment.resolved, |d| d.text_color(tokens.text_muted))
                             .child(SharedString::from(comment.text.clone())),
@@ -180,7 +177,7 @@ impl Workspace {
                             .mb(px(SPACE_6))
                             .ml(px(-4.0))
                             .px(px(SPACE_4))
-                            .h(px(22.0))
+                            .h(ui::height(ui::Control::Chip))
                             .accessibility_label(SharedString::from(name.clone()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if let Some(block) = block {
@@ -195,7 +192,6 @@ impl Workspace {
                                     .items_center()
                                     .gap(px(SPACE_6))
                                     .min_w(px(0.0))
-                                    .text_size(ui::text_size(ui::TextRole::Control))
                                     .font_weight(FontWeight::NORMAL)
                                     .child(ui::icon_sized(
                                         icon,
@@ -282,7 +278,6 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(div().truncate().child(SharedString::from(prompt)))
                     .when(replying, |d| {
@@ -295,7 +290,7 @@ impl Workspace {
                         )
                     }),
             )
-            .child(Textarea::new(&self.panes.comment_input).small().h(px(64.0)))
+            .child(ui::textarea(&self.panes.comment_input, ui::Lines::Short))
             .child(
                 div()
                     .flex()
@@ -371,11 +366,7 @@ impl Workspace {
 
 /// A small ghost button of the panel.
 fn small_ghost(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Button {
-    Button::new(id)
-        .ghost()
-        .small()
-        .h(ui::height(ui::Control::Button))
+    ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
         .px(px(SPACE_8))
-        .text_size(ui::text_size(ui::TextRole::Control))
         .label(label)
 }

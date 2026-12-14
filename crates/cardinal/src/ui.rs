@@ -7,20 +7,23 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, px, svg, AnyElement, App, BoxShadow, ElementId, Entity, FontWeight, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, Rgba, Role, ScrollStrategy, SharedString, Styled, Window,
+    div, px, svg, AnyElement, App, AppContext as _, BoxShadow, ElementId, Entity, FontWeight,
+    IntoElement, KeyDownEvent, Length, ParentElement, Pixels, Rgba, Role, ScrollStrategy,
+    SharedString, Styled, Subscription, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::{Input, InputState, NumberInput, Textarea, TextareaState};
+use gpui_component::kbd::Kbd;
 use gpui_component::list::{ListDelegate, ListState};
+use gpui_component::select::{Select, SelectEvent, SelectItem, SelectState};
 use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::IndexPath;
 use gpui_component::{Disableable, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::tokens::SPACE_12;
 pub use crate::theme::tokens::{Component, Control, Elevation, IconSize, TextRole};
+use crate::theme::tokens::{SPACE_12, SPACE_6};
 use crate::theme::{Tokens, MONO_FONT};
 
 // The screens adopt these helpers batch by batch; until then some have no caller.
@@ -138,41 +141,145 @@ pub fn list_keys<D: ListDelegate>(
     }
 }
 
-/// A keyboard shortcut label such as `Ctrl+S`, in the monospace font.
+/// A keyboard shortcut label such as `Ctrl+S`, in the monospace font and without a frame.
 pub fn kbd(tokens: &Tokens, keys: &str) -> impl IntoElement {
-    div()
-        .text_role(TextRole::Chip)
+    Kbd::label(SharedString::from(keys.to_string()))
+        .appearance(false)
+        .font_family(MONO_FONT)
+        .text_size(text_size(TextRole::Chip))
         .text_color(tokens.text_muted)
         .whitespace_nowrap()
-        .child(SharedString::from(keys.to_string()))
 }
 
-/// Visual weight of a button.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// Filled with the primary color; the main action of a dialog.
-    Primary,
-    /// Outlined, for secondary actions.
-    Quiet,
-    /// Outlined in the danger color, for destructive actions.
-    Danger,
-}
-
-fn styled(button: Button, kind: Kind) -> Button {
-    match kind {
-        Kind::Primary => button.primary(),
-        Kind::Quiet => button.outline(),
-        Kind::Danger => button.danger().outline(),
-    }
-    .small()
-    .h(height(Control::Button))
-    .max_w_full()
+/// A framed key cap such as "Enter", as tall as a chip.
+pub fn keycap(tokens: &Tokens, keys: &str) -> Kbd {
+    Kbd::label(SharedString::from(keys.to_string()))
+        .h(height(Control::Chip))
+        .min_w(px(20.0))
+        .px(px(SPACE_6))
+        .rounded(radius(Component::Chip))
+        .bg(tokens.recessed)
+        .border_1()
+        .border_color(tokens.hairline)
+        .font_family(MONO_FONT)
+        .text_size(text_size(TextRole::Chip))
+        .text_color(tokens.text_muted)
 }
 
 /// A single-line text field on `state`, as tall as a button. The Kit sizes its fields in rems (20 px at `small`), so
-/// the height is set here.
+/// the height is set here. Every text field of the app comes from here or from [`textarea`].
 pub fn input(state: &Entity<InputState>) -> Input {
     Input::new(state).small().h(height(Control::Input))
+}
+
+/// The heights of a [`textarea`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Lines {
+    /// The height the Kit gives a text area, which grows with its text.
+    Auto,
+    /// About three lines, for a comment or a note.
+    Short,
+    /// About five lines, for a table of values.
+    Regular,
+    /// About eight lines, for the members of a class.
+    Tall,
+}
+
+/// A multi-line text field on `state`, at one of the fixed heights.
+pub fn textarea(state: &Entity<TextareaState>, lines: Lines) -> Textarea {
+    let area = Textarea::new(state).small();
+    match lines {
+        Lines::Auto => area,
+        Lines::Short => area.h(px(72.0)),
+        Lines::Regular => area.h(px(120.0)),
+        Lines::Tall => area.h(px(160.0)),
+    }
+}
+
+/// A multi-line editor without a frame, for text typed in place over a canvas, a page or a slide, inside a container
+/// that draws the frame.
+pub fn inline_textarea(state: &Entity<TextareaState>) -> Textarea {
+    Textarea::new(state).appearance(false)
+}
+
+/// A numeric field on `state`, as tall as a text field.
+pub fn number_input(state: &Entity<InputState>) -> NumberInput {
+    NumberInput::new(state).small().h(height(Control::Input))
+}
+
+/// The looks a button can have. The set is closed: a screen picks one, and the size, the type and the corners follow
+/// from it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonVariant {
+    /// Filled with the primary color; the main action of a dialog.
+    Primary,
+    /// Outlined, for secondary actions.
+    Secondary,
+    /// Outlined in the danger color, for destructive actions.
+    Danger,
+    /// No frame until hovered, for actions inside a bar or a panel.
+    Ghost,
+    /// A square ghost button that holds one icon.
+    Icon,
+    /// A ghost button that grows with its content and takes its look from the caller, for cards, rows and chips.
+    Surface,
+}
+
+/// The sizes a button can have.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonSize {
+    Default,
+    /// For the status bar, where a button is a line of text.
+    Small,
+}
+
+/// The side of a [`ButtonVariant::Icon`] button at [`ButtonSize::Small`].
+const ICON_BUTTON_SMALL: f32 = 24.0;
+
+/// The one place a button is made: every button of the app comes from here or from a helper that calls it. Callers
+/// add the content, the color and the layout, never a height, a text size or a corner radius.
+pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSize) -> Button {
+    let button = Button::new(id);
+    let button = match variant {
+        ButtonVariant::Primary => button.primary(),
+        ButtonVariant::Secondary => button.outline(),
+        ButtonVariant::Danger => button.danger().outline(),
+        ButtonVariant::Ghost | ButtonVariant::Icon | ButtonVariant::Surface => button.ghost(),
+    };
+    match (variant, size) {
+        (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
+        (ButtonVariant::Icon, ButtonSize::Default) => button
+            .with_size(icon_scale(ICON_DENSE))
+            .size(height(Control::IconButton))
+            .flex_none(),
+        (ButtonVariant::Icon, ButtonSize::Small) => {
+            button.xsmall().size(px(ICON_BUTTON_SMALL)).flex_none()
+        }
+        (_, ButtonSize::Default) => button
+            .small()
+            .h(height(Control::Button))
+            .text_size(text_size(TextRole::Control))
+            .max_w_full(),
+        (_, ButtonSize::Small) => button.xsmall().compact(),
+    }
+}
+
+/// Visual weight of a text button.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Primary,
+    Quiet,
+    Danger,
+}
+
+impl Kind {
+    fn variant(self) -> ButtonVariant {
+        match self {
+            Kind::Primary => ButtonVariant::Primary,
+            Kind::Quiet => ButtonVariant::Secondary,
+            Kind::Danger => ButtonVariant::Danger,
+        }
+    }
 }
 
 /// A text button. The caller attaches `on_click` to the returned button.
@@ -182,7 +289,7 @@ pub fn button(
     label: impl Into<SharedString>,
     kind: Kind,
 ) -> Button {
-    styled(Button::new(id).label(label), kind)
+    control(id, kind.variant(), ButtonSize::Default).label(label)
 }
 
 /// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
@@ -203,7 +310,7 @@ pub fn button_with(
     kind: Kind,
     content: impl FnOnce(Button) -> Button,
 ) -> Button {
-    content(styled(Button::new(id), kind))
+    content(control(id, kind.variant(), ButtonSize::Default))
 }
 
 /// A square icon button, pressed when `active` (for toggled tools and panels). Callers add a
@@ -235,15 +342,16 @@ pub fn icon_button_if(
     active: bool,
     enabled: bool,
 ) -> Button {
-    Button::new(id)
-        .ghost()
-        .with_size(icon_scale(IconSize::Panel))
+    control(id, ButtonVariant::Icon, ButtonSize::Default)
         .icon(Icon::new(name))
-        .size(height(Control::IconButton))
-        .flex_none()
         .selected(active)
         .toggled(active)
         .disabled(!enabled)
+}
+
+/// A small icon button for a corner of a panel or a card, such as a close button.
+pub fn small_icon_button(id: impl Into<ElementId>, name: IconName) -> Button {
+    control(id, ButtonVariant::Icon, ButtonSize::Small).icon(Icon::new(name))
 }
 
 /// A ghost button for a floating bar whose face the caller adds as children. `name` is both its tooltip and what a
@@ -255,10 +363,7 @@ pub fn face_button(
     active: bool,
 ) -> Button {
     let name = name.into();
-    Button::new(id)
-        .ghost()
-        .small()
-        .h(height(Control::Button))
+    control(id, ButtonVariant::Ghost, ButtonSize::Default)
         .flex_none()
         .selected(active)
         .toggled(active)
@@ -270,7 +375,7 @@ pub fn face_button(
 /// styles; for rows, chips and cells that must be reached with Tab and pressed with Enter or Space. Without a label
 /// or `accessibility_label`, a screen reader reads its text content.
 pub fn plain_button(id: impl Into<ElementId>) -> Button {
-    Button::new(id).ghost().small().h_auto().flex_none()
+    control(id, ButtonVariant::Surface, ButtonSize::Default)
 }
 
 /// A text button sized for a dialog's footer.
@@ -280,9 +385,7 @@ pub fn dialog_button(
     label: impl Into<SharedString>,
     kind: Kind,
 ) -> Button {
-    button(tokens, id, label, kind)
-        .h(height(Control::Button))
-        .px(px(SPACE_12))
+    button(tokens, id, label, kind).px(px(SPACE_12))
 }
 
 /// A small heading that separates groups of fields in a panel.
@@ -328,10 +431,8 @@ pub fn toggle(
     let id = id.into();
     let label = SharedString::from(label.to_string());
     let on_row = Rc::new(handler);
-    Button::new(id.clone())
-        .ghost()
+    control(id.clone(), ButtonVariant::Ghost, ButtonSize::Default)
         .w_full()
-        .h(height(Control::Button))
         .px(px(0.0))
         .disabled(!enabled)
         .role(Role::Switch)
@@ -388,6 +489,107 @@ pub fn segmented(
                 tab
             }
         }))
+        .into_any_element()
+}
+
+/// One option of a [`select`]: its position in the list and what it shows.
+#[derive(Clone)]
+struct Choice {
+    index: usize,
+    label: SharedString,
+}
+
+impl SelectItem for Choice {
+    type Value = usize;
+
+    fn title(&self) -> SharedString {
+        self.label.clone()
+    }
+
+    fn value(&self) -> &usize {
+        &self.index
+    }
+}
+
+type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The Kit select behind a [`select`], kept across frames.
+struct Picker {
+    select: Entity<SelectState<Vec<Choice>>>,
+    on_pick: PickFn,
+    labels: Vec<SharedString>,
+    chosen: Option<usize>,
+    _confirm: Subscription,
+}
+
+fn choices(labels: &[SharedString]) -> Vec<Choice> {
+    labels
+        .iter()
+        .enumerate()
+        .map(|(index, label)| Choice {
+            index,
+            label: label.clone(),
+        })
+        .collect()
+}
+
+/// A closed list of values, as the Kit's select: a field showing option `chosen` of `labels` that opens a menu of all
+/// of them. `id` names the control across frames; `on_pick` gets the index of the option the user confirms.
+pub fn select(
+    window: &mut Window,
+    cx: &mut App,
+    id: &'static str,
+    width: impl Into<Length> + Copy,
+    name: impl Into<SharedString>,
+    labels: Vec<SharedString>,
+    chosen: Option<usize>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let on_pick: PickFn = Rc::new(on_pick);
+    let picker = window.use_keyed_state(id, cx, |window, cx| {
+        let select =
+            cx.new(|cx| SelectState::new(choices(&labels), chosen.map(IndexPath::new), window, cx));
+        let confirm = cx.subscribe_in(
+            &select,
+            window,
+            |this: &mut Picker, _, event: &SelectEvent<Vec<Choice>>, window, cx| {
+                let SelectEvent::Confirm(Some(index)) = event else {
+                    return;
+                };
+                let on_pick = this.on_pick.clone();
+                on_pick(*index, window, cx);
+            },
+        );
+        Picker {
+            select,
+            on_pick: on_pick.clone(),
+            labels: labels.clone(),
+            chosen,
+            _confirm: confirm,
+        }
+    });
+    picker.update(cx, |picker, cx| {
+        picker.on_pick = on_pick;
+        if picker.labels != labels {
+            picker.labels = labels.clone();
+            picker.select.update(cx, |select, cx| {
+                select.set_items(choices(&labels), window, cx)
+            });
+        }
+        if picker.chosen != chosen {
+            picker.chosen = chosen;
+            picker.select.update(cx, |select, cx| {
+                select.set_selected_index(chosen.map(IndexPath::new), window, cx)
+            });
+        }
+    });
+    let state = picker.read(cx).select.clone();
+    Select::new(&state)
+        .id(id)
+        .small()
+        .w(width)
+        .menu_width(width)
+        .accessibility_label(name)
         .into_any_element()
 }
 
@@ -560,7 +762,6 @@ mod tests {
         }
     }
 
-    use gpui::AppContext as _;
     use gpui_component::list::{List, ListItem};
     use std::cell::RefCell;
 

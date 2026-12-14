@@ -181,7 +181,7 @@ impl Workspace {
             let on = k == current;
             ui::plain_button(SharedString::from(format!("bpmn-task-{}", k.name())))
                 .px(px(SPACE_6))
-                .h(px(22.0))
+                .h(ui::height(ui::Control::Chip))
                 .flex()
                 .items_center()
                 .rounded(ui::radius(ui::Component::Chip))

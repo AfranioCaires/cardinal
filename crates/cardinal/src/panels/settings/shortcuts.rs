@@ -1,14 +1,13 @@
 use crate::theme::tokens::{SPACE_12, SPACE_20, SPACE_24, SPACE_4, SPACE_6};
 use cardinal_core::text::fold;
 use cardinal_i18n::tr;
-use gpui::{
-    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
-};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, Styled};
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
 use crate::shell::start::parts::{empty, Illustration};
-use crate::theme::{Tokens, MONO_FONT};
+use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
@@ -68,72 +67,52 @@ fn listed(query: &str) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
         .collect()
 }
 
-fn key_cap(tokens: &Tokens, key: &str) -> impl IntoElement {
-    div()
-        .min_w(px(20.0))
-        .h(ui::height(ui::Control::Chip))
-        .px(px(SPACE_6))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(ui::radius(ui::Component::Chip))
-        .bg(tokens.recessed)
-        .border_1()
-        .border_color(tokens.hairline)
-        .font_family(MONO_FONT)
-        .text_size(ui::text_size(ui::TextRole::Chip))
-        .text_color(tokens.text_muted)
-        .child(SharedString::from(key.to_string()))
-}
-
 impl Workspace {
     /// The read-only list of shortcuts, with a search box above and a note below.
     pub(super) fn settings_shortcuts(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let query = self.panes.shortcut_search.read(cx).value().to_string();
         let shown = listed(&query);
-        let rows: Vec<AnyElement> = if shown.is_empty() {
-            vec![empty(
-                tokens,
-                Illustration::NoResult,
-                tr!("settings.keys.none", query = query.trim()),
-                None,
-            )]
-        } else {
-            shown
-                .into_iter()
-                .map(|(area, entries)| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .pt(px(SPACE_20))
-                                .pb(px(SPACE_4))
-                                .text_size(ui::text_size(ui::TextRole::Body))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(area),
-                        )
-                        .children(entries.into_iter().map(|(label, keys)| {
-                            div()
-                                .h(px(34.0))
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .border_t_1()
-                                .border_color(tokens.hairline)
-                                .text_size(ui::text_size(ui::TextRole::Body))
-                                .child(label)
-                                .child(
-                                    div()
-                                        .flex()
-                                        .gap(px(SPACE_4))
-                                        .children(keys.split(' ').map(|key| key_cap(tokens, key))),
-                                )
-                        }))
-                        .into_any_element()
-                })
-                .collect()
-        };
+        let rows: Vec<AnyElement> =
+            if shown.is_empty() {
+                vec![empty(
+                    tokens,
+                    Illustration::NoResult,
+                    tr!("settings.keys.none", query = query.trim()),
+                    None,
+                )]
+            } else {
+                shown
+                    .into_iter()
+                    .map(|(area, entries)| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .pt(px(SPACE_20))
+                                    .pb(px(SPACE_4))
+                                    .text_size(ui::text_size(ui::TextRole::Body))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(area),
+                            )
+                            .children(entries.into_iter().map(|(label, keys)| {
+                                div()
+                                    .h(px(34.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .border_t_1()
+                                    .border_color(tokens.hairline)
+                                    .text_size(ui::text_size(ui::TextRole::Body))
+                                    .child(label)
+                                    .child(div().flex().gap(px(SPACE_4)).children(
+                                        keys.split(' ').map(|key| ui::keycap(tokens, key)),
+                                    ))
+                            }))
+                            .into_any_element()
+                    })
+                    .collect()
+            };
         div()
             .flex_1()
             .min_h(px(0.0))
@@ -155,7 +134,7 @@ impl Workspace {
                     .id("settings-shortcuts")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .px(px(SPACE_24))
                     .pb(px(SPACE_12))
                     .children(rows),

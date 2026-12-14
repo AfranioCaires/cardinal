@@ -104,7 +104,7 @@ impl Workspace {
         let current = language();
         ui::plain_button(id)
             .ml(px(-8.0))
-            .h(px(30.0))
+            .h(ui::height(ui::Control::Button))
             .px(px(SPACE_8))
             .gap(px(SPACE_8))
             .accessibility_label(tr!("settings.language"))
@@ -305,7 +305,7 @@ impl Workspace {
         let vision = self.settings.accessibility.color_vision;
         let open = self.onboarding_setup.a11y_open;
         let disclosure = ui::plain_button("onboarding-accessibility")
-            .h(px(30.0))
+            .h(ui::height(ui::Control::Button))
             .px(px(SPACE_4))
             .gap(px(SPACE_6))
             .accessibility_label(tr!("onboarding.look.accessibility"))
@@ -564,7 +564,7 @@ impl Workspace {
                 let on = kind == chosen;
                 ui::plain_button(SharedString::from(format!("onboarding-kind-{kind:?}")))
                     .w_full()
-                    .h(px(30.0))
+                    .h(ui::height(ui::Control::Button))
                     .px(px(SPACE_10))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .flex()

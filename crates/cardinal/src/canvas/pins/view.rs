@@ -15,8 +15,6 @@ use gpui::{
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::hover_card::HoverCard;
-use gpui_component::input::Textarea;
-use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 use std::time::Duration;
 
@@ -309,11 +307,7 @@ impl Workspace {
                     ui::input(&self.panes.author_input).aria_label(tr!("side.author_placeholder")),
                 )
             })
-            .child(
-                Textarea::new(&self.panes.pin_input)
-                    .small()
-                    .aria_label(send),
-            )
+            .child(ui::textarea(&self.panes.pin_input, ui::Lines::Auto).aria_label(send))
             .child(
                 div()
                     .flex()

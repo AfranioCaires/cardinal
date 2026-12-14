@@ -12,9 +12,7 @@ use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled, Window,
 };
-use gpui_component::input::Textarea;
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Sizable;
 use web_time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -244,7 +242,7 @@ impl Workspace {
                         )
                     }),
             )
-            .child(Textarea::new(&self.panes.comment_input).small().h(px(72.0)))
+            .child(ui::textarea(&self.panes.comment_input, ui::Lines::Short))
             .child(
                 div()
                     .flex()

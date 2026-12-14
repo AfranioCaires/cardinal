@@ -4,6 +4,7 @@ use gpui::{
     div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, Role, SharedString,
     Styled, Window,
 };
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{ActiveTheme as _, Selectable as _};
 use gpui_kit_assets::IconName;
 
@@ -149,6 +150,7 @@ impl Workspace {
     pub(crate) fn settings_body(
         &self,
         tokens: &Tokens,
+        window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let ws = cx.entity().downgrade();
@@ -202,8 +204,8 @@ impl Workspace {
             Page::Appearance => self.settings_appearance(tokens, &run, cx),
             Page::Accessibility => self.settings_accessibility(tokens, cx),
             Page::Editing => self.settings_editing(tokens, &run, cx),
-            Page::Presentations => self.settings_presentations(tokens, cx),
-            Page::Files => self.settings_files(tokens, cx),
+            Page::Presentations => self.settings_presentations(tokens, window, cx),
+            Page::Files => self.settings_files(tokens, window, cx),
             Page::Export => self.settings_export(tokens, cx),
             Page::Shortcuts => self.settings_shortcuts(tokens, cx),
             Page::Language => self.settings_language(tokens, cx),
@@ -280,7 +282,7 @@ impl Workspace {
                                     .flex()
                                     .items_center()
                                     .gap(px(SPACE_8))
-                                    .child(settings_key(tokens, tr!("settings.close_key")))
+                                    .child(ui::keycap(tokens, tr!("settings.close_key")))
                                     .child(
                                         ui::icon_button(
                                             tokens,
@@ -311,7 +313,7 @@ impl Workspace {
                             .id("settings-body")
                             .flex_1()
                             .min_h(px(0.0))
-                            .overflow_y_scroll()
+                            .overflow_y_scrollbar()
                             .px(px(SPACE_24))
                             .pb(px(SPACE_16))
                             .child(body)
@@ -319,23 +321,6 @@ impl Workspace {
                     }),
             )
     }
-}
-
-/// The small key cap that names the key closing the dialog.
-fn settings_key(tokens: &Tokens, key: &'static str) -> impl IntoElement {
-    div()
-        .h(ui::height(ui::Control::Chip))
-        .px(px(SPACE_6))
-        .flex()
-        .items_center()
-        .rounded(ui::radius(ui::Component::Chip))
-        .bg(tokens.recessed)
-        .border_1()
-        .border_color(tokens.hairline)
-        .font_family(crate::theme::MONO_FONT)
-        .text_size(ui::text_size(ui::TextRole::Chip))
-        .text_color(tokens.text_muted)
-        .child(key)
 }
 
 #[cfg(test)]

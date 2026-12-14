@@ -35,7 +35,7 @@ impl Workspace {
                 .into_any_element(),
             div()
                 .font_family(MONO_FONT)
-                .child(Textarea::new(&self.panes.fd_input).small().h(px(110.0)))
+                .child(ui::textarea(&self.panes.fd_input, ui::Lines::Regular))
                 .into_any_element(),
             buttons.into_any_element(),
         ];

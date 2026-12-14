@@ -11,7 +11,6 @@ use gpui::{
     div, img, prelude::*, px, AnyElement, Context, FontWeight, ObjectFit, SharedString, Styled,
     Task, Window,
 };
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::checkbox::Checkbox;
 use gpui_component::spinner::Spinner;
 use gpui_component::{Icon, Sizable};
@@ -503,7 +502,6 @@ impl Workspace {
                 .w(px(72.0))
                 .flex_none()
                 .pt(px(SPACE_6))
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(text)
         };
@@ -607,21 +605,13 @@ impl Workspace {
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
         let small = |id: &'static str, label: &'static str| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .h(ui::height(ui::Control::Button))
+            ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
                 .px(px(SPACE_8))
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .label(label)
         };
         let outline = |id: &'static str, icon: IconName, label: &'static str| {
-            Button::new(id)
-                .outline()
-                .small()
-                .h(ui::height(ui::Control::Button))
+            ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
                 .px(px(SPACE_8))
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .icon(Icon::new(icon))
                 .label(label)
         };
@@ -652,16 +642,14 @@ impl Workspace {
                             .gap(px(SPACE_6))
                             .mt(px(SPACE_10))
                             .child(
-                                Button::new("paper-pdf-retry")
-                                    .outline()
-                                    .small()
-                                    .h(ui::height(ui::Control::Button))
-                                    .px(px(SPACE_8))
-                                    .text_size(ui::text_size(ui::TextRole::Control))
-                                    .label(tr!("paper.pdf.retry"))
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.retry_paper_pdf(cx)),
-                                    ),
+                                ui::control(
+                                    "paper-pdf-retry",
+                                    ui::ButtonVariant::Secondary,
+                                    ui::ButtonSize::Default,
+                                )
+                                .px(px(SPACE_8))
+                                .label(tr!("paper.pdf.retry"))
+                                .on_click(cx.listener(|this, _, _, cx| this.retry_paper_pdf(cx))),
                             )
                             .into_any_element(),
                     ),
@@ -710,11 +698,7 @@ impl Workspace {
                 }
             };
         let end = if closable {
-            Button::new("paper-pdf-close")
-                .ghost()
-                .small()
-                .size(px(24.0))
-                .icon(Icon::new(IconName::X))
+            ui::small_icon_button("paper-pdf-close", IconName::X)
                 .accessibility_label(tr!("paper.pdf.close"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.paper.pdf = None;
@@ -746,7 +730,6 @@ impl Workspace {
                 .flex()
                 .items_start()
                 .gap(px(SPACE_10))
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .child(div().mt(px(SPACE_2)).flex_none().child(icon))
                 .child(
                     div()
@@ -762,7 +745,6 @@ impl Workspace {
                         .child(
                             div()
                                 .mt(px(SPACE_2))
-                                .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(detail)),
                         )

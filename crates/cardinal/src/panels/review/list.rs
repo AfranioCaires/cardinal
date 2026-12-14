@@ -168,7 +168,7 @@ impl Workspace {
                     ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
                         .disabled(!opt.enabled)
                         .ml(px(SPACE_24))
-                        .min_h(px(26.0))
+                        .min_h(ui::height(ui::Control::Button))
                         .px(px(SPACE_6))
                         .rounded(ui::radius(ui::Component::Chip))
                         .flex()
