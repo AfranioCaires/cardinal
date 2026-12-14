@@ -120,6 +120,10 @@ fn main() {
                     .into(),
                 render::CODE_FONT_DATA.into(),
             ];
+            let fonts = fonts
+                .into_iter()
+                .chain(cardinal_paper::PAGE_ONLY_FONTS.map(std::borrow::Cow::Borrowed))
+                .collect();
             if let Err(error) = cx.text_system().add_fonts(fonts) {
                 eprintln!("Cardinal: {error}");
             }
@@ -164,6 +168,10 @@ fn main() {
                     .into(),
                 render::HAND_FONT_DATA.into(),
             ];
+            let fonts = fonts
+                .into_iter()
+                .chain(cardinal_paper::PAGE_ONLY_FONTS.map(std::borrow::Cow::Borrowed))
+                .collect();
             if let Err(error) = cx.text_system().add_fonts(fonts) {
                 web_sys::console::error_1(&format!("Cardinal: fontes: {error}").into());
             }

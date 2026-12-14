@@ -11,7 +11,8 @@ use typst::introspection::{Location, Tag};
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::model::HeadingElem;
 use typst::syntax::{LinkedNode, Source, Span, SyntaxKind};
-use typst::text::TextItem;
+use typst::text::{FontStyle, TextItem};
+use typst::visualize::Paint;
 
 use crate::markup::{Literal, Mapped, SourceMap};
 
@@ -39,6 +40,36 @@ pub struct TextLine {
     pub bottom: f32,
     /// Where the caret can stand, left to right: a byte offset of the target's text and the x of the caret there.
     stops: Vec<(usize, f32)>,
+    /// How the line's glyphs are drawn, from each byte offset where that changes.
+    inks: Vec<(usize, Ink)>,
+}
+
+/// How a stretch of laid-out text is drawn: its font, size and color. An edit of the line is drawn with it before
+/// Typst lays the line out again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ink {
+    /// The font's typographic family, such as `Source Serif 4`.
+    pub family: String,
+    /// The font's weight, 100 to 900.
+    pub weight: u16,
+    pub italic: bool,
+    /// The font size, in points.
+    pub size: f32,
+    /// Red, green, blue and alpha.
+    pub color: [u8; 4],
+}
+
+/// An edit of one line of text drawn ahead of Typst: the line as Typst laid it out, the x where the edit starts, the
+/// x where the rest of the line started before the edit and where it starts now, all in points, and the text put in
+/// at the start, drawn with `ink`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineEdit {
+    pub line: TextLine,
+    pub from_x: f32,
+    pub old_rest_x: f32,
+    pub new_rest_x: f32,
+    pub inserted: String,
+    pub ink: Ink,
 }
 
 impl TextLine {
@@ -79,6 +110,16 @@ impl TextLine {
             .filter(|(at, _)| *at < offset)
             .max_by_key(|(at, _)| *at)
             .map_or(self.left(), |(_, x)| *x)
+    }
+
+    /// How the character before byte `offset` is drawn, or the line's first one at its start.
+    pub fn ink_at(&self, offset: usize) -> Option<&Ink> {
+        self.inks
+            .iter()
+            .rev()
+            .find(|(start, _)| *start < offset)
+            .or_else(|| self.inks.first())
+            .map(|(_, ink)| ink)
     }
 
     /// The caret offset nearest to `x`.
@@ -198,6 +239,113 @@ impl TextMap {
                     .min_by(|(_, a), (_, b)| (a.dx(x) + a.dy(y)).total_cmp(&(b.dx(x) + b.dy(y))))
             })
             .map(|(index, _)| index)
+    }
+
+    /// The map after the text of `target` changed from `before` to `after` in one place within one laid-out line,
+    /// as typing or deleting there does, with that line's edit to draw. The changed text is measured by `measure`,
+    /// which gives the x of each of its character boundaries from its start, drawn with the ink there. The rest of
+    /// the line moves along by the change in width and may run past the margin; later lines of the text only shift
+    /// their offsets. `None` when nothing changed, the change spans lines or breaks one, or the text is not laid out.
+    pub fn edited(
+        &self,
+        target: Target,
+        before: &str,
+        after: &str,
+        measure: impl FnOnce(&str, &Ink) -> Vec<(usize, f32)>,
+    ) -> Option<(TextMap, LineEdit)> {
+        let prefix = before
+            .char_indices()
+            .zip(after.chars())
+            .find(|((_, old), new)| old != new)
+            .map_or(before.len().min(after.len()), |((at, _), _)| at);
+        let longest = before.len().min(after.len()) - prefix;
+        let suffix = before
+            .chars()
+            .rev()
+            .zip(after.chars().rev())
+            .take_while(|(old, new)| old == new)
+            .scan(0, |length, (c, _)| {
+                *length += c.len_utf8();
+                Some(*length)
+            })
+            .take_while(|length| *length <= longest)
+            .last()
+            .unwrap_or(0);
+        let old_end = before.len() - suffix;
+        let inserted = after.get(prefix..after.len() - suffix)?;
+        if (old_end == prefix && inserted.is_empty()) || inserted.contains('\n') {
+            return None;
+        }
+        let lines = self.lines_of(target);
+        let at = lines.iter().copied().rfind(|index| {
+            self.lines
+                .get(*index)
+                .is_some_and(|line| line.start() <= prefix && old_end <= line.end())
+        })?;
+        let line = self.lines.get(at)?.clone();
+        let ink = line.ink_at(prefix)?.clone();
+        let measured = measure(inserted, &ink);
+        let from_x = line.x_of(prefix);
+        let old_rest_x = line.x_of(old_end);
+        let new_rest_x = from_x + measured.last().map_or(0.0, |(_, x)| *x);
+        let dx = new_rest_x - old_rest_x;
+        let delta = after.len() as isize - before.len() as isize;
+        let mut stops: Vec<(usize, f32)> = line
+            .stops
+            .iter()
+            .copied()
+            .filter(|(offset, _)| *offset < prefix)
+            .collect();
+        stops.extend(
+            measured
+                .iter()
+                .map(|(offset, x)| (prefix + offset, from_x + x)),
+        );
+        for (offset, x) in line.stops.iter().filter(|(offset, _)| *offset >= old_end) {
+            let Some(moved) = offset.checked_add_signed(delta) else {
+                continue;
+            };
+            if stops.last().is_none_or(|(last, _)| moved > *last) {
+                stops.push((moved, x + dx));
+            }
+        }
+        let inks = line
+            .inks
+            .iter()
+            .filter_map(|(start, ink)| {
+                let start = match *start {
+                    start if start <= prefix => start,
+                    start if start >= old_end => start.checked_add_signed(delta)?,
+                    _ => return None,
+                };
+                Some((start, ink.clone()))
+            })
+            .collect();
+        let mut map = self.clone();
+        if let Some(edited) = map.lines.get_mut(at) {
+            edited.stops = stops;
+            edited.inks = inks;
+        }
+        for index in lines.iter().filter(|index| **index > at) {
+            let Some(later) = map.lines.get_mut(*index) else {
+                continue;
+            };
+            for (offset, _) in &mut later.stops {
+                *offset = offset.checked_add_signed(delta).unwrap_or(*offset);
+            }
+            for (start, _) in &mut later.inks {
+                *start = start.checked_add_signed(delta).unwrap_or(*start);
+            }
+        }
+        let edit = LineEdit {
+            line,
+            from_x,
+            old_rest_x,
+            new_rest_x,
+            inserted: inserted.to_string(),
+            ink,
+        };
+        Some((map, edit))
     }
 
     /// The indexes of the lines of `target`, in order. A table header repeated on later pages counts once.
@@ -385,6 +533,7 @@ struct Cluster<'t> {
     baseline: f32,
     top: f32,
     bottom: f32,
+    ink: &'t Ink,
 }
 
 impl<'a> Walker<'a> {
@@ -414,6 +563,22 @@ impl<'a> Walker<'a> {
     }
 
     fn text(&mut self, text: &TextItem, origin: Point, transform: Transform) {
+        let info = text.font.font().info();
+        let color = match &text.fill {
+            Paint::Solid(color) => {
+                let rgb = color.to_rgb();
+                [rgb.red, rgb.green, rgb.blue, rgb.alpha]
+                    .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+            }
+            _ => [0, 0, 0, 255],
+        };
+        let ink = Ink {
+            family: info.family.clone(),
+            weight: info.variant.weight.to_number(),
+            italic: info.variant.style != FontStyle::Normal,
+            size: pt(text.size),
+            color,
+        };
         let metrics = text.font.metrics();
         let ascent = metrics.ascender.at(text.size);
         let descent = metrics.descender.at(text.size);
@@ -464,6 +629,7 @@ impl<'a> Walker<'a> {
                 baseline: pt(baseline.y),
                 top: pt(top_left.y),
                 bottom: pt(bottom_right.y),
+                ink: &ink,
             });
         }
     }
@@ -486,11 +652,15 @@ impl<'a> Walker<'a> {
                 top: cluster.top,
                 bottom: cluster.bottom,
                 stops: Vec::new(),
+                inks: Vec::new(),
             });
         }
         let Some(line) = self.lines.last_mut() else {
             return;
         };
+        if line.inks.last().is_none_or(|(_, ink)| ink != cluster.ink) {
+            line.inks.push((cluster.range.start, cluster.ink.clone()));
+        }
         line.top = line.top.min(cluster.top);
         line.bottom = line.bottom.max(cluster.bottom);
         if let Some(whole) = cluster.whole {

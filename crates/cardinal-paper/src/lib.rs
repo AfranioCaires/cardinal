@@ -19,7 +19,7 @@ mod template;
 
 pub use aesthetic::{Aesthetic, Look};
 pub use docx::to_docx;
-pub use hit::{PageRect, TextLine, TextMap};
+pub use hit::{Ink, LineEdit, PageRect, TextLine, TextMap};
 pub use html::to_html;
 pub use links::{
     broken_links, destination_of, link_targets, links_of, BrokenLink, Destination, DocumentTarget,
@@ -80,18 +80,27 @@ pub fn sections(paper: &cardinal_core::paper::Paper, marks: &[BlockMark]) -> Vec
         .collect()
 }
 
+const GEIST_LIGHT: &[u8] = include_bytes!("../fonts/Geist-Light.ttf");
+const SERIF: &[u8] = include_bytes!("../fonts/SourceSerif4-Regular.ttf");
+const SERIF_ITALIC: &[u8] = include_bytes!("../fonts/SourceSerif4-It.ttf");
+const SERIF_SEMIBOLD: &[u8] = include_bytes!("../fonts/SourceSerif4-Semibold.ttf");
+
+/// The fonts documents use that the app's interface does not ship, for drawing typed text in the page's own font
+/// before Typst lays it out.
+pub const PAGE_ONLY_FONTS: [&[u8]; 4] = [GEIST_LIGHT, SERIF, SERIF_ITALIC, SERIF_SEMIBOLD];
+
 /// The fonts every document can use, by the family names the aesthetics give.
 const FONTS: &[&[u8]] = &[
     include_bytes!("../../cardinal/assets/fonts/Inter-Regular.ttf"),
     include_bytes!("../../cardinal/assets/fonts/Inter-Medium.ttf"),
     include_bytes!("../../cardinal/assets/fonts/Inter-SemiBold.ttf"),
-    include_bytes!("../fonts/Geist-Light.ttf"),
+    GEIST_LIGHT,
     include_bytes!("../fonts/Geist-Regular.ttf"),
     include_bytes!("../fonts/Geist-SemiBold.ttf"),
     include_bytes!("../fonts/FragmentMono-Regular.ttf"),
-    include_bytes!("../fonts/SourceSerif4-Regular.ttf"),
-    include_bytes!("../fonts/SourceSerif4-It.ttf"),
-    include_bytes!("../fonts/SourceSerif4-Semibold.ttf"),
+    SERIF,
+    SERIF_ITALIC,
+    SERIF_SEMIBOLD,
 ];
 
 #[derive(Debug, thiserror::Error)]

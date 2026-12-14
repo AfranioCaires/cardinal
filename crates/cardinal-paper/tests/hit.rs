@@ -348,3 +348,55 @@ fn a_session_lays_out_an_edit_like_a_fresh_compile() {
     assert_eq!(incremental.text(), fresh.text());
     assert_eq!(incremental.text_map(), fresh.text_map());
 }
+
+/// Widths of a monospaced font of 5 points, for edits drawn ahead of Typst.
+fn five_points(text: &str, _: &cardinal_paper::Ink) -> Vec<(usize, f32)> {
+    let mut stops = vec![(0, 0.0)];
+    for (i, (at, c)) in text.char_indices().enumerate() {
+        stops.push((at + c.len_utf8(), (i + 1) as f32 * 5.0));
+    }
+    stops
+}
+
+#[test]
+fn typing_mid_line_moves_the_rest_of_the_line_by_the_typed_width() {
+    let before = "Alpha beta gamma";
+    let paper = paper(vec![BlockKind::paragraph(before)]);
+    let (_, map) = lay_out(&paper, "especime");
+    let target = Target::Block(id(&paper, 0));
+    let after = "Alpha XYbeta gamma";
+    let (edited, edit) = map.edited(target, before, after, five_points).unwrap();
+    let old = |offset| map.caret(&Position::new(target, offset)).unwrap();
+    let new = |offset| edited.caret(&Position::new(target, offset)).unwrap();
+    assert_eq!(edit.inserted, "XY");
+    assert_eq!(edit.from_x, old(6).x);
+    assert!((new(8).x - old(6).x - 10.0).abs() < 0.01);
+    assert!((new(after.len()).x - old(before.len()).x - 10.0).abs() < 0.01);
+    assert_eq!(new(3).x, old(3).x);
+    assert!(edit.ink.size > 0.0 && !edit.ink.family.is_empty());
+}
+
+#[test]
+fn deleting_mid_line_pulls_the_rest_of_the_line_back() {
+    let before = "Alpha beta gamma";
+    let paper = paper(vec![BlockKind::paragraph(before)]);
+    let (_, map) = lay_out(&paper, "especime");
+    let target = Target::Block(id(&paper, 0));
+    let after = "Alpha gamma";
+    let (edited, edit) = map.edited(target, before, after, five_points).unwrap();
+    let old = |offset| map.caret(&Position::new(target, offset)).unwrap();
+    let new = |offset| edited.caret(&Position::new(target, offset)).unwrap();
+    assert!(edit.inserted.is_empty());
+    assert_eq!(new(6).x, old(6).x);
+    let removed = old(11).x - old(6).x;
+    assert!((new(after.len()).x - (old(before.len()).x - removed)).abs() < 0.01);
+}
+
+#[test]
+fn an_unchanged_text_has_no_edit_to_draw() {
+    let text = "Alpha beta";
+    let paper = paper(vec![BlockKind::paragraph(text)]);
+    let (_, map) = lay_out(&paper, "especime");
+    let target = Target::Block(id(&paper, 0));
+    assert!(map.edited(target, text, text, five_points).is_none());
+}
