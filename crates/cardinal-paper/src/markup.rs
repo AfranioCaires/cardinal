@@ -6,7 +6,8 @@
 use std::fmt::Write as _;
 
 use cardinal_core::model::{Picture, RichText, Span};
-use cardinal_core::paper::{linked, Align, Block, BlockKind, Cover, Linked, Paper};
+use cardinal_core::paper::selection::Target;
+use cardinal_core::paper::{linked, Align, Block, BlockId, BlockKind, Cover, Linked, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
@@ -23,11 +24,76 @@ const FIGURE_LABEL: &str = "fig-";
 /// The height in points a removed diagram keeps, so that the editor can draw its card there.
 const REMOVED_DIAGRAM_HEIGHT: u32 = 150;
 
+/// What an empty text block or table cell holds, so that it still lays out a line the caret can stand on. A no-break
+/// space at the end of a line keeps its glyph with no width; Typst drops a zero-width space's glyph altogether.
+const EMPTY: &str = "\u{a0}";
+
 /// Typst source plus the files it reads (images and diagrams), by path.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Markup {
     pub source: String,
     pub files: Vec<(String, Vec<u8>)>,
+    /// Where the paper's text sits in `source`.
+    pub map: SourceMap,
+}
+
+/// Where each run of a paper's text sits in the Typst source, so that the laid-out glyphs can be traced back to the
+/// text they came from (see [`crate::TextMap`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SourceMap {
+    /// By `source`, ascending.
+    literals: Vec<Literal>,
+    /// The headings, whose text tables of contents and running headers show again. Sorted.
+    headings: Vec<BlockId>,
+}
+
+impl SourceMap {
+    /// The literal whose syntax node starts at byte `source` of the Typst source.
+    pub(crate) fn at(&self, source: usize) -> Option<&Literal> {
+        let index = self
+            .literals
+            .binary_search_by_key(&source, |literal| literal.source)
+            .ok()?;
+        self.literals.get(index)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.literals.is_empty()
+    }
+
+    pub(crate) fn is_heading(&self, block: BlockId) -> bool {
+        self.headings.binary_search(&block).is_ok()
+    }
+}
+
+/// A literal of the Typst source that holds text of the paper.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Literal {
+    /// Where the syntax node Typst gives the text's span starts: the literal's opening quote, or the `raw` call of a
+    /// code block.
+    pub source: usize,
+    pub target: Target,
+    pub text: Mapped,
+}
+
+/// Which bytes of its target's text a literal holds.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Mapped {
+    /// Bytes `start..end`, character for character.
+    Text { start: usize, end: usize },
+    /// Bytes `start..end` as a whole, which the page shows as other words: an empty link label shows the name of
+    /// what it links to. An empty text's placeholder is the whole of `0..0`.
+    Whole { start: usize, end: usize },
+    /// A code block's text: Typst counts a glyph's offset from the start of its line.
+    Code { text: String },
+}
+
+/// Markup the writer made, waiting to learn where it lands in the source.
+struct Pending {
+    markup: String,
+    target: Target,
+    /// The literals of `markup`, by where their node starts in it.
+    literals: Vec<(usize, Mapped)>,
 }
 
 /// Words the layout prints that are not in the paper, in the reader's language.
@@ -112,9 +178,14 @@ pub fn to_typst_with_cover(
         writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
     }
     writer.blocks(&paper.blocks);
+    writer.headings.sort_unstable();
     Markup {
         source: writer.out,
         files: writer.files,
+        map: SourceMap {
+            literals: writer.map,
+            headings: writer.headings,
+        },
     }
 }
 
@@ -130,6 +201,9 @@ pub(crate) struct Writer<'a> {
     diagram_svg: DiagramArt<'a>,
     /// Whether the next paragraph, before any heading, is the abstract.
     abstract_next: bool,
+    map: Vec<Literal>,
+    headings: Vec<BlockId>,
+    pending: Vec<Pending>,
 }
 
 impl<'a> Writer<'a> {
@@ -149,6 +223,9 @@ impl<'a> Writer<'a> {
             index: Index::new(paper, project),
             diagram_svg,
             abstract_next: false,
+            map: Vec::new(),
+            headings: Vec::new(),
+            pending: Vec::new(),
         }
     }
 
@@ -187,8 +264,47 @@ impl<'a> Writer<'a> {
     }
 
     fn line(&mut self, text: &str) {
-        self.out.push_str(text);
+        self.emit(text);
         self.out.push_str("\n\n");
+    }
+
+    /// Appends `text` to the source and maps the literals of the markup in `pending`, which `text` holds in order.
+    fn emit(&mut self, text: &str) {
+        let base = self.out.len();
+        let mut cursor = 0;
+        for pending in std::mem::take(&mut self.pending) {
+            let Some(found) = text
+                .get(cursor..)
+                .and_then(|rest| rest.find(&pending.markup))
+            else {
+                continue;
+            };
+            let at = cursor + found;
+            for (offset, text) in pending.literals {
+                self.map.push(Literal {
+                    source: base + at + offset,
+                    target: pending.target,
+                    text,
+                });
+            }
+            cursor = at + pending.markup.len();
+        }
+        self.out.push_str(text);
+    }
+
+    /// Markup for the text of `target`, mapped once it is emitted. An empty text gets a placeholder.
+    fn text_of(&mut self, text: &RichText, target: Target) -> String {
+        let (markup, literals) = if text.text.is_empty() {
+            (format!("#{}", string(EMPTY)), vec![(1, empty())])
+        } else {
+            rich_mapped(text, &self.index, self.labels)
+        };
+        self.pending.push(Pending {
+            markup: markup.clone(),
+            target,
+            literals,
+        });
+        markup
     }
 
     fn header(&mut self, paper: &Paper, project: &Project, labels: &Labels) {
@@ -265,32 +381,27 @@ impl<'a> Writer<'a> {
         let body = match &block.kind {
             BlockKind::Heading { level, text } => {
                 self.abstract_next = false;
-                let body = if text.text.is_empty() {
-                    "#sym.zws".to_string()
-                } else {
-                    self.rich(text)
-                };
+                self.headings.push(block.id);
+                let body = self.text_of(text, Target::Block(block.id));
                 format!(
                     "#heading(level: {})[{body}]<{SECTION_LABEL}{}>",
                     (*level).clamp(1, 6),
                     block.id.0
                 )
             }
-            BlockKind::Paragraph { text } if text.text.is_empty() => "#par[#sym.zws]".to_string(),
+            BlockKind::Paragraph { text } if text.text.is_empty() => {
+                format!("#par[{}]", self.text_of(text, Target::Block(block.id)))
+            }
             BlockKind::Paragraph { text } if std::mem::take(&mut self.abstract_next) => {
-                format!("#abstract[{}]", self.rich(text))
+                format!("#abstract[{}]", self.text_of(text, Target::Block(block.id)))
             }
-            BlockKind::Paragraph { text } => self.rich(text),
+            BlockKind::Paragraph { text } => self.text_of(text, Target::Block(block.id)),
             BlockKind::ListItem { .. } => return self.list(&[block]),
-            BlockKind::Quote { text } => format!("#quote(block: true)[{}]", self.rich(text)),
-            BlockKind::Code { lang, text } => {
-                let lang = if lang.is_empty() {
-                    String::new()
-                } else {
-                    format!("lang: {}, ", string(lang))
-                };
-                format!("#raw(block: true, {lang}{})", string(text))
-            }
+            BlockKind::Quote { text } => format!(
+                "#quote(block: true)[{}]",
+                self.text_of(text, Target::Block(block.id))
+            ),
+            BlockKind::Code { lang, text } => self.code(block.id, lang, text),
             BlockKind::Divider => "#divider()".to_string(),
             BlockKind::PageBreak => "#pagebreak(weak: true)".to_string(),
             BlockKind::Toc => format!(
@@ -304,7 +415,7 @@ impl<'a> Writer<'a> {
             | BlockKind::Check { .. }
             | BlockKind::Entities { .. }
             | BlockKind::Adr => self.live(&block.kind),
-            BlockKind::Table { rows } => self.table(rows),
+            BlockKind::Table { rows } => self.table(block.id, rows),
         };
         let body = match block.align {
             Align::Start => body,
@@ -328,16 +439,34 @@ impl<'a> Writer<'a> {
             };
             let indent = "  ".repeat(usize::from(*level).min(8));
             let marker = if *ordered { '+' } else { '-' };
-            let content = if rich_text.text.is_empty() {
-                "#sym.zws".to_string()
-            } else {
-                self.rich(rich_text)
-            };
+            let content = self.text_of(rich_text, Target::Block(item.id));
             let content = format!("{}{content}", mark(item));
             text.push_str(&format!("{indent}{marker} {content}\n"));
         }
-        self.out.push_str(&text);
+        self.emit(&text);
         self.out.push('\n');
+    }
+
+    /// A code block: a `raw` call, whose span Typst gives every glyph of it.
+    fn code(&mut self, block: BlockId, lang: &str, text: &str) -> String {
+        let lang = if lang.is_empty() {
+            String::new()
+        } else {
+            format!("lang: {}, ", string(lang))
+        };
+        let shown = if text.is_empty() { EMPTY } else { text };
+        let markup = format!("#raw(block: true, {lang}{})", string(shown));
+        self.pending.push(Pending {
+            markup: markup.clone(),
+            target: Target::Block(block),
+            literals: vec![(
+                1,
+                Mapped::Code {
+                    text: text.to_string(),
+                },
+            )],
+        });
+        markup
     }
 
     fn image(&mut self, block: &Block, picture: &Picture, caption: &str) -> String {
@@ -359,17 +488,22 @@ impl<'a> Writer<'a> {
         rich(text, &self.index, self.labels)
     }
 
-    fn table(&self, rows: &[Vec<RichText>]) -> String {
+    fn table(&mut self, block: BlockId, rows: &[Vec<RichText>]) -> String {
         let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
         if columns == 0 {
             return String::new();
         }
-        let cells = |row: &Vec<RichText>| -> Vec<String> {
-            (0..columns)
-                .map(|i| row.get(i).map(|cell| self.rich(cell)).unwrap_or_default())
-                .collect()
-        };
-        typst_table(columns, rows.iter().map(cells).collect())
+        let mut cells = Vec::with_capacity(rows.len());
+        for (row, texts) in rows.iter().enumerate() {
+            let line = (0..columns)
+                .map(|column| match texts.get(column) {
+                    Some(text) => self.text_of(text, Target::Cell { block, row, column }),
+                    None => String::new(),
+                })
+                .collect();
+            cells.push(line);
+        }
+        typst_table(columns, cells)
     }
 
     fn diagram(
@@ -543,31 +677,56 @@ const BROKEN_LINK: &str = "#B42318";
 /// a figure becomes an underlined Typst link; one to another document is underlined without a jump, because a PDF
 /// cannot link to another PDF; one to nothing has a dashed red underline.
 fn rich(text: &RichText, index: &Index, labels: &Labels) -> String {
+    rich_mapped(text, index, labels).0
+}
+
+/// [`rich`] with its literals: where the node of each starts in the markup and which bytes of `text` it holds.
+fn rich_mapped(text: &RichText, index: &Index, labels: &Labels) -> (String, Vec<(usize, Mapped)>) {
     let found = links::find(&text.text);
     let mut out = String::new();
+    let mut literals = Vec::new();
     for (start, run, span) in runs_at(text) {
-        for piece in links::pieces(start, run, &found) {
+        for (at, piece) in links::pieces_at(start, run, &found) {
             let Some((shown, resolved)) = index.display(piece, labels) else {
                 continue;
             };
-            let mut markup = format!("#{}", string(&shown));
+            let literal = format!("#{}", string(&shown));
+            let mut markup = literal.clone();
             if let Some(span) = span {
                 markup = styled(markup, span);
             }
             let broken = matches!(piece, Piece::Label(..)) && resolved.is_none();
-            match resolved.map(destination) {
-                Some(Some(label)) => {
-                    out.push_str(&format!("#underline(link(<{label}>)[{markup}])"))
-                }
-                Some(None) => out.push_str(&format!("#underline[{markup}]")),
-                None if broken => out.push_str(&format!(
+            let markup = match resolved.map(destination) {
+                Some(Some(label)) => format!("#underline(link(<{label}>)[{markup}])"),
+                Some(None) => format!("#underline[{markup}]"),
+                None if broken => format!(
                     "#underline(stroke: (paint: rgb(\"{BROKEN_LINK}\"), dash: \"dashed\"))[{markup}]"
-                )),
-                None => out.push_str(&markup),
+                ),
+                None => markup,
+            };
+            // The calls around a literal hold no `#"`, so the first one is the literal.
+            if let Some(found) = markup.find(&literal) {
+                let mapped = match piece {
+                    Piece::Generated(link) => Mapped::Whole {
+                        start: link.full.start,
+                        end: link.full.end,
+                    },
+                    Piece::Text(text) | Piece::Label(text, _) => Mapped::Text {
+                        start: at,
+                        end: at + text.len(),
+                    },
+                };
+                literals.push((out.len() + found + 1, mapped));
             }
+            out.push_str(&markup);
         }
     }
-    out
+    (out, literals)
+}
+
+/// What an empty text's placeholder stands for.
+fn empty() -> Mapped {
+    Mapped::Whole { start: 0, end: 0 }
 }
 
 fn destination(resolved: Resolved) -> Option<String> {

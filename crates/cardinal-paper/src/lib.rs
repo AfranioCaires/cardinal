@@ -8,6 +8,7 @@
 mod aesthetic;
 mod dither;
 mod docx;
+mod hit;
 mod html;
 mod links;
 mod live;
@@ -18,6 +19,7 @@ mod template;
 
 pub use aesthetic::{Aesthetic, Look};
 pub use docx::to_docx;
+pub use hit::{PageRect, TextLine, TextMap};
 pub use html::to_html;
 pub use links::{
     broken_links, destination_of, link_targets, links_of, BrokenLink, Destination, DocumentTarget,
@@ -25,7 +27,7 @@ pub use links::{
 };
 pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};
 pub use markdown_out::{to_markdown, MarkdownText};
-pub use markup::{to_typst, to_typst_with_cover, Labels, LookLabels, Markup};
+pub use markup::{to_typst, to_typst_with_cover, Labels, LookLabels, Markup, SourceMap};
 pub use slides::{slides_pptx, slides_typst, DiagramArt};
 pub use template::{builtin_template_titles, builtin_templates, Template};
 
@@ -209,9 +211,21 @@ fn messages(errors: impl IntoIterator<Item = SourceDiagnostic>) -> PaperError {
 /// A laid-out document.
 pub struct Pages {
     document: PagedDocument,
+    /// The source it was laid out from and where the paper's text sits in it, to trace glyphs back to the text.
+    source: Source,
+    map: SourceMap,
 }
 
 impl Pages {
+    /// Where the paper's text lies on the pages, for placing the caret and drawing selections.
+    pub fn text_map(&self) -> TextMap {
+        TextMap::new(
+            self.document.pages().iter().map(|page| &page.frame),
+            &self.source,
+            &self.map,
+        )
+    }
+
     pub fn len(&self) -> usize {
         self.document.pages().len()
     }
@@ -317,12 +331,51 @@ pub fn compile_if(
 
 /// Compiles while [`COMPILING`] is held.
 fn compile_alone(markup: &Markup, today: Date) -> Result<Pages, PaperError> {
-    let world = MemoryWorld::new(markup, today)?;
-    let document = typst::compile::<PagedDocument>(&world).output;
+    lay_out(&MemoryWorld::new(markup, today)?, &markup.map)
+}
+
+fn lay_out(world: &MemoryWorld, map: &SourceMap) -> Result<Pages, PaperError> {
+    let document = typst::compile::<PagedDocument>(world).output;
     typst::comemo::evict(EVICT_AFTER);
     Ok(Pages {
         document: document.map_err(messages)?,
+        source: world.source.clone(),
+        map: map.clone(),
     })
+}
+
+/// A paper being edited, compiled again after every change. It keeps the Typst world between compilations: an edit
+/// re-parses only the markup that changed, so the rest keeps its spans and Typst reuses its layout, and files that
+/// did not change keep their hash.
+pub struct Session {
+    world: MemoryWorld,
+}
+
+impl Session {
+    pub fn new(markup: &Markup, today: Date) -> Result<Self, PaperError> {
+        Ok(Self {
+            world: MemoryWorld::new(markup, today)?,
+        })
+    }
+
+    /// Lays out `markup`, a later version of the markup this session started from.
+    pub fn compile(&mut self, markup: &Markup) -> Result<Pages, PaperError> {
+        let _compiling = compiling();
+        if self.world.source.text() != markup.source {
+            self.world.source.replace(&markup.source);
+        }
+        let mut files = HashMap::with_capacity(markup.files.len());
+        for (name, data) in &markup.files {
+            let id = file_id(name)?;
+            let bytes = match self.world.files.remove(&id) {
+                Some(old) if old.as_slice() == data.as_slice() => old,
+                _ => Bytes::new(data.clone()),
+            };
+            files.insert(id, bytes);
+        }
+        self.world.files = files;
+        lay_out(&self.world, &markup.map)
+    }
 }
 
 /// Frees every memoized Typst result, for when no paper is shown. Waits for a compilation that is running.

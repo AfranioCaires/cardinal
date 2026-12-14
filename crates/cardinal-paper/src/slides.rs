@@ -98,6 +98,7 @@ pub fn slides_typst(
     Markup {
         source,
         files: writer.into_files(),
+        ..Markup::default()
     }
 }
 

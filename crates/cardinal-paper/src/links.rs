@@ -262,6 +262,18 @@ pub(crate) enum Piece<'t> {
 /// Cuts the run `run`, which starts at byte `start` of the text, at the edges of `links`: the syntax around a
 /// label is dropped.
 pub(crate) fn pieces<'t>(start: usize, run: &'t str, links: &'t [Link]) -> Vec<Piece<'t>> {
+    pieces_at(start, run, links)
+        .into_iter()
+        .map(|(_, piece)| piece)
+        .collect()
+}
+
+/// [`pieces`], each with the byte of the text it starts at.
+pub(crate) fn pieces_at<'t>(
+    start: usize,
+    run: &'t str,
+    links: &'t [Link],
+) -> Vec<(usize, Piece<'t>)> {
     let end = start + run.len();
     let slice = |from: usize, to: usize| {
         run.get(from.checked_sub(start)?..to.checked_sub(start)?)
@@ -274,19 +286,19 @@ pub(crate) fn pieces<'t>(start: usize, run: &'t str, links: &'t [Link]) -> Vec<P
         .filter(|l| l.full.start < end && l.full.end > start)
     {
         if let Some(plain) = slice(cursor, link.full.start.max(cursor)) {
-            out.push(Piece::Text(plain));
+            out.push((cursor, Piece::Text(plain)));
         }
         if link.label.is_empty() && link.full.start >= start {
-            out.push(Piece::Generated(link));
+            out.push((link.full.start, Piece::Generated(link)));
         }
         let (from, to) = (link.label.start.max(start), link.label.end.min(end));
         if let Some(label) = slice(from, to.max(from)) {
-            out.push(Piece::Label(label, link));
+            out.push((from, Piece::Label(label, link)));
         }
         cursor = cursor.max(link.full.end.min(end));
     }
     if let Some(rest) = slice(cursor, end) {
-        out.push(Piece::Text(rest));
+        out.push((cursor, Piece::Text(rest)));
     }
     out
 }

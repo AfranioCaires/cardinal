@@ -229,6 +229,7 @@ fn reports_a_typst_error() {
     let markup = Markup {
         source: "#nope(".into(),
         files: Vec::new(),
+        ..Markup::default()
     };
     assert!(matches!(
         compile(&markup, TODAY),
