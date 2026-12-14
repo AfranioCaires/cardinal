@@ -277,6 +277,19 @@ impl Workspace {
         }
     }
 
+    /// Ends a move that already changed the diagram: the selection joins the containers it was dropped on and stays
+    /// where it was put. Part of the move's undo step.
+    pub(crate) fn finish_move(&mut self) {
+        let Some(doc) = self.doc_mut() else {
+            return;
+        };
+        let ids = doc.selection.clone();
+        doc.diagram.adopt(&ids);
+        // A node dragged by hand stays where it was dropped instead of snapping back into the layout.
+        cardinal_layout::placed_by_hand(&mut doc.diagram);
+        doc.touch();
+    }
+
     /// Ends the active drag.
     ///
     /// A rubber band selects what it covers (adding with Shift or Ctrl) unless it is smaller than 2 units, which counts as a plain click. A link released
@@ -331,17 +344,7 @@ impl Workspace {
                     self.inspector.invalidate();
                 }
             }
-            Drag::Move { recorded: true, .. } => {
-                // Still part of the move's undo step.
-                let Some(doc) = self.doc_mut() else {
-                    return;
-                };
-                let ids = doc.selection.clone();
-                doc.diagram.adopt(&ids);
-                // A node dragged by hand stays where it was dropped instead of snapping back into the layout.
-                cardinal_layout::placed_by_hand(&mut doc.diagram);
-                doc.touch();
-            }
+            Drag::Move { recorded: true, .. } => self.finish_move(),
             Drag::Move {
                 then_pick: Some(id),
                 ..

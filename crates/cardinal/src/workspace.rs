@@ -777,15 +777,33 @@ impl Workspace {
         }
     }
 
-    /// Cancels any canvas, panel or GPUI drag currently in progress.
+    /// Cancels any canvas, panel or GPUI drag currently in progress. A move that already changed the diagram is
+    /// finished as if the button were released. Returns whether there was a drag to cancel.
     pub(crate) fn cancel_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.finish_recorded_move();
+        let mut stopped = self.clear_drag_state();
+        stopped |= cx.stop_active_drag(window);
+        stopped
+    }
+
+    /// Finishes the canvas move in progress when it already changed the active diagram.
+    pub(crate) fn finish_recorded_move(&mut self) {
+        if matches!(self.drag, Drag::Move { recorded: true, .. }) {
+            self.finish_move();
+        }
+    }
+
+    /// Forgets every drag the workspace tracks without finishing it. Returns whether one was in progress.
+    pub(crate) fn clear_drag_state(&mut self) -> bool {
         let mut stopped = !matches!(std::mem::replace(&mut self.drag, Drag::None), Drag::None);
         stopped |= std::mem::take(&mut self.minimap_drag);
         stopped |= self.tab_drag.take().is_some();
         stopped |= self.slides.dragging.take().is_some();
         stopped |= self.slides.drop_at.take().is_some();
+        if let Some(cropping) = self.slides.cropping.as_mut() {
+            stopped |= cropping.drag.take().is_some();
+        }
         self.guides.clear();
-        stopped |= cx.stop_active_drag(window);
         stopped
     }
 }
@@ -800,6 +818,46 @@ mod tests {
         assert!(show_onboarding(&settings));
         settings.onboarded = true;
         assert!(!show_onboarding(&settings));
+    }
+
+    #[gpui::test]
+    fn cancelling_a_recorded_move_keeps_the_nodes_where_they_were_put(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::shell::modal::tests::{settle, window};
+        use cardinal_core::{Diagram, DiagramKind};
+        let (cx, workspace) = window(cx);
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| {
+                let id = this.new_doc_id();
+                this.add_doc(
+                    Document::new(id, Diagram::new(DiagramKind::MindMap, "Map")),
+                    cx,
+                );
+            })
+        });
+        settle(cx);
+        let placed = |cx: &mut gpui::VisualTestContext| {
+            workspace.read_with(cx, |this, _| {
+                this.doc()
+                    .is_some_and(|d| cardinal_core::extra::manual_layout(&d.diagram.extra))
+            })
+        };
+        assert!(!placed(cx));
+        workspace.update(cx, |this, _| {
+            this.drag = Drag::Move {
+                start: cardinal_core::Point::default(),
+                moved: cardinal_core::Point::default(),
+                recorded: true,
+                then_pick: None,
+            };
+        });
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                assert!(this.cancel_drag(window, cx));
+            })
+        });
+        assert!(placed(cx));
     }
 
     #[gpui::test]

@@ -39,6 +39,7 @@ impl Workspace {
 
     /// Makes document `i` the active one, or none, and resets the per-document UI state.
     pub fn activate(&mut self, i: Option<usize>, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         self.active = i;
         self.after_switch(cx);
     }
@@ -58,12 +59,7 @@ impl Workspace {
         self.port_owner = None;
         self.pins.open = None;
         self.tool = Tool::Select;
-        self.drag = Drag::None;
-        self.minimap_drag = false;
-        self.tab_drag = None;
-        self.slides.dragging = None;
-        self.slides.drop_at = None;
-        self.guides.clear();
+        self.clear_drag_state();
         self.review = None;
         self.compare = None;
         self.focus_canvas_pending = true;
