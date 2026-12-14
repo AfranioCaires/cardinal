@@ -557,7 +557,12 @@ impl Workspace {
                         Some(tr!("settings.a11y.thick_lines_hint")),
                         thick,
                     ),
-                    row(tokens, tr!("settings.a11y.focus_ring"), None, ring),
+                    row(
+                        tokens,
+                        tr!("settings.a11y.focus_ring"),
+                        Some(tr!("settings.a11y.focus_ring_hint")),
+                        ring,
+                    ),
                 ],
             ),
         ])

@@ -192,7 +192,8 @@ pub struct Accessibility {
     /// Draws diagram lines thicker on screen. Exports keep their normal thickness.
     #[serde(default)]
     pub thick_lines: bool,
-    /// Shows the focus ring when a control is focused with the mouse too, not only with the keyboard.
+    /// Draws the focus ring in the text color instead of the accent, so it stays visible on the accent's own fills
+    /// and on every surface.
     #[serde(default)]
     pub focus_ring: bool,
 }

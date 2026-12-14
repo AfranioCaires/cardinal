@@ -544,6 +544,16 @@ fn motion_preference(access: &Accessibility) -> ReduceMotionPreference {
     }
 }
 
+/// The color of the focus ring: the accent, or the text color when the user asks for a ring that is always visible,
+/// since the accent can land close to the accent's own fills.
+fn focus_ring_color(tokens: &Tokens, access: &Accessibility) -> Rgba {
+    if access.focus_ring {
+        tokens.text
+    } else {
+        tokens.accent
+    }
+}
+
 /// Installs `chosen` as the active `gpui_component` theme through [`kit_config`], with the motion, reduced-motion
 /// preference and tooltip timing of `access` and the tokens, and refreshes every window.
 ///
@@ -557,6 +567,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         theme.apply_config(&config);
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
         theme.motion = motion;
+        theme.ring = focus_ring_color(chosen, access).into();
     });
     TooltipDefaults::new()
         .with_show_delay(tokens::TOOLTIP_DELAY)
@@ -843,6 +854,25 @@ mod tests {
             }
         }
         variants
+    }
+
+    #[test]
+    fn strong_focus_ring_stands_out_on_every_surface_in_every_theme() {
+        for (name, tokens) in every_variant() {
+            let access = Accessibility {
+                focus_ring: true,
+                ..Accessibility::default()
+            };
+            let ring = focus_ring_color(&tokens, &access);
+            for surface in [tokens.panel, tokens.raised, tokens.chrome] {
+                assert!(ratio(ring, surface) >= 3.0, "{name}");
+            }
+            assert_eq!(
+                to_color(focus_ring_color(&tokens, &Accessibility::default())),
+                to_color(tokens.accent),
+                "{name}"
+            );
+        }
     }
 
     #[test]
