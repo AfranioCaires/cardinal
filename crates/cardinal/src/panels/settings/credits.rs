@@ -173,6 +173,8 @@ impl Workspace {
                                     ))
                                     .child(
                                         div()
+                                            .min_w(px(0.0))
+                                            .truncate()
                                             .text_size(ui::text_size(ui::TextRole::Body))
                                             .font_weight(FontWeight::MEDIUM)
                                             .child(credit.name),

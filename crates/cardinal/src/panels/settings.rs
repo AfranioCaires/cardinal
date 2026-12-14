@@ -160,6 +160,9 @@ impl Workspace {
             }
         });
         let current = self.settings_page;
+        let ring = cx.theme().ring;
+        let nav_focused =
+            self.settings_focus.is_focused(window) && window.last_input_was_keyboard();
         let nav: Vec<_> = current
             .listed()
             .into_iter()
@@ -183,6 +186,7 @@ impl Workspace {
                     .toggled(on)
                     .tab_stop(false)
                     .when(on, |d| d.bg(tokens.selected).text_color(tokens.text))
+                    .when(on && nav_focused, |d| d.border_2().border_color(ring))
                     .when(!on, |d| d.text_color(tokens.text_muted))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_settings_page(p, cx)))
                     .child(
