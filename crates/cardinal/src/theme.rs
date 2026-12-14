@@ -376,7 +376,7 @@ fn hex(color: Rgba) -> SharedString {
     .into()
 }
 
-/// The edge of a field and the off track of a switch: the diagram edge color moved until it reaches 3:1 against
+/// The off track of a switch: the diagram edge color moved until it reaches 3:1 against
 /// every surface a control sits on (WCAG 1.4.11), which `hairline_strong` does not.
 fn control_edge(tokens: &Tokens) -> Rgba {
     let edge = [tokens.panel, tokens.raised, tokens.recessed]
@@ -436,7 +436,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.background = slot(tokens.panel);
     colors.foreground = slot(tokens.text);
     colors.border = slot(tokens.hairline_strong);
-    colors.input = slot(control_edge(tokens));
+    colors.input = slot(tokens.hairline_strong);
     colors.ring = slot(tokens.accent);
     colors.caret = slot(tokens.accent);
     // The kit caps the selection alpha at 0.3.
@@ -869,7 +869,7 @@ mod tests {
     }
 
     #[test]
-    fn field_edges_and_switch_tracks_reach_3_to_1_on_every_surface() {
+    fn switch_tracks_reach_3_to_1_on_every_surface() {
         for (name, tokens) in every_variant() {
             let edge = control_edge(&tokens);
             for surface in [tokens.panel, tokens.raised, tokens.recessed] {
