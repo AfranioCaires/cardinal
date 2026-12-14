@@ -528,5 +528,129 @@ fn separator(previous: Target, next: Target) -> char {
     }
 }
 
+/// Pastes `blocks`, text kinds such as [`super::html::from_html`] reads, over `selection`, keeping their styles. The
+/// first one's text goes in at the caret and takes the block's kind, unless the caret stood in an empty paragraph;
+/// each next one starts a block of its own kind, and the text after the caret ends the last one. In a table cell or
+/// a code block only the text goes in, one line per block.
+pub fn insert_blocks(
+    list: &mut impl BlockList,
+    selection: &Selection,
+    blocks: &[BlockKind],
+) -> Option<Selection> {
+    let texts: Vec<&str> = blocks.iter().filter_map(BlockKind::text).collect();
+    let (from, _) = ordered(list, selection)?;
+    let plain_only = match from.target {
+        Target::Cell { .. } => true,
+        Target::Block(block) => matches!(kind_of(list, block), Some(BlockKind::Code { .. })),
+    };
+    if plain_only || texts.len() != blocks.len() {
+        return insert(list, selection, &texts.join("\n"), &[]);
+    }
+    let first = from.target.block();
+    let was_empty_paragraph = matches!(
+        kind_of(list, first),
+        Some(BlockKind::Paragraph { text }) if text.text.is_empty()
+    );
+    let after = insert(list, selection, &texts.join("\n"), &[])?;
+    let start = list.index_of(first)?;
+    for (i, kind) in blocks.iter().enumerate() {
+        let Some(id) = list.blocks().get(start + i).map(|b| b.id) else {
+            break;
+        };
+        if i > 0 || was_empty_paragraph {
+            edit::set_kind(list, id, kind.clone());
+        }
+        let offset = if i == 0 { from.offset } else { 0 };
+        let (Some(source), Some(target)) = (
+            kind.rich(),
+            list.block_mut(id).and_then(|b| b.kind.rich_mut()),
+        ) else {
+            continue;
+        };
+        let length = source.text.len();
+        target.clear(offset..offset + length);
+        for span in source.spans_for(&source.text) {
+            let range = offset + span.start..offset + span.end;
+            let marks = [
+                span.bold.map(|on| Mark::Set(Flag::Bold, on)),
+                span.italic.map(|on| Mark::Set(Flag::Italic, on)),
+                span.underline.map(|on| Mark::Set(Flag::Underline, on)),
+                span.strike.map(|on| Mark::Set(Flag::Strike, on)),
+                span.color.map(|color| Mark::Color(Some(color))),
+                span.highlight.map(|color| Mark::Highlight(Some(color))),
+            ];
+            for mark in marks.into_iter().flatten() {
+                target.mark(range.clone(), mark);
+            }
+        }
+    }
+    Some(after)
+}
+
+/// How deep a list item can be nested, as the layout draws it.
+pub const MAX_LIST_LEVEL: u8 = 8;
+
+/// Tab (or Shift+Tab, with `outdent`) over list items: every list item `selection` touches goes one level deeper
+/// (or shallower), as in word processors. `None` when no item could move.
+pub fn indent(
+    list: &mut impl BlockList,
+    selection: &Selection,
+    outdent: bool,
+) -> Option<Selection> {
+    let mut changed = false;
+    for block in blocks_in(list, selection) {
+        let Some(BlockKind::ListItem { level, .. }) = list.block_mut(block).map(|b| &mut b.kind)
+        else {
+            continue;
+        };
+        let wanted = if outdent {
+            level.saturating_sub(1)
+        } else {
+            level.saturating_add(1).min(MAX_LIST_LEVEL)
+        };
+        changed |= wanted != *level;
+        *level = wanted;
+    }
+    changed.then_some(*selection)
+}
+
+/// Tab (or Shift+Tab, with `back`) in a table cell: selects the whole text of the next (or previous) cell, row by
+/// row. Tab in the last cell adds a row of empty cells and goes to its first one. `None` outside a table, and for
+/// Shift+Tab in the first cell.
+pub fn next_cell(
+    list: &mut impl BlockList,
+    selection: &Selection,
+    back: bool,
+) -> Option<Selection> {
+    let Target::Cell { block, row, column } = selection.focus.target else {
+        return None;
+    };
+    let Some(BlockKind::Table { rows }) = list.block_mut(block).map(|b| &mut b.kind) else {
+        return None;
+    };
+    let width = |row: usize| rows.get(row).map_or(0, Vec::len);
+    let (row, column) = if back {
+        match (row, column) {
+            (0, 0) => return None,
+            (row, 0) => (row - 1, width(row - 1).checked_sub(1)?),
+            (row, column) => (row, column - 1),
+        }
+    } else if column + 1 < width(row) {
+        (row, column + 1)
+    } else if row + 1 < rows.len() {
+        (row + 1, 0)
+    } else {
+        let columns = width(row).max(1);
+        rows.push(vec![RichText::new(""); columns]);
+        (row + 1, 0)
+    };
+    let length = rows.get(row)?.get(column)?.text.len();
+    let target = Target::Cell { block, row, column };
+    Some(Selection::new(
+        Position::new(target, 0),
+        Position::new(target, length),
+    ))
+}
+
 #[cfg(test)]
 mod tests;

@@ -6,6 +6,7 @@
 
 mod block;
 pub mod edit;
+pub mod html;
 pub mod selection;
 pub mod typing;
 pub mod undo;

@@ -610,3 +610,72 @@ fn a_slide_body_is_edited_like_a_paper() {
     let texts: Vec<_> = blocks.iter().filter_map(|b| b.kind.text()).collect();
     assert_eq!(texts, vec!["título", "novo texto"]);
 }
+
+fn levels(paper: &Paper) -> Vec<Option<u8>> {
+    paper
+        .blocks
+        .iter()
+        .map(|b| match b.kind {
+            BlockKind::ListItem { level, .. } => Some(level),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn tab_nests_the_selected_list_items_and_shift_tab_brings_them_back() {
+    let mut paper = paper(vec![
+        item(0, "one"),
+        BlockKind::paragraph("text"),
+        item(1, "two"),
+    ]);
+    let all = range(at(1, 0), at(3, 1));
+    assert_eq!(indent(&mut paper, &all, false), Some(all));
+    assert_eq!(levels(&paper), [Some(1), None, Some(2)]);
+    indent(&mut paper, &all, true);
+    indent(&mut paper, &all, true);
+    assert_eq!(levels(&paper), [Some(0), None, Some(0)]);
+    assert_eq!(indent(&mut paper, &all, true), None);
+}
+
+#[test]
+fn a_list_item_nests_no_deeper_than_the_layout_draws() {
+    let mut paper = paper(vec![item(MAX_LIST_LEVEL, "deep")]);
+    assert_eq!(indent(&mut paper, &caret(at(1, 0)), false), None);
+    assert_eq!(levels(&paper), [Some(MAX_LIST_LEVEL)]);
+}
+
+#[test]
+fn tab_in_a_paragraph_is_not_an_indent() {
+    let mut paper = paper(vec![BlockKind::paragraph("text")]);
+    assert_eq!(indent(&mut paper, &caret(at(1, 2)), false), None);
+}
+
+#[test]
+fn tab_in_a_cell_selects_the_next_cell_and_shift_tab_the_previous_one() {
+    let mut paper = paper(vec![table(&[&["a", "bb"], &["c", "d"]])]);
+    let next = next_cell(&mut paper, &caret(in_cell(1, 0, 0, 1)), false);
+    assert_eq!(next, Some(range(in_cell(1, 0, 1, 0), in_cell(1, 0, 1, 2))));
+    let next = next_cell(&mut paper, &caret(in_cell(1, 0, 1, 0)), false);
+    assert_eq!(next, Some(range(in_cell(1, 1, 0, 0), in_cell(1, 1, 0, 1))));
+    let back = next_cell(&mut paper, &caret(in_cell(1, 1, 0, 0)), true);
+    assert_eq!(back, Some(range(in_cell(1, 0, 1, 0), in_cell(1, 0, 1, 2))));
+    assert_eq!(
+        next_cell(&mut paper, &caret(in_cell(1, 0, 0, 0)), true),
+        None
+    );
+}
+
+#[test]
+fn tab_in_the_last_cell_adds_a_row_and_goes_to_its_first_cell() {
+    let mut paper = paper(vec![table(&[&["a", "b"]])]);
+    let next = next_cell(&mut paper, &caret(in_cell(1, 0, 1, 1)), false);
+    assert_eq!(next, Some(caret(in_cell(1, 1, 0, 0))));
+    assert_eq!(cells(&paper, 1), [vec!["a", "b"], vec!["", ""]]);
+}
+
+#[test]
+fn tab_outside_a_table_moves_to_no_cell() {
+    let mut paper = paper(vec![BlockKind::paragraph("text")]);
+    assert_eq!(next_cell(&mut paper, &caret(at(1, 0)), false), None);
+}

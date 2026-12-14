@@ -91,7 +91,7 @@ impl Look {
 ///
 /// They describe `text` only: edits of the element's text go through [`RichText::rebase`] to carry them along, and
 /// spans made for some other text are ignored.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RichText {
     pub text: String,
     pub spans: Vec<Span>,
