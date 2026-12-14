@@ -111,6 +111,7 @@ impl Workspace {
                                                 .text_size(ui::text_size(ui::TextRole::Label))
                                                 .text_color(tokens.text_muted)
                                                 .line_clamp(2)
+                                                .text_ellipsis()
                                                 .child(SharedString::from(finding.why.clone())),
                                         ),
                                 ),
