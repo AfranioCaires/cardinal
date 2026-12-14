@@ -1112,6 +1112,9 @@ name = "cardinal-perf"
 version = "0.1.0"
 dependencies = [
  "cardinal-core",
+ "gpui-component",
+ "gpui-pre",
+ "gpui-pre-platform",
  "windows-sys 0.61.2",
 ]
 
